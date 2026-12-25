@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using GeometryHelper.Dxf;
+
+namespace OpenCAD2D
+{
+    /// <summary>BLOCKTOXREF and -BLOCKTOXREF, the Express Tools command: the references of a block made references of an xref.</summary>
+    internal static partial class CadCommands
+    {
+        /// <summary>
+        /// BLOCKTOXREF: every reference of a block of the drawing made a reference of an external reference of a drawing file
+        /// that exists, attached under the file's name, the old block purged on request. A block DOOR replaced with door.dwg
+        /// is renamed DOOR-OLD1 first, so that the xref takes its name; attributes of the references go, an xref having none.
+        /// </summary>
+        private static IEnumerable<CadPrompt> BlockToXref(CadCommandContext c)
+        {
+            var old = new Ref<DxfBlockTableRecord>();
+
+            foreach (CadPrompt prompt in AskBlock(c, "Select a block to be replaced with an xref", old))
+            {
+                yield return prompt;
+            }
+
+            if (old.Value == null)
+            {
+                yield break;
+            }
+
+            string block = old.Value.Name;
+            yield return CadPrompt.ForString("Select an xref file", block + ".dwg").AllowingSpaces();
+            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
+            typed = typed.Length > 0 ? typed : block + ".dwg";
+
+            if (typed.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+            {
+                c.Write("Invalid file name.");
+                yield break;
+            }
+
+            typed = Path.HasExtension(typed) ? typed : typed + ".dwg";
+            string file =
+                Path.IsPathRooted(typed) || !c.Document.HasFile
+                    ? typed
+                    : Path.Combine(Path.GetDirectoryName(c.Document.FileName) ?? string.Empty, typed);
+            DxfDatabase referenced = File.Exists(file) ? c.Document.Xrefs.Read(file).Database : null;
+
+            if (referenced == null)
+            {
+                c.Write("Xref operation failed.");
+                yield break;
+            }
+
+            yield return CadPrompt.ForKeyword("Purge unreferenced items when finished?", new[] { "Yes", "No" }, "Yes");
+
+            if (!c.Input.IsNone && !c.Input.Is("Yes") && !c.Input.Is("No"))
+            {
+                yield break;
+            }
+
+            bool purge = !c.Input.Is("No");
+            DxfDatabase database = c.Database;
+            string name = Path.GetFileNameWithoutExtension(file);
+            string from = block;
+
+            // The xref takes the block's own name: the block is moved out of its way.
+            if (string.Equals(block, name, StringComparison.OrdinalIgnoreCase))
+            {
+                int free = 1;
+
+                while (database.BlockTable.Has(block + "-OLD" + free.ToString(CultureInfo.InvariantCulture)))
+                {
+                    free++;
+                }
+
+                from = block + "-OLD" + free.ToString(CultureInfo.InvariantCulture);
+            }
+            else if (database.BlockTable.Has(name) && !database.BlockTable[name].IsFromExternalReference)
+            {
+                int free = 1;
+
+                while (database.BlockTable.Has(name + "-" + free.ToString(CultureInfo.InvariantCulture)))
+                {
+                    free++;
+                }
+
+                string other = name + "-" + free.ToString(CultureInfo.InvariantCulture);
+                c.Write("There is already a standard block with the same name as the specified xref: " + name + ".");
+                c.Write("Using " + other + " instead.");
+                name = other;
+            }
+
+            int replaced = 0;
+            bool kept = false;
+            c.Apply(
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block to xref", block, name)
+                    {
+                        RedefinesBlock = true,
+                    },
+                },
+                s =>
+                {
+                    DxfBlockTableRecord source = s.Database.BlockTable[block];
+
+                    if (from != block)
+                    {
+                        source.Name = from;
+                    }
+
+                    DxfBlockTableRecord xref = s.Database.BlockTable.Has(name)
+                        ? s.Database.BlockTable[name]
+                        : s.Database.AttachXref(file, name);
+                    CadXrefLayers.Bring(
+                        s.Database,
+                        name,
+                        referenced,
+                        true,
+                        c.Document.Xrefs,
+                        Path.GetDirectoryName(file)
+                    );
+
+                    List<DxfBlockReference> references = s
+                        .Database.BlockTable.Where(b => !b.IsFromExternalReference && !b.IsDependent)
+                        .SelectMany(b => b.OfType<DxfBlockReference>())
+                        .Where(r => string.Equals(NamedBlock(r)?.Name, from, StringComparison.OrdinalIgnoreCase))
+                        .ToList();
+
+                    foreach (DxfBlockReference reference in references)
+                    {
+                        foreach (
+                            DxfAttributeReference attribute in reference
+                                .AttributeCollection.Cast<DxfAttributeReference>()
+                                .ToList()
+                        )
+                        {
+                            attribute.Erase();
+                        }
+
+                        reference.BlockTableRecord = xref;
+                        replaced++;
+                    }
+
+                    if (purge)
+                    {
+                        try
+                        {
+                            source.Erase();
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            kept = true;
+                        }
+                    }
+                }
+            );
+            c.Write(replaced.ToString(CultureInfo.InvariantCulture) + " block inserts replaced with xref: " + file);
+
+            if (kept)
+            {
+                c.Write("Block " + from + " is still referenced and was not purged.");
+            }
+        }
+    }
+}

@@ -1259,6 +1259,7 @@ namespace OpenCAD2D.Wpf
                 _model.SettingsRequested -= OnSettingsRequested;
                 _model.SettingsApplied -= OnSettingsApplied;
                 _model.CloseRequested -= OnCloseRequested;
+                _model.RevertRequested -= OnRevertRequested;
                 _model.QuitRequested -= OnQuitRequested;
                 _model.DraftingSettingsRequested -= OnDraftingSettingsRequested;
                 _model.StyleDialogRequested -= OnStyleDialogRequested;
@@ -1287,6 +1288,7 @@ namespace OpenCAD2D.Wpf
                 _model.SettingsRequested += OnSettingsRequested;
                 _model.SettingsApplied += OnSettingsApplied;
                 _model.CloseRequested += OnCloseRequested;
+                _model.RevertRequested += OnRevertRequested;
                 _model.QuitRequested += OnQuitRequested;
                 _model.DraftingSettingsRequested += OnDraftingSettingsRequested;
                 _model.StyleDialogRequested += OnStyleDialogRequested;
@@ -2147,6 +2149,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>CLOSE typed: the drawing shown closed once the command has ended.</summary>
         private void OnCloseRequested(object sender, EventArgs e) =>
             Dispatcher.BeginInvoke(new Action(() => _model?.RunWhenNotSaving(() => _model.CloseDocument())));
+
+        private void OnRevertRequested(object sender, EventArgs e) =>
+            Dispatcher.BeginInvoke(new Action(() => _model?.RunWhenNotSaving(() => _model.RevertDocument())));
 
         /// <summary>QUIT or EXIT typed: the window closed once the command has ended, which asks about the drawings not saved as its x does.</summary>
         private void OnQuitRequested(object sender, EventArgs e) => CloseWindowOnceSaved();

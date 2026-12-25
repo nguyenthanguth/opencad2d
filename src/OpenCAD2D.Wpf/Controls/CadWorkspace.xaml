@@ -5521,10 +5521,10 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
 
             <!--
             The Express Tools tab, as AutoCAD 2021's after a full installation: the buttons whose commands this app has, in the panels
-            of AutoCAD's menu. 839 wide, so that all fit in a window 960 wide; the strip has no steps.
+            of AutoCAD's menu. In a window too narrow for their labels the small buttons are their icons alone.
             -->
             <DataTemplate DataType="{x:Type local:ExpressToolsRibbonViewModel}">
-                <local:RibbonStrip>
+                <local:RibbonStrip Steps="Layout:Medium; Modify:Medium; Dimension:Medium; Blocks:Medium; Text:Medium; Tools:Medium">
                     <local:RibbonPanel Title="Blocks" RibbonIcon="{StaticResource GhIconBurst.Color}">
                         <StackPanel Orientation="Horizontal">
                             <Button
@@ -5548,6 +5548,26 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 ToolTip="Replace Block with Another Block (BLOCKREPLACE)"
                             />
                             <WrapPanel Style="{StaticResource SmallColumn}">
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconListNested.Color}"
+                                    Content="List Properties"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="XLIST"
+                                    AutomationProperties.Name="List Nested Object Properties (XLIST)"
+                                    ToolTip="List Nested Object Properties (XLIST)"
+                                />
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconBlockToXref.Color}"
+                                    Content="Convert to Xref"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="BLOCKTOXREF"
+                                    AutomationProperties.Name="Convert Block to Xref (BLOCKTOXREF)"
+                                    ToolTip="Convert Block to Xref (BLOCKTOXREF)"
+                                />
                                 <Button
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconCopyNested.Color}"
@@ -5591,7 +5611,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                         ContentTemplate="{StaticResource BigSplitLabelInline}"
                                         IsEnabled="{Binding Model.HasDocument}"
                                         Click="OnRibbonMenu"
-                                        ToolTip="Modify Text: Explode, Rotate, Justify"
+                                        ToolTip="Modify Text: Explode, Change Case, Rotate, Fit, Justify"
                                     >
                                         <Button.ContextMenu>
                                             <ContextMenu
@@ -5611,6 +5631,17 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                 />
                                                 <MenuItem
                                                     Style="{StaticResource GhMenuItem}"
+                                                    Header="Change Case"
+                                                    InputGestureText="TCASE"
+                                                    Tag="{StaticResource GhIconTextCase.Color}"
+                                                    Click="OnSplitChoice"
+                                                    local:CadSplitButtons.TopLabel="Modify&#10;Text"
+                                                    Command="{Binding Model.StartCommandCommand}"
+                                                    CommandParameter="TCASE"
+                                                    ToolTip="Change Text Case (TCASE)"
+                                                />
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
                                                     Header="Rotate"
                                                     InputGestureText="TORIENT"
                                                     Tag="{StaticResource GhIconRotateText.Color}"
@@ -5619,6 +5650,17 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                                     Command="{Binding Model.StartCommandCommand}"
                                                     CommandParameter="TORIENT"
                                                     ToolTip="Rotate Text (TORIENT)"
+                                                />
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
+                                                    Header="Fit"
+                                                    InputGestureText="TEXTFIT"
+                                                    Tag="{StaticResource GhIconTextFit.Color}"
+                                                    Click="OnSplitChoice"
+                                                    local:CadSplitButtons.TopLabel="Modify&#10;Text"
+                                                    Command="{Binding Model.StartCommandCommand}"
+                                                    CommandParameter="TEXTFIT"
+                                                    ToolTip="Fit Text (TEXTFIT)"
                                                 />
                                                 <MenuItem
                                                     Style="{StaticResource GhMenuItem}"
@@ -5657,6 +5699,38 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     AutomationProperties.Name="Automatic Text Numbering (TCOUNT)"
                                     ToolTip="Automatic Text Numbering (TCOUNT)"
                                 />
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconEncloseText.Color}"
+                                    Content="Enclose in Object"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="TCIRCLE"
+                                    AutomationProperties.Name="Enclose Text in Object (TCIRCLE)"
+                                    ToolTip="Enclose Text in Object (TCIRCLE)"
+                                />
+                            </WrapPanel>
+                            <WrapPanel Style="{StaticResource SmallColumn}">
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconTextMask.Color}"
+                                    Content="Text Mask"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="TEXTMASK"
+                                    AutomationProperties.Name="Mask Text (TEXTMASK)"
+                                    ToolTip="Mask Text (TEXTMASK)"
+                                />
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconTextUnmask.Color}"
+                                    Content="Unmask Text"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="TEXTUNMASK"
+                                    AutomationProperties.Name="Unmask Text (TEXTUNMASK)"
+                                    ToolTip="Unmask Text (TEXTUNMASK)"
+                                />
                             </WrapPanel>
                         </StackPanel>
                     </local:RibbonPanel>
@@ -5675,6 +5749,16 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 />
                                 <Button
                                     Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconMocoro.Color}"
+                                    Content="Move Copy Rotate"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="MOCORO"
+                                    AutomationProperties.Name="Move, Copy, Rotate and Scale (MOCORO)"
+                                    ToolTip="Move, Copy, Rotate and Scale (MOCORO)"
+                                />
+                                <Button
+                                    Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconFlatten.Color}"
                                     Content="Flatten Objects"
                                     IsEnabled="{Binding Model.HasDocument}"
@@ -5684,11 +5768,53 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     ToolTip="Flatten Objects (FLATTEN)"
                                 />
                             </WrapPanel>
+                            <WrapPanel Style="{StaticResource SmallColumn}">
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconClipIt.Color}"
+                                    Content="Extended Clip"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="CLIPIT"
+                                    AutomationProperties.Name="Extended Clip (CLIPIT)"
+                                    ToolTip="Extended Clip (CLIPIT)"
+                                />
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconExOffset.Color}"
+                                    Content="Extended Offset"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="EXOFFSET"
+                                    AutomationProperties.Name="Extended Offset (EXOFFSET)"
+                                    ToolTip="Extended Offset (EXOFFSET)"
+                                />
+                            </WrapPanel>
                         </StackPanel>
                     </local:RibbonPanel>
                     <local:RibbonPanel Title="Layout" RibbonIcon="{StaticResource GhIconViewportScale.Color}">
                         <StackPanel Orientation="Horizontal">
                             <WrapPanel Style="{StaticResource SmallColumn}">
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconAlignSpace.Color}"
+                                    Content="Align Space"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="ALIGNSPACE"
+                                    AutomationProperties.Name="Align Space (ALIGNSPACE)"
+                                    ToolTip="Align Space (ALIGNSPACE)"
+                                />
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconLayoutMerge.Color}"
+                                    Content="Merge Layouts"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="LAYOUTMERGE"
+                                    AutomationProperties.Name="Merge Layouts (LAYOUTMERGE)"
+                                    ToolTip="Merge Layouts (LAYOUTMERGE)"
+                                />
                                 <Button
                                     Style="{StaticResource SmallButton}"
                                     Tag="{StaticResource GhIconViewportScale.Color}"
@@ -5698,6 +5824,109 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     CommandParameter="VPSCALE"
                                     AutomationProperties.Name="List Viewport Scale (VPSCALE)"
                                     ToolTip="List Viewport Scale (VPSCALE)"
+                                />
+                            </WrapPanel>
+                        </StackPanel>
+                    </local:RibbonPanel>
+                    <local:RibbonPanel Title="Draw" RibbonIcon="{StaticResource GhIconBreakLine.Color}">
+                        <StackPanel Orientation="Horizontal">
+                            <Button
+                                Style="{StaticResource BigButton}"
+                                Tag="{StaticResource GhIconBreakLine.Color}"
+                                Content="Break-line&#10;Symbol"
+                                IsEnabled="{Binding Model.HasDocument}"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="BREAKLINE"
+                                AutomationProperties.Name="Break-line Symbol (BREAKLINE)"
+                                ToolTip="Break-line Symbol (BREAKLINE)"
+                            />
+                        </StackPanel>
+                    </local:RibbonPanel>
+                    <local:RibbonPanel Title="Dimension" RibbonIcon="{StaticResource GhIconLeaderAttach.Color}">
+                        <StackPanel Orientation="Horizontal">
+                            <WrapPanel Style="{StaticResource SmallColumn}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button
+                                        Style="{StaticResource SmallButton}"
+                                        Tag="{StaticResource GhIconLeaderAttach.Color}"
+                                        Content="Attach Leader"
+                                        IsEnabled="{Binding Model.HasDocument}"
+                                        Command="{Binding Model.StartCommandCommand}"
+                                        CommandParameter="QLATTACH"
+                                        AutomationProperties.Name="Attach Leader to Annotation (QLATTACH)"
+                                        ToolTip="Attach Leader to Annotation (QLATTACH)"
+                                    />
+                                    <Button
+                                        Style="{StaticResource SplitArrow}"
+                                        Content="▾"
+                                        FontSize="10"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        IsEnabled="{Binding Model.HasDocument}"
+                                        Click="OnRibbonMenu"
+                                        AutomationProperties.Name="Leader Annotation: Attach, Attach Set, Detach Set"
+                                        ToolTip="Leader Annotation: Attach, Attach Set, Detach Set"
+                                    >
+                                        <Button.ContextMenu>
+                                            <ContextMenu
+                                                Style="{StaticResource GhContextMenu}"
+                                                DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                            >
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
+                                                    Header="Attach"
+                                                    InputGestureText="QLATTACH"
+                                                    Tag="{StaticResource GhIconLeaderAttach.Color}"
+                                                    Click="OnSplitChoice"
+                                                    local:CadSplitButtons.TopLabel="Attach Leader"
+                                                    Command="{Binding Model.StartCommandCommand}"
+                                                    CommandParameter="QLATTACH"
+                                                    ToolTip="Attach Leader to Annotation (QLATTACH)"
+                                                />
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
+                                                    Header="Attach Set"
+                                                    InputGestureText="QLATTACHSET"
+                                                    Tag="{StaticResource GhIconLeaderAttachSet.Color}"
+                                                    Click="OnSplitChoice"
+                                                    local:CadSplitButtons.TopLabel="Attach Leader"
+                                                    Command="{Binding Model.StartCommandCommand}"
+                                                    CommandParameter="QLATTACHSET"
+                                                    ToolTip="Attach Leaders to Annotations (QLATTACHSET)"
+                                                />
+                                                <MenuItem
+                                                    Style="{StaticResource GhMenuItem}"
+                                                    Header="Detach Set"
+                                                    InputGestureText="QLDETACHSET"
+                                                    Tag="{StaticResource GhIconLeaderDetach.Color}"
+                                                    Click="OnSplitChoice"
+                                                    local:CadSplitButtons.TopLabel="Attach Leader"
+                                                    Command="{Binding Model.StartCommandCommand}"
+                                                    CommandParameter="QLDETACHSET"
+                                                    ToolTip="Detach Leader Annotations (QLDETACHSET)"
+                                                />
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                </StackPanel>
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconDimImport.Color}"
+                                    Content="Import Style"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="DIMIM"
+                                    AutomationProperties.Name="Import Dimension Style (DIMIM)"
+                                    ToolTip="Import Dimension Style (DIMIM)"
+                                />
+                                <Button
+                                    Style="{StaticResource SmallButton}"
+                                    Tag="{StaticResource GhIconDimExport.Color}"
+                                    Content="Export Style"
+                                    IsEnabled="{Binding Model.HasDocument}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="DIMEX"
+                                    AutomationProperties.Name="Export Dimension Style (DIMEX)"
+                                    ToolTip="Export Dimension Style (DIMEX)"
                                 />
                             </WrapPanel>
                         </StackPanel>

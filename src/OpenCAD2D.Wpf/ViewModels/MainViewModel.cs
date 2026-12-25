@@ -2788,6 +2788,7 @@ namespace OpenCAD2D.Wpf
         {
             CadCommandRegistry registry = CadCommandRegistry.CreateDefault();
             registry.Add(new CadCommand("CLOSE", CloseCommandBody));
+            registry.Add(new CadCommand("REVERT", RevertCommandBody));
             registry.Add(new CadCommand("SELECT", SelectCommandBody));
             AddCloseAllWindowCommands(registry);
             AddWindowCommands(registry);

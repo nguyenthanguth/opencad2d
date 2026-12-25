@@ -222,6 +222,7 @@ namespace OpenCAD2D
                     ["-ATE"] = "-ATTEDIT",
                     ["ED"] = "TEXTEDIT",
                     ["DDEDIT"] = "TEXTEDIT",
+                    ["FS"] = "FASTSEL",
                     ["DR"] = "DRAWORDER",
                     ["G"] = "GROUP",
                     ["-G"] = "-GROUP",

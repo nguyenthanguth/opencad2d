@@ -10952,4 +10952,421 @@
             </DrawingGroup>
         </local:RibbonIcon.Small>
     </local:RibbonIcon>
+
+    <local:RibbonIcon x:Key="GhIconAlignSpace.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M3 5h26v22h-26z" />
+                <GeometryDrawing Brush="{StaticResource GhIconBlue}" Geometry="F1 M8 18h4v4h-4z" />
+                <GeometryDrawing Brush="{StaticResource GhIconTeal}" Geometry="F1 M20 10h4v4h-4z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M12 18 19 13" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M3 5h26v22h-26z" />
+                    <GeometryDrawing Brush="{StaticResource GhIconBlue}" Geometry="F1 M8 18h4v4h-4z" />
+                    <GeometryDrawing Brush="{StaticResource GhIconTeal}" Geometry="F1 M20 10h4v4h-4z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M12 18 19 13" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconBlockToXref.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M3 11h10v10h-10z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M3 11h10v10h-10z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M15 16h6M19 13l3 3-3 3" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M23 7h6v18h-6z" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M3 11h10v10h-10z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M3 11h10v10h-10z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M15 16h6M19 13l3 3-3 3" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M23 7h6v18h-6z" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconBreakLine.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M3 16h8l3-8 4 16 3-8h8" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M3 16h8l3-8 4 16 3-8h8" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconClipIt.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M4 6h24v20h-24z" />
+                <GeometryDrawing
+                    Brush="{StaticResource RibbonTintTeal30}"
+                    Geometry="F1 M16 9a7 7 0 1 0 0 14a7 7 0 1 0 0-14z"
+                />
+                <GeometryDrawing
+                    Pen="{StaticResource RibbonPenBlue2}"
+                    Geometry="F1 M16 9a7 7 0 1 0 0 14a7 7 0 1 0 0-14z"
+                />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M4 6h24v20h-24z" />
+                    <GeometryDrawing
+                        Brush="{StaticResource RibbonTintTeal30}"
+                        Geometry="F1 M16 9a7 7 0 1 0 0 14a7 7 0 1 0 0-14z"
+                    />
+                    <GeometryDrawing
+                        Pen="{StaticResource RibbonPenBlue2}"
+                        Geometry="F1 M16 9a7 7 0 1 0 0 14a7 7 0 1 0 0-14z"
+                    />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconDimExport.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M5 6v10M19 6v10M5 11h14" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M22 17h6v11H10V22" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M18 19h-8M13 16l-3 3 3 3" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M5 6v10M19 6v10M5 11h14" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M22 17h6v11H10V22" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M18 19h-8M13 16l-3 3 3 3" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconDimImport.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M5 6v10M19 6v10M5 11h14" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M22 17h6v11H10V22" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M10 19h8M15 16l3 3-3 3" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M5 6v10M19 6v10M5 11h14" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M22 17h6v11H10V22" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M10 19h8M15 16l3 3-3 3" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconEncloseText.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing
+                    Pen="{StaticResource RibbonPenTeal2}"
+                    Geometry="F1 M16 4a12 12 0 1 0 0 24a12 12 0 1 0 0-24z"
+                />
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M11 22 16 10 21 22M13 18h6" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing
+                        Pen="{StaticResource RibbonPenTeal2}"
+                        Geometry="F1 M16 4a12 12 0 1 0 0 24a12 12 0 1 0 0-24z"
+                    />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M11 22 16 10 21 22M13 18h6" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconExOffset.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M5 27V7h20" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M13 27V15h12" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M5 27h0" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M5 27V7h20" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M13 27V15h12" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M5 27h0" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconLayoutMerge.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M3 5h9v10h-9zM3 18h9v9h-9z" />
+                <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M20 8h9v16h-9z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M20 8h9v16h-9z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M14 16h3" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M3 5h9v10h-9zM3 18h9v9h-9z" />
+                    <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M20 8h9v16h-9z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M20 8h9v16h-9z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M14 16h3" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconLeaderAttach.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M4 27 14 15h5" />
+                <GeometryDrawing Brush="{StaticResource GhIconInk}" Geometry="F1 M4 27 6 20l4 4z" />
+                <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M19 9h10v10h-10z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M19 9h10v10h-10z" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M4 27 14 15h5" />
+                    <GeometryDrawing Brush="{StaticResource GhIconInk}" Geometry="F1 M4 27 6 20l4 4z" />
+                    <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M19 9h10v10h-10z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M19 9h10v10h-10z" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconLeaderAttachSet.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M3 17 9 9h4M3 29 9 21h4" />
+                <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M17 5h11v8h-11z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M17 5h11v8h-11z" />
+                <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M17 17h11v8h-11z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M17 17h11v8h-11z" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M3 17 9 9h4M3 29 9 21h4" />
+                    <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M17 5h11v8h-11z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M17 5h11v8h-11z" />
+                    <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M17 17h11v8h-11z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M17 17h11v8h-11z" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconLeaderDetach.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M4 27 12 17h3" />
+                <GeometryDrawing Brush="{StaticResource GhIconInk}" Geometry="F1 M4 27 6 20l4 4z" />
+                <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M20 6h9v9h-9z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M20 6h9v9h-9z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M18 19l6 6M24 19l-6 6" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M4 27 12 17h3" />
+                    <GeometryDrawing Brush="{StaticResource GhIconInk}" Geometry="F1 M4 27 6 20l4 4z" />
+                    <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M20 6h9v9h-9z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M20 6h9v9h-9z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M18 19l6 6M24 19l-6 6" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconListNested.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M4 6h10v10h-10z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M4 6h10v10h-10z" />
+                <GeometryDrawing
+                    Pen="{StaticResource RibbonPenGrey2}"
+                    Geometry="F1 M18 9h10M18 15h10M8 22h20M8 27h20"
+                />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M4 22h0M4 27h0" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M4 6h10v10h-10z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M4 6h10v10h-10z" />
+                    <GeometryDrawing
+                        Pen="{StaticResource RibbonPenGrey2}"
+                        Geometry="F1 M18 9h10M18 15h10M8 22h20M8 27h20"
+                    />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M4 22h0M4 27h0" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconMocoro.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M5 15h12v12h-12z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M5 15h12v12h-12z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M14 8a10 10 0 0 1 12 10" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M22 15l4 3 3-4" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M5 15h12v12h-12z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M5 15h12v12h-12z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M14 8a10 10 0 0 1 12 10" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M22 15l4 3 3-4" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconTextCase.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M3 25 9 7 15 25M5 19h8" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M19 15h8v10h-8v-5h8" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M3 25 9 7 15 25M5 19h8" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M19 15h8v10h-8v-5h8" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconTextFit.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M4 7v18M28 7v18" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M11 21 16 10 21 21M13 17h6" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M7 27h18" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M4 7v18M28 7v18" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M11 21 16 10 21 21M13 17h6" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M7 27h18" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconTextMask.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M3 16h4M25 16h4" />
+                <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M7 7h18v18h-18z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M7 7h18v18h-18z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M12 21 16 11 20 21M13 18h6" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M3 16h4M25 16h4" />
+                    <GeometryDrawing Brush="{StaticResource RibbonTintTeal30}" Geometry="F1 M7 7h18v18h-18z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M7 7h18v18h-18z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M12 21 16 11 20 21M13 18h6" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+    <local:RibbonIcon x:Key="GhIconTextUnmask.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M3 16h26" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M11 22 16 10 21 22M13 18h6" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M22 5l6 6M28 5l-6 6" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M3 16h26" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M11 22 16 10 21 22M13 18h6" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenBlue2}" Geometry="F1 M22 5l6 6M28 5l-6 6" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
 </ResourceDictionary>
