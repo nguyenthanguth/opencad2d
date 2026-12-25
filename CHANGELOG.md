@@ -5,8 +5,18 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 **CHANGED.** A dimension or a LEADER moved, mirrored or turned without its objects stays tied only where its points still
-lie on them, as AutoCAD 2021: a LEADER moved 50 away from its line is untied, one turned about its arrow stays tied, and
-UNDO brings the tie back. A dimension copied without its objects is tied to nothing.
+lie on them, as AutoCAD 2021: a LEADER moved 50 away from its line is untied with `Dimension disassociated.`, one turned
+about its arrow stays tied, and UNDO brings the tie back. A dimension copied without its objects is tied to nothing.
+
+**FIXED.** The arrow of a LEADER tied to an object goes with it: a line moved 20 up takes the arrow 20 up, the other
+vertices where they were, as AutoCAD 2021.
+
+**FIXED.** EXPLODE and `-INSERT *` keep the dimensions and leaders of a block tied, as AutoCAD 2021: to the pieces of the
+block's objects and to the objects of the space their points lie on.
+
+**CHANGED.** A SOLID or gradient hatch whose boundary is opened so that no loop is closed loses its association and stays
+as it was, as AutoCAD 2021; a pattern hatch chosen by Select objects now stays associative when its polyline is opened by
+PEDIT Open, BREAK or Closed set to No, its loop flagged not closed.
 
 **FIXED.** A table's words raise its rows as AutoCAD 2021 lays them out also where OpenCAD2D did not measure them: 40 M's
 in a column of 30 of a style of width factor 0.8 make a row of 9 into 52.5, and tabs and \H codes at an oblique angle
@@ -21,7 +31,7 @@ row of the kind: a DXF drew them on the first such row only.
 arrays kept when the block is inserted, and a value is set on a mirrored INSERT with its words readable.
 
 **FIXED.** REFCLOSE that saves into a reference of R12 keeps each polyline vertex's layer with the vertex after REVERSE or a
-vertex edit, and says `The draw order is not saved: a drawing of R12 keeps none.` where DRAWORDER changed it.
+vertex edit (two vertices on one point of a polyline reversed too), and says `The draw order is not saved: a drawing of R12 keeps none.` where DRAWORDER changed it.
 
 **FIXED.** REGION and 3DSOLID objects have extents: FLATTEN puts an INSERT of a flat solid flat as a whole.
 

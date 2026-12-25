@@ -89,5 +89,67 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0, (int)(hatch.LoopTypeAt(0) & DxfHatchLoopTypes.NotClosed));
             Assert.Equal(400.0, hatch.Area, 9);
         }
+
+        // AutoCAD 2021, CONSTRAINTINFER 0 and 1 (PEDIT, BREAK, entmod, LENGTHEN, MOVE, Closed = No): a SOLID hatch whose
+        // boundary is opened so that no loop is closed loses its association and stays as it was; a pattern keeps it, its
+        // loop flagged not closed; a SOLID with another loop still closed keeps it too.
+        [Theory]
+        [InlineData("SOLID", "PEDIT open", false, false)]
+        [InlineData("SOLID", "BREAK", false, false)]
+        [InlineData("ANSI31", "PEDIT open", false, true)]
+        [InlineData("SOLID", "PEDIT open", true, true)]
+        public void ASolidHatchLosesItsAssociationWhenNoLoopStaysClosed(
+            string pattern,
+            string edit,
+            bool besideASquare,
+            bool associative
+        )
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "PLINE", "0,0", "20,0", "20,20", "0,20", "C");
+
+            if (besideASquare)
+            {
+                Run(session, "PLINE", "60,0", "80,0", "80,20", "60,20", "C");
+            }
+
+            string[] outlines = All<DxfPolyline>(document.ModelSpace).Select(p => p.Handle).ToArray();
+
+            if (pattern == "SOLID")
+            {
+                Run(session, "-HATCH", "P", "SOLID", "S", outlines, Enter, Enter);
+            }
+            else
+            {
+                Run(session, "-HATCH", "P", pattern, "1", "0", "S", outlines, Enter, Enter);
+            }
+
+            string handle = Assert.Single(All<DxfHatch>(document.ModelSpace)).Handle;
+            DxfHatch Now() => (DxfHatch)document.FindEntity(handle);
+            Assert.True(Now().Associative);
+            int from = session.History.Count;
+
+            if (edit == "BREAK")
+            {
+                Run(session, "BREAK", new[] { outlines[0] }, "F", P(0, 8), P(0, 4));
+            }
+            else
+            {
+                Run(session, "PEDIT", new[] { outlines[0] }, "O", Enter);
+            }
+
+            Assert.False(session.IsRunning, string.Join("\n", session.History));
+            Assert.Equal(associative, Now().Associative);
+            Assert.Equal(!associative, session.History.Skip(from).Contains("Hatch boundary associativity removed."));
+
+            if (!associative)
+            {
+                // The hatch stays as it was: its loop closed, of the square's area.
+                Assert.Equal(400.0, Now().Area, 9);
+                Run(session, "UNDO", "1");
+                Assert.True(Now().Associative);
+            }
+        }
     }
 }
