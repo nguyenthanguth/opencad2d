@@ -334,6 +334,7 @@ namespace OpenCAD2D
             if (dimension.Normal.Z < 0.0)
             {
                 PlacePictureInOcs(dimension.Normal, picture);
+                ReadFromBelow(dimension, data, picture);
             }
 
             DropLineweights(dimension.Item.File, picture);
@@ -815,6 +816,45 @@ namespace OpenCAD2D
             foreach (DxfEntity entity in picture)
             {
                 entity.TransformBy(toOcs);
+            }
+        }
+
+        /// <summary>
+        /// The words of a picture laid into the plane of a normal pointing down, as AutoCAD 2021 writes them there: an MTEXT of
+        /// normal (0, 0, 1) in the block, read from the left or from below along the axes of the UCS it was made in (group 51),
+        /// so that an aligned dimension from (0, 0) to (17.32, 10) of a UCS turned 180 about x reads at -30 degrees of it. Words
+        /// given an angle of their own keep that angle.
+        /// </summary>
+        private static void ReadFromBelow(DxfDimension dimension, DxfDimStyleTableRecord style, List<DxfEntity> picture)
+        {
+            // An ordinate dimension reads its group 51 itself; any other is in its turned frame here, where the group is 0.
+            // Seen in the plane of the normal, the x axis of that UCS stands at -51.
+            double level = IsFiniteNumber(dimension.HorizontalRotation) ? dimension.HorizontalRotation : 0.0;
+            var axis = new GeoVector2(Math.Cos(level), -Math.Sin(level));
+
+            foreach (DxfMText words in picture.OfType<DxfMText>())
+            {
+                GeoVector3 direction = words.Direction;
+
+                if (dimension.TextRotation != 0.0)
+                {
+                    direction = new GeoVector3(-direction.X, direction.Y, 0.0);
+                }
+                else
+                {
+                    double on = direction.X * axis.X + direction.Y * axis.Y;
+                    double up = axis.X * direction.Y - axis.Y * direction.X;
+                    bool readable =
+                        on > Tolerance.Default.EqualVector || (on >= -Tolerance.Default.EqualVector && up > 0.0);
+
+                    if (readable == style.Dimtxtdirection)
+                    {
+                        direction = new GeoVector3(-direction.X, -direction.Y, 0.0);
+                    }
+                }
+
+                words.Normal = new GeoVector3(0.0, 0.0, 1.0);
+                words.Direction = direction;
             }
         }
 

@@ -106,6 +106,7 @@ namespace OpenCAD2D.Wpf
             file.Document = null;
             file.Session = null;
             file.Synced = 0;
+            file.Earlier = Array.Empty<string>();
             file.Views.Clear();
             PluginDocuments.RaiseDestroyed(old);
 

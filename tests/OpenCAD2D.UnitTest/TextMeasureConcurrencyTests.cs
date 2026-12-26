@@ -14,8 +14,25 @@ namespace OpenCAD2D.UnitTest
     /// same numbers as measuring each one alone, even with fresh faces and documents each round and concurrent TrueType
     /// catalog scans.
     /// </summary>
-    public sealed class TextMeasureConcurrencyTests
+    [Collection(ViewerSpeedCollection.Name)] // Takes the measure away: a plot of another test leaves it set for the process.
+    public sealed class TextMeasureConcurrencyTests : IDisposable
     {
+        private readonly Func<string, bool, bool, string, double> _measure = CadTrueTypeFonts.MeasureWidth;
+
+        private readonly Func<string, bool, bool, double> _em = CadTextInk.CanvasEm;
+
+        public TextMeasureConcurrencyTests()
+        {
+            CadTrueTypeFonts.MeasureWidth = null;
+            CadTextInk.CanvasEm = null;
+        }
+
+        public void Dispose()
+        {
+            CadTrueTypeFonts.MeasureWidth = _measure;
+            CadTextInk.CanvasEm = _em;
+        }
+
         private readonly struct Snapshot : IEquatable<Snapshot>
         {
             internal Snapshot(
@@ -213,7 +230,6 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public async Task MeasuringTheSameTextsAndDimensionsAcrossManyThreads_MatchesSingleThreadedBaselineExactly()
         {
-            Assert.Null(CadTrueTypeFonts.MeasureWidth);
             string arialPath = CadTrueTypeFonts.PathOf("Arial", false, false);
             Snapshot baseline = MeasureOnce(arialPath);
 

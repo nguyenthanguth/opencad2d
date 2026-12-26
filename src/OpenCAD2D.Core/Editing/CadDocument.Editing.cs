@@ -1032,6 +1032,15 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Gives the step of the group open now another name.</summary>
+        internal void RenameGroup(string name)
+        {
+            if (_groupDepth > 0)
+            {
+                _groupName = name;
+            }
+        }
+
         /// <summary>Closes the group <see cref="BeginGroup"/> opened; the outermost makes its edits one undo step, if it made any.</summary>
         /// <exception cref="InvalidOperationException">Thrown when no group is open.</exception>
         public void EndGroup()

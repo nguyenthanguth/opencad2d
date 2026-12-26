@@ -481,7 +481,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                string typed = (c.Input.Text ?? string.Empty).Trim();
+                string typed = (c.Input.Text ?? string.Empty).Trim().TrimStart('_');
 
                 if (typed.Length > 0 && "YES".StartsWith(typed, StringComparison.OrdinalIgnoreCase))
                 {
@@ -651,7 +651,7 @@ namespace OpenCAD2D
                             Array.Empty<string>(),
                             "N"
                         );
-                        string typed = (c.Input.Text ?? string.Empty).Trim();
+                        string typed = (c.Input.Text ?? string.Empty).Trim().TrimStart('_');
 
                         if (
                             c.Input.IsNone

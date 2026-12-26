@@ -279,7 +279,15 @@ namespace OpenCAD2D
                 weight,
                 keepLengths,
                 // A line an edit placed stays where it was put.
-                turnLoneAngles: (pinned == null || pinned.Count == 0) && pinnedVars == null
+                turnLoneAngles: (pinned == null || pinned.Count == 0) && pinnedVars == null,
+                placed: pinned == null && pinnedVars == null
+                    ? null
+                    : new HashSet<string>(
+                        (pinned ?? Enumerable.Empty<string>()).Concat(
+                            pinnedVars?.Where(p => p.Value.Count > 0).Select(p => p.Key) ?? Enumerable.Empty<string>()
+                        ),
+                        StringComparer.OrdinalIgnoreCase
+                    )
             );
         }
 
@@ -437,10 +445,7 @@ namespace OpenCAD2D
                         // An angle is read in the sector it was read in.
                         if (constraint.Kind == CadDimKind.Angular && constraint.Direction != 1)
                         {
-                            double turned =
-                                (parameter.Value - CadDimConstraint.AngleBetween(constraint.Direction, 0.0))
-                                * Math.Sign(constraint.Direction);
-                            parameter.Value = (turned % 360.0 + 360.0) % 360.0;
+                            parameter.Value = CadDimConstraint.InSector(parameter.Value, constraint.Direction);
                         }
                     }
                 }

@@ -196,7 +196,8 @@ namespace OpenCAD2D
             List<CadRef> refs,
             GeoPoint2 location,
             string typedName,
-            string typedExpression
+            string typedExpression,
+            int sector = 1
         )
         {
             CadConstraintSettings settings = c.Session.Constraints;
@@ -215,6 +216,13 @@ namespace OpenCAD2D
             }
 
             double measured = Measured(work, kind, refs, out int direction);
+
+            if (sector != 1)
+            {
+                measured = CadDimConstraint.InSector(measured, sector);
+                direction = sector;
+            }
+
             string anchor = refs[0].Handle;
             CadSolveResult before = CadConstraints.Solve(work, null, anchor);
 
@@ -699,9 +707,10 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 at3 = c.Input.Point;
-                List<CadRef> refs3 = ThreePointAngularRefsFor(work, vertex, p1, p2, at3);
+                var refs3 = new List<CadRef> { vertex, p1, p2 };
+                int sector3 = ThreePointSector(work, refs3, at3);
 
-                foreach (CadPrompt p in FinishDimensional(c, work, CadDimKind.Angular, refs3, at3))
+                foreach (CadPrompt p in FinishDimensional(c, work, CadDimKind.Angular, refs3, at3, sector: sector3))
                 {
                     yield return p;
                 }
@@ -781,25 +790,36 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 at = c.Input.Point;
-            List<CadRef> refs = AngularRefsFor(work, first, second, at, c.Session.Tolerance);
+            var refs = new List<CadRef> { first, second };
+            int sector = AngularSectorFor(work, first, second, at, c.Session.Tolerance);
 
-            foreach (CadPrompt p in FinishDimensional(c, work, CadDimKind.Angular, refs, at))
+            foreach (CadPrompt p in FinishDimensional(c, work, CadDimKind.Angular, refs, at, sector: sector))
             {
                 yield return p;
             }
         }
 
+        // A block's angle parameter holds its ends in the order the angle runs.
         private static List<CadRef> ThreePointAngularRefsFor(
             CadConstraints.Work work,
             CadRef vertex,
             CadRef p1,
             CadRef p2,
             GeoPoint2 at
-        )
+        ) =>
+            ThreePointSector(work, new List<CadRef> { vertex, p1, p2 }, at) == 1
+                ? new List<CadRef> { vertex, p1, p2 }
+                : new List<CadRef> { vertex, p2, p1 };
+
+        /// <summary>
+        /// The sector (<see cref="CadDimConstraint.AngleBetween"/>) of an angle of three points at <paramref name="at"/>, the
+        /// ends staying in the order they were picked, as AutoCAD 2021 keeps them: the second one turns when the value changes.
+        /// </summary>
+        private static int ThreePointSector(CadConstraints.Work work, List<CadRef> refs, GeoPoint2 at)
         {
-            GeoPoint2 v = AtOf(work, vertex);
-            GeoPoint2 a = AtOf(work, p1);
-            GeoPoint2 b = AtOf(work, p2);
+            GeoPoint2 v = AtOf(work, refs[0]);
+            GeoPoint2 a = AtOf(work, refs[1]);
+            GeoPoint2 b = AtOf(work, refs[2]);
             double ang1 = Math.Atan2(a.Y - v.Y, a.X - v.X);
             double ang2 = Math.Atan2(b.Y - v.Y, b.X - v.X);
             double angAt = Math.Atan2(at.Y - v.Y, at.X - v.X);
@@ -817,14 +837,14 @@ namespace OpenCAD2D
                 offset += 2.0 * Math.PI;
             }
 
-            return offset <= sweep ? new List<CadRef> { vertex, p1, p2 } : new List<CadRef> { vertex, p2, p1 };
+            return offset <= sweep ? 1 : -1;
         }
 
         /// <summary>
-        /// Orders the two line references of an angular constraint so the directed angle matches the sector at
-        /// <paramref name="at"/> rather than its reflex complement.
+        /// The sector (<see cref="CadDimConstraint.AngleBetween"/>) in which two lines, kept in the order picked, hold the
+        /// angle shown at <paramref name="at"/>: 1 where the lines do not cross.
         /// </summary>
-        private static List<CadRef> AngularRefsFor(
+        private static int AngularSectorFor(
             CadConstraints.Work work,
             CadRef first,
             CadRef second,
@@ -842,7 +862,7 @@ namespace OpenCAD2D
 
             if (!Meet(line1, line2, tolerance, out GeoPoint2 vertex))
             {
-                return forward;
+                return 1;
             }
 
             AngularSector(
@@ -857,11 +877,8 @@ namespace OpenCAD2D
                 out _,
                 out double sweep
             );
-            double displayed = sweep * 180.0 / Math.PI;
-            double ab = Measured(work, CadDimKind.Angular, forward, out _);
-            var reversed = new List<CadRef> { second, first };
-            double ba = Measured(work, CadDimKind.Angular, reversed, out _);
-            return Math.Abs(ba - displayed) + 1E-9 < Math.Abs(ab - displayed) ? reversed : forward;
+            double between = Measured(work, CadDimKind.Angular, forward, out _);
+            return CadDimConstraint.AngleSector(between, sweep * 180.0 / Math.PI, tolerance);
         }
 
         private static IEnumerable<CadPrompt> DcRound(CadCommandContext c, bool diameter)
@@ -926,10 +943,16 @@ namespace OpenCAD2D
             CadDimKind kind,
             List<CadRef> refs,
             GeoPoint2 at,
-            bool writeMeasured = true
+            bool writeMeasured = true,
+            int sector = 1
         )
         {
             double measured = Measured(work, kind, refs, out _);
+
+            if (sector != 1)
+            {
+                measured = CadDimConstraint.InSector(measured, sector);
+            }
 
             if (writeMeasured)
             {
@@ -947,7 +970,7 @@ namespace OpenCAD2D
                 out string name,
                 out string expression
             );
-            ApplyDimensional(c, work, kind, refs, at, name, expression == plain ? null : expression);
+            ApplyDimensional(c, work, kind, refs, at, name, expression == plain ? null : expression, sector);
         }
 
         private static IEnumerable<CadPrompt> DimConstraintCommand(CadCommandContext c)
@@ -1308,6 +1331,7 @@ namespace OpenCAD2D
             IReadOnlyList<DxfOsnapPointRef> points = dimension.DimAssoc.PointReferences;
             CadDimKind kind;
             var refs = new List<CadRef>();
+            int sector = 1;
 
             switch (dimension)
             {
@@ -1388,7 +1412,9 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 at = new GeoPoint2(twoLines.ArcPoint.X, twoLines.ArcPoint.Y);
-                refs.AddRange(AngularRefsFor(work, r0, r2, at, c.Session.Tolerance));
+                refs.Add(r0);
+                refs.Add(r2);
+                sector = AngularSectorFor(work, r0, r2, at, c.Session.Tolerance);
             }
             else if (dimension is DxfPoint3AngularDimension threePoint)
             {
@@ -1405,7 +1431,8 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 at = new GeoPoint2(threePoint.ArcPoint.X, threePoint.ArcPoint.Y);
-                refs.AddRange(ThreePointAngularRefsFor(work, rv, ra, rb, at));
+                refs.AddRange(new[] { rv, ra, rb });
+                sector = ThreePointSector(work, refs, at);
             }
             else
             {
@@ -1425,6 +1452,13 @@ namespace OpenCAD2D
 
             CadConstraintSettings settings = c.Session.Constraints;
             double measured = Measured(work, kind, refs, out int direction);
+
+            if (sector != 1)
+            {
+                measured = CadDimConstraint.InSector(measured, sector);
+                direction = sector;
+            }
+
             string name = work.Set.NextName(CadDimConstraint.PrefixOf(kind));
             var constraint = new CadDimConstraint(kind, refs, name)
             {
