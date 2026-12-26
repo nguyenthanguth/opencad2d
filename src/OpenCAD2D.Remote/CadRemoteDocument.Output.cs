@@ -124,13 +124,19 @@ namespace OpenCAD2D.Remote
         /// <returns>The file written and what it could not hold.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path or the format is null.</exception>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed, the format or version is not known, the file is there and not to be replaced, or is the drawing's own file, or the app does not do the request.</exception>
-        public CadRemoteSavedCopy SaveCopy(string path, string format, string version, bool overwrite)
+        public CadRemoteSavedCopy SaveCopy(string path, string format, string version, bool overwrite) =>
+            SaveCopy(path, format, version, overwrite, quiet: false);
+
+        /// <summary><see cref="SaveCopy(string, string, string, bool)"/>; <paramref name="quiet"/> for a file a tool writes for
+        /// its own reading, of which the app's save events are not told.</summary>
+        internal CadRemoteSavedCopy SaveCopy(string path, string format, string version, bool overwrite, bool quiet)
         {
             JsonObject answer = Ask(RemoteOps.SaveCopy, r =>
                 r.Set("path", path ?? throw new ArgumentNullException(nameof(path)))
                     .Set("format", format ?? throw new ArgumentNullException(nameof(format)))
                     .Set("version", version)
                     .Set("overwrite", overwrite)
+                    .Set("quiet", quiet)
             );
             return new CadRemoteSavedCopy(
                 answer.GetString("path"),

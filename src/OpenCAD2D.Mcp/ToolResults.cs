@@ -28,6 +28,25 @@ namespace OpenCAD2D.Mcp
         public bool Open { get; set; }
     }
 
+    /// <summary>What <c>list_drawings</c> answers.</summary>
+    internal sealed class DrawingListResult
+    {
+        public List<ListedDrawing> Drawings { get; } = new List<ListedDrawing>();
+    }
+
+    /// <summary>One open drawing of <c>list_drawings</c>; current for the one the other tools work on.</summary>
+    internal sealed record ListedDrawing(string Name, string Path, bool Modified, bool Current);
+
+    /// <summary>What <c>close_drawing</c> answers.</summary>
+    internal sealed class ClosedDrawingResult
+    {
+        /// <summary>Gets or sets the name of the drawing closed.</summary>
+        public string Closed { get; set; }
+
+        /// <summary>Gets or sets whether it was saved first.</summary>
+        public bool Saved { get; set; }
+    }
+
     /// <summary>What <c>open_drawing</c>, <c>new_drawing</c> and <c>save</c> answer: which drawing the tools work on now.</summary>
     internal sealed class DrawingResult
     {
