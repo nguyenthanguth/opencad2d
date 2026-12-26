@@ -8,9 +8,10 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// What a layout's own viewport keeps of layers, frozen ones and overrides, after LAYOUT Copy, LAYOUT Template and WBLOCK *,
-    /// as AutoCAD 2021 does (measured in accoreconsole): a copy takes the frozen layers and the overrides of colour, linetype
-    /// and lineweight, not of transparency; a layout of a template takes the frozen layers only; a whole drawing keeps all.
+    /// What the viewports of a layout, its own and a floating one, keep of layers, frozen ones and overrides, after LAYOUT
+    /// Copy, LAYOUT Template and WBLOCK *, as AutoCAD 2021 does (measured in accoreconsole): a copy takes the frozen layers
+    /// and the overrides of colour, linetype and lineweight, not of transparency; a layout of a template takes the frozen
+    /// layers only; a whole drawing keeps all.
     /// </summary>
     public class SheetOverridesCopyTests
     {
@@ -25,40 +26,30 @@ namespace OpenCAD2D.UnitTest
             Run(session, "MV", P(10, 10), P(210, 110));
             Run(session, "CLAYER", "A", "LINE", P(0, 150), P(100, 150), Enter, "CLAYER", "B");
             Run(session, "LINE", P(0, 160), P(100, 160), Enter, "CLAYER", "0");
-            Run(session, "VPLAYER", "Color", "1", "A", "Current", "Ltype", "Hidden", "A", "Current");
-            Run(
-                session,
-                "LWeight",
-                "0.50",
-                "A",
-                "Current",
-                "TRansparency",
-                "50",
-                "A",
-                "Current",
-                "Freeze",
-                "B",
-                "Current"
-            );
+            Run(session, "VPLAYER", "Color", "1", "A", "All", "Ltype", "Hidden", "A", "All");
+            Run(session, "LWeight", "0.50", "A", "All", "TRansparency", "50", "A", "All", "Freeze", "B", "All");
             Run(session, Enter);
             return session;
         }
 
-        private static DxfViewport SheetViewport(DxfDatabase database, string layout) =>
-            database
-                .Layouts.Single(l => l.LayoutName == layout)
-                .BlockTableRecord.OfType<DxfViewport>()
-                .Single(v => !v.IsErased && v.Number == 1);
-
         private static void Keeps(DxfDatabase database, string layout, bool colorAndLines, bool transparency)
         {
-            DxfViewport sheet = SheetViewport(database, layout);
-            Assert.Equal("B", Assert.Single(sheet.GetFrozenLayers()).Name);
-            DxfLayerViewportProperties look = database.LayerTable["A"].GetViewportOverrides(sheet);
-            Assert.Equal(colorAndLines, look.IsColorOverridden);
-            Assert.Equal(colorAndLines, look.IsLinetypeOverridden);
-            Assert.Equal(colorAndLines, look.IsLineWeightOverridden);
-            Assert.Equal(transparency, look.IsTransparencyOverridden);
+            DxfViewport[] viewports = database
+                .Layouts.Single(l => l.LayoutName == layout)
+                .BlockTableRecord.OfType<DxfViewport>()
+                .Where(v => !v.IsErased)
+                .ToArray();
+            Assert.Equal(2, viewports.Length);
+
+            foreach (DxfViewport viewport in viewports)
+            {
+                Assert.True(viewport.GetFrozenLayers().Count == 1, "vp " + viewport.Number + " of " + layout);
+                DxfLayerViewportProperties look = database.LayerTable["A"].GetViewportOverrides(viewport);
+                Assert.Equal(colorAndLines, look.IsColorOverridden);
+                Assert.Equal(colorAndLines, look.IsLinetypeOverridden);
+                Assert.Equal(colorAndLines, look.IsLineWeightOverridden);
+                Assert.Equal(transparency, look.IsTransparencyOverridden);
+            }
         }
 
         [Fact]

@@ -95,16 +95,8 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Start(document, "EXTMIN");
             Assert.False(session.IsRunning);
-            Assert.Equal(
-                "EXTMIN = "
-                    + CadCommandContext.Length(document.Database.Extmin.X)
-                    + ","
-                    + CadCommandContext.Length(document.Database.Extmin.Y)
-                    + ","
-                    + CadCommandContext.Length(document.Database.Extmin.Z)
-                    + " (read only)",
-                session.History.Last()
-            );
+            // AutoCAD 2021 (accoreconsole), an empty drawing at LUNITS 2 and LUPREC 4.
+            Assert.Equal("EXTMIN = 1.0000E+20,1.0000E+20,1.0000E+20 (read only)", session.History.Last());
 
             Run(session, "SETVAR", "DWGNAME");
             Assert.Equal("DWGNAME = \"blank.dxf\" (read only)", session.History.Last());

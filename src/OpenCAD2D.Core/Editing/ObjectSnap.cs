@@ -2017,7 +2017,13 @@ namespace OpenCAD2D
                 }
 
                 // Nor Nearest or Perpendicular: AutoCAD 2021 gives them on the sides of a frame's rows alone (probe GHTH2).
-                if (!inside && !hasAnalytical && Has(CadSnapModes.Nearest))
+                // No Nearest either on the dot of a polyline of no length, which it gives END alone.
+                if (
+                    !inside
+                    && !hasAnalytical
+                    && Has(CadSnapModes.Nearest)
+                    && !(sampled && (b - a).Length <= Tolerance.EqualPoint)
+                )
                 {
                     nearest.Add(new Candidate(CadSnapKind.Nearest, foot, item.Handle, reach));
                 }
@@ -2601,25 +2607,29 @@ namespace OpenCAD2D
             GeoVector2 fromCenter = basePoint.Value - center;
             double d = fromCenter.Length;
 
-            if (Has(CadSnapModes.Perpendicular) && d > Tolerance.EqualPoint)
+            if (Has(CadSnapModes.Perpendicular))
             {
-                double angle = Math.Atan2(fromCenter.Y, fromCenter.X);
+                // From the centre every radius is square: AutoCAD 2021 takes the point at 0 or at 180 degrees.
+                double angle = d > Tolerance.EqualPoint ? Math.Atan2(fromCenter.Y, fromCenter.X) : 0.0;
+                double taken = double.MaxValue;
 
-                // Both points where the line through the centre meets the rim are perpendicular to it; the one nearer the cursor is taken.
+                // Both points where the line through the centre meets the rim are perpendicular to it; the one nearer the
+                // cursor is taken, and of two as near, as AutoCAD 2021 takes it, the one towards the point drawn from.
                 foreach (double a in new[] { angle, angle + Math.PI })
                 {
                     if (Covers(arc, a))
                     {
                         arc.PointAt(a, out double px, out double py);
                         var foot = new GeoPoint2(px, py);
-                        onObject.Add(
-                            new Candidate(
-                                CadSnapKind.Perpendicular,
-                                foot,
-                                arc.Handle,
-                                reach + (foot - cursor).Length * 1E-9
-                            )
-                        );
+                        double away = (foot - cursor).Length;
+
+                        if (away >= taken - Tolerance.EqualPoint)
+                        {
+                            continue;
+                        }
+
+                        taken = away;
+                        onObject.Add(new Candidate(CadSnapKind.Perpendicular, foot, arc.Handle, reach + away * 1E-9));
                     }
                 }
             }

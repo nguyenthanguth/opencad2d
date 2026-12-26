@@ -30,6 +30,10 @@ namespace OpenCAD2D.UnitTest
             {
                 entity = new DxfCircle(at, new GeoVector3(0, 0, 1), 1E-12);
             }
+            else if (kind == "arc")
+            {
+                entity = new DxfArc(at, new GeoVector3(0, 0, 1), 1E-12, 0, 1);
+            }
             else
             {
                 var polyline = new DxfPolyline();
@@ -53,6 +57,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("polyline of one")]
         [InlineData("polyline of two")]
         [InlineData("circle")]
+        [InlineData("arc")] // AutoCAD 2021: an arc of radius 1E-12 is taken by a window and counted in the extents.
         public void ADotIsShownCountedInTheExtentsAndSelectedByAWindow(string kind)
         {
             CadDocument document = Drawing(kind);
@@ -91,6 +96,44 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(found, result.Kind);
             Assert.Equal(100.0, result.Point.X, 6);
             Assert.Equal(50.0, result.Point.Y, 6);
+        }
+
+        // AutoCAD 2021 (accoreconsole): a polyline's dot gives END alone, no NEA, where a line's gives END, MID and NEA.
+        [Theory]
+        [InlineData("polyline of two")]
+        public void APolylinesDotGivesNoNearestAndNoMidpoint(string kind)
+        {
+            CadDocument document = Drawing(kind);
+            var snap = new ObjectSnap(Tight) { Modes = CadSnapModes.Nearest | CadSnapModes.Midpoint };
+
+            Assert.Equal(
+                CadSnapKind.None,
+                snap.Snap(document.GetPickIndex(document.ModelSpace), P(100.3, 50.2), 1.0).Kind
+            );
+        }
+
+        // A dot in a clipped block is shown where the boundary holds it, as any other entity of the block, and not outside.
+        [Theory]
+        [InlineData("line", 100, 1)]
+        [InlineData("circle", 100, 1)]
+        [InlineData("line", 500, 0)]
+        public void ADotOfAClippedBlockIsShownInsideTheBoundaryAlone(string kind, double x, int dots)
+        {
+            var db = new DxfDatabase("AC1032");
+            var block = new DxfBlockTableRecord { Name = "C" };
+            db.BlockTable.Add(block);
+            var at = new GeoPoint3(x, 50, 0);
+            block.AppendEntity(
+                kind == "line" ? (DxfEntity)new DxfLine(at, at) : new DxfCircle(at, new GeoVector3(0, 0, 1), 1E-12)
+            );
+            block.AppendEntity(new DxfLine(new GeoPoint3(95, 45, 0), new GeoPoint3(105, 45, 0)));
+            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), block));
+            CadDocument document = CadDocument.From(db, "clipped.dxf");
+
+            Run(Session(document), "XCLIP", "ALL", Enter, "N", "R", P(90, 40), P(110, 60));
+
+            // The line of the block, and the dot where the boundary holds it; the boundary's frame apart.
+            Assert.Equal(1 + dots, document.GetDisplay(document.ModelSpace).Items.Count(i => !i.IsClipFrame));
         }
 
         [Theory]

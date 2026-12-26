@@ -36,6 +36,7 @@ namespace OpenCAD2D
             public CadRemoteToolRun Live;
             public string Name;
             public string Token;
+            public int DocumentId;
             public CadRemoteToolRunOutcome? Outcome;
 
             public bool IsEnded => Live == null;
@@ -321,6 +322,7 @@ namespace OpenCAD2D
                     Live = run,
                     Name = run.Name,
                     Token = run.Token,
+                    DocumentId = run.DocumentId,
                 };
 
                 try
@@ -587,7 +589,7 @@ namespace OpenCAD2D
 
                             if (committed.Get("document") == null)
                             {
-                                TellModified(committed, request);
+                                TellModified(committed, request.GetLong("doc", -1));
                             }
 
                             return committed;

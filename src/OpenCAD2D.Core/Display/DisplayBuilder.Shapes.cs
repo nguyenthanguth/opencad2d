@@ -204,10 +204,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The dot of a LINE of no length, a polyline of equal vertices or of one, or a circle of no size, which the library
+        /// The dot of a LINE of no length, a polyline of equal vertices or of one, or a circle or an arc of no size, which the library
         /// reads no shape of: AutoCAD 2021 shows one pixel for each, plots it as wide as its lineweight, takes it by a window
         /// and counts it in the extents. A LINE is a chain of its two ends, snapped by END, MID and NEA; a polyline one
-        /// taken as samples, by its ends; a circle stays one, by CEN, NEA and QUA. Nothing for any other entity.
+        /// taken as samples, by its ends; a circle or an arc is a circle, by CEN, NEA and QUA. Nothing for any other entity.
         /// </summary>
         private void AddDot(
             DxfEntity entity,
@@ -232,9 +232,10 @@ namespace OpenCAD2D
             double x = at.X(placed.X, placed.Y);
             double y = at.Y(placed.X, placed.Y);
 
-            if (entity is DxfCircle circle)
+            if (entity is DxfCircle || entity is DxfArc)
             {
-                list.Add(new DisplayArc2(x, y, circle.Radius * at.Scale, 0.0, 2.0 * Math.PI, style, handle, layer));
+                double radius = (entity is DxfCircle circle ? circle.Radius : ((DxfArc)entity).Radius) * at.Scale;
+                list.Add(new DisplayArc2(x, y, radius, 0.0, 2.0 * Math.PI, style, handle, layer));
                 return;
             }
 
@@ -252,6 +253,8 @@ namespace OpenCAD2D
                     return line.StartPoint;
                 case DxfCircle circle when circle.Radius >= 0.0 && circle.Radius <= slack:
                     return circle.Center;
+                case DxfArc arc when arc.Radius >= 0.0 && arc.Radius <= slack:
+                    return arc.Center;
                 case DxfPolyline polyline when polyline.NumberOfVertices > 0:
                     GeoPoint3 first = polyline.GetPoint3dAt(0);
 

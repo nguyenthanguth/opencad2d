@@ -127,6 +127,23 @@ namespace OpenCAD2D.Remote.UnitTest
         }
 
         [Fact]
+        public void ARequestOfARunEndedWithEsc_TellsThatItsChangesWereTakenBack()
+        {
+            using (var scene = new Scene())
+            {
+                scene.Run.RunCommand("LINE", new GeoPoint2(0, 0), new GeoPoint2(5, 5), "");
+                scene.Drawing.Regen();
+                Assert.True(scene.Drawing.IsModified);
+                scene.Host.OnAppThread(() => scene.Host.SessionOf(scene.Document).Escape());
+
+                CadRemoteException refused = Assert.Throws<CadRemoteException>(() => scene.Run.Write("late"));
+
+                Assert.True(refused.IsCancelled);
+                Assert.False(scene.Drawing.IsModified);
+            }
+        }
+
+        [Fact]
         public void ACommandThatChangesAnotherDrawing_TellsOfThatOneToo()
         {
             using (var harness = new Harness())

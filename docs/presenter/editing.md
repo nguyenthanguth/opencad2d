@@ -1468,12 +1468,10 @@ found as typed, and `"nofile.dwt": Can't find file.` says it is not there) and `
 `Layout(s) in drawing:` and the sheets of the file, and asks again, names are parted by commas and take wild cards (`Lay*`), a name
 the file has no sheet of is passed over, and where none is found `The specified layout(s) were not found in <file>.` is said and the
 question asked again; Enter ends it. The file may be a DWT or DWG (read as a DWG) or a DXF. Each sheet comes as the last tabs, with
-its page settings and everything in it, its own viewport 1 made again (with the layers frozen on it, not its layer overrides,
-as AutoCAD 2021 brings it in; LAYOUT Copy within a drawing keeps the frozen layers and the overrides of colour, linetype,
-lineweight and plot style, not of transparency), and its layers, linetypes and styles; the layout shown does not change,
-nothing is said, and the whole is one undo step. A layer's colour, linetype, lineweight, transparency and plot style for a
-viewport come with the sheet; a drawing with no true colours takes the nearest colour of the index, one of AutoCAD 2000 no
-transparency, and one plotted by colour no plot style. A sheet takes its own name where the drawing has no layout of that name, else
+its page settings and everything in it, its own viewport 1 made again, and its layers, linetypes and styles; the layout shown
+does not change, nothing is said, and the whole is one undo step. The layers frozen on the sheet and in its viewports come
+with it; a layer's overrides for a viewport do not, as AutoCAD 2021 brings none (LAYOUT Copy within a drawing keeps the
+overrides of colour, linetype, lineweight and plot style, not of transparency). A sheet takes its own name where the drawing has no layout of that name, else
 `Layout3-Plan`: the first N that no layout of the drawing starts with (the numbers AutoCAD 2021 gave: with Layout1, Layout2 and Plan
 there, a second Plan was Layout3-Plan and Layout1 then Layout4-Layout1). SAveas asks `Enter layout to save to template <Layout1>:`
 and `Enter name of output file:` and writes the drawing as a template of that one layout: the other layouts out, model space empty,
@@ -5821,7 +5819,9 @@ that with LASTPOINT (50, 200), PER on the line y = -40 and then (70, 30) give th
 CIRCLE 3P takes TAN as touching the object
 and PER on a line as the circle that has its centre on it. PER on a line beside a circle is the foot of the other end, so
 the pick on the circle alone chooses among the answers. PLINE defers nothing, as AutoCAD 2021 defers nothing there: TAN
-and PER at its start are measured from the last point.
+and PER at its start are measured from the last point, and so are they at ARC's start point. PER on a circle picked as near
+to one of its two feet as to the other takes the one on the side of the point it is measured from, and PER from the centre
+of a circle gives its point at 0 or 180 degrees, whichever is nearer the pick.
 
 A deferred pick leaves LASTPOINT where it was, and a `@dx,dy` or `@distance<angle` typed next counts from it, as CIRCLE 2P
 and 3P do. At LINE's next point the offset is the line itself, its direction and length: TAN takes the circle or arc where

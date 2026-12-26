@@ -183,6 +183,11 @@ namespace OpenCAD2D.UnitTest
             Assert.NotEqual(string.Empty, after);
         }
 
+        // AutoCAD 2021 (accoreconsole): VPLAYER All in paper space writes the override on the sheet's own viewport, number 1,
+        // as on the floating ones, for colour, linetype, lineweight and transparency alike.
+        private static IEnumerable<string> SheetFirst(CadDocument document, List<string> viewports) =>
+            new[] { CadViewportLayerEditor.SheetViewport(document.CurrentSpace).Handle }.Concat(viewports);
+
         private static void NoPreparation(CadDocument document, List<string> viewports) { }
 
         /// <summary>Overrides the colour of every layer in the first two viewports and the lineweight of the odd layers in the last, so that there is something to take out.</summary>
@@ -216,7 +221,7 @@ namespace OpenCAD2D.UnitTest
                 new object[] { "Color", "1", "L*", "All" },
                 (document, viewports) =>
                 {
-                    foreach (string viewport in viewports)
+                    foreach (string viewport in SheetFirst(document, viewports))
                     {
                         for (int i = 0; i < Layers; i++)
                         {
@@ -256,7 +261,7 @@ namespace OpenCAD2D.UnitTest
                 new object[] { "Ltype", "Continuous", "L1*", "All" },
                 (document, viewports) =>
                 {
-                    foreach (string viewport in viewports)
+                    foreach (string viewport in SheetFirst(document, viewports))
                     {
                         for (int i = 10; i < Layers; i++)
                         {
@@ -282,7 +287,7 @@ namespace OpenCAD2D.UnitTest
                 new object[] { "LWeight", "0.35", "L*", "All" },
                 (document, viewports) =>
                 {
-                    foreach (string viewport in viewports)
+                    foreach (string viewport in SheetFirst(document, viewports))
                     {
                         for (int i = 0; i < Layers; i++)
                         {
@@ -310,7 +315,7 @@ namespace OpenCAD2D.UnitTest
                 new object[] { "TRansparency", "50", "L*", "All" },
                 (document, viewports) =>
                 {
-                    foreach (string viewport in viewports)
+                    foreach (string viewport in SheetFirst(document, viewports))
                     {
                         for (int i = 0; i < Layers; i++)
                         {

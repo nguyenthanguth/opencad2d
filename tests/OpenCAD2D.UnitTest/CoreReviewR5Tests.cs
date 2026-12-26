@@ -295,7 +295,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ALayoutImportedFromAnotherDrawing_GivesItsViewportsTheOverridesOfTheOriginals()
+        public void ALayoutImportedFromAnotherDrawing_GivesItsViewportsNoOverride()
         {
             CadDocument source = TwoLayouts(out _, out _);
             DxfLayout from = source.Database.Layouts.Single(l => l.LayoutName == "Layout2");
@@ -307,8 +307,8 @@ namespace OpenCAD2D.UnitTest
             DxfLayout made = target.Database.Layouts.Single(l => l.LayoutName == "Imported");
             DxfViewport copied = made.BlockTableRecord.OfType<DxfViewport>().Single(v => v.Number > 1);
             DxfLayerTableRecord dim = target.Database.LayerTable["DIM"];
-            Assert.True(dim.HasViewportOverrides(copied));
-            Assert.Equal(1, dim.GetViewportOverrides(copied).Color.ColorIndex);
+            // AutoCAD 2021 (accoreconsole): LAYOUT Template brings no override of a layer for a viewport.
+            Assert.False(dim.HasViewportOverrides(copied));
         }
 
         [Theory]

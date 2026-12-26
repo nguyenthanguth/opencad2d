@@ -169,13 +169,21 @@ namespace OpenCAD2D
             {
                 Dispatch(() =>
                 {
+                    long run = request.GetLong("run", -1);
+
                     if (request.Get("doc") != null)
                     {
-                        TellModified(failure, request);
+                        TellModified(failure, request.GetLong("doc", -1));
                     }
-                    else
+                    else if (
+                        // A run that has ended too: Esc takes its changes back before the refusal is told.
+                        run > 0
+                        && run <= int.MaxValue
+                        && _runs.TryGetValue((int)run, out RunEntry entry)
+                        && SameToken(entry.Token, token)
+                    )
                     {
-                        TellRunDrawing(failure, LiveRun(request, token).Document);
+                        TellModified(failure.Set("doc", (long)entry.DocumentId), entry.DocumentId);
                     }
 
                     return 0;
@@ -183,17 +191,15 @@ namespace OpenCAD2D
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
-                // A run that has ended, or an app that is closing: the failure is told as it is.
+                // An app that is closing: the failure is told as it is.
             }
 
             return failure;
         }
 
-        /// <summary>Adds to an answer whether the drawing the request names has changes not saved, where it is still open.</summary>
-        private void TellModified(JsonObject answer, JsonObject request)
+        /// <summary>Adds to an answer whether the drawing of an id has changes not saved, where it is still open.</summary>
+        private void TellModified(JsonObject answer, long id)
         {
-            long id = request.GetLong("doc", -1);
-
             if (
                 id > 0
                 && id <= int.MaxValue
@@ -296,7 +302,7 @@ namespace OpenCAD2D
 
             if (answer.Get("document") == null)
             {
-                TellModified(answer, request);
+                TellModified(answer, request.GetLong("doc", -1));
             }
 
             return answer;

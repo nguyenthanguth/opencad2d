@@ -89,7 +89,8 @@ namespace OpenCAD2D.UnitTest
             Snap(session, CadSnapModes.Perpendicular, "20,-40");
             Run(session, "20,40");
 
-            Is(session, 20, 0, 40);
+            // AutoCAD 2021 (accoreconsole): PER takes the foot of LASTPOINT, (80, -40) after the LINE, at once: (50, 0), r 50.
+            Is(session, 50, 0, 50);
         }
 
         [Fact]

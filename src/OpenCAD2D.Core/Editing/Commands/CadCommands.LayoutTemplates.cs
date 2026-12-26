@@ -338,11 +338,10 @@ namespace OpenCAD2D
         /// <summary>
         /// Copies the page settings and the entities of a layout into a new one: the sheet's own viewport (number 1) is made again,
         /// as a layout of the drawing makes it, not cloned, since a viewport appended to a layout is numbered from 2 and the copy
-        /// would show model space across its sheet; the other viewports and entities are cloned, and each viewport cloned is
-        /// given the overrides of layers (colour, linetype, lineweight, transparency, plot style) its original has. The sheet's
-        /// own viewport made again keeps the layers frozen on it and, in a copy within the drawing, its overrides of colour,
-        /// linetype, lineweight and plot style, not of transparency, as AutoCAD 2021's LAYOUT Copy does; a layout of a
-        /// template keeps the frozen layers alone.
+        /// would show model space across its sheet; the other viewports and entities are cloned. The layers frozen in a viewport
+        /// come with it. In a copy within the drawing each viewport, the sheet's own too, takes the overrides of colour,
+        /// linetype, lineweight and plot style its original has, not those of transparency; a layout of another drawing takes
+        /// no override, as AutoCAD 2021's LAYOUT Copy and Template do.
         /// </summary>
         private static void CopySheet(DxfDatabase source, DxfDatabase target, DxfLayout from, DxfLayout layout)
         {
@@ -368,10 +367,18 @@ namespace OpenCAD2D
             if (entities.Count > 0)
             {
                 IReadOnlyList<DxfEntity> copies = source.WblockCloneObjects(entities, layout.BlockTableRecord);
-                CarryOverrides(source, target, entities, copies, false);
+
+                for (int i = 0; i < entities.Count && i < copies.Count; i++)
+                {
+                    if (entities[i] is DxfViewport original && copies[i] is DxfViewport copy)
+                    {
+                        CarryFrozen(target, original, copy);
+                    }
+                }
 
                 if (ReferenceEquals(source, target))
                 {
+                    CarryOverrides(source, entities, copies);
                     CadArrays.ReassociateCopies(target, layout.BlockTableRecord, entities, copies);
                 }
             }
@@ -379,54 +386,49 @@ namespace OpenCAD2D
             // After the entities, whose clone brings the layers they are on into another drawing.
             if (made != null)
             {
-                CarrySheet(source, target, sheet, made);
-            }
-        }
+                CarryFrozen(target, sheet, made);
 
-        /// <summary>What the sheet's own viewport made again takes of the layers of the one it is made of.</summary>
-        private static void CarrySheet(DxfDatabase source, DxfDatabase target, DxfViewport sheet, DxfViewport made)
-        {
-            var frozen = sheet
-                .GetFrozenLayers()
-                .Where(l => target.LayerTable.Has(l.Name))
-                .Select(l => target.LayerTable[l.Name])
-                .ToList();
-
-            if (frozen.Count > 0)
-            {
-                made.FreezeLayersInViewport(frozen);
-            }
-
-            if (ReferenceEquals(source, target))
-            {
-                CarryOverrides(source, target, new[] { sheet }, new[] { made }, false, transparency: false);
+                if (ReferenceEquals(source, target))
+                {
+                    CarryOverrides(source, new[] { sheet }, new[] { made });
+                }
             }
         }
 
         /// <summary>
-        /// Gives each viewport cloned the overrides of layers its original has: the colour, linetype, lineweight, transparency and
-        /// plot style a layer keeps for a viewport by the viewport's handle, which the clone, given a handle of its own, would
-        /// otherwise show without. A layer of the same name in the drawing the copy is in is given them; a linetype or plot style
-        /// that drawing has not is left out, as are a transparency in one of R2000 and a plot style in one plotted by colour.
-        /// Where the viewports are moved and not copied (<paramref name="moved"/>), the overrides of the originals, which are
-        /// taken out of the drawing, are taken out too.
+        /// Freezes in a viewport copied the layers frozen in its original, those the drawing of the copy has by name: the clone
+        /// of a viewport into another drawing does not name them.
         /// </summary>
-        /// <param name="from">The drawing the originals are in.</param>
-        /// <param name="to">The drawing the copies are in.</param>
+        private static void CarryFrozen(DxfDatabase target, DxfViewport original, DxfViewport copy)
+        {
+            var frozen = original
+                .GetFrozenLayers()
+                .Where(l => target.LayerTable.Has(l.Name))
+                .Select(l => target.LayerTable[l.Name])
+                .ToList();
+            copy.ThawAllLayersInViewport();
+
+            if (frozen.Count > 0)
+            {
+                copy.FreezeLayersInViewport(frozen);
+            }
+        }
+
+        /// <summary>
+        /// Gives each viewport cloned the overrides of layers its original has: the colour, linetype, lineweight and plot style
+        /// a layer keeps for a viewport by the viewport's handle, which the clone, given a handle of its own, would otherwise
+        /// show without. The transparency is left behind, as AutoCAD 2021's LAYOUT Copy leaves it.
+        /// </summary>
+        /// <param name="database">The drawing the originals and the copies are in.</param>
         /// <param name="originals">The entities cloned.</param>
         /// <param name="copies">Their clones, in the same order.</param>
-        /// <param name="moved">Whether the originals are taken out of the drawing after the copy.</param>
-        /// <param name="transparency">Whether the transparency is given too.</param>
         private static void CarryOverrides(
-            DxfDatabase from,
-            DxfDatabase to,
+            DxfDatabase database,
             IReadOnlyList<DxfEntity> originals,
-            IReadOnlyList<DxfEntity> copies,
-            bool moved,
-            bool transparency = true
+            IReadOnlyList<DxfEntity> copies
         )
         {
-            List<DxfLayerTableRecord> layers = from.LayerTable.ToList();
+            List<DxfLayerTableRecord> layers = database.LayerTable.ToList();
 
             for (int i = 0; i < originals.Count && i < copies.Count; i++)
             {
@@ -442,50 +444,27 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    if (to.LayerTable.Has(layer.Name))
+                    DxfLayerViewportProperties was = layer.GetViewportOverrides(original);
+                    DxfLayerViewportProperties now = layer.GetViewportOverrides(copy);
+
+                    if (was.IsColorOverridden)
                     {
-                        DxfLayerViewportProperties was = layer.GetViewportOverrides(original);
-                        DxfLayerViewportProperties now = to.LayerTable[layer.Name].GetViewportOverrides(copy);
-
-                        if (was.IsColorOverridden)
-                        {
-                            // The nearest colour of the index in a drawing that takes no true ones.
-                            now.Color =
-                                !was.Color.IsByColor || to.File.TakesTrueColours
-                                    ? was.Color
-                                    : DxfColor.FromColorIndex(DxfColorMethod.ByAci, was.Color.ColorIndex);
-                        }
-
-                        if (was.IsLinetypeOverridden && to.LinetypeTable.Has(was.Linetype))
-                        {
-                            now.Linetype = was.Linetype;
-                        }
-
-                        if (was.IsLineWeightOverridden)
-                        {
-                            now.LineWeight = was.LineWeight;
-                        }
-
-                        // A drawing of R2000 has no transparency, one plotted by colour no plot style.
-                        if (transparency && was.IsTransparencyOverridden && to.File.Supports(1018))
-                        {
-                            now.Transparency = was.Transparency;
-                        }
-
-                        if (
-                            was.IsPlotStyleOverridden
-                            && !to.PlotStyleMode
-                            && to.PlotStyleNameDictionary != null
-                            && to.PlotStyleNameDictionary.Contains(was.PlotStyleName)
-                        )
-                        {
-                            now.PlotStyleName = was.PlotStyleName;
-                        }
+                        now.Color = was.Color;
                     }
 
-                    if (moved)
+                    if (was.IsLinetypeOverridden)
                     {
-                        layer.RemoveViewportOverrides(original);
+                        now.Linetype = was.Linetype;
+                    }
+
+                    if (was.IsLineWeightOverridden)
+                    {
+                        now.LineWeight = was.LineWeight;
+                    }
+
+                    if (was.IsPlotStyleOverridden && !database.PlotStyleMode)
+                    {
+                        now.PlotStyleName = was.PlotStyleName;
                     }
                 }
             }

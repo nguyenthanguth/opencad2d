@@ -137,7 +137,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void OnThePaper_TheViewportSelected_IsTheOneTheColumnsActOn_AndNoneLeavesThemGrey()
+        public void OnThePaper_TheViewportSelected_IsTheOneTheColumnsActOn_AndNoneActsOnTheSheets()
         {
             OnRoom(
                 (model, viewport) =>
@@ -147,9 +147,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                     using (LayerManagerViewModel manager = model.CreateLayerManager())
                     {
                         Assert.True(manager.HasViewportColumns);
-                        Assert.False(manager.HasTargetViewport);
+                        // AutoCAD 2021: in paper space the current viewport is the sheet's own (CVPORT 1), and VPLAYER
+                        // Current writes on it (accoreconsole; the palette itself was not measured).
+                        Assert.True(manager.HasTargetViewport);
+                        DxfViewport sheet = CadViewportLayerEditor.SheetViewport(model.Document.CurrentSpace);
                         manager.Rows.Single(r => r.Name == "WALLS").IsVpFrozen = true;
-                        Assert.False(manager.Rows.Single(r => r.Name == "WALLS").IsVpFrozen);
+                        Assert.True(manager.Rows.Single(r => r.Name == "WALLS").IsVpFrozen);
+                        Assert.Equal("WALLS", Assert.Single(sheet.GetFrozenLayers()).Name);
+                        manager.Rows.Single(r => r.Name == "WALLS").IsVpFrozen = false;
+                        Assert.Empty(sheet.GetFrozenLayers());
                     }
 
                     model.Document.Selection.Set(new[] { viewport });
