@@ -407,6 +407,7 @@ namespace OpenCAD2D
         {
             _lastNamed = null;
             _lastState = null;
+            _byColor = null;
             Array.Clear(_layerSlots, 0, _layerSlots.Length);
             _layerSlotNext = 0;
             _merged.Clear();
@@ -790,6 +791,7 @@ namespace OpenCAD2D
         /// </summary>
         private void ClearBuildCaches()
         {
+            _ownPlotStyles.Clear();
             _patterns.Clear();
 
             if (_orders.Count > KeptCacheEntries)
@@ -1052,6 +1054,7 @@ namespace OpenCAD2D
             _sawPaperOrientation = false;
             _lastNamed = null;
             _lastState = null;
+            _byColor = null;
             Array.Clear(_layerSlots, 0, _layerSlots.Length);
             _layerSlotNext = 0;
             _building = list;
@@ -2797,6 +2800,9 @@ namespace OpenCAD2D
 
             public string BlockLinetype { get; set; }
 
+            /// <summary>The plot style of the reference whose block this frame draws (<see cref="PlotStyleToken"/>); null outside a block and in a drawing of colour-dependent styles.</summary>
+            public string BlockPlotStyle { get; set; }
+
             /// <summary>The builder whose linetype table owns <see cref="BlockLinetype"/>; null for the builder drawing the entity.</summary>
             public DisplayBuilder BlockLinetypeSource { get; set; }
 
@@ -2855,6 +2861,7 @@ namespace OpenCAD2D
                     BlockColorIndex = BlockColorIndex,
                     BlockAlpha = BlockAlpha,
                     BlockLinetype = BlockLinetype,
+                    BlockPlotStyle = BlockPlotStyle,
                     BlockLinetypeSource = BlockLinetypeSource,
                     Depth = Depth + 1,
                     Parent = this,
@@ -2920,8 +2927,93 @@ namespace OpenCAD2D
             inner.BlockAlpha = style.Alpha;
             inner.BlockLinetype = blockLinetype;
             inner.BlockLinetypeSource = linetypeSource ?? this;
+            inner.BlockPlotStyle =
+                owner == null || (_byColor ?? (_byColor = _database.PlotStyleMode)).Value
+                    ? frame.BlockPlotStyle
+                    : PlotStyleToken(owner, frame.BlockPlotStyle, Prefixed(owner.Layer ?? "0"));
             return inner;
         }
+
+        /// <summary>
+        /// What names the plot style of an entity, as AutoCAD 2021 plots the objects of blocks: its own style; by ByBlock that
+        /// of the reference it is in (Normal outside one); by ByLayer its layer's. The layer of a reference is its own, layer 0
+        /// too (<paramref name="layer"/>), while that of an object on layer 0 is the one it is drawn on (empty).
+        /// </summary>
+        private string PlotStyleToken(DxfEntity entity, string block, string layer)
+        {
+            // The entities of a block are asked once for every reference to it: what they hold is read once a build.
+            if (!_ownPlotStyles.TryGetValue(entity.Item, out (string Type, string Pointer) own))
+            {
+                DxfFile file = entity.Item.File;
+                string held = file.CommonValueOf(entity.Item, 380)?.Trim();
+                string named = held == null || held == "3" ? file.CommonValueOf(entity.Item, 390)?.Trim() : null;
+                _ownPlotStyles.Add(entity.Item, own = (held, named));
+            }
+
+            string type = own.Type;
+
+            if (type == "1")
+            {
+                return block ?? CadPlotStyleResolver.NormalToken;
+            }
+
+            if (type == "2")
+            {
+                return CadPlotStyleResolver.NormalToken;
+            }
+
+            if (own.Pointer != null)
+            {
+                return CadPlotStyleResolver.HandleToken + own.Pointer;
+            }
+
+            if (layer.Length == 0)
+            {
+                return string.Empty;
+            }
+
+            if (!_layerTokens.TryGetValue(layer, out string token))
+            {
+                _layerTokens.Add(layer, token = CadPlotStyleResolver.LayerToken + layer);
+            }
+
+            return token;
+        }
+
+        private readonly Dictionary<string, string> _layerTokens = new Dictionary<string, string>(
+            StringComparer.Ordinal
+        );
+
+        private readonly Dictionary<DxfItem, (string Type, string Pointer)> _ownPlotStyles =
+            new Dictionary<DxfItem, (string Type, string Pointer)>();
+
+        // Whether the drawing plots by colour, read once a build: the header is asked for every reference otherwise.
+        private bool? _byColor;
+
+        // A style as above, saying what names its plot style: one object for each of the two.
+        private DisplayStyle WithPlotStyle(DisplayStyle style, string plotStyle)
+        {
+            if (plotStyle == null)
+            {
+                return style;
+            }
+
+            if (!_plotStyled.TryGetValue((style, plotStyle), out DisplayStyle named))
+            {
+                named = new DisplayStyle(style.Rgb, style.LineWeight, style.Dashes, style.DashPhase)
+                {
+                    ColorIndex = style.ColorIndex,
+                    Alpha = style.Alpha,
+                    PlotStyle = plotStyle,
+                };
+                _plotStyled.Add((style, plotStyle), named);
+            }
+
+            return named;
+        }
+
+        private readonly Dictionary<(DisplayStyle, string), DisplayStyle> _plotStyled =
+            new Dictionary<(DisplayStyle, string), DisplayStyle>();
 
         private static string LinetypeOf(DxfEntity entity, Frame frame, LayerState layer, out DisplayBuilder source)
         {
@@ -3101,14 +3193,20 @@ namespace OpenCAD2D
             {
                 if (!reusedDashes || alpha != 255)
                 {
-                    return new DisplayStyle(rgb, weight, dashes) { ColorIndex = index, Alpha = alpha };
+                    return WithPlotStyle(
+                        new DisplayStyle(rgb, weight, dashes) { ColorIndex = index, Alpha = alpha },
+                        PlotStyleOf(entity, frame)
+                    );
                 }
 
-                return DashedStyleOf(rgb, weight, index, dashes);
+                return WithPlotStyle(DashedStyleOf(rgb, weight, index, dashes), PlotStyleOf(entity, frame));
             }
 
-            return PlainStyleOf(rgb, weight, index, alpha);
+            return WithPlotStyle(PlainStyleOf(rgb, weight, index, alpha), PlotStyleOf(entity, frame));
         }
+
+        private string PlotStyleOf(DxfEntity entity, Frame frame) =>
+            frame.BlockPlotStyle == null ? null : PlotStyleToken(entity, frame.BlockPlotStyle, string.Empty);
 
         private DisplayStyle DashedStyleOf(int rgb, double weight, int colorIndex, double[] dashes)
         {
@@ -7656,6 +7754,7 @@ namespace OpenCAD2D
                     : new DisplayStyle(style.Rgb, style.LineWeight, null)
                     {
                         ColorIndex = style.ColorIndex,
+                        PlotStyle = style.PlotStyle,
                         Alpha = style.Alpha,
                     };
 
@@ -8322,7 +8421,7 @@ namespace OpenCAD2D
                         hatch.GradientShift,
                         stopPositions,
                         stopColors,
-                        PlainStyleOf(mid, style.LineWeight, 0, style.Alpha),
+                        WithPlotStyle(PlainStyleOf(mid, style.LineWeight, 0, style.Alpha), style.PlotStyle),
                         handle,
                         layerName
                     )
@@ -8361,7 +8460,7 @@ namespace OpenCAD2D
                 AddFilled(
                     list,
                     filled,
-                    PlainStyleOf(bgRgb, style.LineWeight, bgIndex, style.Alpha),
+                    WithPlotStyle(PlainStyleOf(bgRgb, style.LineWeight, bgIndex, style.Alpha), style.PlotStyle),
                     handle,
                     layerName,
                     hatchFill: true
@@ -8392,7 +8491,10 @@ namespace OpenCAD2D
             }
 
             // The pattern's own dashes are in its lines; the hatch's linetype is not laid over them, as AutoCAD lays none.
-            DisplayStyle plain = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha);
+            DisplayStyle plain = WithPlotStyle(
+                PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha),
+                style.PlotStyle
+            );
             DisplaySegments2 segments =
                 pattern.Lines.Count > DisplaySegments2.MostKept
                     ? new DisplaySegments2(

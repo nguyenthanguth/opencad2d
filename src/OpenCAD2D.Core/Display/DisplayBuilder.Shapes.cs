@@ -1693,7 +1693,10 @@ namespace OpenCAD2D
             }
 
             ResolveColor(mlineStyle.FillColor, frame, layer, out int fillRgb, out int fillIndex);
-            DisplayStyle fillStyle = PlainStyleOf(fillRgb, entityStyle.LineWeight, fillIndex, entityStyle.Alpha);
+            DisplayStyle fillStyle = WithPlotStyle(
+                PlainStyleOf(fillRgb, entityStyle.LineWeight, fillIndex, entityStyle.Alpha),
+                entityStyle.PlotStyle
+            );
 
             Affine2 under = frame.Matrix;
             GeoTransform3 projection = frame.Depth == 0 ? _projection : null;

@@ -4,6 +4,37 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** SUPERHATCH, AutoCAD 2021's Express Tools command: an image, block, xref or wipeout laid over the areas picked,
+in rows and columns spaced by a window, clipped at the boundary and grouped, with a button on the Express Tools tab. A
+block 10 by 10 fills a square 45 by 45 with 25 copies, 9 of them clipped. AutoCAD's dialog is asked on the command line.
+
+**NEW.** BREAKLINE takes `Block`: a block or drawing file with two POINT objects on Defpoints is the break symbol. EXOFFSET
+goes on from the copy at a Shift pick, erases the object offset at a Ctrl pick and deletes copies that lie on one another.
+`(ssx)` asks SSX's filter from AutoLISP, and FASTSEL and FSMODE run inside another command.
+
+**FIXED.** Bold italic of a font with neither face (Impact, Ink Free) is as wide as its regular letters, as AutoCAD 2021
+keeps it, on the canvas and in plots: it was 4% wider.
+
+**FIXED.** In a drawing of named plot styles the objects of a block plot in their own styles, ByBlock in their
+reference's and ByLayer in their layer's, as AutoCAD 2021 does: the reference's style was given to all it drew, and an
+object's own style in a block was not read.
+
+**FIXED.** U and REDO take back and put back the values commands keep for their next run, as AutoCAD 2021 does:
+CIRCLERAD, POLYSIDES, DONUTID, DONUTOD, OFFSETDIST, INSNAME, HPNAME, HPSCALE and HPANG stayed at what the undone command
+left.
+
+**FIXED.** `entmod` of an annotative TEXT or ATTDEF draws it anew where its current scale is its default one: set to Fit
+between two points, it kept the old place and width factor on screen.
+
+**FIXED.** A table and an arc length or large radial dimension are `IAcadTable`, `IAcadDimArcLength` and
+`IAcadDimRadialLarge` in ActiveX, where they were plain entities. Dimensions give `Measurement`, hatches
+`NumberOfLoops`, and tables `Rows`, `Columns`, `GetText` and `SetText`.
+
+**FIXED.** MOCORO takes its default `eXit` typed, as `X` or `eXit`: it was an invalid option keyword.
+
+**FIXED.** BLOCKTOXREF gives the layers the xref brings the settings of the layers the block drew on (VISRETAIN 1), and
+removes what only the old block used when the purge is answered Yes.
+
 **FIXED.** `\T` in a TrueType font is as AutoCAD 2021 sets it: a letter moves the pen by its own advance and the rest of
 the tracking times the font's average width, not by its advance times the tracking, the last letter too, in each half of a
 stack as well, and the extents reach the tracked width ("BBBB" of Arial 9 high at `\T0.75;` is 26.40 wide, where it was

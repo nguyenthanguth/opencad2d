@@ -93,6 +93,13 @@ namespace OpenCAD2D
         /// </summary>
         internal int ColorIndex { get; set; }
 
+        /// <summary>
+        /// Gets or sets what names the plot style of an item drawn by a block in a drawing of named plot styles, as
+        /// <see cref="CadPlotStyleResolver"/> reads it; null for an item of the space itself, whose entity and layer say it.
+        /// Set once, where the style is made, as <see cref="ColorIndex"/> is.
+        /// </summary>
+        internal string PlotStyle { get; set; }
+
         /// <summary>Gets or sets the resolved opacity of the style for plotting with transparency on (0 transparent to 255 solid); 255 on screen builds.</summary>
         internal byte Alpha { get; set; } = 255;
 

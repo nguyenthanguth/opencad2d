@@ -32,6 +32,7 @@ namespace OpenCAD2D.UnitTest
             "QLATTACHSET",
             "QLDETACHSET",
             "BREAKLINE",
+            "SUPERHATCH",
             "EXOFFSET",
             "XLIST",
             "-XLIST",

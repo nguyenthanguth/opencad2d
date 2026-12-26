@@ -157,7 +157,10 @@ AutoCAD 2021 does, and a PDF underlay likewise keeps its own colours under `.ctb
 monochrome, fade and contrast settings. A named table (`.stb`) gives an object the style its entity names (group 380 of 3 and 390, the entry of
 the drawing's ACAD_PLOTSTYLENAME), else its layer's (group 390 of the layer), else Normal, matching a style's internal name
 first and then its localized name (so AutoCAD's `"Style 1"` and `"30% Screen"` match `Style_1` and `30%_Screen`); ByBlock
-is taken as Normal, and a block reference given a style gives it to everything it draws.
+outside a block is Normal. The objects of a block are each found by their own, as AutoCAD 2021 plots them: an object
+with a style plots in it whatever its reference has, ByBlock takes the style of the reference it is in, ByLayer that of
+the layer it is drawn on. A reference that is ByLayer has its own layer's style, layer 0's on layer 0: a line ByBlock in
+a reference on layer 0 plots Normal though that reference stands in one on a layer of another style.
 [`CadPlotStyleResolver`](xref:OpenCAD2D.CadPlotStyleResolver) does it for the items of a plot and
 is open to a caller that plots by itself:
 

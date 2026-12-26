@@ -317,7 +317,55 @@ namespace OpenCAD2D.Lisp
             Method("Evaluate", hatch, 0, NoParameters, (o, a) =>
                 As<DxfHatch>(o).NumberOfLoops > 0 ? (object)null : throw Automation("Invalid input")
             );
+            Property("NumberOfLoops", hatch, o => As<DxfHatch>(o).NumberOfLoops);
+            RegisterDimensionMeasurement();
+            RegisterTableCellMembers();
         }
+
+        /// <summary>A dimension's Measurement, an angle in radians, as the added dimensions are read back.</summary>
+        private void RegisterDimensionMeasurement() =>
+            Property(
+                "Measurement",
+                OfInterfaces(
+                    "IAcadDimRotated",
+                    "IAcadDimAligned",
+                    "IAcadDimAngular",
+                    "IAcadDim3PointAngular",
+                    "IAcadDimRadial",
+                    "IAcadDimDiametric",
+                    "IAcadDimOrdinate",
+                    "IAcadDimArcLength"
+                ),
+                o => As<DxfDimension>(o).Measurement
+            );
+
+        /// <summary>
+        /// A table's Rows and Columns and <c>GetText</c> and <c>SetText</c> of a cell, the rows and columns counted from nought,
+        /// so that a table <c>AddTable</c> made is filled: <c>(vla-SetText table 0 0 "Parts")</c>.
+        /// </summary>
+        private void RegisterTableCellMembers()
+        {
+            Func<LispVlaObject, bool> table = OfInterfaces("IAcadTable");
+            Property("Rows", table, o => As<DxfTable>(o).NumRows);
+            Property("Columns", table, o => As<DxfTable>(o).NumColumns);
+            Method("GetText", table, 2, new[] { LispAxType.Int, LispAxType.Int }, (o, a) =>
+            {
+                DxfTable cells = As<DxfTable>(o);
+                return InTable(cells, (int)a[0], (int)a[1])
+                    ? cells.TextString((int)a[0], (int)a[1])
+                    : throw Automation("Invalid argument");
+            });
+            Method("SetText", table, 3, new[] { LispAxType.Int, LispAxType.Int, LispAxType.String }, (o, a) =>
+            {
+                string handle = As<DxfTable>(o).Handle;
+                Session.OpenLispStep();
+                CadEditResult result = CadTableEditor.SetText(Document, handle, (int)a[0], (int)a[1], (string)a[2]);
+                return result.Succeeded ? (object)null : throw Automation(result.Message);
+            });
+        }
+
+        private static bool InTable(DxfTable table, int row, int column) =>
+            row >= 0 && row < table.NumRows && column >= 0 && column < table.NumColumns;
 
         private LispVlaObject AddHatch(LispVlaObject target, int kind, string name, bool associative, int objects)
         {

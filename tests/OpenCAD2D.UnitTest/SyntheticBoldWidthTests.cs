@@ -37,11 +37,26 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         [InlineData("Impact")]
         [InlineData("Ink Free")]
-        public void ABoldItalicTheSystemMakes_StaysSlanted(string family) =>
-            Assert.NotEqual(
-                SKFontStyleSlant.Upright,
-                SkiaCanvasRenderer.DrawnFace(family, "Arial", true, true).FontSlant
-            );
+        public void ABoldItalicTheSystemMakes_StaysSlanted(string family)
+        {
+            SKTypeface face = SkiaCanvasRenderer.DrawnFace(family, "Arial", true, true);
+
+            Assert.True(SkiaCanvasRenderer.IsThickened(face));
+            Assert.True(SkiaCanvasRenderer.SlantOf(face) < 0f);
+        }
+
+        // AutoCAD 2021's (textbox) of "Hamburgefonts" in Impact 10 high ends at 82.17 in bold italic and 80.02 in bold: the
+        // regular advances under both.
+        [Theory]
+        [InlineData("Impact")]
+        [InlineData("Ink Free")]
+        [InlineData("Lucida Console")]
+        public void ABoldItalicTheSystemMakes_KeepsTheRegularAdvances(string family)
+        {
+            double regular = SkiaCanvasRenderer.MeasureWidth(family, false, false, "Hamburgefonts");
+
+            Assert.Equal(regular, SkiaCanvasRenderer.MeasureWidth(family, true, true, "Hamburgefonts"), 6);
+        }
 
         [Fact]
         public void ABoldFaceOfItsOwn_KeepsItsWiderAdvances()
