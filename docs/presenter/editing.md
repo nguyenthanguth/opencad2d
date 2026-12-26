@@ -1148,6 +1148,15 @@ object first, as AutoCAD 2021 does (console, probes pg and pi). For AutoLISP the
 edges and seeds are three-dimensional, `(72 . 1) (10 0.0 0.0 0.0) (11 10.0 0.0 0.0)`, as AutoCAD gives them. After SOLID
 the pattern prompt offers `<Solid>`, choosing `_S` writes `_SOLID` (while `S`/`SOLID` writes `SOLID`), choosing `_U` writes `_U` (while `U`/`_USER` writes `_USER`), and gradients write `SOLID` (Normal), `SOLID,_O` (Outer) or `SOLID,_I` (Ignore) while leaving `Current hatch pattern:` on the non-gradient pattern.
 
+With Create separate hatches (HPSEPARATE 1) each outer loop is a hatch of its own, and so is an island (a circle,
+polyline, ellipse or spline selected by itself) whose first point lies on the loop round it, or is level with the first
+point of a circle or ellipse round it: a circle 3 centred in one of 8 makes two hatches, one 10 above the centre stays in
+one hatch with the loop round it.
+
+Select objects, answered after points picked, takes the islands round texts out of the areas picked before it, as AutoCAD
+2021 does (of a rectangle with a text and a circle in it the hatch keeps the circle alone); a point picked afterwards
+finds its texts again.
+
 A block reference selected gives a loop for each of its objects, as AutoCAD 2021: a closed one a loop of its own, and an
 open one (a line, an arc, an open polyline) a loop flagged not closed (group 92 = 33, 48 inside a closed one), lines that
 meet ends not being joined into one. Point picking still follows what closes an area. SOLID and a gradient keep the open
@@ -1239,11 +1248,13 @@ tolerance, Create separate hatches, island detection (Normal, Outer, Ignore or N
 doing and asks `Select hatch object:` (the step is the hidden option `Inherit properties` of HATCH, which can also be typed): the
 hatch picked gives the hatches made next its pattern, scale and angle (a pattern whose file an earlier choice named is taken from the
 presenter's own set again), the angle, spacing and crossing of lines the user made, its gradient and the gradient's angle, or its
-solid fill, and what its kind has no use for (the pattern's scale for a solid fill) is left as it was. A pattern that is not one of the presenter's own set (a custom pattern, as one a drawing came with, or one of a .pat file) is held by the lines of the hatch picked, and has those lines copied (taken back to plain lines where the hatch is annotative, so that a new annotative hatch is not scaled twice): the next hatches take its name and its lines, laid from their own origin (as picked, with the angle and scale of the hatch picked; if the angle or scale is changed before the hatch is made, or another pattern is named, the lines are not used and HATCH says as before that the pattern is in no pattern file found), and a hatch picked that holds no lines of such a pattern is refused (`The pattern GONE is in no pattern file and the hatch picked has no lines of it: no properties were inherited.`) and changes nothing; HATCH tells it as AutoCAD
+solid fill, and what its kind has no use for (the pattern's scale for a solid fill) is left as it was. A pattern that is not one of the presenter's own set (a custom pattern, as one a drawing came with, or one of a .pat file) is held by the lines of the hatch picked, and has those lines copied (taken back to plain lines where the hatch is annotative, so that a new annotative hatch is not scaled twice): the next hatches take its name and its lines, laid from their own origin (as picked, with the angle and scale of the hatch picked; if the angle or scale is changed before the hatch is made, or another pattern is named, the lines are not used and HATCH says as before that the pattern is in no pattern file found). Under a turned UCS such lines are turned once, not a second time: where the pattern's file is on the support path, the turn the source was made with is taken out and that of the current UCS given, as AutoCAD 2021's MATCHPROP lays it (made with the UCS turned 45 degrees and carried in the world, lines at 0 run at 0; carried under 45 they run at 45); with no file of the pattern the lines are copied as the hatch picked has them, and a hatch picked that holds no lines of such a pattern is refused (`The pattern GONE is in no pattern file and the hatch picked has no lines of it: no properties were inherited.`) and changes nothing; HATCH tells it as AutoCAD
 does (`Inherited Properties: Name <ANSI37>, Scale <2.0000>, Angle <45>`, the scale to four places as -HATCH's own scale prompt writes it, a
 factor whatever LUNITS says, and the angle as AUPREC and AUNITS do, a gradient or a fill of lines told by its angle alone) and asks for a point again, the areas picked kept. Use Source
 Hatch Origin sets HPINHERIT to 1: the origin of the hatch picked is then the origin of the hatches this run makes; Use Current
-Origin sets 0: they are laid from the origin set (an origin an earlier inherit of the same run took is dropped; one that Origin, Set new origin set stays). What is no hatch is
+Origin sets 0: they are laid from the origin set (an origin an earlier inherit of the same run took is dropped; one that Origin, Set new origin set stays). An edit leaves an annotative hatch at the
+scales it has and adds none, whatever CANNOSCALE is, and one that leaves the pattern keeps its lines (-HATCHEDIT ANnotative
+Yes on an annotative hatch of 1:50 changes nothing), as AutoCAD 2021 does. What is no hatch is
 refused (`Selected object must be a hatch object or associative hatch block.`). In the Hatch Editor tab Match Properties works the other way round from MATCHPROP: it runs the hidden option `Inherit properties` of -HATCHEDIT, which asks `Select hatch object:` and lays what the hatch picked is filled with on the hatches being edited, whatever each was (a gradient picked turns a pattern hatch into that gradient, a pattern picked turns a gradient hatch into that pattern, with the pattern, scale and angle, or the lines, spacing and crossing, or the solid fill, as above), and tells it as above. Use Current Origin leaves each hatch laid from its own origin; Use Source Hatch Origin (HPINHERIT 1) lays each from the origin of the hatch picked. Every hatch edited keeps its boundaries, its association with its objects, its island style and its annotation; all of them change in one undo step, and Esc at the prompt changes none. A pattern that is not one of the presenter's own set is carried the same way, its lines copied onto each hatch edited, before an annotative hatch is made annotative again so that they are scaled with the rest (an annotative hatch given such a pattern stays annotative with its scales), and moved by the difference between its origin and the source's (a hatch another program wrote carries no origin of ours, so Use Current Origin lays its lines from the drawing origin); one with no lines anywhere is refused and every hatch is left as it was. A miss is asked again, and so is an object that is no hatch. The buttons Pick Points, Select, Remove,
 Match Properties and Close first leave the prompt of one of HATCH's options (Select objects, remove Boundaries, the point of Origin)
 with Enter, so that each acts as it does at the start; at the corner of a window they do nothing, for only a corner or Esc answers
@@ -4409,9 +4420,9 @@ of their own, with blocks of their own, so that a change of the one leaves the o
 taken with it into a block by BLOCK, or copied with it by LAYOUT Copy, is
 tied to the copy of the path, as AutoCAD 2021 ties it, a copy made by SCALE with Copy too; BSAVEAS does the same.
 An array with an item moved on its own is copied with the item where it was moved to, and stays an array. ARRAYEDIT of a
-rectangular or polar one makes the item again off its new place by the same amount, as AutoCAD 2021 does (an item moved 2 up
-of (6, 0) is at (10, 2) when the columns are set 10 apart); RESet puts it back in its place. ARRAYEDIT and a change of its
-path still leave a path array with such an item as it is.
+rectangular, polar or path one makes the item again off its new place by the same amount, as AutoCAD 2021 does (an item moved 2 up
+of (6, 0) is at (10, 2) when the columns are set 10 apart); RESet puts it back in its place. The offset stays in the frame of
+the array where a path array's item turns with its path, and a change of the path keeps it.
 
 Arrays stay associative arrays between drawings: PASTECLIP, PASTEBLOCK and PASTEORIG, INSERT of a file, XREF Bind, WBLOCK and REFEDIT of an external reference bring the array with its parameters, and UNDO and REDO give the
 drawing back as it was. A pasted or written array keeps its new place as a moved one does, and a path array pasted with its path is written again on the pasted path; pasted into a drawing of other units both are scaled, and it keeps the curve and no path. REFEDIT of a block saves an array of the block back tied to
@@ -4502,6 +4513,10 @@ form = Dynamic` and asks which; `DCFORM` (and `DIMCONSTRAINT` -> `Form`) loops b
 (`1 associative dimensions converted`, followed by `0 associative dimension(s) could not be converted`). DCDISPLAY (`Enter an option [Show/Hide]<Show>:`, and hidden `Showall`/`Hideall` at both `Select objects:` and `Enter an option [Show/Hide]<Show>:`) shows or hides the dynamic ones of the objects selected, or — for `Showall`/`Hideall` — all dynamic constraints of the drawing.
 
 **An angle that nothing else holds.** Where the two lines of an angle constraint are under no other constraint, a new value turns the second line about the point where they cross and keeps its length, as AutoCAD 2021 does: lines from (0, 0) to (100, 0) and to (70, 70) with ang1 = 30 move the end of the second to (85.73, 49.50) and leave the first. The second line is the second one picked with DCANGULAR, whichever way the angle runs and the lines are drawn: picked the other way round, the flat line turns, to (96.59, 25.88).
+
+A fix constraint moves the turning. Where the whole second line, or both its ends, is fixed and nothing is tied to the first, the first turns about its own start, wherever the lines cross, and a segment of a polyline counts as a line: of lines from (10, 0) to (100, 0) and from (20, 20) to (70, 70), ang1 = 30 with the second fixed moves the end of the first to (96.93, 23.29). Where one point of the second line is fixed, it turns about that point: with (70, 70) fixed its other end goes to (-15.73, 20.50).
+
+Constraints that share no object are solved each by itself, and a change draws again only the dimensions whose points or words it changes: the 200th DCANGULAR between 400 lines takes 0.13 s (0.5 s before).
 
 An angle of three points turns the same way: a new value turns the whole line of the end picked second about the vertex, keeping its length. Where its two points and its vertex lie on two lines that nothing else holds and MOVE takes one of them, the other line is moved across, keeping its length and direction, by the least that keeps the angle: of the lines (0, 0)-(100, 0) and (10, 20)-(80, 90) with the angle at (0, 0), moving the flat one up 10 leaves the other at (5.03, 24.41)-(75.03, 94.41).
 

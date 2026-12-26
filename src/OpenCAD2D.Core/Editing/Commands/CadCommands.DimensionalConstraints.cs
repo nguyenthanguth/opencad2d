@@ -293,7 +293,8 @@ namespace OpenCAD2D
             string handle = null;
             CadEditResult applied = c.Apply(planned, s =>
             {
-                CadConstraints.Commit(work, result);
+                // The network is written once, below, with the new dimension's handle: twice took 12 ms more at 200.
+                CadConstraints.Commit(work, result, write: false);
                 handle = AddConstraintDimension(s, c, work, constraint, parameter.Value, location, style);
             });
 
