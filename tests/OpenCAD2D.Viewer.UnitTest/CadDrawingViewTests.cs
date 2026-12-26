@@ -155,6 +155,56 @@ namespace OpenCAD2D.Viewer.UnitTest
             );
         }
 
+        // At 1 000 pixels a unit a line 200 000 long reaches 100 million pixels past the view: WPF's single precision lost it.
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(10000000.0)]
+        public void ALineFarLongerThanTheViewLiesWhereItIsAtADeepZoom(double origin)
+        {
+            Sta.Run(() =>
+            {
+                double x = origin + 0.1;
+                double y = origin + 0.05;
+                var list = new DisplayList2();
+                list.Add(
+                    new DisplayPolyline2(
+                        new[] { x - 100000.0, y - 100000.0 / 3.0, x + 100000.0, y + 100000.0 / 3.0 },
+                        false,
+                        Red,
+                        "A",
+                        "0"
+                    )
+                );
+                var view = new DisplayBox(origin, origin, origin + 0.2, origin + 0.1);
+                DrawingGroup group = CadDrawing.ToWpf(list, 1000.0, Colors.Black, view);
+                Picture picture = Picture.Of(200, 100, group, 1000.0, 0.0, 0.0, Colors.Black);
+
+                // A third of a pixel up for each pixel across, through the middle.
+                foreach (int column in new[] { 10, 100, 190 })
+                {
+                    int expected = (int)(50.0 - (column + 0.5 - 100.0) / 3.0);
+                    Assert.True(picture.Count(c => (c >> 16) > 0x40, column, expected - 1, column, expected + 1) > 0);
+                    Assert.Equal(1, Math.Sign(picture.Count(c => (c >> 16) > 0x40, column, 0, column, 99)));
+                }
+
+                Assert.Equal(0.2, group.Bounds.Width, 6);
+                Assert.Equal(0.1, group.Bounds.Height, 6);
+            });
+        }
+
+        [Fact]
+        public void ARayBesideTheViewReachesIntoIt()
+        {
+            Sta.Run(() =>
+            {
+                var wide = new DisplayStyle(0xFF0000, 2.11, null);
+                var list = new DisplayList2();
+                list.Add(new DisplayRay2(999.8, 1900.0, 0.0, 1.0, true, wide, "A", "0"));
+
+                Assert.True(Shown(CadDrawing.ToWpf(list, 10.0, Colors.Black, View), 10.0).Count(IsRed) > 500);
+            });
+        }
+
         // The guide: a database changed beside the document is shown after Regen.
         [Fact]
         public void ALayerAddedToTheDatabaseIsSeenAfterRegen()

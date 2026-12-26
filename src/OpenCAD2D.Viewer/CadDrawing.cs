@@ -23,7 +23,8 @@ namespace OpenCAD2D.Viewer
         /// <see cref="CadDocument.GetDisplay"/>; without it the words are laid out as 0.6 of their height a letter. It does
         /// the work once for a document. A measure another part of the program has set, as the app's, is left as it is. A
         /// drawing made in memory may be prepared while it is empty, so that its dimensions are measured in those fonts too:
-        /// call <see cref="CadDocument.Regen"/> then once its layers, styles and objects are in.
+        /// draw those you add with <see cref="CadDimensionPicture.Redraw"/> then, and call <see cref="CadDocument.Regen"/>
+        /// once its layers, styles and objects are in.
         /// </summary>
         /// <param name="document">The drawing.</param>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
@@ -99,8 +100,9 @@ namespace OpenCAD2D.Viewer
         /// Draws a part of a display list as a frozen <see cref="DrawingGroup"/>, to be laid where the caller knows its
         /// coordinates: the upper left corner of <paramref name="view"/> is (0, 0), whatever the drawing holds, the group is
         /// cut to the view and its bounds are the view's. A point (x, y) of the drawing lies at
-        /// (x - <c>view.MinX</c>, <c>view.MaxY</c> - y). The rest is as
-        /// <see cref="ToWpf(DisplayList2, double, Color, bool)"/> says.
+        /// (x - <c>view.MinX</c>, <c>view.MaxY</c> - y). Where the drawing reaches past some two million pixels, its lines
+        /// and areas are cut to the view in double precision: a line 200 000 long shown at 1 000 pixels a unit lies where
+        /// it is. The rest is as <see cref="ToWpf(DisplayList2, double, Color, bool)"/> says.
         /// </summary>
         /// <param name="drawing">The list, of model space or of a layout.</param>
         /// <param name="pixelsPerUnit">How many WPF units a drawing unit is going to be shown at.</param>
@@ -171,6 +173,15 @@ namespace OpenCAD2D.Viewer
                 view,
                 taken
             );
+
+            // Where the drawing reaches further from the view than WPF's single precision holds, the view's part alone is made,
+            // cut to it in double precision, as the control does at a deep zoom.
+            if (view != null && IsTooFar(scene, view.Value, pixelsPerUnit))
+            {
+                var window = new ViewerWindow(view.Value.Inflate(16.0 / pixelsPerUnit), pixelsPerUnit);
+                scene = new ViewerScene(drawing, ViewerScene.RgbOf(background), showLineWeights, window, scene, shows);
+            }
+
             var group = new DrawingGroup();
 
             // The rays are drawn as far as the view, or the extents and a twentieth round them.
@@ -198,14 +209,30 @@ namespace OpenCAD2D.Viewer
                     context.DrawRectangle(Brushes.Transparent, null, new Rect(0.0, 0.0, reach.Width, reach.Height));
                 }
 
+                // A scene of a window is laid out from its middle, not from the view's corner.
+                double left = view == null ? 0.0 : scene.OriginX - view.Value.MinX;
+                double top = view == null ? 0.0 : view.Value.MaxY - scene.OriginY;
+                bool moved = left != 0.0 || top != 0.0;
+
+                if (moved)
+                {
+                    context.PushTransform(new TranslateTransform(left, top));
+                }
+
                 if (finer)
                 {
                     context.PushTransform(new ScaleTransform(1.0 / scene.Unit, 1.0 / scene.Unit));
                 }
 
-                scene.Draw(context, pixelsPerUnit, reach);
+                // A ray beside the view reaches into it by half its width, as a line does.
+                scene.Draw(context, pixelsPerUnit, view == null ? reach : view.Value.Inflate(16.0 / pixelsPerUnit));
 
                 if (finer)
+                {
+                    context.Pop();
+                }
+
+                if (moved)
                 {
                     context.Pop();
                 }
@@ -219,10 +246,12 @@ namespace OpenCAD2D.Viewer
                     view != null || drawing.Items.Any(item => item is DisplayRay2)
                         ? reach
                         : scene.Extents.Inflate(16.0 / pixelsPerUnit);
+                double originX = view?.MinX ?? scene.OriginX;
+                double originY = view?.MaxY ?? scene.OriginY;
                 var clip = new RectangleGeometry(
                     new Rect(
-                        new Point(box.MinX - scene.OriginX, scene.OriginY - box.MaxY),
-                        new Point(box.MaxX - scene.OriginX, scene.OriginY - box.MinY)
+                        new Point(box.MinX - originX, originY - box.MaxY),
+                        new Point(box.MaxX - originX, originY - box.MinY)
                     )
                 );
                 clip.Freeze();
@@ -231,6 +260,13 @@ namespace OpenCAD2D.Viewer
 
             group.Freeze();
             return group;
+        }
+
+        // Whether a scene laid out from the view's corner would hand WPF more pixels than single precision holds.
+        private static bool IsTooFar(ViewerScene scene, DisplayBox view, double pixelsPerUnit)
+        {
+            DisplayBox all = scene.Extents.IsEmpty ? view : view.Union(scene.Extents);
+            return Math.Max(scene.Reach, Math.Max(all.Width, all.Height)) * pixelsPerUnit > CadViewer.MostPixels;
         }
     }
 }
