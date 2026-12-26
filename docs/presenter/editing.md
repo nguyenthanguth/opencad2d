@@ -1406,7 +1406,9 @@ closes with the last drawing, and opens where and as big as it was left. It can 
 [floats or docks](app.md#palettes-that-float-or-dock). It lists the blocks again once a command or a script is done and makes only the tiles seen: with 5 000 blocks a
 LINE costs what it costs with the palette closed, and one new block is listed, its picture asked for, in under 0.1 s: a block made or defined
 again while the palette is open is copied alone for its picture, so that the drawing is not written again. A layer or
-a text style changed, or a layer merged or deleted, does not draw the pictures again until the palette is opened anew. A script or a program (the Remote client, a Python tool, MCP) that runs INSERT is shown no palette: it is asked
+a text style changed, as a layer's colour or a style's font, or a linetype loaded again, draws the pictures again, and
+so do its U and REDO; a layer or a style added does not. A picture shows the block with the drawing's own layer 0, text
+style Standard and dimension styles, and shows the objects on layer 0 though that layer is off or frozen. A script or a program (the Remote client, a Python tool, MCP) that runs INSERT is shown no palette: it is asked
 -INSERT's prompts, as AutoLISP's `(command "INSERT" ...)` is.
 
 CLASSICINSERT shows the same Insert palette as INSERT: AutoCAD's classic Insert dialog asks the same things (the block
