@@ -928,8 +928,14 @@ namespace OpenCAD2D.Lisp
             _errorModes.Clear();
             _handlingError = false;
             LispApplication.ApplyPending(this);
-            _output.Clear();
-            _chunkStart = 0;
+
+            // What the files vl-load-all brought here wrote, and what their reactors wrote, stays on a line of its own before what
+            // this evaluation writes, as each drawing of AutoCAD shows what is loaded into it.
+            if (_output.Length > 0 && _output[_output.Length - 1] != '\n')
+            {
+                _output.Append('\n');
+            }
+
             _depth = 0;
             _errorModes.Clear();
             _handlingError = false;

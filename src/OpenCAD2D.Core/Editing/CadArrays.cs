@@ -828,6 +828,10 @@ namespace OpenCAD2D
                     return polyline.NumberOfVertices >= 2
                         && Math.Abs(polyline.Normal.X) < 1E-12
                         && Math.Abs(polyline.Normal.Y) < 1E-12;
+                case DxfPolyline3d solid:
+                    // A fitted 3D polyline runs along its curve, which the chain of its vertices would not.
+                    return solid.PolyType == DxfPoly3dType.SimplePoly
+                        && solid.Cast<DxfPolylineVertex3d>().Skip(1).Any();
                 case DxfSpline spline:
                     if (spline.IsNull)
                     {
@@ -876,6 +880,9 @@ namespace OpenCAD2D
                     break;
                 case DxfPolyline polyline:
                     Chain(g, polyline, r2010);
+                    break;
+                case DxfPolyline3d solid:
+                    Chain(g, solid);
                     break;
                 case DxfSpline spline:
                     SplineEdge(g, spline);
@@ -979,6 +986,21 @@ namespace OpenCAD2D
             if (!r2010)
             {
                 g.G(40, 0.0);
+            }
+        }
+
+        /// <summary>A 3D polyline as a chain of lines in space, as AutoCAD 2021 keeps one.</summary>
+        private static void Chain(CadCenterMarks.Gs g, DxfPolyline3d polyline)
+        {
+            List<GeoPoint3> points = polyline.Cast<DxfPolylineVertex3d>().Select(v => v.Position).ToList();
+            int segments = polyline.Closed ? points.Count : points.Count - 1;
+            g.G(90, 47);
+            g.G(90, segments);
+
+            for (int i = 0; i < segments; i++)
+            {
+                g.G(90, 23);
+                LineEdge(g, points[i], points[(i + 1) % points.Count]);
             }
         }
 

@@ -659,6 +659,20 @@ namespace OpenCAD2D
                 face = new CadFontFace(named, null, null, null, styleBold, styleItalic);
             }
 
+            // So is a typeface Windows has not where a font file in the folders gives it: AutoCAD 2021 draws "Qonsolas" from
+            // the .ttf that holds that family, and the library measures the words in it.
+            if (
+                face == null
+                && !isFamily
+                && !substituted
+                && ExtensionOf(named).Length == 0
+                && !CadCommands.IsKnownAutoCadShx(named)
+                && FamilyFile(named, styleBold, styleItalic) is string file
+            )
+            {
+                face = new CadFontFace(file, null, null, null, styleBold, styleItalic);
+            }
+
             if (face == null)
             {
                 string alternate = Half(0);

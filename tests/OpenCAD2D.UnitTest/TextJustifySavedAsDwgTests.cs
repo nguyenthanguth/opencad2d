@@ -71,27 +71,25 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AFontNameOfNoExtensionThatIsReplacedIsNotMeasuredInTheFamilyOfThatName()
+        public void AFontNameOfNoExtensionThatAFontFileInTheFoldersGivesIsDrawnAndMeasuredInIt()
         {
-            // With a replacement font the display draws a style of "GH Test", of which there is no GH Test.shx, in that
-            // replacement, whatever TrueType family of the name a folder holds (as of "txt" where AutoCAD has put its txt.ttf
-            // into Windows Fonts). The text saved starts where the words drawn start: 6 letters A 10 high, held in the middle.
+            // AutoCAD 2021 (accoreconsole, c16/review1/font: "Qonsolas" from a .ttf beside the drawing) draws a family Windows
+            // has not from the font file that gives it, whatever the replacement: 6 letters A 10 high, each 8.57 wide, held
+            // in the middle.
             File.WriteAllBytes(Path.Combine(_folder, "gh.ttf"), TrueTypeFile.Font(TrueTypeFile.Letters()));
 
-            double First(string font, string replacement)
+            foreach (string replacement in new[] { CadFonts.BuiltInName, null })
             {
                 CadDocument document = Blank();
-                document.Database.TextStyleTable["Standard"].FileName = font;
-                document.Fonts = new CadFonts(new[] { _folder }, replacement, null);
+                document.Database.TextStyleTable["Standard"].FileName = "GH Test";
+                document.Fonts = new CadFonts(new[] { _folder }, replacement, null, f => false);
                 Run(Session(document), "TEXT", "J", "MC", "100,50", "10", "0", "AAAAAA", Enter);
-                return Assert.Single(All<DxfDBText>(document.ModelSpace)).Position.X;
+
+                Assert.Equal(100.0 - 25.714286, Assert.Single(All<DxfDBText>(document.ModelSpace)).Position.X, 1);
+                CadFontFace face = document.Fonts.FaceOf("GH Test", null, null, null);
+                Assert.Equal(Path.Combine(_folder, "gh.ttf"), face.Name, ignoreCase: true);
+                Assert.Empty(document.FindMissingFonts());
             }
-
-            double drawn = First("nofont.shx", CadFonts.BuiltInName);
-            Assert.Equal(drawn, First("GH Test", CadFonts.BuiltInName), 9);
-
-            // With no replacement the canvas draws the typeface of the name, and the words are measured in it: each A 8.57 wide.
-            Assert.Equal(100.0 - 25.714286, First("GH Test", null), 1);
         }
 
         // AutoCAD 2021, accoreconsole (probes l2/review1/ac/t1 to t3): a style whose font is "Tahoma", with no extension and no

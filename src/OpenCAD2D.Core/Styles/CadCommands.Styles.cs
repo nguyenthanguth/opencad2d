@@ -253,6 +253,7 @@ namespace OpenCAD2D
             "isoct2",
             "isoct3",
             "amgdt",
+            "gdt",
             "whgtxt",
             "whgdtxt",
             "whtgtxt",

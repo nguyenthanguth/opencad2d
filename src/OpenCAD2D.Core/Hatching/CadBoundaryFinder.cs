@@ -3413,6 +3413,12 @@ namespace OpenCAD2D
         /// </summary>
         internal sealed class BlockBoxCache : Dictionary<DxfBlockTableRecord, BlockBoxEntry>
         {
+            /// <summary>
+            /// Whether a RAY or an XLINE of a block has a box here, along its way; without, a block that holds one has no known
+            /// box. Only the search for a way out asks with it: which blocks are traced decides the last digits of a boundary.
+            /// </summary>
+            internal bool Endless { get; set; }
+
             /// <summary>Gets the boxes of the blocks as an INSERT placed alike along its axes holds them.</summary>
             internal Dictionary<DxfBlockTableRecord, BlockBoxEntry> Similar { get; } =
                 new Dictionary<DxfBlockTableRecord, BlockBoxEntry>();
@@ -3579,6 +3585,13 @@ namespace OpenCAD2D
             {
                 case DxfLine line:
                     return new BlockBoxEntry(1, LineBox(line.StartPoint, line.EndPoint));
+                case DxfRay ray when cache.Endless:
+                    return new BlockBoxEntry(1, LineBox(ray.BasePoint, Beyond(ray.BasePoint, ray.UnitDir)));
+                case DxfXline xline when cache.Endless:
+                    return new BlockBoxEntry(
+                        1,
+                        LineBox(Beyond(xline.BasePoint, xline.UnitDir.Negate()), Beyond(xline.BasePoint, xline.UnitDir))
+                    );
                 case DxfWipeout wipeout:
                     // The corners its sides are made of (RingsOf): without a box of its own a block that holds one is near every point.
                     List<GeoPoint3> corners = CadGrips.WipeoutCorners(wipeout, out _);
@@ -3755,6 +3768,11 @@ namespace OpenCAD2D
                         : new BlockBoxEntry(2, DisplayBox.Empty);
             }
         }
+
+        // A point of a ray or an xline of a block far past where its edge ends (EndlessReach), however small the block is placed,
+        // so that the box of the block holds the whole edge: 1 000 rows of rays along +X stay rows, and a point below them
+        // has its way out.
+        private static GeoPoint3 Beyond(GeoPoint3 from, GeoVector3 along) => from + along.Multiply(1E30);
 
         /// <summary>The box of a line: its two ends.</summary>
         private static DisplayBox LineBox(GeoPoint3 start, GeoPoint3 end) =>
@@ -5003,6 +5021,8 @@ namespace OpenCAD2D
 
             // Corners within the tolerance of one another become one, so an edge may move that far.
             double half = 4.0 * tol;
+            // The blocks' boxes with those of their rays and xlines, so that rows of rays do not stand in every strip.
+            var boxes = new BlockBoxCache { Endless = true };
             var strips = new[]
             {
                 new DisplayBox(point.X - half, point.Y - half, Far, point.Y + half),
@@ -5022,7 +5042,7 @@ namespace OpenCAD2D
                 }
 
                 List<DxfBlockReference> inWay = scene
-                    .DeferredInserts.Where(i => InsertMayOverlapBox(i, strip, tol, scene.BlockBoxCache))
+                    .DeferredInserts.Where(i => InsertMayOverlapBox(i, strip, tol, boxes))
                     .ToList();
 
                 if (inWay.Count > Math.Max(NearInserts, scene.DeferredInserts.Count / 16))

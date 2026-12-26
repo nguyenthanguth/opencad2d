@@ -225,10 +225,23 @@ namespace OpenCAD2D
 
             string anchor = refs[0].Handle;
             CadSolveResult before = CadConstraints.Solve(work, null, anchor);
+            // AutoCAD 2021 writes this for one asked again on the same points, but not for a horizontal or vertical one with its
+            // points in the same order: that one is left to the refusal of what over-constrains, below.
+            bool repeated = work.Set.Dimensional.Any(d =>
+                d.Kind == kind
+                && SameRefs(d.Refs, refs)
+                && !((kind == CadDimKind.Horizontal || kind == CadDimKind.Vertical) && d.Refs.SequenceEqual(refs))
+            );
 
             if (!before.Succeeded)
             {
                 c.Write(before.Message ?? CadConstraints.CannotSatisfy);
+                return false;
+            }
+
+            if (repeated)
+            {
+                c.Write(AlreadyExists);
                 return false;
             }
 
