@@ -4,11 +4,21 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-**FIXED.** Dimensions whose words were put by hand, as AutoCAD 2021 handles them: DIMTEDIT and DIMUPT push words put on
-or just past an extension line out clear of it (DIMTMOVE 0; "40.00" 2.5 high stands at least 7.5 past); STRETCH moves
-placed words with the line or with their own point; ROTATE draws the dimension anew, so that words turned 180 degrees are
-not upside down; DIMTEDIT of a jogged radius turns it to the point; a radius or diameter whose words are put past the rim
-under DIMATFIT 2 keeps its line from the centre.
+**FIXED.** Dimensions whose words were put by hand, as AutoCAD 2021 handles them: DIMTEDIT, DIMUPT, a grip of the words
+and Text position X and Y of Properties push words put on or just past an extension line out clear of it (DIMTMOVE 0;
+"40.00" 2.5 high stands at least 7.5 past); DIMTEDIT Angle moves words on a level line out again where turned they need
+more room; DIMTEDIT of a jogged radius turns it to the point; the last segment of its jog is drawn; a radius or diameter
+whose words are put past the rim under DIMATFIT 2 keeps its line from the centre.
+
+**FIXED.** STRETCH of dimensions, as AutoCAD 2021: angular, radial, diametric and ordinate ones move the points the
+window holds (they moved only whole before); an angle keeps the arc through its point and its words go back to their
+place; a radius or diameter stretched off its circle is associative no more; words of a linear or aligned dimension go
+with its line or with their own point, and a window about them alone moves the line under DIMTMOVE 0.
+
+**FIXED.** ROTATE draws a dimension anew where the turned picture is not AutoCAD 2021's: words kept level, words put by
+hand (pushed off the extension lines) and words left upside down. An ordinate dimension goes on measuring along the axes
+it was made on. Words of a line a millionth of a radian past upright read from below. Turning 2,000 dimensions with level
+words takes about a second longer for it.
 
 **FIXED.** Annotative dimensions at the current scale: DIMBREAK at a scale that is not the default one, `vla-put-TextPosition`
 of a dimension (new), the MCP server's text position, and a dimension inserted from another drawing through Remote, whose
@@ -1227,8 +1237,6 @@ and the plot style (none in a drawing plotted by colour) left out.
 
 **FIXED.** In a dynamic block, an associative hatch follows its boundary when a stretch or a move reshapes it, an arc of a polyline stretched by one end keeps its height, and a visibility state that a table of sizes chooses changes with the sizes, all as in AutoCAD 2021. What cannot be worked out is refused with a message, not drawn wrong.
 
-- **FIXED.** DIMTEDIT Angle moves words on a level line out again where turned they need more room.
-- **FIXED.** The last segment of the jog symbol is drawn as AutoCAD draws it, and ROTATE of dimensions with level words draws them again.
 - **FIXED.** The view the MCP server keeps for a deleted layout is dropped, not given to the sheet that takes its place.
 - **FIXED.** A text style that names a font file bolder or more slanted than the style asks is drawn by that file: `seguisb.ttf` was drawn as Segoe UI Regular, `arialbd.ttf` as Arial.
 - **FIXED.** A drawing canvas whose window ended without being unloaded is no longer held for good by the cache of image pictures.

@@ -56,6 +56,21 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void TextPositionXTypedInProperties_IsPushedOffTheExtensionLine()
+        {
+            // AutoCAD 2021: TextPosition (-1, 20) set on "40.00" over a line 40 long at 20 stands at -7.5.
+            CadCommandSession session = Metric();
+            Run(session, "DIMLINEAR", P(0, 0), P(40, 0), P(20, 20));
+            DxfDimension dimension = Made(session);
+
+            Assert.True(
+                CadPropertyEditor.Set(session.Document, new[] { dimension.Handle }, "Text position X", "-1").Succeeded
+            );
+
+            Near(-7.5, dimension.TextPosition.X);
+        }
+
+        [Fact]
         public void WordsAThousandthInsideTheFirstExtensionLineStay()
         {
             Near(0.001, Edited(0, 0.001));

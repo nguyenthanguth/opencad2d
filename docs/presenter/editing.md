@@ -1779,10 +1779,14 @@ a landing on to the words. Words DIMTOH keeps level stand DIMEXE, half DIMGAP an
 the middle of the line and level at any angle of it: that "4" 6.5625 below, and the "0.5000" of a continued dimension
 of 0.5 in acad.dwt's Standard on a leader straight up from the middle to 0.4088 (Arial's 0.1838 high words, acad.dwt's Standard text style being Arial), a level
 landing two gaps long on away from the line, the words a gap past it; DIMTEDIT draws a leader to words at or beyond a DIMGAP plus the larger of an arrowhead and half the words' height with DIMEXE from the line (probed over arrowheads of 1.5 to 6, words 2.5 and 4 high, gaps of 0.3 to 1.5 and DIMEXE 0 to 2.5), 3.15 with ISO-25's sizes and 4.625 with arrowheads of 4, the words starting at the point, and none to words nearer.
-Under DIMTMOVE 0, DIMTEDIT and DIMUPT do not leave the words of a linear or aligned dimension on an extension line or just
-past it: they stand at least DIMASZ, DIMGAP and half their width past (7.5 for "40.00" 2.5 high with a gap of 0.625).
-STRETCH moves words placed by hand with the line's ends or with their own point, and ROTATE draws a dimension anew, so that
-its words read from the left or from below. DIMTEDIT of a jogged radius under DIMTMOVE 0 turns it to the point given, its
+Under DIMTMOVE 0, DIMTEDIT, DIMUPT, a grip of the words and Text position X and Y of Properties do not leave the words of
+a linear or aligned dimension on an extension line or just past it: they stand at least DIMASZ, DIMGAP and half their width
+past (7.5 for "40.00" 2.5 high with a gap of 0.625). STRETCH moves words placed by hand with the line's ends or with their
+own point, and under DIMTMOVE 0 a window about the words alone runs the line through them. STRETCH takes an angular,
+radial, diametric or ordinate dimension by the definition points its window holds: an angle keeps its arc through its point
+and its words go back to their place, a radius keeps its radius, a diameter keeps its middle, and either is associative no
+more. ROTATE draws a dimension anew where its words would not read as AutoCAD 2021 draws them, and an ordinate dimension goes
+on measuring along the axes it was made on. DIMTEDIT of a jogged radius under DIMTMOVE 0 turns it to the point given, its
 words no nearer the arc than DIMASZ, DIMGAP and half their width. DIMTEDIT Angle moves words on a level line out again
 where turned they need more room: "100" 18 high put past a line of 100 stands at 146.01, turned 30 at 150.34.
 DIMTEDIT Left, Right and Center set the dimension's horizontal justification (`DIMJUST` override 1, 2 or 0, chosen on linear dimensions from the world X span between extension-line origins so mirrored and `-Z`-normal dimensions match AutoCAD 2021, while walking `ACAD` `DSTYLE` overrides in code/value pairs so a `1070` value of `280` such as `DIMDSEP` is kept intact) with default text placement restored (without setting a manual text position) on linear, angular, arc length, radial and diametric dimensions — and refuse ordinate dimensions with `Cannot justify text.` — while Center preserves any explicit text angle and Home resets explicit text rotation back to 0 (and resets radial/diametric leader length to 0) without clearing `DIMJUST`, matching AutoCAD 2021. Under

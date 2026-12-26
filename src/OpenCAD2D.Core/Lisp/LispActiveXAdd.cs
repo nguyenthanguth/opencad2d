@@ -354,9 +354,7 @@ namespace OpenCAD2D.Lisp
                 (o, v) =>
                 {
                     GeoPoint3 point = ToPoint(v);
-                    Set<DxfDimension>(o, "Text position", d =>
-                        CadCommands.PutWords(Document, d, point, Session.Tolerance.EqualPoint)
-                    );
+                    Set<DxfDimension>(o, "Text position", d => CadCommands.PutWords(Document, d, point));
                 }
             );
 

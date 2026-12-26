@@ -967,7 +967,8 @@ namespace OpenCAD2D
         /// <summary>Whether the picture of a dimension just turned differs from the one drawn anew (see the caller).</summary>
         private static bool TurnedPictureIsWrong(DxfDimension dimension)
         {
-            if (dimension.DimBlock == null)
+            // An ordinate dimension measures along the world's axes however it was turned: its words and leader are anew.
+            if (dimension.DimBlock == null || dimension is DxfOrdinateDimension)
             {
                 return true;
             }
@@ -988,7 +989,7 @@ namespace OpenCAD2D
                 // Words reading from the left or from below have their direction in the right half plane, straight up included.
                 double across = Math.Cos(words.Rotation);
 
-                if (across < -1E-9 || across <= 1E-9 && Math.Sin(words.Rotation) < 0.0)
+                if (across < -UprightSlack || across <= UprightSlack && Math.Sin(words.Rotation) < 0.0)
                 {
                     return true;
                 }

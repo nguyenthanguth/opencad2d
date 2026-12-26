@@ -207,7 +207,7 @@ namespace OpenCAD2D
             {
                 GeoPoint2 at = c.Input.Point;
                 ChangeDimensions(c, only, "Text position", Values(at.X, at.Y), d =>
-                    MoveWords(d, OffExtensionLines(c.Session.Tolerance.EqualPoint, d, at))
+                    MoveWords(d, OffExtensionLines(d, at))
                 );
             }
             else if (c.Input.Is("Home"))
@@ -278,7 +278,7 @@ namespace OpenCAD2D
         /// <c>TextPosition</c>), as AutoCAD 2021 does: at the annotation scale of its space, moved as DIMTEDIT moves them; a
         /// radius's or a diameter's words keep the point given.
         /// </summary>
-        internal static void PutWords(CadDocument document, DxfDimension dimension, GeoPoint3 at, double equal)
+        internal static void PutWords(CadDocument document, DxfDimension dimension, GeoPoint3 at)
         {
             OwnPicture(document.Database, dimension, shares: new CadPictureShares(document.Database));
             AtShownScale(document, dimension, () =>
@@ -290,7 +290,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    MoveWords(dimension, OffExtensionLines(equal, dimension, new GeoPoint2(at.X, at.Y)));
+                    MoveWords(dimension, OffExtensionLines(dimension, new GeoPoint2(at.X, at.Y)));
                 }
             });
             Redraw(dimension);
@@ -1151,12 +1151,15 @@ namespace OpenCAD2D
             return distance > radius - room ? center + unit * Math.Max(0.0, radius - room) : at;
         }
 
-        /// <summary>The point DIMTEDIT puts the words of a dimension at, for one drawn (see the other overload).</summary>
-        private static GeoPoint2 OffExtensionLines(double equal, DxfDimension dimension, GeoPoint2 at)
+        /// <summary>
+        /// The point DIMTEDIT, and a grip of the words, put the words of a dimension at, for one drawn (see the other
+        /// overload).
+        /// </summary>
+        internal static GeoPoint2 OffExtensionLines(DxfDimension dimension, GeoPoint2 at, bool gripped = false)
         {
             DxfDimStyleTableRecord data = ShownStyle(dimension);
             double scale = data.Dimscale > 0.0 ? data.Dimscale : 1.0;
-            return OffExtensionLines(equal, dimension, data, scale, dimension.DimBlock, at);
+            return OffExtensionLines(dimension, data, scale, dimension.DimBlock, at, gripped);
         }
 
         /// <summary>
@@ -1173,7 +1176,7 @@ namespace OpenCAD2D
 
             GeoPoint3 words = ShownWords(dimension);
             var at = new GeoPoint2(words.X, words.Y);
-            GeoPoint2 pushed = OffExtensionLines(equal, dimension, at);
+            GeoPoint2 pushed = OffExtensionLines(dimension, at);
 
             if (Math.Abs(pushed.X - at.X) > equal || Math.Abs(pushed.Y - at.Y) > equal)
             {
@@ -1190,12 +1193,12 @@ namespace OpenCAD2D
         /// not take half their width and the gap times the cosine of the line's angle (under DIMTAD 0, the arrowhead too).
         /// </summary>
         private static GeoPoint2 OffExtensionLines(
-            double equal,
             DxfDimension dimension,
             DxfDimStyleTableRecord data,
             double scale,
             IEnumerable<DxfEntity> picture,
-            GeoPoint2 at
+            GeoPoint2 at,
+            bool gripped = false
         )
         {
             GeoPoint2 first;
@@ -1269,13 +1272,20 @@ namespace OpenCAD2D
             }
 
             // The point is at nought along the line: below the lower extension line or on it, or above the higher or on it.
-            // A thousandth inside is inside, as AutoCAD reads it.
-            if (low > -equal && low < room)
+            // A point a hundred thousandth inside is inside, as AutoCAD reads it. One on the first extension line itself goes
+            // past the lower one: a line 40 long drawn from its right end, words put on that end, stands them at -7.5. A grip
+            // dropped on an extension line itself leaves them there.
+            if (gripped && (Math.Abs(one) <= NearZero || Math.Abs(two) <= NearZero))
+            {
+                return at;
+            }
+
+            if (Math.Abs(one) <= NearZero || (low > -NearZero && low < room))
             {
                 return at + along * (low - room);
             }
 
-            if (high < equal && -high < room)
+            if (high < NearZero && -high < room)
             {
                 return at + along * (high + room);
             }

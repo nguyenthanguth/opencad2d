@@ -63,6 +63,19 @@ namespace OpenCAD2D
             Func<GeoPoint3, bool> inside = p => InAny(boxes, polygons, p);
             var taken = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
 
+            // The dimensions tied to an object the windows move: one of them follows its object, as it did.
+            var tied = new Lazy<HashSet<string>>(() =>
+                new HashSet<string>(
+                    handles
+                        .Select(h => c.Document.FindEntity(h))
+                        .Where(e =>
+                            !(e is DxfDimension) && (single.Contains(e.Handle) || Held(e, inside).Any(held => held))
+                        )
+                        .SelectMany(e => CadDimAssociation.Tied(c.Document, e)),
+                    StringComparer.OrdinalIgnoreCase
+                )
+            );
+
             // What a window holds of an object, null for the whole of it. A clipped viewport takes its frame from its boundary and is
             // fitted to it after the edit, as AutoCAD 2021 leaves it: it goes whole where its boundary does, never by points of its
             // own, and stays where it is without its boundary (probed on a pentagon clip).
@@ -80,6 +93,15 @@ namespace OpenCAD2D
                 if (single.Contains(handle))
                 {
                     return null;
+                }
+
+                if (
+                    entity is DxfDimension measured
+                    && HeldByPoints(measured)
+                    && (measured.DimAssoc == null || !tied.Value.Contains(handle))
+                )
+                {
+                    return HoldPoints(measured, inside);
                 }
 
                 bool[] held = Held(entity, inside);
@@ -242,11 +264,21 @@ namespace OpenCAD2D
                         {
                             OwnPicture(s.Database, dimension, shares: shares);
                             bool[] points = one.Value;
-                            double equal = c.Session.Tolerance.EqualPoint;
                             AtShownScale(s.Document, dimension, () =>
                             {
+                                // A radius or a diameter stretched off its circle is associative no more, as in AutoCAD 2021: the
+                                // tie would take its point back to the circle.
+                                if (dimension is DxfRadialDimension || dimension is DxfDiametricDimension)
+                                {
+                                    CadDimAssociation.ReleaseBeforeErase(dimension);
+                                }
+
                                 StretchPoints(dimension, points, by);
-                                PushPlacedWords(dimension, equal);
+
+                                if (!HeldByPoints(dimension))
+                                {
+                                    PushPlacedWords(dimension);
+                                }
                             });
                             Redraw(dimension);
                             continue;
@@ -290,19 +322,63 @@ namespace OpenCAD2D
 
             ScaleState shown = ShownState(document, dimension);
             line = shown?.Point(10, line) ?? line;
-            double angle = LineAngleOf(dimension);
-            var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
-            double oblique = ObliqueOf(dimension);
-            held[2] =
-                inside(line)
-                || inside(P3(Foot(first, P2(line), along, oblique)))
-                || inside(P3(Foot(second, P2(line), along, oblique)));
-            bool placed = shown?.Placed ?? !dimension.UsingDefaultTextPosition;
-            held[3] = held[2] || (placed && inside(shown?.Words ?? dimension.TextPosition));
+            held[2] = inside(line);
+
+            // The arrowheads' ends and the rest are read only where they can change the answer: a window over thousands of
+            // dimensions holds most of them by their lines.
+            if (!held[2])
+            {
+                double angle = LineAngleOf(dimension);
+                var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
+                double oblique = ObliqueOf(dimension);
+                held[2] =
+                    inside(P3(Foot(first, P2(line), along, oblique)))
+                    || inside(P3(Foot(second, P2(line), along, oblique)));
+            }
+
+            // Under DIMTMOVE 0 the words go with their line, and a window about the words alone, put by hand or not, takes
+            // them; under 1 and 2 words put by hand move where the window holds their own point.
+            if (shown?.Placed ?? !dimension.UsingDefaultTextPosition)
+            {
+                held[3] = held[2] && dimension.Dimtmove == 0 || inside(shown?.Words ?? dimension.TextPosition);
+            }
+            else
+            {
+                held[3] = held[2] || dimension.Dimtmove == 0 && inside(P3(CadGrips.WordsAt(dimension)));
+            }
+        }
+
+        /// <summary>
+        /// Before the dimensions a turn or a mirror leaves to be drawn anew are drawn: words put by hand are pushed off the
+        /// extension lines as AutoCAD 2021 pushes them when it draws one again, and an ordinate's leader is run to them anew,
+        /// but not by a mirror, which keeps the leader's end where the mirror puts it.
+        /// </summary>
+        internal static void SettleTurnedWords(List<DxfDimension> dimensions, bool mirrored)
+        {
+            foreach (DxfDimension dimension in dimensions)
+            {
+                if (dimension.UsingDefaultTextPosition || dimension.Annotative == DxfAnnotativeStates.True)
+                {
+                    continue;
+                }
+
+                if (dimension is DxfOrdinateDimension)
+                {
+                    if (!mirrored)
+                    {
+                        MoveWords(dimension, P2(dimension.TextPosition));
+                    }
+                }
+                else if (dimension.TextRotation == 0.0)
+                {
+                    // Words at an angle of their own were pushed when they were turned, and are not pushed again.
+                    PushPlacedWords(dimension);
+                }
+            }
         }
 
         /// <summary>Words put by hand that STRETCH leaves on or just past an extension line are pushed out as DIMTEDIT pushes them.</summary>
-        private static void PushPlacedWords(DxfDimension dimension, double equal)
+        private static void PushPlacedWords(DxfDimension dimension)
         {
             if (dimension.UsingDefaultTextPosition || dimension.Dimtmove != 0)
             {
@@ -310,9 +386,9 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 at = P2(dimension.TextPosition);
-            GeoPoint2 pushed = OffExtensionLines(equal, dimension, at);
+            GeoPoint2 pushed = OffExtensionLines(dimension, at);
 
-            if ((pushed - at).Length > equal)
+            if ((pushed - at).Length > NearZero)
             {
                 dimension.TextPosition = new GeoPoint3(pushed.X, pushed.Y, dimension.TextPosition.Z);
             }
@@ -654,6 +730,10 @@ namespace OpenCAD2D
                     StretchSpline(spline, held, by);
                     break;
 
+                case DxfDimension measured when HeldByPoints(measured):
+                    StretchMeasured(measured, held, new GeoVector2(by.X, by.Y));
+                    break;
+
                 case DxfRotatedDimension rotated:
                 {
                     double dimLineZ = rotated.DimLinePoint.Z;
@@ -762,6 +842,132 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Whether STRETCH takes a dimension by its definition points: an angle, a radius, a diameter or an ordinate seen
+        /// in plan. A linear or aligned one is held by <see cref="HoldLineAndWords"/>; an arc length or a jogged radius moves
+        /// whole or not at all.
+        /// </summary>
+        private static bool HeldByPoints(DxfDimension dimension) =>
+            (
+                dimension is DxfPoint3AngularDimension
+                || dimension is DxfLineAngularDimension2
+                || dimension is DxfRadialDimension
+                || dimension is DxfDiametricDimension
+                || dimension is DxfOrdinateDimension
+            )
+            && CadGrips.Of(dimension).Count > 0;
+
+        /// <summary>
+        /// What STRETCH holds of such a dimension, by its grips (the words the last), as AutoCAD 2021: null where it moves
+        /// whole, as a radius or a diameter does with any two of its two points and its words. Words held alone move nothing
+        /// but an ordinate's, which take its leader's end with them.
+        /// </summary>
+        private static bool[] HoldPoints(DxfDimension dimension, Func<GeoPoint3, bool> inside)
+        {
+            bool[] held = CadGrips
+                .Of(dimension)
+                .Select(g => inside(new GeoPoint3(g.Point.X, g.Point.Y, 0.0)))
+                .ToArray();
+            int points = held.Length - 1;
+            int taken = held.Take(points).Count(h => h);
+            bool round = dimension is DxfRadialDimension || dimension is DxfDiametricDimension;
+
+            if (taken == points || round && held.Count(h => h) > 1)
+            {
+                return null;
+            }
+
+            if (taken == 0 && !(dimension is DxfOrdinateDimension))
+            {
+                held[points] = false;
+            }
+
+            return held;
+        }
+
+        /// <summary>
+        /// Moves the points of such a dimension that STRETCH holds, each as its grip moves it (a radius's centre keeps the
+        /// radius, a chord point goes round the circle). The words of an angle go back to their place, as AutoCAD 2021 puts
+        /// them after its points move.
+        /// </summary>
+        private static void StretchMeasured(DxfDimension dimension, bool[] held, GeoVector2 by)
+        {
+            IReadOnlyList<CadGrip> grips = CadGrips.Of(dimension);
+            int words = grips.Count - 1;
+
+            for (int i = 0; i < words; i++)
+            {
+                if (!held[i])
+                {
+                    continue;
+                }
+
+                if (dimension is DxfDiametricDimension diametric && i == 1)
+                {
+                    // STRETCH takes the far end of a diameter and the near one the same way the other way, unlike a grip: the
+                    // circle keeps its middle and changes its radius.
+                    var step = new GeoVector3(by.X, by.Y, 0.0);
+                    diametric.FarChordPoint = diametric.FarChordPoint + step;
+                    diametric.ChordPoint = diametric.ChordPoint - step;
+                    continue;
+                }
+
+                CadGrips.MoveDimensionPoint(dimension, i, grips[i].Point + by);
+            }
+
+            if (dimension is DxfOrdinateDimension)
+            {
+                // Words put by hand stay where they are when the feature moves, and the leader is run to them anew.
+                if (held[0] && !held[1] && !held[words] && !dimension.UsingDefaultTextPosition)
+                {
+                    MoveWords(dimension, P2(dimension.TextPosition));
+                }
+
+                // The leader's end (grip 1) takes placed words with it by itself.
+                if (held[words] && !held[1])
+                {
+                    CadGrips.MoveDimensionPoint(dimension, words, grips[words].Point + by);
+                }
+            }
+            else if (!(dimension is DxfRadialDimension || dimension is DxfDiametricDimension))
+            {
+                dimension.UsingDefaultTextPosition = true;
+
+                if (dimension is DxfPoint3AngularDimension angle)
+                {
+                    KeepArcPoint(angle);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Writes the arc point of an angle whose points STRETCH moved where AutoCAD 2021 writes it: a third of the way
+        /// round the angle it measures, the one the point moved to lies in, from that angle's first ray.
+        /// </summary>
+        private static void KeepArcPoint(DxfPoint3AngularDimension angle)
+        {
+            GeoPoint2 center = P2(angle.CenterPoint);
+            GeoVector2 arc = P2(angle.ArcPoint) - center;
+            double Turn(GeoPoint2 to, double from)
+            {
+                double turn = (Math.Atan2(to.Y - center.Y, to.X - center.X) - from) % (2.0 * Math.PI);
+                return turn < 0.0 ? turn + 2.0 * Math.PI : turn;
+            }
+
+            double first = Turn(P2(angle.XLine1Point), 0.0);
+            double sweep = Turn(P2(angle.XLine2Point), first);
+
+            if (Turn(P2(angle.ArcPoint), first) > sweep)
+            {
+                first += sweep;
+                sweep = 2.0 * Math.PI - sweep;
+            }
+
+            double at = first + sweep / 3.0;
+            GeoPoint2 point = center + new GeoVector2(Math.Cos(at), Math.Sin(at)) * arc.Length;
+            angle.ArcPoint = new GeoPoint3(point.X, point.Y, angle.ArcPoint.Z);
+        }
+
+        /// <summary>
         /// Moves the words of a linear or aligned dimension put by hand with what STRETCH holds of them, and gives the point its
         /// line is to run through: under DIMTMOVE 0 the words, which the line goes with, as AutoCAD 2021 keeps it (a line 40 long
         /// with words put at 8 has its second origin and line end taken 20 on and its words at 28). Under DIMTMOVE 1 and 2 the
@@ -769,14 +975,27 @@ namespace OpenCAD2D
         /// </summary>
         private static GeoPoint3 StretchWords(DxfDimension dimension, bool[] held, GeoVector3 step, GeoPoint3 line)
         {
-            if (dimension.UsingDefaultTextPosition)
+            if (dimension.UsingDefaultTextPosition && (held[2] || !held[3]))
             {
                 return line;
             }
 
             bool withLine = dimension.Dimtmove == 0;
 
-            if (held[3] && (withLine || !held[2]))
+            if (dimension.UsingDefaultTextPosition)
+            {
+                if (!withLine)
+                {
+                    return line;
+                }
+
+                // Words the window holds where the dimension put them are put by hand from now, and take the line with them.
+                GeoPoint2 shown = CadGrips.WordsAt(dimension);
+                dimension.TextPosition = new GeoPoint3(shown.X, shown.Y, dimension.TextPosition.Z);
+                dimension.UsingDefaultTextPosition = false;
+            }
+
+            if (held[3])
             {
                 GeoPoint3 words = dimension.TextPosition;
                 dimension.TextPosition = new GeoPoint3(words.X + step.X, words.Y + step.Y, words.Z);
