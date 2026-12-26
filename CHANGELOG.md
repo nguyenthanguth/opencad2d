@@ -4,7 +4,13 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** SPACETRANS converts a distance between model space and paper space by a viewport's scale, typed alone or as
+'SPACETRANS at a command's prompt, and Convert PS to MS of the right-click menu runs it.
+
 **NEW.** COPYHIST puts the command history on the Clipboard as text.
+
+**FIXED.** A path array with Align items off turns its items with the way the path starts when the path is reversed,
+rotated or reshaped, as AutoCAD 2021's does; they kept their first direction.
 
 **FIXED.** A path array along a polyline aligns the item at a corner with the segment it arrives by, in the direction of
 travel, as AutoCAD 2021 does: the item at the corner of an L of 100 by 100 stands at 0 degrees (it stood at 90).
@@ -12,14 +18,16 @@ travel, as AutoCAD 2021 does: the item at the corner of an L of 100 by 100 stand
 **FIXED.** After `(initdia)` the next command a routine starts shows its dialogs, not the file dialogs alone: HATCH asks
 "Pick internal point", MTEXT opens its editor, and LAYER is not replaced by -LAYER.
 
-**FIXED.** LAYERP takes back freezes, thaws and overrides of layers in viewports too (VPLAYER, LAYFRZ, the Layer manager),
-as AutoCAD 2021 does; it left them.
+**FIXED.** LAYERP takes back freezes, thaws and overrides of layers in viewports too (VPLAYER, LAYFRZ, the Layer manager)
+and the freeze of new viewports (VPLAYER Vpvisdflt); it left them. It takes them back in whichever viewport they were
+made, where AutoCAD 2021 takes back those of the viewport that was current.
 
-**FIXED.** Constraints, as AutoCAD 2021 answers: GCFIX of a second object that the first and a relation already hold (the
-second of two parallel lines or of the two lines of an angle) is refused with "Dimensional value or resultant geometry is
-inconsistent with existing configuration"; a new angle turns a first line that is tied to others by coincidences, or has a
-length, about its start where the second is fixed (it could not be satisfied); and a constraint command's pick on a
-constraint dimension takes the object under it.
+**FIXED.** Constraints, as AutoCAD 2021 answers: GCFIX of what the objects fixed before and the relations already hold (the
+second of two parallel lines or of the two lines of an angle, a circle with its own radius dimension, a point a length
+holds) is refused with "Dimensional value or resultant geometry is inconsistent with existing configuration"; a new angle
+turns a first line that is tied to others by coincidences, or has a length, about its start where the second is fixed (it
+could not be satisfied); a second line that stands alone turns about its own start where the lines cross 1000 or more from
+the origin; and a constraint command's pick on a constraint dimension takes the object under it.
 **NEW.** The variables LASTANGLE and SNAPANG.
 
 **FIXED.** A TEXT letter its TrueType font lacks is drawn from the font Windows links to it, as AutoCAD 2021 does and as

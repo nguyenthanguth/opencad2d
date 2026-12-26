@@ -143,6 +143,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("VPLAYER", ViewportLayer));
             registry.Add(new CadCommand("LAYVPI", LayerViewportIsolate));
             registry.Add(new CadCommand("VPSCALE", ViewportScale));
+            registry.Add(new CadCommand("SPACETRANS", SpaceTranslate));
             registry.Add(new CadCommand("VPCLIP", ViewportClip));
             registry.Add(new CadCommand("XCLIP", XClip, true));
             registry.Add(new CadCommand("-SCALELISTEDIT", ScaleListEdit));

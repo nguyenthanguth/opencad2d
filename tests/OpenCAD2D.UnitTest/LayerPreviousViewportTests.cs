@@ -45,6 +45,36 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("", Frozen(CadViewportLayerEditor.LayoutViewports(session.Document).Single()));
         }
 
+        // A layer renamed since it was frozen is left as it is, the other freeze of the viewport going back.
+        [Fact]
+        public void ALayerRenamedSince_StaysFrozenInTheViewport()
+        {
+            (CadCommandSession session, DxfViewport viewport) = Sheet();
+            string[] on = { viewport.Handle };
+            Assert.True(CadViewportLayerEditor.SetFrozen(session.Document, on, new[] { "L1" }, true).Succeeded);
+            Assert.True(CadViewportLayerEditor.SetFrozen(session.Document, on, new[] { "L2" }, true).Succeeded);
+            Run(session, "-RENAME", "LA", "L1", "L3");
+
+            Run(session, "LAYERP");
+
+            Assert.Equal("L3", Frozen(viewport));
+        }
+
+        // AutoCAD 2021: after VPLAYER Vpvisdflt and LAYERP a new viewport freezes nothing.
+        [Fact]
+        public void TheFreezeOfNewViewports_GoesBack()
+        {
+            (CadCommandSession session, _) = Sheet();
+            Run(session, "VPLAYER", "V", "L1", "F", Enter);
+            DxfLayerTableRecord layer = session.Document.Database.LayerTable["L1"];
+            Assert.True(layer.ViewportVisibilityDefault);
+
+            Run(session, "LAYERP");
+            Assert.False(session.Document.Database.LayerTable["L1"].ViewportVisibilityDefault);
+            Run(session, "U");
+            Assert.True(session.Document.Database.LayerTable["L1"].ViewportVisibilityDefault);
+        }
+
         [Fact]
         public void VpFreezeOfVplayer_GoesBackFromTheModelTab()
         {

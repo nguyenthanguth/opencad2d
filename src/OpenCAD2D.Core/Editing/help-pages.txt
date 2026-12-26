@@ -456,6 +456,7 @@ SHOWPALETTES editing.html#the-commands
 SKETCH editing.html#limits-time-status-fill-qtext-multiple-trace-sketch-massprop-minsert-and-diminspect
 SNAP editing.html#the-commands
 SOLID editing.html#the-commands
+SPACETRANS editing.html#the-commands
 SPELL editing.html#the-commands
 SPLINE editing.html#the-commands
 SPLINEDIT editing.html#the-commands

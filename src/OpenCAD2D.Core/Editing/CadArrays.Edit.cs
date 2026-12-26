@@ -451,15 +451,7 @@ namespace OpenCAD2D
                     TieTo(array, curve, insert);
                     array.PathLength = CurveLength(array.Path);
 
-                    double turn = array.SourceTurn();
-
-                    if (!array.Align && array.Tangent == CadPathTangent.Path && items.Count > 0)
-                    {
-                        GeoTransform3 m = items[0].Matrix;
-                        turn = -Math.Atan2(m[1, 0], m[0, 0]);
-                    }
-
-                    Rebuild(s.Document, record, array, insert, turn);
+                    Rebuild(s.Document, record, array, insert, array.SourceTurn());
                 }
             }
 
@@ -2179,15 +2171,7 @@ namespace OpenCAD2D
                 array.Items = (int)Math.Max(1L, Math.Min(fit, CadAssocArray.MostItems / other));
             }
 
-            double turn = array.SourceTurn();
-
-            if (!array.Align && array.Tangent == CadPathTangent.Path && oldItems.Count > 0)
-            {
-                GeoTransform3 m = oldItems[0].Matrix;
-                turn = -Math.Atan2(m[1, 0], m[0, 0]);
-            }
-
-            Rebuild(document, record, array, insert, turn);
+            Rebuild(document, record, array, insert, array.SourceTurn());
             return true;
         }
 

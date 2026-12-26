@@ -58,9 +58,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(session.History, h => h.Contains(Refused, StringComparison.Ordinal));
         }
 
-        // AutoCAD takes these: the redundancy is of HORIZONTAL, which it does not count, or of a fixed point.
+        // AutoCAD 2021 takes the first line's GCFIX after HORIZONTAL and a fixed point, and refuses the parallel second.
         [Fact]
-        public void AFixRedundantWithHorizontalOnly_IsTaken()
+        public void AFixRedundantWithHorizontalAndAFixedPoint_IsTaken_AndTheParallelLineRefused()
         {
             CadCommandSession session = Drawing();
             Run(session, "LINE", "0,0", "100,0", Enter);
@@ -69,9 +69,13 @@ namespace OpenCAD2D.UnitTest
             Run(session, "GCPARALLEL", P(37, 0), P(37, 40));
             Run(session, "GCFIX", P(1, 0));
             Run(session, "GCFIX", "O", P(37, 0));
-            Run(session, "GCFIX", "O", P(37, 40));
 
             Assert.DoesNotContain(session.History, h => h.Contains(Refused, StringComparison.Ordinal));
+            Assert.DoesNotContain(session.History, h => h.Contains("over-constrain", StringComparison.Ordinal));
+
+            Run(session, "GCFIX", "O", P(37, 40));
+
+            Assert.Contains(session.History, h => h.Contains(Refused, StringComparison.Ordinal));
         }
 
         [Fact]
@@ -93,6 +97,42 @@ namespace OpenCAD2D.UnitTest
                 new double[] { 70, 70, 0, 0 },
                 new[] { 96.5926, 25.8819, 144.1954, 80.0481 }
             );
+        }
+
+        // AutoCAD 2021: a line tied to the first one's start stays as it is, the start not moving.
+        [Fact]
+        public void ALineTiedToTheFirstLinesStart_StaysWhereItIs()
+        {
+            CadCommandSession session = Drawing();
+            Run(session, "LINE", "0,0", "100,0", Enter);
+            Run(session, "LINE", "0,0", "-50,30", Enter);
+            Run(session, "LINE", "70,70", "0,0", Enter);
+            Run(session, "DCANGULAR", P(37, 0), P(44.1, 44.1), P(90, 20), Enter);
+            Run(session, "GCCOINCIDENT", P(12, 0), P(-6, 3.6));
+            Run(session, "GCFIX", "O", P(44.1, 44.1));
+
+            Run(session, "-PARAMETERS", "E", "ang1", "30");
+
+            Same(
+                All<DxfLine>(session.Document.ModelSpace),
+                new[] { 0, 0, 96.5926, 25.8819 },
+                new double[] { 0, 0, -50, 30 },
+                new double[] { 70, 70, 0, 0 }
+            );
+        }
+
+        // Only the constraint commands pass over a constraint dimension: ERASE still takes it.
+        [Fact]
+        public void Erase_TakesTheConstraintDimensionThatLiesOnALine()
+        {
+            CadCommandSession session = Drawing();
+            Run(session, "LINE", "0,0", "100,0", Enter);
+            Run(session, "DCALIGNED", "0,0", "100,0", "50,0", Enter);
+
+            Run(session, "ERASE", P(30, 0), Enter);
+
+            Assert.Single(All<DxfLine>(session.Document.ModelSpace));
+            Assert.Empty(All<DxfDimension>(session.Document.ModelSpace));
         }
 
         [Fact]
@@ -127,6 +167,99 @@ namespace OpenCAD2D.UnitTest
             Run(session, "GCFIX", P(70, 70));
 
             Assert.DoesNotContain(session.History, h => h.Contains("Invalid selection", StringComparison.Ordinal));
+        }
+
+        // AutoCAD 2021: a circle or an arc with a radius of its own takes no GCFIX.
+        [Theory]
+        [InlineData("CIRCLE")]
+        [InlineData("ARC")]
+        public void GcfixOfAnObjectWithItsOwnRadius_IsRefused(string kind)
+        {
+            CadCommandSession session = Drawing();
+            Curve(session, kind);
+            Run(session, "DCRADIUS", P(0, 25), P(0, 80), Enter);
+
+            Run(session, "GCFIX", "O", P(0, 25));
+
+            Assert.Contains(session.History, h => h.Contains(Refused, StringComparison.Ordinal));
+        }
+
+        // The radius a circle takes from an equal one is no repeat; neither is a line's own length, nor both ends fixed.
+        [Fact]
+        public void GcfixOfACircleEqualToADimensionedOne_IsTaken()
+        {
+            CadCommandSession session = Drawing();
+            Run(session, "CIRCLE", "0,0", "25");
+            Run(session, "CIRCLE", "100,0", "30");
+            Run(session, "DCRADIUS", P(100, 30), P(100, 80), Enter);
+            Run(session, "GCEQUAL", P(0, 25), P(100, 30));
+
+            Run(session, "GCFIX", "O", P(0, 30));
+
+            Assert.DoesNotContain(session.History, h => h.Contains(Refused, StringComparison.Ordinal));
+            Assert.DoesNotContain(session.History, h => h.Contains("over-constrain", StringComparison.Ordinal));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void GcfixOfALineWithBothEndsFixed_IsTaken(bool horizontal)
+        {
+            CadCommandSession session = Drawing();
+            Run(session, "LINE", "0,0", "100,0", Enter);
+            Run(session, "GCFIX", P(1, 0));
+            Run(session, "GCFIX", P(99, 0));
+
+            if (horizontal)
+            {
+                Run(session, "GCHORIZONTAL", P(37, 0));
+            }
+
+            int before = session.History.Count;
+            Run(session, "GCFIX", "O", P(37, 0));
+
+            string said = string.Join("\n", session.History.Skip(before));
+            Assert.DoesNotContain(Refused, said, StringComparison.Ordinal);
+            Assert.DoesNotContain("over-constrain", said, StringComparison.Ordinal);
+        }
+
+        // AutoCAD 2021: with its length kept and one end fixed, the other end takes no fix.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void APointFixThatALengthAlreadyHolds_IsRefused(bool lengthFirst)
+        {
+            CadCommandSession session = Drawing();
+            Run(session, "LINE", "0,0", "100,0", Enter);
+
+            if (lengthFirst)
+            {
+                Run(session, "DCALIGNED", P(1, 0), P(99, 0), P(50, -20), Enter);
+                Run(session, "GCFIX", P(1, 0));
+            }
+            else
+            {
+                Run(session, "GCFIX", P(1, 0));
+                Run(session, "DCALIGNED", P(1, 0), P(99, 0), P(50, -20), Enter);
+            }
+
+            Assert.DoesNotContain(session.History, h => h.Contains(Refused, StringComparison.Ordinal));
+
+            Run(session, "GCFIX", P(99, 0));
+
+            Assert.Contains(session.History, h => h.Contains(Refused, StringComparison.Ordinal));
+        }
+
+        private static void Curve(CadCommandSession session, string kind)
+        {
+            if (kind == "CIRCLE")
+            {
+                Run(session, "CIRCLE", "0,0", "25");
+            }
+            else
+            {
+                Run(session, "ARC", "C", "0,0", "25,0", "-25,0");
+            }
         }
 
         private static void Same(System.Collections.Generic.IEnumerable<DxfLine> lines, params double[][] expected)

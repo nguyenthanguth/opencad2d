@@ -22,5 +22,16 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("ID", text);
             Assert.Equal(string.Join("\r\n", session.History), text);
         }
+
+        [Fact]
+        public void CopyHist_RunsFromARoutine()
+        {
+            CadCommandSession session = OnTheModelTab();
+            session.Clipboard = new CadMemoryClipboard();
+
+            Run(session, "(command \"_.COPYHIST\")");
+
+            Assert.Contains("COPYHIST", session.Clipboard.GetData().Text);
+        }
     }
 }

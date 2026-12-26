@@ -328,6 +328,9 @@ namespace OpenCAD2D
 
         public DxfTransparency Transparency { get; private set; }
 
+        /// <summary>Whether new viewports freeze the layer: VPLAYER Vpvisdflt.</summary>
+        public bool FrozenInNewViewports { get; private set; }
+
         public static CadLayerLook Of(DxfLayerTableRecord layer) =>
             new CadLayerLook
             {
@@ -340,6 +343,7 @@ namespace OpenCAD2D
                 LinetypeName = layer.LinetypeName,
                 LineWeight = layer.LineWeight,
                 Transparency = layer.Transparency,
+                FrozenInNewViewports = layer.ViewportVisibilityDefault,
             };
 
         /// <summary>Whether the layer has other settings than these.</summary>
@@ -354,22 +358,54 @@ namespace OpenCAD2D
                 && database.LinetypeTable.Has(LinetypeName ?? string.Empty)
             )
             || layer.LineWeight != LineWeight
-            || layer.Transparency.ToString() != Transparency.ToString();
+            || layer.Transparency.ToString() != Transparency.ToString()
+            || layer.ViewportVisibilityDefault != FrozenInNewViewports;
     }
 
-    /// <summary>The layers a viewport had frozen.</summary>
+    /// <summary>The layers a viewport had frozen at one moment, and what an edit froze and thawed in it since.</summary>
     internal sealed class CadViewportFreezes
     {
+        private readonly List<string> _before;
+
         public CadViewportFreezes(DxfViewport viewport)
         {
             Viewport = viewport.Handle;
-            Layers = Frozen(viewport);
+            _before = Frozen(viewport);
+        }
+
+        private CadViewportFreezes(string viewport, List<string> froze, List<string> thawed)
+        {
+            Viewport = viewport;
+            Froze = froze;
+            Thawed = thawed;
         }
 
         public string Viewport { get; }
 
-        /// <summary>The names, in ordinal order.</summary>
-        public List<string> Layers { get; }
+        /// <summary>The names frozen since, in ordinal order.</summary>
+        public List<string> Froze { get; }
+
+        /// <summary>The names thawed since, in ordinal order.</summary>
+        public List<string> Thawed { get; }
+
+        /// <summary>What the viewport has frozen and thawed since, or null where nothing.</summary>
+        public CadViewportFreezes ChangeTo(DxfViewport viewport)
+        {
+            List<string> now = Frozen(viewport);
+            List<string> froze = now.Except(_before).ToList();
+            List<string> thawed = _before.Except(now).ToList();
+            return froze.Count == 0 && thawed.Count == 0 ? null : new CadViewportFreezes(Viewport, froze, thawed);
+        }
+
+        /// <summary>
+        /// The frozen layers of the viewport with the change taken back: a layer renamed or erased since is left as it is.
+        /// </summary>
+        public List<string> TakenBack(DxfViewport viewport, DxfLayerTable layers) =>
+            Frozen(viewport)
+                .Except(Froze)
+                .Union(Thawed.Where(layers.Has))
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToList();
 
         public static List<string> Frozen(DxfViewport viewport) =>
             viewport.GetFrozenLayers().Select(l => l.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
@@ -559,12 +595,19 @@ namespace OpenCAD2D
             }
 
             bool moved = !string.Equals(_current, database.Clayer, StringComparison.OrdinalIgnoreCase);
-            List<CadViewportFreezes> freezes = _freezes
-                .Where(f =>
-                    document.FindEntity(f.Viewport) is DxfViewport viewport
-                    && !CadViewportFreezes.Frozen(viewport).SequenceEqual(f.Layers)
+            var freezes = new List<CadViewportFreezes>();
+
+            foreach (CadViewportFreezes before in _freezes)
+            {
+                if (
+                    document.FindEntity(before.Viewport) is DxfViewport viewport
+                    && before.ChangeTo(viewport) is CadViewportFreezes changed
                 )
-                .ToList();
+                {
+                    freezes.Add(changed);
+                }
+            }
+
             List<CadOverrideLook> overrides = _overrides
                 .Where(o =>
                     database.LayerTable.Has(o.Layer)
@@ -616,15 +659,23 @@ namespace OpenCAD2D
 
             foreach (CadViewportFreezes freeze in _freezes)
             {
-                if (document.FindEntity(freeze.Viewport) is DxfViewport viewport)
+                if (!(document.FindEntity(freeze.Viewport) is DxfViewport viewport))
+                {
+                    continue;
+                }
+
+                List<string> now = CadViewportFreezes.Frozen(viewport);
+                List<string> back = freeze.TakenBack(viewport, database.LayerTable);
+
+                if (!back.SequenceEqual(now))
                 {
                     records.Add(
                         new CadEditRecord(
                             CadEditRecordKind.PropertyChanged,
                             freeze.Viewport,
                             "VP Freeze",
-                            string.Join(",", CadViewportFreezes.Frozen(viewport)),
-                            string.Join(",", freeze.Layers)
+                            string.Join(",", now),
+                            string.Join(",", back)
                         )
                     );
                 }
@@ -752,9 +803,10 @@ namespace OpenCAD2D
             {
                 if (scope.Document.FindEntity(freeze.Viewport) is DxfViewport viewport)
                 {
+                    List<string> back = freeze.TakenBack(viewport, database.LayerTable);
                     List<DxfLayerTableRecord> thaw = viewport
                         .GetFrozenLayers()
-                        .Where(l => !freeze.Layers.Contains(l.Name))
+                        .Where(l => !back.Contains(l.Name))
                         .ToList();
 
                     if (thaw.Count > 0)
@@ -762,10 +814,7 @@ namespace OpenCAD2D
                         viewport.ThawLayersInViewport(thaw);
                     }
 
-                    List<DxfLayerTableRecord> again = freeze
-                        .Layers.Where(database.LayerTable.Has)
-                        .Select(n => database.LayerTable[n])
-                        .ToList();
+                    List<DxfLayerTableRecord> again = back.Select(n => database.LayerTable[n]).ToList();
 
                     if (again.Count > 0)
                     {

@@ -304,6 +304,16 @@ namespace OpenCAD2D
                 ? result.Rank <= before.Rank
                 : result.Equations - result.Rank > before.Equations - before.Rank;
 
+            // AutoCAD 2021 takes GCFIX of an object held by fixed points, or by them and HORIZONTAL or VERTICAL (both ends of a
+            // line fixed, then the line).
+            if (overConstrained && constraint.Kind == CadGeoKind.Fix && !constraint.Refs[0].IsPoint)
+            {
+                overConstrained =
+                    AddedRedundancy(work, constraint, held, anchor, pivotVars, g =>
+                        IsPointFix(g) || g.Kind == CadGeoKind.Horizontal || g.Kind == CadGeoKind.Vertical
+                    ) > 0;
+            }
+
             if (overConstrained)
             {
                 work.Set.Geometric.Remove(constraint);
@@ -311,7 +321,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (RepeatsAFixedObject(work, constraint, held, anchor, pivotVars))
+            if (RepeatsWhatHolds(work, constraint, held, anchor, pivotVars))
             {
                 work.Set.Geometric.Remove(constraint);
                 c.Write(CadConstraints.Inconsistent);
@@ -352,10 +362,12 @@ namespace OpenCAD2D
             return true;
         }
 
-        // Whether fixing an object whole only repeats what the objects already fixed whole and the relations hold, as GCFIX of
-        // the second of two parallel lines does: AutoCAD 2021 refuses it. A redundancy with HORIZONTAL, VERTICAL or a fixed
-        // point it takes, so those are left out of the count.
-        private static bool RepeatsAFixedObject(
+        // Whether a new GCFIX only repeats what holds its object already, as AutoCAD 2021 judges it; HORIZONTAL and VERTICAL it
+        // does not count. Of a circle or an arc: a radius or diameter of its own. Of a whole object: what the other objects fixed
+        // whole and the relations hold, as GCFIX of the second of two parallel lines does; its own length, or a radius it takes
+        // from an equal one, is no repeat. Of a point: what fixed points, relations and dimensions hold, as the second end of a
+        // line with a length, the first end fixed.
+        private static bool RepeatsWhatHolds(
             CadConstraints.Work work,
             CadGeoConstraint constraint,
             ISet<string> held,
@@ -363,24 +375,67 @@ namespace OpenCAD2D
             IReadOnlyDictionary<string, HashSet<int>> pivotVars
         )
         {
-            if (constraint.Kind != CadGeoKind.Fix || constraint.Refs[0].IsPoint)
+            if (constraint.Kind != CadGeoKind.Fix)
             {
                 return false;
             }
 
+            bool Uncounted(CadGeoConstraint g) => g.Kind == CadGeoKind.Horizontal || g.Kind == CadGeoKind.Vertical;
+            bool WholeFix(CadGeoConstraint g) => g.Kind == CadGeoKind.Fix && !g.Refs[0].IsPoint;
+
+            if (constraint.Refs[0].IsPoint)
+            {
+                return AddedRedundancy(work, constraint, held, anchor, pivotVars, g => Uncounted(g) || WholeFix(g)) > 0;
+            }
+
+            CadRef whole = constraint.Refs[0];
+
+            if (
+                work.Set.Dimensional.Any(d =>
+                    !d.IsReference
+                    && (d.Kind == CadDimKind.Radius || d.Kind == CadDimKind.Diameter)
+                    && d.Refs.Any(r =>
+                        string.Equals(r.Handle, whole.Handle, StringComparison.OrdinalIgnoreCase)
+                        && r.Segment == whole.Segment
+                    )
+                )
+            )
+            {
+                return true;
+            }
+
+            if (!work.Set.Geometric.Any(g => g != constraint && WholeFix(g)))
+            {
+                return false;
+            }
+
+            return AddedRedundancy(work, constraint, held, anchor, pivotVars, g => Uncounted(g) || IsPointFix(g))
+                > AddedRedundancy(work, constraint, held, anchor, pivotVars, g =>
+                    Uncounted(g) || g.Kind == CadGeoKind.Fix
+                );
+        }
+
+        private static bool IsPointFix(CadGeoConstraint g) => g.Kind == CadGeoKind.Fix && g.Refs[0].IsPoint;
+
+        // How many equations the constraint, in the set already, adds beyond the rank it adds, the constraints left out aside.
+        private static int AddedRedundancy(
+            CadConstraints.Work work,
+            CadGeoConstraint constraint,
+            ISet<string> held,
+            string anchor,
+            IReadOnlyDictionary<string, HashSet<int>> pivotVars,
+            Func<CadGeoConstraint, bool> leftOut
+        )
+        {
             var all = work.Set.Geometric.ToList();
-            work.Set.Geometric.RemoveAll(g =>
-                g.Kind == CadGeoKind.Horizontal
-                || g.Kind == CadGeoKind.Vertical
-                || (g.Kind == CadGeoKind.Fix && g.Refs[0].IsPoint)
-            );
+            work.Set.Geometric.RemoveAll(g => g != constraint && leftOut(g));
             CadSolveResult with = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars);
             work.Set.Geometric.Remove(constraint);
             CadSolveResult without = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars);
             work.Set.Geometric.Clear();
             work.Set.Geometric.AddRange(all);
 
-            return with.Equations - with.Rank > without.Equations - without.Rank;
+            return with.Equations - with.Rank - (without.Equations - without.Rank);
         }
 
         // In a block with parameters the library writes the constraint, once the objects are moved to meet it.
