@@ -170,14 +170,14 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ARepeatedConstraint_IsRefusedAsOverConstraining()
+        public void ARepeatedConstraint_IsSaidToExist()
         {
             CadDocument document = Blank();
             CadCommandSession session = Start(document, "LINE", P(0, 0), P(10, 1), Enter, "GCHORIZONTAL", P(5, 0.5));
             Run(session, "GCHORIZONTAL", P(5, 0));
 
             Assert.Single(SetOf(document).Geometric);
-            Assert.Contains(session.History, h => h.Contains("over-constrain", StringComparison.Ordinal));
+            Assert.Contains(session.History, h => h.Contains("already exists", StringComparison.Ordinal));
         }
 
         [Fact]

@@ -497,5 +497,28 @@ namespace OpenCAD2D.UnitTest
             Assert.EndsWith(" 16.0)", Listed(session, 11));
             Assert.EndsWith(" 16.0)", Listed(session, 10));
         }
+
+        // A machine without AutoCAD's fonts: the first point is worked out from the height alone, in the plane of the text.
+        [Theory]
+        [InlineData("(72 . 1)", "(-10.0 -13.0 16.0)")]
+        [InlineData("(72 . 1) (73 . 2)", "(-10.0 -14.25 16.0)")]
+        [InlineData("(72 . 1) (73 . 2) (71 . 4)", "(-10.0 -11.75 16.0)")]
+        public void AnAlignmentPointOfATiltedText_TakesTheFirstPointWithIt_WhereTheFontIsNotFound(
+            string held,
+            string first
+        )
+        {
+            CadCommandSession session = Made(
+                "(entmake '((0 . \"TEXT\") (10 100.0 80.0 5.0) (11 120.0 80.0 5.0) (40 . 2.5) (1 . \"Hello\") (210 0.0 0.6 0.8) "
+                    + held
+                    + "))"
+            );
+            NoFont(session.Document);
+
+            Set(session, "AlignmentPoint", "'(10.0 20.0 5.0)");
+
+            Assert.Equal("(-10.0 -13.0 16.0)", Listed(session, 11));
+            Assert.Equal(first, Listed(session, 10));
+        }
     }
 }

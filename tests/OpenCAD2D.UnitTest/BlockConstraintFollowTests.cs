@@ -491,7 +491,7 @@ namespace OpenCAD2D.UnitTest
             // Two of its sides held upright already, a third constraint of the kind says nothing new.
             Run(session, "GCVERTICAL", P(100, 25));
             Assert.Equal(held, Block(document).GeometricConstraints.Count);
-            Assert.Contains("over-constrain", Said(session));
+            Assert.Contains("already exists", Said(session));
         }
 
         // The Block Editor's list draws the line where it stands now.

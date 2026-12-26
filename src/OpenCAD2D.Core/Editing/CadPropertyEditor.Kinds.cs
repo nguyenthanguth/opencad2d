@@ -379,6 +379,10 @@ namespace OpenCAD2D
                         }
                     };
                     return true;
+                case "Angle" when gradient:
+                    write = e => ((DxfHatch)e).GradientAngle = Direction(db, v);
+                    error = number ? null : label + " is a number.";
+                    return true;
                 case "Angle":
                     write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternAngle = Direction(db, v), document);
                     error =
@@ -386,6 +390,65 @@ namespace OpenCAD2D
                         : number ? null
                         : label + " is a number.";
                     return true;
+                case "Color 1":
+                case "Color 2":
+                {
+                    int at = label == "Color 1" ? 0 : 1;
+                    error =
+                        !gradient || hatch.GetGradientColors().Length <= at
+                            ? "The hatch has no " + label + "."
+                            : ParseColor(text, out DxfColor shade)
+                                ?? (
+                                    shade.IsByLayer || shade.IsByBlock
+                                        ? "A gradient takes no ByLayer or ByBlock."
+                                        : null
+                                );
+
+                    if (error == null)
+                    {
+                        ParseColor(text, out DxfColor colour);
+                        write = e =>
+                        {
+                            var h = (DxfHatch)e;
+                            DxfGradientColor[] colours = h.GetGradientColors();
+
+                            if (colours.Length > at)
+                            {
+                                colours[at] = new DxfGradientColor(colour, colours[at].Value);
+                                h.SetGradientColors(colours);
+                            }
+                        };
+                    }
+
+                    return true;
+                }
+                case "Centered":
+                {
+                    bool yes = string.Equals(text, "Yes", StringComparison.OrdinalIgnoreCase);
+                    error =
+                        !gradient ? "The hatch is no gradient."
+                        : yes || string.Equals(text, "No", StringComparison.OrdinalIgnoreCase) ? null
+                        : label + " is Yes or No.";
+                    write = e => ((DxfHatch)e).GradientShift = yes ? 0.0f : 1.0f;
+                    return true;
+                }
+                case "Gradient name":
+                {
+                    int index = Array.FindIndex(CadProperties.GradientChoices, c =>
+                        string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
+                    );
+                    error =
+                        !gradient ? "The hatch is no gradient."
+                        : index < 0
+                            ? "Gradient name is one of " + string.Join(", ", CadProperties.GradientChoices) + "."
+                        : null;
+                    write = e =>
+                        ((DxfHatch)e).SetGradient(
+                            DxfGradientPatternType.PreDefinedGradient,
+                            CadProperties.GradientNames[Math.Max(0, index)]
+                        );
+                    return true;
+                }
                 case "Scale":
                     write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternScale = v, document);
                     error =
@@ -393,6 +456,25 @@ namespace OpenCAD2D
                         : number && v > 0.0 ? null
                         : notPositive;
                     return true;
+                case "ISO pen width":
+                {
+                    int index = Array.FindIndex(CadProperties.IsoPenWidthChoices, c =>
+                        string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
+                    );
+                    error =
+                        solid || user || !CadProperties.IsIsoPattern(hatch) ? "Only an ISO pattern has a pen width."
+                        : index < 0
+                            ? "ISO pen width is one of " + string.Join(", ", CadProperties.IsoPenWidthChoices) + "."
+                        : null;
+
+                    if (error == null)
+                    {
+                        double scale = double.Parse(text.Split(' ')[0], CultureInfo.InvariantCulture);
+                        write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternScale = scale, document);
+                    }
+
+                    return true;
+                }
                 case "Spacing":
                     write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternSpace = v, document);
                     error =

@@ -9,6 +9,33 @@ the middle, past a line two arrowheads further out ("5" on a line of 5.25 at 11.
 DIMATFIT 0 and 1 turn the arrowheads out, and DIMSD1 and DIMSD2 keep the line AutoCAD keeps.
 
 **FIXED.** DIMSOXD without DIMTIX leaves out the arrowheads that would stand outside, as AutoCAD 2021 does.
+**FIXED.** A constraint asked again on the same objects is answered `The constraint already exists on the selected objects.`,
+as AutoCAD 2021 answers it; it was refused as over-constraining, or added twice. Between objects held by fixes GCHORIZONTAL,
+GCVERTICAL, GCPARALLEL, GCPERPENDICULAR, GCCOLLINEAR, GCCONCENTRIC, GCTANGENT and GCEQUAL (of lines fixed whole GCEQUAL is
+still added) add and say nothing, as AutoCAD does; they were refused.
+
+**FIXED.** GCCOINCIDENT of two points moves a free second line, arc or polyline segment bodily to the first point, as AutoCAD
+2021 does; it moved the picked point alone and stretched the object. Of 1,400 random sets of constraints, 216 more now end
+as in AutoCAD and 5 that agreed no longer do.
+
+**FIXED.** A new value of an angle constraint whose second line has lines or arcs tied to it end to end turns them all about
+one point, rigidly, as AutoCAD 2021 does; only the second line turned and the tied ends were stretched.
+
+**FIXED.** ARRAYPATH along a 3D polyline makes an associative array, as AutoCAD 2021 does; it made separate items. Align
+items is the default of the next ARRAYPATH of the session.
+
+**FIXED.** LAYERP takes back VPLAYER's freezes and thaws only in the viewport that was current when they were made, and the
+overrides written from inside a viewport only in that one, as AutoCAD 2021 does; it took them back in any viewport.
+
+**FIXED.** What a file brought by `vl-load-all` into another drawing prints, and what the reactors it raises there print, is
+shown in that drawing; it was thrown away.
+
+**FIXED.** A DIESEL field that showed words and now names a variable AutoCAD 2021 has not, a mistyped one, shows
+`$(GETVAR,??)` as AutoCAD does; it kept the words.
+
+**CHANGED.** A script or a routine that sets variables the app keeps one after another writes the settings file once, at its
+end (at the latest five seconds after the first change), as the sets of a program do; it wrote it once each. A SETVAR typed
+by hand is kept at once, as before.
 
 **NEW.** A damaged DWG is recovered: RECOVER reads what is there, OPEN asks whether to recover it, and Remote, MCP and
 Python take `recover` (false by default; `app.Open(path, true)`, `open_drawing(path, recover=True)`). The damaged file is
@@ -20,6 +47,10 @@ for a command, a routine or a typed form on the command line, and in the answers
 **FIXED.** The `%%c` of tahoma.ttf is the linked font's in SVG, EPS and WMF too, and a letter a face lacks is taken by
 the outlines from the font, and at the size, the canvas draws it: the outlines of `%%c`, a Chinese letter and `A` 100
 high in Segoe UI end at 304.74 as the words' box does, not at 294.14.
+
+**FIXED.** A justified TEXT in a tilted plane whose font is not found, as on a machine without AutoCAD's fonts, has its first
+point worked out in that plane by entmake, entmod and setpropertyvalue: one of 2.5 high held at (10, 20, 5) under the
+normal (0, 0.6, 0.8) had it 45 off the plane.
 
 **FIXED.** `(entnext)` of an entity `entdel` erased gives the entity after it, or one made since where it was the last,
 as AutoCAD 2021 does, not nil.
@@ -69,6 +100,31 @@ words takes about a second longer for it.
 **FIXED.** Annotative dimensions at the current scale: DIMBREAK at a scale that is not the default one, `vla-put-TextPosition`
 of a dimension (new), the MCP server's text position, and a dimension inserted from another drawing through Remote, whose
 scales now have pictures of their own.
+**FIXED.** TRIM and EXTEND as AutoCAD 2021 in a turned UCS and in 3D: PROJMODE 1 projects along the UCS's Z, a tilted
+circle, arc or ellipse is met as seen, a 3D polyline that climbs is met in plan inside a block too, and EDGEMODE 1 runs
+polyline segments and an elliptical arc on as AutoCAD does.
+
+**CHANGED.** A crossing box of TRIM and EXTEND picks each object where its sides cross it, clockwise from the first corner,
+and leaves alone an object wholly inside; a crossing or fence EXTEND runs each end of an object on once. A box from 10 to 40
+over a line cut at 30 and 60 takes both spans left of 60. Of an object it cannot cut, a
+block or a text, TRIM says so once however often it is crossed.
+
+**FIXED.** A HATCH point on open space among blocks that hold a RAY or an XLINE is answered without tracing them all:
+below 20,000 such blocks in rows it took 1.8 s and takes 0.07 s.
+
+**NEW.** Properties shows more rows of AutoCAD 2021's: Arc length symbol of an arc length dimension; Jog angle, Jog
+location and Center location override of a jogged radius; Color 1, Color 2, Centered and Gradient name of a gradient,
+whose Angle can now be typed; Tolerance alignment of every dimension; Dim and Alt sub-units scale of a linear, aligned,
+ordinate or arc length one (read only); ISO pen width of a hatch of a pattern (written for an ISO pattern: 0.50 mm is a
+scale of 0.5); and Layer property overrides of a viewport (read only).
+
+**FIXED.** LIST writes an image, a wipeout and a tolerance as AutoCAD 2021 does (an image: Image, Insertion, Scale,
+Rotation angle, Brightness, ..., Clip boundary type and the corners), where it wrote the rows of Properties.
+
+**FIXED.** LIST of a leader leaves out the vertex its hook line starts at, as AutoCAD 2021 does: a leader from (0, 100)
+to (10, 110) with words lists those two, not three.
+
+**FIXED.** Properties takes 0 for the Dim scale overall of a leader, as AutoCAD 2021 does, and keeps 1; it refused it.
 
 **FIXED.** A system variable the app keeps (PICKBOX, AUTOSNAPSIZE, ...) set by a program, through Remote, MCP or a
 plugin's `SetVariable`, is kept in the settings without waiting for the next command to end. The writes of a program that

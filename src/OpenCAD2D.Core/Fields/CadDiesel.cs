@@ -789,7 +789,8 @@ namespace OpenCAD2D
 
             string value = name.Length == 0 ? null : _variable(name);
 
-            if (value == null)
+            // A name AutoCAD has not is a mistyped one, which shows the error words; one it has and nothing here holds is missed.
+            if (value == null && CadVariableNames.Contains(name))
             {
                 VariableMissed = true;
             }
