@@ -4,6 +4,15 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+## 5.1.0 (2026-12-26)
+
+Needs GeometryHelper 15.0.0, as 5.0.0 does.
+
+**NEW.** OpenCAD2D.Viewer: `CadDrawing.ToWpf` takes the part of the drawing to show, a `DisplayBox`: its upper left corner
+is (0, 0) of the group, whatever the drawing holds, and the group is cut to it. A function says which items are drawn, by
+handle or layer, so that some objects can be faded in a group of their own. The guide of the viewer says when a drawing
+made in memory wants `Regen()`.
+
 ## 5.0.0 (2026-12-26)
 
 A major version for two changes that break, marked **BREAKING.** below. Needs GeometryHelper 15.0.0.
