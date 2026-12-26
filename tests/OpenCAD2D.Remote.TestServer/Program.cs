@@ -17,7 +17,7 @@ namespace OpenCAD2D.Remote.TestServer
     /// each line of its standard input with one line: <c>type &lt;text&gt;</c> types into the active drawing's command line,
     /// <c>escape</c> presses Escape there (how a test answers or cancels a pick), <c>window &lt;width&gt; &lt;height&gt;</c> gives the
     /// session of every drawing a view of a canvas of that size in pixels, so that they are shown in a window (the view calls
-    /// then work on it and not on the session's own console view), <c>tools</c> opens the private channel of the
+    /// then work on it and not on the session's own console view), <c>switchonsave</c> has every save from then on show another drawing, <c>tools</c> opens the private channel of the
     /// tools and answers <c>DONE &lt;pipe&gt; &lt;token&gt;</c> (a new token each time), <c>run &lt;NAME&gt; &lt;token&gt;</c> starts the run
     /// of a command of that name in the active drawing for the tool of that token and answers
     /// <c>DONE &lt;run&gt; &lt;drawing&gt;</c>, <c>toolsettings &lt;token&gt; &lt;JSON&gt;</c> gives the tool of that token the settings of a
@@ -181,7 +181,7 @@ namespace OpenCAD2D.Remote.TestServer
         /// <summary>Runs one console line under the gate, on the active drawing, and gives the line to answer with.</summary>
         private static string Answer(TestHost host, object gate, string word, string rest)
         {
-            if (word != "type" && word != "escape" && word != "window")
+            if (word != "type" && word != "escape" && word != "window" && word != "switchonsave")
             {
                 return "ERROR unknown command " + word;
             }
@@ -190,6 +190,12 @@ namespace OpenCAD2D.Remote.TestServer
             {
                 lock (gate)
                 {
+                    if (word == "switchonsave")
+                    {
+                        host.SwitchOnSave = true;
+                        return "DONE";
+                    }
+
                     if (word == "window")
                     {
                         string[] size = rest.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
