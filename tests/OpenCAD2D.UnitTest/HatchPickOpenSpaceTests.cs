@@ -61,6 +61,34 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        // Blocks that hold a RAY along +X beside a side of 5: the rays of a row lie on one another, and tracing them all cuts
+        // each at the start of every other.
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void APickBelowRowsOfBlocksWithRays_DoesNotTraceThem()
+        {
+            var database = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "R" };
+            database.BlockTable.Add(block);
+            block.AppendEntity(new DxfRay { BasePoint = GeoPoint3.Origin, UnitDir = GeoVector3.XAxis });
+            block.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(0, 5, 0)));
+
+            for (int i = 0; i < 20000; i++)
+            {
+                database.ModelSpace.AppendEntity(
+                    new DxfBlockReference(new GeoPoint3((i % 100) * 20.0, (i / 100) * 20.0, 0), block)
+                );
+            }
+
+            CadDocument document = CadDocument.From(database, "rays.dxf");
+
+            SpeedGuard.AssertWithin(0.6, () =>
+                Assert.Null(
+                    CadBoundaryFinder.Find(document, document.ModelSpace, new GeoPoint2(500, -30), Tolerance.Default)
+                )
+            );
+        }
+
         [Fact]
         public void APointInARoomRoundTheBlocks_StillFindsTheRoomAndTheSquares()
         {

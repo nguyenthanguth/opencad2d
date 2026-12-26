@@ -446,7 +446,12 @@ command is typed; the console does not clear it between lines as long as the lin
   (TRIMEXTENDMODE 0); in Quick mode they ask as before and report `Edge=None` in their `Current settings:` line even
   when `EDGEMODE` is 1, matching AutoCAD 2021. Both commands accept a `REGION` as a cutting or boundary edge (without
   extending its boundary loops even when `EDGEMODE` is 1), honour `PROJMODE` (`0` None checks true 3D intersections;
-  `1` UCS and `2` View shift the edge along world Z when each object lies at one constant world Z), and TRIM reports
+  `1` UCS meets them as seen along the Z of the UCS, `2` View as seen from above: a tilted circle, arc or ellipse is then
+  an ellipse, and a 3D polyline that climbs is met in plan, inside a block too). With `EDGEMODE` 1 the segments of a
+  lightweight polyline run on at its first and last, those of a 2D or 3D POLYLINE at every one, and an elliptical arc as
+  the whole ellipse, as AutoCAD 2021 does. A crossing box picks each object where its sides cross it, clockwise from the
+  first corner, and leaves alone an object wholly inside it: a box from 10 to 40 over a line cut at 30 and 60 takes both
+  spans left of 60. A crossing box or a fence of EXTEND runs each end of an object on once. TRIM reports
   `Cannot TRIM this object.` for non-trimmable entities and `Does not intersect with the cutting edge.` in Standard mode
   when no cutting edge meets the curve or multiline. A polyline of two sides or more, lightweight or heavy (a POLYLINE that is not fitted), is its own cutting edge
   (in Quick mode, and in Standard mode when it was selected among the edges) and is trimmed on the side picked, as AutoCAD
@@ -3334,6 +3339,13 @@ DIMFXLON. A linetype override of none, or of the handle of an object that is no 
 handle no object has, a text style of none and a block of the handle of a layer are not listed at all.
 `CadUnits.ToDirection` and `FromDirection` are the two conversions, and `session.CountAngle(radians)` the second with
 the drawing's settings.
+
+An image lists as AutoCAD 2021 writes it, its labels in 25 places: `Image:`, `Insertion:` (in the UCS), `Scale:`,
+`Rotation angle:` (330 for an unturned picture seen from a UCS turned 30), `Brightness:`, `Contrast:`, `Fade:`,
+`Show image:`, `Show non-ortho:`, `Background Transparency:`, `Clipping:`, `Clip boundary type:` and the corners it is
+shown by, `Number of boundary points: 4` and one `at point,` line each. A wipeout lists its corners the same way, and a
+tolerance its `location`, `text`, `dimension style:` with the style's overrides and `Annotative:`. A leader's hook line
+(the short level run to its words) is said by `Hook Line: On`, and the vertex it starts at is not listed.
 
 A LIST listing longer than 20 lines (three lines of a drawing, say) opens the text window, where it is read as AutoCAD's is.
 
@@ -6995,11 +7007,11 @@ alone:
 | Ellipse | Center X, Y and Z, Major radius, Minor radius, Radius ratio, Start and End angle (360 for a whole ellipse) | Major and Minor axis vector X, Y and Z, Area |
 | Arc | Center X, Y and Z, Radius, Start and End angle | Start and End X, Y and Z, Total angle, Arc length, Area, Normal X, Y and Z |
 | Circle | Center X, Y and Z, Radius, Diameter, Circumference | Area, Normal X, Y and Z |
-| Hatch | Type, Pattern name, Angle, Scale, Spacing, Double, Origin X and Y, Elevation, Island detection, Background color, Associative (to No only, on a hatch that is not annotative) | Area |
+| Hatch | Type, Pattern name, Angle, Scale, Spacing, Double, Origin X and Y, Elevation, Island detection, Background color, Associative (to No only, on a hatch that is not annotative); of a gradient, Color 1, Color 2, Centered and Gradient name, and Angle is the gradient's | Area |
 | Dimension | Dim style; the Lines & Arrows, Text, Fit, Primary Units, Alternate Units and Tolerances rows of the Dimension Style dialog's variables (see below); Text override; Ext line fixed and Ext line fixed length (DIMFXLON, DIMFXL), Fill color, Fractional type, Text position X and Y, Text view direction | Associative, Measurement |
 | MTEXT | Contents, Style, Annotative, Justify, Direction, Text height (or `Paper text height` when annotative), Rotation, Line space factor, distance and style, Background mask, Defined width, Defined height (or `Paper defined height` when annotative and in no columns), Columns, Text frame, Position | Annotative scale, Model text height and Model defined height (when annotative) |
 | Block reference | Position, Scale X, Y and Z, Rotation, each attribute by its tag, the Custom rows of a dynamic block | Name (a dynamic block's own for its anonymous copy), Block Unit, Unit factor (the factor that takes the block's units to the drawing's), Saved Path (an external reference) |
-| Viewport | Center, Height, Width, On, Display locked, Annotation scale, Standard scale, Custom scale, UCS per viewport, Shade plot | Clipped, Visual style |
+| Viewport | Center, Height, Width, On, Display locked, Annotation scale, Standard scale, Custom scale, UCS per viewport, Shade plot | Clipped, Layer property overrides, Visual style |
 | Multileader | Multileader style, Overall scale, Content type, Leader type, Leader color, Leader lineweight, Arrowhead, Arrowhead Size, Horizontal landing, Landing distance, Extend leader to text; Text: Contents, Text style, Justify, Text height, Rotation, Defined width, Text color, Text frame, Landing gap, Attachment type, Left/Right or Top/Bottom Attachment; Block: Source block, Attachment (Center Extents or Insertion point), Block color, Block scale, Block rotation | Leader linetype |
 | Point | Position X, Y and Z | |
 | Spline | Closed, Method (to Control vertices only); of a spline of fit points, Knot parameterization (Chord, Square root or Uniform) and Start and End X, Y and Z tangent vector | Start and End X, Y and Z, Control points, Fit points, Degree, Length, Planar, Periodic, Fit tolerance |
@@ -7028,6 +7040,16 @@ The rows of a dimension are those of AutoCAD 2021, each written as an override o
   units that have them.
 - A row that cannot be set as the dimension stands is read only: **Alt precision** while **Alt enabled** is Off, **Center
   mark size** of a mark that is None.
+
+An arc length dimension has **Arc length symbol** (Preceding dimension text, Above dimension text, None), and a jogged
+radius **Jog angle** (5 to 90 degrees), **Jog location X** and **Y** and **Center location override X** and **Y**. Every
+dimension has **Tolerance alignment** (Operational symbols, Decimal separators), and a linear, aligned, ordinate or arc
+length one shows **Dim sub-units scale** and **Alt sub-units scale**, read only.
+
+A hatch of a pattern has **ISO pen width**, its scale in hundredths of a millimetre where that is a pen's width (a scale
+of 1 reads 1.00 mm, one of 3 nothing); it is written for an ISO pattern (ACAD_ISO02W100) and read only for any other.
+
+A leader's **Dim scale overall** takes 0, as AutoCAD 2021 does, and keeps 1, the scale of the space.
 
 Giving a dimension a **Dim style**, the one it has too, takes its overrides away (an arrow size of 5 or a red dimension line
 is that of the style again); its words, their place and their rotation stay. Picking the style it has in the list of

@@ -1978,11 +1978,15 @@ namespace OpenCAD2D
                     bool gradient = Read(() => hatch.IsGradient, false);
                     bool solid = gradient || Read(() => hatch.IsSolidFill, false);
                     bool user = !solid && Read(() => hatch.PatternType == DxfHatchPatternType.UserDefined, false);
-                    Group(
-                        "Pattern",
+                    var pattern = new List<CadPropertyRow>
+                    {
                         Pick("Type", () => HatchTypeText(hatch.PatternType), HatchTypeChoices, gradient),
                         Row("Pattern name", () => gradient ? hatch.GradientName : hatch.PatternName, gradient),
-                        Row("Angle", () => f.Angle(hatch.PatternAngle), solid),
+                        Row(
+                            "Angle",
+                            () => f.Angle(gradient ? hatch.GradientAngle : hatch.PatternAngle),
+                            solid && !gradient
+                        ),
                         Row("Scale", () => Factor(hatch.PatternScale), solid || user),
                         Row("Spacing", () => Length(hatch.PatternSpace), !user),
                         Pick("Double", () => YesNo(hatch.PatternDouble), YesNoChoices, !user),
@@ -2001,8 +2005,28 @@ namespace OpenCAD2D
                                     ? Length(0.0)
                                     : Length(CadHatchOrigin.Shown(hatch, f.Document).Y),
                             solid || user
-                        )
-                    );
+                        ),
+                    };
+
+                    if (gradient)
+                    {
+                        pattern.AddRange(GradientRows(hatch));
+                    }
+                    else if (!solid && !user)
+                    {
+                        // After Scale, which the pen's width is another word for.
+                        pattern.Insert(
+                            pattern.FindIndex(r => r.Label == "Scale") + 1,
+                            Pick(
+                                "ISO pen width",
+                                () => IsoPenWidthText(hatch.PatternScale),
+                                IsoPenWidthChoices,
+                                !IsIsoPattern(hatch)
+                            )
+                        );
+                    }
+
+                    Group("Pattern", pattern.ToArray());
                     Group(
                         "Geometry",
                         Row("Elevation", () => Length(hatch.Elevation)),
@@ -2062,6 +2086,11 @@ namespace OpenCAD2D
                         Pick("Standard scale", () => ScaleText(viewport.StandardScale), ScaleChoices),
                         Row("Custom scale", () => Scale(viewport.CustomScale)),
                         Pick("UCS per viewport", () => YesNo(viewport.UcsPerViewport), YesNoChoices),
+                        Row(
+                            "Layer property overrides",
+                            () => YesNo(f.Database.LayerTable.Any(l => l.HasViewportOverrides(viewport))),
+                            true
+                        ),
                         Row("Visual style", () => "2D Wireframe", true),
                         Pick("Shade plot", () => ShadePlotText(viewport.ShadePlot), ShadePlotChoices)
                     );

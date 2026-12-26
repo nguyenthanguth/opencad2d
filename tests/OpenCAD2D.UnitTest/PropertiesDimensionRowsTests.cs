@@ -150,6 +150,7 @@ namespace OpenCAD2D.UnitTest
         private static readonly string[] Tolerances =
         {
             "Tolerance display",
+            "Tolerance alignment",
             "Tolerance precision",
             "Tolerance limit upper",
             "Tolerance limit lower",
@@ -188,7 +189,12 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Drawing();
             DxfDimension dimension = Made(document, kind);
 
-            Assert.Equal(Alternate, Labels(document, dimension, "Alternate Units"));
+            // AutoCAD 2021 gives the sub-unit scales of the distances and arc lengths, not of the radial ones.
+            bool subUnits = kind == "linear" || kind == "aligned" || kind == "arc" || kind == "ordinate";
+            Assert.Equal(
+                subUnits ? Alternate.Append("Alt sub-units scale") : Alternate,
+                Labels(document, dimension, "Alternate Units")
+            );
             Assert.Equal(Tolerances.Concat(AlternateTolerances), Labels(document, dimension, "Tolerances"));
             string[] units = Labels(document, dimension, "Primary Units");
             Assert.Contains("Dim units", units);
@@ -372,7 +378,9 @@ namespace OpenCAD2D.UnitTest
             void Writable(params string[] labels)
             {
                 string[] every = Tolerances.Concat(AlternateTolerances).ToArray();
-                Assert.Equal(every.Where(labels.Contains), every.Where(l => !Row(document, dimension, l).IsReadOnly));
+                // Tolerance alignment is written whatever the method, as AutoCAD 2021 takes it.
+                string[] writable = labels.Append("Tolerance alignment").ToArray();
+                Assert.Equal(every.Where(writable.Contains), every.Where(l => !Row(document, dimension, l).IsReadOnly));
             }
 
             Writable("Tolerance display", "Tolerance pos vert");

@@ -502,7 +502,7 @@ namespace OpenCAD2D
 
                 if (!_exact || z == null || curve is DxfRay || curve is DxfXline)
                 {
-                    return Meet(curve, _edge, false, true, null, z);
+                    return Meet(curve, _edge, false, GeoVector3.ZAxis, null, z);
                 }
 
                 GeoAabb3 box = curve.GeometricExtents;

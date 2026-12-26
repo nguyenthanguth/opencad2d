@@ -63,6 +63,31 @@ words takes about a second longer for it.
 **FIXED.** Annotative dimensions at the current scale: DIMBREAK at a scale that is not the default one, `vla-put-TextPosition`
 of a dimension (new), the MCP server's text position, and a dimension inserted from another drawing through Remote, whose
 scales now have pictures of their own.
+**FIXED.** TRIM and EXTEND as AutoCAD 2021 in a turned UCS and in 3D: PROJMODE 1 projects along the UCS's Z, a tilted
+circle, arc or ellipse is met as seen, a 3D polyline that climbs is met in plan inside a block too, and EDGEMODE 1 runs
+polyline segments and an elliptical arc on as AutoCAD does.
+
+**CHANGED.** A crossing box of TRIM and EXTEND picks each object where its sides cross it, clockwise from the first corner,
+and leaves alone an object wholly inside; a crossing or fence EXTEND runs each end of an object on once. A box from 10 to 40
+over a line cut at 30 and 60 takes both spans left of 60. Of an object it cannot cut, a
+block or a text, TRIM says so once however often it is crossed.
+
+**FIXED.** A HATCH point on open space among blocks that hold a RAY or an XLINE is answered without tracing them all:
+below 20,000 such blocks in rows it took 1.8 s and takes 0.07 s.
+
+**NEW.** Properties shows more rows of AutoCAD 2021's: Arc length symbol of an arc length dimension; Jog angle, Jog
+location and Center location override of a jogged radius; Color 1, Color 2, Centered and Gradient name of a gradient,
+whose Angle can now be typed; Tolerance alignment of every dimension; Dim and Alt sub-units scale of a linear, aligned,
+ordinate or arc length one (read only); ISO pen width of a hatch of a pattern (written for an ISO pattern: 0.50 mm is a
+scale of 0.5); and Layer property overrides of a viewport (read only).
+
+**FIXED.** LIST writes an image, a wipeout and a tolerance as AutoCAD 2021 does (an image: Image, Insertion, Scale,
+Rotation angle, Brightness, ..., Clip boundary type and the corners), where it wrote the rows of Properties.
+
+**FIXED.** LIST of a leader leaves out the vertex its hook line starts at, as AutoCAD 2021 does: a leader from (0, 100)
+to (10, 110) with words lists those two, not three.
+
+**FIXED.** Properties takes 0 for the Dim scale overall of a leader, as AutoCAD 2021 does, and keeps 1; it refused it.
 
 **FIXED.** A system variable the app keeps (PICKBOX, AUTOSNAPSIZE, ...) set by a program, through Remote, MCP or a
 plugin's `SetVariable`, is kept in the settings without waiting for the next command to end. The writes of a program that

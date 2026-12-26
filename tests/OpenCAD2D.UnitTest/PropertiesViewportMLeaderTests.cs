@@ -52,6 +52,7 @@ namespace OpenCAD2D.UnitTest
                     "Standard scale",
                     "Custom scale",
                     "UCS per viewport",
+                    "Layer property overrides",
                     "Visual style",
                     "Shade plot",
                 },
