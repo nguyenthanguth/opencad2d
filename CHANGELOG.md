@@ -15,6 +15,10 @@ for a command, a routine or a typed form on the command line, and in the answers
 the outlines from the font, and at the size, the canvas draws it: the outlines of `%%c`, a Chinese letter and `A` 100
 high in Segoe UI end at 304.74 as the words' box does, not at 294.14.
 
+**FIXED.** A justified TEXT in a tilted plane whose font is not found, as on a machine without AutoCAD's fonts, has its first
+point worked out in that plane by entmake, entmod and setpropertyvalue: one of 2.5 high held at (10, 20, 5) under the
+normal (0, 0.6, 0.8) had it 45 off the plane.
+
 **FIXED.** `(entnext)` of an entity `entdel` erased gives the entity after it, or one made since where it was the last,
 as AutoCAD 2021 does, not nil.
 
