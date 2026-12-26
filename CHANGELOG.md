@@ -7,7 +7,8 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **CHANGED.** OpenCAD2D is built on a GeometryHelper that brings the pictures of annotation scales along with a dimension
 (INSERT, PASTE, XREF Bind and XBIND, WBLOCK, NCOPY, DesignCenter; in a block of an inserted file too), sets a dynamic
 block by changing what is drawn wherever AutoCAD does, and explodes mirrored and unevenly scaled blocks as AutoCAD 2021.
-A font written "Tahoma" or "arial" with no extension is measured in that family; "gdt", as "txt" or "romans", is
+A font written "Tahoma" or "arial" with no extension is measured in that family, and one of a family Windows has not is
+drawn from the file of the font folders that holds it, as AutoCAD 2021 draws it; "gdt", as "txt" or "romans", is
 AutoCAD's own SHX font. An INSERT of a `*U` block that keeps nothing of its own is no dynamic block, as in AutoCAD.
 
 **FIXED.** MATCHPROP onto aligned or fitted words fits them again, as AutoCAD 2021 does: a TEXT 5 high of the width
@@ -17,8 +18,18 @@ factor 0.5 matched onto an aligned one 7.729 high gives it that width factor and
 their default value in a block, and the words of every vertical mode, as AutoCAD 2021 does: they kept the height and the
 width factor the file gave.
 
-**FIXED.** `(entnext)` of an entity ERASE (or BLOCK or WBLOCK) took out gives the entity after it, or one made since
-where it was the last, as AutoCAD 2021 does, not nil.
+**FIXED.** `(entnext)` of an entity ERASE (or BLOCK, WBLOCK, EXPLODE or JOIN) took out gives the entity after it, or
+one made since where it was the last, as AutoCAD 2021 does, not nil.
+
+**FIXED.** MIRROR with MIRRTEXT 0 keeps readable, as AutoCAD 2021 does, the attributes of an INSERT scaled -1 by 1
+(their normal points down), attributes of several lines, and aligned words with a vertical mode, backwards words and
+upside down ones. MIRROR3D across an upright plane keeps words readable as MIRROR does.
+
+**FIXED.** NCOPY out of a mirrored reference in a tilted plane copies the words as they stand.
+
+**FIXED.** FLATTEN leaves a level TEXT or attribute whose normal points down as it is: aligned ones came out reversed.
+
+**FIXED.** TEXTEDIT onto aligned or fitted words fits them to their two points again, as AutoCAD 2021 does.
 
 **NEW.** A damaged DWG is recovered: RECOVER reads what is there, OPEN asks whether to recover it, and Remote, MCP and
 Python take `recover` (false by default; `app.Open(path, true)`, `open_drawing(path, recover=True)`). The damaged file is

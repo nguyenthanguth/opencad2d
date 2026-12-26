@@ -354,7 +354,7 @@ namespace OpenCAD2D
                     CadFields.Set(target, words, context);
                 }
 
-                RealignIfDriven(s.Document, target, before);
+                RefitOrRealignIfDriven(s.Document, target, before);
             });
 
             if (!result.Succeeded)
@@ -784,7 +784,7 @@ namespace OpenCAD2D
                         DxfEntity edited = s.Document.FindEntity(handle);
                         string before = StartKey(edited);
                         CadFields.Set(edited, words, context);
-                        RealignIfDriven(s.Document, edited, before);
+                        RefitOrRealignIfDriven(s.Document, edited, before);
                     }
                 }
             );

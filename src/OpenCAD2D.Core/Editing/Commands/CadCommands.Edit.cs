@@ -1123,6 +1123,7 @@ namespace OpenCAD2D
                     }
 
                     CadDimAssociation.ReleaseBeforeErase(entity);
+                    Lisp.LispDrawing.NoteErased(s.Document, space.Block, new[] { entity });
                     entity.Erase();
 
                     if (held != null)
@@ -2178,19 +2179,7 @@ namespace OpenCAD2D
                     // AutoCAD 2021 fits an aligned or fitted TEXT to its two points again after it has taken the source's
                     // height and width factor: a TEXT 5 high of the width factor 0.5 matched onto an aligned one gives it the
                     // width factor and twice its height.
-                    if (
-                        target is DxfDBText words
-                        && !(words is DxfAttributeDefinition)
-                        && IsSpanned(words)
-                        && !string.Equals(StartKey(words), before, StringComparison.Ordinal)
-                    )
-                    {
-                        RefitSpanned(s.Document, words);
-                    }
-                    else
-                    {
-                        RealignIfDriven(s.Document, target, before);
-                    }
+                    RefitOrRealignIfDriven(s.Document, target, before);
                 }
             });
         }

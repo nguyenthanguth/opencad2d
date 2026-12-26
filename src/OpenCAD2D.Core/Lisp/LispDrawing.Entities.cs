@@ -1592,7 +1592,8 @@ namespace OpenCAD2D.Lisp
             internal ulong Handle { get; }
         }
 
-        // The entities the commands that erase (ERASE, and BLOCK and WBLOCK, which take their objects) took out of a drawing,
+        // The entities the commands that erase (ERASE, BLOCK and WBLOCK, which take their objects, EXPLODE and JOIN) took out
+        // of a drawing,
         // kept as they are, so that a command that erases 20,000 pays nothing for a walk that may never be asked: their places
         // are worked out when entnext first asks for one of them.
         private sealed class CommandErased

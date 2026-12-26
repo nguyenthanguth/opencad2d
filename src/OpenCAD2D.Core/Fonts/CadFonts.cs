@@ -659,6 +659,20 @@ namespace OpenCAD2D
                 face = new CadFontFace(named, null, null, null, styleBold, styleItalic);
             }
 
+            // So is a typeface Windows has not where a font file in the folders gives it: AutoCAD 2021 draws "Qonsolas" from
+            // the .ttf that holds that family, and the library measures the words in it.
+            if (
+                face == null
+                && !isFamily
+                && !substituted
+                && ExtensionOf(named).Length == 0
+                && !CadCommands.IsKnownAutoCadShx(named)
+                && FamilyFile(named, styleBold, styleItalic) is string file
+            )
+            {
+                face = new CadFontFace(file, null, null, null, styleBold, styleItalic);
+            }
+
             if (face == null)
             {
                 string alternate = Half(0);
@@ -904,28 +918,6 @@ namespace OpenCAD2D
             && ExtensionOf(name).Length == 0
             && !CadCommands.IsKnownAutoCadShx(name)
             && _familyExists?.Invoke(name) == true;
-
-        /// <summary>
-        /// Whether a style's font written with no extension is drawn in the replacement: no SHX font of the name is found,
-        /// and the canvas has no TrueType family of it.
-        /// </summary>
-        internal bool IsReplacedBareName(string name, string drawingFolder)
-        {
-            if (
-                IsOff
-                || Replacement.Length == 0
-                || name.Length == 0
-                || ExtensionOf(name).Length != 0
-                || CadCommands.IsKnownAutoCadShx(name)
-                || IsFamilyName(name)
-            )
-            {
-                return false;
-            }
-
-            Face(name, null, null, drawingFolder, out CadMissingFont missing, out _);
-            return missing != null;
-        }
 
         private string Search(string name)
         {

@@ -225,12 +225,31 @@ namespace OpenCAD2D
             RememberMirror3DPlane(c, mirrorPlane);
             GeoTransform3 mirror = GeoTransform3.Mirror(mirrorPlane);
 
-            // As MIRROR: a hatch follows MIRRHATCH, 0 by default leaving the lines of its pattern as they were.
-            bool mirrhatch =
-                ReadDrawingIntVariable(c.Database, "MIRRHATCH", 0, c.Remembered("mirrhatch", 0.0) >= 0.5 ? 1 : 0, 0, 1)
-                != 0;
             GeoPoint3 origin = mirrorPlane.Origin;
             GeoVector3 normal = mirrorPlane.Normal;
+
+            // Across an upright plane AutoCAD 2021's MIRROR3D moves the objects of the drawing's plane as MIRROR does, words
+            // kept readable with MIRRTEXT 0; across any other a hatch follows MIRRHATCH, 0 by default leaving the lines of
+            // its pattern as they were.
+            Func<DxfEntity, ReadableMirror> readable;
+
+            if (Math.Abs(normal.Z) <= tolerance.EqualVector)
+            {
+                readable = MirrorReadable(c.Session, mirror);
+            }
+            else
+            {
+                bool mirrhatch =
+                    ReadDrawingIntVariable(
+                        c.Database,
+                        "MIRRHATCH",
+                        0,
+                        c.Remembered("mirrhatch", 0.0) >= 0.5 ? 1 : 0,
+                        0,
+                        1
+                    ) != 0;
+                readable = entity => entity is DxfHatch ? ReadableHatch(mirror, mirrhatch) : null;
+            }
 
             Transform(
                 c,
@@ -239,14 +258,7 @@ namespace OpenCAD2D
                 !c.Input.Is("Yes"),
                 "Mirror3D",
                 Values(origin.X, origin.Y, origin.Z, normal.X, normal.Y, normal.Z),
-                // A flat dimension mirrored across an upright plane keeps the normal +Z, as AutoCAD 2021's does.
-                entity =>
-                    entity is DxfHatch ? ReadableHatch(mirror, mirrhatch)
-                    : entity is DxfDimension dimension
-                    && dimension.HasFlatNormal
-                    && Math.Abs(normal.Z) <= tolerance.EqualVector
-                        ? new ReadableMirror(mirror, null, upright: true, tolerance: tolerance)
-                    : null
+                readable
             );
         }
 

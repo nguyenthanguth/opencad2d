@@ -386,7 +386,8 @@ namespace OpenCAD2D
             // as it stands there, reading backwards, written upside down and turned: an attribute definition at (10, 60) of a
             // block inserted at (100, 0) with X -1 comes at (90, 60), rotation 180, group 71 4, normal +Z. The library's
             // transform turns the words over to keep them readable, so its copy gives their size alone: their points are the
-            // images of the text's, their turn that of its baseline, and they are written upside down once more.
+            // images of the text's, their turn that of its baseline, and they are written upside down once more. A tilted
+            // plane is no different: its normal is the image's, on the side the text's own normal goes to.
             private static DxfEntity PlacedText(DxfDBText text, GeoTransform3 placing)
             {
                 var copy = (DxfDBText)Placed(text, placing);
@@ -396,31 +397,26 @@ namespace OpenCAD2D
                     return copy;
                 }
 
-                // A text of a tilted plane, turned over by the transform, is turned back, the two points of an aligned or fitted
-                // one swapped.
-                if (!LiesInPlan(text.Normal) || !LiesInPlan(copy.Normal))
+                GeoVector3 Carried(GeoVector3 local)
                 {
-                    if (copy.Normal.DotProduct(placing.Transform(text.Normal)) < 0.0)
-                    {
-                        copy.Rotation = (copy.Rotation + Math.PI) % (2.0 * Math.PI);
-                        copy.IsMirroredInY = !copy.IsMirroredInY;
-
-                        if (IsSpanned(text))
-                        {
-                            copy.Position = placing.Transform(text.Position);
-                            copy.AlignmentPoint = placing.Transform(text.AlignmentPoint);
-                        }
-                    }
-
-                    return copy;
+                    GeoPoint3 way = DxfEntity.OcsToWorld(text.Normal, new GeoPoint3(local.X, local.Y, local.Z));
+                    return placing.Transform(new GeoVector3(way.X, way.Y, way.Z));
                 }
 
-                double side = text.Normal.Z > 0.0 ? 1.0 : -1.0;
-                GeoVector3 along = placing.Transform(
-                    new GeoVector3(side * Math.Cos(text.Rotation), Math.Sin(text.Rotation), 0.0)
-                );
-                double turn = Math.Atan2(along.Y, side * along.X);
-                copy.Normal = text.Normal;
+                double cos = Math.Cos(text.Rotation);
+                double sin = Math.Sin(text.Rotation);
+                GeoVector3 along = Carried(new GeoVector3(cos, sin, 0.0)).Normalize();
+                GeoVector3 above = Carried(new GeoVector3(-sin, cos, 0.0));
+                GeoVector3 normal = along.CrossProduct(above).Normalize();
+
+                if (normal.DotProduct(placing.Transform(text.Normal)) < 0.0)
+                {
+                    normal = normal.Negate();
+                }
+
+                GeoPoint3 run = DxfEntity.WorldToOcs(normal, new GeoPoint3(along.X, along.Y, along.Z));
+                double turn = Math.Atan2(run.Y, run.X);
+                copy.Normal = normal;
                 copy.Position = placing.Transform(text.Position);
 
                 if (!text.IsDefaultAlignment)
@@ -431,12 +427,12 @@ namespace OpenCAD2D
                 copy.Rotation = turn < 0.0 ? turn + (2.0 * Math.PI) : turn % (2.0 * Math.PI);
                 copy.Oblique = text.Oblique;
                 copy.IsMirroredInX = text.IsMirroredInX;
-                copy.IsMirroredInY = !text.IsMirroredInY;
+
+                // Upside down where the normal does not stand on the side that keeps the up of the words above their baseline.
+                bool below = normal.CrossProduct(along).DotProduct(above) < 0.0;
+                copy.IsMirroredInY = text.IsMirroredInY != below;
                 return copy;
             }
-
-            private static bool LiesInPlan(GeoVector3 normal) =>
-                Flat(normal, Tolerance.Default) || Flat(normal.Negate(), Tolerance.Default);
 
             internal static bool Mirrors(GeoTransform3 placing)
             {
