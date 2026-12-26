@@ -966,6 +966,10 @@ namespace OpenCAD2D
                             ink.Lean(text, at, lean, ref l, ref r);
                         }
 
+                        // A tracked TrueType letter's right goes with the pen: "B" of arial.ttf 9 high at \T0.75; is 1.39
+                        // narrower in AutoCAD. Nothing is added untracked or in an SHX font.
+                        r = Math.Max(l, r + ink.Tracked(0.0, track));
+
                         l = advance + (l * across);
                         r = advance + (r * across);
                         left = inked ? Math.Min(left, l) : l;
@@ -1036,12 +1040,11 @@ namespace OpenCAD2D
                     out bool lInked,
                     out _
                 );
-                // Under tracking a TrueType half takes its last letter's added room too, as every letter does ("\T2;\S1/2;B" of
-                // arial.ttf 10 high moves B 6.17 further than tracking B alone, and a diagonal stack's halves 6.17 each). Nought
-                // for an SHX font, whose room is in StackGap.
-                double added = atom.Ink.Tracked(0.0, atom.Track) * h * atom.Wf;
-                double uw = uInked ? ur - ul + added : 0.0;
-                double lw = lInked ? lr - ll + added : 0.0;
+                // Under tracking the right of a TrueType half goes with the pen, its last letter's added room too, as every
+                // letter's does ("\T2;\S1/2;B" of arial.ttf 10 high moves B 6.17 further than tracking B alone, and a diagonal
+                // stack's halves 6.17 each).
+                double uw = uInked ? ur - ul : 0.0;
+                double lw = lInked ? lr - ll : 0.0;
                 double wide = Math.Max(uw, lw);
 
                 // Each part is as high as its ink from bottom to top: Arial's 0 a fiftieth over its height, a y as high as a capital, a hyphen an eighth.
