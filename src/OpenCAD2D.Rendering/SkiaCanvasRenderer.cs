@@ -6321,13 +6321,15 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// A bold face the system makes of a regular one, its advances widened by 4 %, given back as the regular face, marked
         /// to have its letters made thicker as they are drawn: AutoCAD 2021 keeps the regular advances under a bold it makes
-        /// itself ("Hamburgefonts" of Impact 10 high in MTEXT is 79.52 wide in bold, 79.69 without). A real bold face, and a
-        /// face whose file cannot be read, is given back as it is.
+        /// itself ("Hamburgefonts" of Impact 10 high in MTEXT is 79.52 wide in bold, 79.69 without). A real bold face, a variable
+        /// font's among them (Bahnschrift, Sitka), and a face whose file cannot be read, is given back as it is; so is one whose
+        /// italic the system made too (bold italic Impact), since the face opened from the file would stand upright.
         /// </summary>
         /// <param name="face">The face asked for in bold.</param>
         private static SKTypeface Thicken(SKTypeface face)
         {
-            if (face == null || !face.IsBold)
+            // A variable font's bold is an instance of the one file, whose own weight is that of the regular instance.
+            if (face == null || !face.IsBold || TableNumber(face, "fvar", 0, 2) != null)
             {
                 return face;
             }
@@ -6342,7 +6344,11 @@ namespace OpenCAD2D.Wpf
             // The stream is the typeface's from here; its weight is the file's, not the one made.
             SKTypeface plain = SKTypeface.FromStream(data, index);
 
-            if (plain == null || plain.FontWeight >= (int)SKFontStyleWeight.SemiBold)
+            if (
+                plain == null
+                || plain.FontWeight >= (int)SKFontStyleWeight.SemiBold
+                || (face.FontSlant != SKFontStyleSlant.Upright && plain.FontSlant == SKFontStyleSlant.Upright)
+            )
             {
                 plain?.Dispose();
                 return face;
@@ -7059,6 +7065,7 @@ namespace OpenCAD2D.Wpf
                         {
                             drawn[r] = new SKFont(runs[r].Value, fontSize)
                             {
+                                Embolden = IsThickened(runs[r].Value),
                                 ScaleX = (float)text.WidthFactor,
                                 SkewX = skewX,
                             };

@@ -6312,8 +6312,9 @@ namespace OpenCAD2D
         /// How far, in heights at the width factor 1, the words of a TrueType TEXT centred or on the right stand from where
         /// the sum of their advances alone puts them: AutoCAD 2021 justifies by the box from the start of the baseline to the
         /// last pen, the ink past either counted, so that "jf" of arial.ttf 10 high on the right has its j 92.53 from a point
-        /// at 100, not 93.02, its f reaching 0.48 past its advance. Nought where no ink reaches past them, and for an SHX font
-        /// or one whose letters are not read, which are placed as they are.
+        /// at 100, not 93.02, its f reaching 0.48 past its advance. Of the ink only that left of the first letter and right of
+        /// the last counts, so that "f." of timesi.ttf ends at its dot. Nought where no ink reaches past them, and for an SHX
+        /// font or one whose letters are not read, which are placed as they are.
         /// </summary>
         private static double? JustifyShift(CadFontFace face, string words, int horizontal)
         {
@@ -6332,6 +6333,7 @@ namespace OpenCAD2D
             double pen = 0.0;
             double left = 0.0;
             double right = 0.0;
+            bool first = true;
             int at = 0;
 
             while (at < words.Length)
@@ -6340,8 +6342,9 @@ namespace OpenCAD2D
 
                 if (letter.HasInk)
                 {
-                    left = Math.Min(left, pen + letter.Left);
-                    right = Math.Max(right, pen + letter.Right);
+                    left = first ? Math.Min(0.0, pen + letter.Left) : left;
+                    right = pen + letter.Right;
+                    first = false;
                 }
 
                 pen += letter.Advance;

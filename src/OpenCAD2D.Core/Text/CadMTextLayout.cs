@@ -1036,8 +1036,12 @@ namespace OpenCAD2D
                     out bool lInked,
                     out _
                 );
-                double uw = uInked ? ur - ul : 0.0;
-                double lw = lInked ? lr - ll : 0.0;
+                // Under tracking a TrueType half takes its last letter's added room too, as every letter does ("\T2;\S1/2;B" of
+                // arial.ttf 10 high moves B 6.17 further than tracking B alone, and a diagonal stack's halves 6.17 each). Nought
+                // for an SHX font, whose room is in StackGap.
+                double added = atom.Ink.Tracked(0.0, atom.Track) * h * atom.Wf;
+                double uw = uInked ? ur - ul + added : 0.0;
+                double lw = lInked ? lr - ll + added : 0.0;
                 double wide = Math.Max(uw, lw);
 
                 // Each part is as high as its ink from bottom to top: Arial's 0 a fiftieth over its height, a y as high as a capital, a hyphen an eighth.
@@ -1060,9 +1064,9 @@ namespace OpenCAD2D
                 }
                 else if (sign == '/')
                 {
-                    atom.UpperX = (wide / 2.0) - ((ul + ur) / 2.0);
+                    atom.UpperX = ((wide - uw) / 2.0) - ul;
                     atom.UpperY = lowerTop + (h / 3.0);
-                    atom.LowerX = (wide / 2.0) - ((ll + lr) / 2.0);
+                    atom.LowerX = ((wide - lw) / 2.0) - ll;
                     atom.Bar = new[] { 0.0, lowerTop + (h / 6.0), wide, lowerTop + (h / 6.0) };
                     atom.StackHigh = lowerTop + (h / 3.0) + upperTop;
                     end = wide;

@@ -5,12 +5,13 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 **CHANGED.** `(textbox)` of TrueType words is the box of their ink, as AutoCAD 2021 gives it, where it was the run of the
-pen, and words of spaces alone give a box of nothing. Of 332 texts measured, 233 now agree to 0.005 (44 before).
+pen, from the left of the first letter to the right of the last, and words of spaces alone give a box of nothing. Of 332
+texts measured, 233 now agree to 0.005 (44 before).
 **FIXED.** Centred and right justified TrueType TEXT stands where AutoCAD 2021 stores its first point, and JUSTIFYTEXT to
 Align and Fit gives AutoCAD's points: up to 0.25 and 0.17 off at height 10.
 **FIXED.** MTEXT on a tilted normal is drawn projected onto the drawing plane, as TEXT is.
 **FIXED.** Character tracking (`\T`) of TrueType MTEXT adds to every letter the share of the font's average character
-width that AutoCAD 2021 adds, the last letter too, and the extents reach the tracked width.
+width that AutoCAD 2021 adds, the last letter too, in each half of a stack as well, and the extents reach the tracked width.
 **FIXED.** A TrueType TEXT of spaces alone takes part in the extents, as in AutoCAD 2021.
 **FIXED.** Words made bold where a font has no bold face keep the letter spacing of the regular face, as in AutoCAD
 2021, on the canvas, in plots and in `OpenCAD2D.Viewer`: Impact bold was 4% wider.

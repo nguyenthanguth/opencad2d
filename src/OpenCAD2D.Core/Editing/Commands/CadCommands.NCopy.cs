@@ -364,6 +364,17 @@ namespace OpenCAD2D
                     copy.IsMirroredInY = !copy.IsMirroredInY;
                 }
 
+                // Aligned and Fit words run from the image of their first point to that of their second; turned over to be
+                // readable, the two points are swapped.
+                if (
+                    text.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                    || text.HorizontalMode == DxfTextHorizontalMode.TextFit
+                )
+                {
+                    copy.Position = placing.Transform(text.Position);
+                    copy.AlignmentPoint = placing.Transform(text.AlignmentPoint);
+                }
+
                 return copy;
             }
 

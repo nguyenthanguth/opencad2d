@@ -46,11 +46,11 @@ namespace OpenCAD2D.UnitTest
         public void AnAttributeDefinitionInAFontOfSymbols_IsMeasuredByItsTag() =>
             AssertBox(TextBox("wingding.ttf", "(cons 0 \"ATTDEF\") (cons 2 \"A\")"), 10.7855, -1.5586, 64.3392, 100.0);
 
-        // The figures of before the fallback: a tag holds no space, and setting one on a copy of the definition throws.
+        // A tag holds no space, and setting one on a copy of the definition throws. The boxes are AutoCAD 2021's.
         [Theory]
-        [InlineData("A B", -0.204638, -0.0682128, 225.171, 100.0)]
-        [InlineData("ROOM NO.", 0.0, -1.70532, 721.76, 101.774)]
-        [InlineData(" A", 0.0, -0.0682128, 132.196, 100.0)]
+        [InlineData("A B", -0.204638, -0.0682128, 217.735, 100.0)]
+        [InlineData("ROOM NO.", 10.9823, -1.70532, 709.618, 101.774)]
+        [InlineData(" A", -0.204638, 0.0, 93.3834, 100.0)]
         public void AnAttributeDefinitionWhoseTagHasASpace_IsStillMeasured(
             string tag,
             double x0,

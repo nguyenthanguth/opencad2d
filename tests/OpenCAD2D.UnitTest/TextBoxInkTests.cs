@@ -97,6 +97,21 @@ namespace OpenCAD2D.UnitTest
             double maxY
         ) => AssertTextBox("arial.ttf", "AB", 5.0, extra, minX, minY, maxX, maxY);
 
+        // The sides are those of the first and the last letter, not of the letter that reaches farthest: the f of "f."
+        // in times italic reaches past the dot (0.695746 at this size), the tilde of a decomposed letter past its i.
+        [Theory]
+        [InlineData("timesi.ttf", "f.", -1.28695, -1.593367, 3.031723, 5.126172)]
+        [InlineData("arial.ttf", "i\\U+0303", 0.463847, 0, 0.733288, 5)]
+        [InlineData("arial.ttf", "1f\\U+0309", 0.760574, 0, 5.709413, 5.085266)]
+        public void ATrueTypeText_HasTheSidesOfItsEndLetters(
+            string font,
+            string words,
+            double minX,
+            double minY,
+            double maxX,
+            double maxY
+        ) => AssertTextBox(font, words, 5.0, string.Empty, minX, minY, maxX, maxY);
+
         // An attribute definition is measured by its tag, spaces in it too.
         [Theory]
         [InlineData("A B", -0.204638, -0.0682128, 217.735, 100)]

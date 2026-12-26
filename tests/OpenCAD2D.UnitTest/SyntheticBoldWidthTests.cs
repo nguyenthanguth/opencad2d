@@ -1,4 +1,5 @@
 using OpenCAD2D.Wpf;
+using SkiaSharp;
 using Xunit;
 
 namespace OpenCAD2D.UnitTest
@@ -19,6 +20,28 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(regular, SkiaCanvasRenderer.MeasureWidth(family, true, false, "Hamburgefonts"), 6);
         }
+
+        // A variable font's bold is a face of its own, held by the same file as its regular one.
+        [Theory]
+        [InlineData("Bahnschrift")]
+        [InlineData("Sitka Text")]
+        public void ABoldInstanceOfAVariableFont_IsLeftAsItIs(string family)
+        {
+            SKTypeface bold = SkiaCanvasRenderer.DrawnFace(family, "Arial", true, false);
+
+            Assert.False(SkiaCanvasRenderer.IsThickened(bold));
+            Assert.True(bold.FontWeight >= (int)SKFontStyleWeight.SemiBold, bold.FontWeight.ToString());
+        }
+
+        // Impact has no italic face either: the slant the system makes must not be lost with its bold.
+        [Theory]
+        [InlineData("Impact")]
+        [InlineData("Ink Free")]
+        public void ABoldItalicTheSystemMakes_StaysSlanted(string family) =>
+            Assert.NotEqual(
+                SKFontStyleSlant.Upright,
+                SkiaCanvasRenderer.DrawnFace(family, "Arial", true, true).FontSlant
+            );
 
         [Fact]
         public void ABoldFaceOfItsOwn_KeepsItsWiderAdvances()

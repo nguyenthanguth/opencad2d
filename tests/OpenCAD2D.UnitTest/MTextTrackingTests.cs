@@ -36,6 +36,27 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        // Every letter of a stack's halves is tracked, the last one too: a stack of one over the other is widened once, a
+        // diagonal one, whose halves stand side by side, twice. AutoCAD's widening of B and the stack together.
+        [Theory]
+        [InlineData("arial.ttf", "\\T2;", "\\S1/2;B", 12.333)]
+        [InlineData("arial.ttf", "\\T0.75;", "\\S1^2;B", -3.083)]
+        [InlineData("arial.ttf", "\\T2;", "\\S1#2;B", 18.499)]
+        [InlineData("times.ttf", "\\T4;", "\\S12#34;B", 88.789)]
+        // Alone: the stack's own width, its halves centred with their added room.
+        [InlineData("arial.ttf", "\\T2;", "\\S1/2;", 6.167)]
+        public void ATrackedStack_GainsTheAverageWidthInEachHalf(
+            string font,
+            string track,
+            string words,
+            double autoCad
+        )
+        {
+            double widened = Words(font, track + words) - Words(font, words);
+
+            Assert.True(Math.Abs(widened - autoCad) < 0.03, widened + " for " + autoCad);
+        }
+
         // How far right of its point the display of an MTEXT of 10 high reaches.
         private static double Words(string font, string words)
         {

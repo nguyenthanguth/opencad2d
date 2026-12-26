@@ -518,9 +518,10 @@ start of its baseline. A TEXT on a tilted plane is drawn as the plane is seen in
 as long as the text. An MTEXT on a tilted plane is projected the same way.
 
 A centred or right justified TrueType TEXT starts where AutoCAD 2021 stores its first point, which counts the overhang
-of its end letters: "jf" 10 high in arial.ttf centred at x = 100 starts at 96.59 and right justified at 92.53. A
+of its first and last letters: "jf" 10 high in arial.ttf centred at x = 100 starts at 96.59 and right justified at 92.53. A
 TrueType TEXT of spaces alone takes part in the extents; one in an SHX font does not. Where a style is bold and its font
-has no bold face, the letters are made bold and keep the spacing of the regular face, as in AutoCAD 2021.
+has no bold face, the letters are made bold and keep the spacing of the regular face, as in AutoCAD 2021; bold italic of
+a family with neither a bold nor an italic face (Impact) is left as Windows makes it, 4% wider.
 
 A TCVN font (`.VnTimeH`, `.VnArialH`, Hatien) holds its letters at the TCVN codes, so a Vietnamese word typed in it is
 stored as other letters: "Mã" is M and the middle dot U+00B7. These fonts have no U+00B7 and keep the glyph of that code
@@ -558,7 +559,8 @@ AutoCAD 2021 was found to follow on 155 MTEXTs of 536 lines:
   hangs the lines by a corner, a side or the middle of the box the width and the lines make; a defined height (46)
   taller than the lines moves no line.
 - **Tracking.** `\T` spreads the letters. With an SHX font every advance is multiplied by the factor; with a TrueType
-  font each letter, the last too, takes (factor - 1) of the font's average character width more, as in AutoCAD 2021.
+  font each letter, the last too, takes (factor - 1) of the font's average character width more, as in AutoCAD 2021. So does each half of a stack:
+  `\S1/2;` gains it once, `\S1#2;`, whose halves stand side by side, twice.
 - **Ink.** A line starts at the ink of its first letter, but ink left of the pen is not counted: italic.shx's f, whose
   tail runs left of where the pen stands, is 0.809524 of the height wide and stands out of the box, as in AutoCAD. An
   SHX letter's ink is measured as AutoCAD measures it: an arc of less than a half circle reaches the rectangle of its

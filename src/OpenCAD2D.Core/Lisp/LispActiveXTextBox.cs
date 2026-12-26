@@ -150,7 +150,8 @@ namespace OpenCAD2D.Lisp
 
         // What textbox gives of words standing unturned at the origin, where it is not the library's GeometricExtents: the box
         // of the ink of a TrueType font's letters without the spaces at either end (AutoCAD 2021: " AB " of arial.ttf 5 high
-        // from -0.0102 to 8.9461, as "AB"), the four corners leaned by the oblique angle; of an SHX font's letters leaned
+        // from -0.0102 to 8.9461, as "AB"), from the left of the first letter to the right of the last, the four corners
+        // leaned by the oblique angle; of an SHX font's letters leaned
         // point by point, with the lines of %%u, %%o and %%k; nought for spaces alone. False where the library's box is it,
         // or where no font is read.
         private bool TryMeasureInk(DxfDBText text, out GeoAabb3 box)
@@ -293,20 +294,35 @@ namespace OpenCAD2D.Lisp
 
             var line = new DxfTextLine(font);
             bool lined = false;
+            bool first = true;
+            double start = 0.0;
+            double end = 0.0;
 
             for (int k = from; k < to; k++)
             {
                 int number = numbers[k].Key;
                 double pen = line.Advance;
 
+                DxfFont.Glyph glyph = null;
+
                 if (!line.Add(number, widthFactor, height, false, slant: strokes ? slant : 0.0))
                 {
-                    if (!TryMissingLetter((DxfTrueTypeFont)font, face, number, out DxfFont.Glyph missing))
+                    if (!TryMissingLetter((DxfTrueTypeFont)font, face, number, out glyph))
                     {
                         return false;
                     }
 
-                    line.Add(font, missing, number, widthFactor, height);
+                    line.Add(font, glyph, number, widthFactor, height);
+                }
+
+                // The sides of a TrueType box are those of the first and the last letter with ink, not of one that reaches
+                // farther: "f." of timesi.ttf ends at its dot, though the f reaches past it.
+                if (!strokes && (glyph ?? font.GlyphOf(number)) is DxfFont.Glyph drawn && drawn.HasInk)
+                {
+                    double across = height * widthFactor / font.Above;
+                    start = first ? pen + (across * drawn.Xs.Min()) : start;
+                    end = pen + (across * drawn.Xs.Max());
+                    first = false;
                 }
 
                 if (!strokes || numbers[k].Value == 0)
@@ -353,8 +369,8 @@ namespace OpenCAD2D.Lisp
             double low = line.InkBottom * lean;
             double high = line.InkTop * lean;
             box = new GeoAabb3(
-                new GeoPoint3(line.InkLeft + Math.Min(low, high), line.InkBottom, 0.0),
-                new GeoPoint3(line.InkRight + Math.Max(low, high), line.InkTop, 0.0)
+                new GeoPoint3((strokes ? line.InkLeft : start) + Math.Min(low, high), line.InkBottom, 0.0),
+                new GeoPoint3((strokes ? line.InkRight : end) + Math.Max(low, high), line.InkTop, 0.0)
             );
             return true;
         }

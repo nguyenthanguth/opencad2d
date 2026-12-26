@@ -66,6 +66,57 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        // Aligned and Fit words run from the image of their first point to that of their second, as AutoCAD 2021's copy has
+        // them: from (90, 310) to (60, 310) out of a block mirrored in X, from (110, 290) to (140, 290) mirrored in Y.
+        [Theory]
+        [InlineData(3, -1.0, 1.0, 75.0, 14.95, 90.0, 10.0, 60.0)]
+        [InlineData(5, -1.0, 1.0, 75.0, 12.4, 90.0, 10.0, 60.0)]
+        [InlineData(5, 1.0, -1.0, 125.0, -12.4, 110.0, -10.0, 140.0)]
+        public void SpannedWordsOutOfAMirroredReference_KeepTheirFirstPoint(
+            int mode,
+            double sx,
+            double sy,
+            double pickX,
+            double pickY,
+            double atX,
+            double atY,
+            double endX
+        )
+        {
+            CadDocument document = Blank();
+            string fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+            document.Database.FontSearchPath = fonts;
+            document.Fonts = new CadFonts(new[] { fonts }, null, null);
+            document.Database.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "A", FileName = "arial.ttf" });
+            var session = new CadCommandSession(document) { PickAperture = 1.0 };
+            foreach (
+                string entity in new[]
+                {
+                    "'((0 . \"BLOCK\") (2 . \"B1\") (70 . 2) (10 0.0 0.0 0.0))",
+                    "'((0 . \"TEXT\") (1 . \"HHH\") (7 . \"A\") (40 . 5.0) (10 10.0 10.0 0.0) (11 40.0 10.0 0.0) (72 . "
+                        + mode
+                        + "))",
+                    "'((0 . \"ENDBLK\"))",
+                    "'((0 . \"INSERT\") (2 . \"B1\") (10 100.0 0.0 0.0) (41 . "
+                        + sx.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                        + ") (42 . "
+                        + sy.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                        + ") (43 . 1.0))",
+                }
+            )
+            {
+                session.Feed("!(entmake " + entity + ")");
+            }
+
+            Run(session, "NCOPY", P(pickX, pickY), Enter, "0,0", "0,300");
+
+            DxfDBText copy = document.Database.ModelSpace.OfType<DxfDBText>().Single();
+            Assert.Equal(atX, copy.Position.X, 6);
+            Assert.Equal(atY + 300.0, copy.Position.Y, 6);
+            Assert.Equal(endX, copy.AlignmentPoint.X, 6);
+            Assert.Equal(atY + 300.0, copy.AlignmentPoint.Y, 6);
+        }
+
         [Fact]
         public void AnAttributeOutOfAMirroredReference_KeepsItsLook()
         {
