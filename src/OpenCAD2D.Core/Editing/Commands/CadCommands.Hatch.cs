@@ -209,7 +209,7 @@ namespace OpenCAD2D
 
                     if (run.Carried != null && run.Carried.Matches(laid))
                     {
-                        run.Carried.LayOn(hatch, laid.OriginX, laid.OriginY);
+                        run.Carried.LayOn(hatch, laid.OriginX, laid.OriginY, c.Document);
                     }
 
                     TurnToUcs(c.Document, hatch, laid);
@@ -322,6 +322,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Select objects"))
                 {
+                    DropPickedTextIslands(picks);
                     yield return CadPrompt.ForSelection();
                     IReadOnlyList<CadBoundaryLoop> loops = LoopsOfSelected(c, out int passed);
 
@@ -425,7 +426,7 @@ namespace OpenCAD2D
             }
 
             CadHatchSettings read = HatchSettingsOf(source, c.Document);
-            CarriedPattern carried = CarriedOf(source, read);
+            CarriedPattern carried = CarriedOf(source, read, c.Document);
 
             if (carried != null && carried.IsEmpty)
             {
@@ -455,7 +456,7 @@ namespace OpenCAD2D
         /// the lines of the hatch alone. Null where the pattern is laid by its name, as a built-in one is, or the hatch is no
         /// pattern; <see cref="CarriedPattern.IsEmpty"/> where the hatch holds no lines either.
         /// </summary>
-        private static CarriedPattern CarriedOf(DxfHatch source, CadHatchSettings read)
+        private static CarriedPattern CarriedOf(DxfHatch source, CadHatchSettings read, CadDocument document)
         {
             string name = (read.PatternName ?? string.Empty).Trim();
 
@@ -464,7 +465,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return new CarriedPattern(source, read);
+            return new CarriedPattern(source, read, document);
         }
 
         /// <summary>What Inherit Properties says of a pattern it can neither find nor copy: nothing is taken.</summary>
@@ -476,7 +477,9 @@ namespace OpenCAD2D
         /// <summary>
         /// The lines of a hatch that hold a pattern the presenter has no file of, taken from it by Inherit Properties and laid on
         /// the hatches that take the pattern: the lines are kept as the source has them (its angle and scale), moved by what the
-        /// origin of the hatch laid moves from the source's.
+        /// origin of the hatch laid moves from the source's. The UCS turns them once, as it turns a pattern laid from a file:
+        /// lines made with the UCS turned 45 degrees and carried under it run as the source's do, not 45 degrees further. Where
+        /// the source's turn cannot be told (no file of the pattern), they are copied as they are.
         /// </summary>
         private sealed class CarriedPattern
         {
@@ -487,9 +490,15 @@ namespace OpenCAD2D
             private readonly double _scale;
             private readonly double _originX;
             private readonly double _originY;
+            private readonly double? _turn;
 
-            public CarriedPattern(DxfHatch source, CadHatchSettings read)
+            public CarriedPattern(DxfHatch source, CadHatchSettings read, CadDocument document)
             {
+                // The turn of the UCS the source was made in is told where its pattern's file is found, and only there.
+                _turn = CadHatchOrigin.TryTurnOf(source, CadHatchOrigin.PatternOf(source, document), out double turn)
+                    ? turn
+                    : (double?)null;
+
                 // The lines of an annotative hatch are multiplied by 1 over the scale they are of (AutoCAD writes those of
                 // CANNOSCALE; its default context's where they are of none):
                 // taken back to the plain lines, they are multiplied again by whichever scale the hatch they go to is made at.
@@ -542,13 +551,21 @@ namespace OpenCAD2D
                     && Math.Abs(settings.Scale - _scale) <= tolerance.EqualPoint;
             }
 
-            /// <summary>Gives a hatch the pattern's name and lines, laid from the origin (<paramref name="originX"/>, <paramref name="originY"/>).</summary>
-            public void LayOn(DxfHatch hatch, double originX, double originY)
+            /// <summary>
+            /// Gives a hatch the pattern's name and lines, laid from the origin (<paramref name="originX"/>, <paramref name="originY"/>)
+            /// and without the turn of a UCS: the caller turns them to the UCS of <paramref name="document"/>.
+            /// </summary>
+            public void LayOn(DxfHatch hatch, double originX, double originY, CadDocument document)
             {
                 hatch.SetHatchPattern(_type, _name.ToUpperInvariant());
                 hatch.PatternAngle = _angle * Math.PI / 180.0;
                 hatch.PatternScale = _scale;
                 hatch.SetPatternDefinitions(_lines);
+                CadHatchOrigin.TurnLines(
+                    hatch,
+                    -(_turn ?? document.Ucs.Working.Angle),
+                    new GeoPoint2(_originX, _originY)
+                );
                 CadHatchOrigin.ShiftLines(hatch, originX - _originX, originY - _originY);
             }
         }
@@ -989,7 +1006,7 @@ namespace OpenCAD2D
             if (run?.Carried != null && run.Carried.Matches(laid))
             {
                 // The lines an Inherit Properties took from a hatch whose pattern is in no file; the fault says it has none.
-                run.Carried.LayOn(hatch, laid.OriginX, laid.OriginY);
+                run.Carried.LayOn(hatch, laid.OriginX, laid.OriginY, s.Document);
                 fault = null;
             }
 
@@ -1460,6 +1477,20 @@ namespace OpenCAD2D
                 annotative && patternChanged && settings.Annotative
                     ? edited.GetContexts().OfType<DxfAnnotationScale>().ToList()
                     : new List<DxfAnnotationScale>();
+            DxfAnnotationScale standing = held.Count > 0 ? CadProperties.DefaultContextScale(edited) : null;
+
+            // The settings lay plain lines: an annotative hatch whose pattern stands keeps its own, moved with the origin.
+            List<DxfPatternDefinition> kept = null;
+            GeoPoint2 keptFrom = default;
+
+            if (annotative && !patternChanged && settings.Annotative && edited.NumberOfPatternDefinitions > 0)
+            {
+                kept = Enumerable
+                    .Range(0, edited.NumberOfPatternDefinitions)
+                    .Select(i => edited.GetPatternDefinitionAt(i))
+                    .ToList();
+                keptFrom = CadHatchOrigin.Of(edited, s.Document);
+            }
 
             if (annotative && (patternChanged || !settings.Annotative))
             {
@@ -1481,11 +1512,32 @@ namespace OpenCAD2D
                         : fault;
             }
 
-            CadHatchOrigin.TurnLines(edited, turn, new GeoPoint2(settings.OriginX, settings.OriginY));
+            if (kept == null)
+            {
+                CadHatchOrigin.TurnLines(edited, turn, new GeoPoint2(settings.OriginX, settings.OriginY));
+            }
+            else
+            {
+                edited.SetPatternDefinitions(kept);
+                CadHatchOrigin.ShiftLines(edited, settings.OriginX - keptFrom.X, settings.OriginY - keptFrom.Y);
+            }
 
             if (settings.Annotative && edited.Annotative != DxfAnnotativeStates.True)
             {
+                // At the default scale it had, not at CANNOSCALE, which an edit does not give it, as AutoCAD 2021 edits it.
+                string current = s.Database.Cannoscale;
+
+                if (standing != null)
+                {
+                    s.Database.Cannoscale = standing.Name;
+                }
+
                 fault = fault ?? MakeAnnotative(s.Database, edited);
+
+                if (standing != null)
+                {
+                    s.Database.Cannoscale = current;
+                }
 
                 foreach (DxfAnnotationScale scale in held)
                 {

@@ -725,6 +725,9 @@ class _LocalBackend:
         except _net.InvalidOperationException as error:
             raise RuntimeError(str(error.Message)) from None
 
+    def activate(self) -> None:
+        pass
+
     def close(self, discard: bool) -> None:
         self._closed = str(self.document.Title)
 

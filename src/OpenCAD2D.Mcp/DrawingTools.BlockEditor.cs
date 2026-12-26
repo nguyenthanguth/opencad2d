@@ -129,7 +129,7 @@ namespace OpenCAD2D.Mcp
             EditorSpace(drawing)?.Substring(CadBlockEditor.SpacePrefix.Length);
 
         /// <summary>Refuses, while the Block Editor is open, what would write the drawing or its plot with the block half edited.</summary>
-        private static void RequireEditorClosed(IDrawingBackend drawing)
+        internal static void RequireEditorClosed(IDrawingBackend drawing)
         {
             if (EditedBlock(drawing) is string block)
             {

@@ -358,6 +358,9 @@ class _RemoteBackend:
                 raise ValueError(msg) from None
             raise RuntimeError(msg) from None
 
+    def activate(self) -> None:
+        self._document.Activate()
+
     def close(self, discard: bool) -> None:
         self._document.Close(discard)
 
