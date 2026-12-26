@@ -1070,6 +1070,7 @@ namespace OpenCAD2D
                         s => CadSystemVariable.Show(CadZoom.ReadSpaceExtents(s.Document, false), true),
                         s => CoordinatesOf(CadZoom.ReadSpaceExtents(s.Document, false))
                     )
+                    .InUnits()
                     .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
@@ -1080,6 +1081,7 @@ namespace OpenCAD2D
                         s => CadSystemVariable.Show(CadZoom.ReadSpaceExtents(s.Document, true), true),
                         s => CoordinatesOf(CadZoom.ReadSpaceExtents(s.Document, true))
                     )
+                    .InUnits()
                     .KeptIn(CadVariableStorage.Drawing)
             );
 
@@ -1097,6 +1099,7 @@ namespace OpenCAD2D
                         s => CadSystemVariable.Show(s.Ucs.Origin, true),
                         s => CoordinatesOf(s.Ucs.Origin)
                     )
+                    .InUnits()
                     .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
@@ -1272,17 +1275,24 @@ namespace OpenCAD2D
             return variable == null ? Array.Empty<CadPrompt>() : variable.Ask(c);
         }
 
-        /// <summary>The variables a pattern matches, each a line of its name and value, as SETVAR ? lists them.</summary>
+        /// <summary>
+        /// The variables a pattern matches, each a line of its name and value, as SETVAR ? lists them: the names in a column
+        /// of 18, the values in one of 37 where "(read only)" follows, lengths and points in LUNITS and LUPREC.
+        /// </summary>
         private static void ListVariables(CadCommandContext c, string pattern)
         {
             foreach (CadSystemVariable variable in c.Session.Registry.Variables)
             {
                 if (CadWildcard.IsMatch(variable.Name, pattern, true))
                 {
+                    string value = variable.Written(c);
                     c.Write(
                         variable.Name.PadRight(Math.Max(18, variable.Name.Length + 1))
-                            + variable.GetValue(c.Session)
-                            + (variable.IsReadOnly ? "  (read only)" : string.Empty)
+                            + (
+                                variable.IsReadOnly
+                                    ? value.PadRight(Math.Max(37, value.Length + 1)) + "(read only)"
+                                    : value
+                            )
                     );
                 }
             }

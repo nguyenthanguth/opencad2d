@@ -87,7 +87,10 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal("Linear ▾", ribbon.ParameterButton);
             Assert.True(model.IsCommandRunning);
-            Assert.StartsWith("Specify start point or [Name/Label/Chain/Description/Palette/Value set]", model.Prompt);
+            Assert.StartsWith(
+                "Specify start point or [Name/Label/Chain/Description/Base/Palette/Value set]",
+                model.Prompt
+            );
         }
 
         [Fact]

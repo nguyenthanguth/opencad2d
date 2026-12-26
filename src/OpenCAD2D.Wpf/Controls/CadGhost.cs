@@ -777,10 +777,14 @@ namespace OpenCAD2D.Wpf
 
                     break;
                 case DisplaySegments2 segments:
-                    for (int i = 0; i + 3 < segments.Xy.Count; i += 4)
-                    {
-                        paths.Add(new[] { segments.Xy[i], segments.Xy[i + 1], segments.Xy[i + 2], segments.Xy[i + 3] });
-                    }
+                    // Walked: the numbers of a large hatch are not made only to be copied into the paths.
+                    segments.Walk(
+                        (x0, y0, x1, y1) =>
+                        {
+                            paths.Add(new[] { x0, y0, x1, y1 });
+                            return true;
+                        }
+                    );
 
                     break;
                 case DisplayArc2 arc:

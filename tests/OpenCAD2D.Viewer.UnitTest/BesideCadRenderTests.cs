@@ -278,6 +278,43 @@ namespace OpenCAD2D.Viewer.UnitTest
         }
 
         [Fact]
+        public void ALargeHatchShownDenseMakesNoLines_AndShownNearIsCadRendersLines()
+        {
+            // 5 000 lines 0.04 apart over a square 200 by 200: more than a list keeps as numbers.
+            var database = new DxfDatabase("AC1032");
+            var hatch = new DxfHatch();
+            hatch.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");
+            hatch.PatternSpace = 0.04;
+            hatch.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 7);
+            hatch.AppendLoop(
+                DxfHatchLoopTypes.External,
+                new[] { new GeoPoint2(0, 0), new GeoPoint2(200, 0), new GeoPoint2(200, 200), new GeoPoint2(0, 200) },
+                null
+            );
+            database.ModelSpace.AppendEntity(hatch);
+            CadDocument document = CadDocument.From(database, "wide.dxf");
+
+            Sta.Run(() =>
+            {
+                DisplayList2 list = document.GetDisplay(document.ModelSpace);
+                DisplaySegments2 lines = list.Items.OfType<DisplaySegments2>().Single();
+                var viewer = new CadViewer { Drawing = list };
+                viewer.Measure(new Size(220, 220));
+                viewer.Arrange(new Rect(0, 0, 220, 220));
+                viewer.View.ZoomToHeight(100.0, 100.0, 220.0);
+                Assert.True(Ink(Picture.Of(220, 220, viewer)) > 10000.0);
+                Assert.False(lines.HasNumbers);
+
+                // 0.4 units high, the lines 0.04 apart are 22 pixels apart: ten of them, not a fill.
+                viewer.View.ZoomToHeight(100.0, 100.0, 0.4);
+                viewer.InvalidateVisual();
+                viewer.UpdateLayout();
+                double ink = Ink(Picture.Of(220, 220, viewer));
+                Assert.InRange(ink, 1000.0, 6000.0);
+            });
+        }
+
+        [Fact]
         public void ZoomedDeepFarFromNoughtTheViewerStillShowsWhatCadRenderDraws()
         {
             // Words, a solid, a circle and lines 40 units across, 10 000 000 units from a stray point at nought, at 20 pixels

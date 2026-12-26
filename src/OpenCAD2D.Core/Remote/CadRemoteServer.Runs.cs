@@ -36,6 +36,7 @@ namespace OpenCAD2D
             public CadRemoteToolRun Live;
             public string Name;
             public string Token;
+            public int DocumentId;
             public CadRemoteToolRunOutcome? Outcome;
 
             public bool IsEnded => Live == null;
@@ -321,6 +322,7 @@ namespace OpenCAD2D
                     Live = run,
                     Name = run.Name,
                     Token = run.Token,
+                    DocumentId = run.DocumentId,
                 };
 
                 try
@@ -569,21 +571,28 @@ namespace OpenCAD2D
                     {
                         case RemoteOps.Write:
                             run.Session.Write(request.GetString("text") ?? string.Empty);
-                            return new JsonObject();
+                            return TellRunDrawing(new JsonObject(), run.Document);
                         case RemoteOps.End:
-                            return Leave(run, CadRemoteToolRunOutcome.Completed);
+                            return TellRunDrawing(Leave(run, CadRemoteToolRunOutcome.Completed), run.Document);
                         case RemoteOps.Fail:
                             string line = request.GetString("message") ?? run.Name + " failed.";
                             run.Error = line;
                             run.Session.Write(line);
-                            return Leave(run, CadRemoteToolRunOutcome.Failed);
+                            return TellRunDrawing(Leave(run, CadRemoteToolRunOutcome.Failed), run.Document);
                         case RemoteOps.Pick:
                         case RemoteOps.Command:
                             throw new Refusal(
                                 "The request " + op + " cannot be made inside a run: the run asks the user with ask."
                             );
                         case RemoteOps.Commit:
-                            return Commit(Find(request), request, run);
+                            JsonObject committed = Commit(Find(request), request, run);
+
+                            if (committed.Get("document") == null)
+                            {
+                                TellModified(committed, request.GetLong("doc", -1));
+                            }
+
+                            return committed;
                         case RemoteOps.Save:
                         case RemoteOps.SaveAs:
                             return SavedInRun(run, op, request);

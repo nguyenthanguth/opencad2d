@@ -151,7 +151,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets or sets the handle of the viewport whose model space is being drawn, so that a layer whose plot style is
-        /// overridden there (VPLAYER PStyle) plots in that style; null on the paper.
+        /// overridden there (VPLAYER PStyle) plots in that style; on the paper of a layout the sheet's own viewport, and null
+        /// in model space.
         /// </summary>
         internal string Viewport
         {

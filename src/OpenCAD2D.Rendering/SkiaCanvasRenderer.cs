@@ -561,8 +561,10 @@ namespace OpenCAD2D.Wpf
             float x1 = (float)sheetToCanvas.X(clip.MaxX, clip.MaxY);
             float y1 = (float)sheetToCanvas.Y(clip.MaxX, clip.MaxY);
             double perMillimetre = lineweightScale > 0.0 ? lineweightScale : sheetToCanvas.Scale;
+            CadPlotStyleResolver resolver = CadPlotStyleResolver.Create(document, settings);
+            resolver.Viewport = CadViewportLayerEditor.SheetViewport(space)?.Handle;
             _plot = new PlotRules(
-                CadPlotStyleResolver.Create(document, settings),
+                resolver,
                 settings.PlotLineweights
                     ? perMillimetre * (settings.ScaleLineweights ? page.Scale / settings.PaperUnitMillimetres : 1.0)
                     : 0.0,
@@ -5138,45 +5140,48 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            IReadOnlyList<double> xy = segments.Xy;
             // Under a pen that ends lines Butt the dots are drawn after the path, each a disc.
             List<SKPoint> buttDots = plot && stroke.StrokeCap == SKStrokeCap.Butt ? new List<SKPoint>() : null;
 
+            // Walked, not asked for as numbers: those of a large hatch are worked out as they go to the path and not kept.
             if (!banded)
             {
                 // Single-threaded: SKPathBuilder buffers every segment natively with one Detach() instead of triggering
                 // SkiaSharp 4's per-segment builder flush on legacy SKPath.MoveTo/LineTo.
                 using (var builder = new SKPathBuilder())
                 {
-                    for (int i = 0; i + 3 < xy.Count; i += 4)
-                    {
-                        float x0 = (float)m.X(xy[i], xy[i + 1]);
-                        float y0 = (float)m.Y(xy[i], xy[i + 1]);
-                        float x1 = (float)m.X(xy[i + 2], xy[i + 3]);
-                        float y1 = (float)m.Y(xy[i + 2], xy[i + 3]);
-
-                        if (plot ? IsPlottedDot(x0, y0, x1, y1) : IsScreenDot(x0, y0, x1, y1))
+                    segments.Walk(
+                        (ax, ay, bx, by) =>
                         {
-                            if (buttDots != null)
+                            float x0 = (float)m.X(ax, ay);
+                            float y0 = (float)m.Y(ax, ay);
+                            float x1 = (float)m.X(bx, by);
+                            float y1 = (float)m.Y(bx, by);
+
+                            if (plot ? IsPlottedDot(x0, y0, x1, y1) : IsScreenDot(x0, y0, x1, y1))
                             {
-                                buttDots.Add(new SKPoint(x0, y0));
-                            }
-                            else if (plot)
-                            {
-                                builder.MoveTo(x0, y0);
-                                builder.LineTo(x0 + PlottedDotLength, y0);
-                            }
-                            else
-                            {
-                                builder.AddRect(new SKRect(x0 - 0.5f, y0 - 0.5f, x0 + 0.5f, y0 + 0.5f));
+                                if (buttDots != null)
+                                {
+                                    buttDots.Add(new SKPoint(x0, y0));
+                                }
+                                else if (plot)
+                                {
+                                    builder.MoveTo(x0, y0);
+                                    builder.LineTo(x0 + PlottedDotLength, y0);
+                                }
+                                else
+                                {
+                                    builder.AddRect(new SKRect(x0 - 0.5f, y0 - 0.5f, x0 + 0.5f, y0 + 0.5f));
+                                }
+
+                                return true;
                             }
 
-                            continue;
+                            builder.MoveTo(x0, y0);
+                            builder.LineTo(x1, y1);
+                            return true;
                         }
-
-                        builder.MoveTo(x0, y0);
-                        builder.LineTo(x1, y1);
-                    }
+                    );
 
                     using (SKPath built = builder.Detach())
                         canvas.DrawPath(built, stroke);
@@ -5192,37 +5197,40 @@ namespace OpenCAD2D.Wpf
 #pragma warning disable CS0618 // Rewind/MoveTo/LineTo/AddRect on kept SKPath: see ChainPath.
             path.Rewind();
 
-            for (int i = 0; i + 3 < xy.Count; i += 4)
-            {
-                float x0 = (float)m.X(xy[i], xy[i + 1]);
-                float y0 = (float)m.Y(xy[i], xy[i + 1]);
-                float x1 = (float)m.X(xy[i + 2], xy[i + 3]);
-                float y1 = (float)m.Y(xy[i + 2], xy[i + 3]);
-
-                if (plot ? IsPlottedDot(x0, y0, x1, y1) : IsScreenDot(x0, y0, x1, y1))
+            segments.Walk(
+                (ax, ay, bx, by) =>
                 {
-                    if (buttDots != null)
+                    float x0 = (float)m.X(ax, ay);
+                    float y0 = (float)m.Y(ax, ay);
+                    float x1 = (float)m.X(bx, by);
+                    float y1 = (float)m.Y(bx, by);
+
+                    if (plot ? IsPlottedDot(x0, y0, x1, y1) : IsScreenDot(x0, y0, x1, y1))
                     {
-                        buttDots.Add(new SKPoint(x0, y0));
-                    }
-                    else if (plot)
-                    {
-                        // A dot of the pattern, a segment of no length, is a dot as wide as the pen on the sheet.
-                        path.MoveTo(x0, y0);
-                        path.LineTo(x0 + PlottedDotLength, y0);
-                    }
-                    else
-                    {
-                        // On the screen it is drawn as a pixel.
-                        path.AddRect(new SKRect(x0 - 0.5f, y0 - 0.5f, x0 + 0.5f, y0 + 0.5f));
+                        if (buttDots != null)
+                        {
+                            buttDots.Add(new SKPoint(x0, y0));
+                        }
+                        else if (plot)
+                        {
+                            // A dot of the pattern, a segment of no length, is a dot as wide as the pen on the sheet.
+                            path.MoveTo(x0, y0);
+                            path.LineTo(x0 + PlottedDotLength, y0);
+                        }
+                        else
+                        {
+                            // On the screen it is drawn as a pixel.
+                            path.AddRect(new SKRect(x0 - 0.5f, y0 - 0.5f, x0 + 0.5f, y0 + 0.5f));
+                        }
+
+                        return true;
                     }
 
-                    continue;
+                    path.MoveTo(x0, y0);
+                    path.LineTo(x1, y1);
+                    return true;
                 }
-
-                path.MoveTo(x0, y0);
-                path.LineTo(x1, y1);
-            }
+            );
 #pragma warning restore CS0618
 
             canvas.DrawPath(path, stroke);
@@ -7304,6 +7312,7 @@ namespace OpenCAD2D.Wpf
                 Affine2 inner = viewport.ModelToPaper.Then(m);
                 double previousDashZoomFactor = _dashZoomFactor;
                 CadPlotStyleResolver styles = _plot?.Resolver ?? options.PlotPreview;
+                string paperViewport = styles?.Viewport;
                 _viewportDepth++;
                 canvas.Save();
 
@@ -7366,7 +7375,7 @@ namespace OpenCAD2D.Wpf
 
                     if (styles != null)
                     {
-                        styles.Viewport = null;
+                        styles.Viewport = paperViewport;
                     }
 
                     _viewportDepth--;

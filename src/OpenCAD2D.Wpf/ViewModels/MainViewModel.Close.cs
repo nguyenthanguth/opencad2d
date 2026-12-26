@@ -655,9 +655,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public event EventHandler RevertRequested;
 
-        /// <summary>Closes the drawing shown without saving it and opens its file again, read-only where it was, as REVERT does.</summary>
-        /// <returns>True when the file is shown again; false for a drawing with no file or whose file is not there any more,
-        /// which stays open with its changes, or one that did not close or open.</returns>
+        /// <summary>
+        /// Reads the file of the drawing shown again and drops the changes, as REVERT does (<see cref="Reload"/>): the file is
+        /// read first, so that a drawing whose file is gone or damaged stays open with its changes. Read-only stays read-only.
+        /// </summary>
+        /// <returns>True when the file is shown again; false for a drawing with no file, or whose file is gone or cannot be
+        /// read, the command line saying why.</returns>
         public bool RevertDocument()
         {
             CadDocument document = _current?.Document;
@@ -667,9 +670,13 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            string path = document.FileName;
-            bool readOnly = document.IsReadOnly;
-            return Closing(() => CloseDocumentCore(document, true)) && Open(path, readOnly);
+            if (IsDocumentBeingPublished(document) && !ResolvePublishBeforeClose(false, document.Title))
+            {
+                return false;
+            }
+
+            KeepOpenTextEditor();
+            return Reload(document.FileName, true);
         }
 
         // REVERT: "Abandon changes to plan.dwg? [Yes/No] <No>:" where there are changes, then the window reopens the file.

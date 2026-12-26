@@ -783,6 +783,9 @@ namespace OpenCAD2D
         /// <summary>The layers frozen in the sheet viewport when the paper's list was built; null for none.</summary>
         internal HashSet<string> SheetFrozen { get; set; }
 
+        /// <summary>Gets or sets how the layers the sheet's own viewport overrides looked when the list was made; null for none.</summary>
+        internal string SheetLooksKey { get; set; }
+
         /// <summary>Gets or sets the model-space linetype scale factor (1 / CANNOSCALEVALUE when MSLTSCALE is on, else 1) baked into this list's dashes.</summary>
         internal double ModelSpaceLinetypeScale { get; set; } = 1.0;
 

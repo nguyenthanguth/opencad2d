@@ -150,6 +150,7 @@ namespace OpenCAD2D
             public readonly bool[] SetGiven = new bool[2];
             public bool? Chain;
             public bool? Palette;
+            public bool Midpoint;
         }
 
         /// <summary>The properties a kind of parameter gives and what AutoCAD's prompts call them: "distance", or "horizontal" and "vertical".</summary>
@@ -428,6 +429,14 @@ namespace OpenCAD2D
                     );
                     options.Palette = c.Input.IsNone ? options.Palette : c.Input.Is("Yes");
                     break;
+                case "Base":
+                    yield return CadPrompt.ForKeyword(
+                        "Enter base location",
+                        new[] { "Startpoint", "Midpoint" },
+                        options.Midpoint ? "Midpoint" : "Startpoint"
+                    );
+                    options.Midpoint = c.Input.IsNone ? options.Midpoint : c.Input.Is("Midpoint");
+                    break;
                 case "Value set":
                     for (int i = 0; i < properties.Length; i++)
                     {
@@ -593,9 +602,10 @@ namespace OpenCAD2D
             var options = new ParameterOptions();
             GeoPoint2? start = null;
             string message = kind == "Xy" ? "Specify base point" : "Specify start point";
+            // Base is the linear parameter's alone: where its distance is measured from.
             string[] keywords =
-                kind == "Xy"
-                    ? new[] { "Name", "Label", "Chain", "Description", "Palette", "Value set" }
+                kind == "Linear"
+                    ? new[] { "Name", "Label", "Chain", "Description", "Base", "Palette", "Value set" }
                     : new[] { "Name", "Label", "Chain", "Description", "Palette", "Value set" };
 
             foreach (CadPrompt prompt in FirstPoint(c, block, kind, message, keywords, options, p => start = p))
@@ -741,6 +751,11 @@ namespace OpenCAD2D
             if (!string.IsNullOrWhiteSpace(options.Name))
             {
                 DxfBlockAuthoring.Rename(element, options.Name);
+            }
+
+            if (options.Midpoint)
+            {
+                DxfBlockAuthoring.SetBaseLocation(element, true);
             }
 
             if (options.Chain == true)

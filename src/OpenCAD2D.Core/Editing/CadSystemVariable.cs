@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -40,6 +41,9 @@ namespace OpenCAD2D
         private bool _spaces;
         private CadEditRecordKind _recordKind = CadEditRecordKind.SettingChanged;
         private Func<CadCommandSession, double[]> _numbers;
+
+        // What SETVAR writes for a length or a point, in the drawing's LUNITS and LUPREC; null where the value shown is it.
+        private Func<CadCommandContext, string> _written;
         private Func<CadCommandSession, string> _lispText;
         private Func<CadCommandContext, object, bool> _setFromLisp;
         private bool _planar;
@@ -565,6 +569,7 @@ namespace OpenCAD2D
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Real, inDrawing, s => Show(get(s), plain));
             variable._edit = s => RoundTrip(get(s));
+            variable._written = c => variable.Offered(c, get(c.Session), plain);
             variable._ask = c =>
                 AskReal(c, variable, bound, plain, most, get, set, record, Checking(check, sessionCheck, c), reprompt);
             variable._numbers = s => new[] { get(s) };
@@ -708,6 +713,7 @@ namespace OpenCAD2D
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Point, inDrawing, s => Show(get(s), withZ));
             variable._edit = s => EditPoint(get(s), withZ);
+            variable._written = c => Offered(c, get(c.Session), withZ);
             variable._ask = c => AskPoint(c, variable, withZ, get, set, record, readOnly);
             variable._numbers = s =>
             {
@@ -733,6 +739,7 @@ namespace OpenCAD2D
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Point, inDrawing, s => Show(get(s), true));
             variable._edit = s => EditPoint(get(s), true);
+            variable._written = c => Offered(c, get(c.Session), true);
             variable._ask = c => AskPoint3(c, variable, get, set, record, readOnly, inUcs);
             variable._numbers = s =>
             {
@@ -752,6 +759,19 @@ namespace OpenCAD2D
             Func<CadCommandSession, string> show,
             Func<CadCommandSession, double[]> numbers = null
         ) => new CadSystemVariable(name, kind, false, show) { _numbers = numbers };
+
+        /// <summary>
+        /// For a read-only length or point: SETVAR and SETVAR ? write its numbers in the drawing's LUNITS and LUPREC, as
+        /// AutoCAD 2021 writes VIEWSIZE as 57.43 at LUPREC 2 and 4'-9 1/2" in architectural units.
+        /// </summary>
+        internal CadSystemVariable InUnits()
+        {
+            _written = c => string.Join(",", _numbers(c.Session).Select(c.FormatLength));
+            return this;
+        }
+
+        /// <summary>The value as SETVAR writes it; <see cref="GetValue"/> where LUPREC has no say in it.</summary>
+        internal string Written(CadCommandContext c) => _written?.Invoke(c) ?? GetValue(c.Session);
 
         /// <summary>Reuses <see cref="SetWhole"/> for a custom AutoLISP setter that wraps the normal whole-number write.</summary>
         internal Func<CadCommandContext, object, bool> SetWholeFromLisp(
@@ -1290,7 +1310,7 @@ namespace OpenCAD2D
                     return ask(c);
                 }
 
-                c.Write(Name + " = " + GetValue(c.Session) + " (read only)");
+                c.Write(Name + " = " + Written(c) + " (read only)");
                 c.Write(why);
                 return Array.Empty<CadPrompt>();
             };
@@ -1310,7 +1330,7 @@ namespace OpenCAD2D
         {
             if (_ask == null)
             {
-                c.Write(Name + " = " + GetValue(c.Session) + " (read only)");
+                c.Write(Name + " = " + Written(c) + " (read only)");
                 return Array.Empty<CadPrompt>();
             }
 
@@ -2116,7 +2136,7 @@ namespace OpenCAD2D
 
             if (refused != null)
             {
-                c.Write(variable.Name + " = " + variable.GetValue(c.Session) + " (read only)");
+                c.Write(variable.Name + " = " + variable.Written(c) + " (read only)");
                 c.Write(refused);
                 yield break;
             }
@@ -2166,7 +2186,7 @@ namespace OpenCAD2D
 
             if (refused != null)
             {
-                c.Write(variable.Name + " = " + variable.GetValue(c.Session) + " (read only)");
+                c.Write(variable.Name + " = " + variable.Written(c) + " (read only)");
                 c.Write(refused);
                 yield break;
             }

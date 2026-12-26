@@ -314,7 +314,8 @@ namespace OpenCAD2D
             }
             else if (c.Input.Is("2P"))
             {
-                // TAN or PER at either end takes the object, and the diameter ends square on it, as AutoCAD 2021 draws it.
+                // TAN at either end takes the object, and the diameter ends square on it, as AutoCAD 2021 draws it. PER is not
+                // put off, as LINE's is: its end is the foot from the point before, at once.
                 yield return CadPrompt.ForPoint("Specify first end point of circle's diameter").WithDeferredSnap(true);
 
                 if (!c.Input.IsPoint)
@@ -325,6 +326,13 @@ namespace OpenCAD2D
                 GeoPoint2 a = c.Input.Point;
                 CadDeferredSnap first = c.Input.Snap?.DeferredSnap;
                 elevation = PointElevation(c);
+
+                if (first?.Kind == CadSnapKind.Perpendicular)
+                {
+                    a = FootAtOnce(c, first, a, elevation);
+                    first = null;
+                }
+
                 yield return CadPrompt
                     .ForPoint("Specify second end point of circle's diameter", a)
                     .WithDeferredSnap(true)
@@ -352,6 +360,12 @@ namespace OpenCAD2D
 
                 GeoPoint2 b = c.Input.Point;
                 CadDeferredSnap second = c.Input.Snap?.DeferredSnap;
+
+                if (second?.Kind == CadSnapKind.Perpendicular)
+                {
+                    b = FootAtOnce(c, second, b, elevation);
+                    second = null;
+                }
 
                 if (first != null && second != null)
                 {
@@ -581,6 +595,22 @@ namespace OpenCAD2D
                     taken.Pick,
                     other
                 ) ?? otherwise;
+
+        // The foot of the point before on the object PER took, which is LASTPOINT from then on; the point picked where the
+        // object has no foot.
+        private static GeoPoint2 FootAtOnce(CadCommandContext c, CadDeferredSnap taken, GeoPoint2 picked, double z)
+        {
+            GeoPoint2 foot = CadCalcSnap.SnapDeferred(
+                c.Session,
+                CadSnapKind.Perpendicular,
+                taken.Handle,
+                taken.ViewportHandle,
+                taken.Pick,
+                c.Session.CurveFrom
+            ) ?? picked;
+            c.Session.SetLastPoint(new GeoPoint3(foot.X, foot.Y, z));
+            return foot;
+        }
 
         /// <summary>The circle CIRCLE makes, and previews, of a centre, radius and world elevation, in the current layer and colour.</summary>
         private static DxfCircle MakeCircle(CadCommandContext c, GeoPoint2 center, double radius, double z) =>

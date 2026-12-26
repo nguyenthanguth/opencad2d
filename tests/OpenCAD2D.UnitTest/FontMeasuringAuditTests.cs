@@ -15,7 +15,7 @@ namespace OpenCAD2D.UnitTest
     /// names, TrueType family/path resolution for Bold/Italic files and .ttc faces after index 0, dimension word
     /// measurement for Bold/Italic styles, big-font ASCII lead bytes in CadTextInk, and font file cache recovery/staleness.
     /// </summary>
-    public sealed class FontMeasuringAuditTests : IDisposable
+    public sealed partial class FontMeasuringAuditTests : IDisposable
     {
         private readonly FontFolder _folder = new FontFolder();
 

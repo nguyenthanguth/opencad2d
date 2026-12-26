@@ -30,7 +30,28 @@ ROLES = {
 KNOCK_OUT = "#262B33"  # the panel colour, GhPanel
 BACKGROUND = "#1E2228"  # the window colour, GhBg, the inside of a sheet that stands over another
 # Written after the others and under this comment: they came after the drawings above, and the file keeps their place.
-LAST = ["GhIconSheetSet", "GhIconSystemVariables"]
+LAST = [
+    "GhIconSheetSet",
+    "GhIconSystemVariables",
+    "GhIconAlignSpace",
+    "GhIconBlockToXref",
+    "GhIconBreakLine",
+    "GhIconClipIt",
+    "GhIconDimExport",
+    "GhIconDimImport",
+    "GhIconEncloseText",
+    "GhIconExOffset",
+    "GhIconLayoutMerge",
+    "GhIconLeaderAttach",
+    "GhIconLeaderAttachSet",
+    "GhIconLeaderDetach",
+    "GhIconListNested",
+    "GhIconMocoro",
+    "GhIconTextCase",
+    "GhIconTextFit",
+    "GhIconTextMask",
+    "GhIconTextUnmask",
+]
 LAST_COMMENT = "    <!-- System Variables (SYSVDLG): three sliders, the knobs blue. -->"
 TINTS = {"0.3": "30", "0.6": "60"}
 MIME = "{http://www.w3.org/2000/svg}"

@@ -860,6 +860,7 @@ namespace OpenCAD2D
                         s => CadSystemVariable.Show(ViewCentre(s), true),
                         s => new[] { ViewCentre(s).X, ViewCentre(s).Y, ViewCentre(s).Z }
                     )
+                    .InUnits()
                     .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
@@ -870,6 +871,7 @@ namespace OpenCAD2D
                         s => CadSystemVariable.Show(ViewSize(s), false),
                         s => new[] { ViewSize(s) }
                     )
+                    .InUnits()
                     .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
@@ -890,6 +892,7 @@ namespace OpenCAD2D
                         s => CadSystemVariable.Show(ViewDirectionInUcs(s), true),
                         s => CoordinatesOf(ViewDirectionInUcs(s))
                     )
+                    .InUnits()
                     .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
@@ -908,6 +911,7 @@ namespace OpenCAD2D
                             return new[] { view.Width, view.Height };
                         }
                     )
+                    .InUnits()
                     .KeptIn(CadVariableStorage.NotSaved)
             );
             registry.AddVariable(
@@ -918,6 +922,7 @@ namespace OpenCAD2D
                         s => CadSystemVariable.Show(VirtualScreenCorner(s, max: false), true),
                         s => CoordinatesOf(VirtualScreenCorner(s, max: false))
                     )
+                    .InUnits()
                     .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
@@ -928,6 +933,7 @@ namespace OpenCAD2D
                         s => CadSystemVariable.Show(VirtualScreenCorner(s, max: true), true),
                         s => CoordinatesOf(VirtualScreenCorner(s, max: true))
                     )
+                    .InUnits()
                     .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
@@ -987,6 +993,7 @@ namespace OpenCAD2D
                         s => CadSystemVariable.Show(P3(s.Ucs.XAxis), true),
                         s => CoordinatesOf(P3(s.Ucs.XAxis))
                     )
+                    .InUnits()
                     .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
@@ -997,6 +1004,7 @@ namespace OpenCAD2D
                         s => CadSystemVariable.Show(P3(s.Ucs.YAxis), true),
                         s => CoordinatesOf(P3(s.Ucs.YAxis))
                     )
+                    .InUnits()
                     .KeptIn(CadVariableStorage.Drawing)
             );
 
@@ -1164,12 +1172,14 @@ namespace OpenCAD2D
 
         /// <summary>A measure kept by the session, to be read: shown to four places, as AutoCAD shows DISTANCE.</summary>
         private static CadSystemVariable MeasuredVariable(string name, string key) =>
-            CadSystemVariable.ReadOnly(
-                name,
-                CadVariableKind.Real,
-                s => CadSystemVariable.Show(Kept(s, key, 0.0), false),
-                s => new[] { Kept(s, key, 0.0) }
-            );
+            CadSystemVariable
+                .ReadOnly(
+                    name,
+                    CadVariableKind.Real,
+                    s => CadSystemVariable.Show(Kept(s, key, 0.0), false),
+                    s => new[] { Kept(s, key, 0.0) }
+                )
+                .InUnits();
 
         /// <summary>A whole number of the drawing's header: the change is one undo step, written as the header writes it.</summary>
         private static CadSystemVariable HeaderWhole(
