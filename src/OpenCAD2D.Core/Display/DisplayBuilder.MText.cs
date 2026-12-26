@@ -336,7 +336,10 @@ namespace OpenCAD2D
                 wx = ox + (px * cos) - (py * sin);
                 wy = oy + (px * sin) + (py * cos);
             }
-            DisplayStyle plain = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha);
+            DisplayStyle plain = WithPlotStyle(
+                PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha),
+                style.PlotStyle
+            );
 
             bool framed = text.ShowBorders;
 
@@ -386,7 +389,10 @@ namespace OpenCAD2D
                             fillIndex = 0;
                         }
 
-                        mask = PlainStyleOf(fillRgb, style.LineWeight, fillIndex, style.Alpha);
+                        mask = WithPlotStyle(
+                            PlainStyleOf(fillRgb, style.LineWeight, fillIndex, style.Alpha),
+                            style.PlotStyle
+                        );
                     }
 
                     // A fill of its own for each column: the rings of one fill would cancel where two columns' masks overlap.
@@ -528,7 +534,7 @@ namespace OpenCAD2D
             int index = IndexOfRun(look, style, layerName, layerRgb);
             return rgb == style.Rgb && index == style.ColorIndex
                 ? plain
-                : PlainStyleOf(rgb, style.LineWeight, index, style.Alpha);
+                : WithPlotStyle(PlainStyleOf(rgb, style.LineWeight, index, style.Alpha), style.PlotStyle);
         }
 
         /// <summary>The colour index an MTEXT run is set by, as <see cref="RgbOf"/> finds its colour: nought for a true colour, and where an editor gives the layer's colour in place of the layer's own.</summary>

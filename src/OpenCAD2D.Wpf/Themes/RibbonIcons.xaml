@@ -8032,6 +8032,32 @@
         </local:RibbonIcon.Small>
     </local:RibbonIcon>
 
+    <local:RibbonIcon x:Key="GhIconSuperHatch.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing
+                    Brush="{StaticResource GhIconBlue}"
+                    Geometry="F1 M7 8h6v6H7zM16 8h6v6h-6zM7 17h6v6H7zM16 17h6v6h-6z"
+                />
+                <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M4 5h23l-3 22H4z" />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing
+                        Brush="{StaticResource GhIconBlue}"
+                        Geometry="F1 M7 8h6v6H7zM16 8h6v6h-6zM7 17h6v6H7zM16 17h6v6h-6z"
+                    />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenInk2}" Geometry="F1 M4 5h23l-3 22H4z" />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+
     <local:RibbonIcon x:Key="GhIconTable.Color" po:Freeze="True">
         <local:RibbonIcon.Large>
             <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">

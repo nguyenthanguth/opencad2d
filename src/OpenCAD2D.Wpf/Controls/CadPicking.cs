@@ -281,8 +281,8 @@ namespace OpenCAD2D.Wpf
                     // Ctrl held as the point is picked turns an arc of ARC or PLINE the other way, as in AutoCAD, and a grip
                     // edit's first point copies. The snap goes with its point, so that a dimension ties the point to its object.
                     return snapped != null && snapped.Handle != null
-                        ? session.Feed(snapped, control)
-                        : session.Feed(snapped?.Point ?? cursor, false, control);
+                        ? session.Feed(snapped, shift, control)
+                        : session.Feed(snapped?.Point ?? cursor, shift, control);
                 }
 
                 // TEXT: a click while a line is typed gives the point the next line starts at, snapped as any point is.

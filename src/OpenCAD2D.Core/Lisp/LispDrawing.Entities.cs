@@ -2047,6 +2047,7 @@ namespace OpenCAD2D.Lisp
                             && PlacingCodes.Any(code => !LispEntityData.SameGroups(record, recordBefore, code))
                         )
                         {
+                            PlaceDefaultContext(s.Document, text, written);
                             AlignText(s.Document, text);
                         }
                     }
@@ -2691,6 +2692,44 @@ namespace OpenCAD2D.Lisp
             {
                 groups.RemoveRange(at, groups.Count - at);
             }
+        }
+
+        /// <summary>
+        /// Where the current annotation scale of a text is its default one, whose place <c>entget</c> lists and the record
+        /// holds, gives that scale's context the points, justification and turn of the list <c>entmod</c> was given, as
+        /// AutoCAD 2021 does: a text set to Fit between (0, 0) and (300, 0) at 1:10 is drawn and fitted there, its other
+        /// scales staying.
+        /// </summary>
+        private static void PlaceDefaultContext(
+            CadDocument document,
+            DxfDBText text,
+            List<KeyValuePair<int, string>> written
+        )
+        {
+            if (
+                !(
+                    CadCommands.CurrentContext(document, text) is CadCommands.AnnotationScaleContextInfo current
+                    && current.IsDefault
+                )
+            )
+            {
+                return;
+            }
+
+            string Held(int code) => written.LastOrDefault(p => p.Key == code).Value ?? "0";
+            CadCommands.WriteContextValues(
+                current.Item,
+                "AcDbAnnotScaleObjectContextData",
+                new Dictionary<int, string>
+                {
+                    [70] = Held(72),
+                    [50] = Held(50),
+                    [10] = Held(10),
+                    [20] = Held(20),
+                    [11] = Held(11),
+                    [21] = Held(21),
+                }
+            );
         }
 
         /// <summary>

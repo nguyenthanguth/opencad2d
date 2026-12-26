@@ -525,7 +525,7 @@ A centred or right justified TrueType TEXT starts where AutoCAD 2021 stores its 
 of its first and last letters: "jf" 10 high in arial.ttf centred at x = 100 starts at 96.59 and right justified at 92.53. A
 TrueType TEXT of spaces alone takes part in the extents; one in an SHX font does not. Where a style is bold and its font
 has no bold face, the letters are made bold and keep the spacing of the regular face, as in AutoCAD 2021; bold italic of
-a family with neither a bold nor an italic face (Impact) is left as Windows makes it, 4% wider.
+a family with neither a bold nor an italic face (Impact) keeps that spacing too, slanted by 20 degrees.
 
 A TCVN font (`.VnTimeH`, `.VnArialH`, Hatien) holds its letters at the TCVN codes, so a Vietnamese word typed in it is
 stored as other letters: "Mã" is M and the middle dot U+00B7. These fonts have no U+00B7 and keep the glyph of that code

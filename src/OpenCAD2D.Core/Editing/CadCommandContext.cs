@@ -36,6 +36,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the reference edit that was open when the command began; null for none.</summary>
         internal CadRefEdit RefEditAtStart { get; set; }
 
+        /// <summary>Gets or sets what the values U undoes were as the command began (<see cref="CadCommands.TakeKeptValues"/>).</summary>
+        internal CadCommands.KeptValues KeptAtStart { get; set; }
+
         /// <summary>Gets the session the command runs in.</summary>
         public CadCommandSession Session { get; }
 

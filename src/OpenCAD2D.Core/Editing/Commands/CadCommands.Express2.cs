@@ -27,6 +27,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("QLDETACHSET", QlDetachSet));
             registry.Add(new CadCommand("BREAKLINE", BreakLine));
             registry.Add(new CadCommand("EXOFFSET", ExOffset, true));
+            registry.Add(new CadCommand("SUPERHATCH", SuperHatch));
             registry.Add(new CadCommand("XLIST", XList));
             registry.Add(new CadCommand("-XLIST", XList));
             registry.Add(new CadCommand("DIMEX", DimEx));

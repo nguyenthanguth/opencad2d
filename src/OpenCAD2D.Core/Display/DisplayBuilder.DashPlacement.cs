@@ -397,6 +397,7 @@ namespace OpenCAD2D
                 return new DisplayStyle(style.Rgb, style.LineWeight, dashes, phase, extendStart, extendEnd)
                 {
                     ColorIndex = style.ColorIndex,
+                    PlotStyle = style.PlotStyle,
                     Alpha = style.Alpha,
                     ViewportDashes = style.Dashes,
                     Span = span,
@@ -423,6 +424,7 @@ namespace OpenCAD2D
                 found = new DisplayStyle(style.Rgb, style.LineWeight, dashes, phase, extendStart, extendEnd)
                 {
                     ColorIndex = style.ColorIndex,
+                    PlotStyle = style.PlotStyle,
                     Alpha = style.Alpha,
                     ViewportDashes = style.Dashes,
                     Span = span,
@@ -459,6 +461,7 @@ namespace OpenCAD2D
                 found = new DisplayStyle(style.Rgb, style.LineWeight, null)
                 {
                     ColorIndex = style.ColorIndex,
+                    PlotStyle = style.PlotStyle,
                     Alpha = style.Alpha,
                     ViewportDashes = style.Dashes,
                     Span = span,

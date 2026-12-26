@@ -51,6 +51,37 @@ and COPYCLIP's base point is on the construction plane.
 ATTRIB of a DXF is fitted on opening; "%%c" of a TEXT in Tahoma and the like, set to Fit or Aligned, is fitted on opening,
 and `textbox` gives the letter of the font Windows links (68.77 wide and 60.17 high at 100), which is the one drawn; MTEXT in columns has its width, height and extents.
 
+**NEW.** SUPERHATCH, AutoCAD 2021's Express Tools command: an image, block, xref or wipeout laid over the areas picked,
+in rows and columns spaced by a window, clipped at the boundary and grouped, with a button on the Express Tools tab. A
+block 10 by 10 fills a square 45 by 45 with 25 copies, 9 of them clipped. AutoCAD's dialog is asked on the command line.
+
+**NEW.** BREAKLINE takes `Block`: a block or drawing file with two POINT objects on Defpoints is the break symbol. EXOFFSET
+goes on from the copy at a Shift pick, erases the object offset at a Ctrl pick and deletes copies that lie on one another.
+`(ssx)` asks SSX's filter from AutoLISP, and FASTSEL and FSMODE run inside another command.
+
+**FIXED.** Bold italic of a font with neither face (Impact, Ink Free) is as wide as its regular letters, as AutoCAD 2021
+keeps it, on the canvas and in plots: it was 4% wider.
+
+**FIXED.** In a drawing of named plot styles the objects of a block plot in their own styles, ByBlock in their
+reference's and ByLayer in their layer's, as AutoCAD 2021 does: the reference's style was given to all it drew, and an
+object's own style in a block was not read.
+
+**FIXED.** U and REDO take back and put back the values commands keep for their next run, as AutoCAD 2021 does:
+CIRCLERAD, POLYSIDES, DONUTID, DONUTOD, OFFSETDIST, INSNAME, HPNAME, HPSCALE and HPANG stayed at what the undone command
+left.
+
+**FIXED.** `entmod` of an annotative TEXT or ATTDEF draws it anew where its current scale is its default one: set to Fit
+between two points, it kept the old place and width factor on screen.
+
+**FIXED.** A table and an arc length or large radial dimension are `IAcadTable`, `IAcadDimArcLength` and
+`IAcadDimRadialLarge` in ActiveX, where they were plain entities. Dimensions give `Measurement`, hatches
+`NumberOfLoops` and `Area`, and tables `Rows`, `Columns`, `GetText` and `SetText`.
+
+**FIXED.** MOCORO takes its default `eXit` typed, as `X` or `eXit`: it was an invalid option keyword.
+
+**FIXED.** BLOCKTOXREF gives the layers the xref brings the settings of the layers the block drew on (VISRETAIN 1), and
+removes what only the old block used when the purge is answered Yes.
+
 **FIXED.** MTEXT with stacks is as high as AutoCAD 2021 measures it and its halves stand where AutoCAD explodes them: an
 empty half of a fraction (`\S1/;`, `\S#2;`) takes no height ("H\S1/;" 2.5 high is 3.34 high, it was 5.84), a lower
 half alone of a tolerance is a third of the height higher, and under `\A1` and `\A2` the stack goes to the words of its

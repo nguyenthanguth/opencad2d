@@ -20,6 +20,7 @@ namespace OpenCAD2D.Lisp
             DrawingState state = StateOf(lisp);
 
             lisp.Define("SSGET", 0, -1, a => SsGet(lisp, session, state, a));
+            lisp.Define("SSX", 0, 0, a => Ssx(lisp, session));
             lisp.Define("SSLENGTH", 1, 1, a => SetOf(a[0]).Handles.Count);
             lisp.Define("SSNAME", 2, 2, a =>
             {

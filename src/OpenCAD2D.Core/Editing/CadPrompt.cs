@@ -1799,8 +1799,8 @@ namespace OpenCAD2D
         public IReadOnlyList<string> Handles { get; }
 
         /// <summary>
-        /// Gets whether Shift was held as the one object was picked on the canvas, as TRIM takes a Shift-pick to extend; false
-        /// for every other answer.
+        /// Gets whether Shift was held as the one object was picked on the canvas, as TRIM takes a Shift-pick to extend, or
+        /// as a point was, as EXOFFSET goes on from the copy at a side so picked; false for every other answer.
         /// </summary>
         public bool Shift { get; internal set; }
 
