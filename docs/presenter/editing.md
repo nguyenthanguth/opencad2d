@@ -948,6 +948,15 @@ coordinates: a line at Z 50 copied with COPYCLIP (whose base point is on the pla
 and the same line copied with COPYBASE by the base point `0,0,50` and pasted at `1000,500,80` is at Z 80. After
 COPYCLIP, PASTECLIP at a point typed with no Z and not snapped leaves the objects at their own heights above the UCS.
 
+The objects turn with the UCS: their coordinates to the UCS they were copied in are their coordinates to the UCS they are
+pasted in, as AutoCAD 2021's WBLOCK and INSERT place them (measured in accoreconsole; its clipboard cannot be asked there).
+A line along X copied under `UCS Z 30` and pasted under `UCS Z 90` is turned 60 degrees about the insertion point, a
+PASTEBLOCK reference takes that rotation, and under the same UCS both times nothing turns. PASTEORIG puts the objects where
+they were. Objects copied in AutoCAD turn with the current UCS by its whole angle: AutoCAD's temporary drawing holds them to
+the UCS they were copied in, as WBLOCK writes them. A viewport cannot be turned itself and becomes what ROTATE makes of it,
+a quarter turn swapping its width and height and any other angle clipping it. A UCS turned out of the plane of the drawing
+cannot be made current here, so there is no tilted paste.
+
 Where the clipboard holds objects copied here
 too, they are pasted, not AutoCAD's. Where AutoCAD's temporary drawing has gone or cannot be read, or the record is not one
 this reads, the command line says so (`The drawing AutoCAD copied the objects to, ..., is gone: copy the objects in AutoCAD
@@ -3230,7 +3239,13 @@ settings (`@100<<30` ends at 86.6, 50), and `<<<` the same in the drawing's angl
 Properties palette (with the text rotation of a dimension and the start and end angles of an ellipse, from its major
 axis), the tip by the cursor and the coordinate readout write are counted the same way, east as 90 there; MEASUREGEOM's
 Angle writes the angle it measures as AutoCAD 2021 does, as the direction of that many degrees is written, so 30 degrees
-between two lines reads 60 with ANGBASE 90 and ANGDIR 1, appending `°` only when AUNITS is 0. All inquiry output (DIST,
+between two lines reads 60 with ANGBASE 90 and ANGDIR 1, appending `°` only when AUNITS is 0. A length a prompt offers is
+written in LUNITS and LUPREC too, as `<5.00>` for a radius of 5 at LUPREC 2 and `<2.13>` for 2.125, and Enter takes the
+length as it is, not as it is written. What is no length does not follow LUNITS: the percentage of LENGTHEN and the
+factors DIMOVERRIDE asks for (DIMSCALE, DIMLFAC, DIMTFAC, DIMALTF, DIMTVP) are decimals to LUPREC places, and the scales
+of linetypes and hatches stay at four places. SETVAR, and a variable typed by its name, offer a length or a point the same
+way (`<0'-5">` for FILLETRAD at LUNITS 4), and CELTSCALE, CMLSCALE, DIMALTF, DIMLFAC, DIMTFAC, DIMTVP, GFCLRLUM,
+HPGAPTOL, HPSCALE, LTSCALE and TSPACEFAC to four places. All inquiry output (DIST,
 ID, AREA, LIST, MEASUREGEOM, STATUS and MASSPROP) follows LUNITS, LUPREC, AUNITS, AUPREC and UNITMODE (ignoring DIMZIN):
 Engineering and Architectural units write areas as square inches and square feet (`100.00 square in. (0.6944 square ft.)`)
 and MASSPROP writes fixed decimals to LUPREC places with `in`, `sq in` and `sq in sq in` suffixes in Engineering and
@@ -5814,6 +5829,13 @@ and PER on a line as the circle that has its centre on it. PER on a line beside 
 the pick on the circle alone chooses among the answers. PLINE defers nothing, as AutoCAD 2021 defers nothing there: TAN
 and PER at its start are measured from the last point.
 
+A deferred pick leaves LASTPOINT where it was, and a `@dx,dy` or `@distance<angle` typed next counts from it, as CIRCLE 2P
+and 3P do. At LINE's next point the offset is the line itself, its direction and length: TAN takes the circle or arc where
+a line of that direction touches it and PER where it leaves it square, the one nearest the pick. After TAN on a circle of
+10 about (0, 0), `@20,0` gives the line from (0, 10) to (20, 10) and `@0,30` from (10, 0) to (10, 30); after PER, `@20,0`
+gives (10, 0) to (30, 0). An arc that does not reach that way has no tangent, and PER off a straight line answers
+`Line specification not valid`, as AutoCAD 2021 does.
+
 An ellipse and a spline are never deferred on, as AutoCAD 2021 defers none: TAN or PER on one is measured at once from the
 last point, a deferred point not counted as one, and the point found is a plain point of the curve. After the last point
 (200, 200), TAN on an ellipse 20 by 10 about (60, 0) picked at (60, 10) gives (41.456, 3.745); LINE ends there, and a
@@ -7255,7 +7277,10 @@ only `Enter an option [Newfrz/Vpvisdflt]:` (refusing layout-only options with `I
 step. `Color` (`New color [Truecolor/COlorbook] :` for ACI 1–255, standard color names, or `Truecolor` `Red,Green,Blue:`),
 `Ltype` (`Enter loaded linetype name or [?] <Continuous>:`, loading a linetype from the built-in set when the drawing lacks it and listing loaded linetypes on `?`), `LWeight` (`Enter lineweight (0.0mm - 2.11mm):`, accepting `Default`, standard widths, or rounding non-standard positive widths to the nearest valid width),
 `TRansparency` (`Enter transparency value (0-90):`), and `reMoveoverrides` (`Enter an option [Color/Ltype/LWeight/PStyle/TRansparency/All]:`, clearing one override property or all without thawing frozen layers) ask `Enter layer name(s) to receive VP property override or <specify layers by object selection>:` and write or clear the same `ADSK_XREC_LAYER_*_OVR` viewport overrides through `CadViewportLayerEditor` (saved and reopened in DXF and DWG). Freeze, Reset, and all five override options take layer names, with commas and wild cards (`D*,TEXT`), or on Enter the layers of objects
-selected (while Thaw prompts `Enter layer name(s) to thaw:` without object selection), then `Specify viewport(s) [All/Select/Current/eXcept current] <Current>:`, where All and eXcept current span every layout in the drawing and Select (as well as `?`) temporarily switches to paper space (`Switching to Paper space.` / `Switching to Model space.`) when called in MSPACE so viewport borders can be picked.
+selected (while Thaw prompts `Enter layer name(s) to thaw:` without object selection), then `Specify viewport(s) [All/Select/Current/eXcept current] <Current>:`, where All and eXcept current span every layout in the drawing and Select (as well as `?`) temporarily switches to paper space (`Switching to Paper space.` / `Switching to Model space.`) when called in MSPACE so viewport borders can be picked. In paper space, `Current` is the sheet's own viewport, as
+AutoCAD 2021's CVPORT 1: a layer frozen there is hidden from the paper's own objects, on the screen and in a plot, and
+still shows through the viewports. A viewport whose own layer is frozen there, or off or frozen in LAYER, loses its frame
+only: its model space is still shown and plotted, as AutoCAD 2021 plots it, and the frame is not picked or snapped to.
 In a drawing of named plot styles (`$PSTYLEMODE` 0) `PStyle` (`P`) asks `Enter Plot Style Name or [?] <Normal>:` (`?` lists the
 styles of the layout's plot style table; a name is taken with letters of either case; `Unknown plot style.` asks again) and then
 the layers and viewports as `Color` does. The override is the layer's `ADSK_XREC_LAYER_PLOTSTYLE_OVR`, and PLOT, plot preview and

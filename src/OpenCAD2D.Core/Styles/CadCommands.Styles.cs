@@ -97,7 +97,7 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt
-                    .ForDistance("Specify height of text", null, new[] { "Annotative" }, Length(settings.Height))
+                    .ForDistance("Specify height of text", null, new[] { "Annotative" }, Length(c, settings.Height))
                     .RefusingNumbers(4);
 
                 if (c.Input.Is("Annotative"))

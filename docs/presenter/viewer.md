@@ -128,6 +128,46 @@ once.
 units are drawing units with y down, the upper left corner of the drawing's extents at (0, 0). Lines keep the width they
 have on a screen, so the group is made for one scale: 2 for a drawing 400 wide shown 800 wide.
 
+To lay the picture where you know its coordinates, under buttons of your own for example, say which part of the drawing
+you want. The upper left corner of that box is (0, 0) then, whatever the drawing holds; the group is cut to the box and
+its bounds are the box's. A point (x, y) of the drawing lies at (x - `view.MinX`, `view.MaxY` - y):
+
+```csharp
+// 300 by 200 pixels at 20 mm a pixel, the point (-1000, 5000) of the drawing in the upper left corner.
+const double unit = 20.0;
+var view = new DisplayBox(-1000, 5000 - 200 * unit, -1000 + 300 * unit, 5000);
+DrawingGroup group = CadDrawing.ToWpf(list, 1 / unit, background, view);
+```
+
+A function after the box picks the items to draw, by `Handle` or `Layer`. Two groups of one view lie exactly over each
+other, so some objects are faded like this:
+
+```csharp
+DrawingGroup faint = CadDrawing.ToWpf(list, 1 / unit, background, view, item => isOff(item.Handle));
+DrawingGroup rest = CadDrawing.ToWpf(list, 1 / unit, background, view, item => !isOff(item.Handle));
+var picture = new DrawingGroup();
+picture.Children.Add(new DrawingGroup { Opacity = 0.25, Children = { faint } });
+picture.Children.Add(rest);
+picture.Transform = new ScaleTransform(1 / unit, 1 / unit);   // drawing units to pixels
+```
+
+## A drawing made in memory
+
+A document reads the layers and styles of its database once. Where you add layers, styles or objects to the
+`DxfDatabase` after `CadDocument.From`, call `Regen()` before `GetDisplay`: without it an object on a layer added since
+is drawn in white, and nothing says so. `Prepare` may come first, while the drawing is empty, so that dimensions are
+measured with the fonts of Windows as they are made:
+
+```csharp
+CadDocument document = CadDocument.From(database);
+CadDrawing.Prepare(document);
+// ... add layers, styles, lines and dimensions to the database ...
+document.Regen();
+DisplayList2 list = document.GetDisplay(document.ModelSpace);
+```
+
+Edits made through the document, by its commands or its editor, are seen without it.
+
 ## What it shows
 
 Lines, arcs, circles, polylines, points, rays, hatches (pattern, solid and gradient), wipeouts, text (TrueType and SHX),

@@ -476,7 +476,7 @@ namespace OpenCAD2D
         )
         {
             double chosenSpacing = currentSpacing;
-            string spacingDefault = Length(currentSpacing);
+            string spacingDefault = Length(c, currentSpacing);
 
             while (true)
             {

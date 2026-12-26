@@ -536,6 +536,23 @@ namespace OpenCAD2D.Remote
             }
         }
 
+        /// <summary>Takes what an answer says of a drawing's changes not saved, unless a later answer has spoken.</summary>
+        internal void UpdateModified(CadRemoteDocument document, bool modified, long requestId)
+        {
+            lock (_documentsGate)
+            {
+                if (requestId == 0 || requestId >= document.LastSeenRequestId)
+                {
+                    if (requestId > document.LastSeenRequestId)
+                    {
+                        document.LastSeenRequestId = requestId;
+                    }
+
+                    document.UpdateModified(modified);
+                }
+            }
+        }
+
         /// <summary>Clears cached style/linetype lists on every known document (e.g. after a run command).</summary>
         internal void ClearDocumentCaches()
         {

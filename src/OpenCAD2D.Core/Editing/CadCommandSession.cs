@@ -482,8 +482,8 @@ namespace OpenCAD2D
         private GeoPoint2? _beforeDeferred;
 
         /// <summary>
-        /// The point TAN and PER on an ellipse or a spline are measured from where the others defer: the last point given, a
-        /// deferred one not counted, as AutoCAD 2021 leaves LASTPOINT where it was for it.
+        /// The point TAN and PER on an ellipse or a spline are measured from where the others defer, and a typed @dx,dy counts
+        /// from: the last point given, a deferred one not counted, as AutoCAD 2021 leaves LASTPOINT where it was for it.
         /// </summary>
         internal GeoPoint2 CurveFrom => _beforeDeferred ?? LastPoint;
 
@@ -4333,7 +4333,7 @@ namespace OpenCAD2D
 
                 if (text.Length == 0)
                 {
-                    point = LastPoint;
+                    point = CurveFrom;
                     worldZ = LastPointZ;
                     return true;
                 }
@@ -4437,7 +4437,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            GeoPoint2 candidate = relative ? LastPoint + ucs.ToWorld(offset) : ucs.ToWorld(GeoPoint2.Origin + offset);
+            GeoPoint2 candidate = relative ? CurveFrom + ucs.ToWorld(offset) : ucs.ToWorld(GeoPoint2.Origin + offset);
 
             if (!candidate.IsValid)
             {

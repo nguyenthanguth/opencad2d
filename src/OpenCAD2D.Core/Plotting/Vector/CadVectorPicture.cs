@@ -328,7 +328,7 @@ namespace OpenCAD2D
             }
 
             // The border of a clipped viewport is its outline, an object of its own; a frame on a layer that is not plotted is not on paper.
-            if (viewport.Clip == null && !viewport.IsFrameNotPlotted)
+            if (viewport.Clip == null && !viewport.IsFrameNotPlotted && !viewport.IsFrameHidden)
             {
                 DisplayBox frame = viewport.Bounds;
                 _items.Add(

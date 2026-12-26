@@ -194,7 +194,7 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt
-                            .ForDistance("Specify fit tolerance", P2(points[count - 1]), null, Length(tolerance))
+                            .ForDistance("Specify fit tolerance", P2(points[count - 1]), null, Length(c, tolerance))
                             .Refusing("Requires numeric distance or second point.");
 
                         if (c.Input.Kind != CadInputKind.Number)

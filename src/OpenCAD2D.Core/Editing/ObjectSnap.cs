@@ -1606,7 +1606,7 @@ namespace OpenCAD2D
                 {
                     switch (item)
                     {
-                        case DisplayViewport2 viewport when viewport.Clip == null:
+                        case DisplayViewport2 viewport when viewport.Clip == null && !viewport.IsFrameHidden:
                             // A viewport that is its frame gives the corners and sides of its rectangle; one clipped is bordered by
                             // the entity that clips it, which is snapped to as any other.
                             AddChain(

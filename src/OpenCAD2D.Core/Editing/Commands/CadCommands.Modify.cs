@@ -3559,7 +3559,7 @@ namespace OpenCAD2D
                         Span(measured, out _, out double length);
                         c.Write(
                             "Current length: "
-                                + Length(length)
+                                + Length(c, length)
                                 + (
                                     measured is DxfArc arc
                                         ? ", included angle: " + Number(arc.TotalAngle * 180.0 / Math.PI)
@@ -3586,7 +3586,7 @@ namespace OpenCAD2D
                         "Enter delta length",
                         null,
                         new[] { "Angle" },
-                        Length(c.Remembered("lengthen.delta", 0.0))
+                        Length(c, c.Remembered("lengthen.delta", 0.0))
                     );
 
                     if (c.Input.Is("Angle"))
@@ -3625,7 +3625,8 @@ namespace OpenCAD2D
                                 "Enter percentage length",
                                 null,
                                 null,
-                                Length(c.Remembered("lengthen.percent", 100.0))
+                                // A percentage: decimals to LUPREC places whatever LUNITS is.
+                                CadUnits.Length(c.Remembered("lengthen.percent", 100.0), 2, c.Database.Luprec)
                             )
                             .Refusing("Requires numeric value.");
 
@@ -3650,7 +3651,7 @@ namespace OpenCAD2D
                             "Specify total length",
                             null,
                             new[] { "Angle" },
-                            Length(c.Remembered("lengthen.total", 1.0))
+                            Length(c, c.Remembered("lengthen.total", 1.0))
                         );
 
                         if (c.Input.Is("Angle"))

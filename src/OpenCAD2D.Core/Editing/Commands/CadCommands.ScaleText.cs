@@ -78,7 +78,7 @@ namespace OpenCAD2D
                         "Specify new model height",
                         null,
                         new[] { "Paper height", "Match object", "Scale factor" },
-                        Length(c.Remembered("scaletext.height", TextSize(c)))
+                        Length(c, c.Remembered("scaletext.height", TextSize(c)))
                     )
                     .Refusing("Requires numeric distance, two points, or option keyword.");
 
@@ -91,7 +91,7 @@ namespace OpenCAD2D
                                 "Specify new paper height",
                                 null,
                                 null,
-                                Length(c.Remembered("scaletext.height", TextSize(c)))
+                                Length(c, c.Remembered("scaletext.height", TextSize(c)))
                             )
                             .Refusing("Requires numeric distance or two points.");
                     } while (NotPositive(c));
@@ -130,7 +130,7 @@ namespace OpenCAD2D
 
                     if (value > 0.0)
                     {
-                        c.Write("Height=" + Length(value));
+                        c.Write("Height=" + Length(c, value));
                         c.Remember("scaletext.height", value);
                         break;
                     }

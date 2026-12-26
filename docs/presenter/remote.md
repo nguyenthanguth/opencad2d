@@ -659,7 +659,8 @@ the result says so, and the command goes on in the app; type the answer with ano
 `drawing.Save()` and `drawing.SaveAs(path, version)` write the file (`SaveAs("A-101.dwg", "AC1024")` writes a DWG of
 AutoCAD 2010); `SaveAs` makes the new path the drawing's name from then on. While the drawing remains open, the `command`
 answer also includes its updated `document` entry so `Name`, `Path`, `IsActive` and `IsModified` reflect commands such as
-`SAVEAS` right away.
+`SAVEAS` right away. `IsModified` is told with the answer to every request about the drawing, so that after a
+`SaveAs` and an `Undo` it is `true`.
 `drawing.IsReadOnly` says that the app has the drawing [open read-only](app.md#drawings-in-use-and-read-only-drawings),
 and `drawing.ReadOnlyReason` why; `Save()` of such a drawing is refused, and `SaveAs` to another file makes it writable.
 `drawing.ReadLosses` lists what of the file the app could not read, a sentence each, as its command line says it: saving

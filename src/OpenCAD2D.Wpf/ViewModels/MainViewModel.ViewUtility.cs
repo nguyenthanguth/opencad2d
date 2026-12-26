@@ -136,6 +136,7 @@ namespace OpenCAD2D.Wpf
                 mode > 0 ? -mode
                 : mode == 0 ? 1
                 : -mode;
+            KeepQuickPropertiesMode();
             Say(QuickPropertiesMode > 0 ? "<Quick Properties panel on>" : "<Quick Properties panel off>");
         }
 

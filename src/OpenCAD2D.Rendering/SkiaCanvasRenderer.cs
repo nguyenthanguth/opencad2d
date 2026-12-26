@@ -1489,7 +1489,7 @@ namespace OpenCAD2D.Wpf
                     }
                 }
             }
-            else if (options.PlotPreview != null && viewport.IsFrameNotPlotted)
+            else if (viewport.IsFrameHidden || (options.PlotPreview != null && viewport.IsFrameNotPlotted))
             {
                 return 0f;
             }
@@ -4891,7 +4891,18 @@ namespace OpenCAD2D.Wpf
                     y0 = chain.VertexY(0);
                 double x1 = chain.VertexX(1),
                     y1 = chain.VertexY(1);
-                canvas.DrawLine((float)m.X(x0, y0), (float)m.Y(x0, y0), (float)m.X(x1, y1), (float)m.Y(x1, y1), stroke);
+                float ax = (float)m.X(x0, y0),
+                    ay = (float)m.Y(x0, y0);
+                float bx = (float)m.X(x1, y1),
+                    by = (float)m.Y(x1, y1);
+
+                if (plot && stroke.StrokeCap == SKStrokeCap.Butt && IsPlottedDot(ax, ay, bx, by))
+                {
+                    DrawButtDot(canvas, ax, ay, stroke);
+                    return;
+                }
+
+                canvas.DrawLine(ax, ay, bx, by, stroke);
                 return;
             }
 
@@ -4904,7 +4915,15 @@ namespace OpenCAD2D.Wpf
 
                 if (plot)
                 {
-                    canvas.DrawLine(px, py, px + PlottedDotLength, py, stroke);
+                    if (stroke.StrokeCap == SKStrokeCap.Butt)
+                    {
+                        DrawButtDot(canvas, px, py, stroke);
+                    }
+                    else
+                    {
+                        canvas.DrawLine(px, py, px + PlottedDotLength, py, stroke);
+                    }
+
                     return;
                 }
 
@@ -5120,6 +5139,8 @@ namespace OpenCAD2D.Wpf
             }
 
             IReadOnlyList<double> xy = segments.Xy;
+            // Under a pen that ends lines Butt the dots are drawn after the path, each a disc.
+            List<SKPoint> buttDots = plot && stroke.StrokeCap == SKStrokeCap.Butt ? new List<SKPoint>() : null;
 
             if (!banded)
             {
@@ -5136,7 +5157,11 @@ namespace OpenCAD2D.Wpf
 
                         if (plot ? IsPlottedDot(x0, y0, x1, y1) : IsScreenDot(x0, y0, x1, y1))
                         {
-                            if (plot)
+                            if (buttDots != null)
+                            {
+                                buttDots.Add(new SKPoint(x0, y0));
+                            }
+                            else if (plot)
                             {
                                 builder.MoveTo(x0, y0);
                                 builder.LineTo(x0 + PlottedDotLength, y0);
@@ -5157,6 +5182,7 @@ namespace OpenCAD2D.Wpf
                         canvas.DrawPath(built, stroke);
                 }
 
+                DrawButtDots(canvas, buttDots, stroke);
                 return;
             }
 
@@ -5175,7 +5201,11 @@ namespace OpenCAD2D.Wpf
 
                 if (plot ? IsPlottedDot(x0, y0, x1, y1) : IsScreenDot(x0, y0, x1, y1))
                 {
-                    if (plot)
+                    if (buttDots != null)
+                    {
+                        buttDots.Add(new SKPoint(x0, y0));
+                    }
+                    else if (plot)
                     {
                         // A dot of the pattern, a segment of no length, is a dot as wide as the pen on the sheet.
                         path.MoveTo(x0, y0);
@@ -5196,6 +5226,30 @@ namespace OpenCAD2D.Wpf
 #pragma warning restore CS0618
 
             canvas.DrawPath(path, stroke);
+            DrawButtDots(canvas, buttDots, stroke);
+        }
+
+        /// <summary>The dots of a pattern a pen that ends lines Butt leaves out of its path; nothing where there are none.</summary>
+        private static void DrawButtDots(SKCanvas canvas, List<SKPoint> dots, SKPaint stroke)
+        {
+            if (dots != null)
+            {
+                foreach (SKPoint dot in dots)
+                {
+                    DrawButtDot(canvas, dot.X, dot.Y, stroke);
+                }
+            }
+        }
+
+        /// <summary>
+        /// A dot under a pen that ends lines Butt, which would stroke nothing of its hundredth of a point: a disc as wide as
+        /// the pen all the same, as AutoCAD 2021 fills its dots whatever the ends of the lines.
+        /// </summary>
+        private static void DrawButtDot(SKCanvas canvas, float x, float y, SKPaint stroke)
+        {
+            stroke.StrokeCap = SKStrokeCap.Round;
+            canvas.DrawLine(x, y, x + PlottedDotLength, y, stroke);
+            stroke.StrokeCap = SKStrokeCap.Butt;
         }
 
         /// <summary>Whether a segment of a hatch's pattern is a dot on the screen: under half a pixel along both axes.</summary>
@@ -7347,8 +7401,8 @@ namespace OpenCAD2D.Wpf
 
             CadPlotStyleResolver framed = _plot?.Resolver ?? options.PlotPreview;
 
-            // A frame on a layer whose Plot is off is not on paper.
-            if (framed != null && viewport.IsFrameNotPlotted)
+            // A frame on a layer that is off or frozen is not seen; one on a layer whose Plot is off is not on paper.
+            if ((viewport.IsFrameHidden && !isSelected) || (framed != null && viewport.IsFrameNotPlotted))
             {
                 return;
             }
