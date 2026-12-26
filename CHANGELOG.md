@@ -4,6 +4,11 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** MTEXT with stacks is as high as AutoCAD 2021 measures it and its halves stand where AutoCAD explodes them: an
+empty half of a fraction (`\S1/;`, `\S#2;`) takes no height ("H\S1/;" 2.5 high is 3.34 high, it was 5.84), a lower
+half alone of a tolerance is a third of the height higher, and under `\A1` and `\A2` the stack goes to the words of its
+line, the height being the same under every code.
+
 **FIXED.** Dimensions are drawn as AutoCAD 2021 draws them in more cases (of 4,837 pictures compared, 135 differ, 243
 before): stacked tolerances under `\A1` and `\A2` stand up to 0.49 higher; words with a text angle on an angle or a
 level radius; angles past 180 degrees with DIMSD1 or DIMSD2; round, angular and ordinate dimensions seen from below

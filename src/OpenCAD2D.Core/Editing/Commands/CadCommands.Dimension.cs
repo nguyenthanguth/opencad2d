@@ -3757,10 +3757,7 @@ namespace OpenCAD2D
                 )
                     ? arrow
                     : 0.0;
-            double clear =
-                tailed ? 2.0 * arrow
-                : ticks && !hasTicks && TickBlocks(style) ? 0.0
-                : arrow;
+            double clear = tailed ? 2.0 * arrow : arrow;
             layout.Angle = outward2;
 
             if (wordsAngle.HasValue)
@@ -4418,11 +4415,6 @@ namespace OpenCAD2D
 
         /// <summary>Whether the style draws oblique ticks of DIMTSZ instead of arrowheads (DIMTSZ &gt; 0).</summary>
         private static bool HasTicks(DxfDimStyleTableRecord style) => style.Dimtsz > 0.0;
-
-        /// <summary>Whether both arrowhead blocks are ticks (Oblique, Architectural tick), not only heads that take no room.</summary>
-        private static bool TickBlocks(DxfDimStyleTableRecord style) =>
-            CadArrowheads.IsTick(ArrowOf(style, DxfDimArrowFlag.FirstArrow))
-            && CadArrowheads.IsTick(ArrowOf(style, DxfDimArrowFlag.SecondArrow));
 
         /// <summary>Whether both ends of a dimension line are ticks: those of DIMTSZ, or arrowhead blocks that are ticks.</summary>
         private static bool Ticked(DxfDimStyleTableRecord style) =>

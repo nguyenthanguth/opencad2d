@@ -13,7 +13,10 @@ namespace OpenCAD2D.UnitTest
     /// </summary>
     public sealed class MTextStackAlignmentAcadTests
     {
-        private static CadMTextLayout LayoutOf(string contents)
+        private static CadMTextLayout LayoutOf(
+            string contents,
+            DxfAttachmentPoint attachment = DxfAttachmentPoint.MiddleCenter
+        )
         {
             var db = new DxfDatabase("AC1032");
             db.TextStyleTable["Standard"].FileName = "arial.ttf";
@@ -21,12 +24,33 @@ namespace OpenCAD2D.UnitTest
             {
                 Contents = contents,
                 TextHeight = 2.5,
-                Attachment = DxfAttachmentPoint.MiddleCenter,
+                Attachment = attachment,
                 Location = new GeoPoint3(0, 0, 0),
             };
             db.ModelSpace.AppendEntity(mtext);
             CadDocument document = CadDocument.From(db);
             return document.LayoutOf((DxfMText)document.FindEntity(mtext.Handle));
+        }
+
+        // A fraction with an empty part, attached at its bottom left: the empty part has no height, so the bar, the other part
+        // and the box are those of a stack that much lower, as AutoCAD 2021 explodes and measures them.
+        [Theory]
+        [InlineData(@"H\S1/;", "1", 0.8333, 3.344)]
+        [InlineData(@"H\S/2;", "2", 0.0, 3.344)]
+        [InlineData(@"H\S1#;", "1", 0.0, 2.510)]
+        [InlineData(@"H\S#2;", "2", 0.0, 2.510)]
+        [InlineData(@"H\S/g;", "g", 0.0, 3.420)]
+        [InlineData(@"H\S1^;", "1", 0.8333, 3.344)]
+        [InlineData(@"\A1;H\S1/;", "1", 2.0887, 3.344)]
+        [InlineData(@"\A1;H\S/2;", "2", -1.2551, 3.344)]
+        [InlineData(@"\A2;H\S1#;", "1", 0.010, 2.510)]
+        [InlineData(@"\A2;H\S#2;", "2", -2.5, 2.510)]
+        public void AnEmptyPartOfAFractionHasNoHeight(string contents, string part, double baseline, double high)
+        {
+            CadMTextLayout layout = LayoutOf(contents, DxfAttachmentPoint.BottomLeft);
+
+            Assert.Equal(baseline, Baseline(layout, part), 2);
+            Assert.Equal(high, layout.ActualHeight, 2);
         }
 
         private static double Baseline(CadMTextLayout layout, string run) =>

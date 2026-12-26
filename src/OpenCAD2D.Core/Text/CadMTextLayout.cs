@@ -1052,8 +1052,16 @@ namespace OpenCAD2D
                 double wide = Math.Max(uw, lw);
 
                 // Each part is as high as its ink from bottom to top: Arial's 0 a fiftieth over its height, a y as high as a capital, a hyphen an eighth.
-                double upperTop = uInked ? ut - ub : h;
-                double lowerTop = lInked ? lt - lb : h;
+                // A part with nothing in it has no height: "H\S1/;" 2.5 high is 3.344 high, its bar 0.417 over the baseline, where
+                // "H\S1/2;" is 5.854 (AutoCAD 2021, / and # as ^).
+                double upperTop =
+                    atom.Upper.Length == 0 ? 0.0
+                    : uInked ? ut - ub
+                    : h;
+                double lowerTop =
+                    atom.Lower.Length == 0 ? 0.0
+                    : lInked ? lt - lb
+                    : h;
                 double end;
 
                 if (sign == '#')
@@ -1082,13 +1090,9 @@ namespace OpenCAD2D
                 {
                     // A tolerance: both parts at the left; an upper part alone raised a third, a lower part alone on the baseline.
                     atom.UpperX = -ul;
-                    atom.UpperY = atom.Lower.Length == 0 ? h / 3.0 : lowerTop + (h / 3.0);
+                    atom.UpperY = lowerTop + (h / 3.0);
                     atom.LowerX = -ll;
-                    // A lower part alone is as high as one under an empty upper part.
-                    atom.StackHigh =
-                        atom.Lower.Length == 0 ? (h / 3.0) + upperTop
-                        : atom.Upper.Length == 0 ? lowerTop + (h / 3.0)
-                        : lowerTop + (h / 3.0) + upperTop;
+                    atom.StackHigh = lowerTop + (h / 3.0) + upperTop;
                     end = wide;
 
                     // A stack of ~ (DIMTALN's) puts the two separators one over the other: the half whose separator stands further

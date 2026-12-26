@@ -11,7 +11,7 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// The arrowheads of an angle whose words DIMTEDIT moved, as AutoCAD 2021 drew them in accoreconsole: judged with the
     /// words as at their default place, so an angle of 60 degrees about (0, 0) with its arc put 10.6 out, long enough for
-    /// the arrowheads alone, has them outside.
+    /// the arrowheads alone, has them outside. So has one 8 out whose words were moved under DIMUPT.
     /// </summary>
     public class DimensionMovedAngleArrowsAcadTests
     {
@@ -23,8 +23,15 @@ namespace OpenCAD2D.UnitTest
                 radius * Math.Sin(degrees * Math.PI / 180.0)
             );
 
-        [Fact]
-        public void TheArrowheadsStayOutsideWhereWordsAndHeadsDoNotBothFit()
+        [Theory]
+        [InlineData(false, 6.0, 38.0, 10.6)]
+        [InlineData(true, 8.0, 29.0, 8.0)]
+        public void TheArrowheadsStayOutsideWhereWordsAndHeadsDoNotBothFit(
+            bool userPositioned,
+            double radius,
+            double degrees,
+            double movedTo
+        )
         {
             CadDocument document = Blank();
             DxfDimStyleTableRecord style = document.Database.DimStyleTable["Standard"];
@@ -34,11 +41,12 @@ namespace OpenCAD2D.UnitTest
             style.Dimtad = 1;
             style.Dimtih = false;
             style.Dimtoh = false;
+            style.Dimupt = userPositioned;
             StandardCurrent(document.Database);
             CadCommandSession session = Session(document);
-            Run(session, "DIMANGULAR", Enter, "0,0", Polar(20, 20), Polar(80, 20), Polar(50, 6));
+            Run(session, "DIMANGULAR", Enter, "0,0", Polar(20, 20), Polar(80, 20), Polar(50, radius));
             var handle = document.ModelSpace.Block.OfType<DxfDimension>().Single().Handle;
-            Run(session, "DIMTEDIT", new[] { handle }, Polar(38, 10.6));
+            Run(session, "DIMTEDIT", new[] { handle }, Polar(degrees, movedTo));
             DxfDimension made = document.ModelSpace.Block.OfType<DxfDimension>().Single();
 
             foreach (DxfSolid head in made.DimBlock.OfType<DxfSolid>().Where(s => !s.IsErased))

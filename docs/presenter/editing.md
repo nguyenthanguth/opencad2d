@@ -1794,8 +1794,10 @@ round in the world, a leader lands on that view's side and group 51 is kept.
 
 Words given a text angle on an angular dimension are fitted and led out as level words are, turned by that angle; on a
 radius or diameter lying level they stand on the line. An angle past 180 degrees whose DIMSD1 or DIMSD2 suppresses one
-half of its arc keeps the whole arc or an arrowhead's length of it, as AutoCAD 2021 does. Stacked words (tolerances) are
-as high under `\A1` and `\A2` as under `\A0`: the stack stands against the middle or the top of the line.
+half of its arc, its words off the arc, keeps the whole arc or an arrowhead's length of it, as AutoCAD 2021 does, by where
+its middle points (level on the left counts as above the vertex, level on the right as below). Stacked words (tolerances) are
+as high under `\A1` and `\A2` as under `\A0`: the stack stands against the middle or the top of the line. An empty half of
+a fraction (`\S1/;`, `\S#2;`) takes no height.
 
 With two arrowheads of their own (DIMSAH), one of them a Dot small, None, Integral or tick, the words stand in the middle
 between the backs of the heads ("45" of a line 45 long with a closed filled and a dot 2.5 long stands 1.25 towards the
@@ -1956,7 +1958,7 @@ that is further), under 2 their middle there, or where the points lie beyond the
 the extension lines. DIMJUST 1 puts an angle's words next to its second ray, 2 next to its first. Words of an angle moved by DIMTEDIT stand
 on the arc, which then runs through the point given, under DIMTMOVE 0 ("60°" moved 50 out at 30 degrees stands 51.9
 out, above the arc as it reads), level past a leader from the middle of the arc under 1, and turned along the arc under
-2. Its arrowheads stay where the words at their default place would leave them (under DIMUPT they are judged alone). The arc point of an angle's words put by hand (group 10 of three points, 16 of two lines) is written two thirds of the way
+2. Its arrowheads stay where the words at their default place would leave them, with DIMUPT too. The arc point of an angle's words put by hand (group 10 of three points, 16 of two lines) is written two thirds of the way
 round from its first ray where the point stands nearer that ray than the second as seen from the vertex (the short way round), and
 a third where nearer the second: an angle of 60 degrees from 0 with its words put at 215 degrees or at 22.7 has it at 40 degrees, put
 at 100 or at 35 at 20; the arc through the point itself under 0, the arc it was on under 1 and 2, and exactly between the rays

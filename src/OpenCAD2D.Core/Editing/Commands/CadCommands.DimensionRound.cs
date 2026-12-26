@@ -1727,6 +1727,14 @@ namespace OpenCAD2D
         /// nearer the first end than the middle of the arc, where AutoCAD 2021 writes its arc point two thirds of the way round, not a
         /// third. <paramref name="over"/> is the room the arc symbol takes above the words (DIMARCSYM 1), added to their height.
         /// </summary>
+        /// <remarks>
+        /// Words with a text angle are fitted and led out as level ones are, then turned by it. Words put by hand leave the
+        /// arrowheads where words at their default place would ("60°" of an angle of 60 degrees put 10.6 out keeps them
+        /// outside), with DIMUPT too. Past half a turn, with the words off the arc and one of
+        /// DIMSD1 and DIMSD2 set, the arc is not split: where the middle of the angle is above the vertex, or level with it on
+        /// the left, DIMSD1 leaves it whole and DIMSD2 an arrowhead's length at the first end; else DIMSD1 leaves that length at
+        /// the second end and DIMSD2 the whole (200 degrees from 100, DIMSD1, arc 25 out, arrowheads 2.5: 288.5 to 294.3).
+        /// </remarks>
         internal static List<DxfEntity> AngularLaidOut(
             DxfDimStyleTableRecord style,
             double dimscale,
@@ -2027,14 +2035,9 @@ namespace OpenCAD2D
             bool arrowsLeftOut = false;
 
             // Words put by DIMTEDIT leave the arrowheads where words at their default place would (AutoCAD 2021: an angle of 60
-            // degrees 10.6 out keeps them outside, the words and the arrowheads being too long for it). Under DIMUPT, the place
-            // given when it is made, the arrowheads are judged alone.
-            if (placed.HasValue && style.Dimupt)
-            {
-                textInside = true;
-                arrowsInside = needArrows <= room;
-            }
-            else if (style.Dimsd1 && style.Dimsd2)
+            // degrees 10.6 out keeps them outside, the words and the arrowheads being too long for it), and so do words put under
+            // DIMUPT when it is made.
+            if (style.Dimsd1 && style.Dimsd2)
             {
                 textInside = true;
                 arrowsInside = false;
@@ -2740,12 +2743,14 @@ namespace OpenCAD2D
                 else if (!keepFirst || !keepSecond)
                 {
                     // Past half a turn, with the words off the arc, AutoCAD 2021 does not split it: with the middle of the angle
-                    // above the vertex DIMSD1 leaves it whole and DIMSD2 leaves a piece an arrowhead long at the first end; below,
-                    // DIMSD1 leaves that piece at the second end and DIMSD2 the whole (angles of 181 to 340 degrees; at 179 one
-                    // half goes, as it says).
-                    if (!arcLength && sweep > Math.PI && b > a + 1E-12)
+                    // above the vertex, or level with it on the left, DIMSD1 leaves it whole and DIMSD2 leaves a piece an
+                    // arrowhead long at the first end; else DIMSD1 leaves that piece at the second end and DIMSD2 the whole (angles
+                    // of 180.01 to 340 degrees; at 179 one half goes, as it says, and at 180 exactly AutoCAD goes by the last digit
+                    // of its sum, one half here).
+                    if (!arcLength && sweep > Math.PI + 1E-9 && b > a + 1E-12)
                     {
-                        bool above = Math.Sin(from + sweep / 2.0) > 0.0;
+                        GeoVector2 heading = Heading(from + sweep / 2.0);
+                        bool above = heading.Y > 1E-9 || (heading.Y >= -1E-9 && heading.X < 0.0);
 
                         if (above == keepSecond)
                         {
