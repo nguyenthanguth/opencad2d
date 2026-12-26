@@ -251,12 +251,31 @@ namespace OpenCAD2D.Wpf
             return runs;
         }
 
+        // The face of each linked family that draws a letter, null for one that does not.
+        private static readonly ConcurrentDictionary<(MatchKey, int), SKTypeface> LinkedChosen =
+            new ConcurrentDictionary<(MatchKey, int), SKTypeface>();
+
         // The face of the linked font a letter of a TEXT is measured in, where the machine draws it.
         private static SKTypeface Linked(SKTypeface face, int c, Func<int, string> linked)
         {
             string family = linked?.Invoke(c);
-            SKTypeface found = family == null ? null : Matching(family, face.FontStyle);
-            return found != null && Has(found, c) ? found : null;
+
+            if (family == null)
+            {
+                return null;
+            }
+
+            SKFontStyle style = face.FontStyle;
+            var key = (new MatchKey(style.Weight, (int)style.Slant, family), c);
+
+            // Asked for at every frame, of every such letter: looked at once.
+            if (!LinkedChosen.TryGetValue(key, out SKTypeface found))
+            {
+                found = Matching(family, style);
+                found = LinkedChosen.GetOrAdd(key, found != null && Has(found, c) ? found : null);
+            }
+
+            return found;
         }
 
         /// <summary>The face that draws a letter a face lacks, in its weight and slant; null where none has it.</summary>

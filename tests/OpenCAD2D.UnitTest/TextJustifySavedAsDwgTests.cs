@@ -94,6 +94,67 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(100.0 - 25.714286, First("GH Test", null), 1);
         }
 
+        // AutoCAD 2021, accoreconsole (probes l2/review1/ac/t1 to t3): a style whose font is "Tahoma", with no extension and no
+        // Tahoma.shx, is drawn in the Tahoma of Windows whatever FONTALT names, as are "arial" and "Times New Roman":
+        // "ABCDEFGHIJ" 10 high has the textbox (-0.0672, -0.1948) to (77.2129, 10.1813), and held in the middle at (100, 50)
+        // its first point is (60.95366, 45).
+        [Fact]
+        public void ABareFontNameOfATrueTypeFamilyIsDrawnAndMeasuredInThatFamily()
+        {
+            CadDocument document = Blank();
+            document.Database.TextStyleTable["Standard"].FileName = "Tahoma";
+            document.Fonts = new CadFonts(null, CadFonts.BuiltInName, null, f => f == "Tahoma");
+            CadCommandSession session = Session(document);
+
+            Run(session, "TEXT", "J", "MC", "100,50", "10", "0", "ABCDEFGHIJ", Enter);
+
+            Assert.Empty(document.FindMissingFonts());
+            GeoPoint3 first = Assert.Single(All<DxfDBText>(document.ModelSpace)).Position;
+            Assert.Equal(60.95366, first.X, 2);
+            Assert.Equal(45.0, first.Y, 2);
+            Assert.Equal(
+                "(-0.07 -0.19 77.21 10.18)",
+                LispEntityTests
+                    .Value(
+                        session,
+                        "(setq b (textbox (entget (entlast)))) "
+                            + "(mapcar '(lambda (v) (rtos v 2 2)) (list (caar b) (cadar b) (caadr b) (cadadr b)))"
+                    )
+                    .Replace("\"", "")
+            );
+        }
+
+        // The library measures no words of such a style where a replacement is set; the attribute of an INSERT stands where the
+        // TEXT of the same words stands all the same.
+        [Fact]
+        public void AnAttributeInsertedInAStyleOfABareFamilyNameStartsWhereItsWordsDo()
+        {
+            CadDocument document = Blank();
+            document.Database.TextStyleTable["Standard"].FileName = "Tahoma";
+            document.Fonts = new CadFonts(null, CadFonts.BuiltInName, null, f => f == "Tahoma");
+            CadCommandSession session = Session(document);
+            Run(session, "-ATTDEF", Enter, "TAG", "Prompt", "ABCDEFGHIJ", "Justify", "MC", "0,0", "10", "0");
+            session.Feed("(command \"_.-BLOCK\" \"B\" \"0,0\" (entlast) \"\")");
+            Run(session, "-INSERT", "B", "100,50", "1", "1", "0", Enter);
+
+            DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            DxfAttributeReference attribute = Assert.Single(insert.AttributeCollection);
+            Assert.Equal(60.95366, attribute.Position.X, 2);
+            Assert.Equal(45.0, attribute.Position.Y, 2);
+        }
+
+        // As AutoCAD reads txt and romans as its SHX files, which it always has: neither is drawn in the TrueType family of
+        // the name (txt____.ttf, romans__.ttf), which AutoCAD puts into Windows Fonts and which is another thing.
+        [Theory]
+        [InlineData("txt")]
+        [InlineData("romans")]
+        public void ABareNameOfOneOfAutoCadsShxFontsIsNotDrawnInTheFamilyOfThatName(string name)
+        {
+            var fonts = new CadFonts(null, CadFonts.BuiltInName, null, f => true);
+
+            Assert.NotNull(fonts.FaceOf(name, null, null, null).Shx);
+        }
+
         private static IEnumerable<object[]> Documents() => new[] { new object[] { false }, new object[] { true } };
 
         public static IEnumerable<object[]> Cases() =>
