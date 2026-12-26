@@ -2408,10 +2408,14 @@ namespace OpenCAD2D
             yield return "Horizontal direction: " + AtVector(c, LeaderHorizontalDirection(leader));
 
             int count = leader.NumVertices;
+            int hook = HookLineStart(c, leader);
 
             for (int i = 0; i < count; i++)
             {
-                yield return "Vertex:        " + At(c, leader.VertexAt(i));
+                if (i != hook)
+                {
+                    yield return "Vertex:        " + At(c, leader.VertexAt(i));
+                }
             }
 
             yield return "Hook Line: " + (leader.HasHookLine ? "On" : "Off");
@@ -2448,6 +2452,26 @@ namespace OpenCAD2D
                     yield return "  Annotative scale:  " + active.Name;
                 }
             }
+        }
+
+        // The vertex where a leader's hook line starts, which AutoCAD 2021's LIST leaves out; -1 where it has none, or the
+        // last side does not run along the leader's horizontal direction.
+        private static int HookLineStart(CadCommandContext c, DxfLeader leader)
+        {
+            int count = leader.NumVertices;
+
+            if (!leader.HasHookLine || count < 3)
+            {
+                return -1;
+            }
+
+            GeoVector3 last = leader.VertexAt(count - 1) - leader.VertexAt(count - 2);
+
+            return
+                last.Length > c.Session.Tolerance.EqualPoint
+                && last.IsParallelTo(LeaderHorizontalDirection(leader), c.Session.Tolerance)
+                ? count - 2
+                : -1;
         }
 
         private static GeoVector3 LeaderHorizontalDirection(DxfLeader leader)

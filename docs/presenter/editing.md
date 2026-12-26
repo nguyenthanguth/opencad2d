@@ -3334,7 +3334,8 @@ An image lists as AutoCAD 2021 writes it, its labels in 25 places: `Image:`, `In
 `Rotation angle:` (330 for an unturned picture seen from a UCS turned 30), `Brightness:`, `Contrast:`, `Fade:`,
 `Show image:`, `Show non-ortho:`, `Background Transparency:`, `Clipping:`, `Clip boundary type:` and the corners it is
 shown by, `Number of boundary points: 4` and one `at point,` line each. A wipeout lists its corners the same way, and a
-tolerance its `location`, `text`, `dimension style:` with the style's overrides and `Annotative:`.
+tolerance its `location`, `text`, `dimension style:` with the style's overrides and `Annotative:`. A leader's hook line
+(the short level run to its words) is said by `Hook Line: On`, and the vertex it starts at is not listed.
 
 A LIST listing longer than 20 lines (three lines of a drawing, say) opens the text window, where it is read as AutoCAD's is.
 
@@ -6998,7 +6999,7 @@ alone:
 | Dimension | Dim style; the Lines & Arrows, Text, Fit, Primary Units, Alternate Units and Tolerances rows of the Dimension Style dialog's variables (see below); Text override; Ext line fixed and Ext line fixed length (DIMFXLON, DIMFXL), Fill color, Fractional type, Text position X and Y, Text view direction | Associative, Measurement |
 | MTEXT | Contents, Style, Annotative, Justify, Direction, Text height (or `Paper text height` when annotative), Rotation, Line space factor, distance and style, Background mask, Defined width, Defined height (or `Paper defined height` when annotative and in no columns), Columns, Text frame, Position | Annotative scale, Model text height and Model defined height (when annotative) |
 | Block reference | Position, Scale X, Y and Z, Rotation, each attribute by its tag, the Custom rows of a dynamic block | Name (a dynamic block's own for its anonymous copy), Block Unit, Unit factor (the factor that takes the block's units to the drawing's), Saved Path (an external reference) |
-| Viewport | Center, Height, Width, On, Display locked, Annotation scale, Standard scale, Custom scale, UCS per viewport, Shade plot | Clipped, Visual style |
+| Viewport | Center, Height, Width, On, Display locked, Annotation scale, Standard scale, Custom scale, UCS per viewport, Shade plot | Clipped, Layer property overrides, Visual style |
 | Multileader | Multileader style, Overall scale, Content type, Leader type, Leader color, Leader lineweight, Arrowhead, Arrowhead Size, Horizontal landing, Landing distance, Extend leader to text; Text: Contents, Text style, Justify, Text height, Rotation, Defined width, Text color, Text frame, Landing gap, Attachment type, Left/Right or Top/Bottom Attachment; Block: Source block, Attachment (Center Extents or Insertion point), Block color, Block scale, Block rotation | Leader linetype |
 | Point | Position X, Y and Z | |
 | Spline | Closed, Method (to Control vertices only); of a spline of fit points, Knot parameterization (Chord, Square root or Uniform) and Start and End X, Y and Z tangent vector | Start and End X, Y and Z, Control points, Fit points, Degree, Length, Planar, Periodic, Fit tolerance |
@@ -7029,7 +7030,12 @@ The rows of a dimension are those of AutoCAD 2021, each written as an override o
   mark size** of a mark that is None.
 
 An arc length dimension has **Arc length symbol** (Preceding dimension text, Above dimension text, None), and a jogged
-radius **Jog angle** (5 to 90 degrees).
+radius **Jog angle** (5 to 90 degrees), **Jog location X** and **Y** and **Center location override X** and **Y**. Every
+dimension has **Tolerance alignment** (Operational symbols, Decimal separators), and a linear, aligned, ordinate or arc
+length one shows **Dim sub-units scale** and **Alt sub-units scale**, read only.
+
+A hatch of a pattern has **ISO pen width**, its scale in hundredths of a millimetre where that is a pen's width (a scale
+of 1 reads 1.00 mm, one of 3 nothing); it is written for an ISO pattern (ACAD_ISO02W100) and read only for any other.
 
 A leader's **Dim scale overall** takes 0, as AutoCAD 2021 does, and keeps 1, the scale of the space.
 

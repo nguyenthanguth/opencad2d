@@ -798,7 +798,7 @@ namespace OpenCAD2D
             return false;
         }
 
-        /// <summary>What a pick of a fence or a crossing box comes to: the object cut, none left at the place, one on a locked layer, or a dimension a trim cannot cut.</summary>
+        /// <summary>What a pick of a fence or a crossing box comes to: the object cut, none left at the place, one on a locked layer, or an object a trim cannot cut.</summary>
         private enum PickFate
         {
             Cut,
@@ -832,7 +832,16 @@ namespace OpenCAD2D
                 return PickFate.Locked;
             }
 
-            return !extend && IsPlanLinearDimension(target) ? PickFate.CannotTrim : PickFate.Cut;
+            // AutoCAD 2021's TRIM says once of an object it cannot cut, however often the box or the fence crosses it; its
+            // EXTEND says so at each crossing.
+            bool refused =
+                !extend
+                && target != null
+                && (
+                    IsPlanLinearDimension(target)
+                    || !(target is DxfCurve || CadMlineEdit.IsMline(target) || CanCutDimension(target, false))
+                );
+            return refused ? PickFate.CannotTrim : PickFate.Cut;
         }
 
         /// <summary>

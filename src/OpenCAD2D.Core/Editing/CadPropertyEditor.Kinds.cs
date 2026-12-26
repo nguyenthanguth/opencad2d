@@ -456,6 +456,25 @@ namespace OpenCAD2D
                         : number && v > 0.0 ? null
                         : notPositive;
                     return true;
+                case "ISO pen width":
+                {
+                    int index = Array.FindIndex(CadProperties.IsoPenWidthChoices, c =>
+                        string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
+                    );
+                    error =
+                        solid || user || !CadProperties.IsIsoPattern(hatch) ? "Only an ISO pattern has a pen width."
+                        : index < 0
+                            ? "ISO pen width is one of " + string.Join(", ", CadProperties.IsoPenWidthChoices) + "."
+                        : null;
+
+                    if (error == null)
+                    {
+                        double scale = double.Parse(text.Split(' ')[0], CultureInfo.InvariantCulture);
+                        write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternScale = scale, document);
+                    }
+
+                    return true;
+                }
                 case "Spacing":
                     write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternSpace = v, document);
                     error =

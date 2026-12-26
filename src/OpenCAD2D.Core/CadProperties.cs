@@ -2011,6 +2011,19 @@ namespace OpenCAD2D
                     {
                         pattern.AddRange(GradientRows(hatch));
                     }
+                    else if (!solid && !user)
+                    {
+                        // After Scale, which the pen's width is another word for.
+                        pattern.Insert(
+                            pattern.FindIndex(r => r.Label == "Scale") + 1,
+                            Pick(
+                                "ISO pen width",
+                                () => IsoPenWidthText(hatch.PatternScale),
+                                IsoPenWidthChoices,
+                                !IsIsoPattern(hatch)
+                            )
+                        );
+                    }
 
                     Group("Pattern", pattern.ToArray());
                     Group(
@@ -2072,6 +2085,11 @@ namespace OpenCAD2D
                         Pick("Standard scale", () => ScaleText(viewport.StandardScale), ScaleChoices),
                         Row("Custom scale", () => Scale(viewport.CustomScale)),
                         Pick("UCS per viewport", () => YesNo(viewport.UcsPerViewport), YesNoChoices),
+                        Row(
+                            "Layer property overrides",
+                            () => YesNo(f.Database.LayerTable.Any(l => l.HasViewportOverrides(viewport))),
+                            true
+                        ),
                         Row("Visual style", () => "2D Wireframe", true),
                         Pick("Shade plot", () => ShadePlotText(viewport.ShadePlot), ShadePlotChoices)
                     );

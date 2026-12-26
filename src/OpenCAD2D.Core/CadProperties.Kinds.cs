@@ -106,6 +106,32 @@ namespace OpenCAD2D
         internal static double ImageScale(DxfDatabase database, DxfRasterImage image) =>
             image.Width / ImageBaseWidth(database, image);
 
+        // The widths of the ISO pens, in hundredths of a millimetre.
+        private static readonly int[] IsoPenWidths = { 13, 18, 25, 35, 50, 70, 100, 140, 200 };
+
+        /// <summary>The widths the ISO pen width of a hatch offers: "0.13 mm" to "2.00 mm".</summary>
+        internal static readonly string[] IsoPenWidthChoices = IsoPenWidths
+            .Select(w => (w / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm")
+            .ToArray();
+
+        /// <summary>Whether a hatch has one of the ISO patterns, ACAD_ISO02W100 and its like.</summary>
+        internal static bool IsIsoPattern(DxfHatch hatch) =>
+            (hatch.PatternName ?? string.Empty).StartsWith("ACAD_ISO", StringComparison.OrdinalIgnoreCase);
+
+        // AutoCAD 2021's ISOPenWidth is the pattern's scale in hundredths: 100 at a scale of 1, none (empty here) at 0.7005.
+        private static string IsoPenWidthText(double scale)
+        {
+            for (int i = 0; i < IsoPenWidths.Length; i++)
+            {
+                if (Math.Abs(scale * 100.0 - IsoPenWidths[i]) <= 1E-6)
+                {
+                    return IsoPenWidthChoices[i];
+                }
+            }
+
+            return string.Empty;
+        }
+
         /// <summary>AutoCAD's names of the nine gradients, as the palette and HATCH's dialog say them.</summary>
         internal static readonly string[] GradientChoices =
         {

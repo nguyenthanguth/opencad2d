@@ -451,9 +451,11 @@ namespace OpenCAD2D.Wpf
 
                 channel?.Dispose();
                 remote?.Stop();
-                model?.FlushSettings();
                 model?.DisposePython();
                 plugins?.Dispose();
+
+                // Last: a plugin or a Python tool may set a variable as it ends.
+                model?.FlushSettings();
             }
         }
 

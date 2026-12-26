@@ -148,5 +148,24 @@ namespace OpenCAD2D.UnitTest
             Run(session, "REDO");
             Assert.Equal(after, Ends());
         }
+
+        // AutoCAD 2021: a box over a block's line, two of its sides crossing it, says once that TRIM cannot cut it, and
+        // EXTEND says so at each crossing.
+        [Theory]
+        [InlineData("TRIM", "Cannot TRIM this object.", 1)]
+        [InlineData("EXTEND", "Cannot EXTEND this object.", 2)]
+        public void A_block_the_box_crosses_twice_is_answered_as_AutoCad_does(string command, string words, int times)
+        {
+            CadDocument document = Blank();
+            var block = new DxfBlockTableRecord { Name = "B" };
+            document.Database.BlockTable.Add(block);
+            block.AppendEntity(Line(0, 0, 100, 0));
+            document.Database.ModelSpace.AppendEntity(new DxfBlockReference(GeoPoint3.Origin, block));
+            CadCommandSession session = Session(document);
+
+            Run(session, command, "C", P(10, -10), P(30, 30), Enter);
+
+            Assert.Equal(times, session.History.Count(l => l == words));
+        }
     }
 }

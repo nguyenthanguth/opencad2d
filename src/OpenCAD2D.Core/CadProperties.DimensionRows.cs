@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
@@ -47,6 +48,9 @@ namespace OpenCAD2D
 
         private static bool HasCentre(DxfDimension d) => IsRadius(d) || d is DxfDiametricDimension;
 
+        // DIMTALN: tolerances lined up at their signs or at their decimal separators.
+        private static readonly string[] AlignmentChoices = { "Operational symbols", "Decimal separators" };
+
         private static readonly string[] ArcSymbolChoices =
         {
             "Preceding dimension text",
@@ -68,6 +72,37 @@ namespace OpenCAD2D
                         ? null
                         : "Jog angle is from 5 to 90 degrees.";
                 }
+            ).On(d => d is DxfRadialDimensionLarge);
+
+        // The distances and arc lengths, which have the sub-units of the Primary and Alternate Units.
+        private static bool HasSubUnits(DxfDimension d) =>
+            d is DxfRotatedDimension || d is DxfAlignedDimension || d is DxfOrdinateDimension || d is DxfArcDimension;
+
+        // A coordinate of one of a jogged radius's two places: where it jogs, and the centre it is drawn from.
+        private static DimensionRow JogPointRow(
+            string label,
+            Func<DxfRadialDimensionLarge, GeoPoint3> read,
+            Action<DxfRadialDimensionLarge, GeoPoint3> write,
+            bool x
+        ) =>
+            new DimensionRow(
+                "Lines & Arrows",
+                label,
+                (d, a) => Length(x ? read((DxfRadialDimensionLarge)d).X : read((DxfRadialDimensionLarge)d).Y),
+                (DxfDatabase db, string t, out Action<DxfDimension> w) =>
+                    Real(
+                        t,
+                        false,
+                        false,
+                        (d, v) =>
+                        {
+                            var large = (DxfRadialDimensionLarge)d;
+                            GeoPoint3 at = read(large);
+                            write(large, x ? new GeoPoint3(v, at.Y, at.Z) : new GeoPoint3(at.X, v, at.Z));
+                        },
+                        out w,
+                        label
+                    )
             ).On(d => d is DxfRadialDimensionLarge);
 
         private static DimensionRow CentreMarkRow() =>
@@ -145,7 +180,16 @@ namespace OpenCAD2D
                 Affix(group, "Alt prefix", true).While(on),
                 Affix(group, "Alt suffix", false).While(on),
             };
-            return rows.Select(r => r.On(IsLength));
+            // Read only, as AutoCAD 2021 gives it: the factor of DIMALTMZF.
+            return rows.Select(r => r.On(IsLength))
+                .Concat(
+                    new[]
+                    {
+                        new DimensionRow(group, "Alt sub-units scale", (d, a) => Factor(d.Dimaltmzf), null).On(
+                            HasSubUnits
+                        ),
+                    }
+                );
         }
 
         private static IEnumerable<DimensionRow> ToleranceRows()
@@ -175,6 +219,7 @@ namespace OpenCAD2D
                     ParseTolerance,
                     ToleranceChoices
                 ),
+                Choice(group, "Tolerance alignment", AlignmentChoices, 0, d => d.Dimtaln, (d, v) => d.Dimtaln = v),
                 Places(group, "Tolerance precision", d => d.Dimtdec, (d, v) => d.Dimtdec = v).While(shown),
                 new DimensionRow(
                     group,

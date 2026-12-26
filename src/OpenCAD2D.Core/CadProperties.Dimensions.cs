@@ -179,6 +179,10 @@ namespace OpenCAD2D
                     )
                     .On(d => d is DxfArcDimension),
                 JogAngleRow(),
+                JogPointRow("Jog location X", d => d.JogPoint, (d, p) => d.JogPoint = p, true),
+                JogPointRow("Jog location Y", d => d.JogPoint, (d, p) => d.JogPoint = p, false),
+                JogPointRow("Center location override X", d => d.OverrideCenter, (d, p) => d.OverrideCenter = p, true),
+                JogPointRow("Center location override Y", d => d.OverrideCenter, (d, p) => d.OverrideCenter = p, false),
                 new DimensionRow("Text", "Fill color", (d, a) => FillText(d), ParseFill),
                 Choice("Text", "Fractional type", FractionChoices, 0, d => d.Dimfrac, (d, v) => d.Dimfrac = v),
                 Colour("Text", "Text color", d => d.Dimclrt, (d, v) => d.Dimclrt = v),
@@ -272,6 +276,10 @@ namespace OpenCAD2D
                     "Dim suffix",
                     (d, a) => Suffix(d.Dimpost),
                     (DxfDatabase db, string t, out Action<DxfDimension> w) => Post(t, false, out w)
+                ),
+                // Read only, as AutoCAD 2021 gives it: the factor of DIMMZF.
+                new DimensionRow("Primary Units", "Dim sub-units scale", (d, a) => Factor(d.Dimmzf), null).On(
+                    HasSubUnits
                 ),
                 Distance("Primary Units", "Dim roundoff", d => d.Dimrnd, (d, v) => d.Dimrnd = v),
                 new DimensionRow("Primary Units", "Dim scale linear", (d, a) => Factor(d.Dimlfac), ParseLinearScale),

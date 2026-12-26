@@ -35,6 +35,39 @@ namespace OpenCAD2D.UnitTest
             return said.Skip(handle + 1).ToArray();
         }
 
+        // AutoCAD 2021: a leader from (0, 100) to (10, 110) with words keeps the hook line's start as a vertex of its own,
+        // (9.82, 110), and LIST writes the two picked points only.
+        [Fact]
+        public void ALeadersHookLineIsNotListedAsAVertex()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "LEADER", P(0, 100), P(10, 110), Enter, "note", Enter);
+            DxfLeader leader = document.Database.ModelSpace.OfType<DxfLeader>().Single();
+            Assert.Equal(3, leader.NumVertices);
+
+            Assert.Equal(
+                new[]
+                {
+                    "Vertex:        X=   0.0000  Y= 100.0000  Z=   0.0000",
+                    "Vertex:        X=  10.0000  Y= 110.0000  Z=   0.0000",
+                },
+                Listing(session, leader).Where(l => l.StartsWith("Vertex:", StringComparison.Ordinal))
+            );
+        }
+
+        // Without a hook line, a last segment a little off level, every vertex is listed.
+        [Fact]
+        public void ALeaderWithNoHookLineListsEveryVertex()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "LEADER", P(0, 250), P(10, 260), P(30, 265), Enter, "note", Enter);
+            DxfLeader leader = document.Database.ModelSpace.OfType<DxfLeader>().Single();
+
+            Assert.Equal(3, Listing(session, leader).Count(l => l.StartsWith("Vertex:", StringComparison.Ordinal)));
+        }
+
         [Fact]
         public void AnImageIsListedAsAutoCadListsIt()
         {
@@ -65,6 +98,26 @@ namespace OpenCAD2D.UnitTest
                 },
                 Listing(session, image)
             );
+        }
+
+        [Fact]
+        public void AnImageWhoseDefinitionIsGoneIsStillListed()
+        {
+            CadDocument document = Blank();
+            DxfRasterImage image = Picture(document);
+
+            // A file whose image points at a definition it does not hold: group 340 of a handle nothing has.
+            string text = document.Database.ToText();
+            string points = "340\n" + image.ImageDef.Handle + "\n";
+            Assert.Contains(points, text);
+            document = CadDocument.From(DxfDatabase.Parse(text.Replace(points, "340\nFFFFF\n")), "lost.dxf");
+            image = All<DxfRasterImage>(document.ModelSpace).Single();
+            CadCommandSession session = Session(document);
+
+            string[] said = Listing(session, image);
+
+            Assert.Contains(said, l => l.StartsWith("Image:", StringComparison.Ordinal));
+            Assert.Contains("Clip boundary type:      Rectangular", said);
         }
 
         [Fact]
