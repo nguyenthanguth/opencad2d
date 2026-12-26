@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Threading;
 using GeometryHelper;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.Wpf
 {
@@ -159,7 +160,11 @@ namespace OpenCAD2D.Wpf
                 {
                     // One drawing opens at a time: this one opens when the one opening is shown, so that a drop of several
                     // opens every one of them.
-                    opening = new Opening(full, Dispatcher.CurrentDispatcher, RaiseOpening) { ReadOnly = readOnly };
+                    opening = new Opening(full, Dispatcher.CurrentDispatcher, RaiseOpening)
+                    {
+                        ReadOnly = readOnly,
+                        Unasked = _openUnasked,
+                    };
                     _waiting.Enqueue(opening);
 
                     if (FindOpen(full, out _) == null)
@@ -176,7 +181,11 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            opening = new Opening(full, Dispatcher.CurrentDispatcher, RaiseOpening) { ReadOnly = readOnly };
+            opening = new Opening(full, Dispatcher.CurrentDispatcher, RaiseOpening)
+            {
+                ReadOnly = readOnly,
+                Unasked = _openUnasked,
+            };
             Begin(opening);
             return true;
         }
@@ -229,10 +238,17 @@ namespace OpenCAD2D.Wpf
 
             // The file is held, then read: a file another holds is not read before the question about it. Both on the worker,
             // as a share that is slow to answer would hold the window's thread.
-            bool locks = LocksFiles && !readOnly;
+            bool locks = LocksFiles && !readOnly && !started.Recover;
             Task.Run(
                     () =>
                     {
+                        if (started.Recover)
+                        {
+                            var recovered = RecoverOpening(full, stop);
+                            started.Repairs = recovered.Report;
+                            return recovered.Document;
+                        }
+
                         if (locks)
                         {
                             started.Hold();
@@ -286,16 +302,29 @@ namespace OpenCAD2D.Wpf
             if (read.IsFaulted)
             {
                 Exception why = read.Exception.GetBaseException();
-                End(opening);
 
-                if (why is OutOfMemoryException)
+                if (why is OutOfMemoryException || opening.Recover)
                 {
-                    Say("Cannot open " + System.IO.Path.GetFileName(opening.Path) + ": " + why.Message);
+                    End(opening);
+                    Say("Cannot open " + System.IO.Path.GetFileName(opening.Path) + ": " + FriendlyOpenReason(why));
                     Finish(opening, false);
                     return;
                 }
 
+                if (IsDamagedDwg(opening.Path, why))
+                {
+                    RecoverInTheBackground(opening, FriendlyOpenReason(why));
+                    return;
+                }
+
+                End(opening);
                 Finish(opening, OpenRecovered(opening.Path, why));
+                return;
+            }
+
+            if (opening.Recover)
+            {
+                Recovered(opening, read.Result);
                 return;
             }
 
@@ -458,6 +487,56 @@ namespace OpenCAD2D.Wpf
             Finish(opening, ShowOpened(opening.Path, known, document, said));
         }
 
+        // Whether the failure to open a file is that of a damaged DWG, which is asked about before it is recovered.
+        private static bool IsDamagedDwg(string path, Exception why) =>
+            !(
+                why is System.IO.IOException
+                || why is UnauthorizedAccessException
+                || why is ArgumentException
+                || why is NotSupportedException
+            ) && IsDwgFile(path);
+
+        // Asks, the opening kept as the one running so that what is asked for meanwhile waits behind it, and reads the file
+        // again as RECOVER does, on the worker, where Esc stops it as it stops an opening.
+        private void RecoverInTheBackground(Opening opening, string reason)
+        {
+            if (!MayRecover(opening.Path, reason, opening.Unasked))
+            {
+                End(opening);
+                Finish(opening, false);
+                return;
+            }
+
+            if (opening.Cancel.IsCancellationRequested)
+            {
+                Stopped(opening);
+                return;
+            }
+
+            opening.Recover = true;
+            opening.Reason = reason;
+            opening.Meter.Stop();
+            Begin(opening);
+        }
+
+        // The drawing recovered, shown with its report.
+        private void Recovered(Opening opening, CadDocument document)
+        {
+            End(opening);
+            string name = CadSettingsFile.FileNameOf(opening.Path);
+
+            if (CadRecovery.NothingRecovered(opening.Repairs))
+            {
+                Say("Cannot open " + name + ": " + opening.Reason);
+                Finish(opening, false);
+                return;
+            }
+
+            ShowWhatWasRecovered(document, opening.Repairs, name, opening.Reason, opening.Path);
+            SayReadLosses(document);
+            Finish(opening, true);
+        }
+
         private static void Observe(Task task)
         {
             if (task.IsFaulted)
@@ -538,6 +617,18 @@ namespace OpenCAD2D.Wpf
 
             /// <summary>Gets or sets why it is opened read-only, once the question about it was answered; null where it was not asked.</summary>
             public string Why { get; set; }
+
+            /// <summary>Gets or sets whether the file, damaged, is being recovered.</summary>
+            public bool Recover { get; set; }
+
+            /// <summary>Gets or sets whether no one is asked about a damaged file: a script or LISP opens it with no dialogs.</summary>
+            public bool Unasked { get; set; }
+
+            /// <summary>Gets or sets what the recovering found, written on the worker.</summary>
+            public DxfRepairReport Repairs { get; set; }
+
+            /// <summary>Gets or sets why the file could not be opened as it is, where it is being recovered.</summary>
+            public string Reason { get; set; }
 
             private readonly object _taking = new object();
             private CadDrawingLock _held;

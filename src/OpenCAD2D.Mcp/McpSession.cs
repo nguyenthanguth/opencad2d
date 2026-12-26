@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using GeometryHelper.Dxf;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using OpenCAD2D.Remote;
@@ -75,7 +76,7 @@ namespace OpenCAD2D.Mcp
         {
             if (Options.File != null)
             {
-                _file = OpenFile(McpKit.FullPath(Options.File));
+                _file = OpenFile(McpKit.FullPath(Options.File), false, out _);
             }
         }
 
@@ -310,7 +311,9 @@ namespace OpenCAD2D.Mcp
         /// <param name="path">The DXF or DWG file.</param>
         /// <param name="discard">Whether the changes the open drawing has may be thrown away.</param>
         /// <exception cref="ArgumentException">Thrown when the open drawing has changes and they are not to be discarded, or the file is not there.</exception>
-        public void Open(string path, bool discard)
+        /// <param name="recover">Whether a damaged file is opened as what can be read of it, as RECOVER does.</param>
+        /// <returns>What was found of a damaged file that was recovered; null for a file opened as it is.</returns>
+        public RecoveryResult Open(string path, bool discard, bool recover = false)
         {
             if (string.IsNullOrWhiteSpace(path))
             {
@@ -326,8 +329,9 @@ namespace OpenCAD2D.Mcp
 
             if (Options.Attach)
             {
-                _chosen = OnApp(app => app.Open(full));
-                return;
+                _chosen = OnApp(app => app.Open(full, recover));
+                CadRemoteRecovery told = recover ? _chosen.Recovery : null;
+                return told == null ? null : new RecoveryResult(told.Found, told.Fixed, told.Messages);
             }
 
             EnsureCanReplace(discard);
@@ -341,21 +345,31 @@ namespace OpenCAD2D.Mcp
                     : null;
             held?.Unlock();
 
+            DxfRepairReport report;
+
             try
             {
-                Replace(OpenFile(full), discard);
+                Replace(OpenFile(full, recover, out report), discard);
             }
             catch when (Locks && held != null && ReferenceEquals(_file, held))
             {
                 held.Lock();
                 throw;
             }
+
+            return report == null
+                ? null
+                : new RecoveryResult(
+                    report.Count,
+                    report.FixedCount,
+                    CadRecovery.Told(report).Select(r => r.Message).ToList()
+                );
         }
 
         // A server that only reads holds nothing: its drawing stays the user's to edit and save.
         private bool Locks => Options.LocksFiles && !Options.ReadOnly;
 
-        private LocalBackend OpenFile(string full)
+        private LocalBackend OpenFile(string full, bool recover, out DxfRepairReport report)
         {
             // Held before it is read, so that no other takes or writes it meanwhile; let go where it cannot be read.
             string taken = null;
@@ -364,7 +378,7 @@ namespace OpenCAD2D.Mcp
 
             try
             {
-                opened = LocalBackend.Open(full);
+                opened = LocalBackend.Open(full, recover, out report);
                 opened.SaveBackup = _saveBackup;
             }
             finally
@@ -375,7 +389,13 @@ namespace OpenCAD2D.Mcp
                 }
             }
 
-            if (Locks)
+            // A recovered drawing has no file: the damaged one is not held.
+            if (Locks && report != null)
+            {
+                held?.Dispose();
+                opened.Lock();
+            }
+            else if (Locks)
             {
                 opened.Lock(held, taken);
             }

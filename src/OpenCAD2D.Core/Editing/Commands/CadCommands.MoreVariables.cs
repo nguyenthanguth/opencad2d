@@ -1521,10 +1521,25 @@ namespace OpenCAD2D
         }
 
         /// <summary>HPNAME as AutoCAD 2021 holds it: SOLID, _USER for lines made by the user, else the pattern name (kept apart from gradient fills).</summary>
-        private static string HatchNameOf(CadHatchSettings settings) =>
-            settings.PatternType == CadHatchType.Solid ? "SOLID"
-            : settings.PatternType == CadHatchType.UserDefined ? "_USER"
-            : settings.PatternName;
+        // A name typed with a leading underscore is read back so, _SOLID or _U, as AutoCAD 2021 keeps it, while it still names
+        // the fill there is.
+        private static string HatchNameOf(CadHatchSettings settings)
+        {
+            string name =
+                settings.PatternType == CadHatchType.Solid ? "SOLID"
+                : settings.PatternType == CadHatchType.UserDefined ? "_USER"
+                : settings.PatternName;
+            string typed = settings.GlobalName;
+            string bare = typed?.Substring(1);
+            return
+                typed != null
+                && (
+                    string.Equals(bare, name, StringComparison.OrdinalIgnoreCase)
+                    || (name == "_USER" && (bare == "U" || bare == "USER"))
+                )
+                ? typed
+                : name;
+        }
 
         /// <summary>
         /// HPNAME set: SOLID, U, _U or _USER for lines made by the user, or a built-in or support-path pattern, with an
@@ -1534,10 +1549,20 @@ namespace OpenCAD2D
         private static string HatchNameTyped(CadCommandContext c, string typed)
         {
             CadHatchSettings settings = c.Document.HatchSettings;
+            string spec = typed.Trim();
+
+            // _ANSI31 is ANSI31 under its global name; _U and _USER are names of their own.
+            if (
+                spec.StartsWith("_", StringComparison.Ordinal)
+                && !spec.StartsWith("_U", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                spec = spec.Substring(1);
+            }
 
             if (
                 !TryParseHatchPatternSpec(
-                    typed,
+                    spec,
                     c.Document,
                     out CadHatchType nextType,
                     out string parsedName,
@@ -1548,6 +1573,11 @@ namespace OpenCAD2D
             {
                 return "Cannot set HPNAME to that value.";
             }
+
+            string bareName = typed.Split(',')[0].Trim();
+            settings.GlobalName = bareName.StartsWith("_", StringComparison.Ordinal)
+                ? bareName.ToUpperInvariant()
+                : null;
 
             string nextPatternName = nextType == CadHatchType.Pattern ? parsedName : settings.PatternName;
             string nextPatternFile = nextType == CadHatchType.Pattern ? null : settings.PatternFile;

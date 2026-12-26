@@ -149,12 +149,20 @@ namespace OpenCAD2D.Mcp
                 .Select(e => new EntityRef(e.Handle, e))
                 .ToList();
 
+        public IReadOnlyList<string> MadeNotices { get; private set; } = Array.Empty<string>();
+
         public IReadOnlyList<string> Make(string what, CadMakeArgs args)
         {
             bool layoutChange = what == "rename_layout" || what == "delete_layout";
             Dictionary<string, double[]> beforeViews = layoutChange ? McpViews.Capture(Document) : null;
             CadUndoStep beforeStep = layoutChange ? Document.NextUndo : null;
-            IReadOnlyList<string> result = CadMake.Run(Document, what, args);
+            IReadOnlyList<string> result;
+
+            using (var heard = new CadReadLoss())
+            {
+                result = CadMake.Run(Document, what, args);
+                MadeNotices = heard.Reshaped;
+            }
 
             if (layoutChange)
             {

@@ -128,15 +128,40 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void WordsPutOnTheFirstExtensionLineItselfUnderDimtmove0_StandPastTheSecondOne()
+        public void WordsPutOnTheFirstExtensionLineItselfUnderDimtmove0_StandBeforeIt()
         {
-            // AutoCAD 2021 reads a point exactly on the first extension line as past its end: the words stand 5.765 past the
-            // second line, a line 2.5 long run on to them.
+            // AutoCAD 2021, by DIMTEDIT and by the dimension drawn again with the point stored: the words stand 5.765 before
+            // the first line, a line 2.5 long run back to them.
             DxfDimension linear = Linear(Probe(v => v["Dimtad"] = 0), 0);
 
-            Near(105.765, 20, Words(linear).Location);
-            HasLine(linear, 100, 20, 102.5, 20);
+            Near(-5.765, 20, Words(linear).Location);
+            Near(-5.765, 20, linear.TextPosition);
+            HasLine(linear, 0, 20, -2.5, 20);
             HasLine(linear, 2.5, 20, 97.5, 20);
+        }
+
+        [Fact]
+        public void WordsPutOnTheFirstExtensionLineOfALineDrawnFromItsRightEnd_StandPastTheSecondOne()
+        {
+            // AutoCAD 2021: DIMLINEAR from (100, 0) to (0, 0), the words put at (100, 20) on the first extension line: they
+            // stand 5.765 past the second one, before x 0, not past the first.
+            CadCommandSession session = Probe(v => v["Dimtad"] = 0);
+            Run(session, "DLI", P(100, 0), P(0, 0), P(50, 20));
+            DxfDimension linear = session.Document.ModelSpace.Block.OfType<DxfDimension>().Last();
+
+            Run(session, "DIMTEDIT", new[] { linear.Handle }, P(100, 20));
+
+            Near(-5.765, 20, Words(linear).Location);
+        }
+
+        [Fact]
+        public void WordsPutAHundredThousandthInsideAnExtensionLine_StayThere()
+        {
+            // AutoCAD 2021: a point on a slanting line's extension line written with four decimals lies 1E-5 inside it, and
+            // stays there.
+            DxfDimension linear = Linear(Probe(v => v["Dimtad"] = 0), 0.00001);
+
+            Near(0.00001, 20, linear.TextPosition);
         }
 
         [Theory]

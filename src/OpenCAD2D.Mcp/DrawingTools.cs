@@ -44,18 +44,21 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Opens a DXF or DWG file and makes it the drawing every other tool works on. In file mode, refused while the open drawing has unsaved changes unless discard is true; attached to an app, the file opens in the app (in a new tab, or the tab that already has it), and discard is not used. The drawing is held as AutoCAD holds it until another is opened or new_drawing is called; a file another program has open, or a read-only one, is opened read-only: drawingReadOnly then says why, and save needs another path. notRead lists what of the file could not be read, which saving over it loses."
+            "Opens a DXF or DWG file and makes it the drawing every other tool works on. In file mode, refused while the open drawing has unsaved changes unless discard is true; attached to an app, the file opens in the app (in a new tab, or the tab that already has it), and discard is not used. A damaged DWG is refused unless recover is true: what can be read of it is then opened as a drawing with no file, recovery says what was found, and save needs a path other than the damaged file's, which is never written over. The drawing is held as AutoCAD holds it until another is opened or new_drawing is called; a file another program has open, or a read-only one, is opened read-only: drawingReadOnly then says why, and save needs another path. notRead lists what of the file could not be read, which saving over it loses."
         )]
         public DrawingResult OpenDrawing(
             [Description("The path of a .dxf or .dwg file.")] string path,
             [Description(
                 "True to throw away unsaved changes of the drawing open now (in file mode; attached to an app, the file opens in the app in a new tab or the tab that already has it, and discard is not used)."
             )]
-                bool discard = false
+                bool discard = false,
+            [Description("True to open a damaged file as what can be read of it, as AutoCAD's RECOVER does.")]
+                bool recover = false
         ) => _session.RunReplacing("open_drawing", () =>
             {
-                _session.Open(path, discard);
+                RecoveryResult recovery = _session.Open(path, discard, recover);
                 DrawingResult opened = Current();
+                opened.Recovery = recovery;
                 opened.NotRead = _session.Backend.ReadLosses.Count > 0 ? _session.Backend.ReadLosses : null;
                 return opened;
             });

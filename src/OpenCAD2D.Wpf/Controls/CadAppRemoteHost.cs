@@ -19,7 +19,8 @@ namespace OpenCAD2D.Wpf
             ICadRemoteDialogs,
             ICadRemoteDiagnostics,
             ICadRemoteOutput,
-            ICadRemoteDocumentEvents
+            ICadRemoteDocumentEvents,
+            ICadRemoteRecoveringHost
     {
         private readonly MainViewModel _model;
         private readonly Func<string> _title;
@@ -53,6 +54,11 @@ namespace OpenCAD2D.Wpf
         public CadDocuments DocumentEvents => _model.PluginDocuments;
 
         public CadDocument Open(string path) => _model.OpenForRemote(path);
+
+        CadDocument ICadRemoteRecoveringHost.OpenRecovering(
+            string path,
+            out GeometryHelper.Dxf.DxfRepairReport report
+        ) => _model.OpenRecoveringForRemote(path, out report);
 
         public CadDocument New(string template) => _model.NewForRemote(template);
 

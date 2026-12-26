@@ -155,6 +155,12 @@ namespace OpenCAD2D.Remote
         /// </summary>
         public IReadOnlyList<string> ReadLosses => _info.ReadLosses;
 
+        /// <summary>
+        /// Gets what was found of the damaged file the drawing was recovered from, as
+        /// <see cref="CadApplication.Open(string, bool)"/> was told; null for a drawing opened as it is.
+        /// </summary>
+        public CadRemoteRecovery Recovery { get; internal set; }
+
         private JsonObject Ask(string op, Action<JsonObject> fill = null)
         {
             var request = new JsonObject().Set("op", op).Set("doc", (long)Id);

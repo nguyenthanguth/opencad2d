@@ -46,7 +46,7 @@ namespace OpenCAD2D
             bool usedWidth = false;
 
             // What was drawn last before this PLINE, put back where U takes back every segment it drew.
-            Dictionary<string, double> before = KeepLastDrawn(c);
+            Dictionary<string, double> before = KeepLastDrawn(c.Session);
 
             // The bulge of the arc segment drawn last, which AutoCAD 2021 leaves on the polyline's last vertex too until Line,
             // Undo or a line segment takes it off: a polyline ended in arc mode keeps it there.
@@ -236,7 +236,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        PutBackLastDrawn(c, before);
+                        PutBackLastDrawn(c.Session, before);
                     }
 
                     continue;

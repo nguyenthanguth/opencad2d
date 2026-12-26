@@ -95,6 +95,27 @@ namespace OpenCAD2D.Wpf
             return question;
         }
 
+        /// <summary>Asks whether to recover a damaged drawing before it is opened.</summary>
+        /// <param name="owner">The window it is shown over; null for none.</param>
+        /// <param name="line">The line under the question, as "plan.dwg is damaged and cannot be opened as it is. Recover it?".</param>
+        /// <returns>True where it is to be recovered.</returns>
+        public static bool AskRecover(Window owner, string line)
+        {
+            CadQuestionWindow question = ForRecover(line);
+            Shown(owner, question);
+            return question.Answer == CadSaveChoice.Save;
+        }
+
+        /// <summary>Makes the question <see cref="AskRecover"/> shows, not shown: No, then Yes, which Enter answers.</summary>
+        /// <param name="line">The line under the question.</param>
+        /// <returns>The question.</returns>
+        public static CadQuestionWindow ForRecover(string line)
+        {
+            CadQuestionWindow question = ForOpenReadOnly(line);
+            question.HeadingText.Text = "Recover the damaged drawing?";
+            return question;
+        }
+
         /// <summary>ETRANSMIT's question before a drawing with changes, or never saved, is packaged, in AutoCAD's words.</summary>
         /// <param name="owner">The window it is shown over; null for none.</param>
         /// <param name="document">The drawing.</param>

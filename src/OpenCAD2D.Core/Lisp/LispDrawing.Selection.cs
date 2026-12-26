@@ -963,6 +963,9 @@ namespace OpenCAD2D.Lisp
                     // AutoCAD works the extents out of the words each time and ignores a 42 and a 43 a list gives (console, l2p2 pf: 99 and
                     // 88 given, 24.1667 and 3.33333 listed); where no font measures the words they are the record's own.
                     MeasureWords(document, text, out double wide, out double high);
+
+                    // An MTEXT of no words is as high as its one empty line.
+                    high = string.IsNullOrEmpty(text.Contents) ? text.TextHeight : high;
                     SetOrAdd(pairs, 42, wide);
                     SetOrAdd(pairs, 43, high);
                 }

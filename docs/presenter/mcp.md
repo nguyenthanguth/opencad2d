@@ -200,7 +200,7 @@ not asked.
 
 | Tool | What it does |
 |---|---|
-| `open_drawing(path, discard=)` | opens a DXF or DWG file as the drawing the tools work on; `notRead` lists what of the file could not be read, a sentence each, which saving over the file loses, and is left out where it was read whole |
+| `open_drawing(path, discard=, recover=)` | opens a DXF or DWG file as the drawing the tools work on; a damaged DWG is refused unless `recover` is true, and the recovered drawing has no file (`recovery` gives what was found and fixed, `save_as` saves it under another name); `notRead` lists what of the file could not be read, a sentence each, which saving over the file loses, and is left out where it was read whole |
 | `new_drawing(discard=)` | makes a blank drawing (AutoCAD 2013 format, layer 0 only), the app's new metric drawing: MEASUREMENT 1, the text, dimension, multileader and table styles of a new drawing |
 | `list_drawings()` | the open drawings, each with `name`, `path`, `modified` and `current`, true for the one the other tools work on. Attached, the app's drawings in the order it lists them; a server that works on a file holds one at most |
 | `switch_drawing(drawing)` | makes the open drawing of that name or full path the one the tools work on, and shows it in the app. A server that works on a file holds one drawing, so only that one can be named: `open_drawing` opens another |

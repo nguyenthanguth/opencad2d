@@ -22,7 +22,7 @@ namespace OpenCAD2D
 
             // What was drawn last before this LINE and after each line of it, put back where U takes a line back: a line of no length
             // leaves what it found, so that it is not read from the lines.
-            Dictionary<string, double> before = KeepLastDrawn(c);
+            Dictionary<string, double> before = KeepLastDrawn(c.Session);
 
             // The line from a point to the next, added and remembered for ARC and the next LINE to go on from; false where none was.
             bool Draw(GeoPoint3 last, GeoPoint3 next)
@@ -197,7 +197,7 @@ namespace OpenCAD2D
 
                     if (made.Count == 0)
                     {
-                        PutBackLastDrawn(c, before);
+                        PutBackLastDrawn(c.Session, before);
                     }
                 }
                 else if (c.Input.Is("Close"))

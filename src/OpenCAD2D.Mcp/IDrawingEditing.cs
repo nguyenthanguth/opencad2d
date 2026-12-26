@@ -166,6 +166,9 @@ namespace OpenCAD2D.Mcp
         /// <summary>Makes an edit of the core and gives what it returns.</summary>
         IReadOnlyList<string> Make(string what, CadMakeArgs args);
 
+        /// <summary>What was said of the last <see cref="Make"/> beyond its results; empty where nothing.</summary>
+        IReadOnlyList<string> MadeNotices { get; }
+
         /// <summary>
         /// Whether an edit of the core is made by the app itself, from what it holds, so that nothing the edit reads crosses to this
         /// server: true for an app that announces the edit, false for a drawing file and for an app of an older version.

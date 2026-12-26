@@ -279,7 +279,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The face that draws a letter a face lacks, in its weight and slant; null where none has it.</summary>
-        private static SKTypeface Other(SKTypeface face, int c)
+        internal static SKTypeface Other(SKTypeface face, int c)
         {
             // A bold italic the system makes is the regular file opened again, slanted as it is drawn: the letter it lacks
             // is looked for in the look that was asked for.

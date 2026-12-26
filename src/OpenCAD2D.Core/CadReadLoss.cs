@@ -22,6 +22,9 @@ namespace OpenCAD2D
         private const string LeftOut = " left out";
         private const string DataStore = "DwgReader: the data store of the ACIS data was left out";
 
+        // What the library says of a dynamic block reshaped without the entities of its definition that are not read.
+        private const string Reshape = "Entities of the DWG that are not read are not in the reshaped block ";
+
         [ThreadStatic]
         private static CadReadLoss _hearing;
 
@@ -31,6 +34,7 @@ namespace OpenCAD2D
         private int _broken;
         private bool _solids;
         private readonly List<string> _others = new List<string>();
+        private readonly List<string> _reshaped = new List<string>();
 
         static CadReadLoss() => Trace.Listeners.Add(new Listener());
 
@@ -40,7 +44,30 @@ namespace OpenCAD2D
             _hearing = this;
         }
 
-        public void Dispose() => _hearing = _outer;
+        /// <summary>
+        /// What was said of dynamic blocks reshaped meanwhile without entities that are not read, each sentence once: a
+        /// MESH in the block "Door".
+        /// </summary>
+        public IReadOnlyList<string> Reshaped => _reshaped;
+
+        public void Dispose()
+        {
+            _hearing = _outer;
+
+            // What an edit's own listening heard is heard by the one around it too, as an answer to a program is.
+            foreach (string line in _reshaped)
+            {
+                _outer?.Add(line);
+            }
+        }
+
+        private void Add(string reshaped)
+        {
+            if (!_reshaped.Contains(reshaped))
+            {
+                _reshaped.Add(reshaped);
+            }
+        }
 
         /// <summary>The sentences of what was lost; empty where the file was read whole.</summary>
         public IReadOnlyList<string> Sentences()
@@ -84,6 +111,14 @@ namespace OpenCAD2D
 
         private void Hear(string line)
         {
+            int reshape = line.IndexOf(Reshape, StringComparison.Ordinal);
+
+            if (reshape >= 0)
+            {
+                Add(line.Substring(reshape));
+                return;
+            }
+
             int types = line.IndexOf(Types, StringComparison.Ordinal);
 
             if (types >= 0)

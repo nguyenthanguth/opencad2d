@@ -83,6 +83,9 @@ namespace OpenCAD2D
         /// <summary>Gets the names of AutoCAD's nine gradients as its dialog gives them: GR_LINEAR, GR_CYLIN, GR_INVCYL, GR_SPHER, GR_INVSPH, GR_HEMISP, GR_INVHEM, GR_CURVED, GR_INVCUR.</summary>
         public static IReadOnlyList<string> GradientNames { get; } = Array.AsReadOnly(GradientNamesOfAutoCad);
 
+        /// <summary>The fill's name as HPNAME was last given it with a leading underscore, or null.</summary>
+        internal string GlobalName { get; set; }
+
         private CadHatchType _type = CadHatchType.Pattern;
         private CadHatchType _patternType = CadHatchType.Pattern;
 

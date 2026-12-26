@@ -648,6 +648,12 @@ namespace OpenCAD2D
             JsonArray inserted
         )
         {
+            // An annotative dimension of another drawing names that drawing's picture blocks: its scales get pictures of their own.
+            HashSet<string> held = group.Any(e =>
+                e is DxfDimension given && given.Annotative == DxfAnnotativeStates.True
+            )
+                ? CadCommands.DimensionsHeld(document.Database)
+                : null;
             IReadOnlyList<DxfEntity> copies = fragment.WblockCloneObjects(group, space.Block);
 
             foreach (DxfEntity copy in copies)
@@ -668,6 +674,11 @@ namespace OpenCAD2D
                 scope.Added(space, copy);
                 CadCommands.RealignAdded(document, copy);
                 inserted.Add(copy.Handle);
+            }
+
+            if (held != null)
+            {
+                CadCommands.DrawContextPictures(document.Database, held);
             }
         }
 

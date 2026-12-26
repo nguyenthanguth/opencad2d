@@ -585,6 +585,9 @@ namespace OpenCAD2D
         /// <summary>Marks the end of an owner applying an edit.</summary>
         internal void LeaveOwner() => _ownerDepth--;
 
+        /// <summary>Where a line about a dynamic block reshaped without entities goes: the command line of the drawing.</summary>
+        internal Action<string> ReshapeTold { get; set; }
+
         /// <summary>Writes an edit: the action run, the records kept as a step or in the open group, the change announced.</summary>
         private CadEditResult Write(
             string name,
@@ -599,6 +602,7 @@ namespace OpenCAD2D
             List<string> notices = null;
             Exception failed = null;
             bool clearSelection = false;
+            IReadOnlyList<string> reshaped = Array.Empty<string>();
 
             lock (_handleLock)
             {
@@ -612,7 +616,11 @@ namespace OpenCAD2D
                     // Read before the edit: a text it erases is no longer found to read.
                     CadTextBorders.HandlesOf(Database);
                     (int, int, int, int) units = CadConstraints.WordUnits(Database);
-                    apply(scope);
+                    using (var heard = new CadReadLoss())
+                    {
+                        apply(scope);
+                        reshaped = heard.Reshaped;
+                    }
 
                     // A framed text of a drawing older than R2018 changed takes its border polyline out with it.
                     CadTextBorders.Follow(this, planned, scope);
@@ -689,6 +697,12 @@ namespace OpenCAD2D
                 GeometryHelperLog.Warn("CadDocument: the edit " + name + " failed and was taken back.", failed);
                 TakeBack();
                 return CadEditResult.Fail(failed);
+            }
+
+            // Told as the edit is made, whoever made it: a command, a grip, Properties, LISP or a program.
+            foreach (string line in reshaped)
+            {
+                ReshapeTold?.Invoke(line);
             }
 
             if (_quietIfEmpty && records.Count == 0)

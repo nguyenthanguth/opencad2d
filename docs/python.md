@@ -447,7 +447,11 @@ open, matching the app's own save paths.
 
 A drawing of a file is read and changed through a `Drawing`, the same one a command of a Python tool uses in the app and
 `connect()` gives from outside ([Python commands and tools](presenter/python.md#the-drawing)). `open_file(path)` reads a DXF or
-a DWG and `new_file()` makes a blank drawing of AutoCAD 2013 with layer 0 only, with no app and no window:
+a DWG and `new_file()` makes a blank drawing of AutoCAD 2013 with layer 0 only, with no app and no window. A damaged file is
+refused; `open_file(path, recover=True)` opens what can be read of it, as AutoCAD's RECOVER does, as a drawing with no file
+(`plan.dwg (recovered)`), which is saved under another name: `save_as` onto the damaged file is a `ValueError`, and so is a
+file of which nothing can be recovered. In a tool of the app, `open_drawing(path, recover=True)` and `app.open(path, True)` do
+the same:
 
 ```python
 from opencad2d.cad import new_file, open_file
@@ -1711,7 +1715,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 1011 types and 20 258 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 1012 types and 20 269 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with

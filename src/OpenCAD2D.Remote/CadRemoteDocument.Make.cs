@@ -60,8 +60,14 @@ namespace OpenCAD2D.Remote
 
             ClearAppHas();
             JsonObject answer = Ask(RemoteOps.Make, request => request.Set("what", what).Set("args", json));
+            MadeNotices = answer.Get("notices") is JsonArray notices
+                ? notices.OfType<string>().ToArray()
+                : Array.Empty<string>();
             return StringsOf(answer.GetArray("results"));
         }
+
+        /// <summary>What the app said of the last <see cref="Make"/> beyond its results; empty where nothing.</summary>
+        internal IReadOnlyList<string> MadeNotices { get; private set; } = Array.Empty<string>();
 
         private static object Carried(object value)
         {

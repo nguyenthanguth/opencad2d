@@ -786,13 +786,17 @@ class App:
         document = self._app.ActiveDocument
         return None if document is None else self._drawing(document)
 
-    def open(self, path: str) -> Drawing:
+    def open(self, path: str, recover: bool = False) -> Drawing:
         """Open a drawing file in the app, which shows it: ``app.open("plan.dxf")``.
+
+        With ``recover`` a damaged file is opened as what can be read of it, as AutoCAD's RECOVER does: the drawing
+        has no file, so ``save_as`` it under another name (the damaged file is not written over). Without it a damaged
+        DWG is refused.
 
         Example:
             drawing = app.open("plan.dxf")        # shown in the app; drawing.name == "plan.dxf"
         """
-        return self._drawing(self._app.Open(path))
+        return self._drawing(self._app.Open(path, recover))
 
     def new(self, template: str | None = None) -> Drawing:
         """Make a new drawing in the app, from a template file where one is given, and show it.

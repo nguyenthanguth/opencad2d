@@ -2261,7 +2261,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The handles of the dimensions and leaders whose DIMASSOC is among the reactors of an object.</summary>
-        private static IEnumerable<string> Tied(CadDocument document, DxfEntity entity)
+        internal static IEnumerable<string> Tied(CadDocument document, DxfEntity entity)
         {
             foreach (string reactor in entity.GetPersistentReactorIds())
             {

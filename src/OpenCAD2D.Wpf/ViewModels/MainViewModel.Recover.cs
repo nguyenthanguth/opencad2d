@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 
@@ -13,13 +14,35 @@ namespace OpenCAD2D.Wpf
     public sealed partial class MainViewModel
     {
         /// <summary>
+        /// Gets or sets how the user is asked whether to recover a damaged DWG, given the sentence "plan.dwg is damaged and
+        /// cannot be opened as it is. Recover it?"; true recovers it. With none, as with FILEDIA 0, a script or LISP, nothing
+        /// is asked: the command line says "Drawing file is not valid." and "Use RECOVER to open it.".
+        /// </summary>
+        public Func<string, bool> AskRecover { get; set; }
+
+        // Set while OPEN, asked for its file on the command line, opens it: no question is put.
+        private bool _openUnasked;
+
+        /// <summary>What recovers the file of an opening on its worker; a test waits there for Esc.</summary>
+        internal Func<
+            string,
+            CancellationToken,
+            (CadDocument Document, DxfRepairReport Report)
+        > RecoverOpening { get; set; } =
+            (path, stop) =>
+            {
+                CadDocument document = CadRecovery.Open(path, stop, out DxfRepairReport report);
+                return (document, report);
+            };
+
+        /// <summary>
         /// Opens what can be recovered of a file that could not be read as it is, as a document "plan.dxf (recovered)" of no file
         /// of its own, so that saving it asks where and never writes over the damaged file; the command line says why the file
-        /// could not be read, how many repairs were made, and the report. A file that cannot be read at all, locked or gone, is
-        /// only said, and so is a DWG, which is no DXF to repair: "Cannot open plan.dwg:" and the DWG reader's words, as that
-        /// a DWG of AC1014 (R14) is not read.
+        /// could not be read, how many repairs were made, and the report. A damaged DXF is recovered without asking; of a
+        /// damaged DWG the user is asked first (<see cref="AskRecover"/>). A file that cannot be read at all, locked or gone,
+        /// or a DWG of a version that is not read, is only said: "Cannot open plan.dwg:" and the reader's words.
         /// </summary>
-        private bool OpenRecovered(string full, Exception why, bool noteRecent = true)
+        private bool OpenRecovered(string full, Exception why, bool noteRecent = true, bool unasked = false)
         {
             string name = CadSettingsFile.FileNameOf(full);
             string reason = FriendlyOpenReason(why);
@@ -29,10 +52,16 @@ namespace OpenCAD2D.Wpf
                 || why is UnauthorizedAccessException
                 || why is ArgumentException
                 || why is NotSupportedException
-                || IsDwgFile(full)
             )
             {
                 Say("Cannot open " + name + ": " + reason);
+                return false;
+            }
+
+            bool dwg = IsDwgFile(full);
+
+            if (dwg && !MayRecover(full, reason, unasked))
+            {
                 return false;
             }
 
@@ -57,8 +86,60 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            ShowWhatWasRecovered(document, report, name, reason, noteRecent ? full : null);
+
+            if (dwg)
+            {
+                SayReadLosses(document);
+            }
+
+            return true;
+        }
+
+        // Whether a damaged DWG is to be recovered: asked of the user; a program asks for it itself, and a script, LISP or
+        // FILEDIA 0 are told of RECOVER. What is refused is said here.
+        private bool MayRecover(string full, string reason, bool unasked)
+        {
+            string name = CadSettingsFile.FileNameOf(full);
+
+            if (_openingForRemote)
+            {
+                if (!_recoveringForRemote)
+                {
+                    Say(CadRecovery.NotAsked(name));
+                }
+
+                return _recoveringForRemote;
+            }
+
+            if (unasked || AskRecover == null)
+            {
+                Say("Drawing file is not valid.");
+                Say("Use RECOVER to open it.");
+                return false;
+            }
+
+            if (!Question(() => AskRecover(name + " is damaged and cannot be opened as it is. Recover it?")))
+            {
+                Say("Cannot open " + name + ": " + reason);
+                return false;
+            }
+
+            return true;
+        }
+
+        private void ShowWhatWasRecovered(
+            CadDocument document,
+            DxfRepairReport report,
+            string name,
+            string reason,
+            string sourcePath
+        )
+        {
+            _recoveredForRemote = report;
+
             // A second drawing recovered from the same name is "room.dxf (recovered 2)" to the extensions and the list alike.
-            PresentRecovered(document, noteRecent ? full : null);
+            PresentRecovered(document, sourcePath);
             Say("Cannot open " + name + " as it is: " + reason);
             Say(
                 "The file could not be read as it is; opening what could be recovered: "
@@ -70,8 +151,6 @@ namespace OpenCAD2D.Wpf
             {
                 Say(line);
             }
-
-            return true;
         }
 
         /// <summary>Whether a file is a DWG by its first bytes; false where it cannot be read.</summary>

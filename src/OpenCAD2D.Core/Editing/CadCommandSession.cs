@@ -231,6 +231,13 @@ namespace OpenCAD2D
                     owner.TryGetTarget(out CadCommandSession live)
                         ? CadCommands.VariableLookup(live)(name)
                         : (fallback ?? (fallback = CadCommands.VariableLookup(document)))(name);
+                Document.ReshapeTold = line =>
+                {
+                    if (owner.TryGetTarget(out CadCommandSession live))
+                    {
+                        live.TellReshaped(line);
+                    }
+                };
                 Document.ObjectHandlerErrorWriter = line =>
                 {
                     if (owner.TryGetTarget(out CadCommandSession live))
@@ -661,6 +668,24 @@ namespace OpenCAD2D
             }
 
             return true;
+        }
+
+        // The lines about reshaped blocks the running command, or the routine or typed form going on, has written: each once
+        // for it.
+        private readonly HashSet<string> _reshapeTold = new HashSet<string>(StringComparer.Ordinal);
+
+        private void TellReshaped(string line)
+        {
+            // A form typed runs no command: what it wrote is forgotten where it ends (CloseLispStep).
+            if (!IsRunning && !(_lisp?.IsEvaluating ?? false))
+            {
+                _reshapeTold.Clear();
+            }
+
+            if (_reshapeTold.Add(line))
+            {
+                Write(line);
+            }
         }
 
         /// <summary>
@@ -1127,6 +1152,7 @@ namespace OpenCAD2D
             ReleaseLispHold();
             _stepBeforeCommand = Document.LastStep;
             Current = command;
+            _reshapeTold.Clear();
             _keepsSelection = _ignoreSelection;
             _context = new CadCommandContext(this, command, preSelected)
             {

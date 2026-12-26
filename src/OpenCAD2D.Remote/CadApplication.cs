@@ -401,18 +401,50 @@ namespace OpenCAD2D.Remote
         /// <param name="path">The path of a DXF or DWG file.</param>
         /// <returns>The drawing.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the file cannot be opened, a damaged DWG among them (<see cref="Open(string, bool)"/>).</exception>
+        public CadRemoteDocument Open(string path) => Open(path, false);
+
+        /// <summary>
+        /// <see cref="Open(string)"/>, a damaged file recovered where <paramref name="recover"/> is set, as RECOVER does: the
+        /// drawing is then "plan.dwg (recovered)", it has no file, so it is kept with SaveAs under another name, and
+        /// <see cref="CadRemoteDocument.Recovery"/> says what was found. The damaged file is not written over. A sound file
+        /// opens as it is. An app older than this opens no damaged DWG, with recover or without.
+        /// </summary>
+        /// <param name="path">The path of a DXF or DWG file.</param>
+        /// <param name="recover">Whether a damaged file is opened as what can be read of it.</param>
+        /// <returns>The drawing.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
         /// <exception cref="CadRemoteException">Thrown when the file cannot be opened.</exception>
-        public CadRemoteDocument Open(string path)
+        public CadRemoteDocument Open(string path, bool recover)
         {
             if (path == null)
             {
                 throw new ArgumentNullException(nameof(path));
             }
 
-            JsonObject answer = _connection.Request(
-                new JsonObject().Set("op", RemoteOps.Open).Set("path", Path.GetFullPath(path))
-            );
-            return Known(answer.GetObject("document"), answer.GetLong("id"));
+            var request = new JsonObject().Set("op", RemoteOps.Open).Set("path", Path.GetFullPath(path));
+
+            // Left out where it is not asked, so that the request is as it was.
+            if (recover)
+            {
+                request.Set("recover", true);
+            }
+
+            JsonObject answer = _connection.Request(request);
+            CadRemoteDocument document = Known(answer.GetObject("document"), answer.GetLong("id"));
+
+            if (answer.GetBool("recovered"))
+            {
+                document.Recovery = new CadRemoteRecovery(
+                    (int)answer.GetLong("found"),
+                    (int)answer.GetLong("fixed"),
+                    answer.Get("messages") is JsonArray messages
+                        ? messages.OfType<string>().ToArray()
+                        : Array.Empty<string>()
+                );
+            }
+
+            return document;
         }
 
         /// <summary>Starts a new drawing and shows it.</summary>
