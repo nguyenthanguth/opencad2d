@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -27,6 +28,32 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DIMTEDIT", new[] { angle.Handle }, side);
 
             Assert.Equal(degrees, Math.Atan2(angle.ArcPoint.Y, angle.ArcPoint.X) * 180.0 / Math.PI, 2);
+        }
+
+        [Theory]
+        [InlineData(1, 100.0, 33.33)]
+        [InlineData(2, 100.0, 66.67)]
+        [InlineData(2, 40.0, 26.67)]
+        [InlineData(2, 179.0, 119.33)]
+        public void AnAngleMadeUnderDimjust_HasItsArcPointByTheRayItsWordsAreAt(int just, double angle, double degrees)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "DIMJUST", just.ToString(CultureInfo.InvariantCulture));
+            double turn = angle * Math.PI / 180.0;
+
+            Run(
+                session,
+                "DIMANGULAR",
+                Enter,
+                P(0, 0),
+                P(40, 0),
+                P(40 * Math.Cos(turn), 40 * Math.Sin(turn)),
+                P(30 * Math.Cos(turn / 2), 30 * Math.Sin(turn / 2))
+            );
+
+            var made = (DxfPoint3AngularDimension)Assert.Single(All<DxfDimension>(document.ModelSpace));
+            Assert.Equal(degrees, Math.Atan2(made.ArcPoint.Y, made.ArcPoint.X) * 180.0 / Math.PI, 2);
         }
 
         [Fact]

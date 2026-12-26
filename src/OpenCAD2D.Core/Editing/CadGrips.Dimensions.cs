@@ -65,7 +65,7 @@ namespace OpenCAD2D
                     add(CadGripKind.DefinitionPoint, P2(three.CenterPoint));
                     add(CadGripKind.DefinitionPoint, P2(three.XLine1Point));
                     add(CadGripKind.DefinitionPoint, P2(three.XLine2Point));
-                    add(CadGripKind.DimensionLine, Shown(16, three.ArcPoint));
+                    add(CadGripKind.DimensionLine, Shown(10, three.ArcPoint));
                     add(CadGripKind.Text, Words());
                     break;
                 case DxfLineAngularDimension2 two:

@@ -710,6 +710,7 @@ namespace OpenCAD2D
             words = DimTextDefault(c, style, measured, false);
             double textHeight = TextHeight(c, style);
             return PlacedByHand(
+                c,
                 style,
                 made,
                 WithTextAngle(
@@ -741,6 +742,7 @@ namespace OpenCAD2D
         /// An angle's arc point goes two thirds or a third of the way round, as DIMTEDIT writes it.
         /// </summary>
         private static List<DxfEntity> PlacedByHand(
+            CadCommandContext c,
             DxfDimStyleTableRecord style,
             DxfDimension made,
             List<DxfEntity> picture,
@@ -762,23 +764,26 @@ namespace OpenCAD2D
                     two.ArcPoint = ArcPointByWords(made, two.ArcPoint, at, true);
                     break;
                 case DxfArcDimension length:
-                {
-                    // Two thirds or a third of the way round from the first end, as for an angle.
-                    GeoPoint2 center = P2(length.CenterPoint);
-                    double from = Math.Atan2(length.XLine1Point.Y - center.Y, length.XLine1Point.X - center.X);
-                    double to = Math.Atan2(length.XLine2Point.Y - center.Y, length.XLine2Point.X - center.X);
-                    double around = Math.Atan2(at.Y - center.Y, at.X - center.X);
-                    double share = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, to) ? 2.0 : 1.0;
-                    double angle = from + CadGrips.Sweep(from, to) * share / 3.0;
-                    double distance = (at - center).Length;
-                    length.ArcPoint = P3(center + Heading(angle) * distance);
+                    length.ArcPoint = ArcLengthPointByWords(length, at);
                     break;
-                }
             }
 
             made.TextPosition = P3(at);
             made.UsingDefaultTextPosition = false;
-            return Picture(made, style, textHeight) ?? picture;
+
+            // A dimension in no drawing yet writes its words by AutoCAD's own variables: laid out by a copy given the style's.
+            var probe = (DxfDimension)made.Clone();
+            probe.SetDimstyleData(style);
+
+            // A negative DIMLFAC scales the measurement in a layout alone, and the copy is in none.
+            if (!c.Space.IsModel && style.Dimlfac < 0.0)
+            {
+                DxfDimStyleTableRecord own = probe.GetDimstyleData();
+                own.Dimlfac = -style.Dimlfac;
+                probe.SetDimstyleData(own);
+            }
+
+            return Picture(probe, style, textHeight) ?? picture;
         }
 
         /// <summary>
@@ -1657,6 +1662,17 @@ namespace OpenCAD2D
 
                 bool twoThirds = wordsOutside;
 
+                // Under DIMJUST 1 and 2 the side follows the ray the words are by, whether they fit or not, as AutoCAD 2021
+                // writes it: two thirds round for words nearer the first ray.
+                if (
+                    (style.Dimjust == 1 || style.Dimjust == 2)
+                    && laid?.OfType<DxfMText>().FirstOrDefault() is DxfMText justified
+                )
+                {
+                    double around = Math.Atan2(justified.Location.Y - vertex.Y, justified.Location.X - vertex.X);
+                    twoThirds = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, from + sweep);
+                }
+
                 if (!twoThirds && lockedQuadrant.HasValue)
                 {
                     double delta = AlongSweep(Math.Atan2(location.Y - vertex.Y, location.X - vertex.X), from) - from;
@@ -1700,6 +1716,7 @@ namespace OpenCAD2D
                 }
 
                 List<DxfEntity> drawn = PlacedByHand(
+                    c,
                     style,
                     made,
                     WithTextAngle(style, made, laid, turned),

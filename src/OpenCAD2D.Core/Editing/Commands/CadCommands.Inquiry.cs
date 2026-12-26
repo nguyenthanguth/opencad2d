@@ -2173,6 +2173,10 @@ namespace OpenCAD2D
                 );
             double oblique = 0.0;
 
+            // An annotative dimension is listed as the annotation scale of its space shows it (AutoCAD 2021).
+            ScaleState shown = ShownState(c.Document, dimension);
+            GeoPoint3 Shown(int code, GeoPoint3 record) => shown?.Point(code, record) ?? record;
+
             switch (dimension)
             {
                 case DxfRotatedDimension rotated:
@@ -2194,14 +2198,14 @@ namespace OpenCAD2D
 
                     yield return "1st extension  defining point: " + At(c, rotated.XLine1Point);
                     yield return "2nd extension  defining point: " + At(c, rotated.XLine2Point);
-                    yield return "dimension line defining point: " + At(c, rotated.DimLinePoint);
+                    yield return "dimension line defining point: " + At(c, Shown(10, rotated.DimLinePoint));
                     oblique = rotated.Oblique;
                     break;
                 case DxfAlignedDimension aligned:
                     yield return "type: aligned";
                     yield return "1st extension  defining point: " + At(c, aligned.XLine1Point);
                     yield return "2nd extension  defining point: " + At(c, aligned.XLine2Point);
-                    yield return "dimension line defining point: " + At(c, aligned.DimLinePoint);
+                    yield return "dimension line defining point: " + At(c, Shown(10, aligned.DimLinePoint));
                     oblique = aligned.Oblique;
                     break;
                 case DxfLineAngularDimension2 lines:
@@ -2210,43 +2214,43 @@ namespace OpenCAD2D
                     yield return "first line     defining point: " + At(c, lines.XLine1End);
                     yield return "second line    defining point: " + At(c, lines.XLine2Start);
                     yield return "second line    defining point: " + At(c, lines.XLine2End);
-                    yield return "dimension arc defining point: " + At(c, lines.ArcPoint);
+                    yield return "dimension arc defining point: " + At(c, Shown(16, lines.ArcPoint));
                     break;
                 case DxfPoint3AngularDimension three:
                     yield return "type: arc";
                     yield return "1st extension defining point: " + At(c, three.XLine1Point);
                     yield return "2nd extension defining point: " + At(c, three.XLine2Point);
                     yield return "arc center    defining point: " + At(c, three.CenterPoint);
-                    yield return "dimension arc defining point: " + At(c, three.ArcPoint);
+                    yield return "dimension arc defining point: " + At(c, Shown(10, three.ArcPoint));
                     break;
                 case DxfArcDimension arc:
                     yield return "type: arc";
                     yield return "1st extension defining point: " + At(c, arc.XLine1Point);
                     yield return "2nd extension defining point: " + At(c, arc.XLine2Point);
                     yield return "arc center    defining point: " + At(c, arc.CenterPoint);
-                    yield return "dimension arc defining point: " + At(c, arc.ArcPoint);
+                    yield return "dimension arc defining point: " + At(c, Shown(10, arc.ArcPoint));
                     break;
                 case DxfRadialDimensionLarge jogged:
                     yield return "type: jogged";
                     yield return "center defining point:          " + At(c, jogged.Center);
-                    yield return "chord point defining point:     " + At(c, jogged.ChordPoint);
-                    yield return "override center defining point: " + At(c, jogged.OverrideCenter);
-                    yield return "jog point defining point:       " + At(c, jogged.JogPoint);
+                    yield return "chord point defining point:     " + At(c, Shown(15, jogged.ChordPoint));
+                    yield return "override center defining point: " + At(c, Shown(13, jogged.OverrideCenter));
+                    yield return "jog point defining point:       " + At(c, Shown(14, jogged.JogPoint));
                     break;
                 case DxfRadialDimension radial:
                     yield return "type: radial";
                     yield return "center defining point: " + At(c, radial.Center);
-                    yield return "defining point:        " + At(c, radial.ChordPoint);
+                    yield return "defining point:        " + At(c, Shown(15, radial.ChordPoint));
                     break;
                 case DxfDiametricDimension diametric:
                     yield return "type: diameter";
-                    yield return "       defining point: " + At(c, diametric.FarChordPoint);
-                    yield return "defining point:        " + At(c, diametric.ChordPoint);
+                    yield return "       defining point: " + At(c, Shown(10, diametric.FarChordPoint));
+                    yield return "defining point:        " + At(c, Shown(15, diametric.ChordPoint));
                     break;
                 case DxfOrdinateDimension ordinate:
                     yield return "type: " + (ordinate.UsingXAxis ? "X" : "Y") + " ordinate";
                     yield return "feature      defining point: " + At(c, ordinate.DefiningPoint);
-                    yield return "leader       defining point: " + At(c, ordinate.LeaderEndPoint);
+                    yield return "leader       defining point: " + At(c, Shown(14, ordinate.LeaderEndPoint));
                     yield return "feature UCS  defining point: " + At(c, ordinate.Origin);
                     break;
             }
@@ -2257,14 +2261,17 @@ namespace OpenCAD2D
                     + c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(oblique))).PadLeft(6);
             }
 
-            if (Math.Abs(Math.IEEERemainder(dimension.TextRotation, 2.0 * Math.PI)) > tolerance)
+            double turned = shown?.Rotation ?? dimension.TextRotation;
+
+            if (Math.Abs(Math.IEEERemainder(turned, 2.0 * Math.PI)) > tolerance)
             {
-                yield return "text angle: " + c.FormatAngle(c.Session.CountAngle(dimension.TextRotation)).PadLeft(6);
+                yield return "text angle: " + c.FormatAngle(c.Session.CountAngle(turned)).PadLeft(6);
             }
 
-            yield return (dimension.UsingDefaultTextPosition ? "default" : "user specified")
+            bool placed = shown?.Placed ?? !dimension.UsingDefaultTextPosition;
+            yield return (placed ? "user specified" : "default")
                 + " text position: "
-                + At(c, dimension.TextPosition);
+                + At(c, shown?.Words ?? dimension.TextPosition);
             yield return string.IsNullOrEmpty(dimension.DimensionText)
                 ? "default text"
                 : "dimension text modifier: " + dimension.DimensionText;

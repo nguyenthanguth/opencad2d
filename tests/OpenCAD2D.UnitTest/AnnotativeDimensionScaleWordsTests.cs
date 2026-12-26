@@ -492,6 +492,550 @@ namespace OpenCAD2D.UnitTest
             Assert.InRange((words.Bounds.MinY + words.Bounds.MaxY) / 2, y - 60, y + 60);
         }
 
+        /// <summary>The value of a form, in a LISP where e is the dimension.</summary>
+        private static string Lisp(CadCommandSession session, DxfDimension dimension, string form) =>
+            session.Lisp.Run("(progn (setq e (handent \"" + dimension.Handle + "\")) " + form + ")").Output;
+
+        [Fact]
+        public void Entget_AtAnotherScale_ListsWhatThatScaleShows()
+        {
+            DxfDimension dimension = Made(out CadDocument document);
+
+            // AutoCAD 2021 (accoreconsole): the words, the line and the picture of the current annotation scale.
+            string listed = Lisp(
+                Session(document),
+                dimension,
+                "(mapcar '(lambda (c) (cdr (assoc c (entget e)))) '(10 11))"
+            );
+
+            Assert.Contains("((2000.0 900.0 0.0) (700.0 900.0 0.0))", listed, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Entmod_AtAnotherScale_ChangesThatScaleAlone()
+        {
+            DxfDimension dimension = Made(out CadDocument document);
+
+            Lisp(
+                Session(document),
+                dimension,
+                "(entmod (subst '(11 500.0 1000.0 0.0) (assoc 11 (entget e)) (entget e)))"
+            );
+
+            dimension = (DxfDimension)document.FindEntity(dimension.Handle);
+            Assert.Equal(Fifty, At(document, dimension, "1:50"));
+            Assert.StartsWith("500,1000 ", At(document, dimension, "1:100"), StringComparison.Ordinal);
+            Assert.Equal(Twenty, At(document, dimension, "1:20"));
+            Assert.Equal(1400.0, dimension.TextPosition.X, 6);
+            Assert.Equal(500.0, PictureWords(document, dimension, "1:100").Location.X, 6);
+            Assert.Equal(1400.0, PictureWords(document, dimension, "1:50").Location.X, 6);
+        }
+
+        private static DxfDimension Second(CadDocument document, DxfDimension first)
+        {
+            document.Database.Cannoscale = "1:50";
+            CadCommandSession session = Run(Session(document), "DIMLINEAR", P(0, 0), P(1500, 0), P(500, 500));
+            DxfDimension second = All<DxfDimension>(document.ModelSpace).Single(d => d.Handle != first.Handle);
+
+            foreach (string scale in new[] { "1:100", "1:20" })
+            {
+                Run(Run(session, "-OBJECTSCALE", new[] { second.Handle }, Enter, "A", scale), Enter);
+            }
+
+            document.Database.Cannoscale = "1:100";
+            return second;
+        }
+
+        [Fact]
+        public void Dimspace_AtAnotherScale_SpacesTheLinesThatScaleShows()
+        {
+            DxfDimension first = Made(out CadDocument document);
+            DxfDimension second = Second(document, first);
+
+            Run(Session(document), "DIMSPACE", new[] { first.Handle }, new[] { second.Handle }, Enter, "300");
+
+            // AutoCAD 2021: from the base's line at 1:100 (900) 300 towards where the other's stood, at 1:100 alone.
+            Assert.Contains(" line 1500,600 ", At(document, second, "1:100"), StringComparison.Ordinal);
+            Assert.Contains(" line 1500,500 ", At(document, second, "1:50"), StringComparison.Ordinal);
+        }
+
+        [Theory]
+        [InlineData("DIMCONTINUE")]
+        [InlineData("DIMBASELINE")]
+        public void ARow_AtAnotherScale_GoesOnFromTheLineThatScaleShows(string command)
+        {
+            DxfDimension first = Made(out CadDocument document);
+            double spacing = command == "DIMBASELINE" ? first.GetDimstyleData().Dimdli * 100.0 : 0.0;
+
+            Run(Session(document), command, "S", new[] { first.Handle }, P(3000, 0), Enter, Enter);
+
+            var made = (DxfRotatedDimension)
+                All<DxfDimension>(document.ModelSpace).Single(d => d.Handle != first.Handle);
+            Assert.Equal(900.0 + spacing, made.DimLinePoint.Y, 6);
+        }
+
+        [Fact]
+        public void List_AtAnotherScale_ReportsWhatThatScaleShows()
+        {
+            DxfDimension dimension = Made(out CadDocument document);
+
+            CadCommandSession session = Run(Session(document), "LIST", new[] { dimension.Handle }, Enter, Enter, Enter);
+
+            string written = string.Join("\n", session.History);
+            Assert.Contains(
+                "dimension line defining point: X=2000.0000  Y= 900.0000",
+                written,
+                StringComparison.Ordinal
+            );
+            Assert.Contains("X= 700.0000  Y= 900.0000", written, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void TheArcGripOfAThreePointAngle_StandsWhereTheShownScaleHasIt()
+        {
+            CadDocument document = Small();
+            CadCommandSession session = Run(
+                Session(document),
+                "DIMANGULAR",
+                Enter,
+                P(0, 0),
+                P(80, 0),
+                P(56.5685, 56.5685),
+                P(55.4328, 22.961)
+            );
+            DxfDimension dimension = Shown(document, session);
+            document.Database.Cannoscale = "1:20";
+            Assert.True(CadGrips.Drag(document, dimension.Handle, 3, P(110.8655, 45.922)).Succeeded);
+
+            dimension = (DxfDimension)document.FindEntity(dimension.Handle);
+            GeoPoint2 grip = CadGrips.Of(dimension)[3].Point;
+            Assert.Equal(120.0, Math.Sqrt(grip.X * grip.X + grip.Y * grip.Y), 2);
+            document.Database.Cannoscale = "1:1";
+            grip = CadGrips.Of(dimension)[3].Point;
+            Assert.Equal(60.0, Math.Sqrt(grip.X * grip.X + grip.Y * grip.Y), 2);
+        }
+
+        [Fact]
+        public void AnEditThatThrows_LeavesEveryScaleAsItWas()
+        {
+            DxfDimension dimension = Made(out CadDocument document);
+            DxfBlockTableRecord picture = dimension.DimBlock;
+
+            Assert.Throws<InvalidOperationException>(() => CadCommands.AtShownScale(document, dimension, () =>
+                {
+                    dimension.TextPosition = new GeoPoint3(1, 2, 0);
+                    throw new InvalidOperationException("stopped");
+                }));
+
+            Holds(document, dimension, Fifty, Hundred, Twenty);
+            Assert.Equal(1400.0, dimension.TextPosition.X, 6);
+            Assert.Same(picture, dimension.DimBlock);
+        }
+
+        /// <summary>Every group of every dimension and of every context, as the DXF of the drawing writes them.</summary>
+        private static string Everything(CadDocument document)
+        {
+            string[] lines = document.Database.ToText().Replace("\r", string.Empty).Split('\n');
+            var records = new List<string>();
+            var record = new List<string>();
+
+            for (int i = 0; i + 1 < lines.Length; i += 2)
+            {
+                if (lines[i].Trim() == "0")
+                {
+                    records.Add(string.Join("\n", record));
+                    record.Clear();
+                }
+
+                record.Add(lines[i].Trim() + " " + lines[i + 1].Trim());
+            }
+
+            return string.Join(
+                "\n",
+                records
+                    .Where(r =>
+                        r.StartsWith("0 DIMENSION\n", StringComparison.Ordinal)
+                        || r.Split('\n')[0].EndsWith("OBJECTCONTEXTDATA_CLASS", StringComparison.Ordinal)
+                    )
+                    .OrderBy(r => r, StringComparer.Ordinal)
+            );
+        }
+
+        [Theory]
+        [InlineData("DIMEDIT")]
+        [InlineData("GRIP")]
+        [InlineData("STRETCH")]
+        [InlineData("MOVE")]
+        [InlineData("ROTATE")]
+        [InlineData("MIRROR")]
+        [InlineData("SCALE")]
+        [InlineData("STYLE")]
+        [InlineData("PROPERTIES")]
+        [InlineData("SCALEADD")]
+        [InlineData("SCALEDELETE")]
+        [InlineData("ANNORESET")]
+        [InlineData("ERASE")]
+        [InlineData("BLOCKEXPLODE")]
+        [InlineData("ENTMOD")]
+        [InlineData("DIMSPACE")]
+        public void UndoAndRedo_GiveBackEveryGroupOfEveryScale(string operation)
+        {
+            DxfDimension dimension = Made(out CadDocument document);
+            string handle = dimension.Handle;
+            string[] it = { handle };
+            document
+                .Database.ObjectContextManager.GetContextCollection("ACDB_ANNOTATIONSCALES")
+                .AddContext(
+                    new DxfAnnotationScale
+                    {
+                        Name = "1:2",
+                        PaperUnits = 1,
+                        DrawingUnits = 2,
+                    }
+                );
+            DxfDimension second = operation == "DIMSPACE" ? Second(document, dimension) : null;
+            CadCommandSession session = Session(document);
+            var states = new List<string> { Everything(document) };
+
+            switch (operation)
+            {
+                case "DIMEDIT":
+                    Run(session, "DIMEDIT", "R", "30", it, Enter);
+                    break;
+                case "GRIP":
+                    Assert.True(CadGrips.Drag(document, handle, 3, P(2000, 1100)).Succeeded);
+                    break;
+                case "STRETCH":
+                    Run(session, "STRETCH", "C", P(1900, -100), P(2100, 100), Enter, P(0, 0), P(500, 0));
+                    break;
+                case "MOVE":
+                    Run(session, "MOVE", it, Enter, P(0, 0), P(100, 50));
+                    break;
+                case "ROTATE":
+                    Run(session, "ROTATE", it, Enter, P(0, 0), "30");
+                    break;
+                case "MIRROR":
+                    Run(session, "MIRROR", it, Enter, P(3000, 0), P(3000, 100), "Y");
+                    break;
+                case "SCALE":
+                    Run(session, "SCALE", it, Enter, P(0, 0), "2");
+                    break;
+                case "STYLE":
+                    Run(session, "DIMEDIT", "N", "X<>", it, Enter);
+                    break;
+                case "PROPERTIES":
+                    Assert.True(CadPropertyEditor.Set(document, it, "Text position X", "800").Succeeded);
+                    break;
+                case "SCALEADD":
+                    Run(Run(session, "-OBJECTSCALE", it, Enter, "A", "1:2"), Enter);
+                    break;
+                case "SCALEDELETE":
+                    Run(Run(session, "-OBJECTSCALE", it, Enter, "D", "1:50"), Enter);
+                    break;
+                case "ANNORESET":
+                    Run(session, "ANNORESET", it, Enter);
+                    break;
+                case "ERASE":
+                    Run(session, "ERASE", it, Enter);
+                    break;
+                case "BLOCKEXPLODE":
+                    Run(session, "-BLOCK", "B1", P(0, 0), it, Enter);
+                    Run(session, "-INSERT", "B1", P(0, 8000), "1", "1", "0");
+                    states.Clear();
+                    states.Add(Everything(document));
+                    Run(
+                        session,
+                        "EXPLODE",
+                        new[] { Assert.Single(All<DxfBlockReference>(document.ModelSpace)).Handle },
+                        Enter
+                    );
+                    break;
+                case "ENTMOD":
+                    // What LISP changes outside a command joins the step before it, as AutoCAD 2021's does: a step of its own.
+                    Run(session, "LINE", P(0, -9000), P(10, -9000), Enter);
+                    session.Feed(
+                        "(progn (setq e (handent \""
+                            + handle
+                            + "\")) "
+                            + "(entmod (subst '(11 500.0 1000.0 0.0) (assoc 11 (entget e)) (entget e))))"
+                    );
+                    break;
+                case "DIMSPACE":
+                    Run(session, "DIMSPACE", it, new[] { second.Handle }, Enter, "300");
+                    break;
+            }
+
+            states.Add(Everything(document));
+            Assert.NotEqual(states[0], states[1]);
+            Assert.True(document.Undo());
+            Assert.Equal(states[0], Everything(document));
+            Assert.True(document.Redo());
+            Assert.Equal(states[1], Everything(document));
+        }
+
+        [Fact]
+        public void DimspaceAuto_AtAnotherScale_IsTwiceTheWordsHeightAsThatScaleDrawsThem()
+        {
+            DxfDimension first = Made(out CadDocument document);
+            DxfDimension second = Second(document, first);
+
+            Run(Session(document), "DIMSPACE", new[] { first.Handle }, new[] { second.Handle }, Enter, "A");
+
+            // AutoCAD 2021 at 1:100: twice the DIMTXT of 100 times its size from the base's line (900).
+            double line = 900.0 - 200.0 * first.GetDimstyleData().Dimtxt;
+            Assert.Contains(
+                " line 1500," + line.ToString(CultureInfo.InvariantCulture) + " ",
+                At(document, second, "1:100"),
+                StringComparison.Ordinal
+            );
+        }
+
+        [Fact]
+        public void TextRotationOfTheProperties_IsTheCurrentScalesAlone()
+        {
+            DxfDimension dimension = Made(out CadDocument document);
+
+            Assert.True(CadPropertyEditor.Set(document, new[] { dimension.Handle }, "Text rotation", "30").Succeeded);
+
+            // AutoCAD 2021's setpropertyvalue at 1:100: the context of 1:100 alone, the record's 53 left.
+            Holds(document, dimension, Fifty, "700,900 line 2000,900 0 0.5236", Twenty);
+            Assert.Equal(0.0, dimension.TextRotation, 6);
+        }
+
+        [Fact]
+        public void ADimensionThatLacksTheShownScale_IsChangedAsItStands_TheOtherAtItsOwn()
+        {
+            DxfDimension first = Made(out CadDocument document);
+            document.Database.Cannoscale = "1:50";
+            Run(Session(document), "DIMLINEAR", P(0, 0), P(1500, 0), P(500, 500));
+            DxfDimension second = All<DxfDimension>(document.ModelSpace).Single(d => d.Handle != first.Handle);
+            document.Database.Cannoscale = "1:100";
+
+            Run(Session(document), "DIMEDIT", "R", "30", new[] { first.Handle, second.Handle }, Enter);
+
+            Holds(document, first, Fifty, "700,900 line 2000,900 0 0.5236", Twenty);
+            Assert.Equal(Math.PI / 6.0, second.TextRotation, 6);
+        }
+
+        [Fact]
+        public void InAViewportOfItsOwnScale_AnEditIsThatScalesAlone()
+        {
+            DxfDimension dimension = Made(out CadDocument document, "1:50");
+            CadSpace layout = document.Spaces.First(s => !s.IsModel);
+            Assert.True(document.ShowSpace(layout).Succeeded);
+            CadCommandSession session = Run(Session(document), "MVIEW", P(20, 20), P(150, 120));
+            DxfViewport viewport = layout.Layout.GetViewports().First(v => v.Number != 1 && !v.IsErased);
+            document.WorkThrough(viewport.Handle, "MSPACE");
+            Run(session, "CANNOSCALE", "1:20");
+
+            Run(session, "DIMTEDIT", new[] { dimension.Handle }, P(300, 700));
+
+            Holds(document, dimension, Fifty, Hundred, "300,700 line 2000,700 0 0");
+        }
+
+        [Fact]
+        public void APickOnTheShownScalesLine_TakesTheDimension()
+        {
+            DxfDimension dimension = Made(out CadDocument document);
+
+            // The line of 1:100 is at 900, the default's at 600.
+            Run(Session(document), "ERASE", P(1500, 900), Enter);
+
+            Assert.Empty(All<DxfDimension>(document.ModelSpace));
+        }
+
+        [Fact]
+        public void TheInsertionSnap_AtAnotherScale_IsTheShownScalesWords()
+        {
+            DxfDimension dimension = Made(out CadDocument document);
+
+            GeoPoint2 at = Assert.Single(
+                document.GetPickIndex(document.ModelSpace).List.InsertionPointsOf(dimension.Handle)
+            );
+
+            Assert.Equal(700.0, at.X, 6);
+            Assert.Equal(900.0, at.Y, 6);
+        }
+
+        [Theory]
+        [InlineData("B")]
+        [InlineData("I")]
+        [InlineData("N")]
+        public void ADimensionOfABoundXref_HasThePictureOfEveryScale(string how)
+        {
+            DxfDimension dimension = Made(out CadDocument document);
+            string file = Path.Combine(Path.GetTempPath(), "c8bound" + how + Guid.NewGuid().ToString("N") + ".dxf");
+
+            try
+            {
+                CadDrawingFile.Save(document.Database, file);
+                CadDocument host = Blank();
+                CadCommandSession session = Run(Session(host), "-XREF", "A", file, P(0, 0), Enter, Enter, Enter);
+
+                DxfDimension taken;
+
+                if (how == "N")
+                {
+                    Run(session, "NCOPY", P(1500, 600), Enter, P(0, 0), P(0, 3000));
+                    taken = Assert.Single(All<DxfDimension>(host.ModelSpace));
+                    Holds(
+                        host,
+                        taken,
+                        "1400,3600 line 2000,3600 0 0",
+                        "700,3900 line 2000,3900 0 0",
+                        "1000,3400 line 2000,3400 1 0"
+                    );
+                }
+                else
+                {
+                    Run(session, "BINDTYPE", how == "I" ? "1" : "0");
+                    Run(session, "-XREF", "B", Path.GetFileNameWithoutExtension(file));
+                    taken = Assert.Single(host.Database.BlockTable.SelectMany(block => block.OfType<DxfDimension>()));
+                }
+
+                Pictured(host.Database, taken);
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        [Fact]
+        public void NcopyOfADimensionOfAMovedBlock_TakesEveryScaleWhereItStands()
+        {
+            DxfDimension dimension = Made(out CadDocument document);
+            Run(Session(document), "-BLOCK", "B1", P(0, 0), new[] { dimension.Handle }, Enter);
+            Run(Session(document), "-INSERT", "B1", P(0, 8000), "1", "1", "0");
+
+            // The line as the reference draws it, the default scale's.
+            Run(Session(document), "NCOPY", P(1500, 8600), Enter, P(0, 0), P(100, 0));
+
+            DxfDimension copy = Assert.Single(All<DxfDimension>(document.ModelSpace));
+            Holds(
+                document,
+                copy,
+                "1500,8600 line 2100,8600 0 0",
+                "800,8900 line 2100,8900 0 0",
+                "1100,8400 line 2100,8400 1 0"
+            );
+        }
+
+        private static GeoPoint3 Words(CadDocument document, DxfDimension dimension) =>
+            Assert.Single(dimension.DimBlock.OfType<DxfMText>()).Location;
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void NcopyOfADimension_DrawsItWhereItIsPut_TheSourceLeft(bool annotative)
+        {
+            CadDocument document = AnnotativeDimensionTests.Scaled();
+            document.Database.DimStyleTable["Annotative"].Dimtxt = 2.5;
+
+            if (!annotative)
+            {
+                Run(Session(document), "-DIMSTYLE", "Restore", "Standard");
+            }
+
+            CadCommandSession session = Run(Session(document), "DIMLINEAR", P(0, 0), P(2000, 0), P(1000, 600));
+            DxfDimension made = Assert.Single(All<DxfDimension>(document.ModelSpace));
+            Run(session, "-BLOCK", "B1", P(0, 0), new[] { made.Handle }, Enter);
+            Run(session, "-INSERT", "B1", P(0, 8000), "1", "1", "0");
+            DxfDimension held = Assert.Single(document.Database.BlockTable["B1"].OfType<DxfDimension>());
+            GeoPoint3 before = Words(document, held);
+
+            Run(session, "NCOPY", P(1500, 8600), Enter, P(0, 0), P(100, 0));
+
+            DxfDimension copy = Assert.Single(All<DxfDimension>(document.ModelSpace));
+            GeoPoint3 after = Words(document, copy);
+            Assert.Equal(before.X + 100.0, after.X, 6);
+            Assert.Equal(before.Y + 8000.0, after.Y, 6);
+            Assert.Equal(before.Y, Words(document, held).Y, 6);
+        }
+
+        [Theory]
+        [InlineData("COPY")]
+        [InlineData("ARRAYRECT")]
+        public void ACopyMadeByACommand_HasEveryScaleWhereItStands(string command)
+        {
+            DxfDimension dimension = Made(out CadDocument document);
+
+            if (command == "COPY")
+            {
+                Run(Session(document), "COPY", new[] { dimension.Handle }, Enter, P(0, 0), P(0, 8000), Enter);
+            }
+            else
+            {
+                Run(Session(document), "-ARRAY", new[] { dimension.Handle }, Enter, "R", "2", "1", "8000");
+            }
+
+            DxfDimension copy = Assert.Single(All<DxfDimension>(document.ModelSpace), d =>
+                d.Handle != dimension.Handle
+            );
+            Holds(
+                document,
+                copy,
+                "1400,8600 line 2000,8600 0 0",
+                "700,8900 line 2000,8900 0 0",
+                "1000,8400 line 2000,8400 1 0"
+            );
+            Holds(document, dimension, Fifty, Hundred, Twenty);
+            Pictured(document.Database, copy);
+            Pictured(document.Database, dimension);
+        }
+
+        [Theory]
+        [InlineData("PURGE")]
+        [InlineData("WBLOCK")]
+        public void ThePicturesOfTheOtherScales_StayThroughAPurge(string how)
+        {
+            DxfDimension dimension = Made(out CadDocument document);
+            string file = Path.Combine(Path.GetTempPath(), "c8whole" + Guid.NewGuid().ToString("N") + ".dxf");
+
+            try
+            {
+                if (how == "PURGE")
+                {
+                    Run(Session(document), "-PURGE", "A", "*", "N");
+                    Pictured(document.Database, dimension);
+                }
+                else
+                {
+                    Run(Session(document), "-WBLOCK", file, "*");
+                    DxfDatabase written = CadDrawingFile.Open(file);
+                    Pictured(written, Assert.Single(written.ModelSpace.OfType<DxfDimension>()));
+                }
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        [Fact]
+        public void ADimensionOfAnInsertedFile_DrawsEveryScaleWithAPictureOfItsOwn()
+        {
+            DxfDimension dimension = Made(out CadDocument document);
+            Run(Session(document), "COPY", new[] { dimension.Handle }, Enter, P(0, 0), P(0, 5000), P(0, 9000), Enter);
+            string file = Path.Combine(Path.GetTempPath(), "c8in" + Guid.NewGuid().ToString("N") + ".dxf");
+
+            try
+            {
+                CadDrawingFile.Save(document.Database, file);
+                CadDocument host = Blank();
+                Run(Session(host), "-INSERT", file, P(0, 0), "1", "1", "0");
+
+                // The names the first one's contexts bring from the file are here the default pictures of the other two.
+                DxfDimension[] taken = host.Database.BlockTable.SelectMany(b => b.OfType<DxfDimension>()).ToArray();
+                Assert.Equal(3, taken.Length);
+                Assert.All(taken, one => Pictured(host.Database, one));
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
         /// <summary>A drawing of the scales 1:1 (current), 1:2 and 1:20, its annotative style of 2.5 high words and arrows.</summary>
         private static CadDocument Small()
         {

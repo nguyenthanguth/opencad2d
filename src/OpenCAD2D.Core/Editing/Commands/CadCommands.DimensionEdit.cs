@@ -348,7 +348,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Auto"))
                 {
-                    DxfDimStyleTableRecord data = effectiveBase.GetDimstyleData();
+                    DxfDimStyleTableRecord data = ShownStyle(effectiveBase);
                     spacing = 2.0 * data.Dimtxt * (data.Dimscale > 0.0 ? data.Dimscale : 1.0);
                     break;
                 }
@@ -1045,6 +1045,9 @@ namespace OpenCAD2D
                 case DxfLineAngularDimension2 two when withLine:
                     two.ArcPoint = ArcPointByWords(dimension, two.ArcPoint, at, true);
                     break;
+                case DxfArcDimension length when withLine:
+                    length.ArcPoint = ArcLengthPointByWords(length, at);
+                    break;
                 case DxfRadialDimension _ when withLine && dimension.Dimatfit != 3:
                 case DxfDiametricDimension _ when withLine && dimension.Dimatfit != 3:
                     DragWords(dimension, at);
@@ -1623,14 +1626,23 @@ namespace OpenCAD2D
 
             if (angular)
             {
-                if (!AngularRays(baseDimension, out vertex, out _, out _, out baseRadius))
+                if (
+                    !AngularRays(
+                        baseDimension,
+                        out vertex,
+                        out _,
+                        out _,
+                        out baseRadius,
+                        ShownState(c.Document, baseDimension)
+                    )
+                )
                 {
                     return handles.Count;
                 }
             }
             else
             {
-                Chain chain = ChainOf(baseDimension, null, false);
+                Chain chain = ChainOf(baseDimension, null, false, ShownState(c.Document, baseDimension));
 
                 if (chain == null)
                 {
@@ -1665,7 +1677,8 @@ namespace OpenCAD2D
                         baseLine,
                         square,
                         tolerance,
-                        out double offset
+                        out double offset,
+                        ShownState(c.Document, other)
                     )
                 )
                 {
@@ -1717,14 +1730,16 @@ namespace OpenCAD2D
 
             if (angular)
             {
-                if (!AngularRays(reference, out vertex, out _, out _, out baseRadius))
+                if (
+                    !AngularRays(reference, out vertex, out _, out _, out baseRadius, ShownState(c.Document, reference))
+                )
                 {
                     return handles.Count;
                 }
             }
             else
             {
-                Chain chain = ChainOf(reference, null, false);
+                Chain chain = ChainOf(reference, null, false, ShownState(c.Document, reference));
 
                 if (chain == null)
                 {
@@ -1757,7 +1772,8 @@ namespace OpenCAD2D
                         baseLine,
                         square,
                         tolerance,
-                        out double offset
+                        out double offset,
+                        ShownState(c.Document, other)
                     )
                 )
                 {
@@ -1807,13 +1823,14 @@ namespace OpenCAD2D
             GeoPoint2 baseLine,
             GeoVector2 square,
             Tolerance tolerance,
-            out double offset
+            out double offset,
+            ScaleState shown
         )
         {
             if (angular)
             {
                 if (
-                    !AngularRays(other, out GeoPoint2 otherVertex, out _, out _, out double radius)
+                    !AngularRays(other, out GeoPoint2 otherVertex, out _, out _, out double radius, shown)
                     || (otherVertex - vertex).Length > tolerance.EqualPoint
                 )
                 {
@@ -1826,7 +1843,9 @@ namespace OpenCAD2D
             }
 
             Chain chain =
-                other is DxfRotatedDimension || other is DxfAlignedDimension ? ChainOf(other, null, false) : null;
+                other is DxfRotatedDimension || other is DxfAlignedDimension
+                    ? ChainOf(other, null, false, shown)
+                    : null;
             double turn = chain == null ? double.NaN : Math.Abs(Math.Sin(chain.Angle - baseAngle));
 
             if (chain == null || !(turn <= tolerance.EqualVector))

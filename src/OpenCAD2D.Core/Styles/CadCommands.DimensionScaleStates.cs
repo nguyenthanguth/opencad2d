@@ -312,8 +312,63 @@ namespace OpenCAD2D
 
             ScaleState record = StateOfRecord(dimension);
             ScaleState before = StateOfContext(dimension, current.Item);
-            List<KeyValuePair<DxfItem, List<KeyValuePair<int, string>>>> others = ReadAnnotationScaleContexts(dimension)
-                .Where(c => c.Item != current.Item)
+            Action others = KeepContexts(dimension, current.Item);
+            DxfBlockTableRecord own = dimension.DimBlock;
+            DxfDBObject.DimensionPicture? shown = dimension
+                .DimensionPictures()
+                .Where(p => string.Equals(p.Scale.Handle, current.ScaleHandle, StringComparison.OrdinalIgnoreCase))
+                .Select(p => (DxfDBObject.DimensionPicture?)p)
+                .FirstOrDefault();
+            bool made = false;
+
+            try
+            {
+                LoadState(dimension, before);
+
+                // The record shows the scale's picture too: what a change reads of the picture is read of that one.
+                if (shown?.Block != null)
+                {
+                    dimension.DimBlock = shown.Value.Block;
+                }
+
+                change();
+                made = true;
+            }
+            finally
+            {
+                if (own != null)
+                {
+                    dimension.DimBlock = own;
+                }
+
+                // A change that threw is written to no scale.
+                if (made && shown?.Key is string key)
+                {
+                    dimension.SetDimensionWords(key, WordsInPlane(dimension));
+                    WritePoints(dimension, key);
+                }
+
+                others();
+
+                // A circle the change grew or shrank is every scale's.
+                double radius = RadiusOf(dimension);
+                LoadState(dimension, record);
+
+                if (made)
+                {
+                    Follow(dimension, record, radius);
+                    LoadState(dimension, record);
+                }
+            }
+        }
+
+        /// <summary>
+        /// What the contexts of a dimension hold now, but for <paramref name="but"/>, to be given back by the action returned.
+        /// </summary>
+        internal static Action KeepContexts(DxfDimension dimension, DxfItem but = null)
+        {
+            List<KeyValuePair<DxfItem, List<KeyValuePair<int, string>>>> kept = ReadAnnotationScaleContexts(dimension)
+                .Where(c => c.Item != but)
                 .Select(c => new KeyValuePair<DxfItem, List<KeyValuePair<int, string>>>(
                     c.Item,
                     c.Item.File.TailOf(c.Item, 0)
@@ -321,45 +376,86 @@ namespace OpenCAD2D
                         .ToList()
                 ))
                 .ToList();
-            DxfBlockTableRecord own = dimension.DimBlock;
-            DxfDBObject.DimensionPicture? shown = dimension
-                .DimensionPictures()
-                .Where(p => string.Equals(p.Scale.Handle, current.ScaleHandle, StringComparison.OrdinalIgnoreCase))
-                .Select(p => (DxfDBObject.DimensionPicture?)p)
-                .FirstOrDefault();
-            LoadState(dimension, before);
+            return () => kept.ForEach(c => c.Key.File.ReplaceTail(c.Key, 0, c.Value));
+        }
 
-            // The record shows the scale's picture too: what a change reads of the picture is read of that one.
-            if (shown?.Block != null)
+        /// <summary>
+        /// The groups of a dimension's record as <c>entget</c> lists them in AutoCAD 2021: those of the annotation scale of its
+        /// space, the words (11), their angle (53) and whether they were put there (128 of 70), the points of its kind and the
+        /// picture (2). The groups as they are for a dimension of one scale, or shown at its default.
+        /// </summary>
+        internal static IReadOnlyList<DxfTypedValue> ShownGroups(
+            CadDocument document,
+            DxfDimension dimension,
+            IReadOnlyList<DxfTypedValue> groups
+        )
+        {
+            if (
+                !HoldsContexts(dimension)
+                || !(CurrentContext(document, dimension) is AnnotationScaleContextInfo current)
+                || current.IsDefault
+            )
             {
-                dimension.DimBlock = shown.Value.Block;
+                return groups;
             }
 
-            change();
-
-            if (own != null)
+            ScaleState state = StateOfContext(dimension, current.Item);
+            GeoVector3 words = new DxfOcsTransform.Axes(dimension.Normal).FromWorld(
+                new GeoVector3(state.Words.X, state.Words.Y, state.Words.Z)
+            );
+            var values = new SortedDictionary<int, double>(state.Points)
             {
-                dimension.DimBlock = own;
+                [11] = words.X,
+                [21] = words.Y,
+                [31] = words.Z,
+                [53] = state.Rotation * 180.0 / Math.PI,
+            };
+            Dictionary<int, string> named = ReadContextValues(
+                current.Item,
+                "AcDbDimensionObjectContextData",
+                new[] { 2 }
+            );
+            var listed = new List<DxfTypedValue>(groups.Count + 1);
+            var given = new HashSet<int>();
+            bool data = false;
+
+            foreach (DxfTypedValue group in groups)
+            {
+                int code = group.TypeCode;
+                data |= code >= 1000;
+                string value = null;
+
+                if (data || !given.Add(code))
+                {
+                    listed.Add(group);
+                    continue;
+                }
+
+                if (values.TryGetValue(code, out double number))
+                {
+                    value = Numbers.Exact(number + 0.0);
+                }
+                else if (code == 2 && named.TryGetValue(2, out string name))
+                {
+                    value = name.Trim();
+                }
+                else if (code == 70 && int.TryParse(group.Value.Trim(), out int flags))
+                {
+                    value = (state.Placed ? flags | 128 : flags & ~128).ToString(CultureInfo.InvariantCulture);
+                }
+
+                listed.Add(value == null ? group : DxfTypedValue.Read(code, value));
             }
 
-            string key = shown?.Key;
+            // A record of words not turned has no 53.
+            int at = listed.FindIndex(g => g.TypeCode == 70);
 
-            if (key != null)
+            if (!given.Contains(53) && Math.Abs(state.Rotation) > Tolerance.Default.EqualVector && at >= 0)
             {
-                dimension.SetDimensionWords(key, WordsInPlane(dimension));
-                WritePoints(dimension, key);
+                listed.Insert(at + 1, DxfTypedValue.Read(53, Numbers.Exact(values[53])));
             }
 
-            foreach (KeyValuePair<DxfItem, List<KeyValuePair<int, string>>> other in others)
-            {
-                other.Key.File.ReplaceTail(other.Key, 0, other.Value);
-            }
-
-            // A circle the change grew or shrank is every scale's.
-            double radius = RadiusOf(dimension);
-            LoadState(dimension, record);
-            Follow(dimension, record, radius);
-            LoadState(dimension, record);
+            return listed;
         }
 
         /// <summary>
@@ -372,6 +468,12 @@ namespace OpenCAD2D
             && !current.IsDefault
                 ? StateOfContext(dimension, current.Item)
                 : null;
+
+        /// <summary>The middle of the words as a scale holds them, the record's where the dimension has not that scale.</summary>
+        internal static GeoPoint3 WordsAtScale(DxfDimension dimension, DxfAnnotationScale scale) =>
+            scale?.Handle != null && ContextItems(dimension).TryGetValue(scale.Handle, out DxfItem context)
+                ? StateOfContext(dimension, context).Words
+                : dimension.TextPosition;
 
         // Contexts hang from an extension dictionary: asked first, as reading whether an object is annotative costs a stretch of
         // 2,000 dimensions a sixth of its time.
@@ -456,13 +558,22 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The handles of the dimensions of every space and block: what a drawing holds before objects come into it.</summary>
+        private static HashSet<string> DimensionsHeld(DxfDatabase database) =>
+            new HashSet<string>(
+                database.BlockTable.SelectMany(block => block.OfType<DxfDimension>()).Select(d => d.Handle),
+                StringComparer.OrdinalIgnoreCase
+            );
+
         /// <summary>
-        /// Gives the annotative dimensions copied into another drawing the pictures of their scales: the contexts are copied
-        /// with their blocks' names alone, and AutoCAD 2021 refuses a DXF whose context names a block it has not ("Invalid
-        /// dimension block name."). The default scale takes the dimension's own block, each other one a block of its own,
-        /// drawn from what its context holds.
+        /// Gives the annotative dimensions that came from another drawing, those not of <paramref name="held"/>, the pictures
+        /// of their scales. The contexts are copied with the names their blocks had there: AutoCAD 2021 refuses a DXF whose
+        /// context names a block it has not ("Invalid dimension block name."), and a name the drawing has is another picture,
+        /// as *D2, the 1:100 picture of the source, is the default one of the first dimension inserted into a new drawing.
+        /// The default scale takes the dimension's own block, each other one a block of its own, drawn from what its context
+        /// holds.
         /// </summary>
-        private static void DrawContextPictures(DxfDatabase database)
+        private static void DrawContextPictures(DxfDatabase database, HashSet<string> held = null)
         {
             var dimensions = new List<DxfDimension>();
 
@@ -471,32 +582,29 @@ namespace OpenCAD2D
                 dimensions.AddRange(
                     block
                         .OfType<DxfDimension>()
-                        .Where(d => d.Annotative == DxfAnnotativeStates.True && d.DimBlock != null)
+                        .Where(d =>
+                            d.Annotative == DxfAnnotativeStates.True
+                            && d.DimBlock != null
+                            && held?.Contains(d.Handle) != true
+                        )
                 );
             }
 
             foreach (DxfDimension dimension in dimensions)
             {
                 // Read from the contexts themselves: the library lists no picture for a scale whose block is missing.
-                IReadOnlyList<AnnotationScaleContextInfo> contexts = ReadAnnotationScaleContexts(dimension);
-
-                if (contexts.All(held => Named(database, held.Item)))
-                {
-                    continue;
-                }
-
-                foreach (AnnotationScaleContextInfo held in contexts)
+                foreach (AnnotationScaleContextInfo context in ReadAnnotationScaleContexts(dimension))
                 {
                     DxfBlockTableRecord picture = dimension.DimBlock;
 
-                    if (!held.IsDefault)
+                    if (!context.IsDefault)
                     {
                         picture = new DxfBlockTableRecord { Name = "*D" };
                         database.BlockTable.Add(picture);
                     }
 
                     WriteContextValues(
-                        held.Item,
+                        context.Item,
                         "AcDbDimensionObjectContextData",
                         new Dictionary<int, string> { [2] = picture.Name }
                     );
@@ -505,11 +613,6 @@ namespace OpenCAD2D
                 RedrawAnnotative(dimension, database);
             }
         }
-
-        /// <summary>Whether the block a context of a dimension names is in the drawing.</summary>
-        private static bool Named(DxfDatabase database, DxfItem context) =>
-            ReadContextValues(context, "AcDbDimensionObjectContextData", new[] { 2 }).TryGetValue(2, out string name)
-            && database.BlockTable.Has(name.Trim());
 
         /// <summary>
         /// ANNORESET of a dimension: every scale given the words, their angle and the points of the current one, then drawn

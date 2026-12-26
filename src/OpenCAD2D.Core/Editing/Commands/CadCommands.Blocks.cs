@@ -1704,6 +1704,8 @@ namespace OpenCAD2D
                 },
                 s =>
                 {
+                    HashSet<string> held = DimensionsHeld(s.Database);
+
                     // The definitions of a file's model space go into a block.
                     using IDisposable lent = CadDefinitionWords.Measuring(
                         s.Document,
@@ -1739,7 +1741,7 @@ namespace OpenCAD2D
                     }
 
                     SyncRasterVariablesUnit(s.Database);
-                    DrawContextPictures(s.Database);
+                    DrawContextPictures(s.Database, held);
                 }
             );
 

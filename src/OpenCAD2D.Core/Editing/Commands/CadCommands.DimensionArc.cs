@@ -468,7 +468,7 @@ namespace OpenCAD2D
                 made.TextRotation = StoredTextRotation(made, textAngle);
             }
 
-            picture = PlacedByHand(style, made, picture, textAt ?? location, textHeight);
+            picture = PlacedByHand(c, style, made, picture, textAt ?? location, textHeight);
             return AddedHandle(Place(c, style, textHeight, made, picture));
         }
 
@@ -516,6 +516,26 @@ namespace OpenCAD2D
             }
 
             return radial;
+        }
+
+        /// <summary>
+        /// The arc point of an arc length dimension whose words are put by hand, as AutoCAD 2021 writes it when the dimension
+        /// is made under DIMUPT and after DIMTEDIT: two thirds of the way along where the point stands nearer the first end of
+        /// the arc measured than its second, else a third, as far out as the point. Of an arc of 90 degrees from 0, words put at
+        /// (40, 8) give the arc point at 60 degrees. Its own where the dimension measures no arc.
+        /// </summary>
+        private static GeoPoint3 ArcLengthPointByWords(DxfArcDimension dimension, GeoPoint2 at)
+        {
+            if (!ArcLengthSector(dimension, out double radius, out double start, out double sweep, out _, out _))
+            {
+                return dimension.ArcPoint;
+            }
+
+            GeoPoint2 center = P2(dimension.CenterPoint);
+            double around = Math.Atan2(at.Y - center.Y, at.X - center.X);
+            bool first = ApartRoundTheCircle(around, start) < ApartRoundTheCircle(around, start + sweep);
+            ArcLengthPlace(center, radius, start, sweep, (at - center).Length, first, out GeoPoint2 arcPoint);
+            return P3(arcPoint);
         }
 
         /// <summary>Where a line from a point along a way meets a circle, the nearer of the two; the point itself where it misses.</summary>

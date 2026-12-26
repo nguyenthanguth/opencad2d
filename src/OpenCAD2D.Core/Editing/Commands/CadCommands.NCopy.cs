@@ -135,6 +135,9 @@ namespace OpenCAD2D
             var made = new List<string>();
             CadEditResult result = c.Apply(null, s =>
             {
+                var dimensions = new List<DxfDimension>();
+                HashSet<string> held = DimensionsHeld(s.Database);
+
                 foreach (GeoTransform3 move in moves)
                 {
                     foreach (NestedSource source in sources)
@@ -144,8 +147,29 @@ namespace OpenCAD2D
                             copy.TransformBy(move);
                             s.Added(c.Space, copy);
                             made.Add(copy.Handle);
+
+                            // The library leaves the scales and the picture of a dimension sharing its picture with the
+                            // definition's where the definition has them.
+                            if (copy is DxfDimension dimension && source.Placing is GeoTransform3 placing)
+                            {
+                                if (dimension.Annotative == DxfAnnotativeStates.True)
+                                {
+                                    dimension.TransformDimensionContexts(placing);
+                                    dimension.TransformDimensionContexts(move);
+                                }
+
+                                dimensions.Add(dimension);
+                            }
                         }
                     }
+                }
+
+                RedrawDimensions(s.Database, dimensions);
+
+                // Scales come out of an external reference with the names of their picture blocks alone.
+                if (sources.Any(source => source.Placing == null))
+                {
+                    DrawContextPictures(s.Database, held);
                 }
             });
             return result.Succeeded ? made : new List<string>();
@@ -162,6 +186,9 @@ namespace OpenCAD2D
 
             // A table is placed once it is in the drawing with a picture of its own, which turns and scales with it.
             private GeoTransform3 _table;
+
+            /// <summary>Where the drawing's own blocks place the object; null for one of an external reference.</summary>
+            internal GeoTransform3 Placing { get; private set; }
 
             /// <summary>The object picked, placed; null where it cannot be put where it stands.</summary>
             internal static NestedSource Of(CadDocument.NestedObject found, bool bind)
@@ -185,7 +212,14 @@ namespace OpenCAD2D
 
                 try
                 {
-                    return found.Xref.Length == 0 ? Own(found) : FromXref(found, bind);
+                    if (found.Xref.Length != 0)
+                    {
+                        return FromXref(found, bind);
+                    }
+
+                    NestedSource own = Own(found);
+                    own.Placing = found.Placing;
+                    return own;
                 }
                 catch (Exception exception)
                     when (exception is ArgumentException

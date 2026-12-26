@@ -9,15 +9,26 @@ DIMEDIT Home and Rotate, the grips, a stretch of the line or of the words and Pr
 (words put at (700, 900) at 1:100 and at (1400, 600) at 1:50 stay apart, where every scale took the last ones); MOVE,
 ROTATE, MIRROR, SCALE, COPY and EXPLODE take every scale along; each scale's picture is drawn from what it holds; and a
 scale added takes the default scale's. A drawing written by WBLOCK, inserted from a file or pasted into another drawing
-brings the pictures of every scale: AutoCAD 2021 refused such a DXF ("Invalid dimension block name.").
+brings the pictures of every scale: AutoCAD 2021 refused such a DXF ("Invalid dimension block name."). `entget` gives
+the current scale's words and points and `entmod` writes that scale alone, and DIMSPACE, DIMCONTINUE, DIMBASELINE, LIST
+and the insertion snap read the current scale (DIMSPACE Auto at 1:100 spaces by 36 for words 0.18 high).
+
+**FIXED.** PURGE and WBLOCK * keep the pictures of an annotative dimension's other scales, which only its scales name:
+they were erased, and AutoCAD 2021 refused the DXF. XREF Bind, XBIND, NCOPY and an INSERT of a file give the scales
+pictures of their own (a scale of an inserted file's dimension could name another dimension's picture).
+
+**FIXED.** NCOPY draws a dimension where it puts it, at every annotation scale: it was drawn where the block's
+definition has it.
 
 **FIXED.** DIMUPT ("Place text manually") acts when a linear, aligned, angular or arc length dimension is made, and
 in its preview: the point that places the dimension line places the words too, as AutoCAD 2021's does (the words of a
 line 40 long given at 8 along it stand there, group 11 at the point, 70 with 128). Radius and diameter dimensions did
-so already.
+so already. The words are written as the dimension's style writes them ("80,0 mm"), and an arc length's arc point goes
+with the words.
 
 **FIXED.** Smaller differences from AutoCAD 2021 in dimensions: under DIMSAH an end that names no arrowhead takes
-DIMBLK's (a tick at the first end, DIMBLK _ARCHTICK and DIMBLK2 _DOT, where a filled head was drawn); DIMTEDIT Right,
+DIMBLK's (a tick at the first end, DIMBLK _ARCHTICK and DIMBLK2 _DOT, where a filled head was drawn); DIMTEDIT of an
+arc length takes its arc round with the words; DIMTEDIT Right,
 and DIMJUST 2, put the arc point of an angle two thirds of the way round (30 degrees of an angle of 45, not 15); MIRROR3D
 of a flat dimension across an upright plane keeps the normal +Z; and a new angle or arc length has the four points on
 Defpoints AutoCAD writes (the points measured, not the ends of its arc).

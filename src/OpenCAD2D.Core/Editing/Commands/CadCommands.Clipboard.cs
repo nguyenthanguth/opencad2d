@@ -526,6 +526,7 @@ namespace OpenCAD2D
             {
                 // The write may run more than once: what it made is that of the last run.
                 made?.Clear();
+                HashSet<string> had = DimensionsHeld(s.Database);
 
                 // A layout never shown has no viewport 1 for its sheet yet; AutoCAD gives it one before the first viewport it gets
                 // (the file of a layout without one made AUDIT say "Invalid linetype eNullObjectId changed to ByLayer").
@@ -632,7 +633,7 @@ namespace OpenCAD2D
                     CadArrays.FollowCopies(c.Document, copies);
                 }
 
-                DrawContextPictures(s.Database);
+                DrawContextPictures(s.Database, had);
             });
             c.Session.RaiseDeepCloneEnds(null, pastedObjects.Succeeded ? made : null, pastedObjects.Succeeded);
             c.Session.RaiseInsertEnds(null, null, pastedObjects.Succeeded);
@@ -659,6 +660,7 @@ namespace OpenCAD2D
             IReadOnlyList<string> leftOut = Array.Empty<string>();
             CadEditResult placed = c.Apply(null, s =>
             {
+                HashSet<string> had = DimensionsHeld(s.Database);
                 string name = FreeBlockName(s.Database, drawing);
                 pasted = name;
                 DxfBlockTableRecord block;
@@ -682,7 +684,7 @@ namespace OpenCAD2D
                 }
 
                 s.Append(c.Space, insert);
-                DrawContextPictures(s.Database);
+                DrawContextPictures(s.Database, had);
             });
             c.Session.RaiseDeepCloneEnds(null, null, placed.Succeeded);
             c.Session.RaiseInsertEnds(pasted, null, placed.Succeeded);
