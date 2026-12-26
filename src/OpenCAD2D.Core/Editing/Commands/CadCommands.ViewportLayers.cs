@@ -409,41 +409,55 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (reset)
-                {
-                    var toFreeze = new List<string>();
-                    var toThaw = new List<string>();
+                // AutoCAD 2021: LAYERP takes back the freezes of the viewport current when they were made and no other, the sheet's
+                // own in paper space, so that a viewport selected from there leaves no previous layer status.
+                c.Document.LayerFreezesKeptIn = (
+                    c.Document.ActiveViewport ?? CadViewportLayerEditor.SheetViewport(c.Document.CurrentSpace)
+                )?.Handle
+                    ?? string.Empty;
 
-                    foreach (string layer in layers)
+                try
+                {
+                    if (reset)
                     {
-                        (c.Database.LayerTable[layer].ViewportVisibilityDefault ? toFreeze : toThaw).Add(layer);
-                    }
+                        var toFreeze = new List<string>();
+                        var toThaw = new List<string>();
 
-                    Said(
-                        c,
-                        CadViewportLayerEditor.SetFrozen(
-                            c.Document,
-                            viewports,
-                            toFreeze,
-                            toThaw,
-                            c.Command.Name,
-                            allowPaperViewport: true
-                        )
-                    );
+                        foreach (string layer in layers)
+                        {
+                            (c.Database.LayerTable[layer].ViewportVisibilityDefault ? toFreeze : toThaw).Add(layer);
+                        }
+
+                        Said(
+                            c,
+                            CadViewportLayerEditor.SetFrozen(
+                                c.Document,
+                                viewports,
+                                toFreeze,
+                                toThaw,
+                                c.Command.Name,
+                                allowPaperViewport: true
+                            )
+                        );
+                    }
+                    else
+                    {
+                        Said(
+                            c,
+                            CadViewportLayerEditor.SetFrozen(
+                                c.Document,
+                                viewports,
+                                layers,
+                                freeze,
+                                c.Command.Name,
+                                allowPaperViewport: true
+                            )
+                        );
+                    }
                 }
-                else
+                finally
                 {
-                    Said(
-                        c,
-                        CadViewportLayerEditor.SetFrozen(
-                            c.Document,
-                            viewports,
-                            layers,
-                            freeze,
-                            c.Command.Name,
-                            allowPaperViewport: true
-                        )
-                    );
+                    c.Document.LayerFreezesKeptIn = null;
                 }
             }
         }

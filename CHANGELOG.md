@@ -4,8 +4,35 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A constraint asked again on the same objects is answered `The constraint already exists on the selected objects.`,
+as AutoCAD 2021 answers it; it was refused as over-constraining, or added twice. Between lines held by fixes, GCHORIZONTAL,
+GCVERTICAL, GCPARALLEL, GCPERPENDICULAR (and GCEQUAL of lines fixed at their ends) add and say nothing, as AutoCAD does; they
+were refused.
+
+**FIXED.** A new value of an angle constraint whose second line has lines or arcs tied to it end to end turns them all about
+one point, rigidly, as AutoCAD 2021 does; only the second line turned and the tied ends were stretched.
+
+**FIXED.** ARRAYPATH along a 3D polyline makes an associative array, as AutoCAD 2021 does; it made separate items. Align
+items is the default of the next ARRAYPATH of the session.
+
+**FIXED.** LAYERP takes back VPLAYER's freezes and thaws only in the viewport that was current when they were made, as AutoCAD
+2021 does; it took them back in any viewport.
+
+**FIXED.** What a file brought by `vl-load-all` into another drawing prints, and what the reactors it raises there print, is
+shown in that drawing; it was thrown away.
+
+**FIXED.** A DIESEL field that showed words and now names a variable AutoCAD 2021 has not, a mistyped one, shows
+`$(GETVAR,??)` as AutoCAD does; it kept the words.
+
+**CHANGED.** A script or a routine that sets variables the app keeps one after another writes the settings file once, at its
+end (at the latest five seconds after the first change), as the sets of a program do; it wrote it once each. A SETVAR typed
+by hand is kept at once, as before.
+
 **FIXED.** A system variable the app keeps (PICKBOX, AUTOSNAPSIZE, ...) set by a program, through Remote, MCP or a
-plugin's `SetVariable`, is kept in the settings at once, not only when the next command ends.
+plugin's `SetVariable`, is kept in the settings without waiting for the next command to end. The writes of a program that
+sets one after another are merged: one a second after the last change (at the latest five seconds after the first), and at
+once when a drawing closes or the program ends. 1,000 alternating sets of AUTOSNAPSIZE took 16.9 s, one write of the file
+each, and take 0.14 s; a crash can lose the changes of the last seconds.
 
 **FIXED.** A table a block was made of with BLOCK's Retain is turned and scaled again: the block's copy was drawn with the
 same picture, and a table of 190.5 by 22 that stayed, scaled by 2 or rotated by 90 degrees, moved and was still drawn as
@@ -188,9 +215,6 @@ of DIMARC under DIMTXTDIRECTION.
 **NEW.** MCP: `list_drawings`, `switch_drawing` and `close_drawing`, for a server attached to an app with several drawings
 open (a close of a modified drawing refuses unless told to save or discard). Python: `drawing.activate()` shows a drawing
 of the app.
-
-**FIXED.** A copy written by MCP's `save_as` or by Remote's `SaveCopy` is told to the drawing's save events, the LISP
-reactors `:vlr-beginSave` and `:vlr-saveComplete` among them, with the path of the copy, as SAVE to another name is.
 
 **CHANGED.** SAVEALL no longer ends the commands waiting in the drawings it saves (a LINE left after its first segments in
 another drawing is still asking for its next point), as AutoCAD 2021's SAVEALL does; what they have drawn is saved.

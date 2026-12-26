@@ -276,6 +276,23 @@ namespace OpenCAD2D
                 return ApplyToBlock(c, constraint);
             }
 
+            if (work.Set.Geometric.Any(g => g.Kind == constraint.Kind && SameRefs(g.Refs, constraint.Refs)))
+            {
+                c.Write(AlreadyExists);
+                return false;
+            }
+
+            // AutoCAD 2021 adds nothing, and says nothing, where fixed objects are asked to lie or stand in a new way: GCHORIZONTAL
+            // of a line fixed whole or at both ends, GCPARALLEL of two such. GCEQUAL only of lines fixed at both ends: of two fixed
+            // whole it is added.
+            if (
+                IsOfDirectionOrLength(constraint.Kind)
+                && constraint.Refs.All(r => IsHeldByFixes(c, work, r, constraint.Kind == CadGeoKind.EqualLength))
+            )
+            {
+                return false;
+            }
+
             string anchor = anchorOverride ?? (constraint.Refs.Count > 0 ? constraint.Refs[0].Handle : null);
             var held =
                 constraint.Kind == CadGeoKind.Symmetric
@@ -416,6 +433,54 @@ namespace OpenCAD2D
         }
 
         private static bool IsPointFix(CadGeoConstraint g) => g.Kind == CadGeoKind.Fix && g.Refs[0].IsPoint;
+
+        /// <summary>What AutoCAD writes where a constraint is there already on the same objects or points.</summary>
+        private const string AlreadyExists = "The constraint already exists on the selected objects.";
+
+        // The same objects or points, in any order.
+        private static bool SameRefs(IReadOnlyList<CadRef> a, IReadOnlyList<CadRef> b) =>
+            a.Count == b.Count && a.All(b.Contains) && b.All(a.Contains);
+
+        private static bool IsOfDirectionOrLength(CadGeoKind kind) =>
+            kind == CadGeoKind.Horizontal
+            || kind == CadGeoKind.Vertical
+            || kind == CadGeoKind.Parallel
+            || kind == CadGeoKind.Perpendicular
+            || kind == CadGeoKind.EqualLength;
+
+        // Whether fixes hold a line or polyline segment: fixed whole (unless pointsAlone), or at the points of its two ends. A
+        // circle or an arc is none.
+        private static bool IsHeldByFixes(CadCommandContext c, CadConstraints.Work work, CadRef r, bool pointsAlone)
+        {
+            CadShape shape = work.Shapes[r.Handle];
+
+            if (shape.Kind != CadShapeKind.Line && shape.Kind != CadShapeKind.Polyline)
+            {
+                return false;
+            }
+
+            if (
+                !pointsAlone
+                && work.Set.Geometric.Any(g =>
+                    g.Kind == CadGeoKind.Fix && !g.Refs[0].IsPoint && g.Refs[0].SameObject(r)
+                )
+            )
+            {
+                return true;
+            }
+
+            var fixedAt = work
+                .Set.Geometric.Where(IsPointFix)
+                .Select(g => CadConstraintShapes.PointOf(work.Shapes[g.Refs[0].Handle], g.Refs[0]))
+                .Where(p => p.HasValue)
+                .Select(p => p.Value)
+                .ToList();
+
+            return new[] { r.Of(CadPart.Start), r.Of(CadPart.End) }.All(e =>
+                CadConstraintShapes.PointOf(shape, e) is GeoPoint2 at
+                && fixedAt.Any(f => f.DistanceTo(at) <= c.Session.Tolerance.EqualPoint)
+            );
+        }
 
         // How many equations the constraint, in the set already, adds beyond the rank it adds, the constraints left out aside.
         private static int AddedRedundancy(

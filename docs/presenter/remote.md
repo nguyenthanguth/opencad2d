@@ -264,7 +264,7 @@ refuses the request in words.
 | `ExportSvg(path, overwrite, request)` | `exportSvg` | the same picture as an SVG file the app writes |
 | `PlotPdf(path, overwrite, CadRemotePlotRequest)` | `plotPdf` | a layout plotted to a PDF of one page, as PLOT to the PDF plotter does (a Display layout plots the live view shown on screen when open, falling back to viewport 1's saved view): its own page setup, or `Paper`, `Scale` or `Fit` for this plot alone, or the `Box` window, or `PlotStyle` (a table of the app's plot style folder, or `none`; feature `plotStyle`); the answer gives the file and the sheet, scale and area of the page |
 | `PublishPdf(path, overwrite, sheets)` | `publishPdf` | 1 to 100 sheets to one PDF, a page each, as PUBLISH does (a Display sheet of the open drawing plots its live view); every sheet is checked before the file or its folder is made. The request also accepts an optional top-level `plotStyle` member, which the app validates so an unknown call-level plot style table name is refused even when every sheet sets its own `plotStyle` |
-| `SaveCopy(path, format, version, overwrite)` | `saveCopy` | a copy of the drawing as a DXF or DWG (`AC1027` and so on) written by the app, the open drawing left as it is; the answer lists what a DWG could not hold; the drawing's save events hear of it, vlr-beginSave and vlr-saveComplete with the copy's path, as of AutoCAD's SAVE to another name |
+| `SaveCopy(path, format, version, overwrite)` | `saveCopy` | a copy of the drawing as a DXF or DWG (`AC1027` and so on) written by the app, the open drawing left as it is; the answer lists what a DWG could not hold; a copy is no save of the drawing, so its save events hear nothing of it |
 | `Audit()` | `audit` | how many errors AUDIT finds, by kind, and the sentences of the first 20; nothing is fixed |
 | `Timings("regen" or "render", layout, runs)` | `timings` | the time of each of 1 to 20 runs in the app, in milliseconds, the request and the pipe not in it |
 | `ExportToFile(what, layout, tolerance, path, overwrite)` and `ExportToFile(what, layout, tolerance, maxEdges, path, overwrite)` | `exportPath` (`path` and optional `maxEdges` of `export`) | the JSON or graph of the drawing (optionally capped at `maxEdges` edges) written to a `.json` file by the app, as UTF-8; a text of any size never crosses the pipe |
@@ -518,7 +518,8 @@ Remote test server and the tests of the app), `ZoomExtents()` makes `CurrentView
 (the `view` answer's `window`): false there, true in the app, where the canvas has its own shape and so a view of its own.
 
 - **Variables kept by the app.** One the app keeps in its settings and not in the drawing (PICKBOX, AUTOSNAPSIZE) is
-  written to the settings as it is set.
+  written to the settings a second after the last change a program made, at once when a drawing closes or the app ends;
+  a program that sets 1,000 in a row writes the file once or twice, not 1,000 times.
 - **Undo.** Each view call is a step of the app named `ZOOM`, `PAN` or `VIEW`, a variable the drawing keeps `SETVAR`; inside a
   [run](#the-channel-of-the-tools-and-runs) they join the run's step, which U takes back whole.
 - **Selection** gives copies as `GetObjects` does, with `HandleOf` and `Modify` working on them, in the order the space lists its

@@ -4373,6 +4373,12 @@ These were checked against AutoCAD 2021 itself: its console ran the commands ove
 wrote was read here, and the DXF written here was loaded into it (its `AssocArray` API gave back each array's kind, counts,
 spacings and the origin and X axis of every item, and AUDIT found 0 errors in each of eight files).
 
+ARRAYPATH also takes a 3D polyline that is not fitted to a curve: the array is associative, stored as AutoCAD 2021 stores it,
+and its items stand along the path's length with its height (on 20 mm steps along (0,0,0), (100,0,0), (100,50,20) the last two
+are at (100, 18.5695, 7.4278) and (100, 37.1391, 14.8556)). An item turns by the direction of the path in plan; AutoCAD 2021 turns it
+up to 1.2 degrees more on a leg that climbs. Align items is kept for the next ARRAYPATH of the session, through U, as
+AutoCAD 2021 keeps it.
+
 ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and the Rectangular, Polar and PAth types of ARRAY) follow `ARRAYASSOCIATIVITY` (1 at
 the start, 0 or 1, kept in Global settings as `GlobalSettings.ArrayAssociativity` / `support.arrayAssociativity` across
 open drawings and restarts, undone by U as in AutoCAD 2021) and update `ARRAYTYPE` (`0` Rectangular, `1` Path, `2` Polar, default `0`, session-scoped), which `ARRAY` uses as its default `<Rectangular>`/`<Path>`/`<Polar>` prompt: at 1 they write
@@ -4493,7 +4499,12 @@ The Parametric tab of AutoCAD 2021, for the objects a small solver can move: lin
 polylines, ellipses, texts, mtexts and splines, drawn in the plane of the world's XY. A constraint is applied by moving the objects
 to meet it, the one picked first held and the others moved to it, and is one undo step; where no place meets it with the
 constraints already there nothing changes and the history says `Constraints cannot be satisfied.`, and a constraint the others
-already imply is refused as over-constraining (AutoCAD's console says nothing for these). The prompts were read from AutoCAD's
+already imply is refused as over-constraining (AutoCAD's console says nothing for these). The same constraint asked again on
+the same objects or points, in either order, is answered `The constraint already exists on the selected objects.`, as AutoCAD
+2021 answers it (a dimension after its value is typed). Where both lines are held by fixes, whole or at both ends,
+GCHORIZONTAL, GCVERTICAL, GCPARALLEL and GCPERPENDICULAR add nothing and say nothing, as AutoCAD 2021 does, and so does
+GCEQUAL of two lines fixed at their ends. GCCOINCIDENT moves only as far as the point needs; AutoCAD 2021 moves a free second
+line, arc or polyline segment bodily. The prompts were read from AutoCAD's
 console, and the files written here were loaded into it.
 
 **Geometric constraints.** GCCOINCIDENT (`Select first point or [Object/Autoconstrain] <Object>:`, a point and a point, or a point
@@ -4529,7 +4540,7 @@ is drawn by the style's variables; a value typed moves the objects at once. DIMC
 form = Dynamic` and asks which; `DCFORM` (and `DIMCONSTRAINT` -> `Form`) loops back to the `DIMCONSTRAINT` prompt after updating the form. DCCONVERT filters non-associative selections (`N was/were filtered out`, exiting silently on empty selection) and turns associative dimensions (linear, aligned, angular, radius, diameter) into constraints
 (`1 associative dimensions converted`, followed by `0 associative dimension(s) could not be converted`). DCDISPLAY (`Enter an option [Show/Hide]<Show>:`, and hidden `Showall`/`Hideall` at both `Select objects:` and `Enter an option [Show/Hide]<Show>:`) shows or hides the dynamic ones of the objects selected, or — for `Showall`/`Hideall` — all dynamic constraints of the drawing.
 
-**An angle that nothing else holds.** Where the two lines of an angle constraint are under no other constraint, a new value turns the second line about the point where they cross and keeps its length, as AutoCAD 2021 does: lines from (0, 0) to (100, 0) and to (70, 70) with ang1 = 30 move the end of the second to (85.73, 49.50) and leave the first. The second line is the second one picked with DCANGULAR, whichever way the angle runs and the lines are drawn: picked the other way round, the flat line turns, to (96.59, 25.88). A second line that stands alone (a line, or a segment of a polyline under nothing else) turns about its own start where the two lines, extended, cross 1000 or more from the origin of the drawing, whether it touches the first or not, and about the crossing where they cross nearer, as AutoCAD 2021 does both: of lines from (3000, 0) to (3100, 0) and from (3070, 70) to (3000, 0), ang1 = 30 keeps (3070, 70) and the other end of the second leaves the first.
+**An angle that nothing else holds.** Where the two lines of an angle constraint are under no other constraint, a new value turns the second line about the point where they cross and keeps its length, as AutoCAD 2021 does: lines from (0, 0) to (100, 0) and to (70, 70) with ang1 = 30 move the end of the second to (85.73, 49.50) and leave the first. Lines, polylines and arcs tied to the second by coincident ends alone turn with it about the same point, as one rigid piece: a third line from (13.43, 46.62) to (22.54, 7.48) on a second line from (0, 0) turned from 74 to 96.756 degrees goes to (-5.71, 48.18) and (17.88, 15.64), as AutoCAD 2021 moves it. The second line is the second one picked with DCANGULAR, whichever way the angle runs and the lines are drawn: picked the other way round, the flat line turns, to (96.59, 25.88). A second line that stands alone (a line, or a segment of a polyline under nothing else) turns about its own start where the two lines, extended, cross 1000 or more from the origin of the drawing, whether it touches the first or not, and about the crossing where they cross nearer, as AutoCAD 2021 does both: of lines from (3000, 0) to (3100, 0) and from (3070, 70) to (3000, 0), ang1 = 30 keeps (3070, 70) and the other end of the second leaves the first.
 
 A fix constraint moves the turning. Where the whole second line, or both its ends, is fixed and nothing is tied to the first, the first turns about its own start, wherever the lines cross, and a segment of a polyline counts as a line: of lines from (10, 0) to (100, 0) and from (20, 20) to (70, 70), ang1 = 30 with the second fixed moves the end of the first to (96.93, 23.29). Where one point of the second line is fixed, it turns about that point: with (70, 70) fixed its other end goes to (-15.73, 20.50). Lines tied to the first by coincidences turn with it as one (one tied only at its start, which does not move, stays), and a length on the first does not hold it. A chain of two or more tied lines turns rigidly here, where AutoCAD 2021 moves the further ones without turning them; a chain through an arc or a polyline, or fixed at its far end, is answered `Constraints cannot be satisfied`.
 
@@ -7201,9 +7212,10 @@ Repeated, it goes back one set at a time. A set is what one command does (LAYISO
 current one is one set), one edit made in the modeless Layer Properties Manager palette (or one change applied to several
 selected rows at once), or one change made on its own, as the layer box makes one. A layer added, renamed or deleted is not a setting: it stays, and a layer renamed or
 deleted since is left out. It takes back the freeze of new viewports (VPLAYER Vpvisdflt) too, and the freezes, thaws and
-overrides of layers in viewports, in whichever viewport they were made; AutoCAD 2021 takes back only those of the viewport
-that was current when they were made, so that there a freeze of another viewport picked from paper space answers `*No
-previous layer status*`. A previously current layer frozen while LAYERPMODE was off is thawed so it can become current again (leaving its other properties as they are), as AutoCAD 2021 does. The words are AutoCAD 2021's: `Restored previous layer status.`, then where they apply `*Warning*
+overrides of layers in viewports. VPLAYER's freezes and thaws go back only in the viewport that was current when they were
+made (the sheet's own in paper space), as in AutoCAD 2021: a freeze of another viewport picked from paper space leaves `*No
+previous layer status*`, and after VPLAYER Freeze All inside a viewport LAYERP thaws that viewport alone. The overrides,
+LAYFRZ and the Layer manager are taken back in whichever viewport they were made. A previously current layer frozen while LAYERPMODE was off is thawed so it can become current again (leaving its other properties as they are), as AutoCAD 2021 does. The words are AutoCAD 2021's: `Restored previous layer status.`, then where they apply `*Warning*
 The current layer is turned off.`, `*Note* The previously current layer was not set because it no longer exists.` and `*Note*
 The linetype of one or more layers could not be restored because the linetype is no longer loaded.`; with nothing kept
 `*No previous layer status*`. LAYERP is one undo step, so U after it brings the change back, and the next LAYERP takes it

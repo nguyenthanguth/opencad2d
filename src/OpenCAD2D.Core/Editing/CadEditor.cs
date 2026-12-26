@@ -522,16 +522,26 @@ namespace OpenCAD2D
                 throw new ArgumentException("The system variable " + variable.Name + " is read only.");
             }
 
-            bool taken = variable.RecordsUndo
-                ? InStep("SETVAR", () => variable.SetFromLisp(_session, value))
-                : variable.SetFromLisp(_session, value);
+            bool outer = _session.IsSettingByProgram;
+            _session.IsSettingByProgram = true;
 
-            if (!taken)
+            try
             {
-                throw new ArgumentException("The value " + Shown(value) + " is refused for " + variable.Name + ".");
-            }
+                bool taken = variable.RecordsUndo
+                    ? InStep("SETVAR", () => variable.SetFromLisp(_session, value))
+                    : variable.SetFromLisp(_session, value);
 
-            _session.RaiseVariableSetByProgram();
+                if (!taken)
+                {
+                    throw new ArgumentException("The value " + Shown(value) + " is refused for " + variable.Name + ".");
+                }
+
+                _session.RaiseVariableSetByProgram();
+            }
+            finally
+            {
+                _session.IsSettingByProgram = outer;
+            }
         }
 
         private CadSystemVariable Variable(string name)

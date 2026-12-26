@@ -1921,10 +1921,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Writes a copy that <see cref="SaveCopyAsSave"/> does not write (the one of MCP's save_as and of Remote, made from the
-        /// drawing without stamping it) and tells of it as a save is told: the handlers of <see cref="BeginSave"/> and
-        /// <see cref="SaveComplete"/> (<see cref="AbortSave"/> where it fails) and the reactors of vlr-beginSave and
-        /// vlr-saveComplete, with the path of the copy.
+        /// Writes a copy that <see cref="SaveCopyAsSave"/> does not write and tells of it as a save is told: the handlers of
+        /// <see cref="BeginSave"/> and <see cref="SaveComplete"/> (<see cref="AbortSave"/> where it fails) and the reactors of
+        /// vlr-beginSave and vlr-saveComplete, with the path of the copy. Nothing calls it since the copies of MCP's save_as and
+        /// of Remote became no saves of the drawing.
         /// </summary>
         /// <param name="path">The full path of the copy.</param>
         /// <param name="write">Writes the copy and gives what it has to say.</param>

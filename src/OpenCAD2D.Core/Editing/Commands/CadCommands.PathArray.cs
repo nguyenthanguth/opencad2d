@@ -49,6 +49,9 @@ namespace OpenCAD2D
             }
         }
 
+        // Align items as ARRAYPATH left it last, which AutoCAD 2021 keeps for the session; U does not take it back.
+        private const string PathAlignKey = "arraypathalign";
+
         /// <summary>
         /// The path array of the objects selected: the path curve asked, then the options of the array offered with the array as
         /// it stands shown, until eXit or Enter makes it. The first item stays where the objects are when the array begins at
@@ -110,7 +113,10 @@ namespace OpenCAD2D
                         : Flat(curve.EndPoint).DistanceTo(pickedAt.Value)
                             < Flat(curve.StartPoint).DistanceTo(pickedAt.Value)
                 );
-            var array = new CadPathArray(curve, total, closed, fromEnd);
+            var array = new CadPathArray(curve, total, closed, fromEnd)
+            {
+                Align = c.Remembered(PathAlignKey, 1.0) != 0.0,
+            };
             GeoAabb3 box = Extents(c, c.Selected);
             double wide =
                 box.IsEmpty || !(box.Max.X - box.Min.X > c.Session.Tolerance.EqualPoint)
@@ -364,6 +370,7 @@ namespace OpenCAD2D
                         array.Align ? "Yes" : "No"
                     );
                     array.Align = c.Input.Kind == CadInputKind.Keyword ? c.Input.Is("Yes") : array.Align;
+                    c.Remember(PathAlignKey, array.Align ? 1.0 : 0.0);
                     continue;
                 }
 

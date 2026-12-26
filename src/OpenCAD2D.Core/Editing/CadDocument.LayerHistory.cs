@@ -33,6 +33,12 @@ namespace OpenCAD2D
         public bool LayerPreviousMode { get; set; } = true;
 
         /// <summary>
+        /// The handle of the one viewport whose freezes are kept for LAYERP while VPLAYER writes, the viewport current then; null
+        /// for every viewport written in.
+        /// </summary>
+        internal string LayerFreezesKeptIn { get; set; }
+
+        /// <summary>
         /// Opens a set of layer changes that LAYERP takes back together, as the Layer manager does for the length of its
         /// dialog: the changes made until <see cref="EndLayerSet"/> are one set, each still its own undo step. Sets nest; the
         /// outermost counts.
@@ -522,6 +528,10 @@ namespace OpenCAD2D
             {
                 if (
                     IsViewportFreeze(record)
+                    && (
+                        document.LayerFreezesKeptIn == null
+                        || string.Equals(record.Handle, document.LayerFreezesKeptIn, StringComparison.OrdinalIgnoreCase)
+                    )
                     && _watched.Add(record.Handle)
                     && document.FindEntity(record.Handle) is DxfViewport frozen
                 )

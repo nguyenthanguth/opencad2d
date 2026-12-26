@@ -2045,7 +2045,8 @@ AutoLISP is rebuilt from its parameters and body, and a built-in is the other dr
 across. `(vl-propagate 'ghd)` sets `ghd` in every other open drawing to the value it has here, and in every drawing opened
 afterwards, and gives that value; `(vl-propagate 'nosuchvar)` is `nil` and sends nothing. `(vl-load-all "file.lsp")` loads
 the file here as `load` does, and in every other drawing. The other drawings take it when they next run AutoLISP, and the
-one opened later at its first form; AutoCAD reaches them at once, which a routine can see only by switching drawings.
+one opened later at its first form; AutoCAD reaches them at once, which a routine can see only by switching drawings. What
+the file and the reactors it raises print there is written in that drawing before what its next evaluation writes.
 `(vl-doc-set 'ghd2 9)` sets a variable in the drawing and `(vl-doc-ref "ghd")` reads one, a symbol or a string, which is all
 a drawing's own namespace needs, since the presenter has no other kind.
 

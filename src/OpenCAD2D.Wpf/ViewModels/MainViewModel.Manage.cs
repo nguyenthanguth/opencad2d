@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows.Input;
+using System.Windows.Threading;
 using GeometryHelper;
 using OpenCAD2D.Plugins;
 
@@ -386,6 +388,75 @@ namespace OpenCAD2D.Wpf
         internal void ChangeSettings(Action<GlobalSettings> change, string what)
         {
             change(_settings);
+            SaveSettings(what);
+        }
+
+        // Writes of variables set one after another, by a program, a script or a routine, are merged: one a second after the last
+        // change, and at the latest five seconds after the first one not written, so that a crash loses
+        // only the last moments.
+        private static readonly TimeSpan SettingsDelay = TimeSpan.FromSeconds(1);
+        private static readonly TimeSpan SettingsDelayLimit = TimeSpan.FromSeconds(5);
+        private DispatcherTimer _settingsTimer;
+        private Stopwatch _settingsWaiting;
+        private string _settingsWaitingFor;
+
+        // How many lines typed (Execute) are being run, which end with a flush of what their routines and scripts left waiting.
+        private int _executingLine;
+
+        /// <summary>
+        /// Writes what changed in the settings to <see cref="SettingsPath"/>: at once, except while a program sets a variable
+        /// (<see cref="CadEditor.SetVariable"/>) or while a script or a routine that a line typed runs, where the write waits for
+        /// <see cref="FlushSettings"/> (which the end of the line calls) or a short while.
+        /// </summary>
+        /// <param name="what">What changed, for the log.</param>
+        internal void SaveSettings(string what)
+        {
+            bool merged = _files.Values.Any(f =>
+                f.Session != null
+                && (
+                    f.Session.IsSettingByProgram
+                    || (_executingLine > 0 && (f.Session.IsPumpingLisp || f.Session.IsScriptRunning))
+                )
+            );
+
+            if (!merged || _settingsWaiting?.Elapsed >= SettingsDelayLimit)
+            {
+                WriteSettings(what);
+                return;
+            }
+
+            _settingsWaiting = _settingsWaiting ?? Stopwatch.StartNew();
+            _settingsWaitingFor = what;
+
+            if (_settingsTimer == null)
+            {
+                _settingsTimer = new DispatcherTimer(
+                    DispatcherPriority.Background,
+                    System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher
+                )
+                {
+                    Interval = SettingsDelay,
+                };
+                _settingsTimer.Tick += (s, e) => FlushSettings();
+            }
+
+            _settingsTimer.Stop();
+            _settingsTimer.Start();
+        }
+
+        /// <summary>Writes at once the settings a program's changes left waiting; does nothing where none are.</summary>
+        internal void FlushSettings()
+        {
+            if (_settingsWaiting != null)
+            {
+                WriteSettings(_settingsWaitingFor);
+            }
+        }
+
+        private void WriteSettings(string what)
+        {
+            _settingsTimer?.Stop();
+            _settingsWaiting = null;
 
             try
             {
