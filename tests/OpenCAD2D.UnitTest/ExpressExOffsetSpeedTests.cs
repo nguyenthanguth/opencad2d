@@ -12,6 +12,7 @@ namespace OpenCAD2D.UnitTest
     public sealed class ExpressExOffsetSpeedTests
     {
         [Fact]
+        [Trait("Category", "Timing")]
         public void TwoThousandLinesAreOffsetWithoutComparingEachWithAll()
         {
             CadDocument document = Blank();

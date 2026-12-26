@@ -175,6 +175,25 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> CopyBase(CadCommandContext c) => Copying(c, false, true);
 
+        /// <summary>
+        /// COPYHIST: puts the lines of the command history on the Clipboard as text, the oldest first, as AutoCAD's does. The
+        /// history keeps 400 lines unless the settings say otherwise.
+        /// </summary>
+        private static IEnumerable<CadPrompt> CopyHistory(CadCommandContext c)
+        {
+            try
+            {
+                c.Session.Clipboard.SetData(new CadClipboardData(null, string.Join("\r\n", c.Session.History)));
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                GeometryHelperLog.Warn("CadCommands: COPYHIST could not put the history on the Clipboard.", exception);
+                c.Write("The history could not be copied to the Clipboard: " + exception.Message);
+            }
+
+            yield break;
+        }
+
         /// <summary>COPYCLIP, CUTCLIP and COPYBASE: the base point first for COPYBASE, then the objects, as AutoCAD asks them.</summary>
         private static IEnumerable<CadPrompt> Copying(CadCommandContext c, bool cut, bool askBase)
         {

@@ -95,6 +95,42 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        // A polar array with an item moved on its own keeps it the same way off its new place, not turned about the centre: of
+        // 16 lines round (0, 0) from 50 out, item 8 moved by (1, 6), then 20 items (AutoCAD 2021: (-43.496, 38.328)).
+        [Fact]
+        public void ArrayEdit_KeepsAMovedItemOfAPolarArray()
+        {
+            string folder = Directory
+                .CreateDirectory(Path.Combine(Path.GetTempPath(), "moved-" + Guid.NewGuid().ToString("N")))
+                .FullName;
+
+            try
+            {
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+                Run(session, "CIRCLE", P(55, 0), "2");
+                string circle = All<DxfCircle>(document.ModelSpace).Single().Handle;
+                Run(session, "ARRAYPOLAR", new[] { circle }, Enter, P(0, 0), "I", "16", "X");
+
+                DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+                string file = Path.Combine(folder, "moved.dxf");
+                document.SaveAs(file, "AC1032", null);
+                var lines = File.ReadAllLines(file).ToList();
+                Move(lines, insert, -55, 0);
+                File.WriteAllLines(file, lines);
+
+                CadDocument moved = CadDocument.Open(file);
+                string array = Assert.Single(All<DxfBlockReference>(moved.ModelSpace)).Handle;
+                Run(Session(moved), "ARRAYEDIT", new[] { array }, "Items", "20", "", "eXit");
+
+                Assert.Contains("-43.496,38.328", Items(moved));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
         // Flags 32 + 2 more (moved), as AutoCAD 2021 writes an item it has just moved, and the matrix of a move by (1, 6) on
         // the item drawn at (x, y), its INSERT moved with it.
         private static void Move(List<string> lines, DxfBlockReference insert, double x, double y)

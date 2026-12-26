@@ -23,6 +23,10 @@ namespace OpenCAD2D
         /// <summary>The message of constraints no place can meet.</summary>
         internal const string CannotSatisfy = "Constraints cannot be satisfied.";
 
+        /// <summary>What AutoCAD 2021 says of a constraint that repeats what the objects are held by.</summary>
+        internal const string Inconsistent =
+            "Dimensional value or resultant geometry is inconsistent with existing configuration";
+
         /// <summary>The heaviest weight, that of a number an edit has just placed (or a symmetry axis held still).</summary>
         private const double Pinned = 1E30;
 

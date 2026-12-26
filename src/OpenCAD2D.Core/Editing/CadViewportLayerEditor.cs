@@ -819,7 +819,7 @@ namespace OpenCAD2D
 
                     if (record.HasOverrides)
                     {
-                        records.Add(RemoveRecord(record, "All viewports"));
+                        records.Add(RemoveRecord(record, null));
                     }
                 }
             }
@@ -869,14 +869,18 @@ namespace OpenCAD2D
             });
         }
 
-        private static CadEditRecord RemoveRecord(DxfLayerTableRecord record, string where) =>
+        private static CadEditRecord RemoveRecord(DxfLayerTableRecord record, string viewport) =>
             new CadEditRecord(
                 CadEditRecordKind.TableChanged,
                 null,
                 "Remove viewport overrides of " + record.Name,
-                where,
+                viewport ?? "All viewports",
                 null
-            );
+            )
+            {
+                OverrideLayer = record.Name,
+                OverrideViewport = viewport,
+            };
 
         /// <summary>
         /// Takes out one override property (Color, Ltype, LWeight, TRansparency or PStyle) or all overrides of layers in one
@@ -955,6 +959,10 @@ namespace OpenCAD2D
                                 target.Handle,
                                 null
                             )
+                            {
+                                OverrideLayer = record.Name,
+                                OverrideViewport = target.Handle,
+                            }
                         );
                     }
                 }
@@ -1242,6 +1250,10 @@ namespace OpenCAD2D
                             old(document.Database.LayerTable[layer].GetViewportOverrides(target)),
                             value
                         )
+                        {
+                            OverrideLayer = layer,
+                            OverrideViewport = target.Handle,
+                        }
                     );
                 }
             }

@@ -184,7 +184,7 @@ namespace OpenCAD2D
                 else
                 {
                     point = Path.GetPointAtDist(at);
-                    along = Path.GetFirstDerivative(Path.GetParameterAtDistance(at));
+                    along = Path.GetFirstDerivative(k == 0 ? Path.GetParameterAtDistance(at) : Arriving(at));
                 }
                 double flat = Math.Sqrt(along.X * along.X + along.Y * along.Y);
                 GeoVector2 tangent = flat > 1E-12 ? new GeoVector2(along.X / flat, along.Y / flat) : last;
@@ -231,6 +231,23 @@ namespace OpenCAD2D
             }
 
             return moves;
+        }
+
+        // The parameter whose derivative turns the item at a distance: on a corner of a polyline, one a hair back along the way
+        // the items run, so that the item is turned by the leg it comes along, as AutoCAD 2021 turns it run either way.
+        private double Arriving(double at)
+        {
+            double parameter = Path.GetParameterAtDistance(at);
+
+            if (
+                !(Path is DxfPolyline || Path is DxfPolyline2d || Path is DxfPolyline3d)
+                || Math.Abs(parameter - Math.Round(parameter)) > 1E-7
+            )
+            {
+                return parameter;
+            }
+
+            return Path.GetParameterAtDistance(Math.Min(Math.Max(at + (FromEnd ? 1E-5 : -1E-5), 0.0), Length));
         }
 
         /// <summary>The turn of an item: none where it is not aligned, the plan turned from the direction of the first item to the path's where it is, and for Normal the path along the item's Z axis.</summary>

@@ -28,7 +28,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Hatch(CadCommandContext c)
         {
-            if (c.Session.RunsForLisp)
+            if (c.Session.RunsForLisp && !c.Session.InitDialogsRunning)
             {
                 foreach (CadPrompt prompt in HatchClassic(c))
                 {

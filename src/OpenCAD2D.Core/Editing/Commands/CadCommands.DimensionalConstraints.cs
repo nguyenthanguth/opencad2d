@@ -355,10 +355,13 @@ namespace OpenCAD2D
 
             CadRef first = null;
             CadRef second = null;
-            CadPrompt ask = CadPrompt.ForEntity(
-                "Specify first constraint point",
-                mode == 'A' ? new[] { "Object", "Point & line", "2Lines" } : new[] { "Object" },
-                "Object"
+            CadPrompt ask = Asking(
+                work,
+                CadPrompt.ForEntity(
+                    "Specify first constraint point",
+                    mode == 'A' ? new[] { "Object", "Point & line", "2Lines" } : new[] { "Object" },
+                    "Object"
+                )
             );
 
             yield return ask;
@@ -367,13 +370,13 @@ namespace OpenCAD2D
             {
                 CadRef pt = null;
                 CadRef line = null;
-                yield return CadPrompt.ForEntity("Specify constraint point", new[] { "Line" }, "Line");
+                yield return Asking(work, CadPrompt.ForEntity("Specify constraint point", new[] { "Line" }, "Line"));
 
                 if (c.Input.IsNone || c.Input.Is("Line"))
                 {
                     while (line == null)
                     {
-                        yield return CadPrompt.ForEntity("Select line");
+                        yield return Asking(work, CadPrompt.ForEntity("Select line"));
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -395,7 +398,7 @@ namespace OpenCAD2D
 
                     while (pt == null)
                     {
-                        yield return CadPrompt.ForEntity("Specify constraint point");
+                        yield return Asking(work, CadPrompt.ForEntity("Specify constraint point"));
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -409,7 +412,7 @@ namespace OpenCAD2D
                 {
                     while (line == null)
                     {
-                        yield return CadPrompt.ForEntity("Select line");
+                        yield return Asking(work, CadPrompt.ForEntity("Select line"));
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -465,7 +468,7 @@ namespace OpenCAD2D
 
                 while (line1 == null)
                 {
-                    yield return CadPrompt.ForEntity("Select first line");
+                    yield return Asking(work, CadPrompt.ForEntity("Select first line"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -489,7 +492,7 @@ namespace OpenCAD2D
 
                 while (line2 == null)
                 {
-                    yield return CadPrompt.ForEntity("Select second line to make parallel");
+                    yield return Asking(work, CadPrompt.ForEntity("Select second line to make parallel"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -540,7 +543,7 @@ namespace OpenCAD2D
 
                 while (line == null)
                 {
-                    yield return CadPrompt.ForEntity("Select object");
+                    yield return Asking(work, CadPrompt.ForEntity("Select object"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -567,7 +570,7 @@ namespace OpenCAD2D
             {
                 while (second == null)
                 {
-                    yield return CadPrompt.ForEntity("Specify second constraint point");
+                    yield return Asking(work, CadPrompt.ForEntity("Specify second constraint point"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -636,7 +639,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForEntity("Select first line or arc", new[] { "3Point" }, "3Point");
+            yield return Asking(work, CadPrompt.ForEntity("Select first line or arc", new[] { "3Point" }, "3Point"));
 
             if (c.Input.IsNone || c.Input.Is("3Point"))
             {
@@ -644,7 +647,7 @@ namespace OpenCAD2D
 
                 while (vertex == null)
                 {
-                    yield return CadPrompt.ForEntity("Specify angle vertex");
+                    yield return Asking(work, CadPrompt.ForEntity("Specify angle vertex"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -658,7 +661,7 @@ namespace OpenCAD2D
 
                 while (p1 == null)
                 {
-                    yield return CadPrompt.ForEntity("Specify first angle constraint point");
+                    yield return Asking(work, CadPrompt.ForEntity("Specify first angle constraint point"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -681,7 +684,7 @@ namespace OpenCAD2D
 
                 while (p2 == null)
                 {
-                    yield return CadPrompt.ForEntity("Specify second angle constraint point");
+                    yield return Asking(work, CadPrompt.ForEntity("Specify second angle constraint point"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -764,7 +767,7 @@ namespace OpenCAD2D
 
             while (second == null)
             {
-                yield return CadPrompt.ForEntity("Select second line");
+                yield return Asking(work, CadPrompt.ForEntity("Select second line"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -895,7 +898,7 @@ namespace OpenCAD2D
 
             while (round == null)
             {
-                yield return CadPrompt.ForEntity("Select arc or circle");
+                yield return Asking(work, CadPrompt.ForEntity("Select arc or circle"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {

@@ -11,13 +11,88 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// A lone angle constraint between two lines. The expected values are those of AutoCAD 2021's accoreconsole (DIMANGULAR,
-    /// DIMCONSTRAINT Convert, then -PARAMETERS Edit): the first picked line stays, the second turns about the point where they cross
-    /// and keeps its length. A drawing of AutoCAD's may keep the angle at another sector (135 for 45): it is read at that sector.
+    /// DIMCONSTRAINT Convert, then -PARAMETERS Edit): the first picked line stays, the second turns about the point where they
+    /// cross, where that is under 1000 from the origin, else about its own start, and keeps its length. A drawing of AutoCAD's may keep the angle at another sector (135 for 45): it is read at that sector.
     /// </summary>
     public sealed class AngleConstraintTurnTests
     {
         private static double[] Ends(DxfLine line) =>
             new[] { line.StartPoint.X, line.StartPoint.Y, line.EndPoint.X, line.EndPoint.Y };
+
+        [Theory]
+        // Where the two lines cross, the second line from and to (as distances from there along 45 degrees), and whether it keeps
+        // its start: AutoCAD 2021 turns about the crossing within 1000 of the origin, about the start beyond.
+        [InlineData(999.999, 0, 28.28, 98.99, false)]
+        [InlineData(-999, 0, 28.28, 98.99, false)]
+        [InlineData(707, 707, 28.28, 98.99, false)]
+        [InlineData(1000, 0, 28.28, 98.99, true)]
+        [InlineData(708, 708, 28.28, 98.99, true)]
+        [InlineData(0, -1001, 28.28, 98.99, true)]
+        [InlineData(3000, 0, 98.99, 28.28, true)]
+        // The two touching and crossing, far off.
+        [InlineData(3000, 0, -40, 60, true)]
+        [InlineData(3000, 0, 0, 60, true)]
+        public void ALoneSecondLine_TurnsAboutItsStart_WhereTheyCrossFarFromTheOrigin(
+            double x,
+            double y,
+            double from,
+            double to,
+            bool keepsStart
+        )
+        {
+            double k = Math.Sqrt(0.5);
+            CadCommandSession session = Session(Blank());
+            session.Tolerance = Tolerance.Default;
+            Run(session, "LINE", P(x - 50, y), P(x + 100, y), Enter);
+            Run(session, "LINE", P(x + from * k, y + from * k), P(x + to * k, y + to * k), Enter);
+            double middle = from + 0.37 * (to - from);
+            Run(session, "DCANGULAR", P(x + 5.5, y), P(x + middle * k, y + middle * k), P(x + 60, y + 20), Enter);
+
+            Run(session, "-PARAMETERS", "E", "ang1", "30");
+
+            DxfLine second = All<DxfLine>(session.Document.ModelSpace).Last();
+            // The point that stays: the start, or the crossing, which leaves the start turned about it.
+            double turned = keepsStart ? 0.0 : from;
+            double startX = x + (from - turned) * k + turned * Math.Cos(Math.PI / 6.0);
+            double startY = y + (from - turned) * k + turned * Math.Sin(Math.PI / 6.0);
+            Assert.InRange(second.StartPoint.X, startX - 0.001, startX + 0.001);
+            Assert.InRange(second.StartPoint.Y, startY - 0.001, startY + 0.001);
+            Assert.InRange(
+                second.EndPoint.X - second.StartPoint.X - (to - from) * Math.Cos(Math.PI / 6.0),
+                -0.001,
+                0.001
+            );
+            Assert.InRange(
+                second.EndPoint.Y - second.StartPoint.Y - (to - from) * Math.Sin(Math.PI / 6.0),
+                -0.001,
+                0.001
+            );
+        }
+
+        // AutoCAD 2021: the segment of a lone polyline turns as a line does, and its other vertices stay.
+        [Theory]
+        [InlineData(0, 24.4949, 14.1421, 85.7321, 49.4975)]
+        [InlineData(3000, 3020, 20, 3081.2372, 55.3553)]
+        public void ALonePolylineSegment_TurnsAsALine(double x, double fromX, double fromY, double toX, double toY)
+        {
+            CadCommandSession session = Session(Blank());
+            session.Tolerance = Tolerance.Default;
+            Run(session, "LINE", P(x + 10, 0), P(x + 100, 0), Enter);
+            Run(session, "PLINE", P(x + 20, 20), P(x + 70, 70), P(x + 100, 30), Enter);
+            Run(session, "DCANGULAR", P(x + 43, 0), P(x + 38.5, 38.5), P(x + 90, 20), Enter);
+
+            Run(session, "-PARAMETERS", "E", "ang1", "30");
+
+            DxfPolyline path = All<DxfPolyline>(session.Document.ModelSpace).Single();
+            double[] wanted = { fromX, fromY, toX, toY, x + 100, 30 };
+
+            for (int i = 0; i < 3; i++)
+            {
+                GeoPoint2 vertex = path.GetPoint2dAt(i);
+                Assert.InRange(vertex.X, wanted[2 * i] - 0.001, wanted[2 * i] + 0.001);
+                Assert.InRange(vertex.Y, wanted[2 * i + 1] - 0.001, wanted[2 * i + 1] + 0.001);
+            }
+        }
 
         [Theory]
         // The two lines, the points picked on them in order, the angle typed, and where each line ends up.

@@ -670,10 +670,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Turns the second line of an angle's constraint about the point where the two lines cross, its length kept, to meet
-        /// the angle, where no other constraint is tied to that line: AutoCAD 2021 keeps the first picked line as it is (of
-        /// lines from (0, 0) to (100, 0) and to (70, 70), ang1 = 30 moves the end of the second to (85.73, 49.50)). Parallel
-        /// lines cross nowhere and are left to the solve. Where a fix constraint holds one point of the second line and nothing
+        /// Turns the second line of an angle's constraint, a line or the segment of a polyline, to meet the angle, its length
+        /// kept, where no other constraint is tied to it: AutoCAD 2021 keeps the first picked line as it is. It turns about the
+        /// point where the two cross where that is under 1000 from the origin (of lines from (0, 0) to (100, 0) and to
+        /// (70, 70), ang1 = 30 moves the end of the second to (85.73, 49.50)), and about the second's own start where it is
+        /// farther, whether or not they touch (of lines from (3010, 0) to (3100, 0) and from (3020, 20) to (3070, 70), the
+        /// second keeps (3020, 20) and ends at (3081.23, 55.35)). Parallel lines cross nowhere and are left to the solve.
+        /// Where a fix constraint holds one point of the second line and nothing
         /// else does, it turns about that point. Where fix constraints hold the whole second line, or both its ends, and nothing
         /// is tied to the first, the first turns about its own start: from (10, 0) to (100, 0) against a held line at 45 degrees,
         /// ang1 = 30 moves its end to (96.93, 23.29).
@@ -691,8 +694,11 @@ namespace OpenCAD2D
             // Which line turns: the second, unless something is tied to it that fix constraints alone do not explain.
             Pt? pivot = null;
             bool turnFirst = false;
+            List<string> chain = null;
 
-            if (!IsLoneLine(problem, set, angle, second.Handle))
+            bool lone = IsLone(problem, set, angle, second.Handle);
+
+            if (!lone)
             {
                 List<CadGeoConstraint> held = set.Geometric.Where(c => c.Refs.Any(r => Of(r, second.Handle))).ToList();
 
@@ -719,8 +725,7 @@ namespace OpenCAD2D
                 }
                 else if (
                     (held.Count == 1 || BothEnds(held))
-                    && !set.Geometric.Any(c => c.Refs.Any(r => Of(r, first.Handle)))
-                    && !set.Dimensional.Any(c => c != angle && !c.IsReference && c.Refs.Any(r => Of(r, first.Handle)))
+                    && (chain = Chain(problem, set, angle, first.Handle, second.Handle)) != null
                 )
                 {
                     turnFirst = true;
@@ -766,24 +771,118 @@ namespace OpenCAD2D
             double turn = -Math.Atan2(rx * wy - ry * wx, rx * wx + ry * wy);
             Seg turned = turnFirst ? a : b;
             turn = turnFirst ? -turn : turn;
+
+            // AutoCAD 2021 measured, 120 cases: a lone line whose crossing is 999.999 from the origin turns about the crossing,
+            // one at 1000 about its own start. An angle already met turns by rounding only and keeps the crossing.
+            if (lone && Math.Abs(turn) > 1E-9 && Math.Sqrt(cx * cx + cy * cy) > LoneTurnReach - 1E-6)
+            {
+                cx = b.P.X(v);
+                cy = b.P.Y(v);
+            }
             double cos = Math.Cos(turn);
             double sin = Math.Sin(turn);
 
-            foreach (Pt point in new[] { turned.P, turned.Q })
+            // Of a polyline the segment of the angle turns and the other vertices stay; the lines tied to it turn whole.
+            var points = new List<int> { turned.P.A, turned.Q.A };
+
+            if (turnFirst)
             {
-                double x = point.X(v) - cx;
-                double y = point.Y(v) - cy;
-                problem.X[point.A] = cx + x * cos - y * sin;
-                problem.X[point.A + 1] = cy + x * sin + y * cos;
+                points.AddRange(PointsOf(problem, chain.Skip(1)));
+            }
+
+            foreach (int at in points)
+            {
+                double x = v[at] - cx;
+                double y = v[at + 1] - cy;
+                problem.X[at] = cx + x * cos - y * sin;
+                problem.X[at + 1] = cy + x * sin + y * cos;
             }
         }
 
-        // Whether no constraint but this one is tied to the object, a line.
-        private static bool IsLoneLine(Problem problem, CadConstraintSet set, CadDimConstraint own, string handle) =>
+        // The lines that turn with the first where the second is held: the first and what is tied to it by coincidences, in the
+        // order found. Null where the second is one of them, one is no line, or something else holds one: another relation, or a
+        // dimension that is an angle or reaches outside them. AutoCAD 2021 turns a chain of coincident lines, and a line with a
+        // length, as one about the first line's start.
+        private static List<string> Chain(
+            Problem problem,
+            CadConstraintSet set,
+            CadDimConstraint angle,
+            string first,
+            string second
+        )
+        {
+            var chain = new List<string> { first };
+
+            for (int i = 0; i < chain.Count; i++)
+            {
+                if (
+                    !problem.Shapes.TryGetValue(chain[i], out CadShape shape)
+                    || (shape.Kind != CadShapeKind.Line && (i > 0 || shape.Kind != CadShapeKind.Polyline))
+                )
+                {
+                    return null;
+                }
+
+                foreach (CadGeoConstraint c in set.Geometric.Where(c => c.Refs.Any(r => Of(r, chain[i]))))
+                {
+                    if (c.Kind != CadGeoKind.Coincident)
+                    {
+                        return null;
+                    }
+
+                    // What is tied to the first line's start alone stays with that point, which the turn does not move.
+                    if (i == 0 && c.Refs.Any(r => Of(r, first) && r.Part == CadPart.Start))
+                    {
+                        continue;
+                    }
+
+                    foreach (CadRef r in c.Refs)
+                    {
+                        if (Of(r, second))
+                        {
+                            return null;
+                        }
+
+                        if (!chain.Contains(r.Handle, StringComparer.OrdinalIgnoreCase))
+                        {
+                            chain.Add(r.Handle);
+                        }
+                    }
+                }
+            }
+
+            bool other = set.Dimensional.Any(c =>
+                c != angle
+                && !c.IsReference
+                && c.Refs.Any(r => chain.Contains(r.Handle, StringComparer.OrdinalIgnoreCase))
+                && (
+                    c.Kind == CadDimKind.Angular
+                    || !c.Refs.All(r => chain.Contains(r.Handle, StringComparer.OrdinalIgnoreCase))
+                )
+            );
+
+            return other ? null : chain;
+        }
+
+        // Where in the numbers each point of the lines begins.
+        private static IEnumerable<int> PointsOf(Problem problem, IEnumerable<string> lines) =>
+            lines.SelectMany(h =>
+                Enumerable.Range(0, problem.Shapes[h].Values.Length / 2).Select(i => problem.At[h] + 2 * i)
+            );
+
+        // How far from the origin two lines may cross for a lone one of an angle still to turn about the crossing.
+        private const double LoneTurnReach = 1000.0;
+
+        // Whether no constraint but this one is tied to the object, a line or a polyline.
+        private static bool IsLone(Problem problem, CadConstraintSet set, CadDimConstraint own, string handle) =>
             problem.Shapes.TryGetValue(handle, out CadShape shape)
-            && shape.Kind == CadShapeKind.Line
+            && (shape.Kind == CadShapeKind.Line || shape.Kind == CadShapeKind.Polyline)
             && !set.Geometric.Any(c => c.Refs.Any(r => Of(r, handle)))
             && !set.Dimensional.Any(c => c != own && !c.IsReference && c.Refs.Any(r => Of(r, handle)));
+
+        // Whether no constraint but this one is tied to the object, a line.
+        private static bool IsLoneLine(Problem problem, CadConstraintSet set, CadDimConstraint own, string handle) =>
+            IsLone(problem, set, own, handle) && problem.Shapes[handle].Kind == CadShapeKind.Line;
 
         private static bool BothEnds(List<CadGeoConstraint> held) =>
             held.Count == 2

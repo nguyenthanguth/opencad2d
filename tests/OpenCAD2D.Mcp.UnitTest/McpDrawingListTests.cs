@@ -66,5 +66,29 @@ namespace OpenCAD2D.Mcp.UnitTest
             JsonNode left = ((JsonArray)(await harness.CallAsync("list_drawings"))["drawings"]).Single();
             Assert.Equal("other.dxf", (string)left["name"]);
         }
+
+        [Fact]
+        public async Task Close_WithSave_WhileARoutineWaits_IsRefused_AndSavesNothing()
+        {
+            string folder = TestFolder.Make("drawings-routine-waits");
+            string path = Path.Combine(folder, "worked.dxf");
+            CadDocument.From(new GeometryHelper.Dxf.DxfDatabase("AC1032"), "worked.dxf").SaveAs(path);
+            using TestApp app = TestApp.Start();
+            await app.OpenAsync(path);
+            await using McpHarness harness = await McpHarness.StartAsync(
+                new McpOptions { Attach = true, RemoteFolder = app.Folder }
+            );
+            await harness.CallAsync("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 10.0, 0.0 }));
+            byte[] before = File.ReadAllBytes(path);
+            Assert.Equal("DONE", app.Tell("type (getpoint)"));
+
+            string refused = await harness.FailAsync("close_drawing", ("save", true));
+
+            Assert.Contains("The drawing was not saved.", refused);
+            Assert.Equal(before, File.ReadAllBytes(path));
+            Assert.Equal("DONE", app.Tell("escape"));
+            Assert.True((bool)(await harness.CallAsync("close_drawing", ("save", true)))["saved"]);
+            Assert.NotEqual(before, File.ReadAllBytes(path));
+        }
     }
 }
