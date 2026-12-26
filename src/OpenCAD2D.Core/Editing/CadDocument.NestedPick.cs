@@ -494,6 +494,13 @@ namespace OpenCAD2D
 
                     double area = (box.Max.X - box.Min.X) * (box.Max.Y - box.Min.Y);
 
+                    // AutoCAD 2021 takes a line within the aperture before the fill the pick is inside of: a fill reached
+                    // only by being picked in counts as one at the aperture's edge.
+                    if (distance <= 1E-9 && (entity is DxfHatch || entity is DxfSolid || entity is DxfWipeout))
+                    {
+                        distance = _aperture;
+                    }
+
                     if (
                         distance <= _aperture
                         && (distance < _least - 1E-9 || distance <= _least + 1E-9 && area < _area)

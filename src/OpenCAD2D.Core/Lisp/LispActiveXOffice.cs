@@ -193,7 +193,6 @@ namespace OpenCAD2D.Lisp
         {
             RefuseAs("-PURGE");
             Session.OpenLispStep();
-            Session.HoldLispStep();
             CadCommands.PurgeUnusedNames(Document, (records, apply) => Session.Apply("ACTIVEX", records, apply));
             return null;
         }

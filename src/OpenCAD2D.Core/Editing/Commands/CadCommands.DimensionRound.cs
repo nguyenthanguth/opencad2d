@@ -111,7 +111,7 @@ namespace OpenCAD2D
             // AutoCAD 2021 writes a second line at \X, and stands words parted so on their line, not above it; where it places
             // them itself along a line outside the circle it writes them as two, one over the line and one under it.
             bool parted = TrySplitDimensionX(words, out string over, out string under);
-            words = words.Replace("\\X", "\\P");
+            words = parted ? over + "\\P" + under : words;
             Sizes(
                 style,
                 dimscale,
@@ -1740,8 +1740,8 @@ namespace OpenCAD2D
         {
             wordsFirst = false;
             // Words parted by \X stand on the arc, not above it, as AutoCAD 2021 draws them.
-            bool parted = TrySplitDimensionX(words, out _, out _);
-            words = words.Replace("\\X", "\\P");
+            bool parted = TrySplitDimensionX(words, out string aboveArc, out string belowArc);
+            words = parted ? aboveArc + "\\P" + belowArc : words;
             Sizes(
                 style,
                 dimscale,

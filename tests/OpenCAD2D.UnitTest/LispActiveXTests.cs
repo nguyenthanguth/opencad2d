@@ -1318,7 +1318,9 @@ namespace OpenCAD2D.UnitTest
             Object(session, "o", "A2");
             Value(session, "(defun c:ghp () (vla-put-Color o 1) (vla-put-Color o 2) (princ))");
 
-            // AutoCAD 2021 (GUI g2): a c: command's two puts are one step.
+            // AutoCAD 2021 (GUI g2): a c: command's two puts are one step. They go with the step before it, so a REGEN parts them
+            // from the entmakes of Loaded.
+            Run(session, "REGEN");
             Run(session, "GHP");
             Assert.Equal("2", Value(session, "(vla-get-Color o)"));
             Run(session, "U");

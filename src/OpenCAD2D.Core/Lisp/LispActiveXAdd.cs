@@ -484,7 +484,6 @@ namespace OpenCAD2D.Lisp
             )
             {
                 Session.OpenLispStep();
-                Session.HoldLispStep();
                 string failure = null;
                 CadEditResult result = Session.Apply(
                     "ACTIVEX",

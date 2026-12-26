@@ -135,7 +135,11 @@ namespace OpenCAD2D.UnitTest
             text.WidthFactor = 1.0;
             string path = Path.Combine(_folder, Guid.NewGuid().ToString("N") + ".dxf");
             database.Save(path);
-            return CadDocument.Open(path);
+            CadDocument document = CadDocument.Open(path);
+
+            // Opening writes the factor that fills the points: put back to 1, so that the width shown is what a build measures.
+            document.Database.ModelSpace.OfType<DxfDBText>().Single().WidthFactor = 1.0;
+            return document;
         }
 
         private static double Width(CadDocument document) =>

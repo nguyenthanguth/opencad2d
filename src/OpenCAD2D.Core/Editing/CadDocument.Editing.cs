@@ -2340,6 +2340,7 @@ namespace OpenCAD2D
             }
 
             _indexes.Remove(space);
+            ForgetOffTextExtents(new[] { handle });
 
             if (_displays.TryGetValue(space, out DisplayList2 list))
             {
@@ -4031,6 +4032,21 @@ namespace OpenCAD2D
 
                     named.Add(record.Handle);
                 }
+            }
+
+            // A layer's look changes no letter; anything else that draws everything again may have.
+            if (
+                whole
+                || records.Any(r =>
+                    r.Kind == CadEditRecordKind.TableChanged && r.RedrawsUsersOfBlock && !r.DrawsNothing
+                )
+            )
+            {
+                ForgetOffTextExtents();
+            }
+            else
+            {
+                ForgetOffTextExtents(handles.Values.SelectMany(named => named));
             }
 
             List<string> changedLayers = !whole && layers ? _builder.LayersChangedSince(older) : new List<string>();

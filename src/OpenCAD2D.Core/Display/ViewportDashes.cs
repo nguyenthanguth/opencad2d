@@ -149,7 +149,7 @@ namespace OpenCAD2D
             bool isPlot,
             bool resolveAlpha
         ) =>
-            viewport.Model.LinetypeTextsAt(factor, () =>
+            viewport.LinetypeTextsAt(factor, () =>
                 DisplayBuilder.LinetypeTextsOf(viewport.Model, factor, document, isPlot, resolveAlpha)
             );
     }

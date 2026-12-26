@@ -1972,7 +1972,9 @@ namespace OpenCAD2D.Wpf
                 || _cycler.IsArmed
                 || (_hot.Count > 0 && !_gripEditing)
                 || _tableDrag != null
+                || IsDraggingSelection
                 || _cellPress.HasValue;
+            DropSelectionDrag();
             CancelTableGesture();
             CloseGripMenu();
 
@@ -2067,6 +2069,7 @@ namespace OpenCAD2D.Wpf
                 || _cellPress.HasValue
                 || _cellDragging
                 || _tableDragPress.HasValue
+                || DragHoldsMouse
             )
             {
                 Dispatcher.BeginInvoke(new Action(DropPressWithoutCapture));
@@ -2078,19 +2081,26 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// A press of the left button that no longer holds the mouse and was not ended by a button-up: dropped. Where the left
-        /// button is still held (the capture went to a middle-button pan that ended) the press goes on.
+        /// button is still held (the capture went to a middle-button pan that ended) the press goes on. A drag of the objects
+        /// selected is dropped whatever is held: its own pan keeps the mouse for it, so something else has taken it, and a
+        /// release it never hears of would leave the objects to be moved by the next click.
         /// </summary>
         private void DropPressWithoutCapture()
         {
             if (
                 !IsMouseCaptured
-                && !LeftButtonHeld()
                 && (
-                    _gripPress.HasValue
-                    || (_boxFrom.HasValue && !_boxOpen)
-                    || _cellPress.HasValue
-                    || _cellDragging
-                    || _tableDragPress.HasValue
+                    DragHoldsMouse
+                    || (
+                        !LeftButtonHeld()
+                        && (
+                            _gripPress.HasValue
+                            || (_boxFrom.HasValue && !_boxOpen)
+                            || _cellPress.HasValue
+                            || _cellDragging
+                            || _tableDragPress.HasValue
+                        )
+                    )
                 )
             )
             {
@@ -2338,6 +2348,17 @@ namespace OpenCAD2D.Wpf
                 CloseGripMenu();
             }
 
+            if (e.ChangedButton != MouseButton.Middle && SecondButton(e.ChangedButton))
+            {
+                e.Handled = true;
+                return;
+            }
+
+            if (e.ChangedButton == MouseButton.Right && !IsRunning)
+            {
+                PressRightDrag(p);
+            }
+
             if (TableMouseDown(e.ChangedButton, p))
             {
                 e.Handled = true;
@@ -2576,7 +2597,15 @@ namespace OpenCAD2D.Wpf
             base.OnMouseUp(e);
             Point at = e.ChangedButton == MouseButton.Left ? OnLegacyGrid(PositionOf(e)) : PositionOf(e);
 
-            if (e.ChangedButton == MouseButton.Left && TableMouseUp(at))
+            if (ReleaseSelectionDrag(e.ChangedButton, at))
+            {
+                e.Handled = true;
+            }
+            else if (IsDraggingSelection && !(e.ChangedButton == _panButton && _panFrom.HasValue))
+            {
+                e.Handled = true;
+            }
+            else if (e.ChangedButton == MouseButton.Left && TableMouseUp(at))
             {
                 e.Handled = true;
             }
@@ -2594,7 +2623,13 @@ namespace OpenCAD2D.Wpf
             else if (e.ChangedButton == _panButton && _panFrom.HasValue)
             {
                 EndPan();
-                ReleaseMouseCapture();
+
+                // A pan of the middle button in a drag of the objects selected leaves the drag the mouse it holds.
+                if (!DragHoldsMouse)
+                {
+                    LetGoOfMouse();
+                }
+
                 e.Handled = true;
             }
             else if (e.ChangedButton == MouseButton.Left && _gripPress.HasValue)
@@ -3123,6 +3158,8 @@ namespace OpenCAD2D.Wpf
 
         private void OnSelectionChanged(object sender, EventArgs e)
         {
+            // Other objects selected while these are held, by a key or a program: nothing is dragged.
+            DropSelectionDrag();
             CloseGripMenu();
             _markedDirty = true;
             RequestRender();
@@ -3153,6 +3190,12 @@ namespace OpenCAD2D.Wpf
         {
             CloseGripMenu();
             RefreshRealtime();
+
+            if (IsRunning)
+            {
+                DropSelectionDrag();
+            }
+
             _snapped = null;
             _ghost.Follow(Session);
             _markedDirty = true;
@@ -5748,6 +5791,11 @@ namespace OpenCAD2D.Wpf
             }
 
             // Through a viewport the cursor works inside its frame alone, as AutoCAD's crosshair shows only there.
+            if (TrackSelectionDrag(p))
+            {
+                return;
+            }
+
             if (Through != null && !_boxFrom.HasValue && !InsideFrame(Through, p))
             {
                 _cursor = null;
@@ -5763,9 +5811,14 @@ namespace OpenCAD2D.Wpf
                 Vector moved = p - BoxCorner();
                 bool far = Math.Abs(moved.X) > DragPixels || Math.Abs(moved.Y) > DragPixels;
 
-                // A selected object pressed and dragged out, with a place open that takes objects (the tool palettes), is a drag
-                // of the objects selected, not a box.
-                if (far && !_boxOpen && _pressOnObject && TryDragObjects())
+                // A selected object pressed and dragged is a drag of the objects selected, not a box; with PICKFIRST 0, or
+                // only locked objects selected, it is still one a place open that takes objects (the tool palettes) takes.
+                if (!_boxOpen && _pressOnSelected && BeginSelectionDrag(p))
+                {
+                    return;
+                }
+
+                if (far && !_boxOpen && _pressOnObject && PastDragDistance(_boxFrom.Value, p) && TryDragObjects())
                 {
                     return;
                 }
@@ -7315,6 +7368,11 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal IReadOnlyList<string> Faded()
         {
+            if (IsDraggingSelection)
+            {
+                return DraggedHandles;
+            }
+
             CadCommandSession session = Session;
             CadPrompt prompt = session?.Prompt;
 
@@ -8411,6 +8469,7 @@ namespace OpenCAD2D.Wpf
         private void DrawPrompt(DrawingContext dc, CadView view, double scale)
         {
             CadCommandSession session = Session;
+            DrawDragged(dc, view, scale);
 
             // A prompt for a line of text previews the words typed so far, wherever the cursor is.
             if (session?.Prompt?.Kind == CadPromptKind.String && session.Prompt.Preview != null)

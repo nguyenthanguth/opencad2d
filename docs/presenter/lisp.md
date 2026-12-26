@@ -746,9 +746,12 @@ get functions write their prompts whatever CMDECHO is.
 CIRCLE is undone by U one command at a time, and U writes the routine's words for them as AutoCAD 2021 does: the first
 command of a `c:` routine is `GH9A GROUP` (the routine's name in capitals, however it was typed), each later one
 `(Lisp Expression) GROUP`, and REDO writes them the other way round, `GROUP GH9A`; a command typed at the prompt is still
-named by itself, `LINE`. `(command "_.U")` writes its names on the line of its echo, `Command: _.U GH9A GROUP`. The changes a routine makes between its commands, `entmake`, `entmod`,
-`entdel` and `setvar` of a drawing variable, are one step of their own, named after the `c:` command or `(Lisp Expression)`
-for a form typed; forms typed at the Command prompt join the steps of the forms and commands before them, as
+named by itself, `LINE`. `(command "_.U")` writes its names on the line of its echo, `Command: _.U GH9A GROUP`. What a routine changes outside any command, with `entmake`, `entmod`, `entdel`, `setvar` of a drawing variable or an
+object function, goes with the step before it, as AutoCAD 2021 takes it: before the routine's first command that is the
+command before the routine, so a routine of two `entmake` run after a LINE is taken back with the line by one U; after a
+command of the routine it goes with that command. The exception is a command of `command` that changed nothing, as DIST,
+ID, REGEN or one cancelled: what follows it is a step of its own, which U writes by the word of that command, and the
+command's step is then `GROUP` alone. Forms typed at the Command prompt join in the same way, as
 [described below](#undo-of-typed-forms). `UNDO BEgin` and `End`
 run by `command` group what lies between them as when typed, and a change made after `BEgin` is not one step with what was
 made before it. Where the routine leaves the group open, U stops at its start and says that `UNDO END` must be entered
@@ -760,9 +763,7 @@ command run after a mark is taken back by itself, and the next U meets the mark.
 and the change, U takes the change alone and leaves the mark, and a mark set inside a group is gone with `UNDO End`, as in
 AutoCAD 2021. Esc at a routine's wait ends the routine's step; what `*error*`
 then changes is a step of its own, and U undoes it first.
-A `c:` routine that changes the drawing only through `entmod` (no `command`) is one step of its own here; AutoCAD 2021's
-console made no step for it and one U took back the forms typed before it and the command before them too (L9 row u4, a
-difference kept: U here takes back only what the routine did).
+
 
 **The commands themselves.** A routine runs the presenter's commands, so it gets what they do. Its routines asked for some
 of AutoCAD's command-line forms the presenter did not have, and they were added as AutoCAD 2021's console asks them:
@@ -1064,6 +1065,8 @@ program's `(ssget "F" ...)` has no crossing points. `(ssnamex nil)` is `bad argu
 
 ## Entities and tables
 
+A **table** (`ACAD_TABLE`) is listed in the form of R2007 and later in a drawing of every version, as AutoCAD 2021 lists it: each cell with its value from `301 CELL_VALUE` to `304 ACVALUE_END` (a table of 4 rows and 3 columns in an R2004 drawing: 251 groups). `entmod` takes that list back and writes it in the form of the drawing's own version, and U undoes it. In a drawing of R2000 or R2004, a number or a whole number typed in a cell is listed as the text it was saved as (`90 4` with `1 "7"`, where AutoCAD lists `91 7`).
+
 `(entget ename [apps])` gives the entity as an association list: `(-1 . ename)` first, then its groups in the order the
 presenter holds them (when any leading `102` block such as `{ACAD_REACTORS` or `{ACAD_XDICTIONARY` is present, group `5`
 precedes the `102` blocks and owner `330` follows them, as in AutoCAD 2021). The pointer groups (330-369, 390-399,
@@ -1155,7 +1158,10 @@ xdata, and answers `nil` to any other (`440` too), as to a list that `vl-remove-
 DIMENSION answers `nil` to `41`, `42`, `44`, `45`, `71`, `72` or `280` so given, and to any list that gives a marker twice.
 An ELLIPSE, SPLINE, LWPOLYLINE, MTEXT or another kind that came after R12 answers `nil` to a list without its markers that
 carries xdata beside groups of its own, and a LINE, CIRCLE, TEXT, INSERT or another older kind to a plot style (`390`) so
-given. A TEXT's obliquing (`51`) is brought into one turn: 90 radians is kept as 2.03541. Give `entmod` what `entget` gave,
+given. A SPLINE, LWPOLYLINE, MTEXT, ELLIPSE, RAY, XLINE or ATTDEF also answers `nil` to a list with a `100` marker twice, or
+with xdata beside fewer than two different markers: `(entmod (append (entget e) (list '(100 . "AcDbEntity") xdata)))`.
+A list of common properties and xdata with no marker sets the xdata alone: `(entmod (list (cons -1 spline) '(62 . 1) xdata))`
+leaves the spline's colour. A TEXT's obliquing (`51`) is brought into one turn: 90 radians is kept as 2.03541. Give `entmod` what `entget` gave,
 markers and all. `entmod` of a VIEWPORT is
 `nil` whatever the list. A whole list keeps an attribute's or attribute definition's `50` as given, 90 radians too; a short
 one turns it to 2.0354, as `entmake` does. On a `HATCH`, as in AutoCAD 2021, header groups (such as `8` and `62`) keep the
@@ -1437,6 +1443,8 @@ As in AutoCAD 2021, `dictadd` and `dictrename` give a material the key as its na
 | `MLINESTYLE` (`AcDbMlineStyle`) | nothing more | `2` and `3` empty, `70` 0, `62` 256, `51` and `52` 90 degrees; `71` elements (`49`), each `62` 0 and `6` Continuous (an unloaded linetype too) |
 | `PLOTSETTINGS` (`AcDbPlotSettings`) | nothing more; a group a page setup does not have (`6`, `90`) makes nothing | every other group of a page setup: `2` `none_device` (AutoCAD puts the system's printer), `142` and `143` 1.0, `70` 688, `74` 5, `75` 16, `147` 1.0, `77` 2, `78` 300, the rest 0 or empty. Values are kept as given, but of `70` the bits of 32511, and a `142` of 0 is 1 |
 | `DBCOLOR` (`AcDbColor`) | nothing more | `62` 256. The list is read in order: a `62` sets the index, a `420` after it the true colour and its nearest index, a `430` with a `$` after that the book's name; a `420` or `430` elsewhere is left out |
+| `FIELD` (`AcDbField`) | nothing more; a value of text (`90` 4 after the `7`) or none | `1` and `2` empty, `90` 0, `97` 0, `91` 63, `92` 0, `94` 0, `95` 1, `96` 0, `300` empty and an empty value `ACFD_FIELD_VALUE`. Another data type, child fields (`360`) or objects (`331`) are `nil` here |
+| `SORTENTSTABLE` (`AcDbSortentsTable`) | nothing more | it lists the block its `330` names with that block's own pairs, whatever pairs the list gives; with no `330`, `(330 . 0)` alone |
 | `GROUP` (`AcDbGroup`) | `340` members that are entities | `70` 0 (its first two bits are kept), `71` 1 (0 or 1); the members get the group as a reactor |
 | `MATERIAL` (`AcDbMaterial`) | `1`, its name | every other group of a new material |
 | `IMAGEDEF` (`AcDbRasterImageDef`) | nothing more | `90` 0, `1` empty, `10` 1 by 1, `11` 0 by 0, `280` and `281` 0. AutoCAD also reads the pixels of a file it finds; here the list's are kept |
@@ -1448,7 +1456,7 @@ outside), and degrees in the file. Its elements are listed from the highest offs
 offsets. A material's map source (`72`, `77`, `171`, `175`, `179`, `273`) is 0 or 1 here (`nil` otherwise; AutoCAD takes 2 in
 memory). `dictadd` puts a page setup in `ACAD_PLOTSETTINGS`, where PAGESETUP and PLOT list it, and a book colour in
 `ACAD_COLOR`; a new drawing has both dictionaries, as AutoCAD's has (one opened from a file without them has none until
-something makes it), and a DBCOLOR is kept but no entity is coloured by it. VISUALSTYLE, SORTENTSTABLE and FIELD, which AutoCAD 2021
+something makes it), and a DBCOLOR is kept but no entity is coloured by it. VISUALSTYLE, which AutoCAD 2021
 makes too, and ACDBPLACEHOLDER, which it does not, are `nil`. So is a LAYOUT: AutoCAD 2021 takes one, but the layout it
 makes has no paper space block of its own, and its AUDIT finds the drawing at fault; make a layout with the LAYOUT command.
 
@@ -3061,10 +3069,10 @@ and a `vla-put-Color` after it, or a `setvar` and an `entmod`, are each taken ba
 ends the run, and what is typed after the command is part of that command's step, as AutoCAD 2021 does: REGEN, `entmake`,
 LINE, `entmake` and three `U` take the LINE and the `entmake` after it, then the first `entmake`, then everything earlier. A
 command that changes nothing, `REGEN` for one, leaves a step of no edits, as AutoCAD counts it, and the form after it joins
-that step: REGEN, `entmake` and `U` take the `REGEN` and the `entmake` together. `U` and `REDO` make no step: the forms typed after them
+that step: REGEN, `entmake` and `U` take the `REGEN` and the `entmake` together. A command that changes nothing and that AutoLISP ran with `command` is the exception: the form
+after it is a step of its own. `U` and `REDO` make no step: the forms typed after them
 join the step that is last again, and the next `U` takes both. `StartUndoMark` and `EndUndoMark` around forms make one step
-of those too. A form that changes nothing between two forms does not separate them. A `c:` command is one step, and the forms
-typed after it are not yet part of it.
+of those too. A form that changes nothing between two forms does not separate them. What a `c:` command changes outside any command, and the forms typed after it, join the steps before them in the same way.
 
 ```text
 Command: (setq o (vlax-ename->vla-object l1))

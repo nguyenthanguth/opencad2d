@@ -108,7 +108,8 @@ namespace OpenCAD2D
                 // The frame of Frame text, drawn as the display draws it round the words of a multileader.
                 if (mleader.EnableFrameText && pieces.Count > 0 && pieces[0] is DxfMText content)
                 {
-                    border = DisplayBuilder.TextFrame(content, new DisplayBuilder(database).LayoutOf(content), mleader);
+                    var words = new DisplayBuilder(database);
+                    border = DisplayBuilder.TextFrame(content, words.LayoutOf(content), mleader, words.LayoutOf);
 
                     if (border != null)
                     {

@@ -275,14 +275,13 @@ namespace OpenCAD2D
                 CadDocument document = CadDocument.Showing(db);
                 hatch = document == null ? hatch : CadPropertyEditor.AtOwnSize(document, hatch);
 
-                // The pattern of an annotative hatch is written at every scale, as the Properties palette writes it.
+                // The pattern of an annotative hatch is written at every scale, as the Properties palette writes it, one that
+                // was solid too; a solid or a gradient is the record's alone, as AutoCAD 2021 leaves the lines at the scales.
                 if (
                     document != null
                     && fill.Annotative == DxfAnnotativeStates.True
                     && !hatch.IsSolidFill
                     && !hatch.IsGradient
-                    && !fill.IsSolidFill
-                    && !fill.IsGradient
                 )
                 {
                     CadPropertyEditor.WriteHatchScales(document, fill, CadPropertyEditor.MatchedPattern, copy =>

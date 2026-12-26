@@ -647,7 +647,6 @@ namespace OpenCAD2D.Lisp
         )
         {
             session.OpenLispStep();
-            session.HoldLispStep();
             return session.Apply(
                 command,
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, command, null, named) },

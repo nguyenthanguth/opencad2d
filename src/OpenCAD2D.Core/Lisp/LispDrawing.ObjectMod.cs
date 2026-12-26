@@ -190,7 +190,6 @@ namespace OpenCAD2D.Lisp
             }
 
             session.OpenLispStep();
-            session.HoldLispStep();
             var record = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Modify " + item.Type, null, item.Type)
             {
                 // A group draws nothing, and neither does an object written as it was.

@@ -505,42 +505,7 @@ namespace OpenCAD2D
 
             if (mode == PasteMode.Block)
             {
-                string pasted = null;
-                IReadOnlyList<string> leftOut = Array.Empty<string>();
-                CadEditResult placed = c.Apply(null, s =>
-                {
-                    string name = FreeBlockName(s.Database, data.Drawing);
-                    pasted = name;
-                    DxfBlockTableRecord block;
-
-                    using (CadDefinitionWords.Measuring(c.Document, s.Database, fragment.ModelSpace))
-                    {
-                        block = s.Database.Insert(name, fragment, true);
-                        leftOut = s.Database.CopyWarnings;
-                    }
-                    var insert = new DxfBlockReference(P3(at, elevation), block);
-                    Current(c, insert);
-
-                    if (scaled)
-                    {
-                        insert.ScaleFactors = new GeoVector3(unitScale, unitScale, unitScale);
-                    }
-
-                    if (turned)
-                    {
-                        insert.Rotation = turn;
-                    }
-
-                    s.Append(c.Space, insert);
-                });
-                c.Session.RaiseDeepCloneEnds(null, null, placed.Succeeded);
-                c.Session.RaiseInsertEnds(pasted, null, placed.Succeeded);
-
-                if (placed.Succeeded)
-                {
-                    SayLeftOut(c, leftOut);
-                }
-
+                PlaceAsBlock(c, data.Drawing, fragment, at, elevation, unitScale, turned ? turn : 0.0);
                 yield break;
             }
 
@@ -651,6 +616,88 @@ namespace OpenCAD2D
                 SayLeftOut(c, notPasted);
                 CadBodies.Say(c, left, "pasted", true);
             }
+        }
+
+        /// <summary>A block of the objects of a clipboard's drawing, named after them, put into the drawing with its base point at a point and turned about it, as PASTEBLOCK puts one.</summary>
+        private static void PlaceAsBlock(
+            CadCommandContext c,
+            string drawing,
+            DxfDatabase fragment,
+            GeoPoint2 at,
+            double elevation,
+            double unitScale,
+            double turn
+        )
+        {
+            string pasted = null;
+            IReadOnlyList<string> leftOut = Array.Empty<string>();
+            CadEditResult placed = c.Apply(null, s =>
+            {
+                string name = FreeBlockName(s.Database, drawing);
+                pasted = name;
+                DxfBlockTableRecord block;
+
+                using (CadDefinitionWords.Measuring(c.Document, s.Database, fragment.ModelSpace))
+                {
+                    block = s.Database.Insert(name, fragment, true);
+                    leftOut = s.Database.CopyWarnings;
+                }
+                var insert = new DxfBlockReference(P3(at, elevation), block);
+                Current(c, insert);
+
+                if (Math.Abs(unitScale - 1.0) > 1E-9)
+                {
+                    insert.ScaleFactors = new GeoVector3(unitScale, unitScale, unitScale);
+                }
+
+                if (turn != 0.0)
+                {
+                    insert.Rotation = turn;
+                }
+
+                s.Append(c.Space, insert);
+            });
+            c.Session.RaiseDeepCloneEnds(null, null, placed.Succeeded);
+            c.Session.RaiseInsertEnds(pasted, null, placed.Succeeded);
+
+            if (placed.Succeeded)
+            {
+                SayLeftOut(c, leftOut);
+            }
+        }
+
+        /// <summary>
+        /// Paste as Block of a drag's menu: the objects selected, those on locked layers too as COPYCLIP takes them, copied
+        /// with the point pressed as their base and put as a block at the point the button was let go at; the Clipboard is
+        /// left alone.
+        /// </summary>
+        internal static IEnumerable<CadPrompt> DragAsBlock(CadCommandContext c, GeoPoint2 from, GeoPoint2 to)
+        {
+            foreach (CadPrompt prompt in c.SelectObjectsIncludingLocked())
+            {
+                yield return prompt;
+            }
+
+            double elevation = DrawingElevation(c);
+            CadClipboardData data = CopyToClipboard(c.Document, c.Selected, P3(from, elevation));
+
+            if (data == null)
+            {
+                yield break;
+            }
+
+            DxfDatabase fragment = DxfDatabase.Parse(data.Drawing);
+
+            if (Held(fragment).Exists(e => e is DxfViewport))
+            {
+                c.Write("Viewports cannot be pasted as a block: PASTECLIP pastes them in a layout.");
+                yield break;
+            }
+
+            c.Session.RaiseInsertBegins(null, null);
+            c.Session.RaiseDeepCloneBegins(null);
+            c.Session.RaiseInsertOther();
+            PlaceAsBlock(c, data.Drawing, fragment, to, elevation, 1.0, 0.0);
         }
 
         /// <summary>

@@ -296,7 +296,6 @@ namespace OpenCAD2D.Lisp
             bool inSpace = Document.FindEntity(handle) != null;
             string failure = null;
             Session.OpenLispStep();
-            Session.HoldLispStep();
             CadEditResult result = Session.Apply(
                 "ACTIVEX",
                 inSpace
@@ -625,7 +624,6 @@ namespace OpenCAD2D.Lisp
             }
 
             LispDrawing.EntDel(Session, State, new LispEntityName(item.Handle));
-            Session.HoldLispStep();
             return null;
         }
 
@@ -644,6 +642,21 @@ namespace OpenCAD2D.Lisp
                 using (NeedsFonts(entity) ? Measuring() : null)
                 {
                     box = CadSolids.ExtentsOf(CadDefinitionWords.Shown(entity));
+                }
+
+                // The frame of a multileader's words as drawn: the library gives none where it cannot measure them.
+                if (
+                    entity is DxfMLeader mleader
+                    && CadCommands.ExplodedMLeader(Document, mleader) is IReadOnlyList<DxfEntity> parts
+                )
+                {
+                    foreach (DxfEntity part in parts)
+                    {
+                        if (part is DxfPolyline frame)
+                        {
+                            box = box.Union(frame.GeometricExtents);
+                        }
+                    }
                 }
             }
             catch (InvalidOperationException)
@@ -769,7 +782,6 @@ namespace OpenCAD2D.Lisp
         {
             string failure = null;
             Session.OpenLispStep();
-            Session.HoldLispStep();
             CadEditResult result = Session.Apply("ACTIVEX", plan.Planned, s =>
             {
                 try
@@ -869,7 +881,6 @@ namespace OpenCAD2D.Lisp
             string blockName = block.Name;
             var addedHandles = new List<string>(entities.Count);
             Session.OpenLispStep();
-            Session.HoldLispStep();
             CadEditResult result = Session.Apply(
                 "ACTIVEX",
                 space == null ? new[] { BlockWritten(blockName) } : null,
@@ -930,7 +941,6 @@ namespace OpenCAD2D.Lisp
             string blockName = block.Name;
             string addedHandle = null;
             Session.OpenLispStep();
-            Session.HoldLispStep();
             CadEditResult result = Session.Apply("ACTIVEX", new[] { BlockWritten(blockName) }, s =>
             {
                 DxfBlockTableRecord liveBlock = s.Database.BlockTable[blockName];
