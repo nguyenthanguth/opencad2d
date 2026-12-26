@@ -587,59 +587,49 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Splits a pick containing multiple disjoint outer loops into one area per outer loop (with its enclosed islands), for HPSEPARATE = 1.</summary>
+        /// <summary>
+        /// Splits a pick for HPSEPARATE = 1 into one area per outer loop, with its enclosed islands. An island AutoCAD 2021
+        /// flags External too (<see cref="CadBoundaryFinder"/>) is an area of its own as well, and is left out of the loop
+        /// round it; what lies inside it is in both.
+        /// </summary>
         private static IEnumerable<IReadOnlyList<CadBoundaryLoop>> SplitSeparateAreas(
             IReadOnlyList<CadBoundaryLoop> pick,
             double tolerance
         )
         {
-            var outers = new List<CadBoundaryLoop>();
+            var roots = new List<CadBoundaryLoop>();
 
             foreach (CadBoundaryLoop loop in pick)
             {
-                if (loop.Depth == 0)
+                if (IsSeparateRoot(loop))
                 {
-                    outers.Add(loop);
+                    roots.Add(loop);
                 }
             }
 
-            if (outers.Count <= 1)
+            if (roots.Count <= 1)
             {
                 yield return pick;
                 yield break;
             }
 
-            var areas = outers.Select(o => new List<CadBoundaryLoop> { o }).ToList();
-
-            foreach (CadBoundaryLoop loop in pick)
+            foreach (CadBoundaryLoop root in roots)
             {
-                if (loop.Depth == 0)
-                {
-                    continue;
-                }
+                var area = new List<CadBoundaryLoop> { root };
 
-                int owner = -1;
-                double smallest = double.PositiveInfinity;
-
-                for (int i = 0; i < outers.Count; i++)
+                foreach (CadBoundaryLoop loop in pick)
                 {
-                    if (Nested(loop, outers[i], tolerance) && outers[i].Area < smallest)
+                    if (!IsSeparateRoot(loop) && Nested(loop, root, tolerance))
                     {
-                        smallest = outers[i].Area;
-                        owner = i;
+                        area.Add(loop);
                     }
                 }
 
-                if (owner >= 0)
-                {
-                    areas[owner].Add(loop);
-                }
-            }
-
-            foreach (List<CadBoundaryLoop> area in areas)
-            {
                 yield return area.AsReadOnly();
             }
+
+            bool IsSeparateRoot(CadBoundaryLoop loop) =>
+                loop.Depth == 0 || loop.Flags == (DxfHatchLoopTypes.External | DxfHatchLoopTypes.Outermost);
         }
 
         /// <summary>

@@ -67,6 +67,9 @@ namespace OpenCAD2D
         private readonly Dictionary<double, Dictionary<int, double[]>> _leans =
             new Dictionary<double, Dictionary<int, double[]>>();
         private double _drawFactor = double.NaN;
+        private double _average = double.NaN;
+        private readonly string _path;
+        private readonly int _index;
 
         private CadTextInk(CadFontFace face, bool bold, bool italic, Func<string, bool, bool, string, double> measure)
         {
@@ -77,8 +80,8 @@ namespace OpenCAD2D
 
             if (face.Shx == null)
             {
-                string path = CadTrueTypeFonts.FaceFileOf(face.Name, bold, italic, out int index);
-                _file = FileOf(path, index, out _readFailed);
+                _path = CadTrueTypeFonts.FaceFileOf(face.Name, bold, italic, out _index);
+                _file = FileOf(_path, _index, out _readFailed);
             }
         }
 
@@ -121,6 +124,30 @@ namespace OpenCAD2D
 
                     return _drawFactor;
                 }
+            }
+        }
+
+        /// <summary>
+        /// How far a tracked letter moves the pen, one unit high. In an SHX font its advance times the tracking. In a TrueType
+        /// font AutoCAD 2021 keeps the letter's own advance and adds the rest of the tracking times the font's average width,
+        /// the same for every letter, the last too: with \T0.75; "BBBB" of arial.ttf 9 high is 5.55 narrower, "iiiiW" 6.93.
+        /// </summary>
+        internal double Tracked(double advance, double track)
+        {
+            if (_file == null || track == 1.0)
+            {
+                return advance * track;
+            }
+
+            lock (_letters)
+            {
+                if (double.IsNaN(_average))
+                {
+                    CadFontMetrics metrics = CadFontMetrics.OfFace(_path, _index);
+                    _average = metrics == null ? 0.0 : metrics.AverageWidth * metrics.UnitsPerEm / _file.Above;
+                }
+
+                return _average > 0.0 ? advance + ((track - 1.0) * _average) : advance * track;
             }
         }
 

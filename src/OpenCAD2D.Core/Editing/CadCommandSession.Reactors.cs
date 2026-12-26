@@ -267,6 +267,8 @@ namespace OpenCAD2D
                 return;
             }
 
+            bool grouped = _grouped;
+
             if (CommandWillStart != null)
             {
                 RaiseEvent(CommandWillStart, new CadCommandEventArgs(command.Name));
@@ -275,6 +277,12 @@ namespace OpenCAD2D
             if (_addedReactors != null)
             {
                 RaiseReaction("vlr-commandWillStart", command.Name);
+            }
+
+            // What a reactor draws here is in the command's step, which the command words: U after it writes LINE, not ENTMAKE.
+            if (!grouped && _grouped)
+            {
+                Document.RenameGroup(command.Name);
             }
         }
 

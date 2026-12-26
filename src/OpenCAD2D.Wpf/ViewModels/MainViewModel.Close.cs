@@ -563,6 +563,7 @@ namespace OpenCAD2D.Wpf
             file.OpenOrder = 0;
             file.Session = null;
             file.Synced = 0;
+            file.Earlier = Array.Empty<string>();
             file.Views.Clear();
             string key = _files.FirstOrDefault(p => p.Value == file).Key;
 

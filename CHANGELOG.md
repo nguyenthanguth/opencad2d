@@ -4,6 +4,38 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** `\T` in a TrueType font is as AutoCAD 2021 sets it: a letter moves the pen by its own advance and the rest of the
+tracking times the font's average width, not by its advance times the tracking ("BBBB" of Arial 9 high at `\T0.75;` is
+26.40 wide, where it was 27.79). SHX fonts, which AutoCAD scales by the tracking, are unchanged.
+
+**FIXED.** A drawing opened again shows the lines the command line said while no drawing was open, and a command that a
+`will-start` reactor changes the drawing before is one step of UNDO under the command's name.
+
+**FIXED.** `_Y` and `_N` answer -DIMSTYLE's and PEDIT's yes or no questions, and a button of the docked Layer Properties
+Manager or of the start screen no longer keeps the keyboard from the command line.
+
+**FIXED.** A dimension in a plane seen from below (normal -Z) drawn again writes its words as AutoCAD 2021 does: they
+were mirrored or upside down (slanted words of DIMJUST 0 under UCS X 180 read the wrong way, those of an upright line under
+DIMTAD 1, 3 or 4 stood on the other side of it: 2198.9 for AutoCAD's 2195.1).
+
+**FIXED.** Level words that DIMTMOVE 2 moves off a slanting line break it where it crosses their box, as AutoCAD 2021 does
+("30" on a line at 60 degrees, 2.1 off it, left the line whole), and under DIMTAD 2 words on a landing stand on the side away
+from the points (27.09 for AutoCAD's, where they were at 30.89).
+
+**FIXED.** Separate hatches of objects selected (HPSEPARATE 1) come out as AutoCAD 2021 makes them where one circle stands
+inside another level with its centre: circles 8 and 3 beside one of 40 make three hatches (two before), and concentric
+circles 15, 10 and 5 two (one before). Loops that AutoCAD flags external are flagged so.
+
+**FIXED.** DCANGULAR keeps the lines and ends in the order picked, so that a new value turns the second one, as AutoCAD 2021
+does: with the slanting line picked first the flat one turns to (96.59, 25.88). A new value of an angle of three points
+keeps the length of the line it turns (it went to (99.69, 26.71)), and MOVE of one of its two lines carries the other
+across as AutoCAD does.
+
+**FIXED.** Fit to paper on a layout's Layout area plots at 1:1, placed by the offset and the paper image origin, as AutoCAD
+2021 does: on A4 with an origin of (10, 15) the line from (10, 20) to (60, 30) lies from 25.8 to 75.8 mm across, where it
+was centred at 0.88 of its size. A sheet or a fit given to `CadPlot.WritePdf` alone still takes the whole layout onto the
+sheet.
+
 **FIXED.** With the library after GeometryHelper 15.0.0: EXPLODE of a hatch draws nothing along the edge of a hole or a slit
 and cuts a line that crosses a slit, as AutoCAD 2021 does; backwards and upside-down texts of a mirrored block are turned
 over as AutoCAD turns them; the attributes of a mirrored block on a tilted plane take AutoCAD's angle; U after a change of

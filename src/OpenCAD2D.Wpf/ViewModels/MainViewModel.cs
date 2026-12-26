@@ -725,6 +725,9 @@ namespace OpenCAD2D.Wpf
 
         // The drawing whose lines History holds.
         private KnownFile _historyOf;
+
+        // What was said while no drawing was shown, for the next one shown to keep above its own lines.
+        private readonly List<string> _saidWithNone = new List<string>();
         private int _deferHistory;
         private bool _historyDirty;
 
@@ -2449,6 +2452,7 @@ namespace OpenCAD2D.Wpf
                     other.Session = null;
                     other.OpenOrder = 0;
                     other.Synced = 0;
+                    other.Earlier = Array.Empty<string>();
                     other.Views.Clear();
                 }
 
@@ -2943,6 +2947,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
+                _saidWithNone.Add(line);
                 History.Add(line);
                 Log(new[] { line });
                 HistoryAdded++;
@@ -2953,11 +2958,21 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Shows the lines of the drawing now shown in place of those of the one left, as each drawing of AutoCAD 2021 keeps
-        /// its own history. What was said before any drawing was shown stays above the first one's lines.
+        /// its own history: one opened again or reloaded starts afresh. What was said while no drawing was shown stays above
+        /// the lines of the next one shown.
         /// </summary>
         private void ShowHistoryOf(KnownFile file)
         {
-            if (_historyOf == file)
+            if (_saidWithNone.Count > 0)
+            {
+                file.Earlier = _saidWithNone
+                    .Skip(Math.Max(0, _saidWithNone.Count - _settings.CommandHistoryLinesKept))
+                    .ToArray();
+                _saidWithNone.Clear();
+            }
+
+            // None of its lines read yet: a drawing opened again or reloaded, whose old lines the screen may still hold.
+            if (_historyOf == file && file.Synced > 0)
             {
                 return;
             }
@@ -2972,7 +2987,9 @@ namespace OpenCAD2D.Wpf
 
             IReadOnlyList<string> lines = file.Session.History;
             _history.Clear();
+            _history.AddRange(file.Earlier);
             _history.AddRange(lines.Skip(Math.Max(0, lines.Count - _settings.CommandHistoryLinesKept)).ToList());
+            TrimHistory();
             file.Session.TakeHistoryExtension(out _);
 
             // Those written while it was not shown are written now.
@@ -4864,6 +4881,9 @@ namespace OpenCAD2D.Wpf
 
             /// <summary>How many lines of the session's history <see cref="MainViewModel.History"/> holds.</summary>
             public int Synced { get; set; }
+
+            /// <summary>What was said with no drawing shown before this one was, shown above its lines.</summary>
+            public string[] Earlier { get; set; } = Array.Empty<string>();
 
             public Dictionary<CadSpace, ViewState> Views { get; } = new Dictionary<CadSpace, ViewState>();
 

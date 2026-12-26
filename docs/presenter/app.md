@@ -1115,7 +1115,7 @@ list, Searching for Named Objects) describes no completion at the prompts of a r
 
 Each drawing has a command history of its own, as in AutoCAD 2021: the command line shows that of the drawing in front,
 and what is written while a drawing is opened (what could not be read, what `acad.lsp` prints) is in the history of the
-drawing opened. With no drawing open it is the window's own. The report of `--run` holds what was written in all of them.
+drawing opened. With no drawing open it is the window's own, and a drawing opened again has those lines too. The report of `--run` holds what was written in all of them.
 
 The command history is kept to the last 400 lines, as AutoCAD 2021 keeps it (checked in its console and window: after
 6 000 numbered lines were written, COPYHIST gave 400 lines: the 398 numbered 5602 to 5999, and the two the loop's answer and

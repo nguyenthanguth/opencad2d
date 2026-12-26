@@ -10366,6 +10366,7 @@ widths are those of the content: no panel has a floor of its own.
                             >
                                 <DockPanel>
                                     <Button
+                                        Focusable="False"
                                         DockPanel.Dock="Right"
                                         Width="20"
                                         Height="20"
@@ -10375,6 +10376,7 @@ widths are those of the content: no panel has a floor of its own.
                                         AutomationProperties.Name="Close Layer Properties Manager"
                                     />
                                     <Button
+                                        Focusable="False"
                                         x:Name="LayerManagerDockMenuButton"
                                         DockPanel.Dock="Right"
                                         Width="20"
@@ -11080,12 +11082,14 @@ widths are those of the content: no panel has a floor of its own.
                                     />
                                     <WrapPanel Orientation="Horizontal">
                                         <Button
+                                            Focusable="False"
                                             Style="{StaticResource PrimaryButton}"
                                             Margin="0,0,10,6"
                                             Content="Open…  ·  Ctrl+O"
                                             Command="{Binding OpenCommand}"
                                         />
                                         <Button
+                                            Focusable="False"
                                             Style="{StaticResource SecondaryButton}"
                                             Margin="0,0,10,6"
                                             Content="{Binding NewDocumentOffer.ButtonText}"
@@ -11095,6 +11099,7 @@ widths are those of the content: no panel has a floor of its own.
                                             Visibility="{Binding HasNewDocumentOffer, Converter={StaticResource Shown}}"
                                         />
                                         <Button
+                                            Focusable="False"
                                             IsEnabled="True"
                                             Margin="0,0,10,6"
                                             Command="{Binding NewCommand}"
@@ -11115,6 +11120,7 @@ widths are those of the content: no panel has a floor of its own.
                                             </Button.Style>
                                         </Button>
                                         <Button
+                                            Focusable="False"
                                             Style="{StaticResource SecondaryButton}"
                                             Margin="0,0,10,6"
                                             Content="New from template  ·  Ctrl+Shift+N"
@@ -11139,6 +11145,7 @@ widths are those of the content: no panel has a floor of its own.
                                             </Grid.RowDefinitions>
                                             <DockPanel Grid.Row="0" Margin="0,0,0,4">
                                                 <Button
+                                                    Focusable="False"
                                                     DockPanel.Dock="Right"
                                                     Width="22"
                                                     Height="20"
@@ -11173,6 +11180,7 @@ widths are those of the content: no panel has a floor of its own.
                                                     />
                                                 </Button>
                                                 <Button
+                                                    Focusable="False"
                                                     DockPanel.Dock="Right"
                                                     Width="22"
                                                     Height="20"

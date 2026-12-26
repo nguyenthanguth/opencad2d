@@ -606,7 +606,9 @@ width takes the caret down with it; Home, End and the arrows up and down follow 
 end makes an empty line for the caret, which the drawn MTEXT does not have. Typing in an MTEXT of 2 000 letters lays it
 out again in about 0.5 ms a key and draws it in about 1 ms. A width code in times is times the style's width, as AutoCAD
 2021 draws it: `{\W1.2x;ABC}` in a style 0.8 wide is 0.96 wide in the editor as in the drawing, and written back as
-`\W0.9600;`. Where a line breaks between two letters with no space, as between two ideographs, End puts the caret at
+`\W0.9600;`. A tracking code, `\T0.75;` to `\T4;`, is as AutoCAD 2021 sets it: in an SHX font each letter moves the
+pen by its advance times the tracking, and in a TrueType font by its advance and the rest of the tracking times the font's
+average width ("BBBB" of Arial 9 high is 31.95 wide, 26.40 at `\T0.75;` and 43.05 at `\T1.5;`). Where a line breaks between two letters with no space, as between two ideographs, End puts the caret at
 the end of that line, though its place is the first of the next line, and Home, Up and Down go on from the line it is
 drawn on; a click past the end of such a line does the same.
 

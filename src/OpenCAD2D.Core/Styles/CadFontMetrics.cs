@@ -56,6 +56,9 @@ namespace OpenCAD2D
         /// <summary>The height of the capitals as a part of the em, 0 where the font does not give it: 0.716 for Arial.</summary>
         public double CapHeight { get; private set; }
 
+        /// <summary>The average width of a letter as the font gives it (xAvgCharWidth) as a part of the em: 0.441 for Arial.</summary>
+        public double AverageWidth { get; private set; }
+
         /// <summary>
         /// Gets the metrics of a font file, null where the file is none, or is no TrueType font (kept, as the file is no font). A
         /// file that cannot be read at all (an <see cref="IOException"/>, as one held open by another program gives, or a refused
@@ -247,6 +250,7 @@ namespace OpenCAD2D
                     int hMetrics = CadTrueTypeFonts.ReadBig16(reader);
                     stream.Position = os2[0];
                     int version = CadTrueTypeFonts.ReadBig16(reader);
+                    int average = (short)CadTrueTypeFonts.ReadBig16(reader);
                     stream.Position = os2[0] + 74;
                     int winAscent = CadTrueTypeFonts.ReadBig16(reader);
                     int winDescent = CadTrueTypeFonts.ReadBig16(reader);
@@ -331,6 +335,7 @@ namespace OpenCAD2D
                     {
                         Ascent = winAscent / (double)units,
                         Descent = winDescent / (double)units,
+                        AverageWidth = (double)average / units,
                         CapHeight = cap / (double)units,
                     };
                 }

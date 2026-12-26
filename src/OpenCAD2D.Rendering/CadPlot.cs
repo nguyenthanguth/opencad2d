@@ -195,6 +195,7 @@ namespace OpenCAD2D
             {
                 // A sheet changed has no scale that suits it, and a space never set up has no sheet at all: both are fitted, as AutoCAD's page setup starts out.
                 settings.FitToPaper = true;
+                settings.FitsLayoutPaper = true;
             }
         }
     }

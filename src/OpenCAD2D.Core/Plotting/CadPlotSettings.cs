@@ -454,8 +454,18 @@ namespace OpenCAD2D
             return names;
         }
 
-        /// <summary>Gets or sets whether the plot is scaled to fill the printable area; on by default.</summary>
+        /// <summary>
+        /// Gets or sets whether the plot is scaled to fill the printable area; on by default. A layout's own area
+        /// (<see cref="CadPlotArea.Layout"/>) is the printable area, as in AutoCAD 2021: fitted it plots at 1:1, placed by the
+        /// offset and the paper image origin.
+        /// </summary>
         public bool FitToPaper { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets whether a fit takes the whole paper of a layout into the printable area, as a headless plot asked for a
+        /// fit does (<c>CadPlot.WritePdf</c>): an A3 layout asked onto A4 is scaled down rather than cut.
+        /// </summary>
+        internal bool FitsLayoutPaper { get; set; }
 
         /// <summary>Gets or sets the millimetres of the paper of the scale; 1 by default.</summary>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the number set is not a finite number above nought.</exception>

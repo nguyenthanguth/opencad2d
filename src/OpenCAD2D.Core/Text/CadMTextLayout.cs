@@ -966,6 +966,10 @@ namespace OpenCAD2D
                             ink.Lean(text, at, lean, ref l, ref r);
                         }
 
+                        // A tracked TrueType letter's right goes with the pen: "B" of arial.ttf 9 high at \T0.75; is 1.39
+                        // narrower in AutoCAD. Nothing is added untracked or in an SHX font.
+                        r = Math.Max(l, r + ink.Tracked(0.0, track));
+
                         l = advance + (l * across);
                         r = advance + (r * across);
                         left = inked ? Math.Min(left, l) : l;
@@ -975,7 +979,7 @@ namespace OpenCAD2D
                         inked = true;
                     }
 
-                    advance += letter.Advance * across * track;
+                    advance += ink.Tracked(letter.Advance, track) * across;
                 }
             }
 
@@ -1901,7 +1905,7 @@ namespace OpenCAD2D
                     {
                         int from = i;
                         CadTextInk.Letter letter = a.Ink.Next(a.Text, ref i);
-                        double step = letter.Advance * a.H * a.Wf * a.Track;
+                        double step = a.Ink.Tracked(letter.Advance, a.Track) * a.H * a.Wf;
                         double trail = isLastDistributed && i >= a.Text.Length ? 0.0 : a.Spread;
 
                         for (int k = from; k < i && a.Place + k < map.Line.Length; k++)
@@ -2110,7 +2114,7 @@ namespace OpenCAD2D
                         {
                             int from = i;
                             CadTextInk.Letter letter = a.Ink.Next(a.Text, ref i);
-                            double step = letter.Advance * a.H * a.Wf * a.Track;
+                            double step = a.Ink.Tracked(letter.Advance, a.Track) * a.H * a.Wf;
 
                             if (
                                 a.Kind == Kind.Word
@@ -2169,7 +2173,7 @@ namespace OpenCAD2D
                     if (text[i] == '\u00A0')
                     {
                         CadTextInk.Letter space = a.Ink.Next(text, ref i);
-                        pen += space.Advance * a.H * a.Wf * a.Track;
+                        pen += a.Ink.Tracked(space.Advance, a.Track) * a.H * a.Wf;
                         continue;
                     }
 
@@ -2179,7 +2183,7 @@ namespace OpenCAD2D
                     while (i < text.Length && text[i] != '\u00A0')
                     {
                         CadTextInk.Letter letter = a.Ink.Next(text, ref i);
-                        segAdvance += letter.Advance * a.H * a.Wf * a.Track;
+                        segAdvance += a.Ink.Tracked(letter.Advance, a.Track) * a.H * a.Wf;
                     }
 
                     Add(a, text.Substring(from, i - from), pen, y, number, column).Advance = segAdvance;

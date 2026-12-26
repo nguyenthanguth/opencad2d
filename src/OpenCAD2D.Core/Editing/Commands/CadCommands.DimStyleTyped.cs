@@ -293,13 +293,8 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt.ForString("That name is already in use, redefine it?", "N");
                         string answer = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : "N";
-                        redefine =
-                            string.Equals(answer, "Y", StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(answer, "Yes", StringComparison.OrdinalIgnoreCase);
-                        asked =
-                            redefine
-                            || string.Equals(answer, "N", StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(answer, "No", StringComparison.OrdinalIgnoreCase);
+                        redefine = Named(answer, "Yes");
+                        asked = redefine || Named(answer, "No");
 
                         if (!asked)
                         {

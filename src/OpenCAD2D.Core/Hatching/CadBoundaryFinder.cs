@@ -762,6 +762,7 @@ namespace OpenCAD2D
             }
 
             AssignDepths(loops, 0, tol);
+            FlagExternalIslands(document, loops, tol);
 
             for (int i = loops.Count - 1; i >= 0; i--)
             {
@@ -793,6 +794,85 @@ namespace OpenCAD2D
                 .ThenBy(l => l.Outline[0].Y)
                 .ToList()
                 .AsReadOnly();
+        }
+
+        // AutoCAD 2021 flags some objects selected inside another External as well as Outermost (17), and gives each a hatch of
+        // its own where the hatches are separate: an island whose first point lies on the loop round it, or is level with the
+        // centre of the circle round it (two concentric circles 8 and 3: 17; the inner one 10 above the centre: 16). Only a
+        // circle and a polyline selected by itself are known to be so.
+        private static void FlagExternalIslands(CadDocument document, List<CadBoundaryLoop> loops, double tol)
+        {
+            foreach (CadBoundaryLoop island in loops)
+            {
+                if (
+                    island.Depth != 1
+                    || !island.Selected
+                    || island.IsTextbox
+                    || island.IsOpen
+                    || island.Sources.Count != 1
+                )
+                {
+                    continue;
+                }
+
+                DxfEntity own = document.FindEntity(island.Sources[0]);
+
+                if (!(own is DxfCircle || own is DxfPolyline) || island.Vertices.Count < 2)
+                {
+                    continue;
+                }
+
+                // A circle starts at 0 degrees, the second corner of its loop.
+                GeoPoint2 first = island.Vertices[own is DxfCircle ? 1 : 0];
+
+                foreach (CadBoundaryLoop round in loops)
+                {
+                    if (round.Depth != 0 || round.Sources.Count != 1 || round.Vertices.Count < 2)
+                    {
+                        continue;
+                    }
+
+                    bool external;
+
+                    if (document.FindEntity(round.Sources[0]) is DxfCircle)
+                    {
+                        double radius = round.Vertices[0].DistanceTo(round.Vertices[1]) / 2.0;
+                        GeoPoint2 centre = round.Vertices[0] + (round.Vertices[1] - round.Vertices[0]) / 2.0;
+                        double from = first.DistanceTo(centre);
+                        external =
+                            Math.Abs(from - radius) <= tol || (from < radius && Math.Abs(first.Y - centre.Y) <= tol);
+                    }
+                    else
+                    {
+                        external = OnOutline(round.Outline, first, tol);
+                    }
+
+                    if (external)
+                    {
+                        island.Flags = DxfHatchLoopTypes.External | DxfHatchLoopTypes.Outermost;
+                    }
+                }
+            }
+        }
+
+        private static bool OnOutline(IReadOnlyList<GeoPoint2> outline, GeoPoint2 point, double tol)
+        {
+            for (int i = 0, j = outline.Count - 1; i < outline.Count; j = i++)
+            {
+                GeoPoint2 a = outline[j];
+                GeoVector2 along = outline[i] - a;
+                double length2 = along.X * along.X + along.Y * along.Y;
+                GeoVector2 to = point - a;
+                double t =
+                    length2 <= 0.0 ? 0.0 : Math.Max(0.0, Math.Min(1.0, (to.X * along.X + to.Y * along.Y) / length2));
+
+                if ((to - along * t).Length <= tol)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>The loops a hatch of an island style keeps: all for Normal, the outer and the islands just inside it for Outer, the outer alone for Ignore.</summary>

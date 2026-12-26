@@ -390,6 +390,7 @@ namespace OpenCAD2D
             if (!HasSheet(document, space))
             {
                 settings.FitToPaper = true;
+                settings.FitsLayoutPaper = true;
             }
 
             return CadPdfWriter.Write(path, document, space, settings, CadCommands.DisplayOf(null, document, space));
