@@ -975,14 +975,18 @@ namespace OpenCAD2D
             }
             else if (item is DisplaySegments2 segs)
             {
-                IReadOnlyList<double> xy = segs.Xy;
-
-                for (int k = 0; k + 1 < xy.Count; k += 2)
-                {
-                    if (clip.Contains(xy[k], xy[k + 1]))
+                bool within = false;
+                segs.Walk(
+                    (x0, y0, x1, y1) =>
                     {
-                        return true;
+                        within = clip.Contains(x0, y0) || clip.Contains(x1, y1);
+                        return !within;
                     }
+                );
+
+                if (within)
+                {
+                    return true;
                 }
             }
 
@@ -1247,35 +1251,29 @@ namespace OpenCAD2D
 
             if (item is DisplaySegments2 segments)
             {
-                IReadOnlyList<double> xy = segments.Xy;
-
-                for (int k = 0; k + 3 < xy.Count; k += 4)
-                {
-                    double ax = xy[k];
-                    double ay = xy[k + 1];
-                    double bx = xy[k + 2];
-                    double by = xy[k + 3];
-
-                    if (clip != null)
+                bool all = true;
+                segments.Walk(
+                    (ax, ay, bx, by) =>
                     {
-                        clipped.Clear();
-                        ClipSegmentToRegion(clip, ax, ay, bx, by, clipped);
-
-                        for (int p = 0; p + 3 < clipped.Count; p += 4)
+                        if (clip != null)
                         {
-                            if (!onSegment(clipped[p], clipped[p + 1], clipped[p + 2], clipped[p + 3]))
+                            clipped.Clear();
+                            ClipSegmentToRegion(clip, ax, ay, bx, by, clipped);
+
+                            for (int p = 0; p + 3 < clipped.Count && all; p += 4)
                             {
-                                return false;
+                                all = onSegment(clipped[p], clipped[p + 1], clipped[p + 2], clipped[p + 3]);
                             }
                         }
-                    }
-                    else if (!onSegment(ax, ay, bx, by))
-                    {
-                        return false;
-                    }
-                }
+                        else
+                        {
+                            all = onSegment(ax, ay, bx, by);
+                        }
 
-                return true;
+                        return all;
+                    }
+                );
+                return all;
             }
 
             foreach (KeyValuePair<double[], bool> chain in Chains(item))
@@ -1802,10 +1800,12 @@ namespace OpenCAD2D
                     yield return new KeyValuePair<double[], bool>(chain.Xy.ToArray(), chain.Closed);
                     break;
                 case DisplaySegments2 segments:
-                    for (int i = 0; i + 3 < segments.Xy.Count; i += 4)
+                    IReadOnlyList<double> xy = segments.Xy;
+
+                    for (int i = 0; i + 3 < xy.Count; i += 4)
                     {
                         yield return new KeyValuePair<double[], bool>(
-                            new[] { segments.Xy[i], segments.Xy[i + 1], segments.Xy[i + 2], segments.Xy[i + 3] },
+                            new[] { xy[i], xy[i + 1], xy[i + 2], xy[i + 3] },
                             false
                         );
                     }

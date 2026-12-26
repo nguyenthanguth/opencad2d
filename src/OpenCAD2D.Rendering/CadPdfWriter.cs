@@ -752,7 +752,28 @@ namespace OpenCAD2D.Wpf
                 case DisplayPolyline2 polyline:
                     return Through(box, polyline.Xy, toPaper);
                 case DisplaySegments2 segments:
-                    return Through(box, segments.Xy, toPaper);
+                    // Unturned, the box of the points taken through is the box taken through, to the bit: each side is a sum
+                    // that runs one way with its coordinate.
+                    if (toPaper.B == 0.0 && toPaper.C == 0.0)
+                    {
+                        DisplayBox held = segments.Bounds;
+                        return held.IsEmpty
+                            ? box
+                            : box.Add(toPaper.X(held.MinX, held.MinY), toPaper.Y(held.MinX, held.MinY))
+                                .Add(toPaper.X(held.MaxX, held.MaxY), toPaper.Y(held.MaxX, held.MaxY));
+                    }
+
+                    DisplayBox turned = box;
+                    segments.Walk(
+                        (x0, y0, x1, y1) =>
+                        {
+                            turned = turned
+                                .Add(toPaper.X(x0, y0), toPaper.Y(x0, y0))
+                                .Add(toPaper.X(x1, y1), toPaper.Y(x1, y1));
+                            return true;
+                        }
+                    );
+                    return turned;
                 case DisplayArc2 arc:
                     return Through(box, arc.Flatten(Math.Max(arc.Radius * 1E-5, 1E-9)), toPaper);
                 case DisplayFill2 fill:

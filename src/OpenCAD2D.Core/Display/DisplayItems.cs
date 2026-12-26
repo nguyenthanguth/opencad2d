@@ -1146,8 +1146,20 @@ namespace OpenCAD2D
     /// </summary>
     public sealed class DisplaySegments2 : DisplayItem2
     {
+        /// <summary>
+        /// The most segments of a hatch's pattern a list keeps as numbers. Over it they are kept as the stretches its loops
+        /// cut (<see cref="DisplayHatchLines"/>) and worked out each time they are read: a set of 4096 takes 128 KB as
+        /// numbers, and 500 walls of AR-CONC, 75 540 lines each, took 1.2 GB.
+        /// </summary>
+        internal const int MostKept = 4096;
+
+        // The numbers, or null where the segments are those of _lines.
         private readonly double[] _xy;
+        private readonly DisplayHatchLines _lines;
         private readonly DisplayBox _bounds;
+
+        // The numbers of _lines once asked for, for as long as someone holds them.
+        private readonly WeakReference<double[]> _made;
 
         /// <summary>Makes a set of segments.</summary>
         /// <param name="xy">The segments, four numbers each: the X and Y of the start, then of the end.</param>
@@ -1168,11 +1180,138 @@ namespace OpenCAD2D
             _bounds = box;
         }
 
-        /// <summary>Gets the segments, four numbers each: the start's X and Y, then the end's.</summary>
-        public IReadOnlyList<double> Xy => _xy;
+        /// <summary>Makes a set of segments kept as the lines of a hatch: their box worked out, their numbers not kept.</summary>
+        internal DisplaySegments2(DisplayHatchLines lines, DisplayStyle style, string handle, string layer)
+            : base(style, handle, layer)
+        {
+            _lines = lines;
+            _made = new WeakReference<double[]>(null);
+            DisplayBox box = DisplayBox.Empty;
+            lines.Walk(
+                (x0, y0, x1, y1) =>
+                {
+                    box = box.Add(x0, y0).Add(x1, y1);
+                    return true;
+                }
+            );
+            _bounds = box;
+        }
+
+        private DisplaySegments2(
+            DisplayHatchLines lines,
+            DisplayBox bounds,
+            DisplayStyle style,
+            string handle,
+            string layer
+        )
+            : base(style, handle, layer)
+        {
+            _lines = lines;
+            _made = new WeakReference<double[]>(null);
+            _bounds = bounds;
+        }
+
+        /// <summary>
+        /// Gets the segments, four numbers each: the start's X and Y, then the end's. Those of a large hatch are worked out
+        /// when asked for and kept while they are held, so ask once and read what is given.
+        /// </summary>
+        public IReadOnlyList<double> Xy => _xy ?? Made();
 
         /// <summary>Gets the number of segments.</summary>
-        public int Count => _xy.Length / 4;
+        public int Count => _xy == null ? _lines.Count : _xy.Length / 4;
+
+        /// <summary>Gets whether the numbers are at hand: always for a small set, else while someone holds those last asked for.</summary>
+        internal bool HasNumbers => Held() != null;
+
+        private double[] Held()
+        {
+            if (_xy != null)
+            {
+                return _xy;
+            }
+
+            lock (_made)
+            {
+                return _made.TryGetTarget(out double[] held) ? held : null;
+            }
+        }
+
+        private double[] Made()
+        {
+            lock (_made)
+            {
+                if (!_made.TryGetTarget(out double[] xy))
+                {
+                    var made = new double[4 * _lines.Count];
+                    int at = 0;
+                    _lines.Walk(
+                        (x0, y0, x1, y1) =>
+                        {
+                            made[at++] = x0;
+                            made[at++] = y0;
+                            made[at++] = x1;
+                            made[at++] = y1;
+                            return true;
+                        }
+                    );
+                    xy = made;
+                    _made.SetTarget(xy);
+                }
+
+                return xy;
+            }
+        }
+
+        /// <summary>Gives every segment in order until the visitor says to stop, keeping no numbers.</summary>
+        internal void Walk(SegmentVisitor visit)
+        {
+            double[] xy = Held();
+
+            if (xy == null)
+            {
+                _lines.Walk(visit);
+                return;
+            }
+
+            for (int i = 0; i + 3 < xy.Length; i += 4)
+            {
+                if (!visit(xy[i], xy[i + 1], xy[i + 2], xy[i + 3]))
+                {
+                    return;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gives, in order, at least every segment whose box meets <paramref name="box"/>; of a large hatch the lines far from
+        /// the box are not worked out. What is given has still to be tested.
+        /// </summary>
+        internal void WalkNear(DisplayBox box, SegmentVisitor visit)
+        {
+            if (Held() == null)
+            {
+                _lines.WalkNear(box, visit);
+            }
+            else
+            {
+                Walk(visit);
+            }
+        }
+
+        /// <summary>
+        /// The distance from a point to the segments where it is no more than <paramref name="reach"/>, as
+        /// <see cref="DistanceTo"/> gives it; else a number over <paramref name="reach"/>.
+        /// </summary>
+        internal double DistanceWithin(double x, double y, double reach)
+        {
+            double best = double.PositiveInfinity;
+            WalkNear(new DisplayBox(x - reach, y - reach, x + reach, y + reach), (x0, y0, x1, y1) =>
+            {
+                best = Math.Min(best, SegmentDistance(x, y, x0, y0, x1, y1));
+                return true;
+            });
+            return best;
+        }
 
         /// <summary>
         /// Gets the loops of the hatch the segments are the pattern of, X and Y in turn, as the display list placed them: the
@@ -1184,19 +1323,33 @@ namespace OpenCAD2D
         /// <inheritdoc/>
         public override DisplayBox Bounds => _bounds;
 
-        internal override DisplayItem2 Moved(double dx, double dy) =>
-            new DisplaySegments2(Moved(_xy, dx, dy), Style, Handle, Layer) { Rings = Moved(Rings, dx, dy) };
+        internal override DisplayItem2 Moved(double dx, double dy)
+        {
+            IReadOnlyList<double[]> rings = Moved(Rings, dx, dy);
+
+            if (_xy != null)
+            {
+                return new DisplaySegments2(Moved(_xy, dx, dy), Style, Handle, Layer) { Rings = rings };
+            }
+
+            // A sum never turns the order of two numbers round: the box of the moved lines is the box moved.
+            DisplayBox moved = _bounds.IsEmpty
+                ? _bounds
+                : DisplayBox.Empty.Add(_bounds.MinX + dx, _bounds.MinY + dy).Add(_bounds.MaxX + dx, _bounds.MaxY + dy);
+            return new DisplaySegments2(_lines.Moved(dx, dy), moved, Style, Handle, Layer) { Rings = rings };
+        }
 
         /// <inheritdoc/>
         public override double DistanceTo(double x, double y)
         {
             double best = double.PositiveInfinity;
-
-            for (int i = 0; i + 3 < _xy.Length; i += 4)
-            {
-                best = Math.Min(best, SegmentDistance(x, y, _xy[i], _xy[i + 1], _xy[i + 2], _xy[i + 3]));
-            }
-
+            Walk(
+                (x0, y0, x1, y1) =>
+                {
+                    best = Math.Min(best, SegmentDistance(x, y, x0, y0, x1, y1));
+                    return true;
+                }
+            );
             return best;
         }
 
@@ -1208,15 +1361,13 @@ namespace OpenCAD2D
                 return false;
             }
 
-            for (int i = 0; i + 3 < _xy.Length; i += 4)
+            bool touches = false;
+            WalkNear(box, (x0, y0, x1, y1) =>
             {
-                if (SegmentTouchesBox(_xy[i], _xy[i + 1], _xy[i + 2], _xy[i + 3], box))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+                touches = SegmentTouchesBox(x0, y0, x1, y1, box);
+                return !touches;
+            });
+            return touches;
         }
     }
 

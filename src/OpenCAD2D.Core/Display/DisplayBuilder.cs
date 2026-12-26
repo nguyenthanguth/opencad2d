@@ -8147,20 +8147,19 @@ namespace OpenCAD2D
                 return;
             }
 
-            double[] lines = PatternLines(pattern, frame.Matrix);
-
             // The pattern's own dashes are in its lines; the hatch's linetype is not laid over them, as AutoCAD lays none.
-            list.Add(
-                new DisplaySegments2(
-                    lines,
-                    PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha),
-                    handle,
-                    layerName
-                )
-                {
-                    Rings = rings,
-                }
-            );
+            DisplayStyle plain = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha);
+            DisplaySegments2 segments =
+                pattern.Lines.Count > DisplaySegments2.MostKept
+                    ? new DisplaySegments2(
+                        new DisplayHatchLines(pattern.Lines, pattern.Ecs, pattern.Elevation, frame.Matrix),
+                        plain,
+                        handle,
+                        layerName
+                    )
+                    : new DisplaySegments2(PatternLines(pattern, frame.Matrix), plain, handle, layerName);
+            segments.Rings = rings;
+            list.Add(segments);
         }
 
         /// <summary>
@@ -8359,32 +8358,16 @@ namespace OpenCAD2D
         /// <summary>The lines of a hatch's pattern placed in the drawing under <paramref name="m"/>.</summary>
         private static double[] PatternLines(HatchPattern pattern, Affine2 m)
         {
-            IReadOnlyList<GeoLine2> lines = pattern.Lines;
-            var xy = new double[lines.Count * 4];
-
-            for (int i = 0; i < lines.Count; i++)
-            {
-                GeoLine2 line = lines[i];
-                Place(
-                    pattern.Ecs,
-                    m,
-                    line.StartPoint.X,
-                    line.StartPoint.Y,
-                    pattern.Elevation,
-                    out xy[4 * i],
-                    out xy[4 * i + 1]
-                );
-                Place(
-                    pattern.Ecs,
-                    m,
-                    line.EndPoint.X,
-                    line.EndPoint.Y,
-                    pattern.Elevation,
-                    out xy[4 * i + 2],
-                    out xy[4 * i + 3]
-                );
-            }
-
+            var xy = new double[pattern.Lines.Count * 4];
+            int at = 0;
+            pattern.Lines.Lay(
+                (a, b) =>
+                {
+                    Place(pattern.Ecs, m, a.X, a.Y, pattern.Elevation, out xy[at], out xy[at + 1]);
+                    Place(pattern.Ecs, m, b.X, b.Y, pattern.Elevation, out xy[at + 2], out xy[at + 3]);
+                    at += 4;
+                }
+            );
             return xy;
         }
 
@@ -8503,7 +8486,9 @@ namespace OpenCAD2D
                     return HatchPattern.Solid;
                 }
 
-                IReadOnlyList<GeoLine2> lines = hatch.GetHatchLinesData();
+                // Laid through the hatch, which keeps nothing for it: GetHatchLinesData would hold 32 bytes a line for as
+                // long as the drawing is open.
+                DxfHatch.LineRuns lines = hatch.HatchLineRuns();
 
                 if (lines.Count == 0)
                 {
@@ -8536,7 +8521,7 @@ namespace OpenCAD2D
         {
             /// <summary>A pattern that draws nothing (no definitions, zero spacing/period, or no line crossing any loop).</summary>
             public static readonly HatchPattern Empty = new HatchPattern(
-                Array.Empty<GeoLine2>(),
+                null,
                 default(GeoTransform3),
                 0.0,
                 HatchPatternKind.Empty
@@ -8544,7 +8529,7 @@ namespace OpenCAD2D
 
             /// <summary>A pattern over <see cref="MaxHatchLines"/> that falls back to a solid fill (or nothing when FILLMODE is 0).</summary>
             public static readonly HatchPattern Solid = new HatchPattern(
-                Array.Empty<GeoLine2>(),
+                null,
                 default(GeoTransform3),
                 0.0,
                 HatchPatternKind.Solid
@@ -8552,21 +8537,16 @@ namespace OpenCAD2D
 
             /// <summary>Fallback drawn by its boundary rings when reading the pattern throws.</summary>
             public static readonly HatchPattern Boundary = new HatchPattern(
-                Array.Empty<GeoLine2>(),
+                null,
                 default(GeoTransform3),
                 0.0,
                 HatchPatternKind.Boundary
             );
 
-            public HatchPattern(IReadOnlyList<GeoLine2> lines, GeoTransform3 ecs, double elevation)
+            public HatchPattern(DxfHatch.LineRuns lines, GeoTransform3 ecs, double elevation)
                 : this(lines, ecs, elevation, HatchPatternKind.Lines) { }
 
-            private HatchPattern(
-                IReadOnlyList<GeoLine2> lines,
-                GeoTransform3 ecs,
-                double elevation,
-                HatchPatternKind kind
-            )
+            private HatchPattern(DxfHatch.LineRuns lines, GeoTransform3 ecs, double elevation, HatchPatternKind kind)
             {
                 Lines = lines;
                 Ecs = ecs;
@@ -8574,7 +8554,7 @@ namespace OpenCAD2D
                 Kind = kind;
             }
 
-            public IReadOnlyList<GeoLine2> Lines { get; }
+            public DxfHatch.LineRuns Lines { get; }
 
             public GeoTransform3 Ecs { get; }
 

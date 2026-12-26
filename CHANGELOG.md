@@ -4,6 +4,11 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** A drawing with dense hatch patterns holds a small part of the memory it held: the lines of a hatch of more
+than 4 096 are kept as the stretches its loops cut and worked out as they are drawn, picked or snapped to, and the
+library keeps none of them. 500 walls of AR-CONC, 37.8 million lines, hold 98 MB where they held 2.3 GB, and a PDF of
+200 of them takes 1.2 GB where it took 2.8 GB. Pixels, PDF and SVG files, picks and snaps are the same.
+
 **FIXED.** PDFIMPORT and -PDFIMPORT draw forms nested up to 100 deep (12 before: of 30 forms one in another, what lay
 deeper was left out), and a clip path that crosses itself, a pentagram or a bow tie, cuts nothing, as in AutoCAD 2021
 (a pentagram cut to a pentagon).

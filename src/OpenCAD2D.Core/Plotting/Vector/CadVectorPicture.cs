@@ -488,19 +488,14 @@ namespace OpenCAD2D
                     AddDashEnds(chain.Xy, laid, rgb, weight, clip);
                     break;
                 case DisplaySegments2 segments:
-                    IReadOnlyList<double> xy = segments.Xy;
-
-                    for (int i = 0; i + 3 < xy.Count; i += 4)
-                    {
-                        AddStroke(
-                            new[] { xy[i], xy[i + 1], xy[i + 2], xy[i + 3] },
-                            false,
-                            rgb,
-                            weight,
-                            laid.Dashes,
-                            clip
-                        );
-                    }
+                    // Those of a large hatch are not kept by the display list for the picture.
+                    segments.Walk(
+                        (x0, y0, x1, y1) =>
+                        {
+                            AddStroke(new[] { x0, y0, x1, y1 }, false, rgb, weight, laid.Dashes, clip);
+                            return true;
+                        }
+                    );
 
                     break;
                 case DisplayArc2 arc:

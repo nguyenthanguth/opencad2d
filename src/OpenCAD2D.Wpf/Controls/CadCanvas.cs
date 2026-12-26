@@ -5347,19 +5347,15 @@ namespace OpenCAD2D.Wpf
 
                             break;
                         case DisplaySegments2 segments:
-                            for (int i = 0; i + 3 < segments.Xy.Count; i += 4)
+                            IReadOnlyList<double> all = segments.Xy;
+
+                            for (int i = 0; i + 3 < all.Count; i += 4)
                             {
                                 Trace(
                                     lineContext,
                                     view,
                                     scale,
-                                    new[]
-                                    {
-                                        segments.Xy[i],
-                                        segments.Xy[i + 1],
-                                        segments.Xy[i + 2],
-                                        segments.Xy[i + 3],
-                                    },
+                                    new[] { all[i], all[i + 1], all[i + 2], all[i + 3] },
                                     Affine2.Identity,
                                     false
                                 );
