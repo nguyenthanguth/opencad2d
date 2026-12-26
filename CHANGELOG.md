@@ -20,6 +20,9 @@ letter's right ink, and a missing font file is measured by the font Windows take
 **FIXED.** 3DPOLY sets the way ARC and the next LINE go on, as LINE does, and a LINE of no length or one that rises or
 falls leaves it along the X axis of the UCS, as AutoCAD 2021 does.
 
+**FIXED.** After U in LINE took back some of its segments, Enter at the next LINE goes on from the point taken back (after
+0,0 10,0 20,5 U from 20,5), as in AutoCAD 2021; where it took back all of them, from what was drawn before.
+
 **FIXED.** A sheet's layer overrides apply to the shapes drawn while a command runs (rubber shapes, grip stretch, paste,
 a long polyline, the block INSERT drags), and LAYERSTATE's "restore as viewport overrides" on a sheet with no viewport
 active writes to the sheet's viewport, not the layer table.
