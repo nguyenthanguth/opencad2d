@@ -163,8 +163,9 @@ is drawn in white, and nothing says so. Two things `Regen()` does not do:
   (`var block = new DxfBlockTableRecord { Name = "*D" };`, added to `database.BlockTable`, then
   `dimension.DimBlock = block`), and draw it with `CadDimensionPicture.Redraw(dimension)` before `Regen()`.
 - A layout added since is not among `document.Spaces`: make the layouts first, then the document.
- `Prepare` may come first, while the drawing is empty, so that dimensions are
-measured with the fonts of Windows as they are made:
+
+`Prepare` may come first, while the drawing is empty, so that dimensions are measured with the fonts of Windows as they
+are made:
 
 ```csharp
 CadDocument document = CadDocument.From(database);

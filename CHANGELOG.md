@@ -41,14 +41,12 @@ across as AutoCAD does.
 was centred at 0.88 of its size. A sheet or a fit given to `CadPlot.WritePdf` alone still takes the whole layout onto the
 sheet.
 
-**NEW.** OpenCAD2D.Viewer: `CadDrawing.ToWpf` takes the part of the drawing to show, a `DisplayBox`: its upper left corner
-is (0, 0) of the group, whatever the drawing holds, and the group is cut to it. A function says which items are drawn, by
-handle or layer, so that some objects can be faded in a group of their own. The guide of the viewer says when a drawing
-made in memory wants `Regen()`.
-
 **FIXED.** `@dx,dy` after a TAN or PER taken deferred counts as AutoCAD 2021 counts it: TAN on a circle of 10 about (0, 0)
 and then `@20,0` draws the line from (0, 10) to (20, 10), where it drew one from the point picked, and CIRCLE 2P and 3P
 count the offset from LASTPOINT, which the pick no longer moves.
+
+**FIXED.** OpenCAD2D.Viewer: `CadDrawing.ToWpf` of a part of the drawing cuts lines and areas that reach past some two million
+pixels to that part in double precision. A line 200 000 long shown at 1 000 pixels a unit was not drawn.
 
 **FIXED.** Under a plot style that ends lines Butt, the dots of a hatch pattern and the points are plotted as discs as wide
 as the pen, as AutoCAD 2021 fills them, where they disappeared.
@@ -388,6 +386,15 @@ QLATTACHSET, QLDETACHSET, BREAKLINE, EXOFFSET, XLIST, DIMEX, DIMIM, BLOCKTOXREF,
 buttons on the Express Tools tab. A dialog of AutoCAD's is asked on the command line.
 
 **FIXED.** NCOPY picked inside a fill takes a line within the aperture before the fill, as AutoCAD 2021 does.
+
+## 5.1.0 (2026-12-26)
+
+Needs GeometryHelper 15.0.0, as 5.0.0 does.
+
+**NEW.** OpenCAD2D.Viewer: `CadDrawing.ToWpf` takes the part of the drawing to show, a `DisplayBox`: its upper left corner
+is (0, 0) of the group, whatever the drawing holds, and the group is cut to it. A function says which items are drawn, by
+handle or layer, so that some objects can be faded in a group of their own. The guide of the viewer says when a drawing
+made in memory wants `Regen()`.
 
 ## 5.0.0 (2026-12-26)
 

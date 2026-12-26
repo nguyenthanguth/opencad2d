@@ -185,23 +185,23 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var model = new MainViewModel();
                 model.OpenDocument(DrawingWithLine("frames.dxf"));
                 Assert.Null(model.Document.Database.GetHeader("$XCLIPFRAME"));
-                Assert.Equal(1, Editor(model, model.Document).GetVariable("XCLIPFRAME"));
+                Assert.Equal(2, Editor(model, model.Document).GetVariable("XCLIPFRAME"));
 
                 if (typed)
                 {
                     model.Execute("XCLIPFRAME");
-                    model.Execute("1");
+                    model.Execute("2");
                 }
                 else
                 {
-                    Editor(model, model.Document).SetVariable("XCLIPFRAME", 1);
+                    Editor(model, model.Document).SetVariable("XCLIPFRAME", 2);
                 }
 
                 string path = System.IO.Path.Combine(folder.FullPath, "frames" + extension);
                 Assert.True(model.SaveAs(path));
                 DxfDatabase read = CadDrawingFile.Open(path);
                 Assert.NotNull(read.GetHeader("$XCLIPFRAME"));
-                Assert.Equal(1, read.XclipFrame);
+                Assert.Equal(2, read.XclipFrame);
             }
         }
 
