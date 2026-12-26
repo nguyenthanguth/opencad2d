@@ -50680,13 +50680,13 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteTextObjectContextData">
             <summary>
-            Writes an ACDB_TEXTOBJECTCONTEXTDATA_CLASS object (R2010+): context version (70), isDefault (290), scale
+            Writes an ACDB_TEXTOBJECTCONTEXTDATA_CLASS object: context version (70), isDefault (290), scale
             soft-pointer handle (340), horizontal mode (70), rotation in radians (50), and insertion/alignment 2RD points.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteFcfObjectContextData">
             <summary>
-            Writes an ACDB_FCFOBJECTCONTEXTDATA_CLASS object (R2010+): the context header, then the point of the frame (10) and
+            Writes an ACDB_FCFOBJECTCONTEXTDATA_CLASS object: the context header, then the point of the frame (10) and
             the way its text runs (11) at the scale.
             </summary>
         </member>
@@ -59785,6 +59785,27 @@
             what the command does reads the drawing once, not again for Standard.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.UsedByOneAnotherAlone(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfDBObject},System.Boolean)">
+            <summary>
+            Keeps of objects those that only one another use, or nothing: what AutoCAD 2021's -PURGE All takes where blocks and
+            dimension styles go round in a circle, which <see cref="M:GeometryHelper.Dxf.DxfDatabase.Purge(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfDBObject})"/> keeps, each being used.
+            A dimension style D1 whose arrow is the block A, A holding an INSERT of B, B a dimension in D1, gives D1, A, B and
+            the dimension's block where all four are asked about and nothing else uses them; a line of B on a layer asked about
+            gives that layer too. For the presenter's -PURGE, which erases them by <see cref="M:GeometryHelper.Dxf.DxfDatabase.EraseTogether(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfDBObject})"/>.
+            </summary>
+            <param name="ids">The objects, of this drawing and not erased.</param>
+            <param name="standardDimStyleGoes">As <see cref="M:GeometryHelper.Dxf.DxfDatabase.Purge(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfDBObject},System.Boolean)"/> takes it.</param>
+            <returns>Those of them nothing outside them uses, in their order.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.EraseTogether(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfDBObject})">
+            <summary>
+            Erases blocks and dimension styles that use one another, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.UsedByOneAnotherAlone(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfDBObject},System.Boolean)"/> gives them, without
+            asking of each whether it is used: <c>Erase</c> refuses every one of such a circle. Other objects are erased by
+            their own <c>Erase</c>, after those, in whatever order they are given: layers first, then the rest, then linetypes
+            and last text styles, each before what it draws with.
+            </summary>
+            <param name="ids">The objects, of this drawing and not erased.</param>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.UpdateExt(System.Boolean)">
             <summary>
             Works the extents of model space and paper space out anew, as AutoCAD's <c>UpdateExt</c>: <c>$EXTMIN</c> and
@@ -60535,6 +60556,15 @@
             <see cref="M:GeometryHelper.Dxf.DxfDatabase.TryGetObject(System.String,GeometryHelper.Dxf.DxfDBObject@)"/>, in the drawing the audit was run on.
             </para>
             </remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.RenumberHandlesGivenTwice">
+            <summary>
+            Gives the later records of a handle given to more than one a new handle, as
+            <see cref="M:GeometryHelper.Dxf.DxfFile.RenumberHandlesGivenTwice"/> does, and says so in <see cref="P:GeometryHelper.Dxf.DxfDatabase.Warnings"/>. For the presenter,
+            which calls it on a drawing it has just opened: AutoCAD 2021 refuses the file, and two entities of one handle are
+            drawn as one. Nothing is changed of a drawing with no handle given twice.
+            </summary>
+            <returns>Whether any record was given a new handle.</returns>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.ForgetHandles">
             <summary>
@@ -63760,7 +63790,9 @@
             <c>db.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = "GH_25", Dimasz = 2.5, Dimtxt = 2.5 })</c> adds the style
             GH_25, its arrowheads and its texts 2.5 long and high, every other variable AutoCAD's own. The handles a file of R2000
             or later lists in the table's head (71 and 340, as AutoCAD writes them) are kept in step with the styles added and
-            erased; a table whose head lists none, as ezdxf writes one, is left so.
+            erased: a new style goes first, and where the list then has more than six the seventh goes, as AutoCAD 2021 does, so
+            that of the styles L1 to L8 added to a new drawing it lists L8 to L3. A table whose head lists none, as ezdxf writes
+            one, is left so.
             </remarks>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimStyleTable.Item(System.String)">
@@ -64224,6 +64256,9 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the style is in no file or is erased already; when it is
             Standard or the current style (<c>$DIMSTYLE</c>), which AutoCAD keeps; or when a dimension, a leader or a tolerance
             is drawn in it.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimStyleTableRecord.Remove">
+            <summary>Takes the style out of its table and the table's list, as <see cref="M:GeometryHelper.Dxf.DxfDimStyleTableRecord.Erase"/> does once nothing is drawn in it.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimStyleTableRecord.Rename(System.String)">
             <summary>
@@ -71330,6 +71365,14 @@
             (1010 of its AcDbBlockAction). An alignment and a base point parameter have none, as AutoCAD writes them.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetBaseLocation(GeometryHelper.Dxf.DxfBlockElement,System.Boolean)">
+            <summary>
+            Sets where a linear parameter's distance is measured from, as BPARAMETER's Base option does (177): its start point,
+            the default, or the midpoint between its two points, so that a value set on an INSERT moves both ends, each by
+            half: a distance of 100 set to 140 moves the base point 20 back and the end point 20 on.
+            </summary>
+            <exception cref="T:System.NotSupportedException">Thrown when the element is not a linear parameter.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetShowProperties(GeometryHelper.Dxf.DxfBlockElement,System.Boolean)">
             <summary>Sets whether the parameter's property shows in the Properties palette of an INSERT (280).</summary>
         </member>
@@ -76411,6 +76454,17 @@
             twice or a table of handle 0, a record of a refused name, or a layer <c>*W</c> an entity names and no record.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.RenumberHandlesGivenTwice">
+            <summary>
+            Gives the later records of a handle given to more than one a new handle, and says so in <see cref="P:GeometryHelper.Dxf.DxfFile.Warnings"/>:
+            AutoCAD 2021 refuses such a drawing of R13 or later ("Bad handle 100: already in use"), and two entities of one
+            handle are found as one. Of two lines of the handle 100 the first keeps it and the second gets the next handle free.
+            What names the handle names the record that had it first, but what a later record owns follows it: its ATTRIB,
+            VERTEX and SEQEND records, the entities of its block, and the records its hard owner handles (360, and 350 of a
+            DICTIONARY) name whose owner (330) is the old handle. A file of R12 is left as it is.
+            </summary>
+            <returns>Whether any record was given a new handle.</returns>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.ConstraintBlocksFirst">
             <summary>
             The file with each block that a dimensional constraint's DIMENSION of an earlier block names written before that
@@ -79584,6 +79638,12 @@
             dimension style, of any version (5, 6, 7); and the records the header names (<c>$CLAYER</c>, <c>$CELTYPE</c>,
             <c>$TEXTSTYLE</c>, <c>$DIMSTYLE</c>, <c>$DIMBLK</c>, <c>$CMLSTYLE</c> and their kin). Apart from the counts, every
             handle a pointer names, soft or hard, as <see cref="M:GeometryHelper.Dxf.DxfFile.PointedAt(System.String)"/> finds one.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CountUses(System.Collections.Generic.HashSet{System.String},System.Collections.Generic.HashSet{System.UInt64})">
+            <summary>
+            As <see cref="M:GeometryHelper.Dxf.DxfFile.CountUses"/>, what the records other than some refer to: those of the blocks of the names given, BLOCK to
+            ENDBLK, and those of the handles given are passed over. The header and what is not read count as before.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.IsHard(System.Int32)">
@@ -84634,8 +84694,8 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Plan">
             <summary>
             Picks the records the version cannot hold, and the tables it holds in another form: the visual styles unless the
-            versions both are R2013 or later, whose form is one; the history of a solid before R2007 and the context data of a
-            text before R2010; a body in binary before R2013; and a table on the other side of R2007.
+            versions both are R2013 or later, whose form is one; the history of a solid before R2007; a body in binary before
+            R2013; and a table on the other side of R2007.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.SplineInHistory">
@@ -85391,7 +85451,7 @@
             are left out, its 177 is its 91 less the bits the older form has not. A table that holds its TABLECONTENT (the round trip
             of its extension dictionary, ACAD_ROUNDTRIP_2008_TABLE_ENTITY) keeps it with the values in the form of R2004. A number,
             a general value, a date, a point and a field are in the cell as the words they show and the field's handle (see
-            <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.CellDown(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.CellData},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})"/>). False, the table left as it is, where a cell holds anything but those, text or a block (a value
+            <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.CellDown(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.CellData},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Boolean)"/>). False, the table left as it is, where a cell holds anything but those, text or a block (a value
             of another kind): the caller then draws the table as the block it is drawn with.
             </summary>
         </member>
@@ -85420,7 +85480,7 @@
             <see cref="T:GeometryHelper.Dxf.DxfTable"/> appending into an R2000/R2004 drawing share the exact converter rules without duplicating them.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.CellUp(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Nullable{System.ValueTuple{System.Double,System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group}}})">
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.CellUp(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Boolean,System.Nullable{System.ValueTuple{System.Double,System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group}}})">
             <summary>
             Gives one cell of the old form its new form, written to <paramref name="made"/>: a cell of a field keeps the field's
             handle (344). False where the cell has an override the new form is not known to flag (a border's), a group that is none
@@ -85596,6 +85656,14 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.HasContent(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>Whether the table keeps a TABLECONTENT under its round trip.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.FieldsHeldElsewhere(GeometryHelper.Dxf.DxfVersionConverter.Record)">
+            <summary>
+            Whether the fields a table's cells show may be held where no record of this text has them: a table that keeps a
+            TABLECONTENT, which holds them (AutoCAD 2021 writes the cell of such a table with the handle of a field the drawing
+            does not hold, and keeps it saving to R2000), and a text with no TABLES section, the records of a table and of what
+            its extension dictionary owns alone, as a presenter gives one.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ContentDown(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Collections.Generic.List{System.Action})">
             <summary>
@@ -94572,6 +94640,11 @@
             <exception cref="T:System.NotSupportedException">Thrown for a pattern the HATCH holds no lines of.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfHatch.Stretched(GeometryHelper.Dxf.DxfHatch.Snapshot,System.Collections.Generic.List{System.Double[]},System.Int64@)"/> throws.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfHatch.Kept(GeometryHelper.Dxf.DxfHatch.Snapshot,System.Int64@)">
+            <summary>The stretches of the lines <see cref="M:GeometryHelper.Dxf.DxfHatch.HatchLines"/> lays: none for a solid fill and a gradient.</summary>
+            <exception cref="T:System.NotSupportedException">Thrown for a pattern the HATCH holds no lines of.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfHatch.Stretched(GeometryHelper.Dxf.DxfHatch.Snapshot,System.Collections.Generic.List{System.Double[]},System.Int64@)"/> throws.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfHatch.Stretched(GeometryHelper.Dxf.DxfHatch.Snapshot,System.Collections.Generic.List{System.Double[]},System.Int64@)">
             <summary>The lines of each pattern line cut by the loops, and how many parts they give together.</summary>
             <exception cref="T:System.InvalidOperationException">Thrown when a loop has an edge that is no shape; when the parts would be
@@ -94691,6 +94764,15 @@
             stretch no longer than <paramref name="least"/> goes with it.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfHatch.Stretches.Trim">
+            <summary>Gives back the room the lists of the stretches grew past their count, for one kept.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHatch.Stretches.LayNear(System.Func{GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Boolean},System.Action{GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2})">
+            <summary>
+            Lays the dashes, as <see cref="M:GeometryHelper.Dxf.DxfHatch.Stretches.Lay(System.Action{GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2},System.Boolean)"/> does, of the stretches whose two ends <paramref name="near"/> takes. A
+            dash lies between the ends of its stretch, in each coordinate, to the bit.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfHatch.Stretches.Dashes">
             <summary>How many parts the stretches kept give, as <see cref="M:GeometryHelper.Dxf.DxfHatch.Stretches.Lay(System.Action{GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2},System.Boolean)"/> lays them.</summary>
         </member>
@@ -94748,6 +94830,34 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfHatch.Triangle(GeometryHelper.Dxf.DxfEntity.Look,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Double,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3,System.Boolean)">
             <summary>A SOLID of three corners in the plane turned over, as AutoCAD writes the triangles of a fill: x negated and the height too, so that it stands at the elevation of the HATCH.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHatch.HatchLineRuns">
+            <summary>
+            The lines <see cref="M:GeometryHelper.Dxf.DxfHatch.GetHatchLinesData"/> gives, kept as the stretches the loops cut the pattern's lines into rather
+            than one by one, and nothing kept by the HATCH: a wall 30000 by 150 of AR-CONC draws 75 540 lines and is kept in
+            about a seventh of the 2.4 MB they take. Where the HATCH holds its lines already, those are used. What is given does
+            not change when the HATCH is changed, erased or its file left, and may be laid by several threads at once.
+            </summary>
+            <returns>The lines, to be laid as often as asked.</returns>
+            <exception cref="T:System.NotSupportedException">Thrown for a pattern the HATCH holds no lines of, as <see cref="M:GeometryHelper.Dxf.DxfHatch.EvaluateHatch(System.Boolean)"/> says.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown as <see cref="M:GeometryHelper.Dxf.DxfHatch.EvaluateHatch(System.Boolean)"/> says.</exception>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfHatch.LineRuns">
+            <summary>The lines of a HATCH's pattern as <see cref="M:GeometryHelper.Dxf.DxfHatch.HatchLineRuns"/> gives them.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHatch.LineRuns.Count">
+            <summary>How many lines there are, as <see cref="P:GeometryHelper.Dxf.DxfHatch.NumberOfHatchLines"/> counts them.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHatch.LineRuns.Lay(System.Action{GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2})">
+            <summary>Gives each line, from its start to its end, in the order and to the bit of <see cref="M:GeometryHelper.Dxf.DxfHatch.GetHatchLineDataAt(System.Int32)"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHatch.LineRuns.LayNear(System.Func{GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Boolean},System.Action{GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2})">
+            <summary>
+            Gives, in the order of <see cref="M:GeometryHelper.Dxf.DxfHatch.LineRuns.Lay(System.Action{GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2})"/>, the lines of the stretches whose two ends <paramref name="near"/> takes,
+            without laying the others: each line lies between the ends of its stretch, in each coordinate. A line may be given
+            that <paramref name="near"/> would not take itself, and none it would take is left out where it takes a stretch
+            whenever it takes a part of it.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfHatch.NumberOfLoops">
             <summary>Gets how many loops the HATCH has, as AutoCAD's <c>NumberOfLoops</c>: the paths after its group 91.</summary>
