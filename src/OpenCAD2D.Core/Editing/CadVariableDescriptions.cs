@@ -68,8 +68,12 @@ namespace OpenCAD2D
             ["TDUSRTIMER"] = "How long the user timer has run, in days.",
 
             // The drawing, its place and what is open.
+            ["DWGCODEPAGE"] =
+                "The code page of the system's text, such as ANSI_1252, whatever the drawing says it was made with.",
             ["DWGNAME"] =
                 "The file name of the drawing, such as plan.dxf. A drawing not yet saved has its working name.",
+            ["FONTALT"] = "The font used for one that is not found; a big font may follow it after a comma.",
+            ["FONTMAP"] = "The font mapping file, which names the font to use in place of another; empty is none.",
             ["DWGPREFIX"] = "The folder the drawing's file is in, ending with a backslash.",
             ["HYPERLINKBASE"] =
                 "The folder or web address relative hyperlinks in the drawing start from, such as C:\\Plans or https://example.com/base/; empty uses the drawing's folder.",
@@ -294,6 +298,8 @@ namespace OpenCAD2D
             ["CLAYER"] = "The current layer, the one new objects are drawn on.",
             ["LAYLOCKFADECTL"] =
                 "How much objects on locked layers are faded on screen, -90 to 90 percent (negative turns fading off while keeping the value).",
+            ["BVMODE"] =
+                "1 shows in the Block Editor, greyed, the objects the visibility state hides; 0 leaves them out.",
             ["CECOLOR"] = "The colour new objects take: BYLAYER, BYBLOCK, or a colour name or number.",
             ["CELTYPE"] = "The linetype new objects take: ByLayer, ByBlock or a loaded linetype's name.",
             ["CELWEIGHT"] =
@@ -400,7 +406,7 @@ namespace OpenCAD2D
             ["BACKGROUNDPLOT"] =
                 "Controls background plotting and publishing: 0 foreground for both, 1 background plot, 2 background publish, 3 background for both. OpenCAD2D keeps the value but does not act on it.",
             ["PUBLISHALLSHEETS"] =
-                "Controls how PUBLISH populates the sheet list: 1 loads sheets from all open drawings, 0 loads only the current drawing. OpenCAD2D keeps the value but does not act on it.",
+                "Controls how PUBLISH populates the sheet list: 1 loads sheets from all open drawings, 0 loads only the current drawing.",
             ["OLEFRAME"] = "The frame of an OLE object: 0 none, 1 shown and plotted, 2 shown but not plotted.",
             ["OLEHIDE"] =
                 "Which OLE objects show: 0 all, 1 only those in paper space, 2 only those in model space, 3 none.",

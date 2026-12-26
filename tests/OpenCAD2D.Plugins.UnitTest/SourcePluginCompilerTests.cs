@@ -612,6 +612,27 @@ namespace OpenCAD2D.Plugins.UnitTest
         }
 
         [Fact]
+        public void APluginWithXaml_IsToldThatXamlIsNotCompiled()
+        {
+            string project = Project(
+                "xaml",
+                SourceProject.Csproj(new[] { "<UseWPF>true</UseWPF>" }),
+                "A.cs",
+                "namespace Stairs { public class A { } }\n",
+                "View.xaml",
+                "<UserControl />\n"
+            );
+
+            CadPluginBuild build = Compile(project);
+
+            Assert.True(build.Succeeded, Failure(build));
+            Assert.Equal(
+                new[] { "Stairs.csproj: XAML is not compiled (View.xaml): build the views in code." },
+                build.Warnings
+            );
+        }
+
+        [Fact]
         public void ADirectoryBuildPropsInThePluginFolder_IsNotRead_AndTheProjectSaysSo()
         {
             string project = Project(

@@ -111,9 +111,9 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="document">The document; null for the one shown.</param>
         /// <returns>Whether it was closed; false where it was not open, or the question was cancelled, or saving failed.</returns>
-        public bool CloseDocument(CadDocument document = null) => Closing(() => CloseDocumentCore(document));
+        public bool CloseDocument(CadDocument document = null) => Closing(() => CloseDocumentCore(document, false));
 
-        private bool CloseDocumentCore(CadDocument document)
+        private bool CloseDocumentCore(CadDocument document, bool discard)
         {
             KnownFile file = document == null ? _current : _files.Values.FirstOrDefault(f => f.Document == document);
 
@@ -129,35 +129,50 @@ namespace OpenCAD2D.Wpf
                 KeepOpenTextEditor();
             }
 
-            EndCommands(file.Session);
+            // The command waiting in the drawing is ended only once the close is certain: Cancel leaves it as it was.
             CadSaveChoice choice = CadSaveChoice.DontSave;
+            // REVERT has asked already, and throws the changes away.
+            bool asked = discard;
 
-            if (file.Document.IsModified)
+            while (true)
             {
-                choice = Question(() => AskSaveChanges?.Invoke(file.Document)) ?? CadSaveChoice.Cancel;
+                if (!asked && file.Document.IsModified)
+                {
+                    asked = true;
+                    choice = Question(() => AskSaveChanges?.Invoke(file.Document)) ?? CadSaveChoice.Cancel;
 
-                if (choice == CadSaveChoice.Cancel)
+                    if (choice == CadSaveChoice.Cancel)
+                    {
+                        return false;
+                    }
+
+                    // Closed meanwhile by the question's own message loop (work another program sent): nothing is left to save or let go.
+                    if (file.Document == null)
+                    {
+                        return true;
+                    }
+                }
+
+                if (IsDocumentBeingPublished(file.Document) && !ResolvePublishBeforeClose(false, file.Document.Title))
                 {
                     return false;
                 }
 
-                // Closed meanwhile by the question's own message loop (work another program sent): nothing is left to save or let go.
-                if (file.Document == null)
+                // Saving shows the drawing, as Ctrl+S does; the drawing shown before comes back, whether or not it was saved. The
+                // save ends the command itself once it is sure to write: one refused (read-only) leaves it waiting.
+                if (choice == CadSaveChoice.Save && !SaveFile(file))
                 {
-                    return true;
+                    ShowAgain(shown, file);
+                    return false;
                 }
-            }
 
-            if (IsDocumentBeingPublished(file.Document) && !ResolvePublishBeforeClose(false, file.Document.Title))
-            {
-                return false;
-            }
+                EndCommands(file.Session);
 
-            // Saving shows the drawing, as Ctrl+S does; the drawing shown before comes back, whether or not it was saved.
-            if (choice == CadSaveChoice.Save && !SaveFile(file))
-            {
-                ShowAgain(shown, file);
-                return false;
+                // A routine's *error* may change a drawing that had no change as it is ended: it is asked about then.
+                if (asked || !file.Document.IsModified)
+                {
+                    break;
+                }
             }
 
             ShowAgain(shown, file);
@@ -337,11 +352,6 @@ namespace OpenCAD2D.Wpf
                 KeepOpenTextEditor();
             }
 
-            foreach (KnownFile file in open)
-            {
-                EndCommands(file.Session);
-            }
-
             List<KnownFile> unsaved = open.Where(f => f.Document.IsModified).ToList();
             CadSaveChoice choice =
                 unsaved.Count == 0 ? CadSaveChoice.DontSave
@@ -365,9 +375,43 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            // Each save shows its drawing, as Ctrl+S does; the drawing shown before comes back, whether or not they all saved.
+            // Each save shows its drawing, as Ctrl+S does; the drawing shown before comes back, whether or not they all saved. A
+            // save ends the command of its own drawing only; the others are ended once every save went through.
             List<CadDocument> failed =
                 choice == CadSaveChoice.Save ? SaveEach(unsaved, stopAtCancel: true) : new List<CadDocument>();
+
+            if (failed.Count == 0)
+            {
+                foreach (KnownFile file in open)
+                {
+                    EndCommands(file.Session);
+                }
+
+                // A routine's *error* may change a drawing that had no change as it is ended: it is asked about then.
+                List<KnownFile> changed = open.Where(f => f.Document?.IsModified == true && !unsaved.Contains(f))
+                    .ToList();
+
+                if (changed.Count > 0)
+                {
+                    CadSaveChoice then =
+                        changed.Count == 1
+                            ? Question(() => AskSaveChanges?.Invoke(changed[0].Document)) ?? CadSaveChoice.Cancel
+                            : Question(() => AskSaveAll?.Invoke(changed.Select(f => f.Document).ToList()))
+                                ?? CadSaveChoice.Cancel;
+
+                    if (then == CadSaveChoice.Cancel)
+                    {
+                        ShowAgain(shown, null);
+                        return false;
+                    }
+
+                    if (then == CadSaveChoice.Save)
+                    {
+                        failed = SaveEach(changed, stopAtCancel: true);
+                    }
+                }
+            }
+
             ShowAgain(shown, null);
 
             if (failed.Count > 0)
@@ -591,12 +635,80 @@ namespace OpenCAD2D.Wpf
             {
                 c.Write("CLOSE is done by the window; the x on the row of the drawing closes it.");
             }
+            else if (c.Session.IsScriptRunning)
+            {
+                // The lines of the script that follow are read in the drawing shown after this one: closed as the command ends.
+                _afterCommand = () => CloseDocument();
+            }
             else
             {
                 CloseRequested(this, EventArgs.Empty);
             }
 
             return Array.Empty<CadPrompt>();
+        }
+
+        /// <summary>
+        /// Raised by REVERT once its question is answered: the window reverts the document shown once the command has ended
+        /// (<see cref="RevertDocument"/>).
+        /// </summary>
+        public event EventHandler RevertRequested;
+
+        /// <summary>Closes the drawing shown without saving it and opens its file again, read-only where it was, as REVERT does.</summary>
+        /// <returns>True when the file is shown again; false for a drawing with no file or whose file is not there any more,
+        /// which stays open with its changes, or one that did not close or open.</returns>
+        public bool RevertDocument()
+        {
+            CadDocument document = _current?.Document;
+
+            if (document == null || !document.HasFile || !System.IO.File.Exists(document.FileName))
+            {
+                return false;
+            }
+
+            string path = document.FileName;
+            bool readOnly = document.IsReadOnly;
+            return Closing(() => CloseDocumentCore(document, true)) && Open(path, readOnly);
+        }
+
+        // REVERT: "Abandon changes to plan.dwg? [Yes/No] <No>:" where there are changes, then the window reopens the file.
+        private IEnumerable<CadPrompt> RevertCommandBody(CadCommandContext c)
+        {
+            if (!c.Document.HasFile)
+            {
+                c.Write("Drawing has never been saved.");
+                yield break;
+            }
+
+            // Nothing is dropped where there is nothing to open again.
+            if (!System.IO.File.Exists(c.Document.FileName))
+            {
+                c.Write("The drawing's file is not there: " + c.Document.FileName);
+                yield break;
+            }
+
+            if (c.Document.IsModified)
+            {
+                yield return CadPrompt.ForKeyword(
+                    "Abandon changes to " + c.Document.FileName + "?",
+                    new[] { "Yes", "No" },
+                    "No"
+                );
+
+                if (!c.Input.Is("Yes"))
+                {
+                    yield break;
+                }
+            }
+
+            if (RevertRequested == null)
+            {
+                c.Write("REVERT is done by the window.");
+            }
+            else
+            {
+                RevertRequested(this, EventArgs.Empty);
+            }
         }
     }
 }

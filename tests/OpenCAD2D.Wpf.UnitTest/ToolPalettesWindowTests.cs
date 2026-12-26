@@ -426,9 +426,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                     CanvasMouseTests.Click(canvas, on);
                     Assert.Contains(bottom, model.Document.Selection.Handles);
 
-                    // Nothing takes objects: the drag does what it always did, and gives nothing up.
+                    // Nothing takes objects: the drag moves the object on the drawing, and gives nothing up.
                     CanvasMouseTests.Drag(canvas, on, away);
                     Assert.Empty(dragged);
+                    model.Execute("U");
 
                     CanvasMouseTests.Click(canvas, on);
                     bool wanted = true;

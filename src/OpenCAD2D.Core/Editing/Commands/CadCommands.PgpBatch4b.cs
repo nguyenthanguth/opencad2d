@@ -1167,6 +1167,29 @@ namespace OpenCAD2D
 
             file = CadDataSource.Resolve(file, c.Document.DrawingFolder) ?? file;
 
+            string own = c.Document.SaveVersion ?? c.Document.Database.Version;
+            string version = dxf
+                ? CadExportJob.DxfVersionOfType(type) ?? (wasDwg ? "AC1032" : DxfDefault(own))
+                : c.Document.DwgVersionToSave();
+
+            // A DXF is asked its settings first, as AutoCAD 2021's SAVE asks them and SAVEAS does.
+            var choice = new SaveChoice { Version = version, File = file };
+
+            if (dxf)
+            {
+                foreach (CadPrompt prompt in DxfSettings(c, choice))
+                {
+                    yield return prompt;
+                }
+
+                if (choice.Version == null)
+                {
+                    yield break;
+                }
+
+                version = choice.Version;
+            }
+
             var replace = new Ref<bool>();
 
             foreach (CadPrompt prompt in AskToReplace(c, file, false, true, replace))
@@ -1179,15 +1202,10 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            string own = c.Document.SaveVersion ?? c.Document.Database.Version;
-            string version = dxf
-                ? CadExportJob.DxfVersionOfType(type) ?? (wasDwg ? "AC1032" : DxfDefault(own))
-                : c.Document.DwgVersionToSave();
-
             // A drawing with a file stays known by it: another name is a copy, as AutoCAD 2021 writes it.
             if (c.Document.HasFile && CadPaths.CompareFiles(c.Document.FileName, file) != CadFileComparison.Same)
             {
-                WriteSaveCopy(c, file, version);
+                WriteSaveCopy(c, file, version, choice.DxfOptions);
                 yield break;
             }
 
@@ -1196,7 +1214,10 @@ namespace OpenCAD2D
                 CadExportJob.DwgSaveTypes.Concat(CadExportJob.DxfSaveTypes).ToList(),
                 dxf ? CadExportJob.DxfTypeOfVersion(version) : CadExportJob.DwgTypeOfVersion(version ?? "AC1032"),
                 file
-            );
+            )
+            {
+                DxfOptions = choice.DxfOptions,
+            };
 
             if (c.Session.Request("SAVEAS", c.Document, job))
             {
@@ -1206,7 +1227,7 @@ namespace OpenCAD2D
             try
             {
                 c.Document.SavingInGroup(() =>
-                    c.Document.SaveAs(file, version, null, KeepsBackup(c), VariableLookup(c.Session))
+                    c.Document.SaveAs(file, version, null, KeepsBackup(c), VariableLookup(c.Session), choice.DxfOptions)
                 );
             }
             catch (Exception exception)
@@ -1220,12 +1241,18 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            WarnOfLowPrecision(c, choice.DxfOptions);
             c.Write("Saved " + c.Document.FileName + ".");
             SayLeftOut(c);
         }
 
         /// <summary>Writes the copy SAVE makes of a drawing that has a file, which stays the drawing's file, or says why not.</summary>
-        private static void WriteSaveCopy(CadCommandContext c, string file, string version)
+        private static void WriteSaveCopy(
+            CadCommandContext c,
+            string file,
+            string version,
+            CadDxfSaveOptions dxfOptions
+        )
         {
             if (c.Document.RefuseIfDryRun(out string dryRun))
             {
@@ -1239,7 +1266,13 @@ namespace OpenCAD2D
             try
             {
                 c.Document.SavingInGroup(() =>
-                    left = c.Document.SaveCopyAsSave(full, version, KeepsBackup(c), VariableLookup(c.Session))
+                    left = c.Document.SaveCopyAsSave(
+                        full,
+                        version,
+                        KeepsBackup(c),
+                        VariableLookup(c.Session),
+                        dxfOptions
+                    )
                 );
             }
             catch (Exception exception)
@@ -1253,6 +1286,7 @@ namespace OpenCAD2D
                 return;
             }
 
+            WarnOfLowPrecision(c, dxfOptions);
             c.Write("Saved " + full + ".");
 
             if (left.LeftOutOfDwg.Length > 0)

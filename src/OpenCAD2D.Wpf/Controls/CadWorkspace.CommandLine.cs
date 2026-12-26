@@ -202,8 +202,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Puts the floating bar at its place, moved in where the drawing area is too small for it and never narrower than 260,
-        /// with the lines and the history above it, or under it where there is no room above. While the grip or the right edge is
+        /// Puts the floating bar at its place, moved in where the drawing area is too small for it and never narrower than 260, or
+        /// than the drawing area where that is narrower, with the lines and the history above it, or under it where there is no room above. While the grip or the right edge is
         /// dragged the bar stays where the drag has it, and its kept place is taken up once it is let go.
         /// </summary>
         private void PlaceCommandBar()
@@ -240,7 +240,7 @@ namespace OpenCAD2D.Wpf
             CommandFloatLayer.Margin = new Thickness(-tile.Left, -tile.Top, -tile.Right, -tile.Bottom);
             ActiveTile.ClipToBounds = tile == default(Thickness);
 
-            double barWidth = Math.Max(CadCommandLinePlace.MinWidth, Math.Min(place.Width, width));
+            double barWidth = Math.Max(Math.Min(CadCommandLinePlace.MinWidth, width), Math.Min(place.Width, width));
             CommandBar.Width = barWidth;
             CommandBar.Measure(new Size(barWidth, double.PositiveInfinity));
             double barHeight = CommandBar.DesiredSize.Height;
@@ -619,7 +619,7 @@ namespace OpenCAD2D.Wpf
             _edgeStartWidth = CommandBar.Width;
         }
 
-        /// <summary>The right edge dragged: the bar is as wide as that says, 260 at least and no further than the drawing area.</summary>
+        /// <summary>The right edge dragged: the bar is as wide as that says, 260 at least where the drawing area is as wide, and no further than it.</summary>
         internal void DragCommandBarEdge(double pointerX)
         {
             if (!IsCommandLineFloating)
@@ -629,7 +629,7 @@ namespace OpenCAD2D.Wpf
 
             double left = Canvas.GetLeft(CommandFloatSlot);
             double width = Math.Max(
-                CadCommandLinePlace.MinWidth,
+                Math.Min(CadCommandLinePlace.MinWidth, DrawingArea.ActualWidth),
                 Math.Min(_edgeStartWidth + pointerX - _edgeFrom, DrawingArea.ActualWidth - left)
             );
             CommandBar.Width = width;

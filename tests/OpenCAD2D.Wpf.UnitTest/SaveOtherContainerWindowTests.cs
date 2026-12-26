@@ -190,6 +190,10 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 model.Execute("SAVE");
                 model.Execute(Path.Combine(folder.FullPath, "copy"));
+                Assert.False(File.Exists(Path.Combine(folder.FullPath, "copy.dxf")));
+
+                // As AutoCAD 2021, a DXF asks its decimal places first; Enter keeps 16.
+                model.Execute(string.Empty);
 
                 Assert.Equal("AC1018", DxfDatabase.Open(Path.Combine(folder.FullPath, "copy.dxf")).Version);
                 Assert.Equal(dwg, model.Document.FileName);

@@ -1057,7 +1057,7 @@ namespace OpenCAD2D.Mcp
 
         [McpServerTool(Name = "redo", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
         [Description(
-            "Takes forward again the step the last undo took back. In a server attached to an app this puts forward again the step of the app's undo list that was taken back; for an app of this version nothing is typed on its command line, and it is refused, naming the command, while the user has a command running."
+            "Takes forward again what the last undo took back. In a server attached to an app this puts forward again what was taken back from the app's undo list, all the steps of a U 3 the user typed at once; for an app of this version nothing is typed on its command line, and it is refused, naming the command, while the user has a command running."
         )]
         public RedoResult Redo() => _session.Run("redo", true, drawing =>
             {

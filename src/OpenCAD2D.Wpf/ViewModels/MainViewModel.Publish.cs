@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper;
 
 namespace OpenCAD2D.Wpf
@@ -42,7 +44,7 @@ namespace OpenCAD2D.Wpf
                 {
                     list.Options = _publishOptions.Clone();
                     list.RemoveAll();
-                    list.AddCurrentDrawing();
+                    CadCommands.AddPublishSheets(session, list);
                 }
 
                 e.Handled = true;
@@ -70,10 +72,82 @@ namespace OpenCAD2D.Wpf
             PublishList(session, list);
         }
 
+        /// <summary>
+        /// A sheet of another open drawing is plotted from its file, so one with changes not saved is asked about first, as
+        /// AutoCAD 2021 does ("You must save changes before continuing with publish. Save changes to plan.dxf?"): saved, its
+        /// sheets are of the saved file; not saved, nothing is published. A script, or a window that cannot ask, publishes the
+        /// file as last saved and says so, and so does one that no save can write (read-only, or a DXF of R12), naming it.
+        /// </summary>
+        /// <returns>Whether the publish goes on.</returns>
+        private bool SavedBeforePublish(CadCommandSession session, CadPublishList list)
+        {
+            List<KnownFile> changed = _files
+                .Values.Where(f =>
+                    f.Document != null
+                    && f.Document != list.Current
+                    && f.Document.IsModified
+                    && f.Document.HasFile
+                    && list.Sheets.Any(s => IsSheetOf(s, f.Document))
+                )
+                .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(f => f.Path, StringComparer.Ordinal)
+                .ToList();
+
+            foreach (KnownFile file in changed)
+            {
+                // A save cannot write the file of a drawing opened read-only, or brought up from R12: it is not asked about.
+                file.Document.CheckHold();
+                string cannot =
+                    file.Document.IsReadOnly ? " is read-only and cannot be saved"
+                    : file.Document.NeedsSaveAs ? " was opened from a DXF of R12, which a save does not write over"
+                    : null;
+
+                if (cannot != null)
+                {
+                    Say(file.Name + cannot + ": its sheets are published as last saved.");
+                    continue;
+                }
+
+                if (AskSaveChanges == null || (session?.IsScriptRunning ?? false))
+                {
+                    // Sheets of the open drawing itself are plotted as it stands; those read from its file are not.
+                    if (list.Sheets.Any(s => s.Document != file.Document && IsSheetOf(s, file.Document)))
+                    {
+                        Say(file.Name + " has changes that are not saved: its sheets are published as last saved.");
+                    }
+
+                    continue;
+                }
+
+                CadDocument document = file.Document;
+                CadSaveChoice choice = Question(() => AskSaveChanges?.Invoke(document)) ?? CadSaveChoice.Cancel;
+
+                if (choice != CadSaveChoice.Save || !(file == _current ? Save() : SaveNotShown(file)))
+                {
+                    Say("You must save changes before continuing with publish.");
+                    return false;
+                }
+
+                list.Reread(document);
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether a sheet of the list is of the file of a drawing.</summary>
+        private static bool IsSheetOf(CadPublishSheet sheet, CadDocument document) =>
+            sheet.DrawingFile.Length > 0
+            && CadPaths.CompareFiles(sheet.DrawingFile, document.FileName) == CadFileComparison.Same;
+
         private void PublishList(CadCommandSession session, CadPublishList list)
         {
             try
             {
+                if (!SavedBeforePublish(session, list))
+                {
+                    return;
+                }
+
                 CadPublishResult result = CadPublisher.Publish(list, Printers());
 
                 foreach (string message in result.Messages)

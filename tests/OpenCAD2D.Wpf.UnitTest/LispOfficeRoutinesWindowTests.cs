@@ -245,8 +245,8 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             MainViewModel model = TwoDrawings(every: false);
 
-            // the window keeps one history: the file wrote its line for the first drawing only
-            Assert.Single(model.History, "[acad]");
+            // each drawing keeps its own history: of all that was written, the file wrote its line for the first drawing only
+            Assert.Single(model.HistorySince(0), "[acad]");
         }
 
         [Fact]
@@ -254,7 +254,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             MainViewModel model = TwoDrawings(every: true);
 
-            Assert.Equal(2, model.History.Count(l => l == "[acad]"));
+            Assert.Equal(2, model.HistorySince(0).Count(l => l == "[acad]"));
         }
     }
 }

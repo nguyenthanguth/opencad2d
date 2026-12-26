@@ -172,6 +172,20 @@ namespace OpenCAD2D
             Current == null ? new CadPublishSheet[0] : AddSheetsOf(Current);
 
         /// <summary>
+        /// Adds the sheets of a drawing open in the window, as it stands, those the list has already left out; sheets added from
+        /// its file later are of it too.
+        /// </summary>
+        internal void AddOpenDrawing(CadDocument document)
+        {
+            if (document.HasFile && !ReferenceEquals(document, Current))
+            {
+                _documents[Path.GetFullPath(document.FileName)] = document;
+            }
+
+            AddSheetsOf(document);
+        }
+
+        /// <summary>
         /// Adds the sheets of a drawing file, as Add Sheets does: the drawing read with the readers of the presenter (a DWG or
         /// a DXF), its Model and layouts listed by <see cref="CadPublishOptions.IncludeModel"/> and
         /// <see cref="CadPublishOptions.IncludeLayouts"/>. The drawing that is open is used as it stands, not read again.
@@ -370,6 +384,33 @@ namespace OpenCAD2D
                 status = CadPublishSheet.DrawingFailedToLoad;
                 problem = CadPublishSheet.DrawingFailedToLoad + ": " + exception.Message;
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// Reads again the file of a drawing open in the window, saved since the list read it: its sheets are of the drawing as
+        /// the file holds it now. A file the list did not read, and one it holds as the open drawing itself, is left as it is.
+        /// </summary>
+        /// <param name="saved">The drawing open, just saved.</param>
+        internal void Reread(CadDocument saved)
+        {
+            string path = Path.GetFullPath(saved.FileName);
+
+            if (!_documents.TryGetValue(path, out CadDocument read) || ReferenceEquals(read, saved))
+            {
+                return;
+            }
+
+            _documents.Remove(path);
+
+            foreach (CadPublishSheet sheet in _sheets)
+            {
+                if (sheet.Document != null && sheet.DrawingFile.Length > 0 && SamePath(sheet.DrawingFile, path))
+                {
+                    sheet.Document = null;
+                    sheet.Space = null;
+                    Resolve(sheet, sheet.DrawingFile);
+                }
             }
         }
 

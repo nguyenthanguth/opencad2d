@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -52,6 +53,12 @@ namespace OpenCAD2D.Mcp
 
         public bool IsModified => Document.IsModified;
 
+        /// <summary>
+        /// Gets or sets ISAVEBAK, whether a save keeps the file it replaces as a .bak: 1 as AutoCAD's, one value for every
+        /// drawing of the server, as AutoCAD keeps it for the user.
+        /// </summary>
+        internal StrongBox<bool> SaveBackup { get; set; } = new StrongBox<bool>(true);
+
         public string CurrentLayout => (Document.CurrentSpace ?? Document.ModelSpace).Name;
 
         public string CurrentLayer => Document.Database.Clayer;
@@ -67,6 +74,11 @@ namespace OpenCAD2D.Mcp
                 if (_session == null)
                 {
                     _session = new CadCommandSession(Document) { StepsEmptyCommands = false };
+                    _session.Registry.AddVariable(
+                        CadSystemVariable
+                            .Integer("ISAVEBAK", 0, 1, () => SaveBackup.Value ? 1 : 0, v => SaveBackup.Value = v != 0)
+                            .KeptIn(CadVariableStorage.App)
+                    );
                 }
 
                 return _session;
@@ -684,7 +696,7 @@ namespace OpenCAD2D.Mcp
             {
                 target = Path ?? throw new ArgumentException("The drawing has no file yet: give save a path.");
                 ThrowIfReadOnly();
-                Document.SavingInGroup(() => Document.Save(true));
+                Document.SavingInGroup(() => Document.Save(SaveBackup.Value));
                 return target;
             }
 
@@ -695,7 +707,7 @@ namespace OpenCAD2D.Mcp
                 ThrowIfReadOnly();
             }
 
-            Document.SavingInGroup(() => Document.SaveAs(target, null, true));
+            Document.SavingInGroup(() => Document.SaveAs(target, null, SaveBackup.Value));
             return target;
         }
 

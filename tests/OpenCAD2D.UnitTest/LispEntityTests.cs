@@ -732,9 +732,12 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(0, document.EntityCount);
 
+            // AutoCAD 2021 (console, 2026-12-26): the routine's change goes with the LINE before it, so U takes both.
             Run(session, "U");
 
-            Assert.Equal(1, document.EntityCount);
+            Assert.Equal(0, document.EntityCount);
+            Run(session, "REDO");
+            Assert.Equal(0, document.EntityCount);
         }
     }
 }

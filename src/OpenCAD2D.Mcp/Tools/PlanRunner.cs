@@ -56,6 +56,7 @@ namespace OpenCAD2D.Mcp
         private static readonly SortedSet<string> RefusedCommands = new SortedSet<string>(StringComparer.Ordinal)
         {
             "CLOSE",
+            "REVERT",
             "EXIT",
             "MREDO",
             "NEW",

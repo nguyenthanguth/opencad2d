@@ -835,7 +835,7 @@ namespace OpenCAD2D
 
                 if (entity is DxfDimension dimension && pieces != null)
                 {
-                    TakeFromDimension(dimension, pieces);
+                    TakeFromDimension(dimension, dimension.GetDimstyleData(), pieces);
                 }
 
                 if (pieces != null)
@@ -845,6 +845,7 @@ namespace OpenCAD2D
                     if (entity is DxfBlockReference insert)
                     {
                         CadTableEditor.ScaleStyledWords(insert, pieces);
+                        TurnExplodedWords(c.Session, insert, pieces);
                     }
                 }
 
@@ -867,7 +868,7 @@ namespace OpenCAD2D
         /// A multileader of Frame text exploded with the frame the display draws round its words, of the colour ByBlock.
         /// Null for a multileader of no frame, which the library explodes as it is.
         /// </summary>
-        private static IReadOnlyList<DxfEntity> ExplodedMLeader(CadDocument document, DxfMLeader mleader)
+        internal static IReadOnlyList<DxfEntity> ExplodedMLeader(CadDocument document, DxfMLeader mleader)
         {
             if (!mleader.EnableFrameText)
             {
@@ -882,7 +883,8 @@ namespace OpenCAD2D
                 if (
                     pieces.Count > 0
                     && pieces[0] is DxfMText content
-                    && DisplayBuilder.TextFrame(content, document.LayoutOf(content), mleader) is DxfPolyline frame
+                    && DisplayBuilder.TextFrame(content, document.LayoutOf(content), mleader, document.LayoutOf)
+                        is DxfPolyline frame
                 )
                 {
                     pieces.Add(frame);
@@ -896,10 +898,28 @@ namespace OpenCAD2D
         /// Gives the parts of an exploded dimension what they had from it, as AutoCAD 2021's EXPLODE does: a red dimension on
         /// the layer Blue gives lines, arrowheads and words of colour 1 on Blue, not ByBlock ones on layer 0.
         /// </summary>
-        private static void TakeFromDimension(DxfDimension dimension, IEnumerable<DxfEntity> pieces)
+        private static void TakeFromDimension(
+            DxfDimension dimension,
+            DxfDimStyleTableRecord style,
+            IEnumerable<DxfEntity> pieces
+        )
         {
+            // AutoCAD 2021 gives a part of no linetype of its own the dimension's; a line stays ByLayer where the style
+            // says ByLayer for it (DIMLTYPE, DIMLTEX1, DIMLTEX2).
+            bool linesKeep = new[] { style.Dimltype, style.Dimltex1, style.Dimltex2 }.Any(t =>
+                string.Equals(t?.Name, "ByLayer", StringComparison.OrdinalIgnoreCase)
+            );
+
             foreach (DxfEntity piece in pieces)
             {
+                if (
+                    string.Equals(piece.Linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                    && !(linesKeep && (piece is DxfLine || piece is DxfArc))
+                )
+                {
+                    piece.Linetype = dimension.Linetype;
+                }
+
                 if (piece.Layer == "0")
                 {
                     piece.Layer = dimension.Layer;
@@ -915,7 +935,12 @@ namespace OpenCAD2D
                     piece.Linetype = dimension.Linetype;
                 }
 
-                if (piece.LineWeight == DxfLineWeight.ByBlock)
+                // Arrowheads and words carry no lineweight of their own in our picture, and AutoCAD 2021's carries the
+                // dimension's; a line stays ByLayer where the style says so (DIMLWD, DIMLWE).
+                if (
+                    piece.LineWeight == DxfLineWeight.ByBlock
+                    || (piece.LineWeight == DxfLineWeight.ByLayer && !(piece is DxfLine || piece is DxfArc))
+                )
                 {
                     piece.LineWeight = dimension.LineWeight;
                 }
@@ -1868,7 +1893,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> AskXPlodeColor(CadCommandContext c, Action<DxfColor> got)
         {
-            DxfColor current = c.Database.Cecolor;
+            DxfColor current = c.Database.CurrentColor;
 
             while (true)
             {
@@ -2847,22 +2872,25 @@ namespace OpenCAD2D
             var names = new List<string>();
             int ops = 0;
 
-            while (c.Document.UndoPosition > mark && !c.Document.IsAtUndoGroupStart)
+            c.Document.TakeTogether(true, () =>
             {
-                string name = c.Document.NextUndoLabel;
-
-                if (name == null || !c.Document.Undo())
+                while (c.Document.UndoPosition > mark && !c.Document.IsAtUndoGroupStart)
                 {
-                    break;
-                }
+                    string name = c.Document.NextUndoLabel;
 
-                // A step made right after a mark is one with it: not named, and REDO puts the mark alone back.
-                if (!c.Document.UndoneStepTakesMark)
-                {
-                    names.Add(name);
-                    ops++;
+                    if (name == null || !c.Document.Undo())
+                    {
+                        break;
+                    }
+
+                    // A step made right after a mark is one with it: not named, and REDO puts the mark alone back.
+                    if (!c.Document.UndoneStepTakesMark)
+                    {
+                        names.Add(name);
+                        ops++;
+                    }
                 }
-            }
+            });
 
             if (marked && c.Document.UndoMarkAtPosition())
             {
@@ -2955,40 +2983,43 @@ namespace OpenCAD2D
             bool hitMark = false;
             bool atGroupStart = false;
 
-            for (int i = 0; i < count; i++)
+            c.Document.TakeTogether(true, () =>
             {
-                if (c.Document.IsAtUndoGroupStart)
+                for (int i = 0; i < count; i++)
                 {
-                    atGroupStart = true;
-                    break;
-                }
+                    if (c.Document.IsAtUndoGroupStart)
+                    {
+                        atGroupStart = true;
+                        break;
+                    }
 
-                if (c.Document.UndoMarkAtPosition())
-                {
+                    if (c.Document.UndoMarkAtPosition())
+                    {
+                        ops++;
+                        hitMark = true;
+                        break;
+                    }
+
+                    string name = c.Document.NextUndoLabel;
+
+                    if (name == null || !c.Document.Undo())
+                    {
+                        ranOut = true;
+                        break;
+                    }
+
+                    // A step made right after a mark is one with it: U takes both at once, writing "Mark encountered" and no name.
+                    if (c.Document.UndoneStepTakesMark && c.Document.UndoMarkAtPosition())
+                    {
+                        ops++;
+                        hitMark = true;
+                        break;
+                    }
+
+                    names.Add(name);
                     ops++;
-                    hitMark = true;
-                    break;
                 }
-
-                string name = c.Document.NextUndoLabel;
-
-                if (name == null || !c.Document.Undo())
-                {
-                    ranOut = true;
-                    break;
-                }
-
-                // A step made right after a mark is one with it: U takes both at once, writing "Mark encountered" and no name.
-                if (c.Document.UndoneStepTakesMark && c.Document.UndoMarkAtPosition())
-                {
-                    ops++;
-                    hitMark = true;
-                    break;
-                }
-
-                names.Add(name);
-                ops++;
-            }
+            });
 
             if (ops > 0)
             {
@@ -3071,26 +3102,29 @@ namespace OpenCAD2D
             var names = new List<string>();
             int done = 0;
 
-            while (done < count)
+            c.Document.TakeTogether(false, () =>
             {
-                if (c.Document.RedoMarkAtPosition())
+                while (done < count)
                 {
+                    if (c.Document.RedoMarkAtPosition())
+                    {
+                        done++;
+                        continue;
+                    }
+
+                    // The step that went with the mark is put again as an operation of its own: REDO after that U brings back the mark
+                    // alone, MREDO All both (AutoCAD 2021).
+                    string name = c.Document.NextRedoLabel;
+
+                    if (name == null || !c.Document.Redo())
+                    {
+                        break;
+                    }
+
+                    names.Add(name);
                     done++;
-                    continue;
                 }
-
-                // The step that went with the mark is put again as an operation of its own: REDO after that U brings back the mark
-                // alone, MREDO All both (AutoCAD 2021).
-                string name = c.Document.NextRedoLabel;
-
-                if (name == null || !c.Document.Redo())
-                {
-                    break;
-                }
-
-                names.Add(name);
-                done++;
-            }
+            });
 
             if (names.Count > 0)
             {

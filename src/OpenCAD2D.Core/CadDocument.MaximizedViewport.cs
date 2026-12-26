@@ -668,22 +668,7 @@ namespace OpenCAD2D
             double height = target.Height;
             GeoPoint2 viewCenter = target.ViewCenter;
             double viewHeight = target.ViewHeight;
-            target.CenterPoint = state.Center;
-            target.Width = state.Width;
-            target.Height = state.Height;
-            target.ViewCenter = state.ViewCenter;
-            target.ViewHeight = state.ViewHeight;
-            var turnedOn = new List<DxfViewport>();
-
-            foreach (string handle in state.TurnedOff)
-            {
-                if (FindEntity(handle) is DxfViewport other && !other.IsErased && !other.On)
-                {
-                    other.On = true;
-                    turnedOn.Add(other);
-                }
-            }
-
+            List<DxfViewport> turnedOn = PutAsBeforeMaximized(target, state, FindEntity);
             _maximizedAgain.Add(() =>
             {
                 target.CenterPoint = center;
@@ -700,6 +685,61 @@ namespace OpenCAD2D
                 DropDisplay(space);
             });
             DropDisplay(space);
+        }
+
+        /// <summary>Gives a maximized viewport its frame and view of before and turns on those VPMAX turned off, which are returned.</summary>
+        private static List<DxfViewport> PutAsBeforeMaximized(
+            DxfViewport target,
+            CadMaximizedViewport state,
+            Func<string, DxfEntity> find
+        )
+        {
+            target.CenterPoint = state.Center;
+            target.Width = state.Width;
+            target.Height = state.Height;
+            target.ViewCenter = state.ViewCenter;
+            target.ViewHeight = state.ViewHeight;
+            var turnedOn = new List<DxfViewport>();
+
+            foreach (string handle in state.TurnedOff)
+            {
+                if (find(handle) is DxfViewport other && !other.IsErased && !other.On)
+                {
+                    other.On = true;
+                    turnedOn.Add(other);
+                }
+            }
+
+            return turnedOn;
+        }
+
+        /// <summary>Puts the maximized layouts of a copy of the drawing as they were before VPMAX, the drawing shown left alone.</summary>
+        private void MinimizeCopy(DxfDatabase copy)
+        {
+            List<DxfViewport> viewports = null;
+
+            foreach (CadSpace space in AllSpaces)
+            {
+                CadMaximizedViewport state = MaximizedOf(space);
+
+                if (state == null)
+                {
+                    continue;
+                }
+
+                viewports = viewports
+                    ?? copy.Layouts.Where(l => l.BlockTableRecord != null)
+                        .SelectMany(l => l.BlockTableRecord.OfType<DxfViewport>())
+                        .ToList();
+                DxfViewport Find(string handle) =>
+                    viewports.FirstOrDefault(v => string.Equals(v.Handle, handle, StringComparison.OrdinalIgnoreCase));
+                DxfViewport target = Find(state.Handle);
+
+                if (target != null)
+                {
+                    PutAsBeforeMaximized(target, state, Find);
+                }
+            }
         }
 
         /// <summary>Drops the display list, pick index and stale list of a space, so that they are made again from the entities.</summary>

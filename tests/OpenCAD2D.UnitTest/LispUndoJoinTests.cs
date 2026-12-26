@@ -124,19 +124,16 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ARoutineThatIsACommand_BetweenTwoTypedPuts_IsAStepOfItsOwn()
+        public void ARoutineThatIsACommand_BetweenTwoTypedPuts_GoesWithThem()
         {
             CadCommandSession session = Loaded();
             Feed(session, "(defun c:ghp () (vla-put-Color o 5) (vla-put-Color o 6) (princ))");
 
-            // AutoCAD 2021 (GUI g2): a c: command's two puts are one step; ours: D250 it does not join the typed puts around it.
+            // AutoCAD 2021 (console, 2026-12-26): what a c: routine changes outside any command goes with the step before it, and
+            // the forms typed after it with it: one U takes the puts typed around the routine too.
             Put(session, 3);
             Run(session, "GHP");
             Put(session, 4);
-            Run(session, "U");
-            Assert.Equal("6", Color(session));
-            Run(session, "U");
-            Assert.Equal("3", Color(session));
             Run(session, "U");
             Assert.Equal("256", Color(session));
         }

@@ -119,8 +119,20 @@ namespace OpenCAD2D
                 : session.CommandView.VisibleBox;
 
         /// <summary>A view of a box saved in the space worked in, an edit of the command's step: made, or redefined where the name has one; its layer snapshot and current UCS saved where asked.</summary>
-        internal static void Save(CadCommandContext c, string name, DisplayBox box, bool snapshot, bool saveUcs = false)
+        /// <remarks>
+        /// Where <paramref name="through"/> is a twisted viewport the view is the viewport's own, as AutoCAD 2021 saves it: the
+        /// centre, target and twist it keeps and its height, the width in the frame's shape.
+        /// </remarks>
+        internal static void Save(
+            CadCommandContext c,
+            string name,
+            DisplayBox box,
+            bool snapshot,
+            bool saveUcs = false,
+            DxfViewport through = null
+        )
         {
+            bool turned = through != null && through.TwistAngle != 0.0;
             bool paper = !c.Document.WorkingSpace.IsModel;
             CadUcs ucsToSave = saveUcs ? c.Document.Ucs.Current : null;
             CadEditResult saved = c.Apply(
@@ -149,6 +161,16 @@ namespace OpenCAD2D
                         view.IsPaperspaceView = paper;
                         Bound(view, box);
                     }
+
+                    if (turned)
+                    {
+                        view.CenterPoint = through.ViewCenter;
+                        view.Height = through.ViewHeight;
+                        view.Width = through.ViewHeight * through.Width / through.Height;
+                    }
+
+                    view.Target = turned ? through.ViewTarget : GeoPoint3.Origin;
+                    view.ViewTwist = turned ? through.TwistAngle : 0.0;
 
                     // A view saved in a layout remembers the layout, as AutoCAD's -VIEW Save does; one of model space has none.
                     view.Layout = paper ? c.Document.CurrentSpace.Layout : null;
@@ -476,12 +498,27 @@ namespace OpenCAD2D
                 return;
             }
 
-            GeoPoint2 center = view.CenterPoint;
+            // The centre is kept turned about the target (as a viewport keeps it): a twisted view is shown as the box round it.
+            GeoPoint3 target = view.Target;
+            double cos = Math.Cos(view.ViewTwist);
+            double sin = Math.Sin(view.ViewTwist);
+            var center = new GeoPoint2(
+                target.X + cos * view.CenterPoint.X + sin * view.CenterPoint.Y,
+                target.Y - sin * view.CenterPoint.X + cos * view.CenterPoint.Y
+            );
+            double wide = view.Width;
+            double high = view.Height;
+
+            if (view.ViewTwist != 0.0)
+            {
+                CadView.RotatedBounds(wide, high, view.ViewTwist, out wide, out high);
+            }
+
             var box = new DisplayBox(
-                center.X - view.Width / 2.0,
-                center.Y - view.Height / 2.0,
-                center.X + view.Width / 2.0,
-                center.Y + view.Height / 2.0
+                center.X - wide / 2.0,
+                center.Y - high / 2.0,
+                center.X + wide / 2.0,
+                center.Y + high / 2.0
             );
             CadSpace space = c.Document.CurrentSpace;
             string layout = view.IsPaperspaceView ? view.Layout?.Handle : null;
@@ -572,9 +609,37 @@ namespace OpenCAD2D
                 return;
             }
 
+            TurnViewport(c, view, handle);
             c.Document.WorkThrough(handle, c.Command.Name);
             RestoreLayers(c, view);
             RestoreUcs(c, view);
+        }
+
+        /// <summary>A viewport given the target and twist of the view restored into it, where either differs.</summary>
+        private static void TurnViewport(CadCommandContext c, DxfViewTableRecord view, string handle)
+        {
+            var viewport = (DxfViewport)c.Document.FindEntity(handle);
+            GeoPoint3 target = view.Target;
+            double twist = view.ViewTwist;
+            Tolerance tolerance = c.Session.Tolerance;
+
+            if (
+                Math.Abs(viewport.TwistAngle - twist) <= tolerance.EqualVector
+                && (viewport.ViewTarget - target).Length <= tolerance.EqualPoint
+            )
+            {
+                return;
+            }
+
+            c.Apply(
+                new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "View twist", null, null) },
+                s =>
+                {
+                    var turned = (DxfViewport)s.Document.FindEntity(handle);
+                    turned.ViewTarget = target;
+                    turned.TwistAngle = twist;
+                }
+            );
         }
 
         /// <summary>A view's layer snapshot restored, as an edit of the command's step; nothing where the view keeps none.</summary>

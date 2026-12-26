@@ -709,6 +709,17 @@ namespace OpenCAD2D.Wpf
             }
             else if (
                 !inEditor
+                && !ReadsKeys
+                && modifiers == ModifierKeys.None
+                && (key == Key.Up || key == Key.Down)
+                && Keyboard.FocusedElement == CanvasView
+            )
+            {
+                RecallFromTheCanvas(key == Key.Up);
+                e.Handled = true;
+            }
+            else if (
+                !inEditor
                 && _model.TableCell != null
                 && _model.CommandText.Length == 0
                 && modifiers == ModifierKeys.Control
@@ -981,6 +992,28 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// Up or Down with the drawing holding the keyboard, as AutoCAD's: the line typed before, or after, goes into the
+        /// command line, which then takes the keys as when text is typed; hidden, it keeps the text and the canvas the keys.
+        /// </summary>
+        private void RecallFromTheCanvas(bool back)
+        {
+            if (back)
+            {
+                _model.RecallPrevious();
+            }
+            else
+            {
+                _model.RecallNext();
+            }
+
+            if (_model.IsCommandLineShown && _model.CommandText.Length > 0)
+            {
+                CommandBox.Focus();
+                CommandBox.CaretIndex = CommandBox.Text.Length;
+            }
+        }
+
         /// <summary>Puts text typed elsewhere in the window into the command line; <c>grread</c> takes it while it waits.</summary>
         private void TypeText(string text)
         {
@@ -1024,6 +1057,38 @@ namespace OpenCAD2D.Wpf
         {
             base.OnPreviewMouseDown(e);
             CanvasView.OnOtherInput();
+            LeaveBoxFor(e.OriginalSource as DependencyObject);
+        }
+
+        /// <summary>
+        /// A button takes no keyboard, so a press on one would leave a value of Properties or the name of a layout tab being
+        /// typed as it was, neither set nor left: the drawing takes the keyboard from the box, which sets it, before the button
+        /// acts.
+        /// </summary>
+        private void LeaveBoxFor(DependencyObject pressed)
+        {
+            if (
+                !(Keyboard.FocusedElement is TextBox box)
+                || !(box.Name == "Editor" || box.DataContext is SpaceTabViewModel)
+            )
+            {
+                return;
+            }
+
+            for (DependencyObject at = pressed; at != null; at = VisualTreeHelper.GetParent(at))
+            {
+                // The pick-point button of the row being edited works on the box, which keeps the keyboard.
+                if (ReferenceEquals(at, box) || (at is ButtonBase own && own.Name == "Pick"))
+                {
+                    return;
+                }
+
+                if (at is ButtonBase button && !button.Focusable)
+                {
+                    CanvasView.Focus();
+                    return;
+                }
+            }
         }
 
         /// <inheritdoc/>
@@ -1031,6 +1096,27 @@ namespace OpenCAD2D.Wpf
         {
             base.OnKeyDown(e);
             TakeUnhandledKey(e);
+        }
+
+        /// <summary>
+        /// Shift+Space arms selection cycling, as AutoCAD's: each click at one place then takes the next object there, at the
+        /// Command prompt and at "Select objects:". Elsewhere it is the Space it looks like.
+        /// </summary>
+        private bool ArmCyclingWith(KeyEventArgs e)
+        {
+            if (
+                e.Key != Key.Space
+                || Modifiers != ModifierKeys.Shift
+                || _model.Document == null
+                || _model.Document.SelectionCycling < 1
+                || (_model.Session.IsRunning && _model.Session.Prompt?.Kind != CadPromptKind.Selection)
+            )
+            {
+                return false;
+            }
+
+            CanvasView.ArmCycling();
+            return true;
         }
 
         /// <summary>Backspace, Space and Enter that nothing took, from the window or from a floating palette.</summary>
@@ -1067,15 +1153,8 @@ namespace OpenCAD2D.Wpf
 
                 e.Handled = true;
             }
-            else if (
-                e.Key == Key.Space
-                && Modifiers == ModifierKeys.Shift
-                && _model.Document != null
-                && _model.Document.SelectionCycling >= 1
-            )
+            else if (ArmCyclingWith(e))
             {
-                // Shift+Space arms selection cycling, as AutoCAD's: each click at one place then takes the next object there.
-                CanvasView.ArmCycling();
                 e.Handled = true;
             }
             else if (e.Key == Key.Space || e.Key == Key.Enter)
@@ -1259,6 +1338,7 @@ namespace OpenCAD2D.Wpf
                 _model.SettingsRequested -= OnSettingsRequested;
                 _model.SettingsApplied -= OnSettingsApplied;
                 _model.CloseRequested -= OnCloseRequested;
+                _model.RevertRequested -= OnRevertRequested;
                 _model.QuitRequested -= OnQuitRequested;
                 _model.DraftingSettingsRequested -= OnDraftingSettingsRequested;
                 _model.StyleDialogRequested -= OnStyleDialogRequested;
@@ -1287,6 +1367,7 @@ namespace OpenCAD2D.Wpf
                 _model.SettingsRequested += OnSettingsRequested;
                 _model.SettingsApplied += OnSettingsApplied;
                 _model.CloseRequested += OnCloseRequested;
+                _model.RevertRequested += OnRevertRequested;
                 _model.QuitRequested += OnQuitRequested;
                 _model.DraftingSettingsRequested += OnDraftingSettingsRequested;
                 _model.StyleDialogRequested += OnStyleDialogRequested;
@@ -2148,6 +2229,9 @@ namespace OpenCAD2D.Wpf
         private void OnCloseRequested(object sender, EventArgs e) =>
             Dispatcher.BeginInvoke(new Action(() => _model?.RunWhenNotSaving(() => _model.CloseDocument())));
 
+        private void OnRevertRequested(object sender, EventArgs e) =>
+            Dispatcher.BeginInvoke(new Action(() => _model?.RunWhenNotSaving(() => _model.RevertDocument())));
+
         /// <summary>QUIT or EXIT typed: the window closed once the command has ended, which asks about the drawings not saved as its x does.</summary>
         private void OnQuitRequested(object sender, EventArgs e) => CloseWindowOnceSaved();
 
@@ -2607,6 +2691,13 @@ namespace OpenCAD2D.Wpf
                         e.Handled = true;
                         return;
                 }
+            }
+
+            // On the empty command line, where Space would end the line.
+            if (CommandBox.Text.Length == 0 && ArmCyclingWith(e))
+            {
+                e.Handled = true;
+                return;
             }
 
             switch (e.Key)
@@ -3069,7 +3160,7 @@ namespace OpenCAD2D.Wpf
                 double size = Math.Max(8.0, edit.Height * unit * em);
                 int rgb = _model.DrawnRgbOf(edit.Handle);
                 rgb = ((rgb >> 16) & 0xFF) + ((rgb >> 8) & 0xFF) + (rgb & 0xFF) < 60 ? 0xFFFFFF : rgb;
-                InPlaceTextBox.FontFamily = new System.Windows.Media.FontFamily(family);
+                InPlaceTextBox.FontFamily = CadMTextEditBox.FontFamilyOf(family);
                 InPlaceTextBox.FontSize = size;
                 InPlaceTextBox.Foreground = new System.Windows.Media.SolidColorBrush(
                     System.Windows.Media.Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)
@@ -3091,7 +3182,12 @@ namespace OpenCAD2D.Wpf
                     _inPlaceDots =
                         (edit.Value ?? string.Empty).IndexOf('\u2219') < 0
                         && CadMTextEditBox.DotsByBullet(
-                            new System.Windows.Media.Typeface(InPlaceTextBox.FontFamily.Source)
+                            new System.Windows.Media.Typeface(
+                                InPlaceTextBox.FontFamily,
+                                FontStyles.Normal,
+                                FontWeights.Normal,
+                                FontStretches.Normal
+                            )
                         );
                     InPlaceTextBox.PreviewTextInput -= OnInPlaceTyped;
                     InPlaceTextBox.PreviewTextInput += OnInPlaceTyped;

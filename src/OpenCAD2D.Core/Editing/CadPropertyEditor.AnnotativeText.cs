@@ -36,6 +36,14 @@ namespace OpenCAD2D
             );
 
         /// <summary>
+        /// Gives <paramref name="place"/> an annotative TEXT of several scales as the current one shows it, and keeps what it
+        /// does to the place there alone; false, and nothing done, for any other text. A width factor it gives is not kept:
+        /// every scale shares it, so the caller sets it after.
+        /// </summary>
+        internal static bool PlaceShownText(CadDocument document, DxfDBText text, Action<DxfEntity> place) =>
+            WriteShownText(document, text, "Justify", place);
+
+        /// <summary>
         /// A TEXT justified with its words left where they are, as JUSTIFYTEXT does, at the current scale alone where it is
         /// annotative of several: at 1:2 current, "Plate 10" 5 high justified Center from (30, 100) is held at (42.815, 100)
         /// there, and its record and context of 1:1 stay.

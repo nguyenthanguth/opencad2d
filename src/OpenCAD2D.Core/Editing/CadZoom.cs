@@ -1109,7 +1109,15 @@ namespace OpenCAD2D
 
                     if (entity != null)
                     {
-                        AccumulateOffLayerEntity(entity, isPaper, offLayers, frozenLayers, ref blockFlags, ref result);
+                        AccumulateOffLayerEntity(
+                            document,
+                            entity,
+                            isPaper,
+                            offLayers,
+                            frozenLayers,
+                            ref blockFlags,
+                            ref result
+                        );
                     }
                 }
             }
@@ -1117,7 +1125,15 @@ namespace OpenCAD2D
             {
                 foreach (DxfEntity entity in space.Block)
                 {
-                    AccumulateOffLayerEntity(entity, isPaper, offLayers, frozenLayers, ref blockFlags, ref result);
+                    AccumulateOffLayerEntity(
+                        document,
+                        entity,
+                        isPaper,
+                        offLayers,
+                        frozenLayers,
+                        ref blockFlags,
+                        ref result
+                    );
                 }
             }
 
@@ -1129,6 +1145,7 @@ namespace OpenCAD2D
             string.IsNullOrEmpty(layerName) || string.Equals(layerName, "0", StringComparison.OrdinalIgnoreCase);
 
         private static void AccumulateOffLayerEntity(
+            CadDocument document,
             DxfEntity entity,
             bool isPaper,
             HashSet<string> offLayers,
@@ -1179,7 +1196,13 @@ namespace OpenCAD2D
 
                         if (
                             (insertIsOff || offLayers.Contains(attribLayer))
-                            && TryFastEntityBounds3(attrib, out DisplayBox ab, out double aminZ, out double amaxZ)
+                            && TryFastEntityBounds3(
+                                document,
+                                attrib,
+                                out DisplayBox ab,
+                                out double aminZ,
+                                out double amaxZ
+                            )
                         )
                         {
                             result.Union(ab, aminZ, amaxZ);
@@ -1208,6 +1231,7 @@ namespace OpenCAD2D
                 }
 
                 AccumulateInsertOffBounds(
+                    document,
                     insert,
                     GeoTransform3.Identity,
                     layer,
@@ -1223,7 +1247,7 @@ namespace OpenCAD2D
 
             if (
                 offLayers.Contains(layer)
-                && TryFastEntityBounds3(entity, out DisplayBox eb, out double minZ, out double maxZ)
+                && TryFastEntityBounds3(document, entity, out DisplayBox eb, out double minZ, out double maxZ)
             )
             {
                 result.Union(eb, minZ, maxZ);
@@ -1350,6 +1374,7 @@ namespace OpenCAD2D
         }
 
         private static void AccumulateInsertOffBounds(
+            CadDocument document,
             DxfBlockReference insert,
             GeoTransform3 parentTransform,
             string effectiveLayer,
@@ -1389,6 +1414,7 @@ namespace OpenCAD2D
                             GeoTransform3.Translation(new GeoVector3(shiftX, shiftY, 0.0)).Multiply(own)
                         );
                         AccumulateBlockEntitiesOffBounds(
+                            document,
                             block,
                             cell,
                             effectiveLayer,
@@ -1407,6 +1433,7 @@ namespace OpenCAD2D
 
             GeoTransform3 world = parentTransform.Multiply(own);
             AccumulateBlockEntitiesOffBounds(
+                document,
                 block,
                 world,
                 effectiveLayer,
@@ -1420,6 +1447,7 @@ namespace OpenCAD2D
         }
 
         private static void AccumulateBlockEntitiesOffBounds(
+            CadDocument document,
             DxfBlockTableRecord block,
             GeoTransform3 worldTransform,
             string insertLayer,
@@ -1471,6 +1499,7 @@ namespace OpenCAD2D
                     }
 
                     AccumulateInsertOffBounds(
+                        document,
                         nested,
                         worldTransform,
                         childLayer,
@@ -1487,6 +1516,7 @@ namespace OpenCAD2D
                 if (
                     childIsOff
                     && TryTransformedEntityBounds3(
+                        document,
                         child,
                         worldTransform,
                         out DisplayBox tb,
@@ -1500,7 +1530,63 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool TryFastEntityBounds3(DxfEntity entity, out DisplayBox box, out double minZ, out double maxZ)
+        // The extents of an object on a layer that is off. The library gives a text the point it is placed at, so a text is
+        // drawn and taken by its letters, as one on a layer that is on: a constant definition of a block's INSERT by its value.
+        // A multileader is drawn too, its words being measured by the display alone.
+        private static GeoAabb3 OffLayerEntityExtents(CadDocument document, DxfEntity entity, bool inserted = false)
+        {
+            if (!(entity is DxfDBText) && !(entity is DxfMText) && !(entity is DxfMLeader))
+            {
+                return CadSolids.ExtentsOf(entity);
+            }
+
+            string handle = entity.Handle;
+
+            if (!string.IsNullOrEmpty(handle) && document.TryGetOffTextExtents(handle, out GeoAabb3 kept))
+            {
+                return kept;
+            }
+
+            // The library gives an ATTRIB and an ATTDEF no extents at all: each counts by its letters, or not where it has none.
+            bool shapeless = entity is DxfAttributeReference || entity is DxfAttributeDefinition;
+            GeoAabb3 extents = shapeless
+                ? new GeoAabb3(((DxfDBText)entity).Position, ((DxfDBText)entity).Position)
+                : CadSolids.ExtentsOf(entity);
+            DisplayBox letters = DisplayBox.Empty;
+
+            foreach (DisplayItem2 item in document.BuildLoose(entity, onOffLayer: true, inserted))
+            {
+                letters = letters.Union(CadTextExtents.Of(item));
+            }
+
+            if (letters.IsEmpty && shapeless)
+            {
+                return CadSolids.ExtentsOf(entity);
+            }
+
+            if (!letters.IsEmpty)
+            {
+                extents = new GeoAabb3(
+                    new GeoPoint3(letters.MinX, letters.MinY, extents.Min.Z),
+                    new GeoPoint3(letters.MaxX, letters.MaxY, extents.Max.Z)
+                );
+            }
+
+            if (!string.IsNullOrEmpty(handle))
+            {
+                document.KeepOffTextExtents(handle, extents);
+            }
+
+            return extents;
+        }
+
+        private static bool TryFastEntityBounds3(
+            CadDocument document,
+            DxfEntity entity,
+            out DisplayBox box,
+            out double minZ,
+            out double maxZ
+        )
         {
             if (entity is DxfLine line)
             {
@@ -1535,7 +1621,7 @@ namespace OpenCAD2D
 
             try
             {
-                GeoAabb3 extents = CadSolids.ExtentsOf(CadDefinitionWords.Shown(entity));
+                GeoAabb3 extents = OffLayerEntityExtents(document, CadDefinitionWords.Shown(entity));
 
                 if (
                     !Guard.IsFinite(extents.Min.X)
@@ -1570,6 +1656,7 @@ namespace OpenCAD2D
         }
 
         private static bool TryTransformedEntityBounds3(
+            CadDocument document,
             DxfEntity entity,
             GeoTransform3 transform,
             out DisplayBox box,
@@ -1610,7 +1697,8 @@ namespace OpenCAD2D
 
             try
             {
-                GeoAabb3 extents = CadSolids.ExtentsOf(entity);
+                // Only a block's objects come here: each is drawn as its INSERT shows it.
+                GeoAabb3 extents = OffLayerEntityExtents(document, entity, inserted: true);
 
                 if (
                     !Guard.IsFinite(extents.Min.X)
