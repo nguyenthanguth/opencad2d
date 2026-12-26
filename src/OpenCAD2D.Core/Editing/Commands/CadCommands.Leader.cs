@@ -1218,14 +1218,7 @@ namespace OpenCAD2D
                 * GeoTransform3.RotationAxis(source.Position, normal, turn);
             DxfEntity copy = source.GetTransformedCopy(move);
             CadOwnerTag.Remove(copy);
-            DxfEntity added = s.Append(space, copy);
-
-            if (added is DxfBlockReference made)
-            {
-                made.KeepRepresentationOf(source);
-            }
-
-            return added;
+            return s.Append(space, copy);
         }
 
         // The dimension variables in the order of their groups, as AutoCAD 2021 writes a leader's overrides; the name breaks a tie.

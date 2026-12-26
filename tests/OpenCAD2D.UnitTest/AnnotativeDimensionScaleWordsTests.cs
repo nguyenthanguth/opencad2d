@@ -430,6 +430,31 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        [Fact]
+        public void ADimensionInABlockOfAnInsertedFile_HasThePictureOfEveryScale()
+        {
+            DxfDimension dimension = Made(out CadDocument document);
+            string file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".dxf");
+
+            try
+            {
+                Run(Session(document), "-BLOCK", "B1", P(0, 0), new[] { dimension.Handle }, Enter);
+                Run(Session(document), "-INSERT", "B1", P(0, 8000), "1", "1", "0");
+                DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+                Run(Session(document), "-WBLOCK", file, "", P(0, 0), new[] { insert.Handle }, Enter);
+
+                CadDocument host = Blank();
+                Run(Session(host), "-INSERT", file, P(0, 0), "1", "1", "0");
+
+                DxfDimension inBlock = Assert.Single(host.Database.BlockTable["B1"].OfType<DxfDimension>());
+                Pictured(host.Database, inBlock);
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
         /// <summary>Every context of a dimension names a block of the drawing with its words where the context has them.</summary>
         private static void Pictured(DxfDatabase database, DxfDimension dimension)
         {

@@ -471,6 +471,8 @@ namespace OpenCAD2D
 
             if (sameDatabase)
             {
+                Lisp.LispDrawing.NoteErased(c.Document, c.Document.WorkingSpace.Block, goneEntities);
+
                 // Only the entities of this set may still come back: what was kept for the others is let go.
                 c.Database.ForgetUnerase(goneEntities);
             }

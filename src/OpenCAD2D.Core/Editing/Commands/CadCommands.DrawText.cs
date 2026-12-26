@@ -683,6 +683,28 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// <see cref="RealignIfDriven"/> for a command that changes the words or the look of one object: an aligned or fitted
+        /// TEXT it changed is fitted to its two points again (<see cref="RefitSpanned"/>), as AutoCAD 2021 fits it. "Words
+        /// here" 5 high aligned over 60 and typed over with a longer line is given a smaller height.
+        /// </summary>
+        internal static void RefitOrRealignIfDriven(CadDocument document, DxfEntity entity, string keyBefore)
+        {
+            if (
+                entity is DxfDBText words
+                && !(words is DxfAttributeDefinition)
+                && IsSpanned(words)
+                && !string.Equals(StartKey(words), keyBefore, StringComparison.Ordinal)
+            )
+            {
+                RefitSpanned(document, words);
+            }
+            else
+            {
+                RealignIfDriven(document, entity, keyBefore);
+            }
+        }
+
+        /// <summary>
         /// Fits an aligned (its height) or fitted (its width factor) text a program made or changed to the span of its two
         /// points, and turns it along them, as AutoCAD 2021 does at every <c>entmake</c> and <c>entmod</c> (accoreconsole: "iiii"
         /// 10 high in opencad2d.shx, fitted from (7, 3) to (200, 0), is given a width factor of 26.4416 whatever its list says,

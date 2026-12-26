@@ -59803,9 +59803,10 @@
         <member name="M:GeometryHelper.Dxf.DxfDatabase.BorrowFonts(System.String,System.Boolean)">
             <summary>
             <see cref="M:GeometryHelper.Dxf.DxfDatabase.BorrowFonts(System.String)"/> for a program that draws a missing font of no extension in a replacement of its
-            own: with <paramref name="bareNamesAreShx"/> such a name is an SHX font's alone, as one ending .shx, and is not
-            measured in the family of that name ("txt", where AutoCAD has put its txt.ttf into the Fonts folder of Windows).
-            A typeface a style names is looked for as ever.
+            own: with <paramref name="bareNamesAreShx"/> the name of one of AutoCAD's own SHX fonts ("txt", "romans") with no
+            extension is that font's alone, as one ending .shx, and is not measured in the family of that name, where AutoCAD
+            has put its txt.ttf into the Fonts folder of Windows. Any other name of no extension ("Tahoma", "arial") is
+            measured in the family AutoCAD 2021 draws it in. A typeface a style names is looked for as ever.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDatabase.FontScope">
@@ -62965,6 +62966,13 @@
             the scale <see cref="M:GeometryHelper.Dxf.DxfDBObject.ScalesFor(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.String,GeometryHelper.Dxf.DxfItem}}}})"/> gives it there, and one whose scale its origin has not is left out.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.WithBroughtPointers(GeometryHelper.Dxf.DxfItem,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            The groups of a multileader's context as the drawing it is copied into takes them: its text style, linetypes, arrow and
+            content blocks (340 to 349 of its context data) named by the records of those names there, nought for one it has not,
+            as the records of the multileader itself are.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.WriteHatchView(GeometryHelper.Dxf.DxfDBDictionary,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.String,GeometryHelper.Dxf.DxfItem}},GeometryHelper.Dxf.DxfCopiedView,System.Collections.Generic.Dictionary{System.String,System.String})">
             <summary>
             Gives the copy of an annotative HATCH, or the hatch moved in place, the view context AutoCAD 2021 gives it (probed in
@@ -63087,11 +63095,29 @@
             and ANNOALLVISIBLE is off.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.IsDimensionContextType(System.String)">
+            <summary>Whether a record type is one of a context of a dimension, which names a picture block (group 2).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.WithBroughtPicture(GeometryHelper.Dxf.DxfItem,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            The groups of a dimension's context as the drawing it is copied into takes them, its picture named there: the default's
+            the copy's own (<paramref name="owner"/>'s group 2, copied with it), any other's a copy of the block of its name in the
+            drawing it came from, under a name of its own, as AutoCAD 2021 brings a picture for each scale. A name the origin has
+            no block of stays.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.CopyPicture(System.String,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile)">
+            <summary>A copy in a drawing of a picture block of another, under a name of its own; null where the other has none of the name.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfDBObject.DimensionPicture">
             <summary>The picture of one scale of an annotative dimension: the scale, the block its context names and its entry's name.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.DimensionPictures">
-            <summary>The pictures of an annotative dimension, one for each context that names a block of the drawing, in the order of the contexts.</summary>
+            <summary>
+            The pictures of an annotative dimension, one for each context of a scale of the drawing that names a block, in the order
+            of the contexts. The <see cref="P:GeometryHelper.Dxf.DxfDBObject.DimensionPicture.Block"/> of a context whose block the drawing has not is null: a
+            dimension of 1:50 and 1:100 whose picture of 1:100 was erased still lists both.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.ErasePictures(System.Boolean)">
             <summary>
@@ -63104,8 +63130,17 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.TransformDimensionContexts(GeometryHelper.Geometry.GeoTransform3)">
             <summary>
-            Moves the points of every context of a dimension by a transformation, as the dimension's own points are moved: the middle
-            of the words (10, 20) and the points of its kind (11, 12). The picture blocks are moved by the caller.
+            Brings the contexts of a dimension up to a transformation its record was given and they were not: nothing where the
+            default context's words stand with the record's already, as they do after <see cref="M:GeometryHelper.Dxf.DxfEntity.TransformBy(GeometryHelper.Geometry.GeoTransform3)"/>,
+            which moves the contexts itself. A dimension moved 100 along x with its contexts left at 50 is brought to 150.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.MoveDimensionContexts(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfOcsTransform)">
+            <summary>
+            Moves the points of every context of a dimension by a transformation, as the dimension's own points are moved, and as
+            AutoCAD 2021's EXPLODE, MIRROR and ROTATE move them (probe G20): the middle of the words (10, 20) and the arc point of
+            an angle of two lines, written in the system of the normal, carried into the new one, and the other points of its kind
+            (11, 12, 13) as world points.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.SetDimensionWords(System.String,GeometryHelper.Geometry.GeoPoint3)">
@@ -63122,7 +63157,15 @@
             <summary>
             Writes the points of its kind (11, 12 and 13 of each context: the record's 10, 15, 13 or 14 by the kind) and the words'
             flags (294 and 140) of every context of a dimension as the record holds them now, as they are after the dimension's
-            definition points or its words were edited and its pictures drawn again.
+            definition points or its words were edited and its pictures drawn again. The arc point of an angle stays in a context
+            other than the default's where it lies on the record's arc still (as far from the vertex), as one AutoCAD 2021 put
+            two thirds of the way round an arc of 65 does; an arc drawn out to 130 is every scale's.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.HoldsArcPointOnTheArc(System.String,GeometryHelper.Dxf.DxfDBObject.DimensionContextKind,GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            Whether the context of an entry, not the default, of an angle holds its arc point (11, 21) on the arc of the record:
+            as far from the vertex, the meeting of the lines of an angle of two, as the record's arc point is.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.SetDimensionArc(System.String,GeometryHelper.Geometry.GeoPoint3)">
@@ -74432,7 +74475,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Ordered(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block)">
             <summary>
             Works the actions out on the copies, in the order of the graph: the stretches in a row first summed point by point
-            and then applied, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Stretch(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction},System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity})"/> says; a move, a scale, a rotation and a flip applied to each entity whole,
+            and then applied, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Stretch(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction},System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Geometry.GeoTransform3)"/> says; a move, a scale, a rotation and a flip applied to each entity whole,
             but an attribute definition not locked in the block, which a stretch alone moves. An action whose parameter keeps
             the block's own value leaves its entities as they are. Arrays are worked out after them all (<see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Copy(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.HashSet{System.String},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfDatabase,GeometryHelper.Dxf.DxfBlockTableRecord,System.Collections.Generic.Queue{GeometryHelper.Dxf.DxfBlockTableRecord})"/>).
             </summary>
@@ -74616,7 +74659,7 @@
             carry the action, those before it in the graph only unless all are asked, as they have moved what it works on by then.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Stretch(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction},System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Stretch(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction},System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Geometry.GeoTransform3)">
             <summary>
             Moves the points of the copies each stretch holds by its parameter's change: the end point now less the block's own,
             in x and y, times the stretch's distance multiplier and turned by its angle offset; a point held by several stretches
@@ -75527,12 +75570,59 @@
         <member name="F:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset.Radius">
             <summary>How much greater the radius of a circle is.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnState(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]})">
+        <member name="F:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset.Turned">
+            <summary>The turn and move of words turned from how the values give them.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset.Erased">
+            <summary>Whether no entity is drawn for this one of the block: erased from the anonymous block, it stays so.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset.Added">
+            <summary>
+            An entity drawn that stands for none alone: one added to the anonymous block, as it is, or a second of an entity
+            of the block, changed as that one is. <see cref="F:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset.Index"/> is then that one's, or -1.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnState(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Object})">
             <summary>
             What the entities of the anonymous block an INSERT places differ by from the block its values before the change
             give, as each is to stand after the change: none where the block is drawn as its values say, which is then drawn
             anew from the values as it always was. Refuses, by name, where the INSERT is drawn otherwise and what AutoCAD would
             draw after the change is not worked out.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.ShapeOf(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>A number of the records of a block's entities, which another number says were changed.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Written(GeometryHelper.Dxf.DxfEntity)">
+            <summary>Whether an entity is one written since the file was read, or made in code.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.ConstrainedOtherwise(GeometryHelper.Dxf.DxfBlockTableRecord,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Object})">
+            <summary>
+            Whether an entity of a constrained block's anonymous block stands other than what the values give it, solved as a
+            set solves them; not told where the values are not solved.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Copied(GeometryHelper.Dxf.DxfEntity)">
+            <summary>A loose copy of an entity of the definition, as the anonymous block's stands before the actions work.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Changes(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]})">
+            <summary>
+            What the change does to a point an entity holds, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.ChangeDrawn(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfEntity)"/> does it to the entity: the turn, scale and
+            move of an entity its actions take whole.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Flips(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String)">
+            <summary>Whether a flip of the block takes an entity.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.PolarStretched(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]})">
+            <summary>Whether a polar stretch of an entity follows a parameter the change sets.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.ChangeDrawn(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfEntity)">
+            <summary>
+            Does to an entity drawn what the change does to it, as AutoCAD 2021 does: each action whose parameter is set moves,
+            turns or scales it by no more than the parameter changed, in the order of the actions, from where it stands. A flip
+            stays the last of them, so what is done to a flipped entity is done over the line: a circle flipped over y = x and
+            then moved 35 up by the block's own reckoning goes 35 along x, and words kept readable turn from how they stand.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.AllKeep(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfBlockReference)">
@@ -75541,20 +75631,25 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Flipped(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]})">
             <summary>Whether a flip the values turn on takes an entity of the block.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.KeepOwnState(GeometryHelper.Dxf.DxfBlockReference,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset})">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.KeepOwnState(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset})">
             <summary>
             Keeps that the block an INSERT now places was written drawn otherwise than its values give, so that the next set
             lays its change on it too.
             </summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.LayOn(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset)">
-            <summary>Turns, mirrors or scales a difference as the change does the entity it is on.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Differs(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset@)">
             <summary>
             Whether an entity drawn stands other than the one expected, and by what: <paramref name="off"/> null where the two
             are not one shape moved, as far as they are told.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.TurnedWords(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfEntity)">
+            <summary>
+            Words standing where the expected ones turned about their point and moved would: null where they are not those.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Point(GeometryHelper.Dxf.DxfEntity)">
+            <summary>The point a TEXT or an MTEXT stands at; null of any other entity.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Angle(GeometryHelper.Dxf.DxfEntity)">
             <summary>The angle the words of a TEXT or an MTEXT are turned to; null of any other entity.</summary>
@@ -77887,11 +77982,15 @@
             of the block of another layout of it, <c>*Paper_Space0</c> and on, as AutoCAD and ezdxf write them.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.CopiedAs(GeometryHelper.Dxf.DxfFileBlock,System.String@)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.BroughtBlockName(GeometryHelper.Dxf.DxfFile,System.String)">
             <summary>
             The name here of the copy of a block of another drawing: the one the entity being added brings it under, else that
             of the copy the call made before, of a block AutoCAD names itself (<see cref="F:GeometryHelper.Dxf.DxfFile._anonymousCopies"/>); false where it
             was not copied.
+            </summary>
+            <summary>
+            The name a block of the drawing copied from has here, where the entities being added bring it under one; null for one
+            they do not bring.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.Roundless">
@@ -80043,7 +80142,8 @@
         <member name="P:GeometryHelper.Dxf.DxfFile.BlocksLeftOtherwise">
             <summary>
             The anonymous blocks, by handle, a set of a dynamic property wrote drawn otherwise than the INSERT's values give:
-            the next set lays its change on them too (see <c>DxfDynamicBlockRepresentation.OwnState</c>).
+            the next set lays its change on them too (see <c>DxfDynamicBlockRepresentation.OwnState</c>). Each with the shape
+            its dynamic block had then (<c>ShapeOf</c>): of a definition changed since, what was kept says nothing.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.DependencyEnds">
@@ -80513,10 +80613,11 @@
             21 ms each time.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.HoldsTextsAtEqualPoints">
+        <member name="M:GeometryHelper.Dxf.DxfFile.HoldsTextsToWorkOut">
             <summary>
-            Whether a TEXT, ATTRIB or ATTDEF justified about a second point (not fitted or aligned) gives one point for both, as
-            some programs write a DXF. AutoCAD 2021 works the first out on opening the DXF and takes it as it stands from a DWG.
+            Whether a TEXT, ATTRIB or ATTDEF is one AutoCAD 2021 works out on opening a DXF and takes as it stands from a DWG:
+            justified about a second point (not fitted or aligned) with one point for both, as some programs write a DXF, or
+            fitted or aligned with another angle than its points'.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.HasGradient">
@@ -82169,6 +82270,12 @@
             <summary>
             The block of the drawing a copy of an INSERT in no file was copied from, which it places whatever it is renamed: its
             name is read as the block's; null for any other item, and once the copy's name is set.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfItem.CopiedRepresentation">
+            <summary>
+            What a copy in no file of an INSERT of a dynamic block carries of the values its original is set to, until the copy
+            is added to a drawing; null for any other item.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfItem.CopiedContexts">
@@ -88132,6 +88239,9 @@
             <see cref="P:GeometryHelper.Dxf.DxfBlockReference.DynamicBlockReferencePropertyCollection"/>.
             </summary>
             <remarks>
+            An INSERT of an anonymous copy that keeps nothing of its own, its extension dictionary with no entry
+            AcDbBlockRepresentation, as a copy made without its dictionaries, is no dynamic block's, as AutoCAD 2021 reads it:
+            <c>IsDynamicBlock</c> false and no properties, its block drawn as it stands.
             <see cref="P:GeometryHelper.Dxf.DxfBlockReference.DynamicBlockReferencePropertyCollection"/> reads the dynamic properties as AutoCAD saved them; a linear,
             XY, point, rotation, flip, visibility or lookup property of a block of the actions the library writes, or of the
             stretches and moves AutoCAD's Block Editor writes besides, is set by
@@ -88441,10 +88551,10 @@
             <summary>
             Moves, turns, scales or mirrors the INSERT, as AutoCAD's <c>TransformBy</c> does, and as ezdxf's <c>transform()</c>
             carries one: its system carried to the one the transformation makes of it, its scale factors stretched as its axes
-            are, one turned negative where an axis is mirrored, and its ATTRIBs moved by the same transformation. Turned in its
-            own plane, its angle is written from nought to a whole turn, as AutoCAD 2021's ROTATE writes it: one turned by -30
-            degrees is written 330. An annotative
-            one's contexts are carried each from its own point, angle and factors, as AutoCAD 2021 carries them: turned 30
+            are, and its ATTRIBs moved by the same transformation. Mirrored, its factor along x is turned negative and the one
+            along y keeps its sign, as AutoCAD 2021 writes it: one of (1, 1) mirrored about the y axis is (-1, 1) at no angle, and
+            about the x axis (-1, 1) at 180 degrees. Its angle is written from nought to a whole turn, as AutoCAD 2021's ROTATE writes it: one turned by -30 degrees is written 330.
+            An annotative one's contexts are carried each from its own point, angle and factors, as AutoCAD 2021 carries them: turned 30
             degrees about the origin, the valve's context of 1:2 at (-50, 279.776) turned 10 degrees went to (-183.189, 217.293)
             turned 40 (check D35b).
             </summary>
@@ -88466,6 +88576,26 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.CopyEntry(GeometryHelper.Dxf.DxfDBDictionary,System.String,GeometryHelper.Dxf.DxfDBObject)">
             <summary>Copies an object of a dictionary, and a dictionary's entries in their order, into another dictionary under a name.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.Held(GeometryHelper.Dxf.DxfDBObject)">
+            <summary>What an object of a dictionary holds, and a dictionary's entries in their order.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.Copied(GeometryHelper.Dxf.DxfEntity)">
+            <summary>
+            Holds on a copy in no file what the INSERT of a dynamic block is set to, as AutoCAD 2021's COPY, deep clone and
+            WblockCloneObjects keep it, until the copy is added to a drawing (<see cref="M:GeometryHelper.Dxf.DxfBlockReference.WriteCopiedRepresentation(GeometryHelper.Dxf.DxfBlockReference.HeldEntry)"/>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.WriteCopiedRepresentation(GeometryHelper.Dxf.DxfBlockReference.HeldEntry)">
+            <summary>
+            Writes what a copy just added to the drawing of its original was set to: the entry AcDbBlockRepresentation of its
+            extension dictionary, by which its properties read as the original's. A copy added to another drawing is given none
+            here: its dynamic block is not brought by it.
+            </summary>
+            <param name="held">What the copy carried, taken from it before it was added; null for none.</param>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockReference.HeldEntry">
+            <summary>An object of an extension dictionary held in no file.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockReference.SpatialFilter">
             <summary>
@@ -88713,13 +88843,14 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.Factor(System.Int32,System.Double,System.Double)">
             <summary>The group that sets a scale factor, none where it is the one read, to the bit.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.System(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoVector3,System.Double,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoTransform3,System.String,GeometryHelper.Geometry.GeoVector3@,System.Double@,GeometryHelper.Geometry.GeoVector3@,System.Double@,System.Double@)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.System(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoVector3,System.Double,GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoTransform3,System.String,System.Boolean,GeometryHelper.Geometry.GeoVector3@,System.Double@,GeometryHelper.Geometry.GeoVector3@,System.Double@,System.Double@)">
             <summary>
             The INSERT of a system carried by a transformation, as ezdxf's <c>InsertCoordinateSystem.transform</c> carries it, but
             judged on the block's own axes, turned by the INSERT's rotation: its point in the system of the new normal, its scale
             factors and its angle in degrees; and how far the turned x and y axes are stretched, the y's below nought where it
             comes out mirrored, for the spacing of a MINSERT. Refused where those axes come out no longer square, which an INSERT
-            does not hold: a turned INSERT stretched unlike along the world's axes.
+            does not hold: a turned INSERT stretched unlike along the world's axes. Where it is <paramref name="exploded"/> out
+            of an INSERT scaled unevenly, its factors along x and y come out positive.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.Resolve(GeometryHelper.Dxf.DxfFile,System.String)">
@@ -88749,6 +88880,14 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.Place(System.Collections.Generic.KeyValuePair{System.Int32,System.String}[],System.Action)">
             <summary>Writes groups of the INSERT's placing, and its contexts by the action given, and carries its ATTRIBs by the change of placing.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.ExplodeBy(GeometryHelper.Geometry.GeoTransform3,System.Boolean)">
+            <summary>
+            Moves the INSERT out of one whose three axes are not scaled alike, or that is mirrored, as AutoCAD 2021's EXPLODE
+            does: under an uneven scale its factors along x and y written positive, and where
+            <paramref name="readableAttributes"/> is true its ATTRIBs moved as texts exploded out of it, so that those of a
+            mirrored one stay readable.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.Carry(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfAttributeReference},GeometryHelper.Geometry.GeoTransform3)">
             <summary>
@@ -90888,10 +91027,11 @@
         <member name="M:GeometryHelper.Dxf.DxfDBText.MeasureIn(GeometryHelper.Dxf.DxfDatabase)">
             <summary><see cref="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)"/> for a text in no file, measured in the fonts and the style of a drawing.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBText.RealignWherePointsMeet">
+        <member name="M:GeometryHelper.Dxf.DxfDBText.RealignAsADxfOpens">
             <summary>
-            <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)"/> for a justified text whose first point is its second, as a DXF of R12 may give it; one aligned
-            left on its baseline, aligned or fitted, or whose points are apart, is left as it is.
+            Writes into the text what AutoCAD 2021 works out on opening a DXF, for a DWG written of one: a justified text whose
+            first point is its second, as a DXF of R12 may give it, is placed as <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign(System.Boolean)"/> places it, and one aligned
+            or fitted takes the angle of its points. Any other is left as it is.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDBText.IsMeasured">
@@ -90943,11 +91083,13 @@
             its contexts over so, by the words at that context's height (<see cref="M:GeometryHelper.Dxf.DxfDBText.TurnedContexts(GeometryHelper.Geometry.GeoTransform3)"/>), and its record as the
             default context. A text written backwards or upside down keeps its flags and is turned over so too, about its ink as
             it is drawn, mirrored about its first point: "Wpg 17" of Arial written backwards at (4, -6), turned 10 degrees,
-            mirrored about x = 40 stands at (102.30, -10.64), on the normal (0, 0, 1). Null where the words are not measured
-            (<see cref="P:GeometryHelper.Dxf.DxfDBText.IsMeasured"/>), as with no fonts, except for the turn across the upright of a text held by its two ends
-            or its middle, which needs none; a text of several lines, or written backwards or upside down in a vertical style;
-            and one of 72 of 3, 4 or 5 with a 73 not nought, which AutoCAD reads with no
-            vertical mode.
+            mirrored about x = 40 stands at (102.30, -10.64), on the normal (0, 0, 1). Where the words are not measured
+            (<see cref="P:GeometryHelper.Dxf.DxfDBText.IsMeasured"/>), as with no fonts, the turn-over needs none for a turn across the baseline, about the
+            middle of the height, and across the upright for a text its two points say the width of: "ABC" centred on (30, 45)
+            from (26, 45), mirrored about x = 40, stands at (46, 45) held at (50, 45), as AutoCAD 2021 gives it. Null for
+            one aligned left across its upright, which needs the width; unmeasured in a vertical style, backwards or upside
+            down, but for the upright turn of a text held by its two ends or its middle; a text of several lines; and one of
+            72 of 3, 4 or 5 with a 73 not nought, which AutoCAD reads with no vertical mode.
             </summary>
             <param name="mirror">The mirror.</param>
             <param name="first">The point (world coordinates) the text's first point is to be left at after the mirror, where it
