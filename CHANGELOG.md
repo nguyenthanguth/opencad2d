@@ -4,6 +4,23 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** `setpropertyvalue` sets what AutoCAD 2021 sets and was read only here: `Annotative`, normals, the flags of an
+attribute definition, a multileader's contents, scale and text location, a hatch's elevation, an MTEXT's flow direction,
+text styles, linetypes and dimension styles.
+
+**CHANGED.** `setpropertyvalue` takes values as AutoCAD 2021 does: a linetype scale of 0, a transparency of -3 or 91 (fully
+transparent), the color "300,1,1" (44,1,1), a negative vertex width, an attribute tag with spaces; a dimension's
+`TextPosition` takes its dimension line along (DIMTMOVE 0), and `DimLinePoint` is kept on the second extension line.
+
+**FIXED.** A session with no window (Core, MCP, Remote) answers and sets `SNAPMODE`, `GRIDMODE`, `SNAPUNIT`, `GRIDUNIT`,
+`SNAPBASE`, `SNAPSTYL`, `SNAPISOPAIR`, `GRIDMAJOR` and `GRIDDISPLAY`, which were nil there.
+
+**FIXED.** A justified TEXT whose font is not found is placed the same way by TEXT, `entmake`, `entmod`,
+`setpropertyvalue` and `vla-put-TextString`: by the words as they are drawn, in a tilted plane too. `entmod` put its first point at the held point.
+
+**FIXED.** An edit in a drawing with many entities no longer looks through every space for clipped viewports: 300
+annotative texts edited by `entmod` in a drawing of 9,000 entities take about 150 ms, as in a small one, not 1.6 s.
+
 **NEW.** A damaged DWG is recovered: RECOVER reads what is there, OPEN asks whether to recover it, and Remote, MCP and
 Python take `recover` (false by default; `app.Open(path, true)`, `open_drawing(path, recover=True)`). The damaged file is
 never written over.
@@ -14,6 +31,10 @@ for a command, a routine or a typed form on the command line, and in the answers
 **FIXED.** The `%%c` of tahoma.ttf is the linked font's in SVG, EPS and WMF too, and a letter a face lacks is taken by
 the outlines from the font, and at the size, the canvas draws it: the outlines of `%%c`, a Chinese letter and `A` 100
 high in Segoe UI end at 304.74 as the words' box does, not at 294.14.
+
+**FIXED.** A justified TEXT in a tilted plane whose font is not found, as on a machine without AutoCAD's fonts, has its first
+point worked out in that plane by entmake, entmod and setpropertyvalue: one of 2.5 high held at (10, 20, 5) under the
+normal (0, 0.6, 0.8) had it 45 off the plane.
 
 **FIXED.** `(entnext)` of an entity `entdel` erased gives the entity after it, or one made since where it was the last,
 as AutoCAD 2021 does, not nil.

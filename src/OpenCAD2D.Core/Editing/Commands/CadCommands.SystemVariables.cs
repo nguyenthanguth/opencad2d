@@ -21,6 +21,7 @@ namespace OpenCAD2D
         {
             registry.Add(new CadCommand("SETVAR", SetVariable));
             registry.Add(new CadCommand("SYSVDLG", SystemVariablesWindow));
+            AddDraftingVariablesTo(registry);
             AddMoreVariablesTo(registry);
             AddPreviewVariablesTo(registry);
 

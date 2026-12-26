@@ -2905,7 +2905,8 @@ namespace OpenCAD2D.Lisp
         /// the top (all of it), the middle (half of it) and the bottom (the depth of the ink below the baseline). A text held by
         /// both ends (aligned, fitted) keeps its first point and is fitted and turned anew
         /// (<see cref="CadCommands.RefitSpanned"/>). A text 2.5 high held at (50, 0) by its middle and left has its
-        /// first point at (50, -1.25); the width comes from the drawing's fonts, nought where they do not measure the words.
+        /// first point at (50, -1.25); the width comes from the drawing's fonts, and where they do not measure the words from
+        /// the picture they are drawn as, as the TEXT command places them: nought where nothing is drawn.
         /// Where the fonts of the drawing, and the Fonts folder of Windows, do measure them, the text is placed by the DXF layer's
         /// own realignment, the routine the object functions' setters run too (<c>vla-put-TextString</c>, <c>vla-put-Alignment</c>),
         /// so that both give the same shift (AutoCAD 2021, feed undo: two centred texts "ab" changed to "a much longer text" move
@@ -2956,18 +2957,29 @@ namespace OpenCAD2D.Lisp
             if (backwards || upsideDown)
             {
                 double turn = text.Rotation;
-                GeoPoint3 about = text.AlignmentPoint;
-                GeoPoint3 placed = text.Position;
+                GeoVector3 about = InPlane(text, text.AlignmentPoint);
+                GeoVector3 placed = InPlane(text, text.Position);
                 double x = ((placed.X - about.X) * Math.Cos(turn)) + ((placed.Y - about.Y) * Math.Sin(turn));
                 double y = ((placed.Y - about.Y) * Math.Cos(turn)) - ((placed.X - about.X) * Math.Sin(turn));
                 x = backwards ? -x : x;
                 y = upsideDown ? -y : y;
-                text.Position = new GeoPoint3(
+                text.Position = InWorld(
+                    text,
                     about.X + (x * Math.Cos(turn)) - (y * Math.Sin(turn)),
                     about.Y + (x * Math.Sin(turn)) + (y * Math.Cos(turn)),
                     placed.Z
                 );
             }
+        }
+
+        // A point of a text in the axes of its plane, whose turn is measured there, and back.
+        private static GeoVector3 InPlane(DxfDBText text, GeoPoint3 point) =>
+            new DxfOcsTransform.Axes(text.Normal).FromWorld(new GeoVector3(point.X, point.Y, point.Z));
+
+        private static GeoPoint3 InWorld(DxfDBText text, double x, double y, double z)
+        {
+            GeoVector3 world = new DxfOcsTransform.Axes(text.Normal).ToWorld(new GeoVector3(x, y, z));
+            return new GeoPoint3(world.X, world.Y, world.Z);
         }
 
         // The first point of a justified text written forwards and upright, from its second.
@@ -2981,6 +2993,13 @@ namespace OpenCAD2D.Lisp
 
                     return;
                 }
+            }
+
+            // A font not found: the words are placed as they are drawn, the way the TEXT command places them.
+            if (CadCommands.TryMeasuredStart(document, text, out GeoPoint3 start))
+            {
+                text.Position = start;
+                return;
             }
 
             double height = text.Height;
@@ -3015,12 +3034,12 @@ namespace OpenCAD2D.Lisp
                 : 0.0;
             double cos = Math.Cos(text.Rotation);
             double sin = Math.Sin(text.Rotation);
-            GeoPoint3 held = text.AlignmentPoint;
-            GeoPoint3 first = text.Position;
-            text.Position = new GeoPoint3(
+            GeoVector3 held = InPlane(text, text.AlignmentPoint);
+            text.Position = InWorld(
+                text,
                 held.X + along * cos - aside * sin,
                 held.Y + along * sin + aside * cos,
-                first.Z
+                InPlane(text, text.Position).Z
             );
         }
 
