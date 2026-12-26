@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -863,6 +864,39 @@ namespace OpenCAD2D
                     .InUnits()
                     .KeptIn(CadVariableStorage.Drawing)
             );
+            // The end of the last line or arc drawn, the way it ran there, against the X axis of the UCS: the way Enter at ARC
+            // goes on. 0 until one is drawn; a circle, a rectangle or an entmake leaves it, as AutoCAD 2021 does.
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly(
+                    "LASTANGLE",
+                    CadVariableKind.Real,
+                    s => CadUnits.Angle(LastAngle(s), s.Document.Database.Aunits, s.Document.Database.Auprec),
+                    s => new[] { LastAngle(s) }
+                )
+            );
+            // The angle of the snap of the viewport worked in, which the drawing keeps; a window registers its own over this one.
+            registry.AddVariable(
+                CadSystemVariable
+                    .Angle("SNAPANG", true, SnapAngle, (c, v) =>
+                    {
+                        if (c.Document.ActiveViewport is DxfViewport active)
+                        {
+                            active.SnapAngle = v;
+                        }
+                        else if (CadViewportLayerEditor.SheetViewport(c.Space) is DxfViewport sheet)
+                        {
+                            sheet.SnapAngle = v;
+                        }
+                        else if (c.Space.IsModel)
+                        {
+                            foreach (DxfViewportTableRecord record in ActiveTiles(c.Database))
+                            {
+                                record.SnapAngle = v;
+                            }
+                        }
+                    })
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
             registry.AddVariable(
                 CadSystemVariable
                     .ReadOnly(
@@ -1027,19 +1061,60 @@ namespace OpenCAD2D
         /// <summary>The view VIEWCTR and VIEWSIZE read from: the canvas's work view, or the session's headless console view.</summary>
         private static CadView ActiveView(CadCommandSession session) => session.WorkView ?? session.CommandView;
 
-        /// <summary>VIEWCTR: the point of the drawing at the centre of the view worked in, in the user coordinate system (the active viewport's view centre in MSPACE).</summary>
+        /// <summary>LASTANGLE: the way the last line or arc drawn ran at its end, counted from the X axis of the UCS; 0 where none was.</summary>
+        private static double LastAngle(CadCommandSession session)
+        {
+            if (!(session.LastSegment is GeoVector2 way))
+            {
+                return 0.0;
+            }
+
+            GeoPoint3 end = session.Ucs.ToUcs(new GeoPoint3(way.X, way.Y, 0.0));
+            GeoPoint3 start = session.Ucs.ToUcs(new GeoPoint3(0.0, 0.0, 0.0));
+            return Math.Atan2(end.Y - start.Y, end.X - start.X);
+        }
+
+        /// <summary>SNAPANG: the snap angle of the viewport worked in, in radians.</summary>
+        private static double SnapAngle(CadCommandSession session)
+        {
+            CadDocument document = session.Document;
+            DxfViewport viewport = document.ActiveViewport
+                ?? CadViewportLayerEditor.SheetViewport(document.CurrentSpace);
+            return viewport != null ? viewport.SnapAngle
+                : document.CurrentSpace.IsModel ? ActiveTiles(document.Database).FirstOrDefault()?.SnapAngle ?? 0.0
+                : 0.0;
+        }
+
+        private static IEnumerable<DxfViewportTableRecord> ActiveTiles(DxfDatabase database) =>
+            database.ViewportTable.Where(r => string.Equals(r.Name, "*Active", StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
+        /// VIEWCTR: the point of the drawing at the centre of the view worked in, in the user coordinate system (the active
+        /// viewport's view centre in MSPACE), its Z the ELEVATION, as AutoCAD 2021 gives it: (5, 5, 7.5) at ELEVATION 7.5.
+        /// </summary>
         private static GeoPoint3 ViewCentre(CadCommandSession session)
         {
             if (session.Document.ActiveViewport is DxfViewport viewport && viewport.ViewHeight > 0.0)
             {
                 GeoPoint2 center = CadViewports.FromView(viewport, viewport.ViewCenter);
-                return session.Ucs.ToUcs(new GeoPoint3(center.X, center.Y, 0.0));
+                return AtElevation(session, center.X, center.Y);
             }
 
             // With no window the view is the session's own (CommandView): the drawing's saved active view (the origin
             // when it has none) until a ZOOM or a PAN moves it.
             CadView view = ActiveView(session);
-            return session.Ucs.ToUcs(new GeoPoint3(view.CenterX, view.CenterY, 0.0));
+            return AtElevation(session, view.CenterX, view.CenterY);
+        }
+
+        private static GeoPoint3 AtElevation(CadCommandSession session, double x, double y)
+        {
+            GeoPoint3 point = session.Ucs.ToUcs(new GeoPoint3(x, y, 0.0));
+            DxfDatabase database = session.Document.Database;
+            return new GeoPoint3(
+                point.X,
+                point.Y,
+                session.Document.WorkingSpace.IsModel ? database.Elevation : database.Pelevation
+            );
         }
 
         /// <summary>VIEWSIZE: the height of the view worked in, in drawing units (the active viewport's view height in MSPACE).</summary>
@@ -1214,7 +1289,7 @@ namespace OpenCAD2D
 
         /// <summary>A variable of R2000 and later: a drawing of R12 has none, and says so as XCLIPFRAME does.</summary>
         private static string SinceR2000(CadCommandContext c, string name) =>
-            string.CompareOrdinal(c.Database.Version ?? "AC1032", "AC1015") < 0
+            CadDrawingFile.IsBefore(c.Database, "AC1015")
                 ? name + " is kept in a drawing of R2000 and later; this one is older."
                 : null;
 

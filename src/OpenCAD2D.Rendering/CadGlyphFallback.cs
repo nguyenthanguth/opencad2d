@@ -97,10 +97,10 @@ namespace OpenCAD2D.Wpf
         /// A line as the face draws it (<see cref="CadTextInk.DrawnDot"/>): U+00B7 as the face's U+2219 where it has only
         /// that, so that the dot is not taken from another face, and U+2205 as its U+00D8 where it has no U+2205.
         /// </summary>
-        internal static string DrawnDot(SKFont own, string text) =>
+        internal static string DrawnDot(SKFont own, string text, Func<int, string> linked = null) =>
             text == null || text.IndexOfAny(CadTextInk.Redrawn) < 0
                 ? text
-                : CadTextInk.DrawnDot(text, own.ContainsGlyph);
+                : CadTextInk.DrawnDot(text, c => own.ContainsGlyph(c) || (c == 0x2205 && linked?.Invoke(c) != null));
 
         /// <summary>
         /// Returns the index of the first non-ASCII, non-whitespace character in <paramref name="text"/> that
@@ -151,7 +151,8 @@ namespace OpenCAD2D.Wpf
             SKTypeface face,
             string text,
             List<KeyValuePair<string, SKTypeface>> runs,
-            StringBuilder buffer
+            StringBuilder buffer,
+            Func<int, string> linked = null
         )
         {
             int firstMissing = FirstMissingGlyph(own, text);
@@ -182,7 +183,9 @@ namespace OpenCAD2D.Wpf
                 }
 
                 SKTypeface drawn =
-                    c < 0x80 || char.IsWhiteSpace(text, i) || own.ContainsGlyph(c) ? face : Other(face, c) ?? face;
+                    c < 0x80 || char.IsWhiteSpace(text, i) || own.ContainsGlyph(c)
+                        ? face
+                        : Linked(face, c, linked) ?? Other(face, c) ?? face;
 
                 if (buffer.Length > 0 && !ReferenceEquals(drawn, runFace))
                 {
@@ -212,8 +215,13 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="face">The face of the text.</param>
         /// <param name="text">The line.</param>
+        /// <param name="linked">The family of the linked font a letter of a TEXT is taken from, null for a letter that is not.</param>
         /// <returns>The runs, each its letters and the face they are drawn in; one run for an empty line.</returns>
-        internal static List<KeyValuePair<string, SKTypeface>> Runs(SKTypeface face, string text)
+        internal static List<KeyValuePair<string, SKTypeface>> Runs(
+            SKTypeface face,
+            string text,
+            Func<int, string> linked = null
+        )
         {
             var runs = new List<KeyValuePair<string, SKTypeface>>();
             text = text ?? string.Empty;
@@ -232,9 +240,9 @@ namespace OpenCAD2D.Wpf
 
             using (var own = new SKFont(face))
             {
-                text = DrawnDot(own, text);
+                text = DrawnDot(own, text, linked);
 
-                if (TrySingleFace(own, face, text, runs, new StringBuilder()))
+                if (TrySingleFace(own, face, text, runs, new StringBuilder(), linked))
                 {
                     runs.Add(new KeyValuePair<string, SKTypeface>(text, face));
                 }
@@ -243,10 +251,39 @@ namespace OpenCAD2D.Wpf
             return runs;
         }
 
+        // The face of each linked family that draws a letter, null for one that does not.
+        private static readonly ConcurrentDictionary<(MatchKey, int), SKTypeface> LinkedChosen =
+            new ConcurrentDictionary<(MatchKey, int), SKTypeface>();
+
+        // The face of the linked font a letter of a TEXT is measured in, where the machine draws it.
+        private static SKTypeface Linked(SKTypeface face, int c, Func<int, string> linked)
+        {
+            string family = linked?.Invoke(c);
+
+            if (family == null)
+            {
+                return null;
+            }
+
+            SKFontStyle style = face.FontStyle;
+            var key = (new MatchKey(style.Weight, (int)style.Slant, family), c);
+
+            // Asked for at every frame, of every such letter: looked at once.
+            if (!LinkedChosen.TryGetValue(key, out SKTypeface found))
+            {
+                found = Matching(family, style);
+                found = LinkedChosen.GetOrAdd(key, found != null && Has(found, c) ? found : null);
+            }
+
+            return found;
+        }
+
         /// <summary>The face that draws a letter a face lacks, in its weight and slant; null where none has it.</summary>
         private static SKTypeface Other(SKTypeface face, int c)
         {
-            SKFontStyle style = face.FontStyle;
+            // A bold italic the system makes is the regular file opened again, slanted as it is drawn: the letter it lacks
+            // is looked for in the look that was asked for.
+            SKFontStyle style = SkiaCanvasRenderer.SlantOf(face) != 0f ? SKFontStyle.BoldItalic : face.FontStyle;
             var key = new ChosenKey(style.Weight, (int)style.Slant, c);
 
             if (Chosen.TryGetValue(key, out SKTypeface found))

@@ -76,9 +76,9 @@ namespace OpenCAD2D
                 }
             }
 
-            IReadOnlyList<DisplayItem2> drawn = new DisplayBuilder(document.Database, document).BuildLoose(
-                new DxfEntity[] { line }
-            );
+            IReadOnlyList<DisplayItem2> drawn = new DisplayBuilder(document.Database, document)
+                .AsOnSheetOf(document)
+                .BuildLoose(new DxfEntity[] { line });
 
             if (drawn.Count != 1 || !(drawn[0] is DisplayPolyline2 chain) || chain.IsSampled || chain.Count != n)
             {

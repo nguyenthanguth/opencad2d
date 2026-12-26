@@ -175,7 +175,7 @@ namespace OpenCAD2D
             if (_builder == null || !ReferenceEquals(_database, document.Database))
             {
                 _database = document.Database;
-                _builder = new DisplayBuilder(_database, document);
+                _builder = new DisplayBuilder(_database, document).AsOnSheetOf(document);
             }
 
             // A viewport shows model space through its frame: the model as the drawing has it, whatever the preview edits.
@@ -298,7 +298,7 @@ namespace OpenCAD2D
             IEnumerable<DxfEntity> held = null
         )
         {
-            var builder = new DisplayBuilder(from, c.Document);
+            var builder = new DisplayBuilder(from, c.Document).AsOnSheetOf(c.Document);
             var entities = new List<DxfEntity>(held ?? from.ModelSpace);
 
             // The viewports of a layout among them show model space through their frames, the model of the drawing they go into.
@@ -403,7 +403,7 @@ namespace OpenCAD2D
 
                         if (edit(shown, input.Point))
                         {
-                            var own = new DisplayBuilder(document.Database, document);
+                            var own = new DisplayBuilder(document.Database, document).AsOnSheetOf(document);
                             own.UseModel(document.GetDisplay(document.ModelSpace));
                             drawn = own.BuildLoose(new[] { shown });
                         }
@@ -422,7 +422,7 @@ namespace OpenCAD2D
 
                     if (made != null && edit(made, input.Point))
                     {
-                        drawn = new DisplayBuilder(copy, document).BuildLoose(new[] { made });
+                        drawn = new DisplayBuilder(copy, document).AsOnSheetOf(document).BuildLoose(new[] { made });
                     }
 
                     return drawn;
@@ -604,7 +604,7 @@ namespace OpenCAD2D
 
                         if (scratch != null)
                         {
-                            var builder = new DisplayBuilder(copy, document);
+                            var builder = new DisplayBuilder(copy, document).AsOnSheetOf(document);
                             var mutated = new List<DxfEntity>(others.Count);
 
                             for (int i = 0; i < others.Count; i++)
@@ -715,7 +715,7 @@ namespace OpenCAD2D
 
                             if (mutatedVps.Count > 0)
                             {
-                                var own = new DisplayBuilder(document.Database, document);
+                                var own = new DisplayBuilder(document.Database, document).AsOnSheetOf(document);
                                 own.UseModel(document.GetDisplay(document.ModelSpace));
                                 IReadOnlyList<DisplayItem2> vpItems = own.BuildLoose(mutatedVps);
 

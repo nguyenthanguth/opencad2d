@@ -45,6 +45,8 @@ namespace OpenCAD2D
         /// Writes the words of a mirrored block exploded as MIRROR writes them under MIRRTEXT, as AutoCAD 2021's EXPLODE does:
         /// their normal up the Z axis, readable with 0, backwards with 1. A block placed at (100, 50) scaled -1 by 1 with a
         /// middle centred text at (10, 0) gives one at (90, 50), readable or written backwards.
+        /// <para>With 1 the words are taken from the same INSERT not mirrored and then mirrored, not from the pieces: the
+        /// library keeps words held by the right, the middle or both ends readable, and every word it measures in fonts.</para>
         /// </summary>
         private static void TurnExplodedWords(
             CadCommandSession session,
@@ -56,6 +58,12 @@ namespace OpenCAD2D
 
             if (scale.X * scale.Y >= 0.0 || !Flat(insert.Normal, session.Tolerance))
             {
+                return;
+            }
+
+            if (session.Document.Database.Mirrtext)
+            {
+                MirrorExplodedWords(session, insert, pieces);
                 return;
             }
 
@@ -92,6 +100,62 @@ namespace OpenCAD2D
 
                 text.TransformBy(how.Transform);
                 how.Finish(text);
+            }
+        }
+
+        /// <summary>
+        /// Gives each word of a mirrored INSERT exploded the place MIRROR with MIRRTEXT 1 gives the word of the INSERT
+        /// scaled alike along both of its axes, mirrored across the insert's own upright: "AB g" held by its right at (10, 30)
+        /// in a block placed at (100, 500) scaled -1 by 1 stands held at (90, 530), written backwards from there, its first
+        /// point at (99.17, 530) in txt.shx 2.5 high. An MTEXT is mirrored the same way, its normal turned down the Z axis, and an
+        /// attribute definition is placed by its tag.
+        /// </summary>
+        private static void MirrorExplodedWords(
+            CadCommandSession session,
+            DxfBlockReference insert,
+            IReadOnlyList<DxfEntity> pieces
+        )
+        {
+            var upright = (DxfBlockReference)insert.Clone();
+            GeoVector3 scale = insert.ScaleFactors;
+            upright.ScaleFactors = new GeoVector3(-scale.X, scale.Y, scale.Z);
+            List<DxfEntity> plain = CadDefinitionWords
+                .PlacedByTags(session.Document, upright, upright.Explode())
+                .Where(e => e is DxfDBText || e is DxfMText)
+                .ToList();
+            List<DxfEntity> words = pieces.Where(e => e is DxfDBText || e is DxfMText).ToList();
+
+            if (plain.Count != words.Count)
+            {
+                return;
+            }
+
+            var across = new GeoVector3(Math.Cos(insert.Rotation), Math.Sin(insert.Rotation), 0.0);
+            var mirror = GeoTransform3.Mirror(new GeoPlane3(insert.Position, across));
+
+            Func<DxfEntity, ReadableMirror> mirrored = MirrorReadable(session, mirror);
+
+            for (int i = 0; i < words.Count; i++)
+            {
+                if (words[i] is DxfDBText text && plain[i] is DxfDBText held)
+                {
+                    TextState was = TextState.Of(held);
+                    text.Normal = was.Normal;
+                    was.Mirrored(text, mirror);
+                }
+                else if (
+                    words[i] is DxfMText lines
+                    && plain[i] is DxfMText kept
+                    && mirrored(kept) is ReadableMirror how
+                )
+                {
+                    kept.TransformBy(how.Transform);
+                    how.Finish(kept);
+                    lines.Normal = kept.Normal;
+                    lines.Location = kept.Location;
+                    lines.Direction = kept.Direction;
+                    lines.Attachment = kept.Attachment;
+                }
             }
         }
 
@@ -548,7 +612,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            GeoVector3 along = text.Direction;
+            GeoVector3 along = text.ReadingDirection;
             along = new GeoVector3(along.X, along.Y, 0.0);
 
             if (!(along.Length > tolerance.EqualVector))

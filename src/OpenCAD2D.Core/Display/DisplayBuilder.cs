@@ -156,6 +156,9 @@ namespace OpenCAD2D
         // null where it overrides none, and for model space.
         private Dictionary<string, LayerState> _sheetLooks;
 
+        // The sheet what is built of a block of no layout is drawn on, for a preview (AsOnSheetOf); null for none.
+        private DxfViewport _previewSheet;
+
         /// <summary>One less than how many entities of a space are drawn between two reports of <see cref="Progress"/>, a power of two.</summary>
         private const int ReportEvery = 4095;
 
@@ -407,6 +410,7 @@ namespace OpenCAD2D
         {
             _lastNamed = null;
             _lastState = null;
+            _byColor = null;
             Array.Clear(_layerSlots, 0, _layerSlots.Length);
             _layerSlotNext = 0;
             _merged.Clear();
@@ -790,6 +794,8 @@ namespace OpenCAD2D
         /// </summary>
         private void ClearBuildCaches()
         {
+            _ownPlotStyles.Clear();
+            _plotStyled.Clear();
             _patterns.Clear();
 
             if (_orders.Count > KeptCacheEntries)
@@ -997,9 +1003,10 @@ namespace OpenCAD2D
 
             string fontFolder = _document?.FontFolder;
             string annotation = AnnotationScaleOf(space);
-            DxfViewport sheet = isModel ? null : SheetViewportOf(space);
+            // A block has no sheet of its own: one dragged over a layout takes the sheet it is dragged on (AsOnSheetOf).
+            DxfViewport sheet = isModel ? null : SheetViewportOf(space) ?? _previewSheet;
             HashSet<string> sheetFrozen = FrozenOnSheet(sheet);
-            List<DxfLayerViewportProperties> sheetLooks = LooksIn(sheet);
+            List<DxfLayerViewportProperties> sheetLooks = LooksIn(_database, sheet);
             string sheetLooksKey = sheetLooks == null ? null : ModelOverrideKey(null, "sheet", sheetLooks);
             double msLtFactor = ModelSpaceLinetypeScaleFactor(isModel);
 
@@ -1052,6 +1059,7 @@ namespace OpenCAD2D
             _sawPaperOrientation = false;
             _lastNamed = null;
             _lastState = null;
+            _byColor = null;
             Array.Clear(_layerSlots, 0, _layerSlots.Length);
             _layerSlotNext = 0;
             _building = list;
@@ -2797,6 +2805,9 @@ namespace OpenCAD2D
 
             public string BlockLinetype { get; set; }
 
+            /// <summary>The plot style of the reference whose block this frame draws (<see cref="PlotStyleToken"/>); null outside a block and in a drawing of colour-dependent styles.</summary>
+            public string BlockPlotStyle { get; set; }
+
             /// <summary>The builder whose linetype table owns <see cref="BlockLinetype"/>; null for the builder drawing the entity.</summary>
             public DisplayBuilder BlockLinetypeSource { get; set; }
 
@@ -2855,6 +2866,7 @@ namespace OpenCAD2D
                     BlockColorIndex = BlockColorIndex,
                     BlockAlpha = BlockAlpha,
                     BlockLinetype = BlockLinetype,
+                    BlockPlotStyle = BlockPlotStyle,
                     BlockLinetypeSource = BlockLinetypeSource,
                     Depth = Depth + 1,
                     Parent = this,
@@ -2920,8 +2932,116 @@ namespace OpenCAD2D
             inner.BlockAlpha = style.Alpha;
             inner.BlockLinetype = blockLinetype;
             inner.BlockLinetypeSource = linetypeSource ?? this;
+            inner.BlockPlotStyle =
+                owner == null || (_byColor ?? (_byColor = _database.PlotStyleMode)).Value
+                    ? frame.BlockPlotStyle
+                    : PlotStyleToken(owner, frame.BlockPlotStyle, Prefixed(owner.Layer ?? "0"));
             return inner;
         }
+
+        /// <summary>
+        /// What names the plot style of an entity, as AutoCAD 2021 plots the objects of blocks: its own style; by ByBlock that
+        /// of the reference it is in (Normal outside one); by ByLayer its layer's. The layer of a reference is its own, layer 0
+        /// too (<paramref name="layer"/>), while that of an object on layer 0 is the one it is drawn on (empty).
+        /// </summary>
+        private string PlotStyleToken(DxfEntity entity, string block, string layer)
+        {
+            // The entities of a block are asked once for every reference to it: what they hold is read once a build.
+            if (!_ownPlotStyles.TryGetValue(entity.Item, out (string Type, string Token) own))
+            {
+                DxfFile file = entity.Item.File;
+                string held = file.CommonValueOf(entity.Item, 380)?.Trim();
+                string named = held == null || held == "3" ? file.CommonValueOf(entity.Item, 390)?.Trim() : null;
+                _ownPlotStyles.Add(entity.Item, own = (held, named == null ? null : TokenOfHandle(named)));
+            }
+
+            string type = own.Type;
+
+            if (type == "1")
+            {
+                return block ?? CadPlotStyleResolver.NormalToken;
+            }
+
+            if (type == "2")
+            {
+                return CadPlotStyleResolver.NormalToken;
+            }
+
+            if (own.Token != null)
+            {
+                return own.Token;
+            }
+
+            if (layer.Length == 0)
+            {
+                return string.Empty;
+            }
+
+            if (!_layerTokens.TryGetValue(layer, out string token))
+            {
+                _layerTokens.Add(layer, token = CadPlotStyleResolver.LayerToken + layer);
+            }
+
+            return token;
+        }
+
+        private readonly Dictionary<string, string> _layerTokens = new Dictionary<string, string>(
+            StringComparer.Ordinal
+        );
+
+        private readonly Dictionary<DxfItem, (string Type, string Token)> _ownPlotStyles =
+            new Dictionary<DxfItem, (string Type, string Token)>();
+
+        // A handle of the drawing drawn stays one, its name looked up as the plot is made. A referenced drawing's handles mean
+        // nothing in the host, so its style goes by name.
+        private string TokenOfHandle(string handle)
+        {
+            if (ReferenceEquals(_database, _document.Database))
+            {
+                return CadPlotStyleResolver.HandleToken + handle;
+            }
+
+            foreach (
+                DxfDBDictionaryEntry entry in (IEnumerable<DxfDBDictionaryEntry>)_database.PlotStyleNameDictionary
+                    ?? Array.Empty<DxfDBDictionaryEntry>()
+            )
+            {
+                if (string.Equals(entry.Value?.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    return CadPlotStyleResolver.NameToken + entry.Key;
+                }
+            }
+
+            return CadPlotStyleResolver.NormalToken;
+        }
+
+        // Whether the drawing plots by colour, read once a build: the header is asked for every reference otherwise.
+        private bool? _byColor;
+
+        // A style as above, saying what names its plot style: one object for each of the two.
+        private DisplayStyle WithPlotStyle(DisplayStyle style, string plotStyle)
+        {
+            if (plotStyle == null)
+            {
+                return style;
+            }
+
+            if (!_plotStyled.TryGetValue((style, plotStyle), out DisplayStyle named))
+            {
+                named = new DisplayStyle(style.Rgb, style.LineWeight, style.Dashes, style.DashPhase)
+                {
+                    ColorIndex = style.ColorIndex,
+                    Alpha = style.Alpha,
+                    PlotStyle = plotStyle,
+                };
+                _plotStyled.Add((style, plotStyle), named);
+            }
+
+            return named;
+        }
+
+        private readonly Dictionary<(DisplayStyle, string), DisplayStyle> _plotStyled =
+            new Dictionary<(DisplayStyle, string), DisplayStyle>();
 
         private static string LinetypeOf(DxfEntity entity, Frame frame, LayerState layer, out DisplayBuilder source)
         {
@@ -3101,14 +3221,20 @@ namespace OpenCAD2D
             {
                 if (!reusedDashes || alpha != 255)
                 {
-                    return new DisplayStyle(rgb, weight, dashes) { ColorIndex = index, Alpha = alpha };
+                    return WithPlotStyle(
+                        new DisplayStyle(rgb, weight, dashes) { ColorIndex = index, Alpha = alpha },
+                        PlotStyleOf(entity, frame)
+                    );
                 }
 
-                return DashedStyleOf(rgb, weight, index, dashes);
+                return WithPlotStyle(DashedStyleOf(rgb, weight, index, dashes), PlotStyleOf(entity, frame));
             }
 
-            return PlainStyleOf(rgb, weight, index, alpha);
+            return WithPlotStyle(PlainStyleOf(rgb, weight, index, alpha), PlotStyleOf(entity, frame));
         }
+
+        private string PlotStyleOf(DxfEntity entity, Frame frame) =>
+            frame.BlockPlotStyle == null ? null : PlotStyleToken(entity, frame.BlockPlotStyle, string.Empty);
 
         private DisplayStyle DashedStyleOf(int rgb, double weight, int colorIndex, double[] dashes)
         {
@@ -3864,7 +3990,14 @@ namespace OpenCAD2D
                     // AutoCAD 2021: INS snaps to the dimension's single text position (DXF group 11).
                     if (frame.RootHandle == null && forcedHandle == null)
                     {
-                        GeoPoint3 tp = dimension.TextPosition;
+                        // At a scale other than the default's the words are where that scale holds them.
+                        GeoPoint3 tp = string.Equals(
+                            picture.Name,
+                            dimension.DimBlock?.Name,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                            ? dimension.TextPosition
+                            : CadCommands.WordsAtScale(dimension, _annotationScale);
 
                         if (frame.Depth == 0 && _projection != null)
                         {
@@ -4234,6 +4367,23 @@ namespace OpenCAD2D
             }
 
             Shapes:
+            // An arc that starts where it ends has no shape of its own: GeometryHelper takes it for the whole circle.
+            if (entity is DxfArc unswept && IsUnswept(unswept))
+            {
+                AddDot(
+                    entity,
+                    frame,
+                    lifting: frame.Depth > 0 ? frame.Transform3D : null,
+                    frame.Depth == 0 ? _projection : null,
+                    frame.Depth == 0 && _projection != null ? Affine2.Identity : frame.Matrix,
+                    list,
+                    style,
+                    handle,
+                    layerName
+                );
+                return;
+            }
+
             IReadOnlyList<object> shapes = entity.GeometryOrOne(out object one);
             bool mask = entity is DxfWipeout;
             bool fill = entity is DxfSolid && _fill;
@@ -5660,7 +5810,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>How the layers a viewport overrides look in it, in the order of the layer table; null where it overrides none.</summary>
-        private List<DxfLayerViewportProperties> LooksIn(DxfViewport viewport)
+        private static List<DxfLayerViewportProperties> LooksIn(DxfDatabase database, DxfViewport viewport)
         {
             if (viewport == null)
             {
@@ -5669,7 +5819,7 @@ namespace OpenCAD2D
 
             List<DxfLayerViewportProperties> looks = null;
 
-            foreach (DxfLayerTableRecord layer in _database.LayerTable)
+            foreach (DxfLayerTableRecord layer in database.LayerTable)
             {
                 if (layer.HasViewportOverrides(viewport))
                 {
@@ -5697,6 +5847,23 @@ namespace OpenCAD2D
             }
 
             return states;
+        }
+
+        /// <summary>
+        /// Has what is drawn loose from here on drawn as the paper of the drawing's current layout draws it, for a preview:
+        /// left out on a layer the sheet's own viewport freezes, and in that viewport's overrides of the layer, so that a
+        /// rectangle dragged on a layer VPLAYER made green on the sheet is green. Model space, a floating viewport worked
+        /// through and the Block Editor draw it as it is.
+        /// </summary>
+        /// <param name="document">The drawing previewed in, whose layers are read; this builder may draw a copy of its objects.</param>
+        /// <returns>This builder.</returns>
+        internal DisplayBuilder AsOnSheetOf(CadDocument document)
+        {
+            DxfViewport sheet = CadViewportLayerEditor.SheetViewport(document.WorkingSpace);
+            _previewSheet = sheet;
+            _sheetFrozen = FrozenOnSheet(sheet);
+            DrawLayersAs(StatesOf(LooksIn(document.Database, sheet)));
+            return this;
         }
 
         /// <summary>Has the layers of the sheet's overrides drawn so from here on, null for the layers as they are.</summary>
@@ -5833,7 +6000,7 @@ namespace OpenCAD2D
         /// </summary>
         private DisplayList2 ModelSeenThrough(DxfViewport viewport, GeoTransform3 projection)
         {
-            List<DxfLayerViewportProperties> looks = LooksIn(viewport);
+            List<DxfLayerViewportProperties> looks = LooksIn(_database, viewport);
             string scaleName = ViewportScale(viewport);
             bool visibilityDiffers =
                 _modelCache != null && _modelCache.AnnotativeSeen && _allVisible != _database.AnnoAllVisible;
@@ -6436,6 +6603,8 @@ namespace OpenCAD2D
                 IsVerticalShx(textStyle)
             );
 
+            OfText(shown, face);
+
             if (shown.Parts == null)
             {
                 MeasureTrueType(shown, face);
@@ -6589,12 +6758,12 @@ namespace OpenCAD2D
         // False for a DWG, which AutoCAD opens as stored, and where there is nothing to fit: a definition, a mirrored or a
         // vertical text, two points at one place, and words the drawing's fonts do not measure.
         /// <summary>
-        /// Writes into the fitted and aligned TEXT of a drawing opened from a DXF the width factor or the height that fills
-        /// its two points, where they are not so already, as AutoCAD 2021 does on opening: "Steel column" in txt.shx, 5 high
-        /// from (0, 0) to (100, 0) set to Fit with a width factor of 1 is saved with 1.875. Only a text whose letters are
-        /// read is measured; one in a font that is not found keeps what the file says, and so does one with %%c in a TrueType
-        /// font, whose diameter sign the library does not measure as AutoCAD does ("%%c25" of tahoma.ttf aligned over 100 is
-        /// saved 45.67 high by AutoCAD and measured 40.41).
+        /// Writes into the fitted and aligned TEXT and ATTRIB of a drawing opened from a DXF the width factor or the height
+        /// that fills its two points, where they are not so already, as AutoCAD 2021 does on opening: "Steel column" in
+        /// txt.shx, 5 high from (0, 0) to (100, 0) set to Fit with a width factor of 1 is saved with 1.875. Only a text whose
+        /// letters are read is measured; one in a font that is not found keeps what the file says, and so does one with %%c in
+        /// Ebrima, Gadugi, Leelawadee UI, Segoe UI Light or Segoe UI Semibold, whose diameter sign AutoCAD draws from a linked
+        /// font at a size the library does not measure ("%%c" of ebrima.ttf 100 high is 143.17 wide).
         /// </summary>
         /// <param name="document">The document opened.</param>
         /// <param name="cancellationToken">What stops the opening.</param>
@@ -6612,34 +6781,66 @@ namespace OpenCAD2D
                         cancellationToken.ThrowIfCancellationRequested();
                     }
 
-                    if (
-                        !(entity is DxfDBText text)
-                        || (
-                            text.HorizontalMode != DxfTextHorizontalMode.TextAlign
-                            && text.HorizontalMode != DxfTextHorizontalMode.TextFit
-                        )
-                        || text.VerticalMode != DxfTextVerticalMode.TextBase
-                        || (
-                            text.TextString.IndexOf("%%c", StringComparison.OrdinalIgnoreCase) >= 0
-                            && document.IsTrueTypeText(text)
-                        )
-                        || !builder.TryFitToPoints(text, out double fit, out _)
-                        || Math.Abs(fit - 1.0) <= 1E-9
-                    )
+                    if (entity is DxfDBText own)
                     {
-                        continue;
+                        builder.FitTextAsRead(own);
                     }
-
-                    if (text.HorizontalMode == DxfTextHorizontalMode.TextAlign)
+                    else if (entity is DxfBlockReference reference)
                     {
-                        text.Height *= fit;
-                    }
-                    else
-                    {
-                        text.WidthFactor *= fit;
+                        foreach (DxfAttributeReference attribute in reference.AttributeCollection)
+                        {
+                            builder.FitTextAsRead(attribute);
+                        }
                     }
                 }
             }
+        }
+
+        // The families whose list of linked fonts opens with a scaled entry: the library measures their %%c by the face's own
+        // U+00D8, where AutoCAD 2021 draws a linked letter.
+        private static readonly string[] ScaledLinks =
+        {
+            "Ebrima",
+            "Gadugi",
+            "Leelawadee UI",
+            "Segoe UI Light",
+            "Segoe UI Semibold",
+        };
+
+        private void FitTextAsRead(DxfDBText text)
+        {
+            if (
+                (
+                    text.HorizontalMode != DxfTextHorizontalMode.TextAlign
+                    && text.HorizontalMode != DxfTextHorizontalMode.TextFit
+                )
+                || text.VerticalMode != DxfTextVerticalMode.TextBase
+                || (
+                    text.TextString.IndexOf("%%c", StringComparison.OrdinalIgnoreCase) >= 0
+                    && _document.IsTrueTypeText(text)
+                    && HasScaledLinks(Style(text.TextStyleName).Face)
+                )
+                || !TryFitToPoints(text, out double fit, out _)
+                || Math.Abs(fit - 1.0) <= 1E-9
+            )
+            {
+                return;
+            }
+
+            if (text.HorizontalMode == DxfTextHorizontalMode.TextAlign)
+            {
+                text.Height *= fit;
+            }
+            else
+            {
+                text.WidthFactor *= fit;
+            }
+        }
+
+        private static bool HasScaledLinks(CadFontFace face)
+        {
+            string family = CadTextInk.Of(face, face.Bold, face.Italic).TrueType?.TypeFace;
+            return ScaledLinks.Contains(family, StringComparer.OrdinalIgnoreCase);
         }
 
         private bool TryFitToPoints(DxfDBText text, out double factor, out double direction)
@@ -6826,6 +7027,18 @@ namespace OpenCAD2D
             return found;
         }
 
+        // The letters are a TEXT's: a letter its face lacks may be one of a font linked to the face. Asked for where a letter
+        // can be, so that a face's file is not read for plain words.
+        private static void OfText(DisplayText2 shown, CadFontFace face)
+        {
+            shown.IsOfText = true;
+
+            if (face.Shx == null && shown.Text != null && shown.Text.Any(c => c >= 0x2000))
+            {
+                shown.LinkedFamily = CadTextInk.Of(face, face.Bold, face.Italic, true).LinkedFamilyOf;
+            }
+        }
+
         /// <summary>
         /// Gives a text of Korean, Chinese or Japanese letters drawn in a TrueType font the width of its widest line as its
         /// letters are set, by the file's advances or the canvas's measure, in place of 0.6 of its height a letter: those
@@ -6842,7 +7055,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic);
+            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic, shown.IsOfText);
             double widest = 0.0;
             double line = 0.0;
             int at = 0;
@@ -7039,6 +7252,7 @@ namespace OpenCAD2D
                 null,
                 IsVerticalShx(textStyle)
             );
+            OfText(shown, face);
             MeasureTrueType(shown, face);
             return shown.EstimatedWidth;
         }
@@ -7145,7 +7359,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic);
+            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic, true);
 
             if (!ink.IsRead)
             {
@@ -7283,7 +7497,8 @@ namespace OpenCAD2D
                 return file.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)
                     || file.EndsWith(".ttc", StringComparison.OrdinalIgnoreCase)
                     || file.EndsWith(".otf", StringComparison.OrdinalIgnoreCase)
-                    || !string.IsNullOrEmpty(record.Font.TypeFace);
+                    || !string.IsNullOrEmpty(record.Font.TypeFace)
+                    || (_document?.Fonts.IsFamilyName(file.Trim()) == true && FaceOf(styleName).Shx == null);
             }
             catch (Exception)
             {
@@ -7620,6 +7835,7 @@ namespace OpenCAD2D
             byte[] marks
         )
         {
+            OfText(whole, face);
             MeasureTrueType(whole, face);
             var inner = new DisplayText2(
                 value,
@@ -7641,10 +7857,11 @@ namespace OpenCAD2D
                 IsBold = face.Bold,
                 IsItalic = face.Italic,
             };
+            OfText(inner, face);
             MeasureTrueType(inner, face);
 
             double factor = widthFactor <= 0.0 ? 1.0 : widthFactor;
-            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic);
+            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic, true);
             bool useInk = ink.IsRead;
             double inkScale = useInk ? height * factor / ink.DrawFactor : 0.6 * height * factor;
             double cos = Math.Cos(rotation);
@@ -7656,6 +7873,7 @@ namespace OpenCAD2D
                     : new DisplayStyle(style.Rgb, style.LineWeight, null)
                     {
                         ColorIndex = style.ColorIndex,
+                        PlotStyle = style.PlotStyle,
                         Alpha = style.Alpha,
                     };
 
@@ -7827,7 +8045,7 @@ namespace OpenCAD2D
                 attach <= 3 ? 3
                 : attach <= 6 ? 2
                 : 1;
-            GeoVector3 direction = text.Direction;
+            GeoVector3 direction = text.ReadingDirection;
             double twistOffset = ShouldMatchPaperOrientation(cacheKey ?? text, frame) ? _viewportTwist : 0.0;
             double rotation = Math.Atan2(direction.Y, direction.X) - twistOffset;
             Affine2 own = frame.Matrix;
@@ -7917,7 +8135,7 @@ namespace OpenCAD2D
                 Math.Abs(normal.Z) < flat ? new GeoVector3(normal.X, normal.Y, normal.Z < 0.0 ? -flat : flat) : normal
             );
             GeoVector3 n = axes.ToWorld(GeoVector3.ZAxis);
-            GeoVector3 direction = text.Direction;
+            GeoVector3 direction = text.ReadingDirection;
             double out1 = (direction.X * n.X) + (direction.Y * n.Y) + (direction.Z * n.Z);
             var along = new GeoVector3(
                 direction.X - (out1 * n.X),
@@ -8322,7 +8540,7 @@ namespace OpenCAD2D
                         hatch.GradientShift,
                         stopPositions,
                         stopColors,
-                        PlainStyleOf(mid, style.LineWeight, 0, style.Alpha),
+                        WithPlotStyle(PlainStyleOf(mid, style.LineWeight, 0, style.Alpha), style.PlotStyle),
                         handle,
                         layerName
                     )
@@ -8361,7 +8579,7 @@ namespace OpenCAD2D
                 AddFilled(
                     list,
                     filled,
-                    PlainStyleOf(bgRgb, style.LineWeight, bgIndex, style.Alpha),
+                    WithPlotStyle(PlainStyleOf(bgRgb, style.LineWeight, bgIndex, style.Alpha), style.PlotStyle),
                     handle,
                     layerName,
                     hatchFill: true
@@ -8392,7 +8610,10 @@ namespace OpenCAD2D
             }
 
             // The pattern's own dashes are in its lines; the hatch's linetype is not laid over them, as AutoCAD lays none.
-            DisplayStyle plain = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha);
+            DisplayStyle plain = WithPlotStyle(
+                PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha),
+                style.PlotStyle
+            );
             DisplaySegments2 segments =
                 pattern.Lines.Count > DisplaySegments2.MostKept
                     ? new DisplaySegments2(

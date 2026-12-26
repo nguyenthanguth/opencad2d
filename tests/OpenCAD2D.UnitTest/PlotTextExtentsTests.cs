@@ -394,8 +394,10 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        // Faces with no diameter sign of their own and no font linked to them that has one. Tahoma has such a link
+        // (ALetterTakenFromALinkedFontIsDrawnAsWideAsItIsMeasured).
         public static IEnumerable<object[]> Faces() =>
-            new[] { "arial.ttf", "times.ttf", "calibri.ttf", "tahoma.ttf" }.Select(f => new object[] { f });
+            new[] { "arial.ttf", "times.ttf", "calibri.ttf" }.Select(f => new object[] { f });
 
         /// <summary>
         /// %%c is measured as the face's U+00D8 where the face has no U+2205, as AutoCAD 2021 draws it, so it is drawn as
@@ -448,6 +450,35 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        // Tahoma has no diameter sign: a TEXT draws that of MS UI Gothic, which Windows links to it. AutoCAD 2021's textbox
+        // of "%%c%%c%%c40" 100 high is (0, -2.0819) to (350.9066, 102.0148), and of "%%c%%c%%c" 206.313 wide (probe l2/ac/f6).
+        // The extents run to the last figure's advance, 356.48.
+        [Fact]
+        public void ALetterTakenFromALinkedFontIsDrawnAsWideAsItIsMeasured()
+        {
+            CadDocument document = Drawing("tahoma.ttf", Text("%%c%%c%%c40"));
+
+            DisplayBox plotted = Plotted(document);
+            Assert.InRange(plotted.MaxX, 135.63, 135.67);
+
+            DisplayText2 words = Assert.Single(document.GetDisplay(document.ModelSpace).Items.OfType<DisplayText2>());
+
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                double[] x = renderer
+                    .LetterRings(words, new CanvasOptions())
+                    .SelectMany(r => r.Where((v, i) => i % 2 == 0))
+                    .ToArray();
+                Assert.InRange(x.Max(), 135.07, 135.11);
+            }
+
+            double[] outlines = CadTextOutlines
+                .Contours(words)
+                .SelectMany(r => r.Where((v, i) => i % 2 == 0))
+                .ToArray();
+            Assert.InRange(outlines.Max(), 135.07, 135.11);
+        }
+
         /// <summary>PNGOUT with no window writes the extents: every letter of one text, as wide against its height as AutoCAD's textbox.</summary>
         [Fact]
         public void PngOutWithNoWindowHoldsEveryLetter()
@@ -475,6 +506,44 @@ namespace OpenCAD2D.UnitTest
                 double ratio = (ink.Right - ink.Left + 1.0) / (ink.Bottom - ink.Top + 1.0);
                 Assert.True(
                     Math.Abs(ratio - (90.860 / 13.110)) < 0.1,
+                    $"ink {ink.Left}..{ink.Right} x {ink.Top}..{ink.Bottom} of {ink.Width}, ratio {ratio:F3}"
+                );
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        // The picture draws Tahoma's %%c in MS UI Gothic too: the ink is as wide against its height as AutoCAD 2021's textbox
+        // of "%%c%%c%%c40" 100 high, 350.9066 by 104.0967 (probe l2/ac/f6); with a slashed O of Tahoma's it is 4.2.
+        [Fact]
+        public void PngOutDrawsTheLinkedDiameterSignOfTahoma()
+        {
+            CadDocument document = Drawing("tahoma.ttf", Text("%%c%%c%%c40"));
+            string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".png");
+
+            try
+            {
+                var session = new CadCommandSession(document);
+                session.UiRequested += (sender, e) =>
+                {
+                    if (e.Name == "IMAGEOUT")
+                    {
+                        CadRasterWriter.Write(document, e.Image);
+                        e.Handled = true;
+                    }
+                };
+
+                foreach (string input in new[] { "FILEDIA", "0", "PNGOUT", path, "" })
+                {
+                    session.Feed(input);
+                }
+
+                var ink = Ink(path, false);
+                double ratio = (ink.Right - ink.Left + 1.0) / (ink.Bottom - ink.Top + 1.0);
+                Assert.True(
+                    Math.Abs(ratio - (350.9066 / 104.0967)) < 0.05,
                     $"ink {ink.Left}..{ink.Right} x {ink.Top}..{ink.Bottom} of {ink.Width}, ratio {ratio:F3}"
                 );
             }

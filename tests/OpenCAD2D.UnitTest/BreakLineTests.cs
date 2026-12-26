@@ -16,7 +16,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
 
             Run(session, "BREAKLINE", "Size", "10", "Extension", "2");
-            Assert.Equal("Specify first point for breakline or [Size/Extension]:", session.PromptText);
+            Assert.Equal("Specify first point for breakline or [Block/Size/Extension]:", session.PromptText);
             Run(session, "0,0");
             Assert.Equal("Specify second point for breakline:", session.PromptText);
             Run(session, "5,0");

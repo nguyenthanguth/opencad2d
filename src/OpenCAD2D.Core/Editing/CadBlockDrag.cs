@@ -151,6 +151,7 @@ namespace OpenCAD2D
             );
             // As the INSERT will draw them: a constant definition by its value, not by its tag.
             var builder = new DisplayBuilder(document.Database, document) { ShowsAsInserted = true };
+            builder.AsOnSheetOf(document);
             DisplayList2 list = builder.Build(record, false);
             return list.Items.Where(i => i.Handle == null || !definitions.Contains(i.Handle)).ToList();
         }

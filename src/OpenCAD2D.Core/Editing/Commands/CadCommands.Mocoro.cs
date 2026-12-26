@@ -10,6 +10,13 @@ namespace OpenCAD2D
     {
         private static readonly string[] MocoroOptions = { "Move", "Copy", "Rotate", "Scale", "Base", "Undo" };
 
+        private static bool IsExitWord(string typed)
+        {
+            string word = typed.Trim().TrimStart('_');
+            return word.Equals("X", StringComparison.OrdinalIgnoreCase)
+                || word.Equals("eXit", StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>
         /// MOCORO: "Base point:", then "Enter an option [Move/Copy/Rotate/Scale/Base/Undo] &lt;eXit&gt;:" until Enter, each step taken from the
         /// base point and one undo step of its own. Move carries the base point with the objects. A line from (10, 0) to
@@ -40,7 +47,14 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", MocoroOptions, "eXit");
+                // eXit is the default and so not in the list shown, and is typed as well: X or eXit.
+                yield return CadPrompt.ForKeywordOrText("Enter an option", MocoroOptions, "eXit");
+
+                if (c.Input.Kind == CadInputKind.Text && !IsExitWord(c.Input.Text))
+                {
+                    c.Write("Invalid option keyword.");
+                    continue;
+                }
 
                 if (c.Input.IsNone || c.Input.Kind != CadInputKind.Keyword)
                 {

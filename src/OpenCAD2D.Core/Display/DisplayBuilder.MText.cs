@@ -95,7 +95,7 @@ namespace OpenCAD2D
             // The gap read is unscaled; the gap drawn is that times the scale.
             double scale = mleader.Scale;
             double gap = mleader.LandingGap * (Math.Abs(scale) > 1E-9 ? scale : 1.0);
-            GeoVector3 along = words.Direction;
+            GeoVector3 along = words.ReadingDirection;
             GeoVector3 up = words.Normal.CrossProduct(along);
 
             if (!(along.Length > 0.0) || !(up.Length > 0.0))
@@ -265,7 +265,7 @@ namespace OpenCAD2D
         internal List<DisplayItem2> EditorParts(DxfMText text, CadMTextLayout layout, int rgb, int layerRgb)
         {
             GeoPoint3 at = text.Location;
-            GeoVector3 direction = text.Direction;
+            GeoVector3 direction = text.ReadingDirection;
             double turn = Math.Atan2(direction.Y, direction.X);
             double cos = Math.Cos(turn);
             double sin = Math.Sin(turn);
@@ -303,7 +303,7 @@ namespace OpenCAD2D
             var parts = new List<DisplayItem2>(layout.Pieces.Count + layout.Strokes.Count + 2);
             Affine2 m = frame.Matrix;
             double scale = m.Scale;
-            GeoVector3 direction = text.Direction;
+            GeoVector3 direction = text.ReadingDirection;
             double angle = Math.Atan2(direction.Y, direction.X) + rotationOffset;
             double turn = Orient(m, angle, false, below, out bool backward);
             double cos = Math.Cos(turn);
@@ -336,7 +336,10 @@ namespace OpenCAD2D
                 wx = ox + (px * cos) - (py * sin);
                 wy = oy + (px * sin) + (py * cos);
             }
-            DisplayStyle plain = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha);
+            DisplayStyle plain = WithPlotStyle(
+                PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha),
+                style.PlotStyle
+            );
 
             bool framed = text.ShowBorders;
 
@@ -386,7 +389,10 @@ namespace OpenCAD2D
                             fillIndex = 0;
                         }
 
-                        mask = PlainStyleOf(fillRgb, style.LineWeight, fillIndex, style.Alpha);
+                        mask = WithPlotStyle(
+                            PlainStyleOf(fillRgb, style.LineWeight, fillIndex, style.Alpha),
+                            style.PlotStyle
+                        );
                     }
 
                     // A fill of its own for each column: the rings of one fill would cancel where two columns' masks overlap.
@@ -528,7 +534,7 @@ namespace OpenCAD2D
             int index = IndexOfRun(look, style, layerName, layerRgb);
             return rgb == style.Rgb && index == style.ColorIndex
                 ? plain
-                : PlainStyleOf(rgb, style.LineWeight, index, style.Alpha);
+                : WithPlotStyle(PlainStyleOf(rgb, style.LineWeight, index, style.Alpha), style.PlotStyle);
         }
 
         /// <summary>The colour index an MTEXT run is set by, as <see cref="RgbOf"/> finds its colour: nought for a true colour, and where an editor gives the layer's colour in place of the layer's own.</summary>

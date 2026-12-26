@@ -720,6 +720,8 @@ namespace OpenCAD2D
                 },
                 s =>
                 {
+                    HashSet<string> held = DimensionsHeld(s.Database);
+
                     foreach (Tuple<string, DxfBlockTableRecord, DxfDatabase> step in plan)
                     {
                         string name = null;
@@ -754,6 +756,8 @@ namespace OpenCAD2D
                         );
                         bound++;
                     }
+
+                    DrawContextPictures(s.Database, held);
                 }
             );
             XbindEnds(c, plan.Select(p => p.Item1).ToList(), result.Succeeded);

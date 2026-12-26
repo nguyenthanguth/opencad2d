@@ -100,8 +100,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether a drawing can hold fields: AutoCAD 2004 (AC1018) and later.</summary>
-        internal static bool CanHold(DxfDatabase database) =>
-            string.CompareOrdinal(database.Version ?? "AC1032", "AC1018") >= 0;
+        internal static bool CanHold(DxfDatabase database) => !CadDrawingFile.IsBefore(database, "AC1018");
 
         /// <summary>FIELDEVAL of a drawing: the bits of what updates its fields; 31 where it keeps none.</summary>
         internal static int Eval(DxfDatabase database)

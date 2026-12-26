@@ -653,6 +653,12 @@ namespace OpenCAD2D
                 !isFamily || substituted
             );
 
+            // A style's font of no extension with no SHX file of the name is the typeface of the name.
+            if (face == null && !isFamily && !substituted && IsFamilyName(named))
+            {
+                face = new CadFontFace(named, null, null, null, styleBold, styleItalic);
+            }
+
             if (face == null)
             {
                 string alternate = Half(0);
@@ -887,6 +893,17 @@ namespace OpenCAD2D
         }
 
         private bool HasFamily(string name) => _familyExists == null || _familyExists(name);
+
+        /// <summary>
+        /// Gets whether a style's font file name is a TrueType family the canvas has, written with no extension, as AutoCAD 2021
+        /// draws "Tahoma" or "arial" where it finds no SHX file of the name, whatever FONTALT names; never one of AutoCAD's own
+        /// SHX fonts ("txt" is txt.shx, not the TrueType Txt), and false with fonts off.
+        /// </summary>
+        internal bool IsFamilyName(string name) =>
+            !IsOff
+            && ExtensionOf(name).Length == 0
+            && !CadCommands.IsKnownAutoCadShx(name)
+            && _familyExists?.Invoke(name) == true;
 
         private string Search(string name)
         {

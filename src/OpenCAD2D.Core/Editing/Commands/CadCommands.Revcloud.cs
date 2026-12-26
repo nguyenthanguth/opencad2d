@@ -81,7 +81,9 @@ namespace OpenCAD2D
                     : type == 1 ? "Specify first corner point"
                     : type == 2 ? "Specify start point"
                     : "Specify first point";
-                yield return CadPrompt.ForPoint(ask, null, older ? RevCloudOlderOptions : RevCloudOptions, "Object");
+                yield return CadPrompt
+                    .ForPoint(ask, null, older ? RevCloudOlderOptions : RevCloudOptions, "Object")
+                    .WithoutSnapFromLastPoint();
 
                 if (c.Input.Is("Arc length"))
                 {

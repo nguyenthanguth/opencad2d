@@ -14,7 +14,13 @@ namespace OpenCAD2D
         private readonly HashSet<string> _handles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // The same handles in the order they were selected, as AutoCAD's selection set holds them.
-        private readonly List<string> _order = new List<string>();
+        private readonly LinkedList<string> _order = new LinkedList<string>();
+
+        // The place of each in that order, so that taking one out does not walk the others.
+        private readonly Dictionary<string, LinkedListNode<string>> _places = new Dictionary<
+            string,
+            LinkedListNode<string>
+        >(StringComparer.OrdinalIgnoreCase);
         private int _vertex = 1;
 
         /// <summary>Raised when the set of selected handles changes, or the vertex Properties shows (<see cref="CurrentVertex"/>).</summary>
@@ -45,7 +51,7 @@ namespace OpenCAD2D
         public IReadOnlyCollection<string> Handles => _handles;
 
         /// <summary>Gets the selected handles in the order they were selected.</summary>
-        internal IReadOnlyList<string> InOrder => _order;
+        internal IEnumerable<string> InOrder => _order;
 
         /// <summary>Monotonically incremented whenever the set of selected handles changes.</summary>
         internal int Version { get; private set; }
@@ -66,11 +72,7 @@ namespace OpenCAD2D
 
             foreach (string handle in handles)
             {
-                if (handle != null && _handles.Add(handle))
-                {
-                    _order.Add(handle);
-                    changed = true;
-                }
+                changed |= handle != null && Put(handle);
             }
 
             if (changed)
@@ -87,12 +89,11 @@ namespace OpenCAD2D
 
             foreach (string handle in handles)
             {
-                changed |= handle != null && _handles.Remove(handle);
+                changed |= handle != null && Take(handle);
             }
 
             if (changed)
             {
-                _order.RemoveAll(h => !_handles.Contains(h));
                 Raise();
             }
         }
@@ -106,14 +107,9 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (_handles.Remove(handle))
+            if (!Take(handle))
             {
-                _order.RemoveAll(h => !_handles.Contains(h));
-            }
-            else
-            {
-                _handles.Add(handle);
-                _order.Add(handle);
+                Put(handle);
             }
 
             Raise();
@@ -137,18 +133,18 @@ namespace OpenCAD2D
                 }
             }
 
-            if (next.SetEquals(_handles))
+            if (next.Count == _handles.Count && order.TrueForAll(_handles.Contains))
             {
                 return;
             }
 
             _handles.Clear();
             _order.Clear();
+            _places.Clear();
 
             foreach (string handle in order)
             {
-                _handles.Add(handle);
-                _order.Add(handle);
+                Put(handle);
             }
 
             Raise();
@@ -164,7 +160,34 @@ namespace OpenCAD2D
 
             _handles.Clear();
             _order.Clear();
+            _places.Clear();
             Raise();
+        }
+
+        // Selects a handle not selected yet, last in the order; false where it is selected.
+        private bool Put(string handle)
+        {
+            if (!_handles.Add(handle))
+            {
+                return false;
+            }
+
+            _places.Add(handle, _order.AddLast(handle));
+            return true;
+        }
+
+        // Deselects a handle; false where it is not selected.
+        private bool Take(string handle)
+        {
+            if (!_places.TryGetValue(handle, out LinkedListNode<string> place))
+            {
+                return false;
+            }
+
+            _order.Remove(place);
+            _places.Remove(handle);
+            _handles.Remove(handle);
+            return true;
         }
 
         /// <summary>Raises <see cref="Changed"/> for a new set of handles, the vertex shown back to the first.</summary>

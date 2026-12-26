@@ -197,7 +197,7 @@ namespace OpenCAD2D
             if (entity is DxfMText mtext)
             {
                 CadMTextLayout layout = document.LayoutOf(mtext);
-                GeoVector3 direction = mtext.Direction;
+                GeoVector3 direction = mtext.ReadingDirection;
                 double length = Math.Sqrt(direction.X * direction.X + direction.Y * direction.Y);
                 double ax = length > 1E-12 ? direction.X / length : 1.0;
                 double ay = length > 1E-12 ? direction.Y / length : 0.0;
@@ -500,7 +500,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            CadTextInk ink = CadTextInk.Of(face, words.IsBold, words.IsItalic);
+            CadTextInk ink = CadTextInk.Of(face, words.IsBold, words.IsItalic, true);
             string said = face.Shx == null ? words.Text.TrimStart(' ') : words.Text;
             double pen = 0.0;
             double before = 0.0;

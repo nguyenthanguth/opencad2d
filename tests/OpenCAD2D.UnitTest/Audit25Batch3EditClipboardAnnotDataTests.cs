@@ -342,8 +342,9 @@ namespace OpenCAD2D.UnitTest
             Run(sMm, "PASTECLIP", P(50.0, 20.0));
             DxfLine pasted = Assert.Single(All<DxfLine>(mmDoc.ModelSpace));
             Assert.Equal(254.0, pasted.Length, 4);
-            Near(new GeoPoint3(50.0, 20.0, 0.0), pasted.StartPoint, 1E-6);
-            Near(new GeoPoint3(304.0, 20.0, 0.0), pasted.EndPoint, 1E-6);
+            // At a 2D point the base point goes to ELEVATION, as -INSERT puts a block in AutoCAD 2021.
+            Near(new GeoPoint3(50.0, 20.0, 10.0), pasted.StartPoint, 1E-6);
+            Near(new GeoPoint3(304.0, 20.0, 10.0), pasted.EndPoint, 1E-6);
 
             // PASTEBLOCK scales by 25.4 and honours current ELEVATION.
             Run(sMm, "PASTEBLOCK", P(50.0, 100.0));

@@ -105,9 +105,9 @@ namespace OpenCAD2D
             }
 
             Chain chain =
-                seed != null ? ChainOf(seed, seedOrigin, baseline)
+                seed != null ? ChainOf(seed, seedOrigin, baseline, ShownState(c.Document, seed))
                 : last == null || fromDim ? null
-                : ChainOf(last, null, baseline);
+                : ChainOf(last, null, baseline, ShownState(c.Document, last));
             double? offset = null;
 
             if (seed != null)
@@ -154,7 +154,12 @@ namespace OpenCAD2D
                     chain =
                         picked == null || !(IsChained(picked) || picked is DxfOrdinateDimension)
                             ? null
-                            : ChainOf(picked, c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null, baseline);
+                            : ChainOf(
+                                picked,
+                                c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null,
+                                baseline,
+                                ShownState(c.Document, picked)
+                            );
 
                     if (chain == null)
                     {
@@ -537,7 +542,7 @@ namespace OpenCAD2D
         /// The row a dimension starts: its line or arc, and the origin the next dimension starts from, its second (continued) or
         /// first (baseline) extension line's, or the one nearer the point it was picked at; null where it cannot be read.
         /// </summary>
-        private static Chain ChainOf(DxfDimension dimension, GeoPoint2? pick, bool baseline)
+        private static Chain ChainOf(DxfDimension dimension, GeoPoint2? pick, bool baseline, ScaleState shown = null)
         {
             GeoPoint2 first;
             GeoPoint2 second;
@@ -549,7 +554,7 @@ namespace OpenCAD2D
                     first = P2(rotated.XLine1Point);
                     second = P2(rotated.XLine2Point);
                     chain.Angle = rotated.Rotation;
-                    chain.Line = P2(rotated.DimLinePoint);
+                    chain.Line = P2(shown?.Point(10, rotated.DimLinePoint) ?? rotated.DimLinePoint);
                     break;
                 case DxfAlignedDimension aligned:
                     first = P2(aligned.XLine1Point);
@@ -561,7 +566,7 @@ namespace OpenCAD2D
                     }
 
                     chain.Angle = Math.Atan2(second.Y - first.Y, second.X - first.X);
-                    chain.Line = P2(aligned.DimLinePoint);
+                    chain.Line = P2(shown?.Point(10, aligned.DimLinePoint) ?? aligned.DimLinePoint);
                     break;
                 case DxfOrdinateDimension ordinate:
                     chain.Ordinate = true;
@@ -571,7 +576,7 @@ namespace OpenCAD2D
                     chain.LeaderEnd = P2(ordinate.LeaderEndPoint);
                     return chain;
                 default:
-                    if (!AngularRays(dimension, out GeoPoint2 vertex, out first, out second, out double radius))
+                    if (!AngularRays(dimension, out GeoPoint2 vertex, out first, out second, out double radius, shown))
                     {
                         return null;
                     }
@@ -605,7 +610,8 @@ namespace OpenCAD2D
             out GeoPoint2 vertex,
             out GeoPoint2 first,
             out GeoPoint2 second,
-            out double radius
+            out double radius,
+            ScaleState shown = null
         )
         {
             vertex = default;
@@ -623,7 +629,7 @@ namespace OpenCAD2D
                     vertex = P2(three.CenterPoint);
                     points[0] = P2(three.XLine1Point);
                     points[1] = P2(three.XLine2Point);
-                    arc = P2(three.ArcPoint);
+                    arc = P2(shown?.Point(10, three.ArcPoint) ?? three.ArcPoint);
                     break;
                 case DxfLineAngularDimension2 two:
                     line1 = new DxfLine(two.XLine1Start, two.XLine1End);
@@ -638,7 +644,7 @@ namespace OpenCAD2D
                         return false;
                     }
 
-                    arc = P2(two.ArcPoint);
+                    arc = P2(shown?.Point(16, two.ArcPoint) ?? two.ArcPoint);
                     break;
                 default:
                     return false;

@@ -159,7 +159,9 @@ namespace OpenCAD2D.UnitTest
             Start(document, "O", "10", P(50, 0), P(50, 5), "U", Enter);
 
             Assert.Equal(start, document.Database.ToText());
-            UndoSteps.AssertNoEdit(document);
+
+            // The step holds no edit of the drawing: only OFFSETDIST, which U puts back as AutoCAD 2021 does.
+            Assert.True(!document.CanUndo || document.NextUndo.IsInMemoryOnly);
         }
 
         [Fact]

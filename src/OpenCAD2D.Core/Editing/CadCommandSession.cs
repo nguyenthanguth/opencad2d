@@ -473,6 +473,11 @@ namespace OpenCAD2D
             {
                 _lastPoint2d = value;
                 _beforeDeferred = null;
+
+                if (Prompt?.SnapsFromLastPoint == true)
+                {
+                    Prompt.SnapFromLastPoint(value);
+                }
             }
         }
 
@@ -1127,6 +1132,7 @@ namespace OpenCAD2D
                 StepsWhenEmpty = named && StepsEmptyCommands && !_programFeeding,
                 BlockEditorAtStart = Document.BlockEditor,
                 RefEditAtStart = Document.RefEdit,
+                KeptAtStart = CadCommands.TakeKeptValues(this),
             };
             ClearGathering();
             LeaveQuiescence();
@@ -1186,7 +1192,8 @@ namespace OpenCAD2D
         /// Answers the prompt with a point picked on the canvas, as <see cref="Feed(GeoPoint2)"/> does, saying whether Shift was
         /// held: at a prompt for one object the answer carries it (<see cref="CadInput.Shift"/>), as TRIM extends an object
         /// picked with Shift held, and EXTEND trims one; at "Select objects:" the object picked is taken out of the objects
-        /// gathered, as AutoCAD takes it out. At any other prompt Shift changes nothing.
+        /// gathered, as AutoCAD takes it out; a point prompt carries it too, as EXOFFSET goes on from the copy at a side picked
+        /// with Shift held. At any other prompt Shift changes nothing.
         /// </summary>
         /// <param name="point">The point, in drawing units.</param>
         /// <param name="shift">Whether Shift was held as the point was picked.</param>
@@ -1244,7 +1251,7 @@ namespace OpenCAD2D
                         return Invalid(Refused(Prompt));
                     }
 
-                    return AnswerPoint(point, Prompt.Text, control);
+                    return AnswerPoint(point, Prompt.Text, control, null, shift);
                 case CadPromptKind.Selection:
                 case CadPromptKind.Entity:
                     // A pick is a point given, whatever it hits: a window's corners are offered at the next point prompt.
@@ -1379,14 +1386,17 @@ namespace OpenCAD2D
         /// <param name="control">Whether Ctrl was held as the point was picked.</param>
         /// <returns>Whether the prompt took it.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the result is null.</exception>
-        public bool Feed(CadSnapResult snapped, bool control)
+        public bool Feed(CadSnapResult snapped, bool control) => Feed(snapped, false, control);
+
+        // A snapped point as above, saying whether Shift was held too: EXOFFSET goes on from the copy at such a pick.
+        internal bool Feed(CadSnapResult snapped, bool shift, bool control)
         {
             ThrowIfInEventHandler(nameof(Feed));
             _snapFed = snapped ?? throw new ArgumentNullException(nameof(snapped));
 
             try
             {
-                return Feed(snapped.Point, false, control);
+                return Feed(snapped.Point, shift, control);
             }
             finally
             {
@@ -2352,6 +2362,9 @@ namespace OpenCAD2D
         /// <summary>The block INSERT placed last, which -INSERT offers next, as AutoCAD's INSNAME.</summary>
         internal string LastBlock { get; set; }
 
+        /// <summary>The block BREAKLINE draws as its symbol; null for its own zigzag.</summary>
+        internal string BreakLineBlock { get; set; }
+
         /// <summary>The image definition -IMAGE Attach placed last, offered next while it remains in the drawing.</summary>
         internal string LastImage { get; set; }
 
@@ -3116,7 +3129,8 @@ namespace OpenCAD2D
             string echo,
             bool control = false,
             double? typedZ = null,
-            bool typed = false
+            bool typed = false,
+            bool shift = false
         )
         {
             switch (Prompt.Kind)
@@ -3126,6 +3140,7 @@ namespace OpenCAD2D
                         new CadInput(CadInputKind.Point, point, 0.0, null, null)
                         {
                             Control = control,
+                            Shift = shift,
                             Snap = _snapFed,
                             TypedZ = typedZ,
                             IsTypedPoint = typed,
@@ -3614,6 +3629,21 @@ namespace OpenCAD2D
                 Prompt.FromZ(LastPointZ);
             }
 
+            // PER and TAN at a point prompt with nothing to draw them from are drawn from the last point, as AutoCAD 2021 draws
+            // them at RECTANG's first corner; not where the prompt takes the object to work the point out later.
+            if (
+                Prompt.Kind == CadPromptKind.Point
+                && !Prompt.BasePoint.HasValue
+                && (!Prompt.SnapFrom.HasValue || Prompt.SnapsFromLastPoint)
+                && !Prompt.SupportsDeferredSnap
+                && Prompt.DeferredFrom == null
+                && !Prompt.TouchesOnly
+                && !Prompt.NoSnapFromLastPoint
+            )
+            {
+                Prompt.SnapFromLastPoint(LastPoint);
+            }
+
             _repeatAsked = true;
 
             // A transparent command's prompts are written after ">>", as AutoCAD's; a form of AutoLISP typed at a prompt asks without them.
@@ -3731,6 +3761,12 @@ namespace OpenCAD2D
             // (a dialog's, TEXTEDIT's), which are its steps; not one that opened or closed the Block Editor or a reference edit,
             // whose session's steps are one.
             string emptyStep = StepWhenEmpty(outcome);
+
+            // What the command leaves for its next run is part of its step. U, UNDO and REDO make none and record nothing.
+            if ((_grouped || emptyStep != null) && _context?.KeptAtStart != null)
+            {
+                CadCommands.KeepKeptValues(_context, _context.KeptAtStart);
+            }
 
             if (_grouped)
             {
