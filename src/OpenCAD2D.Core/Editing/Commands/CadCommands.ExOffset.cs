@@ -173,7 +173,7 @@ namespace OpenCAD2D
             double distance = c.Remembered(ExOffsetDistanceKey, -1.0);
             c.Write(
                 "Settings: Distance = "
-                    + (distance < 0.0 ? "Through" : Length(distance))
+                    + (distance < 0.0 ? "Through" : Length(c, distance))
                     + ",  Layer = "
                     + ExOffsetLayers[(int)c.Remembered(ExOffsetLayerKey, 0.0)].ToUpperInvariant()
                     + ", Gaptype = "
@@ -190,7 +190,7 @@ namespace OpenCAD2D
                 yield return CadPrompt.ForDistance(
                     "Specify offset distance",
                     keywords: new[] { "Through" },
-                    defaultValue: distance < 0.0 ? "Through" : Length(distance)
+                    defaultValue: distance < 0.0 ? "Through" : Length(c, distance)
                 );
 
                 if (c.Input.IsNone)

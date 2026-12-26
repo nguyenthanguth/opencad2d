@@ -405,7 +405,7 @@ namespace OpenCAD2D
                             "Enter fuzz distance",
                             null,
                             new[] { "Jointype" },
-                            Length(fuzz)
+                            Length(c, fuzz)
                         );
 
                         if (c.Input.Is("Jointype"))
@@ -1620,7 +1620,7 @@ namespace OpenCAD2D
                             "Specify starting width for next segment",
                             null,
                             null,
-                            Length(frame[at].Start)
+                            Length(c, frame[at].Start)
                         );
 
                         if (c.Input.Kind == CadInputKind.Number)
@@ -1645,7 +1645,7 @@ namespace OpenCAD2D
                             "Specify ending width for next segment",
                             null,
                             null,
-                            Length(start)
+                            Length(c, start)
                         );
 
                         if (c.Input.Kind == CadInputKind.Number)

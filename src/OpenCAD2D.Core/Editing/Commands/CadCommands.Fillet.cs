@@ -26,7 +26,10 @@ namespace OpenCAD2D
 
             bool trim = c.Remembered("trimmode", 1.0) != 0.0;
             c.Write(
-                "Current settings: Mode = " + (trim ? "TRIM" : "NOTRIM") + ", Radius = " + Length(c.Database.Filletrad)
+                "Current settings: Mode = "
+                    + (trim ? "TRIM" : "NOTRIM")
+                    + ", Radius = "
+                    + Length(c, c.Database.Filletrad)
             );
 
             while (true)
@@ -210,10 +213,13 @@ namespace OpenCAD2D
                     + (
                         byAngle
                             ? "Length = "
-                                + Length(c.Database.Chamferc)
+                                + Length(c, c.Database.Chamferc)
                                 + ", Angle = "
                                 + Number(c.Database.Chamferd * 180.0 / Math.PI)
-                            : "Dist1 = " + Length(c.Database.Chamfera) + ", Dist2 = " + Length(c.Database.Chamferb)
+                            : "Dist1 = "
+                                + Length(c, c.Database.Chamfera)
+                                + ", Dist2 = "
+                                + Length(c, c.Database.Chamferb)
                     )
             );
 
@@ -439,7 +445,12 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForDistance("Specify fillet radius", null, null, Length(c.Database.Filletrad));
+                yield return CadPrompt.ForDistance(
+                    "Specify fillet radius",
+                    null,
+                    null,
+                    Length(c, c.Database.Filletrad)
+                );
 
                 if (c.Input.Kind != CadInputKind.Number)
                 {
@@ -488,7 +499,7 @@ namespace OpenCAD2D
                         "Specify first chamfer distance",
                         null,
                         null,
-                        Length(c.Database.Chamfera)
+                        Length(c, c.Database.Chamfera)
                     );
                     first = c.Input.Kind == CadInputKind.Number ? c.Input.Number : c.Database.Chamfera;
 
@@ -504,7 +515,7 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForDistance("Specify second chamfer distance", null, null, Length(first));
+                    yield return CadPrompt.ForDistance("Specify second chamfer distance", null, null, Length(c, first));
                     second = c.Input.Kind == CadInputKind.Number ? c.Input.Number : first;
 
                     if (second >= 0.0)
@@ -529,7 +540,7 @@ namespace OpenCAD2D
                         "Specify chamfer length on the first line",
                         null,
                         null,
-                        Length(c.Database.Chamferc)
+                        Length(c, c.Database.Chamferc)
                     );
                     length = c.Input.Kind == CadInputKind.Number ? c.Input.Number : c.Database.Chamferc;
 

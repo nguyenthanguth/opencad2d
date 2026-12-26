@@ -3220,7 +3220,9 @@ settings (`@100<<30` ends at 86.6, 50), and `<<<` the same in the drawing's angl
 Properties palette (with the text rotation of a dimension and the start and end angles of an ellipse, from its major
 axis), the tip by the cursor and the coordinate readout write are counted the same way, east as 90 there; MEASUREGEOM's
 Angle writes the angle it measures as AutoCAD 2021 does, as the direction of that many degrees is written, so 30 degrees
-between two lines reads 60 with ANGBASE 90 and ANGDIR 1, appending `°` only when AUNITS is 0. All inquiry output (DIST,
+between two lines reads 60 with ANGBASE 90 and ANGDIR 1, appending `°` only when AUNITS is 0. A length a prompt offers is
+written in LUNITS and LUPREC too, as `<5.00>` for a radius of 5 at LUPREC 2 and `<2.13>` for 2.125, and Enter takes the
+length as it is, not as it is written; the scales of linetypes and hatches stay at four places. All inquiry output (DIST,
 ID, AREA, LIST, MEASUREGEOM, STATUS and MASSPROP) follows LUNITS, LUPREC, AUNITS, AUPREC and UNITMODE (ignoring DIMZIN):
 Engineering and Architectural units write areas as square inches and square feet (`100.00 square in. (0.6944 square ft.)`)
 and MASSPROP writes fixed decimals to LUPREC places with `in`, `sq in` and `sq in sq in` suffixes in Engineering and

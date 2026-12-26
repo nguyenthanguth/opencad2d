@@ -26,7 +26,7 @@ namespace OpenCAD2D
             // The widths of the segment drawn next, its start and its end, from PLINEWID; each segment's end the next one's start.
             double plinewid = c.Database.Plinewid;
             var widths = new[] { plinewid, plinewid };
-            c.Write("Current line-width is " + Length(plinewid));
+            c.Write("Current line-width is " + Length(c, plinewid));
             double elevation = PointElevation(c);
             var points = new List<GeoPoint2> { c.Input.Point };
 
@@ -816,7 +816,7 @@ namespace OpenCAD2D
             string word = half ? "half-width" : "width";
             double current = widths[1];
             yield return CadPrompt
-                .ForDistance("Specify starting " + word, from, null, Length(current * scale))
+                .ForDistance("Specify starting " + word, from, null, Length(c, current * scale))
                 .Refusing("Requires numeric distance or second point.")
                 .RefusingNumbers(4);
 
@@ -830,7 +830,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt
-                .ForDistance("Specify ending " + word, from, null, Length(current * scale))
+                .ForDistance("Specify ending " + word, from, null, Length(c, current * scale))
                 .Refusing("Requires numeric distance or second point.")
                 .RefusingNumbers(4);
             double ending = current;

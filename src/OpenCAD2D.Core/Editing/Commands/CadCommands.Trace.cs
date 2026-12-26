@@ -23,7 +23,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForDistance("Specify trace width", null, null, Length(width));
+                yield return CadPrompt.ForDistance("Specify trace width", null, null, Length(c, width));
 
                 if (c.Input.Kind == CadInputKind.Number && c.Input.Number < 0.0)
                 {

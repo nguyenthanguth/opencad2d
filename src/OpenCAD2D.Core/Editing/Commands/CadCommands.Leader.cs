@@ -416,7 +416,7 @@ namespace OpenCAD2D
             if (settings.PromptForWidth && !settings.AlwaysLeftJustify)
             {
                 yield return CadPrompt
-                    .ForDistance("Specify text width", points[points.Count - 1], null, Length(0.0))
+                    .ForDistance("Specify text width", points[points.Count - 1], null, Length(c, 0.0))
                     .Refusing("Invalid Input.");
                 words.Width = c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0 ? c.Input.Number : 0.0;
 

@@ -250,7 +250,7 @@ namespace OpenCAD2D
                 switch (variable.Kind)
                 {
                     case DxfDimKind.Real:
-                        yield return CadPrompt.ForDistance(ask, null, null, Length((double)shown));
+                        yield return CadPrompt.ForDistance(ask, null, null, Length(c, (double)shown));
 
                         if (c.Input.Kind == CadInputKind.Number)
                         {
