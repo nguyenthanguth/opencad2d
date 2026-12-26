@@ -58,6 +58,17 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(regular, SkiaCanvasRenderer.MeasureWidth(family, true, true, "Hamburgefonts"), 6);
         }
 
+        // A letter Impact lacks is drawn from another face, in the look asked for and not that of the file opened again.
+        [Fact]
+        public void ALetterABoldItalicTheSystemMakesLacks_IsBoldItalicToo()
+        {
+            SKTypeface face = SkiaCanvasRenderer.DrawnFace("Impact", "Arial", true, true);
+            SKTypeface other = Assert.Single(CadGlyphFallback.Runs(face, "\u4E2D")).Value;
+
+            Assert.True(other.FontWeight >= (int)SKFontStyleWeight.SemiBold, other.FontWeight.ToString());
+            Assert.NotEqual(SKFontStyleSlant.Upright, other.FontSlant);
+        }
+
         [Fact]
         public void ABoldFaceOfItsOwn_KeepsItsWiderAdvances()
         {

@@ -28,7 +28,7 @@ between two points, it kept the old place and width factor on screen.
 
 **FIXED.** A table and an arc length or large radial dimension are `IAcadTable`, `IAcadDimArcLength` and
 `IAcadDimRadialLarge` in ActiveX, where they were plain entities. Dimensions give `Measurement`, hatches
-`NumberOfLoops`, and tables `Rows`, `Columns`, `GetText` and `SetText`.
+`NumberOfLoops` and `Area`, and tables `Rows`, `Columns`, `GetText` and `SetText`.
 
 **FIXED.** MOCORO takes its default `eXit` typed, as `X` or `eXit`: it was an invalid option keyword.
 

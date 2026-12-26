@@ -318,8 +318,22 @@ namespace OpenCAD2D.Lisp
                 As<DxfHatch>(o).NumberOfLoops > 0 ? (object)null : throw Automation("Invalid input")
             );
             Property("NumberOfLoops", hatch, o => As<DxfHatch>(o).NumberOfLoops);
+            Property("Area", hatch, o => AreaOfHatch(As<DxfHatch>(o)));
             RegisterDimensionMeasurement();
             RegisterTableCellMembers();
+        }
+
+        // As AREA measures a hatch; one with a loop that is not closed has no area.
+        private static double AreaOfHatch(DxfHatch hatch)
+        {
+            try
+            {
+                return CadHatchBoundaries.MeasureArea(hatch);
+            }
+            catch (InvalidOperationException)
+            {
+                throw Automation("Not applicable");
+            }
         }
 
         /// <summary>A dimension's Measurement, an angle in radians, as the added dimensions are read back.</summary>
@@ -334,7 +348,8 @@ namespace OpenCAD2D.Lisp
                     "IAcadDimRadial",
                     "IAcadDimDiametric",
                     "IAcadDimOrdinate",
-                    "IAcadDimArcLength"
+                    "IAcadDimArcLength",
+                    "IAcadDimRadialLarge"
                 ),
                 o => As<DxfDimension>(o).Measurement
             );

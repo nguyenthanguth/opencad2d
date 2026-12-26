@@ -23,7 +23,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(session.IsRunning);
             Assert.Contains(
-                "Select a window around the BLOCK to define column and row tile distances.",
+                "Pick a window round the BLOCK: its width and height are the column and row spacing.",
                 session.History
             );
             Assert.Contains("Done.", session.History);
@@ -71,7 +71,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "SUPERHATCH", "Block", "TILE", "0,0", "1", "1", "0", "Yes", "1,1", "5,5");
 
-            Assert.Contains("*Invalid* Window must fully contain the BLOCK.", session.History);
+            Assert.Contains("*Invalid* The window has to hold the whole BLOCK.", session.History);
             Run(session, "0,0", "20,25", "55,45", Enter);
 
             Assert.Equal(20, document.Database.ModelSpace.OfType<DxfBlockReference>().Count());
@@ -88,7 +88,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "TILE", "0,0", "1", "1", "0", "Yes", Enter, "500,500", Enter);
 
             Assert.Contains("Valid hatch boundary not found.", session.History);
-            Assert.Contains("No boundary information found.", session.History);
+            Assert.Contains("No area was picked: nothing is hatched.", session.History);
             Assert.Empty(document.Database.ModelSpace.OfType<DxfBlockReference>());
         }
 

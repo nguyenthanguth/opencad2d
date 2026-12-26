@@ -82,9 +82,10 @@ namespace OpenCAD2D
     public sealed class CadPlotStyleResolver
     {
         // What DisplayStyle.PlotStyle holds of an item a block draws: the layer whose style it takes (empty for the layer the
-        // item is on), the handle of a style of the drawing's dictionary, or Normal.
+        // item is on), the handle of a style of the drawing's dictionary, the name of one of a referenced drawing, or Normal.
         internal const string LayerToken = "L";
         internal const string HandleToken = "H";
+        internal const string NameToken = "S";
         internal const string NormalToken = "N";
 
         private readonly CadDocument _document;
@@ -197,6 +198,7 @@ namespace OpenCAD2D
                 token.Length == 0 ? OfLayer(item.Layer)
                 : token[0] == LayerToken[0] ? OfLayer(token.Substring(1))
                 : token[0] == HandleToken[0] ? NameOfHandle(token.Substring(1))
+                : token[0] == NameToken[0] ? token.Substring(1)
                 : null;
             return PenFor(
                 item.Style.Rgb,

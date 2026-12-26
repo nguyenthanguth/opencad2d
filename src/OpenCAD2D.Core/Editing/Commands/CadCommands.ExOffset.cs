@@ -36,7 +36,7 @@ namespace OpenCAD2D
             }
 
             var marks = new List<CadGroupMark>();
-            var made = new List<string>();
+            var made = new List<(string Handle, GeoAabb3 Box)>();
 
             while (true)
             {
@@ -93,7 +93,7 @@ namespace OpenCAD2D
             CadCommandContext c,
             string source,
             List<CadGroupMark> marks,
-            List<string> made
+            List<(string Handle, GeoAabb3 Box)> made
         )
         {
             bool multiple = false;
@@ -106,8 +106,8 @@ namespace OpenCAD2D
                 string ask = distance < 0.0 ? "Specify through point" : "Side to offset";
                 c.Write(
                     multiple
-                        ? "Press <enter> to exit multiple mode; Ctrl+Pick to erase source object."
-                        : "Shift+Pick for multiple; Ctrl+Pick to erase source object."
+                        ? "Enter ends the multiple offsets; a side picked with Ctrl erases the object offset."
+                        : "Hold Shift at the side to offset on from the copy, Ctrl to erase the object offset."
                 );
                 yield return CadPrompt.ForPoint(
                     ask,
@@ -169,8 +169,7 @@ namespace OpenCAD2D
                     }
 
                     source = copy;
-                    made.Add(copy);
-                    RemoveExOffsetDuplicates(c, made);
+                    RemoveExOffsetDuplicates(c, made, copy);
                 }
 
                 if (!multiple && !again)
@@ -180,24 +179,50 @@ namespace OpenCAD2D
             }
         }
 
-        // What EXOFFSET made that lies exactly where a newer one of its objects does, of the same properties, is deleted, as
-        // AutoCAD's EXOFFSET does after every offset: OVERKILL's exact duplicates, nothing combined.
-        private static void RemoveExOffsetDuplicates(CadCommandContext c, List<string> made)
+        // What EXOFFSET made that lies exactly where the copy just made does, of the same properties, is deleted, as AutoCAD's
+        // EXOFFSET does after every offset: OVERKILL's exact duplicates, nothing combined. Only those of the copy's box can be
+        // such, so that 10 000 offsets compare boxes rather than run OVERKILL over all of them 10 000 times. An XLINE or a ray
+        // has no box and is left, as OVERKILL leaves it.
+        private static void RemoveExOffsetDuplicates(
+            CadCommandContext c,
+            List<(string Handle, GeoAabb3 Box)> made,
+            string copy
+        )
         {
-            made.RemoveAll(h => c.Document.FindEntity(h) == null);
+            DxfEntity newest = c.Document.FindEntity(copy);
 
-            if (made.Count < 2)
+            if (newest == null || newest is DxfXline || newest is DxfRay)
             {
                 return;
             }
 
+            GeoAabb3 box = newest.GeometricExtents;
+
+            // Half of it is how far apart two ends may be: AutoCAD's fuzz of 1E-8.
+            const double fuzz = 2E-8;
+            List<string> alike = made.Where(m =>
+                    Math.Abs(m.Box.Min.X - box.Min.X) <= fuzz
+                    && Math.Abs(m.Box.Min.Y - box.Min.Y) <= fuzz
+                    && Math.Abs(m.Box.Max.X - box.Max.X) <= fuzz
+                    && Math.Abs(m.Box.Max.Y - box.Max.Y) <= fuzz
+                    && c.Document.FindEntity(m.Handle) != null
+                )
+                .Select(m => m.Handle)
+                .ToList();
+            made.Add((copy, box));
+
+            if (alike.Count == 0)
+            {
+                return;
+            }
+
+            alike.Add(copy);
             CadOverkillResult removed = CadOverkill.Run(
                 c,
-                made,
+                alike,
                 new CadOverkillSettings
                 {
-                    // Half of it is how far apart two ends may be: AutoCAD's fuzz of 1E-8.
-                    Tolerance = 2E-8,
+                    Tolerance = fuzz,
                     OptimizePolylines = false,
                     CombinePartialOverlaps = false,
                     CombineEndToEnd = false,
@@ -208,8 +233,8 @@ namespace OpenCAD2D
 
             if (count > 0)
             {
-                c.Write("Removed " + count.ToString(CultureInfo.InvariantCulture) + " duplicate object(s).");
-                made.RemoveAll(h => c.Document.FindEntity(h) == null);
+                c.Write(count.ToString(CultureInfo.InvariantCulture) + " duplicate(s) deleted.");
+                made.RemoveAll(m => c.Document.FindEntity(m.Handle) == null);
             }
         }
 

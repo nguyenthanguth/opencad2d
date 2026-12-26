@@ -3033,7 +3033,7 @@ datum) and `AddDimArc`. The picture of an ordinate dimension made here has its w
 puts them beside it. `Alignment` and `TextAlignmentPoint` are those of attributes and attribute definitions too.
 
 What is added is read and filled: a dimension gives its `Measurement` (an angle in radians: 1.5708 for a right angle), a
-hatch its `NumberOfLoops`, and a table its `Rows` and `Columns`, with `GetText` and `SetText` of a cell, counted from
+hatch its `NumberOfLoops` and `Area`, and a table its `Rows` and `Columns`, with `GetText` and `SetText` of a cell, counted from
 nought: `(vla-SetText table 1 2 "Parts")`.
 
 ```text

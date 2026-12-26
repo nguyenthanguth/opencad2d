@@ -71,6 +71,53 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("SSNNNNSNS", Plotted(document)[0]);
         }
 
+        [Fact]
+        public void AnObjectOfAnXrefKeepsItsStyleByName()
+        {
+            // The handle of "Black" in the xref names no style in the host.
+            string xref = Path.Combine(_folder, "x.dxf");
+            CadDocument other = Named();
+            CadCommandSession drawing = Session(other);
+            Assert.True(CadLayerEditor.Add(other, "LS").Succeeded);
+            Run(drawing, "-LAYER", "PStyle", "Black", "LS", Enter);
+            Line(drawing, 0, "0", null);
+            Line(drawing, 10, "0", "Black");
+            other.Database.Save(xref);
+
+            CadDocument document = Named();
+            string host = Path.Combine(_folder, "h.dxf");
+            var reference = new DxfBlockReference(
+                new GeometryHelper.Geometry.GeoPoint3(0, 0, 0),
+                document.Database.AttachXref(".\\x.dxf", "x")
+            );
+            document.Database.ModelSpace.AppendEntity(reference);
+            document.Database.Save(host);
+            document = CadDocument.Open(host);
+            document.PlotStyleFolder = _folder;
+            CadPlotStyleResolver resolver = CadPlotStyleResolver.Create(document, "b.stb");
+
+            Assert.Equal(
+                "NS",
+                new string(
+                    document
+                        .GetDisplay(document.ModelSpace)
+                        .Items.OrderBy(i => i.Bounds.MinY)
+                        .Select(i => resolver.PenFor(i).Rgb == 0 ? 'S' : 'N')
+                        .ToArray()
+                )
+            );
+        }
+
+        private CadDocument Named()
+        {
+            var db = new DxfDatabase("AC1027");
+            db.SetHeader("$PSTYLEMODE", new DxfTypedValue(290, "0"));
+            CadDocument document = CadDocument.From(db, "b.dxf");
+            document.PlotStyleFolder = _folder;
+            CadPlotSettings.LayoutOf(document, document.CurrentSpace).CurrentStyleSheet = "b.stb";
+            return document;
+        }
+
         private static string[] Plotted(CadDocument document)
         {
             CadPlotStyleResolver resolver = CadPlotStyleResolver.Create(document, "b.stb");

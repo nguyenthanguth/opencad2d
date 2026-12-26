@@ -792,6 +792,7 @@ namespace OpenCAD2D
         private void ClearBuildCaches()
         {
             _ownPlotStyles.Clear();
+            _plotStyled.Clear();
             _patterns.Clear();
 
             if (_orders.Count > KeptCacheEntries)
@@ -2942,12 +2943,12 @@ namespace OpenCAD2D
         private string PlotStyleToken(DxfEntity entity, string block, string layer)
         {
             // The entities of a block are asked once for every reference to it: what they hold is read once a build.
-            if (!_ownPlotStyles.TryGetValue(entity.Item, out (string Type, string Pointer) own))
+            if (!_ownPlotStyles.TryGetValue(entity.Item, out (string Type, string Token) own))
             {
                 DxfFile file = entity.Item.File;
                 string held = file.CommonValueOf(entity.Item, 380)?.Trim();
                 string named = held == null || held == "3" ? file.CommonValueOf(entity.Item, 390)?.Trim() : null;
-                _ownPlotStyles.Add(entity.Item, own = (held, named));
+                _ownPlotStyles.Add(entity.Item, own = (held, named == null ? null : TokenOfHandle(named)));
             }
 
             string type = own.Type;
@@ -2962,9 +2963,9 @@ namespace OpenCAD2D
                 return CadPlotStyleResolver.NormalToken;
             }
 
-            if (own.Pointer != null)
+            if (own.Token != null)
             {
-                return CadPlotStyleResolver.HandleToken + own.Pointer;
+                return own.Token;
             }
 
             if (layer.Length == 0)
@@ -2984,8 +2985,31 @@ namespace OpenCAD2D
             StringComparer.Ordinal
         );
 
-        private readonly Dictionary<DxfItem, (string Type, string Pointer)> _ownPlotStyles =
-            new Dictionary<DxfItem, (string Type, string Pointer)>();
+        private readonly Dictionary<DxfItem, (string Type, string Token)> _ownPlotStyles =
+            new Dictionary<DxfItem, (string Type, string Token)>();
+
+        // A handle of the drawing drawn stays one, its name looked up as the plot is made. A referenced drawing's handles mean
+        // nothing in the host, so its style goes by name.
+        private string TokenOfHandle(string handle)
+        {
+            if (ReferenceEquals(_database, _document.Database))
+            {
+                return CadPlotStyleResolver.HandleToken + handle;
+            }
+
+            foreach (
+                DxfDBDictionaryEntry entry in (IEnumerable<DxfDBDictionaryEntry>)_database.PlotStyleNameDictionary
+                    ?? Array.Empty<DxfDBDictionaryEntry>()
+            )
+            {
+                if (string.Equals(entry.Value?.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    return CadPlotStyleResolver.NameToken + entry.Key;
+                }
+            }
+
+            return CadPlotStyleResolver.NormalToken;
+        }
 
         // Whether the drawing plots by colour, read once a build: the header is asked for every reference otherwise.
         private bool? _byColor;

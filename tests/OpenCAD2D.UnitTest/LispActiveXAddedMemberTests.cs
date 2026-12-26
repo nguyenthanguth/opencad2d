@@ -59,6 +59,16 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AJoggedRadiusDimensionGivesItsMeasurement()
+        {
+            CadCommandSession session = Start(out _);
+            Run(session, "(progn (command \"CIRCLE\" \"0,0\" \"5\") (setq c (entlast)) (princ))");
+            Run(session, "(command \"DIMJOGGED\" (list c (list 5.0 0.0 0.0)) \"10,10\" \"8,8\" \"6,6\")");
+            Run(session, "(progn (setq o (vlax-ename->vla-object (entlast))) (princ))");
+            Assert.Equal("<5.0>", Value(session, "(vla-get-Measurement o)"));
+        }
+
+        [Fact]
         public void AnAddedHatchCountsItsLoops()
         {
             CadCommandSession session = Start(out _);
@@ -73,6 +83,9 @@ namespace OpenCAD2D.UnitTest
                     + "(vlax-safearray-put-element s 0 (vlax-ename->vla-object c)) (vla-AppendOuterLoop o s) (princ))"
             );
             Assert.Equal("<1>", Value(session, "(vla-get-NumberOfLoops o)"));
+
+            // A circle of radius 5.
+            Assert.Equal("<78.5398>", Value(session, "(vla-get-Area o)"));
         }
 
         [Theory]

@@ -17,7 +17,10 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
             Run(session, "EXOFFSET", "5", new[] { line.Handle }, Enter);
 
-            Assert.Contains("Shift+Pick for multiple; Ctrl+Pick to erase source object.", session.History);
+            Assert.Contains(
+                "Hold Shift at the side to offset on from the copy, Ctrl to erase the object offset.",
+                session.History
+            );
             Assert.True(session.Feed(new GeoPoint2(50, 10), true, false));
             Assert.Equal("Side to offset or [Multiple/Options/Undo]:", session.PromptText);
             Assert.True(session.Feed(new GeoPoint2(50, 20), false, false));
@@ -56,7 +59,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "EXOFFSET", "5", new[] { low.Handle, high.Handle }, Enter, "50,5", "50,5", Enter);
 
-            Assert.Contains("Removed 1 duplicate object(s).", session.History);
+            Assert.Contains("1 duplicate(s) deleted.", session.History);
             Assert.Equal(new[] { 0.0, 5.0, 10.0 }, OffsetHeights(document));
             Assert.True(document.Undo());
             Assert.Equal(new[] { 0.0, 10.0 }, OffsetHeights(document));

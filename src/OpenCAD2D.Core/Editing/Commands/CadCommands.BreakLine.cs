@@ -110,7 +110,7 @@ namespace OpenCAD2D
             // A block of the user's is read before the second point: the two points in it say how much room it takes.
             while (c.Session.BreakLineBlock != null && !TryBreakLineSymbol(c, c.Session.BreakLineBlock, symbol))
             {
-                c.Write("Invalid block. Block must contain two POINT objects on the DEFPOINTS layer.");
+                c.Write("That block cannot be a break symbol: it needs two points apart on the layer Defpoints.");
 
                 foreach (CadPrompt prompt in AskBreakLineBlock(c))
                 {
@@ -257,7 +257,7 @@ namespace OpenCAD2D
             while (true)
             {
                 string now = c.Session.BreakLineBlock ?? BreakLineOwnBlock;
-                yield return CadPrompt.ForString("Enter the block name for breakline symbol", now).AllowingSpaces();
+                yield return CadPrompt.ForString("Block or drawing file for the break symbol", now).AllowingSpaces();
 
                 if (c.Input.IsNone)
                 {
@@ -308,7 +308,7 @@ namespace OpenCAD2D
                     if (record.IsLayout || record.IsAnonymous || record.IsFromExternalReference || record.IsDependent)
                     {
                         c.Write("Invalid block name.");
-                        c.Write("Externaly referenced blocks are not allowed.");
+                        c.Write("An external reference cannot be the break symbol.");
                         continue;
                     }
 

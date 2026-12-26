@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -72,11 +73,17 @@ namespace OpenCAD2D
 
             var areas = new List<List<List<GeoPoint2>>>();
             var picked = new List<IReadOnlyList<CadBoundaryLoop>>();
-            c.Write("Selecting visible objects for boundary detection...Done.");
+            c.Write("Boundaries are looked for among the objects in view.");
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify internal point");
+                yield return CadPrompt.ForPoint("Specify internal point").ReturningOnEscape();
+
+                if (c.Input.IsEscape)
+                {
+                    EraseSuperHatchPlaced(c, placed.Value);
+                    yield break;
+                }
 
                 if (!c.Input.IsPoint)
                 {
@@ -123,7 +130,7 @@ namespace OpenCAD2D
 
             if (areas.Count == 0)
             {
-                c.Write("No boundary information found.");
+                c.Write("No area was picked: nothing is hatched.");
                 EraseSuperHatchPlaced(c, placed.Value);
                 yield break;
             }
@@ -136,27 +143,44 @@ namespace OpenCAD2D
             }
             else
             {
-                List<SuperHatchTile> tiles = SuperHatchTiles(c, window.Value, areas);
+                // Counted before any is listed: a tile 10 by 10 on a square 100 000 wide is a hundred million copies.
+                double cells = SuperHatchCells(window.Value, areas);
+
+                if (cells > CadAssocArray.MostItems)
+                {
+                    c.Write("Request rejected.");
+                    c.Write(
+                        "This would create approximately "
+                            + cells.ToString("F0", CultureInfo.InvariantCulture)
+                            + " copies,"
+                    );
+                    c.Write(
+                        "exceeding the limit of "
+                            + CadAssocArray.MostItems.ToString(CultureInfo.InvariantCulture)
+                            + " objects imposed"
+                    );
+                    c.Write("by the MaxArray setting.");
+                    EraseSuperHatchPlaced(c, placed.Value);
+                    yield break;
+                }
 
                 // AutoCAD asks before a tile small against its areas is laid over them all.
                 if (window.Value.Dx + window.Value.Dy < 0.04 * 2.0 * Span(areas))
                 {
-                    c.Write("The hatch object is very small in relation to the boundary data.");
-                    c.Write("The operation may take a while to complete.");
-                    yield return CadPrompt.ForKeyword(
-                        "Are you sure you want to do this?",
-                        new[] { "Yes", "No" },
-                        "Yes"
-                    );
+                    c.Write("The copies are very small beside the areas picked, and laying them may take long.");
+                    yield return CadPrompt
+                        .ForKeyword("Lay them all?", new[] { "Yes", "No" }, "Yes")
+                        .ReturningOnEscape();
 
                     if (!c.Input.IsNone && !c.Input.Is("Yes"))
                     {
-                        c.Write("Aborting hatch...");
+                        c.Write("Nothing hatched.");
                         EraseSuperHatchPlaced(c, placed.Value);
                         yield break;
                     }
                 }
 
+                List<SuperHatchTile> tiles = SuperHatchTiles(c, window.Value, areas);
                 SuperHatchCopies(c, placed.Value, window.Value, tiles, made);
                 EraseSuperHatchPlaced(c, placed.Value);
             }
@@ -294,15 +318,18 @@ namespace OpenCAD2D
                 }
 
                 string handle = placed.Handle;
-                yield return CadPrompt.ForKeyword(
-                    "Is the placement of this " + kind.ToUpperInvariant() + " acceptable?",
-                    new[] { "Yes", "No" },
-                    "Yes"
-                );
+                yield return CadPrompt
+                    .ForKeyword("Keep the " + kind.ToUpperInvariant() + " placed here?", new[] { "Yes", "No" }, "Yes")
+                    .ReturningOnEscape();
 
-                if (c.Input.Is("No"))
+                if (c.Input.Is("No") || c.Input.IsEscape)
                 {
                     EraseSuperHatchPlaced(c, handle);
+
+                    if (c.Input.IsEscape)
+                    {
+                        yield break;
+                    }
                 }
                 else if (c.Input.IsNone || c.Input.Is("Yes"))
                 {
@@ -326,20 +353,28 @@ namespace OpenCAD2D
 
             if (window == null)
             {
-                c.Write("Could not obtain object extents.");
+                c.Write("The object placed has no extents to space the copies by.");
                 yield break;
             }
 
             string name = c.Document.FindEntity(handle) is DxfRasterImage ? "IMAGE" : "BLOCK";
-            c.Write("Select a window around the " + name + " to define column and row tile distances.");
+            c.Write("Pick a window round the " + name + ": its width and height are the column and row spacing.");
 
             while (true)
             {
-                yield return CadPrompt.ForPoint(
-                    "Specify " + name.ToLowerInvariant() + " first corner <extents>",
-                    null,
-                    new[] { "Extents" }
-                );
+                yield return CadPrompt
+                    .ForPoint(
+                        "Specify " + name.ToLowerInvariant() + " first corner <extents>",
+                        null,
+                        new[] { "Extents" }
+                    )
+                    .ReturningOnEscape();
+
+                if (c.Input.IsEscape)
+                {
+                    EraseSuperHatchPlaced(c, handle);
+                    yield break;
+                }
 
                 if (c.Input.IsNone || c.Input.Is("Extents"))
                 {
@@ -352,7 +387,13 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 first = c.Input.Point;
-                yield return CadPrompt.ForPoint("Other corner", first);
+                yield return CadPrompt.ForPoint("Other corner", first).ReturningOnEscape();
+
+                if (c.Input.IsEscape)
+                {
+                    EraseSuperHatchPlaced(c, handle);
+                    yield break;
+                }
 
                 if (!c.Input.IsPoint)
                 {
@@ -374,7 +415,7 @@ namespace OpenCAD2D
                     || maxY < window.MaxY - same
                 )
                 {
-                    c.Write("*Invalid* Window must fully contain the " + name + ".");
+                    c.Write("*Invalid* The window has to hold the whole " + name + ".");
                     continue;
                 }
 
@@ -385,7 +426,7 @@ namespace OpenCAD2D
 
             if (window.Dx <= c.Session.Tolerance.EqualPoint || window.Dy <= c.Session.Tolerance.EqualPoint)
             {
-                c.Write("*Invalid* Selected window has no area with respect to the current ucs.");
+                c.Write("*Invalid* The window has no width or no height.");
                 yield break;
             }
 
@@ -493,6 +534,22 @@ namespace OpenCAD2D
             double x = all.Max(p => p.X) - all.Min(p => p.X);
             double y = all.Max(p => p.Y) - all.Min(p => p.Y);
             return Math.Sqrt(x * x + y * y);
+        }
+
+        // How many cells the boxes of the areas take; a double, for a tile may be any size beside them.
+        private static double SuperHatchCells(SuperHatchWindow window, List<List<List<GeoPoint2>>> areas)
+        {
+            double cells = 0.0;
+
+            foreach (List<List<GeoPoint2>> area in areas)
+            {
+                List<GeoPoint2> ring = area[0].Select(window.ToFrame).ToList();
+                double columns = Math.Ceiling((ring.Max(p => p.X) - ring.Min(p => p.X)) / window.Dx - 1E-9);
+                double rows = Math.Ceiling((ring.Max(p => p.Y) - ring.Min(p => p.Y)) / window.Dy - 1E-9);
+                cells += columns * rows;
+            }
+
+            return cells;
         }
 
         // Every copy of each area: one whose extents an edge of the area passes through is clipped by it, one wholly inside is

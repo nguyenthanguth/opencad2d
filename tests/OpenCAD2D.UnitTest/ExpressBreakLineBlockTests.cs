@@ -43,7 +43,7 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal("Specify first point for breakline or [Block/Size/Extension]:", session.PromptText);
             Run(session, "Block");
-            Assert.Equal("Enter the block name for breakline symbol <BRKLINE.DWG>:", session.PromptText);
+            Assert.Equal("Block or drawing file for the break symbol <BRKLINE.DWG>:", session.PromptText);
             Run(session, BreakBlockName, "Size", "5", "Extension", "1", "0,0", "100,0", Enter);
 
             Assert.False(session.IsRunning);
@@ -93,10 +93,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Cannot find block NOSUCH.", session.History);
             Run(session, "BARE", "0,0");
             Assert.Contains(
-                "Invalid block. Block must contain two POINT objects on the DEFPOINTS layer.",
+                "That block cannot be a break symbol: it needs two points apart on the layer Defpoints.",
                 session.History
             );
-            Assert.Equal("Enter the block name for breakline symbol <BARE>:", session.PromptText);
+            Assert.Equal("Block or drawing file for the break symbol <BARE>:", session.PromptText);
             Run(session, "BRKLINE.DWG", "100,0", Enter);
             Assert.Equal(6, All<DxfPolyline>(document.ModelSpace).Single().NumberOfVertices);
             Assert.Empty(document.Groups());

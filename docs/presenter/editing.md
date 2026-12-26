@@ -5682,7 +5682,7 @@ AutoCAD 2021's Express Tools for texts. A command that opens a dialog in AutoCAD
   definitions, dimensions and block references with attributes selected. Codes of MTEXT, and `%%u` and its like of TEXT,
   stay. toGgle turns every letter; AutoCAD 2021 turns only A to Z that stand in capitals into small ones.
 - **TCIRCLE** puts a circle, slot or rectangle round each text, its box widened on each side by a factor of the text
-  height, on the current layer; The shape is `Circles`, `Slots` or `Rectangles`; Constant makes all of one size and Variable each its own. The box of a TrueType text is the ink of its letters,
+  height, on the current layer; the shape is `Circles`, `Slots` or `Rectangles`; Constant makes all of one size and Variable each its own. The box of a TrueType text is the ink of its letters,
   so a g reaches below the line; that of an SHX text runs from its line up to its height. An annotative text is
   measured as the current annotation scale shows it, here and in TEXTFIT, TEXTMASK and PSTSCALE.
 - **TEXTFIT** sets the width factor of one TEXT so that it fills the distance to a point, from its start or from a new
@@ -5736,7 +5736,7 @@ AutoCAD 2021's Express Tools for texts. A command that opens a dialog in AutoCAD
 - **EXOFFSET** offsets every curve selected by one distance or through points, with `Multiple`, `Options` (distance,
   layer of the new curves, gap type) and `Undo`. A side picked with Shift goes on from the copy just made, one picked with
   Ctrl erases the object offset. A copy that lies on one already made is deleted, as OVERKILL counts duplicates:
-  `Removed 1 duplicate object(s).`
+  `1 duplicate(s) deleted.`
 - **XLIST** and **-XLIST** list an object inside a block reference or external reference on the command line: object,
   block or style name, layer, colour and linetype.
 - **DIMEX** writes the dimension styles named, and the text styles they use, to a `.dim` file, and **DIMIM** reads it
@@ -5764,7 +5764,7 @@ As the Express Tools command, with its dialog's choice asked on the command line
 [Image/Block/Xref/Wipeout/Select]`.
 
 - **Image**, **Block** and **Xref** place one as IMAGEATTACH, -INSERT or XATTACH do, then ask
-  `Is the placement of this BLOCK acceptable?`; No places it again. **Select** takes a copy of an image or a reference in
+  `Keep the BLOCK placed here?`; No places it again. **Select** takes a copy of an image or a reference in
   the drawing, without its clip.
 - A window round it says how far apart its copies stand: `Specify block first corner <extents> or [Extents]`, Enter or
   `Extents` taking the object's own extents. A window must hold the whole
@@ -5773,8 +5773,10 @@ As the Express Tools command, with its dialog's choice asked on the command line
   columns turned as the object is; those the edge passes through are clipped as XCLIP or IMAGECLIP clip, and the one
   placed is erased. A block 10 by 10 fills a square 45 by 45 with 25 copies, 9 of them clipped. The copies are one group.
 - **Wipeout**, or a wipeout selected, covers each area with a wipeout round its islands.
-- A tile small against the areas (its width and height together under a twelfth of their diagonal) asks
-  `Are you sure you want to do this?` first.
+- A tile small against the areas (its width and height together under 0.08 of their diagonal) asks `Lay them all?`
+  first. More than 100 000 copies, counted over the boxes round the areas, are refused as ARRAY refuses them: a tile 10
+  by 10 on a square 100 000 wide would be a hundred million.
+- Esc at any of these prompts leaves nothing placed.
 
 AutoCAD keeps the window of a block in the drawing and offers it again; here it is asked each time.
 
@@ -7010,7 +7012,8 @@ annotative (CHPROP and Annotative Yes leave it plain, and TEXT draws one plain i
 has no annotative text of those two. `entmod` is the exception: where the current scale is the text's default one,
 the points, justification and turn of the list go to that scale too, so that a text set to Fit between (0, 0) and
 (300, 0) at 1:10 is drawn fitted there, its other scales staying. With another scale current `entget` still lists the
-default scale's place, where AutoCAD 2021 lists the current one's. With its Annotative mode on, -ATTDEF makes a definition asked to be Fit or Aligned a
+default scale's place and height, and of a block its insertion scale, where AutoCAD 2021 lists the current one's.
+With its Annotative mode on, -ATTDEF makes a definition asked to be Fit or Aligned a
 Left one, level at the first point, as AutoCAD 2021. Where a new Justify changes the way up (baseline,
 bottom, middle or top), which the text also keeps itself, each other scale is held by its own point (JUSTIFYTEXT leaves
 its words where they are), where AutoCAD 2021 moves some of them away.
