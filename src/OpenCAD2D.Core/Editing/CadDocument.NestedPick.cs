@@ -458,10 +458,13 @@ namespace OpenCAD2D
                 {
                     // A table, a multiline and an underlay have no extents of their own: they are boxed and measured by
                     // what is drawn of them. A table is taken whole, on its lines and its words.
+                    // So is a text a mirrored reference draws backwards, which a copy turned readable would put elsewhere.
                     IReadOnlyList<DisplayItem2> drawn =
                         entity is DxfTable || entity is DxfPdfUnderlay || entity is DxfUnknownEntity
                             ? ItemsOf(entity, into, owner)
-                            : null;
+                        : CadCommands.SeenInMirror(entity, into) is DxfDBText seen
+                            ? Builder(owner).BuildLoose(new DxfEntity[] { seen })
+                        : null;
 
                     // Most objects are away: their own box, put where they stand, says so without placing them.
                     if (
@@ -685,13 +688,20 @@ namespace OpenCAD2D
                 }
             }
 
-            // What the display draws of an object put where it stands.
-            private IReadOnlyList<DisplayItem2> ItemsOf(DxfEntity entity, GeoTransform3 into, DxfDatabase owner)
+            private DisplayBuilder Builder(DxfDatabase owner)
             {
                 if (!_builders.TryGetValue(owner, out DisplayBuilder builder))
                 {
                     _builders.Add(owner, builder = new DisplayBuilder(owner, _document));
                 }
+
+                return builder;
+            }
+
+            // What the display draws of an object put where it stands.
+            private IReadOnlyList<DisplayItem2> ItemsOf(DxfEntity entity, GeoTransform3 into, DxfDatabase owner)
+            {
+                DisplayBuilder builder = Builder(owner);
 
                 // A table is drawn by its block, which a copy of it in no drawing has not: what it is drawn with is placed, each
                 // on its own, which any scale can do.

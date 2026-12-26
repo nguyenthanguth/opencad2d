@@ -143,7 +143,8 @@ namespace OpenCAD2D
                     kinds.Select(kind => kind[0]).ToList(),
                     pattern,
                     true,
-                    EditedBlockName(c)
+                    EditedBlockName(c),
+                    circles: false
                 );
 
                 for (int k = 0; k < kinds.Count; k++)
@@ -297,9 +298,15 @@ namespace OpenCAD2D
                 // The layers, in the run they come in, are erased together: the drawing is read once for them all.
                 var layers = new List<DxfLayerTableRecord>();
                 var taken = new HashSet<DxfLayerTableRecord>();
+                HashSet<string> together = EraseCircles(s.Database, chosen);
 
                 foreach (KeyValuePair<string[], string> pair in chosen)
                 {
+                    if (together.Contains(pair.Key[0] + "|" + pair.Value))
+                    {
+                        continue;
+                    }
+
                     if (pair.Key[0] == "LAyers" && !IsDefpoints(pair.Value))
                     {
                         layers.Add(LayerNamed(s.Database, pair.Value, taken));
@@ -323,6 +330,51 @@ namespace OpenCAD2D
             }
 
             return purged;
+        }
+
+        /// <summary>
+        /// Erases at once the blocks and dimension styles of <paramref name="chosen"/> that only one another use, each of which
+        /// is refused alone; gives them as kind|name.
+        /// </summary>
+        private static HashSet<string> EraseCircles(DxfDatabase database, List<KeyValuePair<string[], string>> chosen)
+        {
+            var named = new List<KeyValuePair<string, DxfDBObject>>();
+
+            foreach (KeyValuePair<string[], string> pair in chosen)
+            {
+                DxfDBObject found =
+                    pair.Key[0] == "Blocks" && database.BlockTable.Has(pair.Value) ? database.BlockTable[pair.Value]
+                    : pair.Key[0] == "Dimstyles" && database.DimStyleTable.Has(pair.Value)
+                        ? database.DimStyleTable[pair.Value]
+                    : (DxfDBObject)null;
+
+                if (found != null)
+                {
+                    named.Add(new KeyValuePair<string, DxfDBObject>(pair.Key[0] + "|" + pair.Value, found));
+                }
+            }
+
+            var taken = new HashSet<string>(StringComparer.Ordinal);
+
+            if (named.Count < 2)
+            {
+                return taken;
+            }
+
+            List<DxfDBObject> all = named.Select(n => n.Value).ToList();
+            var alone = new HashSet<DxfDBObject>(database.Purge(all, true));
+            var round = new HashSet<DxfDBObject>(
+                database.UsedByOneAnotherAlone(all, true).Where(o => !alone.Contains(o))
+            );
+
+            if (round.Count == 0)
+            {
+                return taken;
+            }
+
+            database.EraseTogether(all.Where(round.Contains).ToList());
+            taken.UnionWith(named.Where(n => round.Contains(n.Value)).Select(n => n.Key));
+            return taken;
         }
 
         /// <summary>
@@ -421,7 +473,8 @@ namespace OpenCAD2D
             IReadOnlyList<string> kinds,
             string pattern,
             bool includeAnonymousBlocks,
-            string editedBlock = null
+            string editedBlock = null,
+            bool circles = true
         )
         {
             var candidatesOfKind = new List<List<KeyValuePair<string, DxfDBObject>>>(kinds.Count);
@@ -444,6 +497,34 @@ namespace OpenCAD2D
             }
 
             var free = new HashSet<DxfDBObject>(objects.Count == 0 ? objects : db.Purge(objects, true));
+
+            // Blocks and dimension styles that only one another use go too where both kinds are asked about, as AutoCAD 2021's
+            // -PURGE All takes them and -PURGE Blocks or Dimstyles does not: D1, whose arrow is A, A holding B and B a
+            // dimension in D1.
+            if (circles && kinds.Contains("Blocks") && kinds.Contains("Dimstyles"))
+            {
+                var round = new List<DxfDBObject>();
+
+                for (int i = 0; i < kinds.Count; i++)
+                {
+                    if (kinds[i] == "Blocks" || kinds[i] == "Dimstyles")
+                    {
+                        round.AddRange(
+                            candidatesOfKind[i]
+                                .Where(c => CadWildcard.IsMatch(c.Key, pattern, true))
+                                .Select(c => c.Value)
+                        );
+                    }
+                }
+
+                // Only once none of them is free on its own: before that the library gives a block inside an unused block
+                // too, which a later pass takes.
+                if (!round.Any(free.Contains))
+                {
+                    free.UnionWith(db.UsedByOneAnotherAlone(round, true));
+                }
+            }
+
             var unusedOfKind = new List<List<KeyValuePair<string, DxfDBObject>>>(kinds.Count);
 
             for (int i = 0; i < kinds.Count; i++)

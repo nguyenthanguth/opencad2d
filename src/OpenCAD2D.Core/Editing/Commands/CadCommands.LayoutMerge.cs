@@ -84,7 +84,13 @@ namespace OpenCAD2D
             }
 
             c.Document.ShowSpace(onto);
-            MergeLayouts(c, sources, onto);
+
+            // A move refused or failed takes the whole command back: no layout is deleted with its objects still on it.
+            if (!MergeLayouts(c, sources, onto))
+            {
+                c.Session.CancelGroup();
+                yield break;
+            }
 
             if (delete)
             {
@@ -97,7 +103,7 @@ namespace OpenCAD2D
         // Each source's paper objects moved past what the destination holds, in the order of the tabs: the lower left of a
         // source's objects goes a quarter of the diagonal of what was last placed to its right, at its height. The first of
         // them onto an empty layout stays where it was.
-        private static void MergeLayouts(CadCommandContext c, List<string> sources, CadSpace onto)
+        private static bool MergeLayouts(CadCommandContext c, List<string> sources, CadSpace onto)
         {
             GeoPoint3? at = null;
             var held = PaperObjects(onto);
@@ -122,7 +128,7 @@ namespace OpenCAD2D
                         ? new GeoVector3(to.X - own.Min.X, to.Y - own.Min.Y, 0.0)
                         : new GeoVector3(0.0, 0.0, 0.0)
                 );
-                c.Apply(
+                CadEditResult result = c.Apply(
                     moved
                         .Select(e => new CadEditRecord(CadEditRecordKind.Erased, e.Handle) { ReplacesObject = true })
                         .ToList(),
@@ -143,11 +149,18 @@ namespace OpenCAD2D
                     }
                 );
 
+                if (!result.Succeeded)
+                {
+                    return false;
+                }
+
                 if (TryExtentsOf(moved, out GeoAabb3 after))
                 {
                     at = new GeoPoint3(after.Max.X + 0.25 * Diagonal(after), after.Min.Y, 0.0);
                 }
             }
+
+            return true;
         }
 
         // What a layout holds, without its sheet's own viewport.

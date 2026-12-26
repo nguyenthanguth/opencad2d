@@ -4,6 +4,25 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** PSBSCALE of an annotative block reference scales it at the current annotation scale alone, where it scaled it by
+the factor of the 1:1 scale. REVERT reads the file first, so a damaged one leaves the drawing and its changes as they are.
+LAYOUTMERGE that cannot move the objects deletes no layout. TEXTUNMASK of 1,000 texts takes under 0.6 s (2.7 s).
+**FIXED.** The frame TCIRCLE, TEXTMASK and TEXTFIT draw round TrueType words is that of their ink, as AutoCAD 2021 draws it.
+**FIXED.** REFCLOSE Save keeps a change of draw order alone, and the layers of the vertices of an R12 polyline reversed or
+edited in the reference.
+**FIXED.** An MTEXT tilted out of the plane has its grips where its words are seen and is sized in its own plane; the
+editor in place stands flat over it, turned as the words are seen.
+**FIXED.** NCOPY takes a justified TEXT of a mirrored reference anywhere along the words as they are drawn, and copies
+right justified words to the mirrored point.
+**FIXED.** `(textbox)` in a style with a big font leans SHX words point by point by their oblique angle, as AutoCAD 2021
+does ("AB" 100 high at 15 degrees ends at 188.9958, not 193.462), and measures words with %%u, %%o and %%k.
+**FIXED.** PDFIMPORT of 100 clip paths of 2,000 corners takes 0.07 s where it took 7.6 s.
+**FIXED.** `-PURGE All` with no verifying deletes blocks and dimension styles that keep only each other, as AutoCAD 2021
+does, and one UNDO brings them back.
+**FIXED.** A drawing that gives one handle to two objects, which AutoCAD 2021 refuses, opens with a handle of its own
+for each, and the command line says so.
+**NEW.** BPARAMETER of a linear parameter asks Base, Startpoint or Midpoint, as AutoCAD 2021 does.
+
 **FIXED.** PDFIMPORT and -PDFIMPORT draw forms nested up to 100 deep (12 before: of 30 forms one in another, what lay
 deeper was left out), and a clip path that crosses itself, a pentagram or a bow tie, cuts nothing, as in AutoCAD 2021
 (a pentagram cut to a pentagon).

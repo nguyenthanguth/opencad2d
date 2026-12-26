@@ -44,14 +44,13 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// The groups <c>entmod</c> writes to a table of a drawing before R2007, of the list it was given in the form of R2018; the
-        /// groups as they are for every other object; null where the converter gives no table back. The older form does not come
-        /// back whole from the newer one (a cell's field is held in objects beside the table), so the drawing's own record is
-        /// written, with those groups alone that the change turns into others.
+        /// groups as they are for every other object; null where the converter gives no table back. The head is the drawing's
+        /// own, since the converter drops the extension dictionary that holds a cell's block and field; the rest is the
+        /// converter's.
         /// </summary>
         private static List<KeyValuePair<int, string>> WrittenGroups(
             CadDocument document,
             DxfItem item,
-            List<KeyValuePair<int, string>> listed,
             List<KeyValuePair<int, string>> groups
         )
         {
@@ -60,28 +59,15 @@ namespace OpenCAD2D.Lisp
                 return groups;
             }
 
-            string version = document.Database.Version;
-            List<KeyValuePair<int, string>> was = TableInForm(document, listed, ListedVersion, version);
-            List<KeyValuePair<int, string>> now = TableInForm(document, groups, ListedVersion, version);
-
-            if (now == null)
-            {
-                return null;
-            }
-
-            // The head stays as the drawing holds it: the converter drops the extension dictionary.
-            List<KeyValuePair<int, string>> written = Pairs(item).TakeWhile(g => g.Key != 100).ToList();
-            List<KeyValuePair<int, string>> own = Pairs(item).SkipWhile(g => g.Key != 100).ToList();
-            was = was?.SkipWhile(g => g.Key != 100).ToList();
-            now = now.SkipWhile(g => g.Key != 100).ToList();
-
-            // Cells added or taken away: the record is the converter's.
-            written.AddRange(
-                was == null || was.Count != own.Count || now.Count != own.Count
-                    ? now
-                    : own.Select((g, i) => was[i].Equals(now[i]) ? g : now[i])
+            List<KeyValuePair<int, string>> now = TableInForm(
+                document,
+                groups,
+                ListedVersion,
+                document.Database.Version
             );
-            return written;
+            return now == null
+                ? null
+                : Pairs(item).TakeWhile(g => g.Key != 100).Concat(now.SkipWhile(g => g.Key != 100)).ToList();
         }
 
         private static IEnumerable<KeyValuePair<int, string>> Pairs(DxfItem item) =>

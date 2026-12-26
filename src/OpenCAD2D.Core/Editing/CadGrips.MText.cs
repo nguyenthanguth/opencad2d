@@ -14,8 +14,10 @@ namespace OpenCAD2D
             var location = new GeoPoint2(text.Location.X, text.Location.Y);
             var none = new GeoVector2(0.0, 0.0);
 
+            bool flat = TryMTextAxes(text, out GeoVector3 alongIt, out GeoVector3 upIt);
+
             if (
-                !IsPlan(text.Normal)
+                !flat
                 || !CadMTextEdit.TryGetGripBox(
                     text,
                     out double left,
@@ -25,8 +27,9 @@ namespace OpenCAD2D
                 )
             )
             {
-                // No box of corners: the grips of its columns where it has some, else its location alone.
-                if (IsPlan(text.Normal) && MTextColumns.TryRead(text, out MTextColumns columns))
+                // No box of corners: the grips of its columns where it has some, else its location alone. Words seen edge
+                // on have their location alone too.
+                if (flat && MTextColumns.TryRead(text, out MTextColumns columns))
                 {
                     columns.Grips(add);
                 }
@@ -38,7 +41,8 @@ namespace OpenCAD2D
                 return;
             }
 
-            CadMTextEdit.Axes(text, out GeoVector2 along, out GeoVector2 up);
+            var along = new GeoVector2(alongIt.X, alongIt.Y);
+            var up = new GeoVector2(upIt.X, upIt.Y);
             CadMTextEdit.Place(text, out int column, out int row);
 
             // The location is a corner of the box unless the MTEXT is held at a middle, across or down.
@@ -69,6 +73,65 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The way an MTEXT's lines run and the way up from them, as they are seen in the plan. In the plan they are of
+        /// length one (<see cref="CadMTextEdit.Axes"/>); of words tilted out of it they are the plan parts of the unit ways in
+        /// their own plane, so a box 40 wide of words turned 60 degrees about the y axis has its right corners 20 along x.
+        /// False where the words are seen edge on, their box a line in the plan.
+        /// </summary>
+        private static bool TryMTextAxes(DxfMText text, out GeoVector3 along, out GeoVector3 up)
+        {
+            GeoVector3 normal = text.Normal;
+
+            if (IsPlan(normal))
+            {
+                CadMTextEdit.Axes(text, out GeoVector2 x, out GeoVector2 y);
+                along = new GeoVector3(x.X, x.Y, 0.0);
+                up = new GeoVector3(y.X, y.Y, 0.0);
+                return true;
+            }
+
+            GeoVector3 direction = text.Direction;
+            GeoVector3 high = normal.CrossProduct(direction);
+            double length = Math.Sqrt(
+                (direction.X * direction.X) + (direction.Y * direction.Y) + (direction.Z * direction.Z)
+            );
+            double height = Math.Sqrt((high.X * high.X) + (high.Y * high.Y) + (high.Z * high.Z));
+            along = up = new GeoVector3(0.0, 0.0, 0.0);
+
+            if (!(length > 0.0) || !(height > 0.0))
+            {
+                return false;
+            }
+
+            along = new GeoVector3(direction.X / length, direction.Y / length, direction.Z / length);
+            up = new GeoVector3(high.X / height, high.Y / height, high.Z / height);
+            return Math.Abs((along.X * up.Y) - (along.Y * up.X)) > Tolerance.Default.EqualVector;
+        }
+
+        /// <summary>A step of the plan in an MTEXT's own frame: how far along its lines and how far up, on its own plane.</summary>
+        private static void ToMTextFrame(
+            GeoVector2 step,
+            bool plan,
+            GeoVector2 along,
+            GeoVector2 up,
+            out double x,
+            out double y
+        )
+        {
+            if (plan)
+            {
+                x = (step.X * along.X) + (step.Y * along.Y);
+                y = (step.X * up.X) + (step.Y * up.Y);
+                return;
+            }
+
+            // Seen at a slant the two ways are neither of length one nor square to each other: solve step = along x + up y.
+            double area = (along.X * up.Y) - (along.Y * up.X);
+            x = ((step.X * up.Y) - (step.Y * up.X)) / area;
+            y = ((along.X * step.Y) - (along.Y * step.X)) / area;
+        }
+
+        /// <summary>
         /// A grip of an MTEXT in columns dragged to a point, as AutoCAD 2021's MoveGripPointsAt does it: the step taken along
         /// the way the grip points, the location kept. The column width grip sets every column's width, static columns keeping
         /// their total; the height grip the height of the columns; a column's own height grip its height; the last column's grip
@@ -95,8 +158,9 @@ namespace OpenCAD2D
 
             CadGrip grip = grips[gripIndex];
             GeoVector2 moved = to - grip.Point;
-            double across = ((moved.X * columns.Along.X) + (moved.Y * columns.Along.Y)) * columns.AwayX;
-            double down = ((moved.X * columns.Up.X) + (moved.Y * columns.Up.Y)) * columns.AwayY;
+            ToMTextFrame(moved, IsPlan(text.Normal), columns.Along, columns.Up, out double atRight, out double atTop);
+            double across = atRight * columns.AwayX;
+            double down = atTop * columns.AwayY;
 
             if (!Guard.IsFinite(across) || !Guard.IsFinite(down))
             {
@@ -193,10 +257,10 @@ namespace OpenCAD2D
             private int _row;
             private int _column;
 
-            /// <summary>The way along the MTEXT, of length one.</summary>
+            /// <summary>The way along the MTEXT as seen in the plan, of length one where it lies in it.</summary>
             internal GeoVector2 Along { get; private set; }
 
-            /// <summary>The way up the MTEXT, of length one.</summary>
+            /// <summary>The way up the MTEXT as seen in the plan, of length one where it lies in it.</summary>
             internal GeoVector2 Up { get; private set; }
 
             /// <summary>1 where the box grows along the MTEXT away from its location, -1 where against it (held at the right).</summary>
@@ -235,7 +299,11 @@ namespace OpenCAD2D
                     return false;
                 }
 
-                CadMTextEdit.Axes(text, out GeoVector2 along, out GeoVector2 up);
+                if (!TryMTextAxes(text, out GeoVector3 alongIt, out GeoVector3 upIt))
+                {
+                    return false;
+                }
+
                 CadMTextEdit.Place(text, out int column, out int row);
                 int count =
                     type == DxfColumnType.StaticColumns
@@ -252,8 +320,8 @@ namespace OpenCAD2D
                         column == 0 ? 0.0
                         : column == 1 ? -total / 2.0
                         : -total,
-                    Along = along,
-                    Up = up,
+                    Along = new GeoVector2(alongIt.X, alongIt.Y),
+                    Up = new GeoVector2(upIt.X, upIt.Y),
                     AwayX = column == 2 ? -1.0 : 1.0,
                     AwayY = row == 2 ? 1.0 : -1.0,
                     Count = count,
@@ -341,12 +409,16 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The grip cannot be dragged.");
             }
 
-            CadMTextEdit.Axes(text, out GeoVector2 along, out GeoVector2 up);
+            if (!TryMTextAxes(text, out GeoVector3 alongIt, out GeoVector3 upIt))
+            {
+                return CadEditResult.Refuse("The grip cannot be dragged.");
+            }
+
+            var along = new GeoVector2(alongIt.X, alongIt.Y);
+            var up = new GeoVector2(upIt.X, upIt.Y);
             CadMTextEdit.Place(text, out int column, out int row);
             var location = new GeoPoint2(text.Location.X, text.Location.Y);
-            GeoVector2 way = to - location;
-            double x = (way.X * along.X) + (way.Y * along.Y);
-            double y = (way.X * up.X) + (way.Y * up.Y);
+            ToMTextFrame(to - location, IsPlan(text.Normal), along, up, out double x, out double y);
 
             if (corner % 2 == 0)
             {
@@ -389,6 +461,9 @@ namespace OpenCAD2D
             double atY = top - (row * height / 2.0);
             GeoPoint2 moved = location + (along * atX) + (up * atY);
 
+            // Words tilted out of the plan stay in their own plane: the location moves along it, its z with it.
+            double rise = (alongIt.Z * atX) + (upIt.Z * atY);
+
             if (!Guard.IsFinite(height) || !Guard.IsFinite(moved.X) || !Guard.IsFinite(moved.Y))
             {
                 return CadEditResult.Refuse("An MTEXT needs a finite box.");
@@ -403,7 +478,7 @@ namespace OpenCAD2D
                     m.Height = height;
                 }
 
-                m.Location = new GeoPoint3(moved.X, moved.Y, m.Location.Z);
+                m.Location = new GeoPoint3(moved.X, moved.Y, m.Location.Z + rise);
                 return true;
             });
         }

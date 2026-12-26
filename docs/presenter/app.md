@@ -631,6 +631,8 @@ took 0.9 s.
   `CadDocument.Save()`, and Save from LISP or Remote, are refused: use SaveAs. Save As may name the R12 file itself,
   and then asks "Do you want to replace it?" first.
 - INSERT, the Blocks palette, DesignCenter and references read an R12 file the same way.
+- REFCLOSE Save keeps the draw order set while the reference was open, in a block and in an external reference, and in an
+  R12 reference the layers of a polyline's vertices go with them where the polyline was reversed or edited.
 - REFCLOSE Save writes into an R12 reference and leaves it of R12. An object the edit did not change stays as the file
   stores it; every change is written, a move of 0.4 in a reference scaled 1000 (0.0004 of its file) among them, and the
   text 10.0 typed over as 10.00. What is written holds what R12 holds, as SAVEAS to R12 writes it: a lineweight, a
@@ -652,6 +654,11 @@ took 0.9 s.
   before, and the command line says why.
 - An R12 drawing with a handle above FFFFFFFF00000000 leaves no room for the handles a later version needs, and is
   not opened; the message names the handle. RECOVER gives that object a new one and says so.
+
+## A handle given twice
+
+AutoCAD 2021 refuses a drawing of R13 or later that gives one handle to two objects. The presenter opens it, gives each
+later object a handle of its own and says so on the command line with what it could not read.
 
 ## DWG files
 
