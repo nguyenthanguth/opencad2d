@@ -93,7 +93,10 @@ namespace OpenCAD2D.Mcp.UnitTest
             foreach ((string value, double x) in new[] { ("1", 1000.0), ("10", 2000.0), ("A1'", 3000.0) })
             {
                 double[] box = await InsertBox(bench, x, 500.0, value);
-                Assert.Equal(x, (box[0] + box[2]) / 2.0, 2);
+                // Arial (the file bench's Standard) has the ink of the A reach 3 units of 1466 left of the pen, and AutoCAD centres
+                // the ink: the pen's span begins half of that further on.
+                double ink = mode == "file" && value[0] == 'A' ? 20.0 * 3.0 / 1466.0 / 2.0 : 0.0;
+                Assert.Equal(x + ink, (box[0] + box[2]) / 2.0, 2);
                 Assert.Equal(await Measured(bench, x, 500.0, value, 0.0), box, new BoxComparer());
                 Assert.True(box[2] - box[0] > width, value + " is wider than the words before it.");
                 width = box[2] - box[0];
