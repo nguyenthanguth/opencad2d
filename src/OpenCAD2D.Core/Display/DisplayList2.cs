@@ -2376,6 +2376,12 @@ namespace OpenCAD2D
         public bool IsFrameNotPlotted { get; internal set; }
 
         /// <summary>
+        /// Gets whether there is no frame to see or pick, because the viewport is on a layer that is off or frozen, or frozen on
+        /// the sheet (VPLAYER in paper space); the viewport still shows its model space, as AutoCAD 2021's does.
+        /// </summary>
+        public bool IsFrameHidden { get; internal set; }
+
+        /// <summary>
         /// Gets whether the owning layout's <c>PSLTSCALE</c> (bit 1 of <c>AcDbLayout</c> group 70) is on, scaling
         /// model-space linetype patterns inside this viewport to paper space units (<c>1 / Scale</c>).
         /// </summary>
@@ -2485,8 +2491,16 @@ namespace OpenCAD2D
         public override DisplayBox Bounds => _bounds;
 
         /// <inheritdoc/>
+        public override bool IsInside(DisplayBox box) => !IsFrameHidden && base.IsInside(box);
+
+        /// <inheritdoc/>
         public override double DistanceTo(double x, double y)
         {
+            if (IsFrameHidden)
+            {
+                return double.MaxValue;
+            }
+
             if (Clip != null)
             {
                 return Clip.DistanceToEdge(x, y);
@@ -2513,7 +2527,7 @@ namespace OpenCAD2D
         /// <inheritdoc/>
         public override bool Touches(DisplayBox box)
         {
-            if (box.IsEmpty)
+            if (box.IsEmpty || IsFrameHidden)
             {
                 return false;
             }

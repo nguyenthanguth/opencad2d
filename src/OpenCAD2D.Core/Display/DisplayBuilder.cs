@@ -3705,11 +3705,21 @@ namespace OpenCAD2D
             // switched off or frozen never needs.
             LayerState layerState = slot.State;
 
-            if (
+            // A reference's entities are drawn by a builder of its own, under the sheet of the builder showing it.
+            DisplayBuilder sheet = this;
+
+            while (sheet._host != null)
+            {
+                sheet = sheet._host;
+            }
+
+            bool hidden =
                 (layerState != null && !layerState.Visible && !_drawHiddenLayers)
-                || (_sheetFrozen != null && _sheetFrozen.Contains(layerName))
-                || (!shown && !entity.Visible)
-            )
+                || (sheet._sheetFrozen != null && sheet._sheetFrozen.Contains(layerName));
+            // A viewport of the sheet on such a layer loses its frame only and still shows its model space, as AutoCAD 2021's.
+            bool frameHidden = hidden && frame.Depth == 0 && entity is DxfViewport;
+
+            if ((hidden && !frameHidden) || (!shown && !entity.Visible))
             {
                 return;
             }
@@ -3780,7 +3790,7 @@ namespace OpenCAD2D
             switch (entity)
             {
                 case DxfViewport viewport:
-                    DrawViewport(viewport, frame, list, style, handle, layerName);
+                    DrawViewport(viewport, frame, list, style, handle, layerName, frameHidden);
                     return;
                 case DxfDimension dimension:
                 {
@@ -5641,7 +5651,8 @@ namespace OpenCAD2D
             DisplayList2 list,
             DisplayStyle style,
             string handle,
-            string layerName
+            string layerName,
+            bool frameHidden
         )
         {
             if (
@@ -5708,6 +5719,7 @@ namespace OpenCAD2D
             {
                 Clip = outline,
                 PaperSpaceLinetypeScale = _psltscale,
+                IsFrameHidden = frameHidden,
             };
 
             // A viewport drawn under a transform, as a paste or scale/rotate preview makes it, follows CadViewportPreview rules.

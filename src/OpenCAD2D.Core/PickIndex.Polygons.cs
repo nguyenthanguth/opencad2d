@@ -1834,6 +1834,9 @@ namespace OpenCAD2D
                     }
 
                     break;
+                // A frame that is not seen is crossed by no polygon or fence.
+                case DisplayViewport2 viewport when viewport.IsFrameHidden:
+                    break;
                 case DisplayViewport2 viewport when viewport.Clip != null:
                     yield return new KeyValuePair<double[], bool>(viewport.Clip.RegionRing(), true);
 

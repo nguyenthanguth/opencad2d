@@ -1489,7 +1489,7 @@ namespace OpenCAD2D.Wpf
                     }
                 }
             }
-            else if (options.PlotPreview != null && viewport.IsFrameNotPlotted)
+            else if (viewport.IsFrameHidden || (options.PlotPreview != null && viewport.IsFrameNotPlotted))
             {
                 return 0f;
             }
@@ -7344,8 +7344,8 @@ namespace OpenCAD2D.Wpf
 
             CadPlotStyleResolver framed = _plot?.Resolver ?? options.PlotPreview;
 
-            // A frame on a layer whose Plot is off is not on paper.
-            if (framed != null && viewport.IsFrameNotPlotted)
+            // A frame on a layer that is off or frozen is not seen; one on a layer whose Plot is off is not on paper.
+            if ((viewport.IsFrameHidden && !isSelected) || (framed != null && viewport.IsFrameNotPlotted))
             {
                 return;
             }

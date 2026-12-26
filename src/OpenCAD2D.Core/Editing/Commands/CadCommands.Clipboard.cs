@@ -351,8 +351,6 @@ namespace OpenCAD2D
             // Objects copied in AutoCAD come as a record naming its temporary drawing: read, they are pasted like any other objects.
             // Where the drawing is gone or unreadable, PASTECLIP says so and pastes what else the clipboard holds (its words, else
             // its picture), as it did before; PASTEBLOCK and PASTEORIG only say so.
-            bool fromAutoCad = false;
-
             if (!data.HasObjects && data.AutoCad != null)
             {
                 CadClipboardData objects = CadAutoCadClipboard.ReadObjects(data.AutoCad, out string problem);
@@ -371,7 +369,6 @@ namespace OpenCAD2D
                 else
                 {
                     data = objects;
-                    fromAutoCad = true;
                 }
             }
 
@@ -430,9 +427,10 @@ namespace OpenCAD2D
             double elevation = DrawingElevation(c);
             bool heightGiven = false;
 
-            // From the UCS the objects were copied in to the one they are pasted in. What AutoCAD copied keeps its own axes.
+            // From the UCS the objects were copied in to the one they are pasted in. What AutoCAD copied holds them to its UCS
+            // already, as WBLOCK writes them, with the world's in its header.
             double turn =
-                mode == PasteMode.Original || fromAutoCad
+                mode == PasteMode.Original
                     ? 0.0
                     : c.Session.Ucs.Angle - Math.Atan2(fragment.Ucsxdir.Y, fragment.Ucsxdir.X);
             bool turned = Math.Abs(Math.Sin(turn / 2.0)) > 1E-9;
@@ -558,10 +556,15 @@ namespace OpenCAD2D
                     transform = GeoTransform3.Translation(move);
                 }
 
+                // A viewport cannot be turned itself: it is moved and scaled with the rest, then turned as ROTATE turns one.
+                GeoTransform3 unturned = transform;
+                GeoTransform3 about = null;
+                var viewports = new List<DxfViewport>();
+
                 if (turned)
                 {
                     // About the insertion point, where the base point has been put.
-                    GeoTransform3 about = GeoTransform3.RotationAxis(P3(at, height), GeoVector3.ZAxis, turn);
+                    about = GeoTransform3.RotationAxis(P3(at, height), GeoVector3.ZAxis, turn);
                     transform = transform == null ? about : about * transform;
                 }
 
@@ -586,21 +589,42 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    if (transform != null && !CadBodies.Goes(copy, transform))
+                    GeoTransform3 applied = transform;
+
+                    if (about != null && copy is DxfViewport viewport)
+                    {
+                        applied = unturned;
+                        viewports.Add(viewport);
+                    }
+
+                    if (applied != null && !CadBodies.Goes(copy, applied))
                     {
                         left.Add(copy);
                         copy.Erase();
                         continue;
                     }
 
-                    if (transform != null)
+                    if (applied != null)
                     {
-                        copy.TransformBy(transform);
-                        CadBodies.MoveTie(copy, transform);
+                        copy.TransformBy(applied);
+                        CadBodies.MoveTie(copy, applied);
                     }
 
                     s.Added(c.Space, copy);
                     made?.Add(copy.Handle);
+                }
+
+                // Last, as a clipped one is fitted to its boundary where that has been turned to.
+                foreach (DxfViewport viewport in viewports)
+                {
+                    if (viewport.NonRectClipEntity == null)
+                    {
+                        CadViewportClips.TurnPlain(s, viewport, about, "Rotate");
+                    }
+                    else
+                    {
+                        CadViewportClips.Refit(viewport, about, "Rotate");
+                    }
                 }
 
                 if (transform != null)

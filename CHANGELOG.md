@@ -17,7 +17,12 @@ plotted.
 
 **CHANGED.** PASTECLIP and PASTEBLOCK turn the objects with the UCS, as AutoCAD 2021's WBLOCK and INSERT do: a line along X
 copied under `UCS Z 30` and pasted under `UCS Z 90` comes in turned 60 degrees about the insertion point, where it was
-only moved. Under the same UCS, or the world's, both times, nothing changes.
+only moved. Under the same UCS, or the world's, both times, nothing changes. Objects copied in AutoCAD turn by the whole
+angle of the current UCS, and a viewport pasted turned becomes what ROTATE makes of it.
+
+**FIXED.** A viewport on a layer that is off or frozen, or frozen on the sheet with VPLAYER, shows its model space without
+its frame, as AutoCAD 2021 plots it, where the whole viewport disappeared: a viewport 200 by 100 on a layer switched off
+to hide its border was blank.
 
 **FIXED.** The autosave copy holds what a save would write: a UCS set since the last save (the copy had no new
 `$UCSORG`), the tiles of model space, the snap and grid set in a viewport before a waiting command, and the objects

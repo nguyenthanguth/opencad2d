@@ -952,8 +952,10 @@ The objects turn with the UCS: their coordinates to the UCS they were copied in 
 pasted in, as AutoCAD 2021's WBLOCK and INSERT place them (measured in accoreconsole; its clipboard cannot be asked there).
 A line along X copied under `UCS Z 30` and pasted under `UCS Z 90` is turned 60 degrees about the insertion point, a
 PASTEBLOCK reference takes that rotation, and under the same UCS both times nothing turns. PASTEORIG puts the objects where
-they were, and objects copied in AutoCAD keep their own axes. A UCS turned out of the plane of the drawing cannot be made
-current here, so there is no tilted paste.
+they were. Objects copied in AutoCAD turn with the current UCS by its whole angle: AutoCAD's temporary drawing holds them to
+the UCS they were copied in, as WBLOCK writes them. A viewport cannot be turned itself and becomes what ROTATE makes of it,
+a quarter turn swapping its width and height and any other angle clipping it. A UCS turned out of the plane of the drawing
+cannot be made current here, so there is no tilted paste.
 
 Where the clipboard holds objects copied here
 too, they are pasted, not AutoCAD's. Where AutoCAD's temporary drawing has gone or cannot be read, or the record is not one
@@ -7256,7 +7258,8 @@ step. `Color` (`New color [Truecolor/COlorbook] :` for ACI 1–255, standard col
 `TRansparency` (`Enter transparency value (0-90):`), and `reMoveoverrides` (`Enter an option [Color/Ltype/LWeight/PStyle/TRansparency/All]:`, clearing one override property or all without thawing frozen layers) ask `Enter layer name(s) to receive VP property override or <specify layers by object selection>:` and write or clear the same `ADSK_XREC_LAYER_*_OVR` viewport overrides through `CadViewportLayerEditor` (saved and reopened in DXF and DWG). Freeze, Reset, and all five override options take layer names, with commas and wild cards (`D*,TEXT`), or on Enter the layers of objects
 selected (while Thaw prompts `Enter layer name(s) to thaw:` without object selection), then `Specify viewport(s) [All/Select/Current/eXcept current] <Current>:`, where All and eXcept current span every layout in the drawing and Select (as well as `?`) temporarily switches to paper space (`Switching to Paper space.` / `Switching to Model space.`) when called in MSPACE so viewport borders can be picked. In paper space, `Current` is the sheet's own viewport, as
 AutoCAD 2021's CVPORT 1: a layer frozen there is hidden from the paper's own objects, on the screen and in a plot, and
-still shows through the viewports.
+still shows through the viewports. A viewport whose own layer is frozen there, or off or frozen in LAYER, loses its frame
+only: its model space is still shown and plotted, as AutoCAD 2021 plots it, and the frame is not picked or snapped to.
 In a drawing of named plot styles (`$PSTYLEMODE` 0) `PStyle` (`P`) asks `Enter Plot Style Name or [?] <Normal>:` (`?` lists the
 styles of the layout's plot style table; a name is taken with letters of either case; `Unknown plot style.` asks again) and then
 the layers and viewports as `Color` does. The override is the layer's `ADSK_XREC_LAYER_PLOTSTYLE_OVR`, and PLOT, plot preview and

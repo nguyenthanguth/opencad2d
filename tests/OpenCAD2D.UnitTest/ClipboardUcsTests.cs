@@ -58,6 +58,58 @@ namespace OpenCAD2D.UnitTest
             Near(at, Last(document).StartPoint);
         }
 
+        /// <summary>A viewport cannot be turned itself: pasted under a turned UCS it becomes what ROTATE makes of it.</summary>
+        [Theory]
+        [InlineData("30", false)]
+        [InlineData("90", false)]
+        [InlineData("30", true)]
+        public void PasteClip_TurnsAViewportAsRotateDoes(string angle, bool clipped)
+        {
+            CadDocument source = Blank();
+            CadCommandSession copied = Session(source);
+            copied.Clipboard = new CadMemoryClipboard();
+            source.CurrentSpace = source.Spaces[1];
+
+            if (clipped)
+            {
+                Run(copied, "PLINE", "10,10", "110,10", "110,60", "60,90", "C");
+                string boundary = All<DxfPolyline>(source.CurrentSpace).Single().Handle;
+                Run(copied, "MV", "Object", new[] { boundary });
+            }
+            else
+            {
+                Run(copied, "MV", P(10, 10), P(110, 60));
+            }
+
+            Run(copied, "COPYBASE", "0,0", "ALL", Enter);
+
+            string Pasted(bool turned)
+            {
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+                session.Clipboard = copied.Clipboard;
+                document.CurrentSpace = document.Spaces[1];
+
+                if (turned)
+                {
+                    Run(session, "UCS", "Z", angle);
+                    Run(session, "PASTECLIP", "0,0");
+                }
+                else
+                {
+                    Run(session, "PASTECLIP", "0,0");
+                    Run(session, "ROTATE", "ALL", Enter, "0,0", angle);
+                }
+
+                DxfViewport viewport = All<DxfViewport>(document.CurrentSpace).Single(v => v.Number != 1);
+                return FormattableString.Invariant(
+                    $"{viewport.CenterPoint.X:F6} {viewport.CenterPoint.Y:F6} {viewport.Width:F6} {viewport.Height:F6} {viewport.TwistAngle:F6} {viewport.ViewHeight:F6} {viewport.ViewCenter.X:F6} {viewport.ViewCenter.Y:F6} {viewport.NonRectClipEntity != null}"
+                );
+            }
+
+            Assert.Equal(Pasted(false), Pasted(true));
+        }
+
         [Fact]
         public void PasteBlock_TurnsTheReference()
         {
