@@ -2174,7 +2174,23 @@ namespace OpenCAD2D
                     DxfEntity target = s.Document.FindEntity(handle);
                     string before = StartKey(target);
                     CadPropertyMatcher.Apply(s.Database, from, target, which, shares);
-                    RealignIfDriven(s.Document, target, before);
+
+                    // AutoCAD 2021 fits an aligned or fitted TEXT to its two points again after it has taken the source's
+                    // height and width factor: a TEXT 5 high of the width factor 0.5 matched onto an aligned one gives it the
+                    // width factor and twice its height.
+                    if (
+                        target is DxfDBText words
+                        && !(words is DxfAttributeDefinition)
+                        && IsSpanned(words)
+                        && !string.Equals(StartKey(words), before, StringComparison.Ordinal)
+                    )
+                    {
+                        RefitSpanned(s.Document, words);
+                    }
+                    else
+                    {
+                        RealignIfDriven(s.Document, target, before);
+                    }
                 }
             });
         }

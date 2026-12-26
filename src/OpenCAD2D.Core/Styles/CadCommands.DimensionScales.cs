@@ -485,6 +485,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // A scale of a dimension of another drawing that came with no picture of its own.
+                if (picture.Block == null)
+                {
+                    continue;
+                }
+
                 var extra = new DxfBlockTableRecord { Name = "*D" };
                 database.BlockTable.Add(extra);
 

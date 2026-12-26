@@ -136,7 +136,6 @@ namespace OpenCAD2D
             CadEditResult result = c.Apply(null, s =>
             {
                 var dimensions = new List<DxfDimension>();
-                HashSet<string> held = DimensionsHeld(s.Database);
 
                 foreach (GeoTransform3 move in moves)
                 {
@@ -148,16 +147,10 @@ namespace OpenCAD2D
                             s.Added(c.Space, copy);
                             made.Add(copy.Handle);
 
-                            // The library leaves the scales and the picture of a dimension sharing its picture with the
-                            // definition's where the definition has them.
-                            if (copy is DxfDimension dimension && source.Placing is GeoTransform3 placing)
+                            // The library leaves the picture of a dimension sharing its picture with the definition's where
+                            // the definition has it.
+                            if (copy is DxfDimension dimension && source.Placing != null)
                             {
-                                if (dimension.Annotative == DxfAnnotativeStates.True)
-                                {
-                                    dimension.TransformDimensionContexts(placing);
-                                    dimension.TransformDimensionContexts(move);
-                                }
-
                                 dimensions.Add(dimension);
                             }
                         }
@@ -165,12 +158,6 @@ namespace OpenCAD2D
                 }
 
                 RedrawDimensions(s.Database, dimensions);
-
-                // Scales come out of an external reference with the names of their picture blocks alone.
-                if (sources.Any(source => source.Placing == null))
-                {
-                    DrawContextPictures(s.Database, held);
-                }
             });
             return result.Succeeded ? made : new List<string>();
         }
@@ -379,8 +366,8 @@ namespace OpenCAD2D
                 return new NestedSource { _detached = placed };
             }
 
-            // Gives a placed copy the look a text has in a mirrored reference. The words are placed from a copy that no
-            // drawing's fonts measure, as the library turns a measured one over.
+            // Gives a placed copy the look a text has in a mirrored reference. The words are placed from a copy of their
+            // lettering in no drawing.
             internal static void TakeMirroredLook(DxfDBText text, GeoTransform3 placing, DxfDBText copy)
             {
                 var words = new DxfDBText();
@@ -397,9 +384,9 @@ namespace OpenCAD2D
 
             // A TEXT or attribute definition put where it stands. Out of a mirrored reference AutoCAD 2021's console copied it
             // as it stands there, reading backwards, written upside down and turned: an attribute definition at (10, 60) of a
-            // block inserted at (100, 0) with X -1 comes at (90, 60), rotation 180, group 71 4, normal +Z. The transform either
-            // turns the words over to keep them readable, which is undone here, or mirrors them onto the normal -Z, which is
-            // the same look written the other way.
+            // block inserted at (100, 0) with X -1 comes at (90, 60), rotation 180, group 71 4, normal +Z. The library's
+            // transform turns the words over to keep them readable, so its copy gives their size alone: their points are the
+            // images of the text's, their turn that of its baseline, and they are written upside down once more.
             private static DxfEntity PlacedText(DxfDBText text, GeoTransform3 placing)
             {
                 var copy = (DxfDBText)Placed(text, placing);
@@ -409,38 +396,47 @@ namespace OpenCAD2D
                     return copy;
                 }
 
-                GeoVector3 normal = copy.Normal;
+                // A text of a tilted plane, turned over by the transform, is turned back, the two points of an aligned or fitted
+                // one swapped.
+                if (!LiesInPlan(text.Normal) || !LiesInPlan(copy.Normal))
+                {
+                    if (copy.Normal.DotProduct(placing.Transform(text.Normal)) < 0.0)
+                    {
+                        copy.Rotation = (copy.Rotation + Math.PI) % (2.0 * Math.PI);
+                        copy.IsMirroredInY = !copy.IsMirroredInY;
 
-                if (normal.Z * text.Normal.Z > 0.0)
-                {
-                    copy.Rotation = (copy.Rotation + Math.PI) % (2.0 * Math.PI);
-                    copy.IsMirroredInY = !copy.IsMirroredInY;
-                }
-                else if (normal.Z < 0.0 && Math.Abs(normal.X) < 1E-9 && Math.Abs(normal.Y) < 1E-9)
-                {
-                    GeoPoint3 position = copy.Position;
-                    GeoPoint3 alignment = copy.AlignmentPoint;
-                    double rotation = copy.Rotation;
-                    copy.Normal = GeoVector3.ZAxis;
-                    copy.Position = position;
-                    copy.AlignmentPoint = alignment;
-                    copy.Rotation = (3.0 * Math.PI - rotation) % (2.0 * Math.PI);
-                    copy.IsMirroredInY = !copy.IsMirroredInY;
+                        if (IsSpanned(text))
+                        {
+                            copy.Position = placing.Transform(text.Position);
+                            copy.AlignmentPoint = placing.Transform(text.AlignmentPoint);
+                        }
+                    }
+
+                    return copy;
                 }
 
-                // Aligned and Fit words run from the image of their first point to that of their second; turned over to be
-                // readable, the two points are swapped.
-                if (
-                    text.HorizontalMode == DxfTextHorizontalMode.TextAlign
-                    || text.HorizontalMode == DxfTextHorizontalMode.TextFit
-                )
+                double side = text.Normal.Z > 0.0 ? 1.0 : -1.0;
+                GeoVector3 along = placing.Transform(
+                    new GeoVector3(side * Math.Cos(text.Rotation), Math.Sin(text.Rotation), 0.0)
+                );
+                double turn = Math.Atan2(along.Y, side * along.X);
+                copy.Normal = text.Normal;
+                copy.Position = placing.Transform(text.Position);
+
+                if (!text.IsDefaultAlignment)
                 {
-                    copy.Position = placing.Transform(text.Position);
                     copy.AlignmentPoint = placing.Transform(text.AlignmentPoint);
                 }
 
+                copy.Rotation = turn < 0.0 ? turn + (2.0 * Math.PI) : turn % (2.0 * Math.PI);
+                copy.Oblique = text.Oblique;
+                copy.IsMirroredInX = text.IsMirroredInX;
+                copy.IsMirroredInY = !text.IsMirroredInY;
                 return copy;
             }
+
+            private static bool LiesInPlan(GeoVector3 normal) =>
+                Flat(normal, Tolerance.Default) || Flat(normal.Negate(), Tolerance.Default);
 
             internal static bool Mirrors(GeoTransform3 placing)
             {

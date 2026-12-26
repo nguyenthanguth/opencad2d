@@ -905,6 +905,28 @@ namespace OpenCAD2D
             && !CadCommands.IsKnownAutoCadShx(name)
             && _familyExists?.Invoke(name) == true;
 
+        /// <summary>
+        /// Whether a style's font written with no extension is drawn in the replacement: no SHX font of the name is found,
+        /// and the canvas has no TrueType family of it.
+        /// </summary>
+        internal bool IsReplacedBareName(string name, string drawingFolder)
+        {
+            if (
+                IsOff
+                || Replacement.Length == 0
+                || name.Length == 0
+                || ExtensionOf(name).Length != 0
+                || CadCommands.IsKnownAutoCadShx(name)
+                || IsFamilyName(name)
+            )
+            {
+                return false;
+            }
+
+            Face(name, null, null, drawingFolder, out CadMissingFont missing, out _);
+            return missing != null;
+        }
+
         private string Search(string name)
         {
             if (name.Length == 0)

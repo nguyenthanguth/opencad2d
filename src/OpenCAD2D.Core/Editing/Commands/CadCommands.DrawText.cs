@@ -821,6 +821,11 @@ namespace OpenCAD2D
                 Realign(document, text);
             }
 
+            // The library measures a font of no extension in the family of the name it finds in the fonts' folders; where the
+            // canvas has no such family and draws the replacement, as AutoCAD 2021 draws a family Windows has not, the words
+            // are placed as they are drawn.
+            measured = measured && !IsDrawnInReplacement(document, text.TextStyleName);
+
             if (twoPoints)
             {
                 // Where the fonts do not measure it, and where it is a vertical SHX set to Fit, which the library does not fit.
@@ -857,6 +862,13 @@ namespace OpenCAD2D
                 text.Position = start;
             }
         }
+
+        private static bool IsDrawnInReplacement(CadDocument document, string style) =>
+            document.Database.TextStyleTable.Has(style)
+            && document.Fonts.IsReplacedBareName(
+                (document.Database.TextStyleTable[style].FileName ?? string.Empty).Trim(),
+                document.FontFolder
+            );
 
         /// <summary>
         /// A vertical SHX text set to Fit, which the library does not fit: the app works its width factor out once, when it is

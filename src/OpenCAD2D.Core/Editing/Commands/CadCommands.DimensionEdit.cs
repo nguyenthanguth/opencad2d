@@ -851,9 +851,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Appends a transformed copy of <paramref name="entity"/> to <paramref name="space"/> (when non-null) or to the
-        /// block definition <paramref name="block"/>, keeping anonymous dimension pictures, dynamic block parameter
-        /// representations (<c>KeepRepresentationOf</c>), XCLIP spatial filters (<c>KeepClipOf</c>), associative arrays
-        /// (in a space), extension-dictionary data (<c>KeepExtensionOf</c>) and dimension breaks.
+        /// block definition <paramref name="block"/>, keeping anonymous dimension pictures, XCLIP spatial filters
+        /// (<c>KeepClipOf</c>), associative arrays (in a space), extension-dictionary data (<c>KeepExtensionOf</c>) and
+        /// dimension breaks. The values a dynamic block's INSERT sets come with the library's copy.
         /// </summary>
         internal static DxfEntity AppendCopy(
             CadEditScope s,
@@ -917,11 +917,8 @@ namespace OpenCAD2D
 
                 DxfEntity added = AppendToOwner(s, space, block, copied);
 
-                // A dynamic block's INSERT keeps the values its parameters are set to, as AutoCAD's COPY and MIRROR keep them.
                 if (entity is DxfBlockReference insert && added is DxfBlockReference made)
                 {
-                    made.KeepRepresentationOf(insert);
-
                     // A clipped block's copy is clipped the same, as AutoCAD's COPY and MIRROR keep a clip.
                     made.KeepClipOf(insert);
 

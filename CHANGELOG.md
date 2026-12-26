@@ -4,6 +4,22 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** OpenCAD2D is built on a GeometryHelper that brings the pictures of annotation scales along with a dimension
+(INSERT, PASTE, XREF Bind and XBIND, WBLOCK, NCOPY, DesignCenter; in a block of an inserted file too), sets a dynamic
+block by changing what is drawn wherever AutoCAD does, and explodes mirrored and unevenly scaled blocks as AutoCAD 2021.
+A font written "Tahoma" or "arial" with no extension is measured in that family; "gdt", as "txt" or "romans", is
+AutoCAD's own SHX font. An INSERT of a `*U` block that keeps nothing of its own is no dynamic block, as in AutoCAD.
+
+**FIXED.** MATCHPROP onto aligned or fitted words fits them again, as AutoCAD 2021 does: a TEXT 5 high of the width
+factor 0.5 matched onto an aligned one 7.729 high gives it that width factor and the height 15.459, not 5.
+
+**FIXED.** Opening a DXF fits its aligned and fitted attribute definitions, by their tag in model and paper space and by
+their default value in a block, and the words of every vertical mode, as AutoCAD 2021 does: they kept the height and the
+width factor the file gave.
+
+**FIXED.** `(entnext)` of an entity ERASE (or BLOCK or WBLOCK) took out gives the entity after it, or one made since
+where it was the last, as AutoCAD 2021 does, not nil.
+
 **NEW.** A damaged DWG is recovered: RECOVER reads what is there, OPEN asks whether to recover it, and Remote, MCP and
 Python take `recover` (false by default; `app.Open(path, true)`, `open_drawing(path, recover=True)`). The damaged file is
 never written over.

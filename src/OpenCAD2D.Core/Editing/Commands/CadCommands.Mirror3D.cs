@@ -245,7 +245,7 @@ namespace OpenCAD2D
                     : entity is DxfDimension dimension
                     && dimension.HasFlatNormal
                     && Math.Abs(normal.Z) <= tolerance.EqualVector
-                        ? new ReadableMirror(mirror, null, null, upright: true, tolerance: tolerance)
+                        ? new ReadableMirror(mirror, null, upright: true, tolerance: tolerance)
                     : null
             );
         }

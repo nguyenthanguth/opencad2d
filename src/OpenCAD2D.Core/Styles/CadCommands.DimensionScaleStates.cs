@@ -534,20 +534,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The scales of an annotative dimension out of an exploded block, moved as the block was placed: the piece is moved
-        /// before it is in the drawing, which leaves its contexts where the block's definition has them. An item of an
-        /// associative array is placed again within its block, so its scales all take the record's.
+        /// The scales of an annotative dimension out of an exploded item of an associative array, which is placed again within
+        /// its block, so its scales all take the record's. Those of any other block reference the library has moved as the
+        /// block was placed.
         /// </summary>
         private static void FollowExplodedContexts(DxfDimension dimension, DxfBlockReference insert)
         {
-            if (dimension.Annotative != DxfAnnotativeStates.True)
+            if (
+                dimension.Annotative != DxfAnnotativeStates.True
+                || CadArrays.Find(insert.Item.File.Database, insert) == null
+            )
             {
-                return;
-            }
-
-            if (CadArrays.Find(insert.Item.File.Database, insert) == null)
-            {
-                dimension.TransformDimensionContexts(insert.BlockTransform);
                 return;
             }
 
@@ -555,62 +552,6 @@ namespace OpenCAD2D
             {
                 dimension.SetDimensionWords(held.Key, WordsInPlane(dimension));
                 WritePoints(dimension, held.Key);
-            }
-        }
-
-        /// <summary>The handles of the dimensions of every space and block: what a drawing holds before objects come into it.</summary>
-        private static HashSet<string> DimensionsHeld(DxfDatabase database) =>
-            new HashSet<string>(
-                database.BlockTable.SelectMany(block => block.OfType<DxfDimension>()).Select(d => d.Handle),
-                StringComparer.OrdinalIgnoreCase
-            );
-
-        /// <summary>
-        /// Gives the annotative dimensions that came from another drawing, those not of <paramref name="held"/>, the pictures
-        /// of their scales. The contexts are copied with the names their blocks had there: AutoCAD 2021 refuses a DXF whose
-        /// context names a block it has not ("Invalid dimension block name."), and a name the drawing has is another picture,
-        /// as *D2, the 1:100 picture of the source, is the default one of the first dimension inserted into a new drawing.
-        /// The default scale takes the dimension's own block, each other one a block of its own, drawn from what its context
-        /// holds.
-        /// </summary>
-        private static void DrawContextPictures(DxfDatabase database, HashSet<string> held = null)
-        {
-            var dimensions = new List<DxfDimension>();
-
-            foreach (DxfBlockTableRecord block in database.BlockTable)
-            {
-                dimensions.AddRange(
-                    block
-                        .OfType<DxfDimension>()
-                        .Where(d =>
-                            d.Annotative == DxfAnnotativeStates.True
-                            && d.DimBlock != null
-                            && held?.Contains(d.Handle) != true
-                        )
-                );
-            }
-
-            foreach (DxfDimension dimension in dimensions)
-            {
-                // Read from the contexts themselves: the library lists no picture for a scale whose block is missing.
-                foreach (AnnotationScaleContextInfo context in ReadAnnotationScaleContexts(dimension))
-                {
-                    DxfBlockTableRecord picture = dimension.DimBlock;
-
-                    if (!context.IsDefault)
-                    {
-                        picture = new DxfBlockTableRecord { Name = "*D" };
-                        database.BlockTable.Add(picture);
-                    }
-
-                    WriteContextValues(
-                        context.Item,
-                        "AcDbDimensionObjectContextData",
-                        new Dictionary<int, string> { [2] = picture.Name }
-                    );
-                }
-
-                RedrawAnnotative(dimension, database);
             }
         }
 

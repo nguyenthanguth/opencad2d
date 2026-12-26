@@ -7156,7 +7156,10 @@ MATCHPROP (MA, PAINTER) takes a single pre-selected object as its source object 
 changed: with Layer alone checked (`MATCHMODE = 2`), a red line matched to a line on Steel goes to Steel and stays red. The special
 properties are copied between compatible kinds: a dimension's, leader's or feature control frame's (`TOLERANCE`) dimension style and `DSTYLE` overrides (clearing old overrides and redrawing dimension targets), a `TEXT`'s, `ATTDEF`'s or `MTEXT`'s text style, height and rotation (plus oblique angle, width factor and group `71` backwards/upside-down mirror flags between `TEXT`/`ATTDEF`, and width, attachment, line spacing style/factor and background mask between `MTEXT` objects; in a drawing opened from a DXF of AutoCAD 2000 the mask goes only to a text that has one), a hatch's pattern, angle and scale
 or spacing and double, or its gradient (name, angle, shift, tint and colours), the destination keeping its origin, a lightweight or heavy 2D polyline's linetype generation, thickness and constant width (written to the header and every `VERTEX` on heavy 2D polylines, leaving target widths unchanged when the source has varying widths), a
-viewport's scale, display on/off state, shade plot mode and frozen layers (without copying display lock), a table's table style and a multileader's style. Material, Shadow display
+viewport's scale, display on/off state, shade plot mode and frozen layers (without copying display lock), a table's table style and a multileader's style. An aligned or fitted `TEXT` or attribute is fitted to its two points again after it, as
+AutoCAD 2021 does: an aligned one takes the width factor and its height is worked out, a fitted one takes the height and
+its width factor is worked out (a `TEXT` 5 high of the width factor 0.5 gives an aligned one 7.729 high the height
+15.459). Material, Shadow display
 and Center object are greyed in the dialog; Plot style is copied (groups 380 and 390, including `ByLayer`, `ByBlock` and named entries) in a drawing of named plot styles and greyed where plot styles follow
 the colour. MATCHPROP, STYLE (`-STYLE`), DIMSTYLE, PTYPE and BASE can also run transparently (`'MATCHPROP`, `'STYLE`,
 `'DIMSTYLE`, `'PTYPE`, `'BASE`) while another command waits at a non-text prompt; every transparent command (and any AutoLISP
