@@ -734,6 +734,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                         _ = PackUriHelper.UriSchemePack;
                         var model = new MainViewModel();
                         Assert.True(!open || model.Open(room));
+
+                        if (open)
+                        {
+                            // The header of the room names no XCLIPFRAME, which reads 2 as in AutoCAD 2021: the frames vary. These
+                            // tests are on a drawing whose frames are set alike.
+                            Assert.Equal("Frames vary*", model.CurrentFrame);
+                            model.Document.Database.XclipFrame = 1;
+                        }
+
                         var workspace = new CadWorkspace { DataContext = model };
                         var shown = new List<string>();
                         model.ShowBlocksPalette = palette => Shown(shown, "palette " + palette.Tab);

@@ -69,15 +69,18 @@ namespace OpenCAD2D.Wpf.UnitTest
         // ---- Item 1: IMAGEFRAME, XCLIPFRAME and WIPEOUTFRAME live updates
 
         [Theory]
-        [InlineData("IMAGEFRAME")]
-        [InlineData("XCLIPFRAME")]
-        [InlineData("WIPEOUTFRAME")]
-        public void FrameVariable_ChangedThroughEditor_UpdatesTheRowAtOnce_AndUndoBringsTheOldValueBack(string name)
+        [InlineData("IMAGEFRAME", "1")]
+        [InlineData("XCLIPFRAME", "2")]
+        [InlineData("WIPEOUTFRAME", "1")]
+        public void FrameVariable_ChangedThroughEditor_UpdatesTheRowAtOnce_AndUndoBringsTheOldValueBack(
+            string name,
+            string read
+        )
         {
             MainViewModel model = Opened();
             SystemVariablesViewModel dialog = Shown(model);
             SystemVariableRow row = Row(dialog, name);
-            Assert.Equal("1", row.Value);
+            Assert.Equal(read, row.Value);
 
             model.Session.Editor.SetVariable(name, 0);
 
@@ -87,23 +90,24 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             model.Execute("U");
 
-            Assert.Equal("1", row.Value);
-            Assert.Equal("1", dialog.TypedText);
+            Assert.Equal(read, row.Value);
+            Assert.Equal(read, dialog.TypedText);
         }
 
         [Theory]
-        [InlineData("IMAGEFRAME")]
-        [InlineData("XCLIPFRAME")]
-        [InlineData("WIPEOUTFRAME")]
+        [InlineData("IMAGEFRAME", "1")]
+        [InlineData("XCLIPFRAME", "2")]
+        [InlineData("WIPEOUTFRAME", "1")]
         public void FrameVariable_ChangedThroughEditorWithIdleRefresh_QueuesRefresh_AndUndoBringsTheOldValueBack(
-            string name
+            string name,
+            string read
         )
         {
             MainViewModel model = Opened();
             var queue = new List<Action>();
             SystemVariablesViewModel dialog = Shown(model, queue);
             SystemVariableRow row = Row(dialog, name);
-            Assert.Equal("1", row.Value);
+            Assert.Equal(read, row.Value);
 
             model.Session.Editor.SetVariable(name, 0);
 
@@ -115,20 +119,23 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             model.Document.Undo();
 
-            Assert.Equal("1", row.Value);
-            Assert.Equal("1", dialog.TypedText);
+            Assert.Equal(read, row.Value);
+            Assert.Equal(read, dialog.TypedText);
         }
 
         [Theory]
-        [InlineData("IMAGEFRAME")]
-        [InlineData("XCLIPFRAME")]
-        [InlineData("WIPEOUTFRAME")]
-        public void FrameVariable_TypedAtCommandLine_UpdatesTheRowAtOnce_AndUndoBringsTheOldValueBack(string name)
+        [InlineData("IMAGEFRAME", "1")]
+        [InlineData("XCLIPFRAME", "2")]
+        [InlineData("WIPEOUTFRAME", "1")]
+        public void FrameVariable_TypedAtCommandLine_UpdatesTheRowAtOnce_AndUndoBringsTheOldValueBack(
+            string name,
+            string read
+        )
         {
             MainViewModel model = Opened();
             SystemVariablesViewModel dialog = Shown(model);
             SystemVariableRow row = Row(dialog, name);
-            Assert.Equal("1", row.Value);
+            Assert.Equal(read, row.Value);
 
             model.Execute(name);
             model.Execute("0");
@@ -138,7 +145,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             model.Execute("U");
 
-            Assert.Equal("1", row.Value);
+            Assert.Equal(read, row.Value);
         }
 
         [Fact]
