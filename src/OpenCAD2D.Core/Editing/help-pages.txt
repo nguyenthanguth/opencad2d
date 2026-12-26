@@ -162,6 +162,7 @@ CONVERTPSTYLES editing.html#the-commands
 COPY editing.html#copys-options-selectsimilar-addselected-and-the-text-window
 COPYBASE editing.html#the-commands
 COPYCLIP editing.html#the-commands
+COPYHIST editing.html#the-commands
 COPYM editing.html#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount
 COPYTOLAYER editing.html#the-commands
 CUI editing.html#the-commands
@@ -455,6 +456,7 @@ SHOWPALETTES editing.html#the-commands
 SKETCH editing.html#limits-time-status-fill-qtext-multiple-trace-sketch-massprop-minsert-and-diminspect
 SNAP editing.html#the-commands
 SOLID editing.html#the-commands
+SPACETRANS editing.html#the-commands
 SPELL editing.html#the-commands
 SPLINE editing.html#the-commands
 SPLINEDIT editing.html#the-commands

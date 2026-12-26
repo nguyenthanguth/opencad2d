@@ -40,23 +40,21 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ConvertPsToMs_IsGreyNotBuilt_BecauseAutoCadsItemRunsSpacetrans_AndDoesNotStartChspace()
+        public void ConvertPsToMs_RunsSpacetrans_AsAutoCadsItem_WhichTheModelTabRefuses()
         {
             MainViewModel model = Open();
-            Assert.Null(model.Session.Registry.Find("SPACETRANS"));
 
             CadMenuItemViewModel convert = Item(model.CanvasMenu(), "Convert PS to MS");
-            Assert.False(convert.IsEnabled);
-            Assert.Equal(MainViewModel.NotBuiltYet, convert.ToolTip);
+            Assert.True(convert.IsEnabled);
             Assert.Equal('v', convert.AccessKey);
             convert.Command.Execute(null);
 
             Assert.False(model.Session.IsRunning);
-            Assert.DoesNotContain("** Command not allowed in Model Tab **", model.Session.History);
+            Assert.Contains("** Command not allowed in Model Tab **", model.Session.History);
         }
 
         [Fact]
-        public void OnThePaperOfALayout_TheGreyItemReadsConvertMsToPs()
+        public void OnThePaperOfALayout_TheItemReadsConvertMsToPs_AndAsksSpacetransQuestion()
         {
             using (var folder = new TestFolder())
             {
@@ -65,9 +63,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Document.CurrentSpace = model.Document.Spaces.First(s => !s.IsModel);
 
                 CadMenuItemViewModel convert = Item(model.CanvasMenu(), "Convert MS to PS");
-                Assert.False(convert.IsEnabled);
-                Assert.Equal(MainViewModel.NotBuiltYet, convert.ToolTip);
+                Assert.True(convert.IsEnabled);
                 Assert.DoesNotContain(model.CanvasMenu(), i => i.Header == "Convert PS to MS");
+                convert.Command.Execute(null);
+
+                Assert.Equal("SPACETRANS", model.Session.Current.Name);
             }
         }
 
