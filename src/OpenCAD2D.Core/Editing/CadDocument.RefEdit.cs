@@ -623,6 +623,15 @@ namespace OpenCAD2D
             // A framed text's border polyline is part of it and joins no working set.
             taken.RemoveAll(CadTextBorders.IsBorder);
 
+            // The copies are made in the order the block draws its objects in, so that they are drawn as it draws them.
+            if (last.Content.DrawOrderTable != null)
+            {
+                var places = DrawnOrderOf(last.Content)
+                    .Select((entity, at) => new KeyValuePair<DxfEntity, int>(entity, at))
+                    .ToDictionary(p => p.Key, p => p.Value);
+                taken = taken.OrderBy(e => places.TryGetValue(e, out int at) ? at : int.MaxValue).ToList();
+            }
+
             if (taken.Count == 0)
             {
                 return CadEditResult.Refuse(CadRefEdit.NoObjects);
@@ -1192,6 +1201,111 @@ namespace OpenCAD2D
             return result;
         }
 
+        // The objects of a block in the order they are drawn in: by its draw order table, else as they stand in it.
+        private static List<DxfEntity> DrawnOrderOf(DxfBlockTableRecord block) =>
+            (block.DrawOrderTable?.GetFullDrawOrder() ?? (IEnumerable<DxfEntity>)block)
+                .Where(e => !e.IsErased)
+                .ToList();
+
+        // The order a block draws its objects in, read before the save takes the working set's originals out, and given to
+        // what comes back: where the block held a draw order table, or DRAWORDER turned the copies round. What comes back
+        // takes the places of the originals, in the order the copies are drawn in; what is more than them goes on top.
+        private sealed class RefEditOrder
+        {
+            private readonly DxfBlockTableRecord _block;
+            private readonly List<DxfEntity> _was;
+            private readonly bool _tabled;
+            private readonly HashSet<DxfEntity> _taken = new HashSet<DxfEntity>();
+
+            internal RefEditOrder(DxfBlockTableRecord block)
+            {
+                _block = block;
+                _was = DrawnOrderOf(block);
+                _tabled = block.DrawOrderTable != null;
+            }
+
+            internal void Takes(DxfEntity original)
+            {
+                if (original != null)
+                {
+                    _taken.Add(original);
+                }
+            }
+
+            // The copies of the space, each with what it was saved as, in the order they were made.
+            internal void Give(List<KeyValuePair<DxfEntity, DxfEntity>> saved)
+            {
+                if (saved.Count == 0 || !(saved[0].Key.Owner is DxfBlockTableRecord space))
+                {
+                    return;
+                }
+
+                var drawn = new Dictionary<DxfEntity, int>();
+
+                foreach (DxfEntity entity in DrawnOrderOf(space))
+                {
+                    drawn[entity] = drawn.Count;
+                }
+
+                List<int> places = saved.Select(p => drawn.TryGetValue(p.Key, out int at) ? at : int.MaxValue).ToList();
+
+                if (!_tabled && places.SequenceEqual(places.OrderBy(at => at)))
+                {
+                    return;
+                }
+
+                var backs = new Queue<DxfEntity>(
+                    Enumerable.Range(0, saved.Count).OrderBy(i => places[i]).ThenBy(i => i).Select(i => saved[i].Value)
+                );
+                var order = new List<DxfEntity>();
+
+                foreach (DxfEntity entity in _was)
+                {
+                    if (!_taken.Contains(entity))
+                    {
+                        order.Add(entity);
+                    }
+                    else if (backs.Count > 0)
+                    {
+                        order.Add(backs.Dequeue());
+                    }
+                }
+
+                order.AddRange(backs);
+                Put(order);
+            }
+
+            // MoveToTop keeps the order of what it moves among itself, so each run that already stands in order goes at once.
+            private void Put(List<DxfEntity> order)
+            {
+                var at = new Dictionary<DxfEntity, int>();
+
+                foreach (DxfEntity entity in DrawnOrderOf(_block))
+                {
+                    at[entity] = at.Count;
+                }
+
+                DxfDrawOrderTable table = _block.CreateDrawOrderTable();
+                var run = new List<DxfEntity>();
+
+                foreach (DxfEntity entity in order.Where(at.ContainsKey))
+                {
+                    if (run.Count > 0 && at[entity] < at[run[run.Count - 1]])
+                    {
+                        table.MoveToTop(run.ToArray());
+                        run.Clear();
+                    }
+
+                    run.Add(entity);
+                }
+
+                if (run.Count > 0)
+                {
+                    table.MoveToTop(run.ToArray());
+                }
+            }
+        }
+
         // The arrays of the block are tied to what took the places of their INSERTs and paths. One the working set holds as an
         // array is written as it stands there, so that what the edit changed of it stays. Where the set could not tie it to its
         // path (a reference scaled, or the path left in the block) and the array was not moved, it is tied there again and its
@@ -1390,6 +1504,7 @@ namespace OpenCAD2D
                 new List<(string Handle, CadArrays.Record Record, DxfBlockTableRecord Items, GeoTransform3 Placed)>();
             var finished = new List<DxfEntity>();
             var backs = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+            var order = save ? new RefEditOrder(block) : null;
 
             // The array the block held is tied to what takes its place once every object is back.
             void Array(DxfEntity original)
@@ -1415,6 +1530,7 @@ namespace OpenCAD2D
                 if (pair.Original != RefEditPair.None)
                 {
                     originals.TryGetValue(pair.Original, out original);
+                    order?.Takes(original);
                 }
 
                 if (save)
@@ -1518,6 +1634,7 @@ namespace OpenCAD2D
 
                 List<KeyValuePair<DxfEntity, DxfEntity>> set = saved.Where(p => working.Contains(p.Key)).ToList();
                 RetieArrays(database, block, arrays, backs, originals, set, taken);
+                order.Give(saved);
             }
 
             foreach (DxfEntity added in finished.Concat(made))
@@ -2061,6 +2178,7 @@ namespace OpenCAD2D
                     }
 
                     GeoTransform3 inverse = BackFrom(placing);
+                    var order = new RefEditOrder(file.ModelSpace);
 
                     // The constraints of the file come out first: an original erased would take them all along.
                     CadConstraintSet constraints = CadConstraints.TakeOut(file);
@@ -2073,6 +2191,7 @@ namespace OpenCAD2D
                             && !original.IsErased
                         )
                         {
+                            order.Takes(original);
                             CadTextBorders.EraseWith(file, original);
                             CadArrays.ReleaseOf(file, original);
                             original.Erase();
@@ -2105,6 +2224,9 @@ namespace OpenCAD2D
 
                     notes.AddRange(hostEntities.Count == 0 ? Array.Empty<string>() : file.CopyWarnings);
                     CadArrays.FollowCopies(file, copies);
+                    order.Give(
+                        hostEntities.Zip(copies, (a, b) => new KeyValuePair<DxfEntity, DxfEntity>(a, b)).ToList()
+                    );
                     GiveOwnNames(file, copies.Concat(brought).ToList(), before);
                     notes.AddRange(AddedSymbolLines(file, before));
 
@@ -2668,8 +2790,10 @@ namespace OpenCAD2D
                 .SequenceEqual(view.ModelSpace.Select(entity => entity.Handle), StringComparer.OrdinalIgnoreCase);
 
         // A LWPOLYLINE of the edit holds no layer for each vertex: those of a POLYLINE of the file that were on another
-        // layer than the polyline go back onto theirs: to the vertex at the same point, so that a polyline reversed, or
-        // given or short of a vertex, keeps them, and else, where it has as many vertices as before, to the one in its place.
+        // layer than the polyline go back onto theirs. Where the sides keep their lengths one way round and not the other (all
+        // moved, turned or scaled, reversed or not), the vertices go by their order; else to the vertex at the same point, so
+        // that a polyline given or short of a vertex keeps them, and else, where it has as many as before, to the one in its
+        // place.
         private static void GiveVertexLayers(DxfEntity old, DxfEntity written)
         {
             if (!(old is DxfPolyline2d from && written is DxfPolyline2d to))
@@ -2691,11 +2815,21 @@ namespace OpenCAD2D
                 && Enumerable.Range(0, after.Count).All(i => Same(i, after.Count - 1 - i))
                 && !Enumerable.Range(0, after.Count).All(i => Same(i, i));
 
+            bool forward = false;
+
+            if (before.Count == after.Count && before.Count > 2)
+            {
+                bool along = SidesKept(before, after, from.Closed, false);
+                bool against = SidesKept(before, after, from.Closed, true);
+                forward = along && !against;
+                reversed = against && !along || reversed && along == against;
+            }
+
             for (int i = 0; i < after.Count; i++)
             {
-                if (reversed)
+                if (reversed || forward)
                 {
-                    source[i] = after.Count - 1 - i;
+                    source[i] = reversed ? after.Count - 1 - i : i;
                     taken[source[i]] = true;
                     continue;
                 }
@@ -2729,6 +2863,33 @@ namespace OpenCAD2D
                     after[i].Layer = before[j].Layer;
                 }
             }
+        }
+
+        // Whether the sides of the written vertices are those of the stored ones in their order, or in the other order, each by
+        // one factor: what a move, a turn, a mirror or a scale leaves them.
+        private static bool SidesKept(List<DxfVertex2d> before, List<DxfVertex2d> after, bool closed, bool reversed)
+        {
+            int count = before.Count;
+            int sides = closed ? count : count - 1;
+
+            double Side(List<DxfVertex2d> vertices, int i) =>
+                vertices[i].Position.DistanceTo(vertices[(i + 1) % count].Position);
+
+            double[] was = Enumerable.Range(0, sides).Select(i => Side(before, i)).ToArray();
+            double[] now = Enumerable.Range(0, sides).Select(i => Side(after, i)).ToArray();
+
+            if (!(was.Sum() > 0.0))
+            {
+                return false;
+            }
+
+            double factor = now.Sum() / was.Sum();
+            double near = Tolerance.Default.EqualPoint * Math.Max(1.0, factor);
+
+            // Reversed, the side from the vertex i goes to the one that stood from count - 2 - i, the closing side to itself.
+            return Enumerable
+                .Range(0, sides)
+                .All(i => Math.Abs(now[i] - factor * was[reversed ? (2 * count - 2 - i) % count : i]) <= near);
         }
 
         private static InvalidOperationException Unlinkable() =>

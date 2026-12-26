@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
@@ -34,6 +36,98 @@ namespace OpenCAD2D
                 || label == "Model text height"
                 || IsShownPlaceRow(CadCommands.ShownText(document, text), label)
             );
+
+        /// <summary>
+        /// The scale factors of an INSERT of an annotative block of several scales given at the current one alone, as AutoCAD
+        /// 2021's entmod of 41 writes them: at 1:50 current a block set at 2 is 100 in the context of 1:50 and stays 1 in that
+        /// of 1:1; the record takes them where 1:50 is the default. Its attributes move about the insertion point with the
+        /// block and keep their height. False, and nothing done, for any other INSERT.
+        /// </summary>
+        internal static bool ScaleShownInsert(CadDocument document, DxfBlockReference insert, GeoVector3 factors)
+        {
+            List<CadCommands.AnnotationScaleContextInfo> contexts = CadCommands.ReadAnnotationScaleContexts(insert);
+
+            if (
+                !(
+                    CadCommands.CurrentContext(document, insert, contexts)
+                    is CadCommands.AnnotationScaleContextInfo current
+                )
+            )
+            {
+                return false;
+            }
+
+            const string Marker = "AcDbAnnotScaleObjectContextData";
+            Dictionary<int, string> values = CadCommands.ReadContextValues(
+                current.Item,
+                Marker,
+                new[] { 50, 10, 20, 30, 41, 42, 43 }
+            );
+            double Held(int code, double otherwise) =>
+                values.TryGetValue(code, out string held)
+                    ? double.Parse(held, CultureInfo.InvariantCulture)
+                    : otherwise;
+
+            // Where the block stands and how it is turned and scaled at this scale, which its attributes are moved by.
+            double turn = Held(50, 0.0) * (Math.PI / 180.0);
+            var was = new GeoVector3(Held(41, 1.0), Held(42, 1.0), Held(43, 1.0));
+            var axes = new DxfOcsTransform.Axes(insert.Normal);
+            GeoVector3 at = axes.ToWorld(new GeoVector3(Held(10, 0.0), Held(20, 0.0), Held(30, 0.0)));
+            double cos = Math.Cos(turn);
+            double sin = Math.Sin(turn);
+
+            foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+            {
+                GeoPoint3 old = CadCommands.ShownText(document, attribute).Position;
+                GeoVector3 offset = axes.FromWorld(new GeoVector3(old.X - at.X, old.Y - at.Y, old.Z - at.Z));
+                double along = (offset.X * cos + offset.Y * sin) * (factors.X / was.X);
+                double up = (offset.Y * cos - offset.X * sin) * (factors.Y / was.Y);
+                GeoVector3 to =
+                    at + axes.ToWorld(new GeoVector3(along * cos - up * sin, along * sin + up * cos, offset.Z));
+
+                if (Math.Abs(to.X - old.X) > 0.0 || Math.Abs(to.Y - old.Y) > 0.0)
+                {
+                    WriteTextPosition(document, attribute, "Position X", to.X);
+                    WriteTextPosition(document, attribute, "Position Y", to.Y);
+                }
+            }
+
+            double[] each = { factors.X, factors.Y, factors.Z };
+
+            if (current.IsDefault)
+            {
+                List<KeyValuePair<int, string>> record = Pairs(insert.Item.File.TailOf(insert.Item, 0));
+
+                for (int i = 0; i < 3; i++)
+                {
+                    var group = new KeyValuePair<int, string>(
+                        41 + i,
+                        each[i].ToString("R", CultureInfo.InvariantCulture)
+                    );
+                    int place = record.FindIndex(g => g.Key == group.Key);
+
+                    if (place >= 0)
+                    {
+                        record[place] = group;
+                    }
+                    else
+                    {
+                        // After the point (30) or the factor before it.
+                        record.Insert(record.FindIndex(g => g.Key == (i == 0 ? 30 : 40 + i)) + 1, group);
+                    }
+                }
+
+                insert.Item.File.ReplaceTail(insert.Item, 0, record);
+            }
+
+            for (int i = 0; i < 3; i++)
+            {
+                values[41 + i] = each[i].ToString("R", CultureInfo.InvariantCulture);
+            }
+
+            CadCommands.WriteContextValues(current.Item, Marker, values);
+            return true;
+        }
 
         /// <summary>
         /// Gives <paramref name="place"/> an annotative TEXT of several scales as the current one shows it, and keeps what it

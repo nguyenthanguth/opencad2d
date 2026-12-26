@@ -67,11 +67,10 @@ namespace OpenCAD2D
             }
 
             c.OpenUndoStep();
+            Unmask(c, texts);
 
             foreach (DxfEntity text in texts)
             {
-                Unmask(c, text);
-
                 if (text is DxfMText words)
                 {
                     MaskBackground(c, words, factor);
@@ -125,14 +124,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            int removed = 0;
             c.OpenUndoStep();
-
-            foreach (string handle in c.Selected)
-            {
-                DxfEntity text = c.Document.FindEntity(handle);
-                removed += text != null && Unmask(c, text) ? 1 : 0;
-            }
+            int removed = Unmask(c, c.Selected.Select(h => c.Document.FindEntity(h)).Where(e => e != null).ToList());
 
             c.Write(
                 removed == 0 ? "No masked text objects selected."
@@ -144,55 +137,72 @@ namespace OpenCAD2D
         private static bool IsMaskable(DxfEntity entity) =>
             entity is DxfMText || entity is DxfDBText && !(entity is DxfAttributeDefinition);
 
-        // The mask of a text taken off; false where it had none.
-        private static bool Unmask(CadCommandContext c, DxfEntity text)
+        // The masks of texts taken off, all in one edit and with one look through the groups: an edit and a look for each text
+        // took 2.7 s for 1 000. Gives how many of the texts had one.
+        private static int Unmask(CadCommandContext c, IReadOnlyList<DxfEntity> texts)
         {
-            bool removed = false;
+            var wanted = new HashSet<string>(texts.Select(t => t.Handle), StringComparer.OrdinalIgnoreCase);
+            var unmasked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var records = new List<CadEditRecord>();
+            var groups = new List<DxfGroup>();
+            var masks = new List<DxfEntity>();
 
-            foreach (DxfGroup group in c.Document.Groups().ToList())
+            foreach (DxfGroup group in c.Document.Groups())
             {
                 DxfEntity[] members = group.GetAllEntityIds();
 
-                if (members.Length != 2 || !members.Any(m => m.Handle == text.Handle))
+                if (members.Length != 2)
                 {
                     continue;
                 }
 
-                DxfEntity mask = members.First(m => m.Handle != text.Handle);
-
-                if (!(mask is DxfWipeout || mask is DxfSolid || mask is DxfFace))
+                // Of two texts wanted in one group neither is a mask, so the first found that is one decides.
+                for (int i = 0; i < 2; i++)
                 {
-                    continue;
-                }
+                    DxfEntity mask = members[1 - i];
 
-                c.Apply(
-                    new[]
+                    if (
+                        wanted.Contains(members[i].Handle)
+                        && (mask is DxfWipeout || mask is DxfSolid || mask is DxfFace)
+                        && taken.Add(mask.Handle)
+                    )
                     {
-                        new CadEditRecord(CadEditRecordKind.Erased, mask.Handle),
-                        new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group", group.Name, null)
-                        {
-                            DrawsNothing = true,
-                        },
-                    },
-                    s =>
-                    {
-                        group.Erase();
-                        s.Document.FindEntity(mask.Handle).Erase();
+                        records.Add(new CadEditRecord(CadEditRecordKind.Erased, mask.Handle));
+                        records.Add(
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group", group.Name, null)
+                            {
+                                DrawsNothing = true,
+                            }
+                        );
+                        groups.Add(group);
+                        masks.Add(mask);
+                        unmasked.Add(members[i].Handle);
+                        break;
                     }
-                );
-                removed = true;
+                }
             }
 
-            if (text is DxfMText words && words.BackgroundFill)
+            var backgrounds = texts.OfType<DxfMText>().Where(t => t.BackgroundFill).ToList();
+
+            foreach (DxfMText words in backgrounds)
             {
-                c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, words.Handle, "Background mask") },
-                    _ => words.BackgroundFill = false
-                );
-                removed = true;
+                records.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, words.Handle, "Background mask"));
+                unmasked.Add(words.Handle);
             }
 
-            return removed;
+            if (records.Count == 0)
+            {
+                return 0;
+            }
+
+            CadEditResult result = c.Apply(records, s =>
+            {
+                groups.ForEach(g => g.Erase());
+                masks.ForEach(m => s.Document.FindEntity(m.Handle).Erase());
+                backgrounds.ForEach(t => t.BackgroundFill = false);
+            });
+            return result.Succeeded ? unmasked.Count : 0;
         }
 
         // An MTEXT's border offset factor is 1 where the mask meets the words and 5 at most.

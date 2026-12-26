@@ -390,7 +390,7 @@ namespace OpenCAD2D
                         shown.Contents,
                         P2(shown.Location),
                         shown.TextHeight,
-                        shown.Rotation,
+                        CadMTextEdit.EditorRotation(shown),
                         shown.Width,
                         own.TextStyleName,
                         (int)shown.Attachment
@@ -402,7 +402,7 @@ namespace OpenCAD2D
                         CadFields.CodesOf(mtext),
                         P2(mtext.Location),
                         mtext.TextHeight,
-                        mtext.Rotation,
+                        CadMTextEdit.EditorRotation(mtext),
                         mtext.Width,
                         mtext.TextStyleName,
                         (int)mtext.Attachment

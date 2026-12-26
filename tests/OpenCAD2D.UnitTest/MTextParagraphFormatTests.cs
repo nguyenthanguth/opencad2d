@@ -249,7 +249,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, editor.ParagraphCount);
         }
 
-        private CadDocument Document(string contents, out DxfMText mtext)
+        private CadDocument Document(string contents, double width, out DxfMText mtext)
         {
             _folder.Write("test.shx", ShxFiles.Unifont());
             var database = new DxfDatabase("AC1027");
@@ -259,7 +259,7 @@ namespace OpenCAD2D.UnitTest
                 Contents = contents,
                 Location = new GeoPoint3(0, 0, 0),
                 TextHeight = 10.0,
-                Width = 0.0,
+                Width = width,
             };
             database.ModelSpace.AppendEntity(mtext);
             mtext.TextStyleName = "OC_SHX";
@@ -275,8 +275,9 @@ namespace OpenCAD2D.UnitTest
         public void ADecimalStop_SetsTheWordOnItsOwnSeparator_OrItsEndWithoutOne(string contents, double foot)
         {
             // AutoCAD 2021 exploded \pxtD,16;A^I12,5 with 12,5 set as \pxtd16;A^I12.5 is, and 12.5 under D, as 12,5 under d:
-            // on its end. Here a stop at 40; II is 8 across, a letter 4, an I's line 1 in from its pen.
-            CadDocument document = Document(contents, out _);
+            // on its end. Here a stop at 40; II is 8 across, a letter 4, an I's line 1 in from its pen. In a width of 200: of no
+            // width it takes no stop, and measures the three 61.6667, 60 and 61.6667 wide, as with no code.
+            CadDocument document = Document(contents, 200.0, out _);
             DisplayText2 shown = document.GetDisplay(document.ModelSpace).Items.OfType<DisplayText2>().Single();
             DisplayText2 word = shown.Parts.OfType<DisplayText2>().ToArray()[1];
             Assert.Equal(foot, word.Strokes[0][0], 9);

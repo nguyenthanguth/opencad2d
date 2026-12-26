@@ -140,7 +140,11 @@ namespace OpenCAD2D.UnitTest
         public void ATabPutsTheInkOfTheNextWordOnTheNextStop_FourHeightsApartUnlessTheParagraphSetsItsOwn()
         {
             Foot(40.0, -10.0, Lines(Shown("I\tI"))[1]);
-            Foot(25.0, -10.0, Lines(Shown("\\pxt2.5;I\tI"))[1]);
+            Foot(25.0, -10.0, Lines(Shown("\\pxt2.5;I\tI", 200.0))[1]);
+
+            // An MTEXT of no width takes no stop of its own: AutoCAD 2021 measures "I\tI" 10 high 43.3333 wide with the stop
+            // and without it there, and 28.3333 with it in a width of 200.
+            Foot(40.0, -10.0, Lines(Shown("\\pxt2.5;I\tI"))[1]);
         }
 
         [Theory]
