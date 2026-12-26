@@ -65,9 +65,9 @@ namespace OpenCAD2D
                 {
                     c.Write(
                         "Minimum arc length: "
-                            + Length(least)
+                            + Length(c, least)
                             + "   Maximum arc length: "
-                            + Length(most)
+                            + Length(c, most)
                             + "   Style: "
                             + (calligraphy ? "Calligraphy" : "Normal")
                             + "   Type: "
@@ -255,7 +255,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForDistance("Specify minimum length of arc", null, null, Length(least));
+                yield return CadPrompt.ForDistance("Specify minimum length of arc", null, null, Length(c, least));
                 minimum = c.Input.Kind == CadInputKind.Number ? c.Input.Number : least;
 
                 if (minimum > 0.0)
@@ -267,7 +267,7 @@ namespace OpenCAD2D
             }
 
             double offered = Math.Max(minimum, most);
-            yield return CadPrompt.ForDistance("Specify maximum length of arc", null, null, Length(offered));
+            yield return CadPrompt.ForDistance("Specify maximum length of arc", null, null, Length(c, offered));
             double maximum = c.Input.Kind == CadInputKind.Number ? c.Input.Number : offered;
             c.Remember("revcloud.least", minimum);
             c.Remember("revcloud.most", maximum >= minimum ? maximum : minimum);
@@ -285,7 +285,7 @@ namespace OpenCAD2D
                     "Specify approximate length of arc",
                     null,
                     null,
-                    Length(approximate)
+                    Length(c, approximate)
                 );
                 double length = c.Input.Kind == CadInputKind.Number ? c.Input.Number : approximate;
 

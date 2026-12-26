@@ -1584,6 +1584,33 @@ namespace OpenCAD2D
             + CadCommandContext.Length(point.Y)
             + (withZ ? "," + CadCommandContext.Length(point.Z) : string.Empty);
 
+        // The reals AutoCAD 2021 offers to four places whatever LUNITS and LUPREC are (GFCLRLUM to nine); every other real and
+        // every point it offers as a length.
+        private static readonly string[] Factors =
+        {
+            "CELTSCALE",
+            "CMLSCALE",
+            "DIMALTF",
+            "DIMLFAC",
+            "DIMTFAC",
+            "DIMTVP",
+            "GFCLRLUM",
+            "HPGAPTOL",
+            "HPSCALE",
+            "LTSCALE",
+            "TSPACEFAC",
+        };
+
+        /// <summary>The value SETVAR offers: ELEVATION -5.125 at LUPREC 2 as -5.13, LTSCALE 1 as 1.0000.</summary>
+        private string Offered(CadCommandContext c, double value, bool plain) =>
+            plain || Array.IndexOf(Factors, Name) >= 0 ? Show(value, plain) : c.FormatLength(value);
+
+        private static string Offered(CadCommandContext c, GeoPoint3 point, bool withZ) =>
+            c.FormatLength(point.X)
+            + ","
+            + c.FormatLength(point.Y)
+            + (withZ ? "," + c.FormatLength(point.Z) : string.Empty);
+
         /// <summary>Writes a refusal line, splitting on newlines when AutoCAD prints multiple lines (such as <c>*Invalid*</c>).</summary>
         private static void WriteRefusal(CadCommandContext c, string refused)
         {
@@ -1708,7 +1735,7 @@ namespace OpenCAD2D
             while (true)
             {
                 double old = get(c.Session);
-                yield return CadPrompt.ForDistance(variable.Message, null, null, Show(old, plain));
+                yield return CadPrompt.ForDistance(variable.Message, null, null, variable.Offered(c, old, plain));
 
                 if (
                     c.Input.Kind != CadInputKind.Number
@@ -2061,7 +2088,7 @@ namespace OpenCAD2D
         {
             GeoPoint3 last = c.Session.LastPoint3;
             yield return CadPrompt
-                .ForPoint(variable.Message, null, null, Show(P3(get()), false))
+                .ForPoint(variable.Message, null, null, Offered(c, P3(get()), false))
                 .MeasuringFromLastPoint()
                 .Planar()
                 .Refusing("Invalid 2D point.");
@@ -2097,7 +2124,7 @@ namespace OpenCAD2D
             GeoPoint3 old = get(c.Session);
             GeoPoint3 last = c.Session.LastPoint3;
             CadPrompt prompt = CadPrompt
-                .ForPoint(variable.Message, null, null, Show(old, true))
+                .ForPoint(variable.Message, null, null, Offered(c, old, true))
                 .MeasuringFromLastPoint();
             yield return prompt;
 
@@ -2147,7 +2174,7 @@ namespace OpenCAD2D
             GeoPoint3 old = get(c.Session);
             GeoPoint3 last = c.Session.LastPoint3;
             CadPrompt prompt = CadPrompt
-                .ForPoint(variable.Message, null, null, Show(old, withZ))
+                .ForPoint(variable.Message, null, null, Offered(c, old, withZ))
                 .MeasuringFromLastPoint();
 
             // A point of two coordinates is refused as AutoCAD refuses SNAPBASE abc or SNAPBASE 1,2,3.

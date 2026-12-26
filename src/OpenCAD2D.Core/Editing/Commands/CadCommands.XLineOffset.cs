@@ -201,7 +201,7 @@ namespace OpenCAD2D
                         "Specify offset distance",
                         null,
                         new[] { "Through" },
-                        distance < 0.0 ? "Through" : Length(distance),
+                        distance < 0.0 ? "Through" : Length(c, distance),
                         true
                     )
                     .TakingDistance();

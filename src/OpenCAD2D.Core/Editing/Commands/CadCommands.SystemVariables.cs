@@ -934,7 +934,7 @@ namespace OpenCAD2D
                     .Recorded(CadEditRecordKind.TableChanged)
                     .RedrawingFrames(CadFrameUsers.OfClippedReferences)
                     .Regenerating()
-                    // AutoCAD 2021 reads XCLIPFRAME 2 where the header gives none, 1 is shown here.
+                    // A header that gives none reads 2, as in AutoCAD 2021: 2 set there is written all the same.
                     .WrittenWhileAbsent(s =>
                         s.Document.Database.GetHeader("$XCLIPFRAME") == null
                         && string.CompareOrdinal(s.Document.Database.Version ?? "AC1032", "AC1018") >= 0
@@ -1691,7 +1691,7 @@ namespace OpenCAD2D
 
         private static void SetXclipFrame(DxfDatabase database, int value)
         {
-            // The library writes a number only where it differs from the one read, 1 for a header that gives none: that
+            // The library writes a number only where it differs from the one read, 2 for a header that gives none: that
             // header is written by way of another number.
             if (database.GetHeader("$XCLIPFRAME") == null && value == database.XclipFrame)
             {

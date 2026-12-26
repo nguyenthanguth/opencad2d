@@ -501,7 +501,7 @@ namespace OpenCAD2D
             // 2021 asks them ("Value must be positive." and "Value must be positive and nonzero.").
             while (true)
             {
-                yield return CadPrompt.ForDistance("Specify inside diameter of donut", null, null, Length(inside));
+                yield return CadPrompt.ForDistance("Specify inside diameter of donut", null, null, Length(c, inside));
 
                 if (c.Input.Kind != CadInputKind.Number || c.Input.Number >= 0.0)
                 {
@@ -522,7 +522,7 @@ namespace OpenCAD2D
 
             do
             {
-                yield return CadPrompt.ForDistance("Specify outside diameter of donut", null, null, Length(outside));
+                yield return CadPrompt.ForDistance("Specify outside diameter of donut", null, null, Length(c, outside));
             } while (NotPositive(c));
 
             if (c.Input.Kind == CadInputKind.Number)

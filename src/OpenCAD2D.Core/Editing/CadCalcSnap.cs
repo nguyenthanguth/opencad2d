@@ -946,6 +946,64 @@ namespace OpenCAD2D
             return found.Handle != null;
         }
 
+        /// <summary>
+        /// The point of a circle or an arc taken by TAN or PER deferred where a line of the direction <paramref name="way"/>
+        /// leaves it: along it for TAN, square to it (through the centre) for PER. That is the start of a line whose end was
+        /// typed as @dx,dy, as AutoCAD 2021 draws it: TAN on a circle of 10 about 0,0 and then @20,0 gives the line from
+        /// (0,10) to (20,10). Of two such points the one nearest the pick, and of two as near the one counter-clockwise of
+        /// it; null where the object has no arc that reaches either.
+        /// </summary>
+        internal static GeoPoint2? DeferredAlong(CadCommandSession session, CadDeferredSnap taken, GeoVector2 way)
+        {
+            DxfViewport viewport =
+                taken.ViewportHandle == null ? null : session.Document.FindEntity(taken.ViewportHandle) as DxfViewport;
+            PickIndex space = session.Document.GetPickIndex(
+                viewport == null ? session.Document.WorkingSpace : session.Document.ModelSpace
+            );
+            IEnumerable<DisplayItem2> items = ItemsOf(space, taken.Handle);
+
+            if (viewport != null)
+            {
+                items = items.Select(item => OnSheet(item, viewport)).Where(item => item != null);
+            }
+
+            double along = Math.Atan2(way.Y, way.X);
+            double first = taken.Kind == CadSnapKind.Tangent ? along + Math.PI / 2.0 : along;
+            GeoPoint2? best = null;
+            double nearest = double.MaxValue;
+            bool counterClockwise = false;
+
+            foreach (DisplayArc2 arc in items.OfType<DisplayArc2>())
+            {
+                double pickedAt = Math.Atan2(taken.Pick.Y - arc.Cy, taken.Pick.X - arc.Cx);
+
+                foreach (double theta in new[] { first, first + Math.PI })
+                {
+                    if (!ArcCovers(arc, theta))
+                    {
+                        continue;
+                    }
+
+                    arc.PointAt(theta, out double x, out double y);
+                    var point = new GeoPoint2(x, y);
+                    double distance = (point - taken.Pick).Length;
+                    bool turnedLeft = Math.Sin(theta - pickedAt) > 0.0;
+
+                    if (
+                        distance < nearest - session.Tolerance.EqualPoint
+                        || (distance <= nearest + session.Tolerance.EqualPoint && turnedLeft && !counterClockwise)
+                    )
+                    {
+                        best = point;
+                        nearest = distance;
+                        counterClockwise = turnedLeft;
+                    }
+                }
+            }
+
+            return best;
+        }
+
         private static void SolveItemPair(
             DisplayItem2 item1,
             CadSnapKind kind1,

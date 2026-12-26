@@ -147,6 +147,14 @@ namespace OpenCAD2D
             // COPYCLIP's base point is on the plane of the UCS, which a paste at no height takes to that of its own.
             fragment.Insbase = basePoint
                 ?? (box.IsEmpty ? GeoPoint3.Origin : new GeoPoint3(box.Min.X, box.Min.Y, baseElevation));
+            // The UCS copied in, where it is turned: a paste turns the objects from it to its own, as AutoCAD's WBLOCK and INSERT do.
+            CadUcs ucs = document.Ucs.Working;
+
+            if (!ucs.XAxis.IsEqualTo(GeoVector3.XAxis, Tolerance.Default))
+            {
+                fragment.Ucs = new GeoCoordinateSystem3(GeoPoint3.Origin, ucs.XAxis, ucs.YAxis);
+            }
+
             string plain = words.Count == 0 ? null : string.Join("\r\n", words);
             return new CadClipboardData(
                 fragment.ToText(),
@@ -419,6 +427,16 @@ namespace OpenCAD2D
             double elevation = DrawingElevation(c);
             bool heightGiven = false;
 
+            // From the UCS the objects were copied in to the one they are pasted in. What AutoCAD copied holds them to its UCS
+            // already, as WBLOCK writes them, with the world's in its header.
+            double turn =
+                mode == PasteMode.Original
+                    ? 0.0
+                    : c.Session.Ucs.Angle - Math.Atan2(fragment.Ucsxdir.Y, fragment.Ucsxdir.X);
+            bool turned = Math.Abs(Math.Sin(turn / 2.0)) > 1E-9;
+            double cos = turned ? Math.Cos(turn) : 1.0;
+            double sin = turned ? Math.Sin(turn) : 0.0;
+
             if (mode == PasteMode.Original)
             {
                 if (CameFrom(data, c.Document))
@@ -437,12 +455,12 @@ namespace OpenCAD2D
                             c,
                             fragment,
                             input => new Affine2(
-                                unitScale,
-                                0.0,
-                                0.0,
-                                unitScale,
-                                input.Point.X - basePoint.X * unitScale,
-                                input.Point.Y - basePoint.Y * unitScale
+                                unitScale * cos,
+                                unitScale * sin,
+                                -unitScale * sin,
+                                unitScale * cos,
+                                input.Point.X - (basePoint.X * cos - basePoint.Y * sin) * unitScale,
+                                input.Point.Y - (basePoint.X * sin + basePoint.Y * cos) * unitScale
                             ),
                             Held(fragment)
                         )
@@ -485,7 +503,7 @@ namespace OpenCAD2D
 
             if (mode == PasteMode.Block)
             {
-                PlaceAsBlock(c, data.Drawing, fragment, at, elevation, unitScale);
+                PlaceAsBlock(c, data.Drawing, fragment, at, elevation, unitScale, turned ? turn : 0.0);
                 yield break;
             }
 
@@ -538,6 +556,18 @@ namespace OpenCAD2D
                     transform = GeoTransform3.Translation(move);
                 }
 
+                // A viewport cannot be turned itself: it is moved and scaled with the rest, then turned as ROTATE turns one.
+                GeoTransform3 unturned = transform;
+                GeoTransform3 about = null;
+                var viewports = new List<DxfViewport>();
+
+                if (turned)
+                {
+                    // About the insertion point, where the base point has been put.
+                    about = GeoTransform3.RotationAxis(P3(at, height), GeoVector3.ZAxis, turn);
+                    transform = transform == null ? about : about * transform;
+                }
+
                 IReadOnlyList<DxfEntity> copies;
                 IReadOnlyList<DxfEntity> brought;
 
@@ -559,21 +589,42 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    if (transform != null && !CadBodies.Goes(copy, transform))
+                    GeoTransform3 applied = transform;
+
+                    if (about != null && copy is DxfViewport viewport)
+                    {
+                        applied = unturned;
+                        viewports.Add(viewport);
+                    }
+
+                    if (applied != null && !CadBodies.Goes(copy, applied))
                     {
                         left.Add(copy);
                         copy.Erase();
                         continue;
                     }
 
-                    if (transform != null)
+                    if (applied != null)
                     {
-                        copy.TransformBy(transform);
-                        CadBodies.MoveTie(copy, transform);
+                        copy.TransformBy(applied);
+                        CadBodies.MoveTie(copy, applied);
                     }
 
                     s.Added(c.Space, copy);
                     made?.Add(copy.Handle);
+                }
+
+                // Last, as a clipped one is fitted to its boundary where that has been turned to.
+                foreach (DxfViewport viewport in viewports)
+                {
+                    if (viewport.NonRectClipEntity == null)
+                    {
+                        CadViewportClips.TurnPlain(s, viewport, about, "Rotate");
+                    }
+                    else
+                    {
+                        CadViewportClips.Refit(viewport, about, "Rotate");
+                    }
                 }
 
                 if (transform != null)
@@ -591,14 +642,15 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>A block of the objects of a clipboard's drawing, named after them, put into the drawing with its base point at a point, as PASTEBLOCK puts one.</summary>
+        /// <summary>A block of the objects of a clipboard's drawing, named after them, put into the drawing with its base point at a point and turned about it, as PASTEBLOCK puts one.</summary>
         private static void PlaceAsBlock(
             CadCommandContext c,
             string drawing,
             DxfDatabase fragment,
             GeoPoint2 at,
             double elevation,
-            double unitScale
+            double unitScale,
+            double turn
         )
         {
             string pasted = null;
@@ -620,6 +672,11 @@ namespace OpenCAD2D
                 if (Math.Abs(unitScale - 1.0) > 1E-9)
                 {
                     insert.ScaleFactors = new GeoVector3(unitScale, unitScale, unitScale);
+                }
+
+                if (turn != 0.0)
+                {
+                    insert.Rotation = turn;
                 }
 
                 s.Append(c.Space, insert);
@@ -664,7 +721,7 @@ namespace OpenCAD2D
             c.Session.RaiseInsertBegins(null, null);
             c.Session.RaiseDeepCloneBegins(null);
             c.Session.RaiseInsertOther();
-            PlaceAsBlock(c, data.Drawing, fragment, to, elevation, 1.0);
+            PlaceAsBlock(c, data.Drawing, fragment, to, elevation, 1.0, 0.0);
         }
 
         /// <summary>

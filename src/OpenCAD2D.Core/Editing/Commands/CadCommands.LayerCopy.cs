@@ -365,7 +365,7 @@ namespace OpenCAD2D
                     "Specify displacement",
                     null,
                     null,
-                    Length(0.0) + ", " + Length(0.0) + ", " + Length(0.0)
+                    Length(c, 0.0) + ", " + Length(c, 0.0) + ", " + Length(c, 0.0)
                 );
                 move = c.Input.IsPoint ? AsDisplacement3(c, InputPoint3(c)) : (GeoVector3?)null;
             }

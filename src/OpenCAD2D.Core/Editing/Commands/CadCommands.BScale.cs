@@ -254,7 +254,7 @@ namespace OpenCAD2D
                 do
                 {
                     yield return CadPrompt
-                        .ForDistance("Specify desired text height in paper space units", null, null, Length(kept))
+                        .ForDistance("Specify desired text height in paper space units", null, null, Length(c, kept))
                         .Refusing("Requires numeric distance or two points.");
                 } while (NotPositive(c));
 

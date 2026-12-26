@@ -297,7 +297,7 @@ namespace OpenCAD2D
                             "Specify the distance between columns",
                             null,
                             new[] { "Unit cell" },
-                            Length(across)
+                            Length(c, across)
                         );
 
                         if (c.Input.Is("Unit cell"))
@@ -350,7 +350,12 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance("Specify the distance between rows", null, null, Length(up));
+                        yield return CadPrompt.ForDistance(
+                            "Specify the distance between rows",
+                            null,
+                            null,
+                            Length(c, up)
+                        );
 
                         if (c.Input.Kind == CadInputKind.Number && IsNought(c, c.Input.Number))
                         {
@@ -1615,14 +1620,14 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForDistance(message, null, new[] { "Total", "Expression" }, Length(now));
+                yield return CadPrompt.ForDistance(message, null, new[] { "Total", "Expression" }, Length(c, now));
 
                 if (c.Input.Is("Total"))
                 {
                     // Nought is refused and the total asked again, not the distance between.
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance(total, null, null, Length(now * Math.Max(1, count - 1)));
+                        yield return CadPrompt.ForDistance(total, null, null, Length(c, now * Math.Max(1, count - 1)));
 
                         if (c.Input.Kind != CadInputKind.Number || !IsNought(c, c.Input.Number))
                         {
@@ -1645,7 +1650,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in AskArrayExpression(
                             c,
-                            offerExpressionDefault ? Length(now) : null,
+                            offerExpressionDefault ? Length(c, now) : null,
                             v =>
                                 IsNought(c, v)
                                     ? "The parameter cannot be set to 0.  Enter a non-zero number or expression."
@@ -2073,7 +2078,7 @@ namespace OpenCAD2D
         )
         {
             result.Value = null;
-            string offered = Length(now);
+            string offered = Length(c, now);
             yield return CadPrompt
                 .ForDistance("Specify the incrementing elevation between rows", null, new[] { "Expresson" }, offered)
                 .Hiding("Expression");

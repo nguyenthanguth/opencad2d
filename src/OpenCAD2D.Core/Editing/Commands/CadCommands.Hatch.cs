@@ -940,7 +940,7 @@ namespace OpenCAD2D
                     "Specify spacing between the lines",
                     null,
                     null,
-                    Length(settings.Spacing)
+                    Length(c, settings.Spacing)
                 );
 
                 if (c.Input.Kind == CadInputKind.Number && c.Input.Number <= 1E-9)

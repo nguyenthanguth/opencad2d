@@ -194,7 +194,7 @@ namespace OpenCAD2D
                     "Current text style:  \""
                         + (style ?? "Standard")
                         + "\"  Text height:  "
-                        + Length(DisplayedTextHeight(c, record, height))
+                        + Length(c, DisplayedTextHeight(c, record, height))
                         + "  Annotative:  "
                         + (IsAnnotativeStyle(record) ? "Yes" : "No")
                         + "  Justify:  "
@@ -325,7 +325,7 @@ namespace OpenCAD2D
                     do
                     {
                         yield return CadPrompt
-                            .ForDistance(TextHeightPrompt(record), at, null, Length(height))
+                            .ForDistance(TextHeightPrompt(record), at, null, Length(c, height))
                             .Refusing("Requires numeric distance or second point.")
                             .Previewing(
                                 CadPreview.MakingOne(
@@ -1106,7 +1106,7 @@ namespace OpenCAD2D
                 "Current text style:  \""
                     + (style ?? "Standard")
                     + "\"  Text height:  "
-                    + Length(DisplayedTextHeight(c, record, height))
+                    + Length(c, DisplayedTextHeight(c, record, height))
                     + "  Annotative:  "
                     + (IsAnnotativeStyle(record) ? "Yes" : "No")
             );
@@ -1434,7 +1434,7 @@ namespace OpenCAD2D
                 {
                     DxfTextStyleTableRecord boxRecord = StyleRecord(c, box.Style);
                     yield return CadPrompt
-                        .ForDistance(TextHeightPrompt(boxRecord), a, null, Length(box.Height))
+                        .ForDistance(TextHeightPrompt(boxRecord), a, null, Length(c, box.Height))
                         .Refusing("Requires numeric distance or second point.")
                         .PositiveOnly();
 
@@ -1469,9 +1469,9 @@ namespace OpenCAD2D
                     double unit = box.Height * 5.0 / 3.0;
                     string rangeMessage =
                         "Please specify a line spacing value between "
-                        + Length(0.25 * unit)
+                        + Length(c, 0.25 * unit)
                         + " (0.25x) and "
-                        + Length(4.0 * unit)
+                        + Length(c, 4.0 * unit)
                         + " (4x), inclusive.";
 
                     while (true)
@@ -1602,7 +1602,7 @@ namespace OpenCAD2D
                     if (fixedCount)
                     {
                         yield return CadPrompt
-                            .ForDistance("Specify total width:", a, null, Length(total))
+                            .ForDistance("Specify total width:", a, null, Length(c, total))
                             .Refusing("Requires numeric value.")
                             .PositiveOnly();
                         total = c.Input.Kind == CadInputKind.Number ? c.Input.Number : total;
@@ -1635,19 +1635,19 @@ namespace OpenCAD2D
                     else
                     {
                         yield return CadPrompt
-                            .ForDistance("Specify column width:", a, null, Length(box.ColumnWidth))
+                            .ForDistance("Specify column width:", a, null, Length(c, box.ColumnWidth))
                             .Refusing("Requires numeric value.")
                             .PositiveOnly();
                         box.ColumnWidth = c.Input.Kind == CadInputKind.Number ? c.Input.Number : box.ColumnWidth;
                     }
 
                     yield return CadPrompt
-                        .ForDistance("Specify gutter width:", a, null, Length(box.Gutter))
+                        .ForDistance("Specify gutter width:", a, null, Length(c, box.Gutter))
                         .Refusing("Requires numeric value.")
                         .RefusingNumbers(4);
                     box.Gutter = c.Input.Kind == CadInputKind.Number ? c.Input.Number : box.Gutter;
                     yield return CadPrompt
-                        .ForDistance("Specify column height:", a, null, Length(box.ColumnHeight))
+                        .ForDistance("Specify column height:", a, null, Length(c, box.ColumnHeight))
                         .Refusing("Requires numeric value.")
                         .PositiveOnly();
                     box.ColumnHeight = c.Input.Kind == CadInputKind.Number ? c.Input.Number : box.ColumnHeight;
