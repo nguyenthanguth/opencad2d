@@ -6415,7 +6415,9 @@ namespace OpenCAD2D
         /// Writes into the fitted and aligned TEXT of a drawing opened from a DXF the width factor or the height that fills
         /// its two points, where they are not so already, as AutoCAD 2021 does on opening: "Steel column" in txt.shx, 5 high
         /// from (0, 0) to (100, 0) set to Fit with a width factor of 1 is saved with 1.875. Only a text whose letters are
-        /// read is measured; one in a font that is not found keeps what the file says.
+        /// read is measured; one in a font that is not found keeps what the file says, and so does one with %%c in a TrueType
+        /// font, whose diameter sign the library does not measure as AutoCAD does ("%%c25" of tahoma.ttf aligned over 100 is
+        /// saved 45.67 high by AutoCAD and measured 40.41).
         /// </summary>
         /// <param name="document">The document opened.</param>
         /// <param name="cancellationToken">What stops the opening.</param>
@@ -6440,6 +6442,10 @@ namespace OpenCAD2D
                             && text.HorizontalMode != DxfTextHorizontalMode.TextFit
                         )
                         || text.VerticalMode != DxfTextVerticalMode.TextBase
+                        || (
+                            text.TextString.IndexOf("%%c", StringComparison.OrdinalIgnoreCase) >= 0
+                            && document.IsTrueTypeText(text)
+                        )
                         || !builder.TryFitToPoints(text, out double fit, out _)
                         || Math.Abs(fit - 1.0) <= 1E-9
                     )

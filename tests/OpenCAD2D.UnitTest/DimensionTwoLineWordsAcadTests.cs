@@ -384,6 +384,37 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("A\\XB", text.TextString);
         }
 
+        // AutoCAD 2021 parts the words of an ordinate and of a jogged radius at \X too: the code is never printed.
+        [Fact]
+        public void TheWordsOfAnOrdinateAndOfAJoggedRadiusArePartedAtBackslashX()
+        {
+            CadCommandSession session = Metric(0, 0, null);
+            var circle = new DxfCircle(new GeoPoint3(0, 0, 0), GeoVector3.ZAxis, 500.0);
+            session.Document.Database.ModelSpace.AppendEntity(circle);
+
+            Run(session, "DIMORDINATE", new GeoPoint2(1000, 1000), "T", "<>\\Xa\\Xb", new GeoPoint2(1000, 1500));
+            Run(
+                session,
+                "DIMJOGGED",
+                new[] { circle.Handle },
+                new GeoPoint2(0, -1000),
+                "T",
+                "<>\\Xa\\Xb",
+                new GeoPoint2(300, 0),
+                new GeoPoint2(200, 0)
+            );
+
+            foreach (DxfDimension dimension in session.Document.ModelSpace.Block.OfType<DxfDimension>())
+            {
+                CadCommands.Redraw(dimension);
+                string words = dimension.DimBlock.OfType<DxfMText>().Single().Contents;
+                Assert.Contains("\\Pa\\Xb", words);
+                Assert.DoesNotContain("\\Xa", words);
+            }
+
+            Assert.Equal(2, session.Document.ModelSpace.Block.OfType<DxfDimension>().Count());
+        }
+
         // Group 11 of words at home is the point between the two lines, as AutoCAD 2021 writes it: what the grip of the words
         // and a redraw of words put somewhere go by.
         [Theory]

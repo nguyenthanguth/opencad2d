@@ -79,6 +79,22 @@ namespace OpenCAD2D.UnitTest
             Assert.InRange(height, 2.4, 2.7);
         }
 
+        // A stop set on the width itself is passed over too: in a width of 40 a right stop at 40 (\pxtr16;) is not taken and
+        // one of 41 takes it, as AutoCAD 2021 gives the widths.
+        [Theory]
+        [InlineData(40.0, "\\pxtr16;A\tSteel", 17.558)]
+        [InlineData(41.0, "\\pxtr16;A\tSteel", 40.0)]
+        [InlineData(20.0, "\\pxtr8;A\tSteel", 17.558)]
+        [InlineData(20.0, "\\pxtr7.9;A\tSteel", 19.75)]
+        [InlineData(20.0, "\\pxt8;A\twi", 13.051)]
+        public void AStopOnTheWidthIsPassedOver(double column, string contents, double expected)
+        {
+            (double width, double height) = Size(column, contents);
+
+            Assert.Equal(expected, width, 1);
+            Assert.InRange(height, 2.4, 2.7);
+        }
+
         // The word after a tab that starts its line goes to the next line where it does not fit, and with the stop itself past
         // the width the tab is left out. The lines the words stand on, the first nought, as EXPLODE of AutoCAD 2021 places them.
         [Theory]

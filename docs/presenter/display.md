@@ -1115,7 +1115,9 @@ out by the drawing's fonts, whatever numbers the file gives, as AutoCAD 2021 com
 letters of its font are read, opening the DXF writes what was computed into the entity (the width factor of Fit, the height
 of Aligned), and the next save keeps it, as AutoCAD 2021 does: "Steel column" in txt.shx, 5 high from (0, 0) to (100, 0),
 goes from a width factor of 1 to 1.875. A font that is not found leaves the numbers of the file, and a DWG is drawn as
-stored.
+stored. A text with `%%c` in a TrueType font keeps the numbers of the file too: its diameter sign is not measured as
+AutoCAD measures it (`%%c25` of tahoma.ttf aligned over 100, which AutoCAD saves 45.67 high, is drawn 40.41 high). The
+drawing is not marked as changed, and there is nothing to undo.
 
 A text typed decomposed (a letter followed by its combining marks) in the presenter's own font `opencad2d.shx` is drawn as
 the composed letter the font has: an e followed by U+0323 and U+0302 is drawn as ệ, not as an e with a

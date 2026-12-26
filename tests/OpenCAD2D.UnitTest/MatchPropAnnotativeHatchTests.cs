@@ -50,5 +50,29 @@ namespace OpenCAD2D.UnitTest
                 File.Delete(path);
             }
         }
+
+        // The lines written at the scales go and come with the one step of U and REDO.
+        [Fact]
+        public void UTakesTheLinesAtEveryScaleBackAndRedoGivesThem()
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "h.dxf");
+            CadCommandSession session = Session(document);
+            session.Feed("!(setvar \"CANNOSCALE\" \"1:2\")");
+            session.Feed(
+                "(progn (command \"_.CIRCLE\" \"0,0\" \"10\") (setq a (entlast)) (command \"_.CIRCLE\" \"40,0\" \"10\")"
+                    + " (setq b (entlast)) (command \"_.-HATCH\" \"_AN\" \"_Y\" \"_P\" \"_SOLID\" \"_S\" a \"\" \"\")"
+                    + " (setq s (entlast)) (command \"_.-HATCH\" \"_AN\" \"_N\" \"_P\" \"ANSI31\" \"1\" \"0\" \"_S\" b \"\" \"\")"
+                    + " (setq p (entlast)))"
+            );
+            string before = document.Database.ToText();
+            session.Feed("(command \"_.MATCHPROP\" p s \"\")");
+            string after = document.Database.ToText();
+            Assert.NotEqual(before, after);
+
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.Database.ToText());
+            Assert.True(document.Redo());
+            Assert.Equal(after, document.Database.ToText());
+        }
     }
 }

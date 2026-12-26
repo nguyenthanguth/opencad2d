@@ -256,7 +256,7 @@ round.
 keep the line AutoCAD 2021 keeps; words of a dimension are parted at the first `\\X`, even `\\\\X`, and a second `\\X` is
 printed as typed, in an MTEXT too.
 
-**FIXED.** MTEXT tab stops set past the width are passed over, and a tab that starts its line stays alone where the word
+**FIXED.** MTEXT tab stops set on or past the width are passed over, and a tab that starts its line stays alone where the word
 after it does not fit, as AutoCAD 2021 lays them.
 
 **FIXED.** Drawing: the words of complex linetypes in a scaled viewport are covered by what is drawn later, a wipeout among
@@ -266,10 +266,9 @@ lines: 76 ms to 2 ms); lines, arcs and circles at a height in tilted blocks, and
 of HATCH with a corner origin and several areas is phased as the hatch made.
 
 **CHANGED.** Opening a DXF writes into each fitted or aligned TEXT the width factor or height that fills its two points,
-as AutoCAD 2021 saves it, where the letters of its font are read.
+as AutoCAD 2021 saves it, where the letters of its font are read (one with `%%c` in a TrueType font keeps what the file
+says: its diameter sign is not measured as AutoCAD measures it).
 
-**CHANGED.** Fitted and aligned texts of a DXF keep the factor they were measured by until something it was measured
-from changes: 20,000 are drawn again in about 190 ms where each build took 410-440 ms.
 **CHANGED.** Fitted and aligned texts of a DXF keep the factor they were measured by until the text, its style or the
 fonts change: 20,000 are drawn again in about 110 ms where each build took about 420 ms; the first build takes as long as
 before.

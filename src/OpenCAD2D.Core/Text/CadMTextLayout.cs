@@ -1410,15 +1410,15 @@ namespace OpenCAD2D
             }
 
             /// <summary>
-            /// The stop a tab moves the pen to: the next of the paragraph's past the pen and no further than
-            /// <paramref name="right"/>, then the next of every four heights. AutoCAD 2021 passes over a stop set past the width:
-            /// 20 wide and 2.5 high, a tab to 37.5 goes to 10.
+            /// The stop a tab moves the pen to: the next of the paragraph's past the pen and short of
+            /// <paramref name="right"/>, then the next of every four heights. AutoCAD 2021 passes over a stop set on or past the
+            /// width: 20 wide and 2.5 high, a tab to 37.5 or to 20 goes to 10.
             /// </summary>
             private KeyValuePair<double, char> Stop(Format format, double pen, double right)
             {
                 foreach (KeyValuePair<double, char> stop in format.Tabs)
                 {
-                    if (stop.Key > pen + (1E-6 * _h) && stop.Key <= right + 1E-9)
+                    if (stop.Key > pen + (1E-6 * _h) && stop.Key < right - 1E-9)
                     {
                         return stop;
                     }

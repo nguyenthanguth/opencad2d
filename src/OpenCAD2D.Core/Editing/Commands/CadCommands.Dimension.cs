@@ -2499,6 +2499,10 @@ namespace OpenCAD2D
             return at >= 0;
         }
 
+        // Words parted at \X as two paragraphs of one text, for the pictures that stand both parts in one place.
+        private static string PartedAtX(string words) =>
+            TrySplitDimensionX(words, out string above, out string below) ? above + "\\P" + below : words;
+
         // Whether words begin with an alignment code, \A0; to \A2;.
         private static bool HasAlignmentCode(string words) =>
             words.Length >= 4 && words.StartsWith("\\A", StringComparison.Ordinal) && words[3] == ';';

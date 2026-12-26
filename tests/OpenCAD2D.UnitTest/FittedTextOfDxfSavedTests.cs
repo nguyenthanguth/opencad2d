@@ -51,5 +51,32 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(x, read.AlignmentPoint.X, 9);
             Assert.Equal(y, read.AlignmentPoint.Y, 9);
         }
+
+        // AutoCAD 2021 saves "%%c25" of tahoma.ttf aligned over 100 with a height of 45.674846625766868: the library measures
+        // another diameter sign (40.41), so a file that is right would be changed by being opened.
+        [Fact]
+        public void ADiameterSignOfATrueTypeFontKeepsTheHeightTheFileGives()
+        {
+            const double AutoCads = 45.674846625766868;
+            DxfDatabase database = CadTemplate.CreateMetric();
+            var style = new DxfTextStyleTableRecord { Name = "Tahoma", FileName = "tahoma.ttf" };
+            database.TextStyleTable.Add(style);
+            var text = new DxfDBText
+            {
+                TextString = "%%c25",
+                Height = AutoCads,
+                TextStyleName = "Tahoma",
+            };
+            database.ModelSpace.AppendEntity(text);
+            text.HorizontalMode = DxfTextHorizontalMode.TextAlign;
+            text.AlignmentPoint = new GeoPoint3(100, 0, 0);
+            text.Position = GeoPoint3.Origin;
+            string path = Path.Combine(_folder, "diameter.dxf");
+            database.Save(path);
+
+            CadDocument document = CadDocument.Open(path);
+
+            Assert.Equal(AutoCads, Assert.Single(document.Database.ModelSpace.OfType<DxfDBText>()).Height, 6);
+        }
     }
 }
