@@ -1298,6 +1298,9 @@ namespace OpenCAD2D
                     GeoPoint2 firstPt = default;
                     GeoPoint2 lastPt = default;
                     double z = 0.0;
+                    var space = new List<GeoPoint3>();
+                    bool straight = true;
+                    bool flat = true;
 
                     for (int s = 0; s < segments && k < groups.Count; s++)
                     {
@@ -1313,6 +1316,14 @@ namespace OpenCAD2D
                             z = p0.Z;
                             a = new GeoPoint2(p0.X, p0.Y);
                             b = new GeoPoint2(p0.X + d.X, p0.Y + d.Y);
+                            flat &= Math.Abs(d.Z) <= 1E-9 && (space.Count == 0 || Math.Abs(p0.Z - space[0].Z) <= 1E-9);
+
+                            if (space.Count == 0)
+                            {
+                                space.Add(p0);
+                            }
+
+                            space.Add(new GeoPoint3(p0.X + d.X, p0.Y + d.Y, p0.Z + d.Z));
                         }
                         else if (segKind == 11 && k + 11 < groups.Count)
                         {
@@ -1329,6 +1340,7 @@ namespace OpenCAD2D
                                 k++;
                             }
 
+                            straight = false;
                             z = center.Z;
                             bool ccw = normalPt.Z >= 0.0;
                             double sweep = a1 - a0;
@@ -1352,6 +1364,19 @@ namespace OpenCAD2D
 
                         poly.AddVertexAt(s, a, bulge, 0.0, 0.0);
                         lastPt = b;
+                    }
+
+                    // Lines that climb are a 3D polyline's.
+                    if (straight && !flat)
+                    {
+                        bool closed = segments >= 2 && space[space.Count - 1].DistanceTo(space[0]) <= 1E-9;
+
+                        if (closed)
+                        {
+                            space.RemoveAt(space.Count - 1);
+                        }
+
+                        return new DxfPolyline3d(DxfPoly3dType.SimplePoly, space, closed);
                     }
 
                     poly.Elevation = z;
