@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
@@ -17,14 +18,18 @@ namespace OpenCAD2D
             "offset.distance",
         };
 
-        /// <summary>What those values, INSNAME, HPNAME, HPSCALE and HPANG are as a command starts.</summary>
+        /// <summary>
+        /// What those values, INSNAME, HPNAME, HPSCALE and HPANG are as a command starts, and the end and the way of what was
+        /// drawn last.
+        /// </summary>
         internal static KeptValues TakeKeptValues(CadCommandSession session) =>
             new KeptValues(
                 UndoneKeys.Select(k => session.Remembered.TryGetValue(k, out double v) ? v : (double?)null).ToArray(),
                 session.LastBlock,
                 new HatchFill(session.Document.HatchSettings),
                 session.Document.HatchSettings.Scale,
-                session.Document.HatchSettings.Angle
+                session.Document.HatchSettings.Angle,
+                KeepLastDrawn(session)
             );
 
         /// <summary>
@@ -64,6 +69,21 @@ namespace OpenCAD2D
             Keep("HPSCALE", before.HatchScale, after.HatchScale, v => document.HatchSettings.Scale = v);
             Keep("HPANG", before.HatchAngle, after.HatchAngle, v => document.HatchSettings.Angle = v);
 
+            // Where the next LINE and ARC go on from, and LASTANGLE: AutoCAD 2021 puts them back after a LINE, an ARC and a 3DPOLY,
+            // and leaves them after a PLINE.
+            if (c.Command.Name != "PLINE" && !SameDrawn(before.Drawn, after.Drawn))
+            {
+                CadSystemVariable.StoreMemory(
+                    c,
+                    "draw.last",
+                    DrawnEnd(before.Drawn),
+                    DrawnEnd(after.Drawn),
+                    () => PutBackLastDrawn(session, after.Drawn),
+                    () => PutBackLastDrawn(session, before.Drawn),
+                    marksModified: false
+                );
+            }
+
             void Keep<T>(string record, T was, T now, Action<T> put)
             {
                 if (!Equals(was, now))
@@ -81,16 +101,33 @@ namespace OpenCAD2D
             }
         }
 
+        private static bool SameDrawn(Dictionary<string, double> was, Dictionary<string, double> now) =>
+            was.Count == now.Count && LastDrawnKeys.All(k => !was.TryGetValue(k, out double v) || v.Equals(now[k]));
+
+        // The end kept, for the undo record: "10,0", and nothing where none was drawn.
+        private static string DrawnEnd(Dictionary<string, double> drawn) =>
+            drawn.TryGetValue("draw.last.x", out double x) && drawn.TryGetValue("draw.last.y", out double y)
+                ? x.ToString(CultureInfo.InvariantCulture) + "," + y.ToString(CultureInfo.InvariantCulture)
+                : string.Empty;
+
         /// <summary>The values <see cref="TakeKeptValues"/> read.</summary>
         internal sealed class KeptValues
         {
-            public KeptValues(double?[] remembered, string block, HatchFill fill, double hatchScale, double hatchAngle)
+            public KeptValues(
+                double?[] remembered,
+                string block,
+                HatchFill fill,
+                double hatchScale,
+                double hatchAngle,
+                Dictionary<string, double> drawn
+            )
             {
                 Remembered = remembered;
                 Block = block;
                 Fill = fill;
                 HatchScale = hatchScale;
                 HatchAngle = hatchAngle;
+                Drawn = drawn;
             }
 
             public double?[] Remembered { get; }
@@ -98,6 +135,7 @@ namespace OpenCAD2D
             public HatchFill Fill { get; }
             public double HatchScale { get; }
             public double HatchAngle { get; }
+            public Dictionary<string, double> Drawn { get; }
         }
 
         /// <summary>The fill HPNAME names: the kind, the pattern and its file.</summary>

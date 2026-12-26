@@ -234,7 +234,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, "LINE", P(1000, 0), P(1100, 0), P(1100, 100), Esc);
 
             Assert.Equal(5, All<DxfLine>(document.ModelSpace).Count);
-            Assert.Equal(2, document.NextUndo.Records.Count);
+            // The two lines, and where the next LINE goes on from, which U puts back.
+            Assert.Equal(2, document.NextUndo.Records.Count(r => r.Kind == CadEditRecordKind.Added));
+            Assert.Equal(CadEditRecordKind.SettingChanged, document.NextUndo.Records.Last().Kind);
+            Assert.Equal(3, document.NextUndo.Records.Count);
         }
 
         [Fact]

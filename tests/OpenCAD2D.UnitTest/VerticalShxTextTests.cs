@@ -268,6 +268,10 @@ namespace OpenCAD2D.UnitTest
             return document;
         }
 
+        // AutoCAD 2021 gives 323.13 degrees; GeometryHelper reads an aligned text's angle from its points, here -36.87,
+        // the same direction.
+        private static double FullTurn(double angle) => angle < 0.0 ? angle + 2.0 * Math.PI : angle;
+
         private static DxfDBText AddText(
             CadDocument document,
             string style,
@@ -817,14 +821,14 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(50.0, adX.Position.Y, 5);
             Assert.Equal(40.0, adX.AlignmentPoint.X, 5);
             Assert.Equal(10.0, adX.AlignmentPoint.Y, 5);
-            Assert.Equal(323.130102 * Math.PI / 180.0, adX.Rotation, 5);
+            Assert.Equal(323.130102 * Math.PI / 180.0, FullTurn(adX.Rotation), 5);
 
             DxfDBText adY = MirrorCopy(alignedDiag, new GeoPoint2(0.0, 30.0), new GeoPoint2(100.0, 30.0));
             Assert.Equal(40.0, adY.Position.X, 5);
             Assert.Equal(50.0, adY.Position.Y, 5);
             Assert.Equal(10.0, adY.AlignmentPoint.X, 5);
             Assert.Equal(10.0, adY.AlignmentPoint.Y, 5);
-            Assert.Equal(323.130102 * Math.PI / 180.0, adY.Rotation, 5);
+            Assert.Equal(323.130102 * Math.PI / 180.0, FullTurn(adY.Rotation), 5);
 
             // AutoCAD M0_FIT_X40 & M0_FIT_Y30: vertical Fit (10,50)->(10,-10), h=10.
             DxfDBText fitX = MirrorCopy(fitVert, new GeoPoint2(40.0, 0.0), new GeoPoint2(40.0, 100.0));

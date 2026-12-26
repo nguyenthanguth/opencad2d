@@ -158,6 +158,7 @@ namespace OpenCAD2D
                                     kept,
                                     redrawDimensions
                                 );
+                                KeepMeasuringWay(entity, copied);
                                 CadSolids.Carry(wires, copied, applied);
                                 copies[handle] = copied;
                             }
@@ -181,9 +182,16 @@ namespace OpenCAD2D
                                 }
                                 else
                                 {
+                                    double? way = (entity as DxfOrdinateDimension)?.HorizontalRotation;
+
                                     using (Mirroring(kept))
                                     {
                                         CadSolids.Transform(entity, applied);
+                                    }
+
+                                    if (way.HasValue)
+                                    {
+                                        ((DxfOrdinateDimension)entity).HorizontalRotation = way.Value;
                                     }
 
                                     CadCommands.CarryManualBreaks(s.Document, entity, applied);
@@ -206,6 +214,7 @@ namespace OpenCAD2D
                         }
                     }
 
+                    CadCommands.SettleTurnedWords(redrawDimensions, mirrored: transform.GetDeterminant() < 0.0);
                     CadCommands.RedrawDimensions(s.Database, redrawDimensions);
                     CadArrays.Transformed(s, transformed, transform);
 
@@ -245,6 +254,18 @@ namespace OpenCAD2D
                 copy ? null : handles
             );
             return plan;
+        }
+
+        /// <summary>
+        /// An ordinate dimension turned or mirrored goes on measuring along the axes it was made on (group 51 kept), as
+        /// AutoCAD 2021's ROTATE and MIRROR leave it: one made in the world measures world X or Y afterwards.
+        /// </summary>
+        private static void KeepMeasuringWay(DxfEntity source, DxfEntity copy)
+        {
+            if (source is DxfOrdinateDimension was && copy is DxfOrdinateDimension made)
+            {
+                made.HorizontalRotation = was.HorizontalRotation;
+            }
         }
 
         /// <summary>

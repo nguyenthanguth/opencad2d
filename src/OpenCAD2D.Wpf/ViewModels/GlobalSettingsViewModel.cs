@@ -839,6 +839,7 @@ namespace OpenCAD2D.Wpf
             ["SCALE"] = "Scale objects about a point",
             ["MIRROR"] = "Mirror objects across a line",
             ["MIRROR3D"] = "Mirror objects across a plane",
+            ["ELEV"] = "Set the elevation and thickness of new objects",
             ["EDITTABLECELL"] = "Insert a formula in a table cell",
             ["ERASE"] = "Delete objects",
             ["EXPLODE"] = "Break objects into their parts",

@@ -47171,11 +47171,34 @@
             CRCs of 64 bits. The parity bytes of the Reed-Solomon code are not used: the data bytes are taken out of the blocks
             and the CRCs and sums say whether they are whole.
             </content>
+            <content>
+            The container of a damaged file, taken apart as far as it can be: a wrong check sum is reported and read past; what
+            the format says twice (the file header of AutoCAD 2004 and later, the maps of AutoCAD 2007) is read from the other
+            copy; a lost map is replaced by a walk over the file, as the pages of AutoCAD 2004 and later say what they are and
+            every object ends with its own check sum. AutoCAD 2000 is in this file, its objects and the sections common to every
+            version too; the pages of AutoCAD 2004 and of 2007 are in DwgContainer.Salvage.R2004.cs and
+            DwgContainer.Salvage.R2007.cs.
+            </content>
+            <content>
+            The pages of a damaged file of AutoCAD 2004 and later (not 2007). A data page says its own section, its place in that
+            section and where it was written, under a check sum, so every page is found by a walk over the file, also one that
+            bytes put in or taken out have moved; the page map then only chooses between two pages of the same place. The section
+            map is read from its page, and where that is lost each section is known by what it holds.
+            </content>
+            <content>
+            A damaged file of AutoCAD 2007. It writes its file header twice (at 0x80 and at its end), its page map and its
+            section map twice each, and each of them as many times over as its page takes; every one of these is tried before a
+            part is given up. A data page is looked for where the page map places it and where bytes put in or taken out would
+            have moved it.
+            </content>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgContainer.CodePageNames">
             <summary>
             The names AutoCAD writes into <c>$DWGCODEPAGE</c> for the code page numbers of a DWG file header, by number.
             </summary>
+        </member>
+        <member name="P:GeometryHelper.Dwg.DwgContainer.PassedOver">
+            <summary>The sections no program needs to read the drawing that were broken and passed over, by name; null for none.</summary>
         </member>
         <member name="P:GeometryHelper.Dwg.DwgContainer.Version">
             <summary>The version string at the start of the file, such as <c>AC1015</c>.</summary>
@@ -47310,7 +47333,7 @@
         <member name="F:GeometryHelper.Dwg.DwgContainer.MaxRepeat">
             <summary>The largest factor by which a system page of R2007 may repeat its data; AutoCAD's repeat theirs a few times.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgContainer.FileHeader21(System.Byte[])">
+        <member name="M:GeometryHelper.Dwg.DwgContainer.FileHeader21(System.Byte[],System.Int64)">
             <summary>
             The data of the file header of R2007, 0x110 bytes: the 0x400 bytes at 0x80 are three Reed-Solomon blocks,
             interleaved, whose data begins with a CRC, a key, the CRC of the compressed data and its size, then the data.
@@ -47352,6 +47375,69 @@
             their size, and laid at their offsets; the gaps between them, pages of zeros AutoCAD does not write, stay zero.
             Of each page the mirrored CRC of 64 bits of its compressed bytes and the sum of its data are checked.
             </summary>
+        </member>
+        <member name="P:GeometryHelper.Dwg.DwgContainer.SalvagedHeader">
+            <summary>The header variables of a file whose own could not be read; null to read those of <see cref="P:GeometryHelper.Dwg.DwgContainer.Header"/>.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dwg.DwgContainer.SalvagedClasses">
+            <summary>The classes of a damaged file as they were read; null to read those of <see cref="P:GeometryHelper.Dwg.DwgContainer.Classes"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgContainer.Salvage(System.Byte[],GeometryHelper.Dwg.DwgSalvage)">
+            <summary>
+            Takes a damaged file apart, what is found wrong told to <paramref name="log"/>. Throws
+            <see cref="T:System.NotSupportedException"/> for a version that is not read and a file protected by a password, and
+            <see cref="T:System.FormatException"/> where the data is not a DWG or nothing of it can be read.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgContainer.IsShorterThanItSays(System.Byte[])">
+            <summary>
+            Whether a file of AutoCAD 2004 or later that reads whole ends before what its header names last, its copy of the
+            header: nothing of the drawing is missed, but the file was cut.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgContainer.TakeHeader(GeometryHelper.Dwg.DwgSalvage)">
+            <summary>
+            The header variables of a damaged file: its own where they read, else those of a new drawing of its version, as a
+            header with a wrong value in it says nothing to be trusted.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgContainer.SecondHeaderPlace(System.Byte[],System.Int64@,System.Int64@)">
+            <summary>
+            Where the second header of a file of R2000 places the object map. Its records stand in the bits after its
+            version, as number, place and size: they are known by the numbers 0, 1 and 2 standing in turn.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgContainer.SentinelSection(System.Byte[],System.Int64,System.Byte[],System.Byte[],System.Boolean,GeometryHelper.Dwg.DwgSalvage,System.String,System.Boolean)">
+            <summary>
+            The data of a section between its two sentinels, looked for at <paramref name="at"/> and then everywhere in the
+            bytes; where its check sum is wrong everywhere, the data as they are, reported. Null where there is none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgContainer.SalvageObjectMap(System.Byte[],System.Int64,System.Int64,System.Boolean@)">
+            <summary>
+            The object map from <paramref name="at"/>, page by page, every pair a page gives even where its check sum is
+            wrong: each is proved by the object it names. <paramref name="whole"/> is whether every page was sound and the
+            map ended with its empty page.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgContainer.FindObjectMap(System.Byte[],GeometryHelper.Dwg.DwgSalvage)">
+            <summary>The longest run of pages of an object map in <paramref name="bytes"/> that ends with the empty page, by their check sums; null where there is none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgContainer.TakeObjects(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.UInt64,System.Int64}},System.Boolean,GeometryHelper.Dwg.DwgSalvage)">
+            <summary>
+            Takes as the object map those pairs of <paramref name="map"/> that lead to a whole object of their handle. Where
+            the map is not <paramref name="whole"/> or a pair leads nowhere, the objects are walked: what is found is taken for
+            the handles that had no place, and, where the map is not whole, for those the map does not name.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dwg.DwgContainer.FoundPage">
+            <summary>A data page found by the walk.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgContainer.FarthestMove">
+            <summary>The farthest a page is looked for from the place it was written to.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgContainer.FarthestHeaderCopy">
+            <summary>The farthest from the end of the file the copy of the file header is looked for, past rubbish added to the file.</summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgContainerWriter">
             <summary>
@@ -48866,6 +48952,10 @@
             </content>
             <content>The objects that are neither entities nor tables: dictionaries, records of free data, layouts and the like.</content>
             <content>
+            What tells an object from other bytes, for the recovery of a file whose object map is lost: an object says its own
+            size, type and handle, and ends with the check sum of all of them.
+            </content>
+            <content>
             The table content of R2010 and later (<see cref="T:GeometryHelper.Dwg.DwgTableContent"/>), which an ACAD_TABLE holds in place of the cells
             of R2007, and the cell styles a TABLESTYLE holds.
             </content>
@@ -49567,6 +49657,22 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadFcfObjectContextData">
             <summary>The place of a feature control frame at a scale: its point (10) and the way its text runs (11).</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgObjectReader.SmallestObject">
+            <summary>The fewest bytes an object takes: its type and its handle.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgObjectReader.LargestObject">
+            <summary>The largest object looked for: the proxy graphics and the data of one object are far smaller.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.TryHead(System.Byte[],System.Int64,System.Boolean,System.UInt64@,System.Int64@)">
+            <summary>
+            The head of the object at <paramref name="offset"/>, its check sum not looked at: its handle and the bytes it
+            takes, its size and check sum with it. False where the bytes there cannot be an object: a size of nought or past
+            the end of <paramref name="file"/>, a type no object has, a handle of nought or beyond 40 bits.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.HasItsCheckSum(System.Byte[],System.Int64,System.Int64)">
+            <summary>Whether the last two bytes of the object of <paramref name="total"/> bytes at <paramref name="offset"/> are its check sum.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadSurface(System.String)">
             <summary>
@@ -51607,6 +51713,50 @@
             code page; the files of shapes are looked for in <paramref name="supportFolders"/>.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgReader.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)">
+            <summary>
+            Opens a damaged DWG file from a path, as AutoCAD's RECOVER opens one: what can be read of it, repaired, with a
+            report of what was found and done. A sound file is opened as <see cref="M:GeometryHelper.Dwg.DwgReader.Open(System.String)"/> opens it and audited, with
+            an empty report.
+            </summary>
+            <param name="path">The path of the file.</param>
+            <param name="report">What was found wrong and what was done, in the order it was found.</param>
+            <returns>The drawing; never null. It has no file name of its own, and saving it writes a DXF.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the path is null.</exception>
+            <exception cref="T:System.IO.IOException">Thrown when the file cannot be read.</exception>
+            <exception cref="T:System.FormatException">Thrown when the data is not a DWG, or not one object of the drawing can be read.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when the DWG is of a version that is not read, or is protected by a password.</exception>
+            <remarks>
+            <para>
+            A file the strict reader reads whole is opened as it opens it. Else it is taken apart as far as it can be: a wrong
+            check sum is reported and read past, and a data page of R2007 with a few wrong bytes is mended by its parity; a
+            header or a map of the file that is lost is read from its copy, or replaced by a walk over the pages and the
+            objects, each of which says what it is and ends with its check sum; an object that cannot be read is left out and
+            named by handle and kind; a table, model space, paper space, a layout or the named object dictionary that is lost
+            is made anew. What was read is then repaired and audited as
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)"/> repairs a DXF. Whatever was passed over stands in
+            the report.
+            </para>
+            </remarks>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgReader.Recover(System.IO.Stream,GeometryHelper.Dxf.DxfRepairReport@)">
+            <summary>
+            Opens a damaged DWG file from a stream, from where the stream stands to its end, as
+            <see cref="M:GeometryHelper.Dwg.DwgReader.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)"/> opens one from a path.
+            </summary>
+            <param name="stream">The stream; it is read to its end and left open.</param>
+            <param name="report">What was found wrong and what was done, in the order it was found.</param>
+            <returns>The drawing; never null. It has no file name of its own, and saving it writes a DXF.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the stream is null.</exception>
+            <exception cref="T:System.FormatException">Thrown when the data is not a DWG, or not one object of the drawing can be read.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when the DWG is of a version that is not read, or is protected by a password.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgReader.Recover(System.Byte[],System.String,GeometryHelper.Dxf.DxfReadOptions,System.Threading.CancellationToken,GeometryHelper.Dxf.DxfRepairReport@)">
+            <summary>
+            Recovers a DWG as <see cref="M:GeometryHelper.Dwg.DwgReader.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)"/> does, reading it with
+            <paramref name="options"/> and giving it up with an <see cref="T:System.OperationCanceledException"/> when the token says so.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dwg.DwgRecord">
             <summary>
             One record of a DXF file as the DWG writer takes it: its type, its groups in order, and what its head says: its
@@ -51729,8 +51879,9 @@
             in the field made by <c>x^8 + x^6 + x^5 + x^3 + 1</c> with the roots 2^239 to 2^254; the data pages use (255, 251),
             251 data bytes and 4 of parity, in the field of <c>x^8 + x^4 + x^3 + x^2 + 1</c> with the roots 2^251 to 2^254. Both
             were found by taking the blocks of AutoCAD's files and testing which field and which roots make them codewords.
-            The reader does not use the parity (<see cref="T:GeometryHelper.Dwg.DwgContainer"/> takes the data bytes out and lets the CRCs say
-            whether they are whole); AutoCAD may, so the writer lays it down right.
+            The strict reader does not use the parity (<see cref="T:GeometryHelper.Dwg.DwgContainer"/> takes the data bytes out and lets the CRCs say
+            whether they are whole); the recovery of a damaged file mends a data page by it (<see cref="M:GeometryHelper.Dwg.DwgReedSolomon.Mend(System.Byte[])"/>), and AutoCAD may,
+            so the writer lays it down right.
             </summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgReedSolomon.Of239">
@@ -51748,6 +51899,13 @@
             one block of 255 bytes into <paramref name="block"/>.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgReedSolomon.Mend(System.Byte[])">
+            <summary>
+            Mends a block of 255 bytes of the code (255, 251), its data and then its parity, in which one or two bytes are
+            wrong. The four syndromes of the block give where they stand and what they should be; a block with more wrong
+            bytes is left as it is, or now and then changed into another one, which the check sum of the page tells.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgReedSolomon.Interleave(System.Byte[],System.Int32)">
             <summary>
             Codes <paramref name="data"/> as <paramref name="blocks"/> blocks of 255 bytes laid out one byte of each block
@@ -51755,6 +51913,30 @@
             the sections of coding 4 are. The data goes into the blocks in turn, 239 or 251 bytes to each, and what
             lacks of the last block is zero; the data must fit the blocks.
             </summary>
+        </member>
+        <member name="T:GeometryHelper.Dwg.DwgSalvage">
+            <summary>
+            What the recovery of a DWG file found and did: each thing as a <see cref="T:GeometryHelper.Dxf.DxfRepair"/>, in the order it was found, and
+            the stop the recovery obeys.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSalvage.WrongCheckSum(System.String)">
+            <summary>A part whose check sum is wrong, read past it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSalvage.Map(System.String)">
+            <summary>A header or a map of the file lost or broken, found another way.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSalvage.Lost(System.String)">
+            <summary>A part of the file that could not be read and is not in the drawing.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSalvage.LostObject(System.UInt64,System.String,System.String)">
+            <summary>One object left out, by its handle and its kind.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSalvage.Rebuilt(System.String)">
+            <summary>Something the drawing needs and the file lost, made anew.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSalvage.CutShort(System.String)">
+            <summary>A file shorter than it says it is.</summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgSat">
             <summary>
@@ -52589,6 +52771,11 @@
             the entities and the objects, each object as the record DXF has for it, in the order AutoCAD writes them. The DXF
             reader then makes the document, so a drawing read from a DWG is the drawing read from its DXF.
             </summary>
+            <content>
+            What a damaged file lost and the drawing cannot do without, made before it is written as DXF: the control objects of
+            the tables, model space and paper space, the BLOCK and ENDBLK of a block, the named object dictionary. What can be
+            mended in the DXF is left to the repair of a DXF (<see cref="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)"/>).
+            </content>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgTranscoder.HeaderOrder">
             <summary>
@@ -53007,6 +53194,15 @@
             The background of an MTEXT, <c>ACAD_MTEXT_BBRT</c> to <c>ACAD_MTEXT_BERT</c>: the flags (91), the scale (46), the
             colour (64, one number: 0xC2 and the red, green and blue, or 0xC3 and an index), the names (65, 66) and the
             transparency (442).
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dwg.DwgTranscoder.DwgSalvaged">
+            <summary>A damaged file on its way to DXF: what is found wrong is told to the log it carries.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.Recovered(GeometryHelper.Dwg.DwgContainer,GeometryHelper.Dwg.DwgSalvage,System.Threading.CancellationToken,System.Int32@,GeometryHelper.Dxf.DxfColor@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject}@,System.Collections.Generic.IReadOnlyDictionary{System.String,System.Int32}@,System.Int32@,System.Collections.Generic.Dictionary{System.UInt64,GeometryHelper.Dwg.DwgMTextSize}@,System.Collections.Generic.IList{System.String})">
+            <summary>
+            The DXF of the parts of a file for its recovery: of a damaged one, what is found told to <paramref name="log"/>;
+            where that is null, of a sound one.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgWriter">
@@ -60679,7 +60875,13 @@
             given records other handles, which a lookup made before it would not find.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.Repaired(GeometryHelper.Dxf.DxfRecovery,System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair})">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.RecoverText(System.Byte[],System.Int32,System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Boolean,System.Action{GeometryHelper.Dxf.DxfDatabase},GeometryHelper.Dxf.DxfRepairReport@)">
+            <summary>
+            The drawing of the text of a DXF, repaired and audited, what is found added after <paramref name="repairs"/>: a
+            damaged DXF, or, <paramref name="ofDwg"/>, the DXF made of what was read of a damaged DWG.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Repaired(GeometryHelper.Dxf.DxfRecovery,System.String,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair})">
             <summary>
             The drawing of the repaired bytes; where they still cannot be read, the code page of the header set to ANSI_1252,
             then the entities alone, then an empty drawing, each said in the report.
@@ -66728,6 +66930,13 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the layout is in a drawing already, or has no name, or the
             drawing has no layout dictionary, as one older than R2000 (AC1015) has none.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfLayout.AddForRecovery(GeometryHelper.Dxf.DxfDatabase,GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32)">
+            <summary>
+            Gives a block of a space the layout it lost with a damaged DWG, the page setup of a new layout and the name given,
+            which the layout dictionary has not: model space too, whose layout <see cref="M:GeometryHelper.Dxf.DxfLayout.AddToLayoutDictionary(GeometryHelper.Dxf.DxfDatabase,GeometryHelper.Dxf.DxfBlockTableRecord)"/> does not
+            make.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfLayout.Initialize">
             <summary>
             Gives a layout of paper space the viewport that shows its sheet, as AutoCAD's <c>Initialize</c>: a VIEWPORT of
@@ -68870,6 +69079,27 @@
             tells of it in AUDIT as <c>Blocks are self referencing</c>): the INSERT that closes the loop replaced by a text, as
             AUDIT deletes the reference. Listed after <see cref="F:GeometryHelper.Dxf.DxfRepairKind.Unreadable"/> so that the values of the kinds before it stay as
             they were.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfRepairKind.WrongCheckSum">
+            <summary>
+            A part of a DWG file whose check sum is wrong: read past it, as far as what it holds can be read. The kinds from
+            here on are found by <see cref="M:GeometryHelper.Dwg.DwgReader.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)"/>.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfRepairKind.DamagedMap">
+            <summary>
+            The file header, the page map, the section map or the object map of a DWG file lost or broken: found by another
+            way, from its copy or by a walk over the file.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfRepairKind.LostData">
+            <summary>A part of a DWG file, or an object of it, that could not be read and is not in the drawing.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfRepairKind.Rebuilt">
+            <summary>
+            What the drawing needs and a DWG file lost, made anew: the header variables, a table, model space or paper space,
+            the named object dictionary.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfRepairReport">
@@ -72325,6 +72555,12 @@
             2021 numbered its copies (plugin D27b).
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.ListedLast(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfItem,System.Int32@)">
+            <summary>
+            Lists a network last among the actions of the network that owns it, under the next index of an action there, which
+            it gives: false, nothing written, where the list of the owner is not one.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Last(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem,System.String)">
             <summary>The last dependency of the chain of dependencies on an object a dependency is in, followed by the next of each (330 of its slot 10).</summary>
         </member>
@@ -74143,7 +74379,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Agree(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoTransform3)">
             <summary>Whether two transformations agree: the origin carried within the point tolerance, the axes within the vector tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/>.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Write(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String,System.Collections.Generic.Dictionary{System.String,System.String},System.Collections.Generic.Dictionary{System.String,System.Object},GeometryHelper.Dxf.DxfBlockConstraints.Solution,System.Boolean,System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Write(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String,System.Collections.Generic.Dictionary{System.String,System.String},System.Collections.Generic.Dictionary{System.String,System.Object},GeometryHelper.Dxf.DxfBlockConstraints.Solution,System.Boolean,System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset})">
             <summary>
             Makes the INSERT place the block worked out at the values given: its anonymous block filled anew where no other INSERT
             places it, else a new one (always a new one where asked, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.UpdateAnonymous(GeometryHelper.Dxf.DxfBlockTableRecord)"/> asks), the solution of its
@@ -75278,6 +75514,53 @@
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.State">
             <summary>A visibility state: its name and the handles of the entities it shows.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset">
+            <summary>How an entity of an anonymous block differs from the one the values it was read with give.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset.Index">
+            <summary>The index of the entity among the block's, and its copy's among the anonymous block's.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset.By">
+            <summary>One vector for an entity moved whole, one for each end of a line or vertex of a polyline else.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset.Radius">
+            <summary>How much greater the radius of a circle is.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnState(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]})">
+            <summary>
+            What the entities of the anonymous block an INSERT places differ by from the block its values before the change
+            give, as each is to stand after the change: none where the block is drawn as its values say, which is then drawn
+            anew from the values as it always was. Refuses, by name, where the INSERT is drawn otherwise and what AutoCAD would
+            draw after the change is not worked out.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.AllKeep(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfBlockReference)">
+            <summary>Whether every INSERT that places a block keeps the values the one given keeps.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Flipped(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]})">
+            <summary>Whether a flip the values turn on takes an entity of the block.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.KeepOwnState(GeometryHelper.Dxf.DxfBlockReference,System.Collections.Generic.List{GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset})">
+            <summary>
+            Keeps that the block an INSERT now places was written drawn otherwise than its values give, so that the next set
+            lays its change on it too.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.LayOn(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.String,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Double[]},GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset)">
+            <summary>Turns, mirrors or scales a difference as the change does the entity it is on.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Differs(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset@)">
+            <summary>
+            Whether an entity drawn stands other than the one expected, and by what: <paramref name="off"/> null where the two
+            are not one shape moved, as far as they are told.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Angle(GeometryHelper.Dxf.DxfEntity)">
+            <summary>The angle the words of a TEXT or an MTEXT are turned to; null of any other entity.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Keep(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.OwnOffset)">
+            <summary>Lays on a copy what the entity it stands for differed by.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockWriter">
             <summary>
@@ -79185,6 +79468,9 @@
             nothing is pending.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Piece.Count">
+            <summary>How many records there are, none of them put together to be counted.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.Piece.Pending">
             <summary>What is written into the first record and not yet put in it; null where there is nothing.</summary>
         </member>
@@ -79754,6 +80040,12 @@
             blocks, as <see cref="M:GeometryHelper.Dxf.DxfFile.CheckRounds(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFileBlock},System.String,System.Collections.Generic.List{System.String},System.String)"/> walks them.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.BlocksLeftOtherwise">
+            <summary>
+            The anonymous blocks, by handle, a set of a dynamic property wrote drawn otherwise than the INSERT's values give:
+            the next set lays its change on them too (see <c>DxfDynamicBlockRepresentation.OwnState</c>).
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.DependencyEnds">
             <summary>
             The last dependency of the chain of each object, by the object's handle, as
@@ -80257,6 +80549,96 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.AnyDrawnRecord(System.Func{System.String,System.Boolean},System.Func{GeometryHelper.Dxf.DxfFile.Rec,System.Boolean})">
             <summary>Whether <paramref name="found"/> says true of a record in BLOCKS or ENTITIES whose type <paramref name="wanted"/> takes.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfFile.LongList">
+            <summary>The fewest handles a list has for it to be kept apart: a shorter one is written anew as it always was.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfFile._lists">
+            <summary>The lists kept of the objects, to be taken up again where a record has not been written since it was made of them.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.GroupBytes(System.Int32,System.String)">
+            <summary>One group of a record kept apart from it, or one handle of a list: its bytes, two lines and their ends.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.PendingCount">
+            <summary>A count of a record, written anew where it changes.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.PendingList">
+            <summary>A list of handles of a record, one group each, in their order.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PendingList.#ctor(System.Func{System.String,System.String})">
+            <summary>A list whose handles are told apart by the key given of each.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PendingList.Named(System.String)">
+            <summary>How many times a handle stands in the list.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PendingList.Remove(System.String,System.Boolean)">
+            <summary>Takes out the first place a handle stands at, or each; false where it stands nowhere.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.PendingGroups">
+            <summary>
+            A record as bytes that stay, counts and lists of handles, put together when it is next read: see
+            <see cref="M:GeometryHelper.Dxf.DxfFile.LongReactorsOf(GeometryHelper.Dxf.DxfItem)"/> and <see cref="M:GeometryHelper.Dxf.DxfFile.NetworkListOf(GeometryHelper.Dxf.DxfItem)"/>.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingGroups.Lists">
+            <summary>The lists: the reactors, or the actions of a network and those it has still to evaluate.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingGroups.Counts">
+            <summary>The counts of a network: its status, its next index, how many actions and how many to evaluate.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingGroups.Settled">
+            <summary>The record last made of the parts, or the one they were read from.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingGroups.OfReactors">
+            <summary>Whether the parts are the reactors of a record, the rest of which stays.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingGroups.Base">
+            <summary>The record with its lists left out.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PendingGroups.Settle(GeometryHelper.Dxf.DxfFile.Rec)">
+            <inheritdoc/>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ListsOf(GeometryHelper.Dxf.DxfItem,System.Boolean@)">
+            <summary>
+            The lists kept of an object, those it has pending or those made of its record as it stands; null where it has none
+            made. <paramref name="kept"/> says whether a list may be made of it: it is an object, its records its own.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ListsChanged(GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfFile.PendingGroups)">
+            <summary>Leaves the record of an object to be made of its lists when it is next read, and sees to what its writing would.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SubclassGroupsOf(GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            The groups of an entity for a reader of its subclasses: all of them, but that the reactors kept apart are left out,
+            so that they are not read, nor put into the record, for each of the thousands of sets that change them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.LongReactorsOf(GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            The reactors of an object with a long list of them, kept apart from its record: null where it is written as ever,
+            which a short list, one the change would empty or one not written as this library writes it is.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.NetworkListOf(GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            The list of actions of a network and that of those it has still to evaluate, kept apart from its record with their
+            counts, where the list is long: null where the network is written as ever. The counts are the status of the action,
+            the next index, the number of actions and the number to evaluate, the lists the actions and those to evaluate. Each
+            group from the next index on is to be written as this library writes it, since taking out a handle moves the groups
+            that follow, which are then written anew.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SetCount(GeometryHelper.Dxf.DxfFile.PendingCount,System.Int32)">
+            <summary>Gives a count of a network the value given, written as this library writes a whole number.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SetCount(GeometryHelper.Dxf.DxfFile.PendingCount,System.Int32,System.String)">
+            <summary>Gives a count of a network the value given, in the letters given of it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ObjectHead(GeometryHelper.Dxf.DxfItem)">
+            <summary>The first record of an entity for its handle and look: that of an object whose lists are kept apart without them.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.AddHandle(GeometryHelper.Dxf.DxfFile.PendingList,System.String)">
+            <summary>Adds a handle at the end of a list of a network, as a group 330.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.WithR12Sections">
             <summary>
@@ -81671,6 +82053,12 @@
             (group 999) is not among them, though the file keeps it.
             </remarks>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfItem.SubclassGroups">
+            <summary>
+            The groups for a reader of the subclasses, the reactors left out where they are kept apart from the record
+            (<see cref="M:GeometryHelper.Dxf.DxfFile.SubclassGroupsOf(GeometryHelper.Dxf.DxfItem)"/>).
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfItem.Shapes">
             <summary>
             Gets the library's shapes for the entity, read from the file the first time they are asked for and kept: what
@@ -82420,6 +82808,14 @@
             after it; where the two do not fit a line of their own, the tab of a paragraph's start stays on a line alone, and
             any other, which AutoCAD 2021 lays no one way, leaves the words unmeasured.</item>
             </list>
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMTextLayout.Over(System.Double,System.Double)">
+            <summary>
+            Whether a column's lines reach past its height: by more than the rounding of a double, for AutoCAD 2021 keeps in a
+            column exactly as high as its lines all of them. A line's width is compared with the MTEXT's as the doubles are:
+            AutoCAD 2021 has no tolerance there, and one unit of the last place below a line's own width moves its last word
+            down.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMTextLayout.Fold(System.Func{System.Int32,System.Double},System.Int32,System.Int32@,System.Double@)">

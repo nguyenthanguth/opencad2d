@@ -93,6 +93,29 @@ namespace OpenCAD2D.Wpf
             return _current.Document;
         }
 
+        // Set while a program that asked for recover opens a file, and what was found of it where it was damaged.
+        private bool _recoveringForRemote;
+        private DxfRepairReport _recoveredForRemote;
+
+        /// <summary><see cref="OpenForRemote"/>, a damaged file recovered as RECOVER does; the report is null where it was not.</summary>
+        internal CadDocument OpenRecoveringForRemote(string path, out DxfRepairReport report)
+        {
+            _recoveringForRemote = true;
+            _recoveredForRemote = null;
+
+            try
+            {
+                CadDocument document = OpenForRemote(path);
+                report = _recoveredForRemote;
+                return document;
+            }
+            finally
+            {
+                _recoveringForRemote = false;
+                _recoveredForRemote = null;
+            }
+        }
+
         /// <summary>Starts a new drawing, from a template where one is given, and shows it.</summary>
         /// <exception cref="InvalidOperationException">Thrown when the template cannot be read.</exception>
         internal CadDocument NewForRemote(string template)

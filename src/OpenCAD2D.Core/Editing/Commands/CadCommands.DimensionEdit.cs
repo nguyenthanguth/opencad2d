@@ -206,7 +206,9 @@ namespace OpenCAD2D
             if (c.Input.IsPoint)
             {
                 GeoPoint2 at = c.Input.Point;
-                ChangeDimensions(c, only, "Text position", Values(at.X, at.Y), d => MoveWords(d, at));
+                ChangeDimensions(c, only, "Text position", Values(at.X, at.Y), d =>
+                    MoveWords(d, OffExtensionLines(d, at))
+                );
             }
             else if (c.Input.Is("Home"))
             {
@@ -257,10 +259,41 @@ namespace OpenCAD2D
                     c.Write("Assigning default text angle.");
                 }
 
+                double near = c.Session.Tolerance.EqualPoint;
+                double level = c.Session.Tolerance.EqualVector;
                 ChangeDimensions(c, only, "Text rotation", Values(angle ?? 0.0), d =>
-                    d.TextRotation = StoredTextRotation(d, angle)
-                );
+                {
+                    d.TextRotation = StoredTextRotation(d, angle);
+
+                    if (angle.HasValue)
+                    {
+                        PushTurnedWords(d, near, level);
+                    }
+                });
             }
+        }
+
+        /// <summary>
+        /// Puts the words of a dimension at a point for what sets a dimension's text position from outside a command (ActiveX's
+        /// <c>TextPosition</c>), as AutoCAD 2021 does: at the annotation scale of its space, moved as DIMTEDIT moves them; a
+        /// radius's or a diameter's words keep the point given.
+        /// </summary>
+        internal static void PutWords(CadDocument document, DxfDimension dimension, GeoPoint3 at)
+        {
+            OwnPicture(document.Database, dimension, shares: new CadPictureShares(document.Database));
+            AtShownScale(document, dimension, () =>
+            {
+                if (dimension is DxfRadialDimension || dimension is DxfDiametricDimension)
+                {
+                    dimension.TextPosition = at;
+                    dimension.UsingDefaultTextPosition = false;
+                }
+                else
+                {
+                    MoveWords(dimension, OffExtensionLines(dimension, new GeoPoint2(at.X, at.Y)));
+                }
+            });
+            Redraw(dimension);
         }
 
         /// <summary>
@@ -471,9 +504,9 @@ namespace OpenCAD2D
                     d =>
                     {
                         BreakAtWithin(c, d, null);
-                        RedrawAnnotativeBreaks(d);
                     },
-                    false
+                    false,
+                    RedrawAnnotativeBreaks
                 );
             }
             else if (c.Input.Is("Remove"))
@@ -507,9 +540,9 @@ namespace OpenCAD2D
                     {
                         int line = ManualBreak(d, d.DimBlock, first, second, null);
                         KeepManualBreak(d, first, second, line);
-                        RedrawAnnotativeBreaks(d);
                     },
-                    false
+                    false,
+                    RedrawAnnotativeBreaks
                 );
             }
             else if (c.Input.Kind == CadInputKind.Selection)
@@ -536,9 +569,9 @@ namespace OpenCAD2D
                     d =>
                     {
                         BreakAtWithin(c, d, picked);
-                        RedrawAnnotativeBreaks(d);
                     },
-                    false
+                    false,
+                    RedrawAnnotativeBreaks
                 );
             }
 
@@ -657,7 +690,8 @@ namespace OpenCAD2D
             string property,
             string value,
             Action<DxfDimension> change,
-            bool redraw = true
+            bool redraw = true,
+            Action<DxfDimension> after = null
         )
         {
             if (dimensions.Count == 0)
@@ -688,6 +722,8 @@ namespace OpenCAD2D
                     var dimension = (DxfDimension)s.Document.FindEntity(record.Handle);
                     OwnPicture(s.Database, dimension, shares: shares);
                     AtShownScale(s.Document, dimension, () => change(dimension));
+                    // What draws every scale anew waits until the record is its own again.
+                    after?.Invoke(dimension);
 
                     if (redraw)
                     {
@@ -1048,6 +1084,9 @@ namespace OpenCAD2D
                 case DxfArcDimension length when withLine:
                     length.ArcPoint = ArcLengthPointByWords(length, at);
                     break;
+                case DxfRadialDimensionLarge jogged when withLine:
+                    DragWords(dimension, TurnJoggedToWords(jogged, at));
+                    return;
                 case DxfRadialDimension _ when withLine && dimension.Dimatfit != 3:
                 case DxfDiametricDimension _ when withLine && dimension.Dimatfit != 3:
                     DragWords(dimension, at);
@@ -1085,6 +1124,173 @@ namespace OpenCAD2D
 
             dimension.TextPosition = P3(at);
             SettleRadial(dimension, at);
+        }
+
+        /// <summary>
+        /// Under DIMTMOVE 0 AutoCAD 2021's DIMTEDIT turns a jogged radius to the point given, its jog and drawn centre left
+        /// where they are, and puts the words on it there, but no nearer the arc than DIMASZ, the gap and half their width:
+        /// "40.00" 2.5 high with a gap of 0.625 on an arc of 20, put 50 out, stands 12.5 out. Gives the words' point.
+        /// </summary>
+        private static GeoPoint2 TurnJoggedToWords(DxfRadialDimensionLarge jogged, GeoPoint2 at)
+        {
+            GeoPoint2 center = P2(jogged.Center);
+            double radius = (P2(jogged.ChordPoint) - center).Length;
+            double distance = (at - center).Length;
+
+            if (radius <= 1E-12 || distance <= 1E-12)
+            {
+                return at;
+            }
+
+            GeoVector2 unit = (at - center) / distance;
+            GeoPoint2 chord = center + unit * radius;
+            jogged.ChordPoint = new GeoPoint3(chord.X, chord.Y, jogged.ChordPoint.Z);
+            DxfDimStyleTableRecord data = ShownStyle(jogged);
+            double scale = data.Dimscale > 0.0 ? data.Dimscale : 1.0;
+            double room = (data.Dimasz + Math.Abs(data.Dimgap)) * scale + RoundWordsWidth(jogged, radius) / 2.0;
+            return distance > radius - room ? center + unit * Math.Max(0.0, radius - room) : at;
+        }
+
+        /// <summary>
+        /// The point DIMTEDIT, and a grip of the words, put the words of a dimension at, for one drawn (see the other
+        /// overload).
+        /// </summary>
+        internal static GeoPoint2 OffExtensionLines(DxfDimension dimension, GeoPoint2 at, bool gripped = false)
+        {
+            DxfDimStyleTableRecord data = ShownStyle(dimension);
+            double scale = data.Dimscale > 0.0 ? data.Dimscale : 1.0;
+            return OffExtensionLines(dimension, data, scale, dimension.DimBlock, at, gripped);
+        }
+
+        /// <summary>
+        /// DIMTEDIT Angle on words put by hand on a level dimension line: AutoCAD 2021 moves them out again where turned
+        /// they need more room. "100" 0.18 high at DIMSCALE 100, put past the second line of a line 100 long, stands at
+        /// 146.01; turned 30 it moves to 150.34, turned 60 it stays. On a line that is not level AutoCAD leaves them.
+        /// </summary>
+        private static void PushTurnedWords(DxfDimension dimension, double equal, double level)
+        {
+            if (dimension.UsingDefaultTextPosition || Math.Abs(Math.Sin(LineAngleOf(dimension))) > level)
+            {
+                return;
+            }
+
+            GeoPoint3 words = ShownWords(dimension);
+            var at = new GeoPoint2(words.X, words.Y);
+            GeoPoint2 pushed = OffExtensionLines(dimension, at);
+
+            if (Math.Abs(pushed.X - at.X) > equal || Math.Abs(pushed.Y - at.Y) > equal)
+            {
+                MoveWords(dimension, pushed);
+            }
+        }
+
+        /// <summary>
+        /// Under DIMTMOVE 0 AutoCAD 2021's DIMTEDIT and DIMUPT do not leave the words of a linear or aligned dimension on an
+        /// extension line or just past it: a point there is moved along the dimension line to DIMASZ, the gap and half the
+        /// words past the line, so "40.00" 2.5 high with a gap of 0.625 put 0 to 7.5 past the second line of a line 40 long
+        /// stands at 47.5; a point between the lines stays. The arrowhead counts twice under DIMATFIT 0 and 1. Words turned
+        /// against the line by DIMTEDIT Angle take the room the line has through them; words level by DIMTOH on a line that is
+        /// not take half their width and the gap times the cosine of the line's angle (under DIMTAD 0, the arrowhead too).
+        /// </summary>
+        private static GeoPoint2 OffExtensionLines(
+            DxfDimension dimension,
+            DxfDimStyleTableRecord data,
+            double scale,
+            IEnumerable<DxfEntity> picture,
+            GeoPoint2 at,
+            bool gripped = false
+        )
+        {
+            GeoPoint2 first;
+            GeoPoint2 second;
+
+            switch (dimension)
+            {
+                case DxfRotatedDimension rotated:
+                    first = P2(rotated.XLine1Point);
+                    second = P2(rotated.XLine2Point);
+                    break;
+                case DxfAlignedDimension aligned:
+                    first = P2(aligned.XLine1Point);
+                    second = P2(aligned.XLine2Point);
+                    break;
+                default:
+                    return at;
+            }
+
+            double width = 0.0;
+            double height = 0.0;
+
+            foreach (DxfMText words in (picture ?? Enumerable.Empty<DxfEntity>()).OfType<DxfMText>())
+            {
+                if (!words.IsErased)
+                {
+                    width = Math.Max(width, WordsWidth(data, words.Contents, words.TextHeight, out double tall));
+                    height = Math.Max(height, tall);
+                }
+            }
+
+            if (data.Dimtmove != 0 || !(width > 0.0))
+            {
+                return at;
+            }
+
+            double angle = LineAngleOf(dimension);
+            var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
+            double oblique = ObliqueOf(dimension);
+            double one =
+                (Foot(first, at, along, oblique) - at).X * along.X + (Foot(first, at, along, oblique) - at).Y * along.Y;
+            double two =
+                (Foot(second, at, along, oblique) - at).X * along.X
+                + (Foot(second, at, along, oblique) - at).Y * along.Y;
+            double low = Math.Min(one, two);
+            double high = Math.Max(one, two);
+
+            double arrow = ArrowSize(data, scale) * (data.Dimatfit < 2 ? 2.0 : 1.0);
+            double gap = Math.Abs(data.Dimgap) * scale;
+            double half = width / 2.0 + gap;
+            double room;
+
+            if (ExplicitTextRotation(dimension) is double turned)
+            {
+                double cos = Math.Abs(Math.Cos(turned - angle));
+                double sin = Math.Abs(Math.Sin(turned - angle));
+                room =
+                    arrow
+                    + Math.Min(
+                        cos > 1E-9 ? half / cos : double.MaxValue,
+                        sin > 1E-9 ? (height / 2.0 + gap) / sin : double.MaxValue
+                    );
+            }
+            else if (data.Dimtoh && Math.Abs(along.Y) > 1E-9)
+            {
+                room = arrow + Math.Abs(along.X) * (data.Dimtad == 0 ? arrow + half : half);
+            }
+            else
+            {
+                room = arrow + half;
+            }
+
+            // The point is at nought along the line: below the lower extension line or on it, or above the higher or on it.
+            // A point a hundred thousandth inside is inside, as AutoCAD reads it. One on the first extension line itself goes
+            // past the lower one: a line 40 long drawn from its right end, words put on that end, stands them at -7.5. A grip
+            // dropped on an extension line itself leaves them there.
+            if (gripped && (Math.Abs(one) <= NearZero || Math.Abs(two) <= NearZero))
+            {
+                return at;
+            }
+
+            if (Math.Abs(one) <= NearZero || (low > -NearZero && low < room))
+            {
+                return at + along * (low - room);
+            }
+
+            if (high < NearZero && -high < room)
+            {
+                return at + along * (high + room);
+            }
+
+            return at;
         }
 
         /// <summary>

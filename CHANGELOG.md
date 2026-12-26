@@ -4,8 +4,71 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A damaged DWG is recovered: RECOVER reads what is there, OPEN asks whether to recover it, and Remote, MCP and
+Python take `recover` (false by default; `app.Open(path, true)`, `open_drawing(path, recover=True)`). The damaged file is
+never written over.
+
+**FIXED.** A dynamic block reshaped without entities of its definition that are not read (a MESH of a DWG) says so: once
+for a command, a routine or a typed form on the command line, and in the answers of Remote and MCP.
+
+**FIXED.** The `%%c` of tahoma.ttf is the linked font's in SVG, EPS and WMF too, and a letter a face lacks is taken by
+the outlines from the font, and at the size, the canvas draws it: the outlines of `%%c`, a Chinese letter and `A` 100
+high in Segoe UI end at 304.74 as the words' box does, not at 294.14.
+
+**FIXED.** `(entnext)` of an entity `entdel` erased gives the entity after it, or one made since where it was the last,
+as AutoCAD 2021 does, not nil.
+
+**FIXED.** The Rotation of an aligned or fitted TEXT is read only in Properties and MATCHPROP leaves it, its two points
+turning it.
+
+**CHANGED.** A multileader's words turned from above and below or from the sides are placed by GeometryHelper, which also
+lines them up on the side of their first leader, as AutoCAD 2021 does.
+**NEW.** `getpropertyvalue`, `setpropertyvalue`, `ispropertyreadonly` and `dumpallproperties` in AutoLISP, for the
+common kinds of entity, layers and styles, and `(arxload "AcApp.crx")`. Points are in the world, and an annotative
+object is read and written at the current annotation scale.
+
+**NEW.** ORTHO, SNAP and ELEV in a session with no window (Core, MCP, Remote): they ask AutoCAD's prompts and write what
+the drawing keeps. HPNAME keeps a leading underscore, `_SOLID` or `_ANSI31`.
+
+**FIXED.** `entget` and `entmod` of an annotative TEXT, ATTRIB, ATTDEF, MTEXT, INSERT, multileader or hatch read and
+write what the current annotation scale shows, as AutoCAD 2021 does.
+
+**FIXED.** `entget` of an MTEXT made without `71` lists `(71 . 1)`, and of an MTEXT of no words `43` as its height.
+
+**NEW.** ELEV runs inside another command ('ELEV), and ORTHO takes 1 and 0.
+
+**FIXED.** `entmake` and `entmod` place a justified TEXT or ATTDEF written backwards or upside down, and `entmake` a
+justified ATTRIB, where AutoCAD 2021 does.
+
+**FIXED.** U of a LINE, ARC or 3DPOLY puts back what Enter at the next LINE or ARC goes on from.
+
+**FIXED.** EXOFFSET of many picks no longer saves the whole drawing at each one: 4,000 picks among 4,000 lines take
+under a second where they took 6 to 13 s.
+**FIXED.** Dimensions whose words were put by hand, as AutoCAD 2021 handles them: DIMTEDIT, DIMUPT, a grip of the words
+and Text position X and Y of Properties push words put on or just past an extension line out clear of it (DIMTMOVE 0;
+"40.00" 2.5 high stands at least 7.5 past); DIMTEDIT Angle moves words on a level line out again where turned they need
+more room; DIMTEDIT of a jogged radius turns it to the point; the last segment of its jog is drawn; a radius or diameter
+whose words are put past the rim under DIMATFIT 2 keeps its line from the centre.
+
+**FIXED.** STRETCH of dimensions, as AutoCAD 2021: angular, radial, diametric and ordinate ones move the points the
+window holds (they moved only whole before); an angle keeps the arc through its point and its words go back to their
+place; a radius or diameter stretched off its circle is associative no more; words of a linear or aligned dimension go
+with its line or with their own point, and a window about them alone moves the line under DIMTMOVE 0.
+
+**FIXED.** ROTATE draws a dimension anew where the turned picture is not AutoCAD 2021's: words kept level, words put by
+hand (pushed off the extension lines) and words left upside down. An ordinate dimension goes on measuring along the axes
+it was made on. Words of a line a millionth of a radian past upright read from below. Turning 2,000 dimensions with level
+words takes about a second longer for it.
+
+**FIXED.** Annotative dimensions at the current scale: DIMBREAK at a scale that is not the default one, `vla-put-TextPosition`
+of a dimension (new), the MCP server's text position, and a dimension inserted from another drawing through Remote, whose
+scales now have pictures of their own.
+
 **FIXED.** A system variable the app keeps (PICKBOX, AUTOSNAPSIZE, ...) set by a program, through Remote, MCP or a
-plugin's `SetVariable`, is kept in the settings at once, not only when the next command ends.
+plugin's `SetVariable`, is kept in the settings without waiting for the next command to end. The writes of a program that
+sets one after another are merged: one a second after the last change (at the latest five seconds after the first), and at
+once when a drawing closes or the program ends. 1,000 alternating sets of AUTOSNAPSIZE took 16.9 s, one write of the file
+each, and take 0.14 s; a crash can lose the changes of the last seconds.
 
 **FIXED.** A table a block was made of with BLOCK's Retain is turned and scaled again: the block's copy was drawn with the
 same picture, and a table of 190.5 by 22 that stayed, scaled by 2 or rotated by 90 degrees, moved and was still drawn as

@@ -222,6 +222,7 @@ DWGPROPS editing.html#the-commands
 DXFOUT editing.html#the-commands
 EATTEDIT editing.html#the-commands
 EDITTABLECELL editing.html#the-commands
+ELEV editing.html#the-commands
 ELLIPSE editing.html#the-commands
 ERASE editing.html#the-commands
 ETRANSMIT plot.html#etransmit-and--etransmit
@@ -359,6 +360,7 @@ OOPS editing.html#rectang-wipeout-and-oops
 OPEN app.html#opening-a-drawing
 OPENSHEETSET sheet-sets.html#opening-and-making-sets-from-the-command-line
 OPTIONS app.html#global-settings
+ORTHO editing.html#the-commands
 OSNAP editing.html#object-snaps
 OVERKILL editing.html#arraypath-and-overkill
 PAGESETUP plot.html#named-page-setups

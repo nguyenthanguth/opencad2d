@@ -340,7 +340,7 @@ namespace OpenCAD2D
                 case RemoteOps.Documents:
                     return new JsonObject().Set("documents", Documents());
                 case RemoteOps.Open:
-                    return Shown(Opened(request.GetString("path")));
+                    return Opened(request.GetString("path"), request.GetBool("recover"));
                 case RemoteOps.New:
                     return Shown(Made(request.GetString("template")));
                 case RemoteOps.Activate:
@@ -567,21 +567,49 @@ namespace OpenCAD2D
             return new JsonObject().Set("document", Info(document));
         }
 
-        private CadDocument Opened(string path)
+        // With recover a damaged file is opened as what can be read of it, and the answer says what was found of it.
+        private JsonObject Opened(string path, bool recover)
         {
             if (string.IsNullOrEmpty(path))
             {
                 throw new Refusal("Open needs the path of a file.");
             }
 
+            CadDocument document;
+            DxfRepairReport report = null;
+
             try
             {
-                return _host.Open(path) ?? throw new Refusal("OpenCAD2D could not open " + path + ".");
+                document = (
+                    recover && _host is ICadRemoteRecoveringHost recovering
+                        ? recovering.OpenRecovering(path, out report)
+                        : _host.Open(path)
+                ) ?? throw new Refusal("OpenCAD2D could not open " + path + ".");
             }
             catch (InvalidOperationException ex)
             {
                 throw new Refusal(ex.Message);
             }
+
+            JsonObject answer = Shown(document);
+
+            if (report != null)
+            {
+                var messages = new JsonArray();
+
+                foreach (DxfRepair repair in CadRecovery.Told(report))
+                {
+                    messages.Add(repair.Message);
+                }
+
+                answer
+                    .Set("recovered", true)
+                    .Set("found", (long)report.Count)
+                    .Set("fixed", (long)report.FixedCount)
+                    .Set("messages", messages);
+            }
+
+            return answer;
         }
 
         private CadDocument Made(string template)
@@ -661,6 +689,7 @@ namespace OpenCAD2D
             RefuseIfBusyUnlessRunOwns(document, "The drawing was not saved.");
             string path = request.GetString("path");
             string full = ValidateFullPath(path, ".dxf", "SaveAs needs the path of a file.");
+            RefuseOverRecovered(document, full);
             CheckNotOtherOpenDrawing(document, full);
 
             try

@@ -39,6 +39,9 @@ the user switches tabs meanwhile: a drawing the user has closed makes the next c
 `The drawing A-101.dwg is no longer open.`, and no call ever falls through to another drawing. `app.Documents` lists the
 drawings (`Id`, `Name`, `Path`, `IsActive`), `app.Documents.Get("A-101.dwg")` finds one by its path or name, `app.Open(path)`
 returns the drawing at once where the app has the file open, and `drawing.Activate()` shows it as clicking its tab does.
+A damaged DWG is refused (`plan.dwg is damaged and was not opened: ...`) unless it is asked for with
+`app.Open(path, true)`, whose drawing has no file and says in `Recovery` what was found and fixed; `SaveAs` onto the
+damaged file is refused.
 A request to a drawing that is not shown does not show it, `Save` and `SaveAs` among them, except the ones that work on what
 the user sees: a command, a pick and the switch of a layout. A command the user had under way in the drawing left waits
 there and goes on when it is shown again ([commands and drawings](app.md#a-command-and-the-other-drawings)). Such a command
@@ -518,7 +521,8 @@ Remote test server and the tests of the app), `ZoomExtents()` makes `CurrentView
 (the `view` answer's `window`): false there, true in the app, where the canvas has its own shape and so a view of its own.
 
 - **Variables kept by the app.** One the app keeps in its settings and not in the drawing (PICKBOX, AUTOSNAPSIZE) is
-  written to the settings as it is set.
+  written to the settings a second after the last change a program made, at once when a drawing closes or the app ends;
+  a program that sets 1,000 in a row writes the file once or twice, not 1,000 times.
 - **Undo.** Each view call is a step of the app named `ZOOM`, `PAN` or `VIEW`, a variable the drawing keeps `SETVAR`; inside a
   [run](#the-channel-of-the-tools-and-runs) they join the run's step, which U takes back whole.
 - **Selection** gives copies as `GetObjects` does, with `HandleOf` and `Modify` working on them, in the order the space lists its

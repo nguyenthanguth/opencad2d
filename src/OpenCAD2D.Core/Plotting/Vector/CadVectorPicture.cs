@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace OpenCAD2D
 {
@@ -758,32 +759,41 @@ namespace OpenCAD2D
 
             if (fill.Rings.Count > 0)
             {
-                IReadOnlyList<double[]> rings = fill.Rings;
-
-                if (_through != null)
-                {
-                    Affine2 m = _through.M;
-                    var placed = new List<double[]>(rings.Count);
-
-                    foreach (double[] ring in rings)
-                    {
-                        var moved = new double[ring.Length];
-
-                        for (int i = 0; i + 1 < ring.Length; i += 2)
-                        {
-                            moved[i] = m.X(ring[i], ring[i + 1]);
-                            moved[i + 1] = m.Y(ring[i], ring[i + 1]);
-                        }
-
-                        placed.Add(moved);
-                    }
-
-                    rings = placed;
-                }
-
-                Put(new CadVectorFill(rings, fill.IsMask ? 0xFFFFFF : Visible(fill.Style)));
+                Put(new CadVectorFill(Seen(fill.Rings), fill.IsMask ? 0xFFFFFF : Visible(fill.Style)));
             }
         }
+
+        // Rings as the sheet has them: through a viewport where they are seen through one.
+        private IReadOnlyList<double[]> Seen(IReadOnlyList<double[]> rings)
+        {
+            if (_through == null)
+            {
+                return rings;
+            }
+
+            Affine2 m = _through.M;
+            var placed = new List<double[]>(rings.Count);
+
+            foreach (double[] ring in rings)
+            {
+                var moved = new double[ring.Length];
+
+                for (int i = 0; i + 1 < ring.Length; i += 2)
+                {
+                    moved[i] = m.X(ring[i], ring[i + 1]);
+                    moved[i + 1] = m.Y(ring[i], ring[i + 1]);
+                }
+
+                placed.Add(moved);
+            }
+
+            return placed;
+        }
+
+        // Whether a text has a letter drawn from a font linked to its face, as %%c of Tahoma is: a viewer of the file would
+        // take the face's own, or another font's.
+        private static bool HasLinkedLetter(DisplayText2 text) =>
+            text.LinkedFamily != null && text.Text.Any(c => c >= 0x2000 && text.LinkedFamily(c) != null);
 
         private void AddText(DisplayText2 text, int rgb, double weight, DisplayClipRegion clip)
         {
@@ -829,6 +839,17 @@ namespace OpenCAD2D
                 foreach (double[] stroke in text.Strokes)
                 {
                     AddStroke(stroke, false, rgb, weight, null, null);
+                }
+
+                return;
+            }
+
+            // Written as the outlines the canvas and the PDF draw, the linked font's letters among them.
+            if (HasLinkedLetter(text) && CadTextOutlines.Contours(text) is List<double[]> outlines)
+            {
+                if (outlines.Count > 0)
+                {
+                    Put(new CadVectorFill(Seen(outlines), rgb));
                 }
 
                 return;

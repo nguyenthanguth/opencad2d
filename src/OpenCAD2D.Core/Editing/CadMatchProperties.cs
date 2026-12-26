@@ -454,7 +454,12 @@ namespace OpenCAD2D
                     }
 
                     text.Height = height;
-                    text.Rotation = rotation;
+
+                    // The two points of an aligned or fitted text turn it.
+                    if (!CadCommands.IsSpanned(text))
+                    {
+                        text.Rotation = rotation;
+                    }
 
                     if (from is DxfDBText source)
                     {

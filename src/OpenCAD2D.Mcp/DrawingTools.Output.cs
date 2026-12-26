@@ -469,6 +469,7 @@ namespace OpenCAD2D.Mcp
                 }
 
                 string full = McpKit.Target(path, "." + kind, overwrite, drawing.Path, createFolder: false);
+                (drawing as LocalBackend)?.RefuseOverRecovered(full);
                 IReadOnlyList<string> left =
                     drawing is RemoteBackend app && app.AppHas(RemoteOps.SaveCopy)
                         ? McpOutput.SaveCopy(drawing, full, kind, code, overwrite)
