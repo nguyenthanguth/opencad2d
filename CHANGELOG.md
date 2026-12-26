@@ -6,6 +6,20 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 **NEW.** The variables LASTANGLE and SNAPANG.
 
+**FIXED.** A TEXT letter its TrueType font lacks is drawn from the font Windows links to it, as AutoCAD 2021 does and as
+it is measured: the `%%c` of tahoma.ttf is MS UI Gothic's, on the canvas, in PDF, raster and TXTEXP.
+
+**FIXED.** EXPLODE of a mirrored block under MIRRTEXT 1 writes its words backwards, as AutoCAD 2021 does.
+
+**FIXED.** A style whose font is a bare name with no file, drawn in the replacement font, is measured in that font too,
+not in a Windows font of the same name, so that justified text is saved at the point it is drawn from.
+
+**FIXED.** The first edit of a drawing built in memory with many block references is no longer slower by their placing
+(300,000 lines and 10 block references: 0.26 s for `entmod` of a layer, now 0.12 s).
+
+**CHANGED.** GeometryHelper's newest text measures: a TrueType line is boxed by its first letter's left ink and its last
+letter's right ink, and a missing font file is measured by the font Windows takes for it, as AutoCAD 2021 does.
+
 **FIXED.** A sheet's layer overrides apply to the shapes drawn while a command runs (rubber shapes, grip stretch, paste,
 a long polyline), and LAYERSTATE's "restore as viewport overrides" on a sheet with no viewport active writes to the
 sheet's viewport, not the layer table.

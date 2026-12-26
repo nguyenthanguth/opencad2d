@@ -2484,6 +2484,15 @@ namespace OpenCAD2D
         /// </summary>
         internal bool IsLinetypeText { get; set; }
 
+        /// <summary>Gets whether the letters are a TEXT's, which are measured with those of a font linked to the face (<see cref="CadTextInk.Of"/>).</summary>
+        internal bool IsOfText { get; set; }
+
+        /// <summary>
+        /// Gets the family of the linked font a letter of a TEXT is taken from, null for one that is not; null where no letter
+        /// of the words can be (<see cref="CadTextInk.LinkedFamilyOf"/>).
+        /// </summary>
+        internal Func<int, string> LinkedFamily { get; set; }
+
         /// <summary>Gets whether the canvas draws the letters in the bold face of <see cref="FontName"/>, as a run of an MTEXT coded <c>|b1</c> is drawn.</summary>
         public bool IsBold
         {
@@ -2623,6 +2632,8 @@ namespace OpenCAD2D
             IsField = from.IsField;
             IsQuick = from.IsQuick;
             IsLinetypeText = from.IsLinetypeText;
+            IsOfText = from.IsOfText;
+            LinkedFamily = from.LinkedFamily;
             _backward = from._backward;
             FontName = from.FontName;
             Text = from.Text;

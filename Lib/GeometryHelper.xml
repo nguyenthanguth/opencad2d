@@ -48013,8 +48013,9 @@
             <summary>
             Gives the curves among the groups of a surface's class the layout of the data of R2013 on, or that of R2010 and
             before: they differ for a spline alone, which has flags and the choice of knots from R2013, as AutoCAD 2021
-            writes it saved in either. False where one cannot be given it, a spline through fit points by square roots or
-            even knots, which R2010 has no room for.
+            writes it saved in either. R2010 has no choice of knots: an open spline through fit points by square roots or even
+            knots goes to it as the control points and knots of that cubic, as AutoCAD 2021 saves it. False where one cannot
+            be given the layout, such a spline that is closed or of another degree.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgEmbeddedCurve.Bytes(System.Collections.Generic.IReadOnlyList{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32,System.Int32)">
@@ -51385,6 +51386,14 @@
             itself where it holds none. An action holds its values from version 2 on, the version of R2013, its body before.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgRawObject.WithoutGone(System.Func{System.UInt64,System.Boolean})">
+            <summary>
+            A record of <c>vlax-ldata-put</c> without the objects it names that <paramref name="written"/> says are not there, as
+            AutoCAD 2021 writes it after LAYDEL or ERASE: their handles dropped, the values left numbered anew, and each
+            reference to one gone written <c>(&amp;VLO-E . -1)</c>, which reads as nil. Null for an object of another class, one
+            that names nothing gone and one that is not laid out so.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgRawObject.AddNamedHandles(System.Collections.Generic.HashSet{System.UInt64})">
             <summary>
             Adds to <paramref name="handles"/> the handles it names: of an entity its layer, linetype, material, plot style
@@ -52753,6 +52762,16 @@
             A table style of cell styles of its own keeps them in DXF in a CELLSTYLEMAP under its extension dictionary
             (<c>ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP</c>), which a DWG does not hold: the two are added, with the
             next handles of the drawing, after the objects read, where the style has no extension dictionary.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.RecomposeList(GeometryHelper.Dwg.DwgObject)">
+            <summary>The XRECORD the root dictionary names ACDB_RECOMPOSE_DATA; null where it has none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.GiveCopiesTheirExtents">
+            <summary>
+            Gives the MTEXT copies of an annotative decomposition, those on a layer "&lt;layer&gt; @ &lt;n&gt;" of a drawing
+            with an ACDB_RECOMPOSE_DATA, the width and height of their words the DWG holds (42, 43), which the context of
+            each scale records once they are put together. No other MTEXT is written with them.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.ListForRecompose(System.Collections.Generic.List{System.UInt64},System.UInt64@)">
@@ -59585,6 +59604,14 @@
             </remarks>
             <exception cref="T:System.ArgumentNullException">Thrown when the path is null.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.BorrowFonts(System.String,System.Boolean)">
+            <summary>
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.BorrowFonts(System.String)"/> for a program that draws a missing font of no extension in a replacement of its
+            own: with <paramref name="bareNamesAreShx"/> such a name is an SHX font's alone, as one ending .shx, and is not
+            measured in the family of that name ("txt", where AutoCAD has put its txt.ttf into the Fonts folder of Windows).
+            A typeface a style names is looked for as ever.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfDatabase.FontScope">
             <summary>The path and fonts a drawing had before a <see cref="M:GeometryHelper.Dxf.DxfDatabase.BorrowFonts(System.String)"/>, put back once when it is disposed.</summary>
         </member>
@@ -60541,6 +60568,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.ConvertR12(System.String,System.Collections.Generic.IReadOnlyList{System.String}@,System.Threading.CancellationToken)">
             <summary>As <see cref="M:GeometryHelper.Dxf.DxfDatabase.ConvertR12(System.String,System.Collections.Generic.IReadOnlyList{System.String}@)"/>, stopped by a token.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Recompose(System.Boolean,System.Threading.CancellationToken)">
+            <summary>
+            Puts together the annotative entities of a drawing that keeps them as a decomposition, and takes the decomposition
+            away: an entity whose copies do not fit is left as it stands, and a warning says which and why.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)">
             <summary>
@@ -63611,6 +63644,40 @@
             be and there is none: owning its fields hard (280 of 1), as AutoCAD writes it. Null where it is not to be made and
             there is none.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.TryCopyContext(System.Boolean,System.String@,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}@,System.String@)">
+            <summary>
+            The context a copy of an annotative entity in a decomposition stands for: its class and the groups after the scale,
+            as AutoCAD 2021 writes them opening a drawing of R2000 to R2007. False, with why, where the copy is of a kind no
+            context is made of. An INSERT holds its context itself and is not asked here. Where <paramref name="ofDwg"/> is set,
+            the copy was read from a DWG, and the context of a dimension records its style's overrides, as AutoCAD records them
+            from a DWG and not from a DXF.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.WriteCopyContexts(GeometryHelper.Dxf.DxfItem,System.Collections.Generic.IEnumerable{System.Tuple{GeometryHelper.Dxf.DxfAnnotationScale,System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}}})">
+            <summary>
+            Writes contexts into an entity's ACDB_ANNOTATIONSCALES after those it holds, each with its scale, its class and the
+            groups after the scale; the first written into a dictionary holding none is the default.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.TryOwnContext(GeometryHelper.Dxf.DxfItem,System.String@,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}@)">
+            <summary>
+            The class and the groups after the scale of the first context a record holds, as an INSERT and an ATTRIB of a
+            decomposition each hold theirs; false where it holds none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.MarkRecomposed">
+            <summary>
+            Marks an entity put together from a decomposition annotative as AutoCAD 2021 does: its AcadAnnotative says so,
+            but a MULTILEADER says it in its own 293; a dimension, a LEADER and a TOLERANCE have the DSTYLE override of
+            DIMSCALE (40) of zero that stands for the scale's own.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.UpgradeContext(GeometryHelper.Dxf.DxfItem)">
+            <summary>Writes the version of the first context a record holds as AutoCAD 2021's (70 of 4).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.HoldsContexts(GeometryHelper.Dxf.DxfItem)">
+            <summary>Gets whether an entity holds a context.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfOsnapType">
             <summary>The object snap a point of an associative dimension was taken by (group 72 of its point reference), as AutoCAD numbers them.</summary>
@@ -71797,6 +71864,24 @@
             that only hangs from it keeps its direction.
             </exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.RefuseHung(System.Double[],System.Double[])">
+            <summary>
+            Refuses the places of a distance that takes geometry which only hangs from the constrained,
+            where AutoCAD 2021 was measured to draw otherwise. The middle of a free line held in its way,
+            whose ends no distance takes, and moved along itself: AutoCAD stretched the line and left one
+            end, by no rule. The middle of a line and an end of one as long as it (GCEQUAL): AutoCAD moved
+            the point taken first too. With another distance in the block, the end of a collinear line
+            running on outward from the points measured: of a box 100 by 40 with a line 45 long going on
+            below its right side, set 50 high and then wide, AutoCAD made the line 35. An end of a line hung
+            in its way whose other end is fixed: AutoCAD moved the end across. An end of the lines that go
+            from corner to corner along a side a second time: AutoCAD moved the other corner. A line a
+            distance from a line to its end would turn end for end: AutoCAD kept its way and moved the
+            chain. And, with one distance, a slanting line in one with another (collinear) running on from a
+            corner of several lines past the end that stays: of a triangle turned so, a distance set 39.96,
+            AutoCAD stretched its first line by what the other end moved.
+            </summary>
+            <exception cref="T:System.NotSupportedException">Thrown when the value set stands in one of those places.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.RefuseHungAtArm(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockConstraints.Rule},System.Double[],System.Double[])">
             <summary>
             Refuses an angle set where a line that only hangs would be turned and given another length, or hangs from the end
@@ -71990,6 +72075,24 @@
             vectors.
             </summary>
         </member>
+        <member name="F:GeometryHelper.Dxf.DxfBlockConstraints.LargeSystem">
+            <summary>
+            The unknowns from which a system whose equations are all independent is decomposed by them (<see cref="M:GeometryHelper.Dxf.DxfBlockConstraints.Spanned(System.Double[][],System.Int32)"/>):
+            about 24 lines. Smaller ones keep the rotations, whose work grows with the cube of the unknowns: a chain of 60
+            lines took 3.9 s for one value so, and takes 1.3 s by its equations.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Spanned(System.Double[][],System.Int32)">
+            <summary>
+            The decomposition of a matrix of the columns given by its rows, or by its columns where the rows are more, where
+            none of those follows from the others: an orthonormal basis of them by Gram-Schmidt, each taken being the one with
+            most of it left, and each in that basis. Null where less than 1E-6 of the first is left of one: the rank is then
+            for the singular values to say.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Rotated(System.Double[][],System.Int32)">
+            <summary>The decomposition by one-sided Jacobi rotations, which turn the columns given.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Parts(System.Double[][],System.Int32)">
             <summary>
             The columns of a matrix of the rows given in the sets that hang together, two columns by a row neither has nought
@@ -71998,12 +72101,22 @@
         </member>
         <member name="T:GeometryHelper.Dxf.DxfBlockConstraints.Decomposition">
             <summary>
-            A singular value decomposition: the count of the rows of the matrix, its columns made the left singular vectors
-            times their values, the values, the largest of them, and the right singular vectors, each an array.
+            A decomposition of a matrix: the count of its rows, and either its singular value decomposition (its columns made
+            the left singular vectors times their values, the values, the largest of them, and the right singular vectors,
+            each an array) or, of one whose rows are all independent, an orthonormal basis of its rows and the rows in it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Decomposition.Step(System.Double[],System.Double[])">
+            <summary>
+            Moves the unknowns by the least step that meets the equations as they run, their values given: the singular
+            values below 1E-9 of the largest taken as nought.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Decomposition.Free(System.Double[])">
             <summary>The part of a gradient along the null space of the equations: what they leave free of it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Decomposition.Weight(System.Int32)">
+            <summary>The square of how far the unknown given is free to change.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Decomposition.Kernel">
             <summary>The ways to move the unknowns the equations leave free, each at right angles to the others.</summary>
@@ -80151,6 +80264,35 @@
             without put in, every other byte as it was; null where it has them all. For a file not yet changed.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.Warn(System.String)">
+            <summary>Adds a warning to those of the file, and logs it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.RootEntry(System.String)">
+            <summary>The handle of the entry of a name in the root dictionary; null where it has none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.RecordsInPlaceOf(GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfItem,System.String,System.Collections.Generic.IEnumerable{System.String},System.String)">
+            <summary>
+            The records of a copy of an entity written as the entity an INSERT of its decomposition stands for: the copy's own
+            records, with the INSERT's handle, owner and paper space, on the layer given, the reactors those of the copy and
+            those given, and the extension dictionary the one given; an ATTRIB or a SEQEND that follows is owned by the
+            INSERT's handle, a SEQEND on the layer. Nothing is written yet.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PutInPlaceOf(GeometryHelper.Dxf.DxfItem,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Rec})">
+            <summary>
+            Writes records into the place of an INSERT, once the block that held the copy they were made of is gone: the
+            handles of the records that follow it are in use again.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.React(GeometryHelper.Dxf.DxfItem,System.String,System.Collections.Generic.ICollection{System.String})">
+            <summary>
+            Gives an entity an associative HATCH is bounded by the HATCH among its reactors once, in the place of the
+            reactors that name no object: those of the copies of a decomposition, which are gone.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.Repoint(GeometryHelper.Dxf.DxfItem,System.String,System.String)">
+            <summary>Points every group 330 of a record of an object at another handle where it points at one: its owner and its reactors.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.BrokenObjects">
             <summary>The objects of a source DWG that were broken and left out, how many of each type; null for none.</summary>
         </member>
@@ -80961,7 +81103,7 @@
             found or read only where every letter is its main font's; and a TrueType style's big font is not drawn at all.
             </remarks>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFonts.#ctor(System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfFonts.#ctor(System.String,System.Boolean)">
             <summary>The fonts of the folders of a search path, separated by semicolons, those of no name passed over.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFonts.FontOf(GeometryHelper.Dxf.DxfTextStyleTableRecord,GeometryHelper.Dxf.DxfFonts.Big@,System.Boolean)">
@@ -84543,6 +84685,14 @@
             other rules, which are not measured.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.LinkedTextFaceOf(System.Int32,System.Double@)">
+            <summary>
+            The linked face a TEXT takes a letter from, for a program that draws the letter <see cref="M:GeometryHelper.Dxf.DxfTrueTypeFont.TextGlyphOf(System.Int32)"/>
+            measures: <see cref="M:GeometryHelper.Dxf.DxfTrueTypeFont.OutlineOf(System.Int32)"/> and <see cref="P:GeometryHelper.Dxf.DxfTrueTypeFont.TypeFace"/> of it give what is drawn. Null where the letter is
+            this font's own, or none is taken. The size is what the face's units are multiplied by to be this font's: the
+            diameter sign of tahoma.ttf is MS UI Gothic's, of 2048 units to its 256, at 8.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.TryLinked(System.Int32,GeometryHelper.Dxf.DxfTrueTypeFont@,System.Int32@)">
             <summary>
             The first face linked to this one's family that has a letter of a number, and the letter's index in it; false
@@ -84968,17 +85118,19 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Plan">
             <summary>
             Picks the records the version cannot hold, and the tables it holds in another form: the visual styles unless the
-            versions both are R2013 or later, whose form is one; the history of a solid before R2007; a body in binary before
-            R2013; and a table on the other side of R2007.
+            versions both are R2013 or later, whose form is one; every history of a solid before R2007, and across R2013 those
+            that hold a spline; a body in binary before R2013; and a table on the other side of R2007.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.SplineInHistory">
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.SplineHistories">
             <summary>
-            Whether the history of a solid holds a spline (a profile, a path or a section of a loft: group 92 or 93 of 36, the
-            count of its bits and the bits) as the entity itself in the bits of its version, which R2013 wrote another way.
-            AutoCAD 2021 reads one of R2018 in a drawing of R2007 or R2010 without end, or takes all the memory there is, and
-            one of R2010 in a drawing of R2018 as a spline of no points, so it is left out there. The other entities a history
-            holds (a circle, an ellipse, a polyline, an arc, a helix) have the same bits from R2007 to R2018.
+            The records of the histories of solids that hold a spline (a profile, a path or a section of a loft: group 92 or 93
+            of 36, the count of its bits and the bits) as the entity itself in the bits of its version, which R2013 wrote
+            another way. AutoCAD 2021 reads one of R2018 in a drawing of R2007 or R2010 without end, or takes all the memory
+            there is, and one of R2010 in a drawing of R2018 as a spline of no points, so such a history is left out there,
+            whole, and the others stay. The other entities a history holds (a circle, an ellipse, a polyline, an arc, a helix)
+            have the same bits from R2007 to R2018. A history is its ACSH_HISTORY_CLASS, the graph it owns and the nodes the
+            graph owns.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Style(System.Int32)">
@@ -94832,9 +94984,10 @@
             filled with ANSI31, the one line at 45 degrees 3.175 apart, gives 11 LINEs; the same round a circle of radius 5 about
             its middle in the normal style gives 14, the three lines that cross the circle broken in two. The parts run pattern
             line by pattern line, then by the index of the line from the base point, the least first, then along the line, each
-            from its start along the angle of its pattern line. Where a loop is flagged <see cref="F:GeometryHelper.Dxf.DxfHatchLoopTypes.NotClosed"/>, a
-            line with an odd count of crossings leaves the middle one out, as AutoCAD 2021 does: over a rectangle from 0 to 400 with
-            loose lines across it at 50, 90 and 150, it is drawn from 0 to 50 and from 150 to 400.
+            from its start along the angle of its pattern line. Where a loop is flagged <see cref="F:GeometryHelper.Dxf.DxfHatchLoopTypes.NotClosed"/>, or
+            an end of one of its curves meets no other's, a line with an odd count of crossings leaves the middle one out, as
+            AutoCAD 2021 does: over a rectangle from 0 to 400 with loose lines across it at 50, 90 and 150, it is drawn from 0 to
+            50 and from 150 to 400.
             </summary>
             <returns>The entities, in no file, to be added to a drawing by <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AppendEntity(GeometryHelper.Dxf.DxfEntity)"/>.</returns>
             <exception cref="T:System.NotSupportedException">Thrown for a solid fill and a gradient, which the library does not break; and for
@@ -94928,7 +95081,7 @@
             more than <see cref="P:GeometryHelper.Dxf.DxfReadOptions.MaxPlacedEntities"/>, or the crossings too many to hold; or when the loops lie
             more than 2^52 spacings or lengths of dashes from the pattern's base point.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfHatch.Cutting(GeometryHelper.Dxf.DxfHatch.Snapshot,System.Boolean@)">
+        <member name="M:GeometryHelper.Dxf.DxfHatch.Cutting(GeometryHelper.Dxf.DxfHatch.Snapshot,System.Boolean@,System.Boolean@)">
             <summary>
             The loops the pattern is cut by, as the <see cref="P:GeometryHelper.Dxf.DxfHatch.HatchStyle"/> fills them, each the curves it runs along in the plane
             of the HATCH, the end of each on the start of the next where they meet within <see cref="P:GeometryHelper.Tolerance.Default"/>, so
@@ -94939,7 +95092,7 @@
         <member name="M:GeometryHelper.Dxf.DxfHatch.Bulged(GeometryHelper.Dxf.DxfHatch.LoopData,System.Collections.Generic.List{GeometryHelper.Dxf.DxfHatch.PatternCurve})">
             <summary>
             The segments of a loop of a polyline: a line or the arc of its bulge from each vertex to the next, and back to the
-            first, closed or not, but for an open one flagged not closed, whose last vertex AutoCAD 2021 joins to nothing.
+            first where it is closed: an open one's last vertex AutoCAD 2021 joins to nothing, flagged not closed or not.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfHatch.PatternCurve">
@@ -94997,13 +95150,13 @@
         <member name="M:GeometryHelper.Dxf.DxfHatch.Stretches.#ctor(System.Double[])">
             <summary>A pattern line as the HATCH holds it: its angle in degrees, its base point, its offset and its dashes.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfHatch.Stretches.Cut(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dxf.DxfHatch.PatternCurve}},System.Boolean,GeometryHelper.Dxf.DxfHatch.Slits,System.Int64)">
+        <member name="M:GeometryHelper.Dxf.DxfHatch.Stretches.Cut(System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Dxf.DxfHatch.PatternCurve}},System.Boolean,System.Boolean,GeometryHelper.Dxf.DxfHatch.Slits,System.Int64)">
             <summary>
             Cuts the lines by the loops: each piece of a curve crosses the lines whose index lies in [the least of the indices at
             its two ends, the greatest), whichever way it runs, so that a line through the point two pieces share crosses one of
             them; the crossings of each line, by their distance along it from its base point, paired off from the first, two
             that meet (<see cref="M:GeometryHelper.Dxf.DxfHatch.Stretches.Meet(System.Double)"/>) joined within one loop, not from one loop into another nor across a slit; the parts of each stretch
-            counted, one that gives none not kept. Where a loop is flagged not closed
+            counted, one that gives none not kept. Where a loop is flagged not closed or is loose
             and a line has an odd count of crossings, the middle one is left out, as AutoCAD 2021 draws it, and a line through the
             end of an edge crosses it as <see cref="M:GeometryHelper.Dxf.DxfHatch.Stretches.CrossLoose(System.Collections.Generic.List{GeometryHelper.Dxf.DxfHatch.Stretches.Piece},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int64,System.Double}})"/> says.
             </summary>
@@ -99021,6 +99174,30 @@
             line of -30 stays on the leader on the left, the line of 40 goes to a new leader on the right).</param>
             <returns>False, and nothing changed, where the MULTILEADER has not one leader that meets its content on the other
             side along the plane's x axis, words held at their top left or top right, or a block.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMLeader.TurnTextAttachment(GeometryHelper.Dxf.DxfTextAttachmentDirection)">
+            <summary>
+            Turns the sides the leaders meet the words on, as AutoCAD 2021 does where <c>TextAttachmentDirection</c> is set in
+            its Properties palette: group 271 as <see cref="P:GeometryHelper.Dxf.DxfMLeader.TextAttachmentDirection"/> sets it, and, for words of MTEXT that were
+            attached the other way, the content base, the ends and doglegs of the leaders and the corner the words are held at,
+            the words left where they stand. From above and below, each leader ends under the middle of the words by the landing
+            gap, its dogleg's direction (11) along them, or, where its arrow is above the middle of the words, over them by the
+            gap, its direction turned back. From the sides, it ends a dogleg away from a point the gap beside the words, at the
+            height the side is attached at, its direction towards the words from the side its arrow is on, and the content base
+            is held beside their left. Words lined up on a side are then lined up on the side their first leader's direction
+            points from. Words 10 wide and 2 high at a landing gap of 0.5, turned to the top and bottom, end their leader from an
+            arrow below them 2.5 under their top, and from one above them 0.5 over it, the words then held at their top right.
+            </summary>
+            <param name="direction">The sides: the left and the right, or the top and the bottom.</param>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the direction is not one of <see cref="T:GeometryHelper.Dxf.DxfTextAttachmentDirection"/>.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when it is changed in a file older than R2010 (AC1024), when the
+            MULTILEADER has no context data, or is erased.</exception>
+            <remarks>
+            Not public: turned to the top and bottom the points are AutoCAD 2021's in 40 cases of 40, turned back to the sides in
+            28, the other 12 off by 0.3 to 52 where AutoCAD lays the words out anew.
+            The words are measured as <see cref="P:GeometryHelper.Dxf.DxfMText.ActualWidth"/> and <see cref="P:GeometryHelper.Dxf.DxfMText.ActualHeight"/> measure them,
+            with the fonts the drawing's <see cref="P:GeometryHelper.Dxf.DxfDatabase.FontSearchPath"/> finds.
+            </remarks>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfMlineBuilder">
             <summary>

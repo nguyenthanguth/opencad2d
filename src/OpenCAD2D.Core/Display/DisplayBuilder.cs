@@ -6469,6 +6469,8 @@ namespace OpenCAD2D
                 IsVerticalShx(textStyle)
             );
 
+            OfText(shown, face);
+
             if (shown.Parts == null)
             {
                 MeasureTrueType(shown, face);
@@ -6891,6 +6893,18 @@ namespace OpenCAD2D
             return found;
         }
 
+        // The letters are a TEXT's: a letter its face lacks may be one of a font linked to the face. Asked for where a letter
+        // can be, so that a face's file is not read for plain words.
+        private static void OfText(DisplayText2 shown, CadFontFace face)
+        {
+            shown.IsOfText = true;
+
+            if (face.Shx == null && shown.Text != null && shown.Text.Any(c => c >= 0x2000))
+            {
+                shown.LinkedFamily = CadTextInk.Of(face, face.Bold, face.Italic, true).LinkedFamilyOf;
+            }
+        }
+
         /// <summary>
         /// Gives a text of Korean, Chinese or Japanese letters drawn in a TrueType font the width of its widest line as its
         /// letters are set, by the file's advances or the canvas's measure, in place of 0.6 of its height a letter: those
@@ -6907,7 +6921,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic);
+            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic, shown.IsOfText);
             double widest = 0.0;
             double line = 0.0;
             int at = 0;
@@ -7104,6 +7118,7 @@ namespace OpenCAD2D
                 null,
                 IsVerticalShx(textStyle)
             );
+            OfText(shown, face);
             MeasureTrueType(shown, face);
             return shown.EstimatedWidth;
         }
@@ -7210,7 +7225,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic);
+            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic, true);
 
             if (!ink.IsRead)
             {
@@ -7685,6 +7700,7 @@ namespace OpenCAD2D
             byte[] marks
         )
         {
+            OfText(whole, face);
             MeasureTrueType(whole, face);
             var inner = new DisplayText2(
                 value,
@@ -7706,10 +7722,11 @@ namespace OpenCAD2D
                 IsBold = face.Bold,
                 IsItalic = face.Italic,
             };
+            OfText(inner, face);
             MeasureTrueType(inner, face);
 
             double factor = widthFactor <= 0.0 ? 1.0 : widthFactor;
-            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic);
+            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic, true);
             bool useInk = ink.IsRead;
             double inkScale = useInk ? height * factor / ink.DrawFactor : 0.6 * height * factor;
             double cos = Math.Cos(rotation);

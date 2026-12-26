@@ -500,7 +500,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            CadTextInk ink = CadTextInk.Of(face, words.IsBold, words.IsItalic);
+            CadTextInk ink = CadTextInk.Of(face, words.IsBold, words.IsItalic, true);
             string said = face.Shx == null ? words.Text.TrimStart(' ') : words.Text;
             double pen = 0.0;
             double before = 0.0;

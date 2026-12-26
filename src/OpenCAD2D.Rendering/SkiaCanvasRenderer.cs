@@ -7035,10 +7035,19 @@ namespace OpenCAD2D.Wpf
 
                 for (int i = 0; i < n; i++)
                 {
-                    string line = CadGlyphFallback.DrawnDot(font, multiLine ? lines[i] : raw);
+                    string line = CadGlyphFallback.DrawnDot(font, multiLine ? lines[i] : raw, text.LinkedFamily);
                     float y = (float)(-shift + i * lineStep);
 
-                    if (CadGlyphFallback.TrySingleFace(font, typeface, line, _fallbackRuns, _fallbackBuffer))
+                    if (
+                        CadGlyphFallback.TrySingleFace(
+                            font,
+                            typeface,
+                            line,
+                            _fallbackRuns,
+                            _fallbackBuffer,
+                            text.LinkedFamily
+                        )
+                    )
                     {
                         float x = 0f;
 
@@ -7140,7 +7149,11 @@ namespace OpenCAD2D.Wpf
             {
                 for (int i = 0; i < n; i++)
                 {
-                    List<KeyValuePair<string, SKTypeface>> runs = CadGlyphFallback.Runs(typeface, lines[i]);
+                    List<KeyValuePair<string, SKTypeface>> runs = CadGlyphFallback.Runs(
+                        typeface,
+                        lines[i],
+                        text.LinkedFamily
+                    );
                     var drawn = new SKFont[runs.Count];
                     float width = 0f;
 

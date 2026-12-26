@@ -45,6 +45,8 @@ namespace OpenCAD2D
         /// Writes the words of a mirrored block exploded as MIRROR writes them under MIRRTEXT, as AutoCAD 2021's EXPLODE does:
         /// their normal up the Z axis, readable with 0, backwards with 1. A block placed at (100, 50) scaled -1 by 1 with a
         /// middle centred text at (10, 0) gives one at (90, 50), readable or written backwards.
+        /// <para>With 1 the words are taken from the same INSERT not mirrored and then mirrored, not from the pieces: the
+        /// library keeps words held by the right, the middle or both ends readable, and every word it measures in fonts.</para>
         /// </summary>
         private static void TurnExplodedWords(
             CadCommandSession session,
@@ -56,6 +58,12 @@ namespace OpenCAD2D
 
             if (scale.X * scale.Y >= 0.0 || !Flat(insert.Normal, session.Tolerance))
             {
+                return;
+            }
+
+            if (session.Document.Database.Mirrtext)
+            {
+                MirrorExplodedWords(insert, pieces);
                 return;
             }
 
@@ -92,6 +100,36 @@ namespace OpenCAD2D
 
                 text.TransformBy(how.Transform);
                 how.Finish(text);
+            }
+        }
+
+        /// <summary>
+        /// Gives each word of a mirrored INSERT exploded the place MIRROR with MIRRTEXT 1 gives the word of the INSERT
+        /// scaled alike along both of its axes, mirrored across the insert's own upright: "AB g" held by its right at (10, 30)
+        /// in a block placed at (100, 500) scaled -1 by 1 stands held at (90, 530), written backwards from there, its first
+        /// point at (99.17, 530) in txt.shx 2.5 high.
+        /// </summary>
+        private static void MirrorExplodedWords(DxfBlockReference insert, IReadOnlyList<DxfEntity> pieces)
+        {
+            var upright = (DxfBlockReference)insert.Clone();
+            GeoVector3 scale = insert.ScaleFactors;
+            upright.ScaleFactors = new GeoVector3(-scale.X, scale.Y, scale.Z);
+            List<DxfDBText> plain = upright.Explode().OfType<DxfDBText>().ToList();
+            List<DxfDBText> words = pieces.OfType<DxfDBText>().ToList();
+
+            if (plain.Count != words.Count)
+            {
+                return;
+            }
+
+            var across = new GeoVector3(Math.Cos(insert.Rotation), Math.Sin(insert.Rotation), 0.0);
+            var mirror = GeoTransform3.Mirror(new GeoPlane3(insert.Position, across));
+
+            for (int i = 0; i < words.Count; i++)
+            {
+                TextState was = TextState.Of(plain[i]);
+                words[i].Normal = was.Normal;
+                was.Mirrored(words[i], mirror);
             }
         }
 

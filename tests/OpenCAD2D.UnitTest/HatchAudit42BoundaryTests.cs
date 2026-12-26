@@ -693,11 +693,11 @@ namespace OpenCAD2D.UnitTest
             dbT.ModelSpace.AppendEntity(text);
             CadDocument docT = CadDocument.From(dbT, "r4-text.dxf");
 
-            // The Standard style names txt, which no folder of this repository holds. With the fonts off the display takes it as a
-            // TrueType typeface, and the ink then comes from whatever "txt" the machine's Windows Fonts has (the one AutoCAD installs
-            // gives 1.5593 to 48.4474); on a machine with none the ink is unread and the box falls back to the advances. Setting
-            // OpenCAD2D ISO as the replacement draws txt in the presenter's own font, the same on every machine.
+            // The words are drawn and measured in OpenCAD2D ISO, the same on every machine: the style's font is one no machine
+            // has. (AutoCAD 2021, probe l2/ac/f3: in txt.shx the loop of "HELLO" runs from 32.5 to 84.167, in AutoCAD's own
+            // txt.ttf from 32.448 to 87.552.)
             docT.Fonts = new CadFonts(null, CadFonts.BuiltInName, null);
+            EditingDrawings.NoFont(docT);
             CadCommandSession sT = Fresh(docT);
 
             Run(sT, "-HATCH", P(10, 10), Enter);

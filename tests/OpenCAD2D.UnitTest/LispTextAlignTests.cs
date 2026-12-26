@@ -191,6 +191,7 @@ namespace OpenCAD2D.UnitTest
         public void ATextWhoseFontIsNotFound_KeepsItsFirstPointAtTheHeldPointAcross_AndShiftsItDownByHalfItsHeight()
         {
             CadCommandSession session = Texts(null);
+            NoFont(session.Document);
             Justify(session, 1, 50.0);
 
             AssertAt(session, 0, 50.0, -1.25);
