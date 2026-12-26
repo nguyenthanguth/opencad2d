@@ -1187,14 +1187,16 @@ namespace OpenCAD2D
             _lines = lines;
             _made = new WeakReference<double[]>(null);
             DisplayBox box = DisplayBox.Empty;
+            var tally = new DisplayRules.PatternTally();
             lines.Walk(
                 (x0, y0, x1, y1) =>
                 {
                     box = box.Add(x0, y0).Add(x1, y1);
-                    return true;
+                    return tally.Add(x0, y0, x1, y1);
                 }
             );
             _bounds = box;
+            Tally = tally;
         }
 
         private DisplaySegments2(
@@ -1219,6 +1221,12 @@ namespace OpenCAD2D
 
         /// <summary>Gets the number of segments.</summary>
         public int Count => _xy == null ? _lines.Count : _xy.Length / 4;
+
+        /// <summary>
+        /// Gets the tally of a large hatch's segments, taken as they were walked for its box, so that the first frame does not
+        /// walk them once more; null where there is none, as for a moved list.
+        /// </summary>
+        internal DisplayRules.PatternTally Tally { get; }
 
         /// <summary>Gets whether the numbers are at hand: always for a small set, else while someone holds those last asked for.</summary>
         internal bool HasNumbers => Held() != null;

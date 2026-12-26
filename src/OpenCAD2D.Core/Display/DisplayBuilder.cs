@@ -8664,7 +8664,7 @@ namespace OpenCAD2D
                     return HatchPattern.Solid;
                 }
 
-                // Laid through the hatch, which keeps nothing for it: GetHatchLinesData would hold 32 bytes a line for as
+                // Laid through the hatch, which keeps no lines for it: GetHatchLinesData would hold 32 bytes a line for as
                 // long as the drawing is open.
                 DxfHatch.LineRuns lines = hatch.HatchLineRuns();
 

@@ -5347,19 +5347,15 @@ namespace OpenCAD2D.Wpf
 
                             break;
                         case DisplaySegments2 segments:
-                            IReadOnlyList<double> all = segments.Xy;
-
-                            for (int i = 0; i + 3 < all.Count; i += 4)
-                            {
-                                Trace(
-                                    lineContext,
-                                    view,
-                                    scale,
-                                    new[] { all[i], all[i + 1], all[i + 2], all[i + 3] },
-                                    Affine2.Identity,
-                                    false
-                                );
-                            }
+                            // Walked: a preview may give a large hatch anew at every move of the cursor, as a paste does.
+                            StreamGeometryContext into = lineContext;
+                            segments.Walk(
+                                (ax, ay, bx, by) =>
+                                {
+                                    Trace(into, view, scale, new[] { ax, ay, bx, by }, Affine2.Identity, false);
+                                    return true;
+                                }
+                            );
 
                             break;
                         case DisplayArc2 arc:

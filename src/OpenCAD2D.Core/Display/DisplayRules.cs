@@ -503,6 +503,58 @@ namespace OpenCAD2D
 
         private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 
+        /// <summary>The lengths of a pattern's segments by the degree they run at, and the count of its dots.</summary>
+        internal sealed class PatternTally
+        {
+            // The way of the last segment whose degree was worked out, and that degree: the dashes of a pattern's line run one
+            // way, and the arctangent of each would be a third of the walk.
+            private double _lastX;
+            private double _lastY;
+            private int _last;
+
+            internal double[] Lengths { get; } = new double[180];
+
+            internal double Total { get; private set; }
+
+            internal int Dots { get; private set; }
+
+            /// <summary>Tallies one segment; true, so that a walk goes on.</summary>
+            internal bool Add(double x0, double y0, double x1, double y1)
+            {
+                double dx = x1 - x0;
+                double dy = y1 - y0;
+
+                // A dot is a dash of length 0 whose two ends are the same point placed identically, so exact zero holds.
+                if (dx == 0.0 && dy == 0.0)
+                {
+                    Dots++;
+                    return true;
+                }
+
+                double length = Math.Sqrt(dx * dx + dy * dy);
+                int degree = _last;
+
+                // Within 1E-10 radians of the last one, which stood 1E-6 degrees or more from where the rounding turns: the
+                // same degree.
+                double ahead = dx * _lastX + dy * _lastY;
+
+                if (!(ahead > 0.0 && Math.Abs(dx * _lastY - dy * _lastX) <= 1E-10 * ahead))
+                {
+                    double angle = Math.Atan2(dy, dx) * 180.0 / Math.PI;
+                    double rounded = Math.Round(angle);
+                    degree = ((int)rounded % 180 + 180) % 180;
+                    bool steady = Math.Abs(angle - rounded) < 0.5 - 1E-6;
+                    _lastX = steady ? dx : 0.0;
+                    _lastY = steady ? dy : 0.0;
+                    _last = degree;
+                }
+
+                Lengths[degree] += length;
+                Total += length;
+                return true;
+            }
+        }
+
         /// <summary>
         /// The mean distance between the lines of a hatch's pattern in each direction they run, to the nearest degree, that
         /// holds a twentieth of their length at least: the area of the loops over the length of the lines that way, worked out
@@ -515,52 +567,18 @@ namespace OpenCAD2D
         {
             return SpacingsOf.GetValue(segments, s =>
             {
-                var lengths = new double[180];
-                double total = 0.0;
-                int dots = 0;
+                // A large hatch tallied its lines as the walk for its box passed them.
+                PatternTally tally = s.Tally;
 
-                // The way of the last segment whose degree was worked out, and that degree: the dashes of a pattern's line run
-                // one way, and the arctangent of each would be a third of the walk.
-                double lastX = 0.0;
-                double lastY = 0.0;
-                int last = 0;
-                s.Walk(
-                    (x0, y0, x1, y1) =>
-                    {
-                        double dx = x1 - x0;
-                        double dy = y1 - y0;
+                if (tally == null)
+                {
+                    tally = new PatternTally();
+                    s.Walk(tally.Add);
+                }
 
-                        // A dot is a dash of length 0 whose two ends are the same point placed identically, so exact zero
-                        // holds.
-                        if (dx == 0.0 && dy == 0.0)
-                        {
-                            dots++;
-                            return true;
-                        }
-
-                        double length = Math.Sqrt(dx * dx + dy * dy);
-                        int degree = last;
-
-                        // Within 1E-10 radians of the last one, which stood 1E-6 degrees or more from where the rounding turns:
-                        // the same degree.
-                        double ahead = dx * lastX + dy * lastY;
-
-                        if (!(ahead > 0.0 && Math.Abs(dx * lastY - dy * lastX) <= 1E-10 * ahead))
-                        {
-                            double angle = Math.Atan2(dy, dx) * 180.0 / Math.PI;
-                            double rounded = Math.Round(angle);
-                            degree = ((int)rounded % 180 + 180) % 180;
-                            bool steady = Math.Abs(angle - rounded) < 0.5 - 1E-6;
-                            lastX = steady ? dx : 0.0;
-                            lastY = steady ? dy : 0.0;
-                            last = degree;
-                        }
-
-                        lengths[degree] += length;
-                        total += length;
-                        return true;
-                    }
-                );
+                double[] lengths = tally.Lengths;
+                double total = tally.Total;
+                int dots = tally.Dots;
 
                 double area = RingsArea(s.Rings);
                 var spacings = new List<double>();

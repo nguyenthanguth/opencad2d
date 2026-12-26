@@ -112,6 +112,20 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ALargeHatchIsTintedAsWithItsNumbers()
+        {
+            DisplaySegments2 segments = First(Walls(1));
+            var kept = new DisplaySegments2(segments.Xy.ToArray(), segments.Style, "1", "0") { Rings = segments.Rings };
+
+            foreach (double zoom in new[] { 0.001, 0.05, 0.3, 0.39, 0.41, 2.0 })
+            {
+                bool dense = DisplayRules.IsDenseHatch(kept, zoom, 1.0, out double bare);
+                Assert.Equal(dense, DisplayRules.IsDenseHatch(segments, zoom, 1.0, out double walked));
+                Assert.Equal(bare, walked);
+            }
+        }
+
+        [Fact]
         public void ASmallHatchKeepsItsNumbers()
         {
             DxfDatabase database = CadTemplate.CreateMetric();

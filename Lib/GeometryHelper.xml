@@ -71425,7 +71425,9 @@
             least change would move both sides; a value is set from where the values before left the geometry, and of base points
             that move each other the first is kept (see the order of <c>Based</c>); what is still free is held where the block has it, the radii and the arcs' ends first where all at once cannot
             be met, as it kept the fillets of its Hex Head Bolt whole (plugin D27b), and a line that is then moved at one end only, or turned,
-            is refused, as AutoCAD 2021 follows no rule known there. A group of R2018 (AC1032) is read as one of
+            is refused, as AutoCAD 2021 follows no rule known there; but LINEs and polyline segments hung on a corner that moves,
+            held by their joins and their directions alone, go whole with it or keep their far end (<c>Hanging</c>). A group of
+            R2018 (AC1032) is read as one of
             R2010, and a copy of the network is written into an anonymous block standing for the block (DxfBlockConstraints.Network).
             </summary>
         </member>
@@ -71701,6 +71703,37 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Lengths(GeometryHelper.Dxf.DxfBlockConstraints.Rule,System.Double[])">
             <summary>The lengths of the two arms of an angle, kept.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.RefuseSquare(System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.Dictionary{System.String,System.Double})">
+            <summary>
+            Refuses to set anew an angle of a triangle that has a right angle: AutoCAD 2021, a corner typed to 90 and then
+            to 75, moved the other end of the other arm from where it moves it after 89 or 91, and one typed to 60, which
+            leaves the third side square to an arm, and then to 75 kept that side's direction.
+            </summary>
+            <exception cref="T:System.NotSupportedException">Thrown when an angle changes between two arms a third line joins, one of the corners square.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.RefuseFirstArm(System.Double[],System.Double[],System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.Dictionary{System.String,System.Double})">
+            <summary>
+            Refuses a solution that turns the arm an angle was picked from first, where AutoCAD 2021 was measured to do
+            otherwise. With the slanted side of a triangle picked first, one drawn at the block's origin turned about its
+            corner as the library turns it, the same one drawn at (-1000, 0) about its apex, and lines that only hang from
+            it turned with the side though nothing holds them to it. With the level side picked first it did neither.
+            </summary>
+            <exception cref="T:System.NotSupportedException">
+            Thrown when the first arm turns and the box about the two arms does not reach the block's origin, or a line
+            that only hangs from it keeps its direction.
+            </exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.RefuseHungAtArm(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockConstraints.Rule},System.Double[],System.Double[])">
+            <summary>
+            Refuses an angle set where a line that only hangs would be turned and given another length, or hangs from the end
+            of an arm that turns and would not turn with it though nothing holds its direction: AutoCAD 2021 kept such a
+            line's length, and turned it with the arm.
+            </summary>
+            <exception cref="T:System.NotSupportedException">Thrown when such a line hangs.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Away(GeometryHelper.Dxf.DxfBlockConstraints.Rule,System.Double[])">
+            <summary>Whether the block's origin lies outside the box about the arms of an angle, by more than a hundredth of its size.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Step(System.Double[],System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.IDictionary{System.String,GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.IReadOnlyList{System.String})">
             <summary>The geometry at the values after, from where it is at the values before.</summary>
         </member>
@@ -71712,11 +71745,50 @@
             where the end went by (23, 15), and left it where the end went by (23, 0), along the level (review of cp1).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Hanging(System.Double[],System.Double[])">
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Loosely">
             <summary>
-            What keeps whole the LINEs that hang from a moved point: lines no constraint holds but those that join their ends to
-            one another and, at one place, to other geometry or to a point a constraint takes. AutoCAD 2021 moved such a line, or a chain of them, along with the
-            corner or the side it hung from.
+            The LINEs that may hang from a moved point: those no constraint holds but the ones that join their ends, and those
+            held besides only in the way they run (level, upright, parallel, square or in one with a line) that one point parts
+            from all the geometry a dimension takes, as a line, a chain or a loop at a corner of a box.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.RefuseOpen(System.Double[],System.Double[],System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.Dictionary{System.String,System.Double})">
+            <summary>
+            Refuses more places AutoCAD 2021 was measured to work otherwise. A Fix on a side parallel to the one a distance
+            measures, whose length the value changes: of a box 50 by 80 with its left side fixed, its right side set 104
+            high, AutoCAD kept the top. A diagonal from the corner a distance keeps to one it moves: AutoCAD moved the other
+            corner. A level line hung from a corner that stays and going on as a segment no constraint takes: AutoCAD moved
+            the vertex between them. An angle between two lines that do not meet, one of them free at an end: AutoCAD kept
+            another corner.
+            </summary>
+            <exception cref="T:System.NotSupportedException">Thrown when the value set stands in one of those places.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.RefuseUnheld(System.Double[],System.Double[])">
+            <summary>
+            Refuses two solutions AutoCAD 2021 was seen to work otherwise, both with a line only joins and directions hold.
+            A distance measured first from the end of such a line at a corner, where no Fix says what stays: of a box 100 wide
+            with a line at its top right corner AutoCAD moved that corner and kept the left side, whichever point was picked
+            first. It kept the first where it is left of the other and below it, so only that is carried. And such a line that
+            ends inside a side whose length changes, on it or in one with it, or is stretched in line with the side from its
+            end, where the side's left end, the lower one of an upright side, moves: of a box made 150 wide from its left, AutoCAD took a line on the middle of the top 50 to the
+            left with the end, and left one on the bottom where it was.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Hanging(System.Double[],System.Double[],System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockConstraints.Node},System.Boolean,System.Collections.Generic.List{System.Func{System.Double[],System.Double}},System.Collections.Generic.List{System.Func{System.Double[],System.Double}})">
+            <summary>
+            What the LINEs that hang from moved points keep, chains and loops of them as one (see <see cref="M:GeometryHelper.Dxf.DxfBlockConstraints.Loosely"/>). Put in
+            <paramref name="stretched"/>, the far end of a line whose way a constraint holds and whose end is joined to a point
+            that moves along it: AutoCAD 2021 kept that end and stretched the line, as a level line from the corner of a box
+            made wider. Put in <paramref name="whole"/>, the others, carried whole: by AutoCAD a free line from that corner, one
+            parallel to a line 5 degrees off the way, or a point on a side with its line. Nothing where the points move by
+            different vectors or one stays: a chain from a moving corner to a still one AutoCAD 2021 bent by the order its
+            lines were made.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.FreeEnd(GeometryHelper.Dxf.DxfBlockConstraints.Node,System.Int32)">
+            <summary>
+            Whether no other end is joined to an end of a line, by a coincidence or by ending there: one only laid on a line,
+            as AUTOCONSTRAIN lays the end of a line collinear with another on it, is free to stay.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Followed(GeometryHelper.Dxf.DxfBlockConstraints.Rule,System.Boolean,System.Double[])">
@@ -71724,6 +71796,9 @@
             Whether a line that is no arm of an angle stands parallel or square to the first or the second arm of it, free to
             turn: AutoCAD 2021 turned that arm and the line with it where the library turns the other arm.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.IsSegment(GeometryHelper.Dxf.DxfBlockConstraints.Node)">
+            <summary>Whether a shape is a straight segment of a polyline.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.IsWholeLine(GeometryHelper.Dxf.DxfBlockConstraints.Node)">
             <summary>Whether a shape is a LINE, not a segment of a polyline.</summary>
@@ -71741,6 +71816,14 @@
             values set on random outlines it drew 102 of the 228 such otherwise than the library would, and 1 of the other 118
             (review of cp1). The radii and the angles of arcs' ends no constraint fixes count as held, as it held them, but for the direction of
             a line.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Anchored(GeometryHelper.Dxf.DxfBlockConstraints.Node,System.Double[],System.Double[])">
+            <summary>
+            Whether the last line of a chain, held in the way it runs, is stretched along itself at its free end: AutoCAD 2021
+            kept its end joined to the chain where a distance took the free one further along it. Where the moving end is joined
+            to more lines it stretched now one and now another, so those are left refused; and where a line behind it may run
+            any way, AutoCAD took the whole chain along instead (HD44).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.RefuseLeft(System.Double[],System.Double[],System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.Dictionary{System.String,System.Double})">
@@ -71774,7 +71857,7 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.End(GeometryHelper.Dxf.DxfBlockConstraints.Node,System.Int32,System.Double[])">
             <summary>The start (0) or the end (1) of an arc.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Attempt(System.Double[],System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.List{System.Func{System.Double[],System.Double}},System.Boolean,System.Collections.Generic.Dictionary{System.Collections.Generic.List{System.Func{System.Double[],System.Double}},GeometryHelper.Dxf.DxfBlockConstraints.Decomposition},System.Boolean@)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Attempt(System.Double[],System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.List{System.Func{System.Double[],System.Double}},System.Boolean,System.Collections.Generic.Dictionary{System.Collections.Generic.List{System.Func{System.Double[],System.Double}},GeometryHelper.Dxf.DxfBlockConstraints.Decomposition},System.Boolean@,System.Collections.Generic.ICollection{GeometryHelper.Dxf.DxfBlockConstraints.Node})">
             <summary>
             Solves the equations of the constraints and those given, from the block's own geometry, the unknowns they leave
             free held, whether any is so; null where Newton's method does not meet them. The decomposition of the equations and
@@ -94834,9 +94917,10 @@
         <member name="M:GeometryHelper.Dxf.DxfHatch.HatchLineRuns">
             <summary>
             The lines <see cref="M:GeometryHelper.Dxf.DxfHatch.GetHatchLinesData"/> gives, kept as the stretches the loops cut the pattern's lines into rather
-            than one by one, and nothing kept by the HATCH: a wall 30000 by 150 of AR-CONC draws 75 540 lines and is kept in
-            about a seventh of the 2.4 MB they take. Where the HATCH holds its lines already, those are used. What is given does
-            not change when the HATCH is changed, erased or its file left, and may be laid by several threads at once.
+            than one by one: a wall 30000 by 150 of AR-CONC draws 75 540 lines and is kept in about a seventh of the 2.4 MB they
+            take. The HATCH keeps the stretches, not the lines, and gives them again while it is not changed; where it holds its
+            lines already, those are used. What is given does not change when the HATCH is changed, erased or its file left, and
+            may be laid by several threads at once.
             </summary>
             <returns>The lines, to be laid as often as asked.</returns>
             <exception cref="T:System.NotSupportedException">Thrown for a pattern the HATCH holds no lines of, as <see cref="M:GeometryHelper.Dxf.DxfHatch.EvaluateHatch(System.Boolean)"/> says.</exception>
@@ -95057,6 +95141,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfHatch.Snapshot.HatchLines">
             <summary>The lines the pattern draws in the plane, when asked for.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHatch.Snapshot.HatchLineRuns">
+            <summary>The same lines as the stretches the loops cut, when asked for.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfHatch.Snap">
             <summary>
