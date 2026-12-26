@@ -280,7 +280,7 @@ namespace OpenCAD2D
                 {
                     return new NestedSource
                     {
-                        _detached = new List<DxfEntity> { Placed(DefinitionOf(attribute), found.Placing) },
+                        _detached = new List<DxfEntity> { PlacedText(DefinitionOf(attribute), found.Placing) },
                     };
                 }
 
@@ -319,7 +319,61 @@ namespace OpenCAD2D
                     placed.Add(Placed(wanted, found.Placing));
                 }
 
+                // A text out of a mirrored reference keeps the look it has there, unlike EXPLODE, which makes it readable.
+                // The words are placed from a copy that no drawing's fonts measure, as the library turns a measured one over.
+                if (wanted is DxfDBText text && placed[0] is DxfDBText kept && Mirrors(found.Placing))
+                {
+                    var words = new DxfDBText();
+                    CopyLettering(text, words);
+                    CopyLettering((DxfDBText)PlacedText(words, found.Placing), kept);
+                }
+
                 return new NestedSource { _detached = placed };
+            }
+
+            // A TEXT or attribute definition put where it stands. Out of a mirrored reference AutoCAD 2021's console copied it
+            // as it stands there, reading backwards, written upside down and turned: an attribute definition at (10, 60) of a
+            // block inserted at (100, 0) with X -1 comes at (90, 60), rotation 180, group 71 4, normal +Z. The transform either
+            // turns the words over to keep them readable, which is undone here, or mirrors them onto the normal -Z, which is
+            // the same look written the other way.
+            private static DxfEntity PlacedText(DxfDBText text, GeoTransform3 placing)
+            {
+                var copy = (DxfDBText)Placed(text, placing);
+
+                if (!Mirrors(placing))
+                {
+                    return copy;
+                }
+
+                GeoVector3 normal = copy.Normal;
+
+                if (normal.Z * text.Normal.Z > 0.0)
+                {
+                    copy.Rotation = (copy.Rotation + Math.PI) % (2.0 * Math.PI);
+                    copy.IsMirroredInY = !copy.IsMirroredInY;
+                }
+                else if (normal.Z < 0.0 && Math.Abs(normal.X) < 1E-9 && Math.Abs(normal.Y) < 1E-9)
+                {
+                    GeoPoint3 position = copy.Position;
+                    GeoPoint3 alignment = copy.AlignmentPoint;
+                    double rotation = copy.Rotation;
+                    copy.Normal = GeoVector3.ZAxis;
+                    copy.Position = position;
+                    copy.AlignmentPoint = alignment;
+                    copy.Rotation = (3.0 * Math.PI - rotation) % (2.0 * Math.PI);
+                    copy.IsMirroredInY = !copy.IsMirroredInY;
+                }
+
+                return copy;
+            }
+
+            private static bool Mirrors(GeoTransform3 placing)
+            {
+                GeoPoint3 origin = placing.Transform(new GeoPoint3(0.0, 0.0, 0.0));
+                GeoVector3 x = placing.Transform(new GeoPoint3(1.0, 0.0, 0.0)) - origin;
+                GeoVector3 y = placing.Transform(new GeoPoint3(0.0, 1.0, 0.0)) - origin;
+                GeoVector3 z = placing.Transform(new GeoPoint3(0.0, 0.0, 1.0)) - origin;
+                return x.DotProduct(y.CrossProduct(z)) < 0.0;
             }
 
             private static NestedSource FromXref(CadDocument.NestedObject found, bool bind)

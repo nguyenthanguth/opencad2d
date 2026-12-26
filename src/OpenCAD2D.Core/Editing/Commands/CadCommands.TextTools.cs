@@ -543,7 +543,11 @@ namespace OpenCAD2D
             }
 
             double across = dbText.Height * dbText.WidthFactor;
-            advance = face.Shx == null ? (before + pen) * across : dbText.Position.DistanceTo(dbText.AlignmentPoint);
+            // A letter reaching past the last pen counts, as it does in the box AutoCAD justifies by.
+            advance =
+                face.Shx == null
+                    ? (before + Math.Max(pen, right)) * across
+                    : dbText.Position.DistanceTo(dbText.AlignmentPoint);
             left *= across;
             right *= across;
             bottom *= dbText.Height;

@@ -4,6 +4,21 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** `(textbox)` of TrueType words is the box of their ink, as AutoCAD 2021 gives it, where it was the run of the
+pen, and words of spaces alone give a box of nothing. Of 332 texts measured, 233 now agree to 0.005 (44 before).
+**FIXED.** Centred and right justified TrueType TEXT stands where AutoCAD 2021 stores its first point, and JUSTIFYTEXT to
+Align and Fit gives AutoCAD's points: up to 0.25 and 0.17 off at height 10.
+**FIXED.** MTEXT on a tilted normal is drawn projected onto the drawing plane, as TEXT is.
+**FIXED.** Character tracking (`\T`) of TrueType MTEXT adds to every letter the share of the font's average character
+width that AutoCAD 2021 adds, the last letter too, and the extents reach the tracked width.
+**FIXED.** A TrueType TEXT of spaces alone takes part in the extents, as in AutoCAD 2021.
+**FIXED.** Words made bold where a font has no bold face keep the letter spacing of the regular face, as in AutoCAD
+2021, on the canvas, in plots and in `OpenCAD2D.Viewer`: Impact bold was 4% wider.
+**FIXED.** NCOPY out of a mirrored INSERT copies a TEXT as it stands there, reading backwards, where it came out
+readable, and writes it and an attribute in the drawing's plane (normal +Z), as AutoCAD 2021 does.
+**FIXED.** In a turned UCS the Delta rows of a line and the Rotation of an MTEXT in Properties are those of the UCS, as
+AutoCAD 2021 holds them; the point rows stay world coordinates.
+
 **FIXED.** `OpenCAD2D.Viewer`: a drawing zoomed deep lies where its coordinates say. With the extents 1,000,000 wide at
 100 pixels a unit, lines were 8 pixels off; 10,000,000 wide at 1,000, 200 pixels (one stray object is enough).
 **FIXED.** `OpenCAD2D.Viewer`: the dashes of a hatch under half a pixel long are dots, as on the app's canvas, where

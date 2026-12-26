@@ -343,7 +343,7 @@ namespace OpenCAD2D.Wpf
 
             public KeptFont(SKTypeface face)
             {
-                Font = new SKFont(face);
+                Font = new SKFont(face) { Embolden = IsThickened(face) };
                 Size = Font.Size;
                 ScaleX = Font.ScaleX;
                 SkewX = Font.SkewX;
@@ -6310,7 +6310,56 @@ namespace OpenCAD2D.Wpf
             return value;
         }
 
+        // The faces whose letters are made thicker as they are drawn (SKFont.Embolden): the regular face of a family that has
+        // no bold one, for a bold look.
+        private static readonly ConditionalWeakTable<SKTypeface, object> Thickened =
+            new ConditionalWeakTable<SKTypeface, object>();
+
+        /// <summary>Whether a face's letters are made thicker as they are drawn (<see cref="Thicken"/>).</summary>
+        internal static bool IsThickened(SKTypeface face) => Thickened.TryGetValue(face, out _);
+
+        /// <summary>
+        /// A bold face the system makes of a regular one, its advances widened by 4 %, given back as the regular face, marked
+        /// to have its letters made thicker as they are drawn: AutoCAD 2021 keeps the regular advances under a bold it makes
+        /// itself ("Hamburgefonts" of Impact 10 high in MTEXT is 79.52 wide in bold, 79.69 without). A real bold face, and a
+        /// face whose file cannot be read, is given back as it is.
+        /// </summary>
+        /// <param name="face">The face asked for in bold.</param>
+        private static SKTypeface Thicken(SKTypeface face)
+        {
+            if (face == null || !face.IsBold)
+            {
+                return face;
+            }
+
+            SKStreamAsset data = face.OpenStream(out int index);
+
+            if (data == null)
+            {
+                return face;
+            }
+
+            // The stream is the typeface's from here; its weight is the file's, not the one made.
+            SKTypeface plain = SKTypeface.FromStream(data, index);
+
+            if (plain == null || plain.FontWeight >= (int)SKFontStyleWeight.SemiBold)
+            {
+                plain?.Dispose();
+                return face;
+            }
+
+            Thickened.Add(plain, new object());
+            face.Dispose();
+            return plain;
+        }
+
         private static SKTypeface ResolveFace(string name, string fallback, bool bold, bool italic)
+        {
+            SKTypeface face = ResolveLook(name, fallback, bold, italic);
+            return bold ? Thicken(face) : face;
+        }
+
+        private static SKTypeface ResolveLook(string name, string fallback, bool bold, bool italic)
         {
             string fallbackFamily = string.IsNullOrWhiteSpace(fallback) ? "Arial" : fallback.Trim();
             var style = new SKFontStyle(
@@ -6432,7 +6481,8 @@ namespace OpenCAD2D.Wpf
                         SKFontStyleWidth.Normal,
                         italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright
                     )
-                ) ?? regular;
+                );
+                face = face == null ? regular : (bold ? Thicken(face) : face);
                 _faces[key] = face;
             }
 

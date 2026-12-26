@@ -2871,7 +2871,8 @@ integer given where AutoCAD turns it to the text `"5"` for the name of `ConvertT
 
 `(textbox elist)` is the box of the words of a TEXT, ATTRIB or ATTDEF (measured by its tag, group `2`, as in AutoCAD 2021; `MTEXT` returns `nil`, including synthetic MTEXT lists) — including entities in block definitions, synthetic text lists without an entity name such as `'((1 . "Hello") (40 . 2.5))` using `TEXTSIZE` and `TEXTSTYLE` defaults, group `71` backwards/upside-down flips, aligned text normalized to its local baseline, and overrides such as `subst` of group `1`, `3`, `40`, `41`, `51` or `7` (or group `2` for an ATTDEF, where group `1` is ignored) — as though it stood unturned at its insertion point: the lower
 left and upper right corners, relative to that point. AutoCAD 2021 gives `((0.0 0.0 0.0) (6.66667 2.5 0.0))` for `abc` 2.5
-high in the font `txt`. The presenter measures the words in the fonts of the drawing, its support folders and Windows'
+high in the font `txt`. The box of a TrueType text is the ink of its letters, not the run of the pen, and words of
+spaces alone give `((0.0 0.0 0.0) (0.0 0.0 0.0))`. The presenter measures the words in the fonts of the drawing, its support folders and Windows'
 Fonts folder, so the same text in Arial 2.5 high gives `((0.0 -0.0409277 0.0) (5.63097 2.5 0.0))`; a TrueType text with a
 letter its font lacks, or in a font of symbols, is measured as it is drawn (AutoCAD 2021 gives a box too; the corners may
 differ from AutoCAD's: 100 high, measured, by under 0.1 in Wingdings, up to 5.4 in Symbol and up to 16 for `\U+2205` in Arial). A TrueType font that is not found
