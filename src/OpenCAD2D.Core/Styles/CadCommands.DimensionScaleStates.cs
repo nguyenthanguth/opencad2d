@@ -469,6 +469,29 @@ namespace OpenCAD2D
                 ? StateOfContext(dimension, current.Item)
                 : null;
 
+        /// <summary>
+        /// Where the words of a dimension stand at the annotation scale of its space, for what reads a drawing: the record's for
+        /// a dimension of one scale.
+        /// </summary>
+        internal static GeoPoint3 ShownWords(DxfDimension dimension)
+        {
+            DxfDatabase database = dimension.Item.File.Database;
+
+            if (database == null || dimension.Annotative != DxfAnnotativeStates.True || !HoldsContexts(dimension))
+            {
+                return dimension.TextPosition;
+            }
+
+            bool isModel = !(dimension.BlockName ?? string.Empty).StartsWith(
+                "*Paper_Space",
+                StringComparison.OrdinalIgnoreCase
+            );
+            return WordsAtScale(
+                dimension,
+                DxfObjectContextCollection.Find(database, isModel ? database.Cannoscale : "1:1")
+            );
+        }
+
         /// <summary>The middle of the words as a scale holds them, the record's where the dimension has not that scale.</summary>
         internal static GeoPoint3 WordsAtScale(DxfDimension dimension, DxfAnnotationScale scale) =>
             scale?.Handle != null && ContextItems(dimension).TryGetValue(scale.Handle, out DxfItem context)
@@ -559,7 +582,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The handles of the dimensions of every space and block: what a drawing holds before objects come into it.</summary>
-        private static HashSet<string> DimensionsHeld(DxfDatabase database) =>
+        internal static HashSet<string> DimensionsHeld(DxfDatabase database) =>
             new HashSet<string>(
                 database.BlockTable.SelectMany(block => block.OfType<DxfDimension>()).Select(d => d.Handle),
                 StringComparer.OrdinalIgnoreCase
@@ -573,7 +596,7 @@ namespace OpenCAD2D
         /// The default scale takes the dimension's own block, each other one a block of its own, drawn from what its context
         /// holds.
         /// </summary>
-        private static void DrawContextPictures(DxfDatabase database, HashSet<string> held = null)
+        internal static void DrawContextPictures(DxfDatabase database, HashSet<string> held = null)
         {
             var dimensions = new List<DxfDimension>();
 

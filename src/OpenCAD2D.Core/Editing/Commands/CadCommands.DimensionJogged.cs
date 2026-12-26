@@ -451,6 +451,15 @@ namespace OpenCAD2D
             double h = Dot(over - center, n);
             double tOver = Dot(over - center, u);
             double sign = radius >= tOver ? 1.0 : -1.0;
+            // A jog whose radius DIMTEDIT turned away from it is not half way between the two any more: AutoCAD 2021 runs it
+            // from the radius to the same distance past its middle, and on from there to the centre drawn.
+            double twice = 2.0 * Dot(jog - center, n);
+
+            if (Math.Abs(h) > 1E-9 && Math.Abs(twice - h) > 1E-9)
+            {
+                h = twice;
+            }
+
             double reach = Math.Abs(h) <= 1E-9 ? 0.0 : JogReach(h, jogAngle);
             front = jog + u * (sign * reach) + n * (h / 2.0);
             back = jog - u * (sign * reach) - n * (h / 2.0);

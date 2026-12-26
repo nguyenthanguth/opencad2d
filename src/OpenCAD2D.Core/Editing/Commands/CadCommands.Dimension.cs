@@ -755,6 +755,8 @@ namespace OpenCAD2D
                 return picture;
             }
 
+            at = OffExtensionLines(c.Session.Tolerance.EqualPoint, made, style, DrawnScale(c, style), picture, at);
+
             switch (made)
             {
                 case DxfPoint3AngularDimension three:

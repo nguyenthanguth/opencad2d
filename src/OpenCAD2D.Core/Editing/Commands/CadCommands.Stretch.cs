@@ -84,13 +84,9 @@ namespace OpenCAD2D
 
                 bool[] held = Held(entity, inside);
 
-                // A linear dimension's line stands where the scale shown has it.
-                if (
-                    (entity is DxfRotatedDimension || entity is DxfAlignedDimension)
-                    && ShownState(c.Document, (DxfDimension)entity) is ScaleState shown
-                )
+                if (entity is DxfRotatedDimension || entity is DxfAlignedDimension)
                 {
-                    held[2] = inside(shown.Point(10, default(GeoPoint3)));
+                    HoldLineAndWords(c.Document, (DxfDimension)entity, held, inside);
                 }
 
                 return held;
@@ -246,7 +242,12 @@ namespace OpenCAD2D
                         {
                             OwnPicture(s.Database, dimension, shares: shares);
                             bool[] points = one.Value;
-                            AtShownScale(s.Document, dimension, () => StretchPoints(dimension, points, by));
+                            double equal = c.Session.Tolerance.EqualPoint;
+                            AtShownScale(s.Document, dimension, () =>
+                            {
+                                StretchPoints(dimension, points, by);
+                                PushPlacedWords(dimension, equal);
+                            });
                             Redraw(dimension);
                             continue;
                         }
@@ -255,6 +256,66 @@ namespace OpenCAD2D
                     }
                 }
             });
+        }
+
+        /// <summary>
+        /// What STRETCH holds of a linear or aligned dimension, as AutoCAD 2021: its two origins (kept as they are), at 2 its
+        /// line, held by group 10 or by either of its arrowheads' ends, and at 3 words that were put by hand, held where the
+        /// window has their point or the line's. Both at the scale shown.
+        /// </summary>
+        private static void HoldLineAndWords(
+            CadDocument document,
+            DxfDimension dimension,
+            bool[] held,
+            Func<GeoPoint3, bool> inside
+        )
+        {
+            GeoPoint2 first;
+            GeoPoint2 second;
+            GeoPoint3 line;
+
+            if (dimension is DxfRotatedDimension rotated)
+            {
+                first = P2(rotated.XLine1Point);
+                second = P2(rotated.XLine2Point);
+                line = rotated.DimLinePoint;
+            }
+            else
+            {
+                var aligned = (DxfAlignedDimension)dimension;
+                first = P2(aligned.XLine1Point);
+                second = P2(aligned.XLine2Point);
+                line = aligned.DimLinePoint;
+            }
+
+            ScaleState shown = ShownState(document, dimension);
+            line = shown?.Point(10, line) ?? line;
+            double angle = LineAngleOf(dimension);
+            var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
+            double oblique = ObliqueOf(dimension);
+            held[2] =
+                inside(line)
+                || inside(P3(Foot(first, P2(line), along, oblique)))
+                || inside(P3(Foot(second, P2(line), along, oblique)));
+            bool placed = shown?.Placed ?? !dimension.UsingDefaultTextPosition;
+            held[3] = held[2] || (placed && inside(shown?.Words ?? dimension.TextPosition));
+        }
+
+        /// <summary>Words put by hand that STRETCH leaves on or just past an extension line are pushed out as DIMTEDIT pushes them.</summary>
+        private static void PushPlacedWords(DxfDimension dimension, double equal)
+        {
+            if (dimension.UsingDefaultTextPosition || dimension.Dimtmove != 0)
+            {
+                return;
+            }
+
+            GeoPoint2 at = P2(dimension.TextPosition);
+            GeoPoint2 pushed = OffExtensionLines(equal, dimension, at);
+
+            if ((pushed - at).Length > equal)
+            {
+                dimension.TextPosition = new GeoPoint3(pushed.X, pushed.Y, dimension.TextPosition.Z);
+            }
         }
 
         /// <summary>Whether a point lies inside one of the windows or the polygons of STRETCH.</summary>
@@ -365,6 +426,7 @@ namespace OpenCAD2D
                         inside(rotated.XLine1Point),
                         inside(rotated.XLine2Point),
                         inside(rotated.DimLinePoint),
+                        false,
                     };
                 case DxfAlignedDimension aligned:
                     return new[]
@@ -372,6 +434,7 @@ namespace OpenCAD2D
                         inside(aligned.XLine1Point),
                         inside(aligned.XLine2Point),
                         inside(aligned.DimLinePoint),
+                        false,
                     };
                 case DxfDBPoint point:
                     return new[] { inside(point.Position) };
@@ -598,6 +661,7 @@ namespace OpenCAD2D
                     rotated.XLine1Point = held[0] ? rotated.XLine1Point + step : rotated.XLine1Point;
                     rotated.XLine2Point = held[1] ? rotated.XLine2Point + step : rotated.XLine2Point;
                     GeoPoint3 line = held[2] ? rotated.DimLinePoint + step : rotated.DimLinePoint;
+                    line = StretchWords(rotated, held, step, line);
 
                     // The dimension line's point kept where AutoCAD 2021 keeps it, square across from the second origin,
                     // preserving its Z (AutoCAD 2021 keeps group 10 Z unchanged when stretching 14 or 10+14 in 3D).
@@ -615,6 +679,7 @@ namespace OpenCAD2D
                     aligned.XLine1Point = held[0] ? aligned.XLine1Point + step : aligned.XLine1Point;
                     aligned.XLine2Point = held[1] ? aligned.XLine2Point + step : aligned.XLine2Point;
                     GeoPoint3 line = held[2] ? aligned.DimLinePoint + step : aligned.DimLinePoint;
+                    line = StretchWords(aligned, held, step, line);
 
                     // Kept square across from the second origin along the new aligned direction, as AutoCAD 2021 keeps it.
                     GeoVector3 along = aligned.XLine2Point - aligned.XLine1Point;
@@ -694,6 +759,30 @@ namespace OpenCAD2D
                     break;
                 }
             }
+        }
+
+        /// <summary>
+        /// Moves the words of a linear or aligned dimension put by hand with what STRETCH holds of them, and gives the point its
+        /// line is to run through: under DIMTMOVE 0 the words, which the line goes with, as AutoCAD 2021 keeps it (a line 40 long
+        /// with words put at 8 has its second origin and line end taken 20 on and its words at 28). Under DIMTMOVE 1 and 2 the
+        /// words move only where the window holds their own point, and the line stays.
+        /// </summary>
+        private static GeoPoint3 StretchWords(DxfDimension dimension, bool[] held, GeoVector3 step, GeoPoint3 line)
+        {
+            if (dimension.UsingDefaultTextPosition)
+            {
+                return line;
+            }
+
+            bool withLine = dimension.Dimtmove == 0;
+
+            if (held[3] && (withLine || !held[2]))
+            {
+                GeoPoint3 words = dimension.TextPosition;
+                dimension.TextPosition = new GeoPoint3(words.X + step.X, words.Y + step.Y, words.Z);
+            }
+
+            return withLine ? dimension.TextPosition : line;
         }
 
         /// <summary>Moves held vertices of a light or heavy 2D polyline in its OCS and preserves arc sagitta where one end moves.</summary>

@@ -938,8 +938,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Records a plan dimension with an explicit text rotation (group 53) whose picture was turned or mirrored by
-        /// <paramref name="transform"/> for redraw, so its <c>*D</c> block agrees with the kept group 53 (at <c>53 - 51</c>).
+        /// Records a plan dimension whose picture was turned or mirrored by <paramref name="transform"/> for redraw, where the
+        /// picture turned is not the one AutoCAD 2021 draws anew: words turned by group 53 (at <c>53 - 51</c>), words put by
+        /// hand, words kept level (DIMTIH, DIMTOH) and words the turn left upside down ("40.00" turned 180). Else the turned
+        /// picture stands, which costs no redraw. An annotative one is recorded only where group 53 is set.
         /// </summary>
         internal static void CollectTurnedDimension(
             DxfEntity entity,
@@ -951,12 +953,49 @@ namespace OpenCAD2D
             if (
                 entity is DxfDimension dimension
                 && dimension.HasFlatNormal
-                && dimension.TextRotation != 0.0
                 && Turns(transform, tolerance)
+                && (
+                    dimension.TextRotation != 0.0
+                    || dimension.Annotative != DxfAnnotativeStates.True && TurnedPictureIsWrong(dimension)
+                )
             )
             {
                 dimensions.Add(dimension);
             }
+        }
+
+        /// <summary>Whether the picture of a dimension just turned differs from the one drawn anew (see the caller).</summary>
+        private static bool TurnedPictureIsWrong(DxfDimension dimension)
+        {
+            if (dimension.DimBlock == null)
+            {
+                return true;
+            }
+
+            // A picture with no MTEXT in it (R12 writes TEXT) was not drawn as this draws: it is carried, as it was.
+            if (!dimension.DimBlock.OfType<DxfMText>().Any())
+            {
+                return false;
+            }
+
+            if (!dimension.UsingDefaultTextPosition)
+            {
+                return true;
+            }
+
+            foreach (DxfMText words in dimension.DimBlock.OfType<DxfMText>())
+            {
+                // Words reading from the left or from below have their direction in the right half plane, straight up included.
+                double across = Math.Cos(words.Rotation);
+
+                if (across < -1E-9 || across <= 1E-9 && Math.Sin(words.Rotation) < 0.0)
+                {
+                    return true;
+                }
+            }
+
+            DxfDimStyleTableRecord data = dimension.GetDimstyleData();
+            return data.Dimtih || data.Dimtoh;
         }
 
         private static bool IsFlippedFlatNormal(GeoVector3 normal)
