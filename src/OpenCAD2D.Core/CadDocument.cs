@@ -866,7 +866,7 @@ namespace OpenCAD2D
 
         // AutoCAD 2021 refuses a drawing that gives one handle to two objects, and the two would be drawn as one here: the
         // later ones are given handles of their own, and the library's sentence that says so is returned.
-        private static string[] RenumberHandlesGivenTwice(DxfDatabase database)
+        internal static string[] RenumberHandlesGivenTwice(DxfDatabase database)
         {
             int said = database.Warnings.Count;
             return database.RenumberHandlesGivenTwice()

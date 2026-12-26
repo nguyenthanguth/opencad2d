@@ -22,6 +22,12 @@ does, and one UNDO brings them back.
 **FIXED.** A drawing that gives one handle to two objects, which AutoCAD 2021 refuses, opens with a handle of its own
 for each, and the command line says so.
 **NEW.** BPARAMETER of a linear parameter asks Base, Startpoint or Midpoint, as AutoCAD 2021 does.
+**FIXED.** An MTEXT of width 0 takes none of its own tab stops, as AutoCAD 2021: `A`, tab, `B.5` with a stop at 50 is as wide
+as with no code.
+**CHANGED.** An ordinate dimension with `\X` in its words has two texts, one each side of the leader, as AutoCAD 2021
+writes them, where it had one text of two lines.
+**FIXED.** PURGE's dialog lists blocks and dimension styles that keep only each other and purges them.
+**FIXED.** A new drawing from a template that gives one handle to two objects has a handle of its own for each.
 **NEW.** OpenCAD2D.Viewer: `CadDrawing.ToWpf` takes the part of the drawing to show, a `DisplayBox`: its upper left corner
 is (0, 0) of the group, whatever the drawing holds, and the group is cut to it. A function says which items are drawn, by
 handle or layer, so that some objects can be faded in a group of their own. The guide of the viewer says when a drawing

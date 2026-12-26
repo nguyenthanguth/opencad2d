@@ -577,7 +577,7 @@ AutoCAD 2021 was found to follow on 155 MTEXTs of 536 lines:
   each part as high as its ink; `\A0;`, `\A1;` and `\A2;` set the words beside a stack at its bottom, middle or top.
 - **Paragraphs.** In a `\p` code, `i`, `l` and `r` indent the first line, the left and the right; `ql`, `qc`, `qr`,
   `qj` and `qd` align left, centre, right, justified and distributed; `t` sets tab stops (left, centre, right, decimal;
-  with none a stop every 4 heights); `b` and `a` give space before and after the paragraph, and `sm`, `se` and `sa` a
+  with none a stop every 4 heights; an MTEXT of width 0 takes none of them, as AutoCAD 2021); `b` and `a` give space before and after the paragraph, and `sm`, `se` and `sa` a
   line spacing of the paragraph's own (a multiple, exactly, at least), which the MTEXT's own factor (44) and style (73) do
   not scale. In letters 10 high a line's box is 4/3 of its tallest letters and its cell 5/4 of its box: `\pxsm2;` sets the cell
   at twice that (the lines of "A", "B" and "C" 33.33 apart, 43.33 and 57.30 where the middle one is 20 high); `\pxsa2;` makes

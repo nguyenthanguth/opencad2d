@@ -272,6 +272,12 @@ namespace OpenCAD2D
         )
         {
             var records = new List<CadEditRecord>();
+            List<DxfDBObject> round = TakeCircles(document.Database, chosen, out HashSet<string> together);
+
+            if (chosen.Count == 0)
+            {
+                return false;
+            }
 
             foreach (KeyValuePair<string[], string> pair in chosen)
             {
@@ -298,7 +304,11 @@ namespace OpenCAD2D
                 // The layers, in the run they come in, are erased together: the drawing is read once for them all.
                 var layers = new List<DxfLayerTableRecord>();
                 var taken = new HashSet<DxfLayerTableRecord>();
-                HashSet<string> together = EraseCircles(s.Database, chosen);
+
+                if (round.Count > 0)
+                {
+                    s.Database.EraseTogether(round);
+                }
 
                 foreach (KeyValuePair<string[], string> pair in chosen)
                 {
@@ -333,11 +343,18 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Erases at once the blocks and dimension styles of <paramref name="chosen"/> that only one another use, each of which
-        /// is refused alone; gives them as kind|name.
+        /// The blocks and dimension styles of <paramref name="chosen"/> that only one another use, each of which is refused
+        /// alone, with the anonymous blocks that go round with them, to be erased at once; <paramref name="together"/> names
+        /// those of <paramref name="chosen"/> as kind|name. A part of such a circle, whose rest was not chosen, stays: it is
+        /// taken out of <paramref name="chosen"/>.
         /// </summary>
-        private static HashSet<string> EraseCircles(DxfDatabase database, List<KeyValuePair<string[], string>> chosen)
+        private static List<DxfDBObject> TakeCircles(
+            DxfDatabase database,
+            List<KeyValuePair<string[], string>> chosen,
+            out HashSet<string> together
+        )
         {
+            together = new HashSet<string>(StringComparer.Ordinal);
             var named = new List<KeyValuePair<string, DxfDBObject>>();
 
             foreach (KeyValuePair<string[], string> pair in chosen)
@@ -354,27 +371,43 @@ namespace OpenCAD2D
                 }
             }
 
-            var taken = new HashSet<string>(StringComparer.Ordinal);
-
-            if (named.Count < 2)
+            if (named.Count == 0)
             {
-                return taken;
+                return new List<DxfDBObject>();
             }
 
-            List<DxfDBObject> all = named.Select(n => n.Value).ToList();
-            var alone = new HashSet<DxfDBObject>(database.Purge(all, true));
-            var round = new HashSet<DxfDBObject>(
-                database.UsedByOneAnotherAlone(all, true).Where(o => !alone.Contains(o))
+            var alone = new HashSet<DxfDBObject>(database.Purge(named.Select(n => n.Value).ToList(), true));
+            List<KeyValuePair<string, DxfDBObject>> used = named.Where(n => !alone.Contains(n.Value)).ToList();
+
+            if (used.Count == 0)
+            {
+                return new List<DxfDBObject>();
+            }
+
+            List<DxfDBObject> asked = used.Select(n => n.Value).ToList();
+            asked.AddRange(AnonymousBlocksInUse(database).Where(block => !asked.Contains(block)));
+            var round = new HashSet<DxfDBObject>(database.UsedByOneAnotherAlone(asked, true));
+            together.UnionWith(used.Where(n => round.Contains(n.Value)).Select(n => n.Key));
+            var stays = new HashSet<string>(
+                used.Where(n => !round.Contains(n.Value)).Select(n => n.Key),
+                StringComparer.Ordinal
             );
+            chosen.RemoveAll(pair => stays.Contains(pair.Key[0] + "|" + pair.Value));
 
-            if (round.Count == 0)
-            {
-                return taken;
-            }
+            // With nothing named going round, the anonymous blocks stay as they are.
+            return together.Count == 0 ? new List<DxfDBObject>() : asked.Where(round.Contains).ToList();
+        }
 
-            database.EraseTogether(all.Where(round.Contains).ToList());
-            taken.UnionWith(named.Where(n => round.Contains(n.Value)).Select(n => n.Key));
-            return taken;
+        // The anonymous blocks something uses, as *D2 of a dimension in a block: they go round with the circle it is in.
+        private static IEnumerable<DxfDBObject> AnonymousBlocksInUse(DxfDatabase database)
+        {
+            List<DxfDBObject> anonymous = database
+                .BlockTable.Cast<DxfBlockTableRecord>()
+                .Where(block => !block.IsLayout && block.Name.StartsWith("*", StringComparison.Ordinal))
+                .Cast<DxfDBObject>()
+                .ToList();
+            var loose = new HashSet<DxfDBObject>(anonymous.Count == 0 ? anonymous : database.Purge(anonymous, true));
+            return anonymous.Where(block => !loose.Contains(block));
         }
 
         /// <summary>
@@ -517,12 +550,16 @@ namespace OpenCAD2D
                     }
                 }
 
-                // Only once none of them is free on its own: before that the library gives a block inside an unused block
-                // too, which a later pass takes.
-                if (!round.Any(free.Contains))
+                // Those free on their own are left out: a block inside one of them would else come with it, which a later
+                // pass takes. The dialog lists no anonymous block, but the circle goes through them.
+                round.RemoveAll(free.Contains);
+
+                if (!includeAnonymousBlocks)
                 {
-                    free.UnionWith(db.UsedByOneAnotherAlone(round, true));
+                    round.AddRange(AnonymousBlocksInUse(db));
                 }
+
+                free.UnionWith(db.UsedByOneAnotherAlone(round, true));
             }
 
             var unusedOfKind = new List<List<KeyValuePair<string, DxfDBObject>>>(kinds.Count);

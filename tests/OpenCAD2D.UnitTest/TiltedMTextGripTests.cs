@@ -107,5 +107,54 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(CadGripKind.Insertion, Assert.Single(CadGrips.Of(text)).Kind);
         }
+
+        // Each grip dragged to where it stands changes nothing, whatever the plane, the attachment and the columns, seen
+        // from above, from below or at a slant about both axes.
+        [Theory]
+        [InlineData(0.3, 0.4, 0.866, false)]
+        [InlineData(0.3, 0.4, -0.866, false)]
+        [InlineData(-0.7, 0.1, 0.1, false)]
+        [InlineData(0.3, 0.4, -0.866, true)]
+        [InlineData(0.0, 0.6, 0.8, true)]
+        public void AGripLeftWhereItStandsChangesNothing(double x, double y, double z, bool columns)
+        {
+            for (int attachment = 1; attachment <= 9; attachment++)
+            {
+                DxfMText text = Tilted(out CadDocument document, out string handle);
+                var normal = new GeoVector3(x, y, z);
+                text.Normal = normal / normal.Length;
+                GeoVector3 direction = text.Normal.CrossProduct(new GeoVector3(0.2, 1, 0.1));
+                text.Direction = direction / direction.Length;
+                text.Attachment = (DxfAttachmentPoint)attachment;
+
+                if (columns)
+                {
+                    text.SetStaticColumns(20, 5, 2);
+                    text.Height = 30;
+                }
+
+                GeoPoint3 location = text.Location;
+                double width = columns ? text.ColumnWidth : text.Width;
+                double height = text.Height;
+
+                for (int i = 0; i < CadGrips.Of(text).Count; i++)
+                {
+                    DxfMText now = Entity<DxfMText>(document, handle);
+                    document.GripDrag(handle, i, CadGrips.Of(now)[i].Point);
+                    DxfMText after = Entity<DxfMText>(document, handle);
+
+                    Assert.Equal(location.X, after.Location.X, 6);
+                    Assert.Equal(location.Y, after.Location.Y, 6);
+                    Assert.Equal(location.Z, after.Location.Z, 6);
+                    Assert.Equal(width, columns ? after.ColumnWidth : after.Width, 6);
+
+                    // A box as high as its words say is given that height by a corner taken up.
+                    if (height > 0)
+                    {
+                        Assert.Equal(height, after.Height, 6);
+                    }
+                }
+            }
+        }
     }
 }
