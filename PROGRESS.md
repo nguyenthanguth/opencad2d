@@ -127,13 +127,13 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] int118 (main): pv5 PV-05 drag ghosts and command previews draw their linetype and, with LWDISPLAY on, their lineweight (dash rules and width shared with the Skia renderer; at most 40 000 dashes a frame, the move's scale counted); PV-11 grip ROTATE/SCALE Reference Points previews. Full check green but 2 Wpf timing tests under load (green alone 10/10).
     - [ ] (measure) BCLOSE Discard after a style Modify made inside the Block Editor: OpenCAD2D rolls the style back with the block (undo to the BEDIT start); measure AutoCAD 2021 (BEDIT B, MLEADERSTYLE/-DIMSTYLE Modify, BCLOSE Discard, read the style back).
     - [ ] (parked) ghsp3 2026-12-21: planar 8 for flat fit splines is done (ghsp2/ghpl1). The 3107 read: AutoCAD 2021's DXF loader (accoreconsole, entget + .NET Spline) drops 2048 on a clamped record and reads it as a closed fit spline (70 1067, 5-6 fit points), honours periodic only in its own unclamped 4/5 form, and recomputes the planar bit from the points on load; even its own periodic spline saved as DXF reloads not periodic (a DWG keeps it). GeometryHelper keeps AutoCAD's in-memory semantics (IsPeriodic = 2048 + smooth seam; D17-D22 tests 'as AutoCAD read it' contradict this measurement). A one-line change broke 14 GH tests; options: A drop 2048 / settle planar at entmake/entmod/DXF open in OpenCAD2D, B change GH and rewrite D17-D22, C read/write AutoCAD's periodic form. Parked (rare: LISP entget of a periodic fit spline). Scratch: .claude/tmp/ghsp3.
-    - [ ] (open) feedback triage: parked D3-10 (tolerant DWG reader), w2 F-13 (LAYERP and VP freeze), O8-05 (plot style names in blocks), about 150 Properties rows at 4 places; design first F-22's rest (.claude/tmp/tr1/DESIGN.md); GeometryHelper GH-05, GH-23, GH-14 (parked). (int151 did: TR1, every row has its word)
+    - [ ] (open) feedback triage: parked D3-10 (tolerant DWG reader), O8-05 (plot style names in blocks), Properties rows of AutoCAD ours lacks (C15); design first F-22's rest (.claude/tmp/tr1/DESIGN.md); GeometryHelper GH-05, GH-23, GH-14 (parked). (int158 did: F-13, LAYERP and viewport freezes, C11; rows by LUNITS and AUNITS, C10; int151: TR1)
     - [x] (int131, pd1) USE-11: warn when the Layer manager or the ribbon turns off the current layer (Hidden Messages entry, question window) — new UI, design first (fp1 skipped it).
     - [x] int119 (main): bes1 (TABLESTYLE/MLEADERSTYLE Modify redraw a block's INSERTs while the Block Editor is open on it; <Current Drawing> kept); fp1 triage P1 (right-click Enter takes typed text, Select Color keeps the colour, the window changes the objects not on a locked layer while the API refuses whole, command box Ctrl keys, Paste To CmdLine blank lines). Full check green; one memory timing test under load (green alone).
     - [x] int120 (main): fp2 triage P2 plot output (OLE/metafile pictures at the sheet's 288 dpi, fine linetypes plotted as dashes on their plotted lengths, a pattern whose widest gap is under the pen plots solid, pen-wide dots, TEXT/MTEXT in unevenly scaled blocks as AutoCAD measured, hatch island styles by loop flags, Scale lineweights ratio, VP transparency in the model key). Full check ALL green.
     - [x] fp2 leftovers (done, int151: C1 measured dot size and Scale lineweights, cured Butt-pen dots; oblique EXPLODE was G7, int150)
     - [x] int121 (main): fp3 triage P3 LISP (ssget "+." modes, entmake 410/67 incl. POLYLINE and attributed INSERT, layoutlist, initdia, acad_colordlg, startapp, ACADLSPASDOC, ActiveX Layouts/ActiveLayout/GetVariable/SetVariable/Regen/ZoomExtents); fp4 triage P4 (maximised locked viewports zoom, clip boundaries pick their viewport, AddViewport annotation scale, layer states keep xref layers and viewport freeze/overrides). Full check ALL green.
-    - [ ] (open) fp3 leftovers: after `(initdia)` the dialogs of HATCH, TEXT and MTEXT still stay on the command line. (int126-int151 did: ssget, ssnamex, ActiveX, the rest)
+    - [x] fp3 leftovers: `(initdia)` and HATCH, MTEXT (int158, C11; TEXT has no dialog). (int126-int151 did: ssget, ssnamex, ActiveX, the rest)
     - [ ] (parked) fp4 leftovers: plot-style overrides in a named-plot-style drawing saved from a viewport (the console lists only Normal). (int151 did: the rest, C1 and R2)
     - [x] D3-01 .dwl/.dwl2 lock files and read-only open (done, int137 lk1, board DrawingInUse)
     - [x] fp6 leftovers (done, int127 ms1, int131 dm1; int151 C1 struck MEASUREMENT)
@@ -233,12 +233,12 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
     - [x] (int129) me1: entmod of a LAYOUT throws an internal error; VPLAYER PStyle in a named-plot-style drawing; a layer state's 0x20 viewport freeze is restored whatever the mask holds; ORTHOMODE 1 clears the polar bit of AUTOSNAP; plotting honours a viewport's plot-style override. Round 2 coded (entdel refuses what AutoCAD refuses, override lookup 125 -> 4.7 ms), reviewed and committed, goes into int129.
     - [x] (int130) me2, on int129: entmakex of a MATERIAL and other dictionary objects; entmod of a BLOCK entity gives the list (AutoCAD nil) and of a symbol TABLE nil (AutoCAD the list); -LAYER PStyle lists only the dictionary's names, not the table's; entget of a BLOCK_RECORD does not list its extension dictionary (no 102 or 360), so a routine cannot reach ACAD_SORTENTS. Committed (dabfcd97b), waits for int130. Left open: CMLSTYLE keeps the old name after dictrename of the current multiline style; one object under a second key. Left open: a new drawing has no ACAD_MLINESTYLE or ACAD_MATERIAL dictionary nor the Standard multiline style; entmakex of VISUALSTYLE, LAYOUT, TABLESTYLE, MLEADERSTYLE and the rest stays nil; vla-GetExtensionDictionary is missing; BLOCK_RECORD lists no 360 to the block begin and no BLKREFS.
     - [x] (int131) wb1: WBLOCK writes the dimension styles AutoCAD writes (measured: those in the DIMSTYLE table's own list, the current one, those the written objects use; an unused child is not written, a used one may come without its parent), the source's MEASUREMENT, and of an R12 source the current style.
-    - [ ] (open, from wb1) WBLOCK still keeps ISO-25 and Annotative always (CadCommands.WblockStyles.cs). (int151 did: the DIMSTYLE list as AutoCAD, the -PURGE count, L1)
+    - [x] (from wb1) WBLOCK keeps ISO-25 and Annotative as AutoCAD does (measured, int158 C11). (int151 did: the DIMSTYLE list as AutoCAD, the -PURGE count, L1)
     - [x] (int131) dm1, with GeometryHelper ghdm1 (left open: -DIMSTYLE ? and the Manager hide every name with $, AutoCAD lists them): a new dimension uses the current style's child (ABC$0 for a linear one: recorded in group 3, its text height drawn; measure $2..$7), -DIMSTYLE Save takes ABC$0, -RENAME Dimstyle leaves the children alone (GeometryHelper DxfDimStyleTableRecord.cs:937, reverses F-16; decided as AutoCAD).
     - [x] (int129) ss3, on ss2: words at plain (ssget) and "Select objects:": AL is ALL, B/BO is BOX; (ssget) refuses SU/O and lists no SUbobject/Object; S asks "SIngle or SUbobject?" at a command and is taken at (ssget); U with nothing selected writes "All selections have been undone."; ERASE and MOVE leave a locked object out of the set at once ("1 found, 1 total" on the next pick; SELECT keeps it); PICKADD 0 says "0 found, 0 total" for an empty window and counts duplicates of ALL after a pick; GROUP with objects already picked, then N and a name, makes the group at once (ours asks "Select objects" again). Round 2 (S, SUbobject and Object only at ERASE, MOVE, COPY, ROTATE, SCALE and SELECT) reviewed and committed, goes into int129. Left open (measured, .claude/tmp/ss3 and ss3-review): Previous keeps locked objects that were selected before the command (AutoCAD drops them); XCLIP keeps a locked object in the total; a duplicate pick is an undo step, and U at "Remove objects:" returns to "Select objects:"; under PICKADD 0 a click on nothing at (ssget ":E") keeps the set and a Multiple miss says "1 selected, 0 found, 0 total"; SCALETEXT, JUSTIFYTEXT and DIMDISASSOCIATE drop objects of the wrong type at the pick.
     - [x] (int130) lt1, on int128: AutoCAD puts a dot of the Dot linetype at each end of a line (ours starts 2.8 in, none at the ends); acadiso.lin is not found by -LINETYPE Load; -PLOT refuses a .ctb given by full path. Committed (20edec222), waits for int130. Left open (measured, .claude/tmp/lt1): arcs and bulges (AutoCAD's plot leaves out the last dot; on arcs shorter than the pattern it dots every vertex); a closed rectangle of exactly 12.5 patterns (12 there, 13 here); a plot style table beside the drawing is not found; the Load dialog and Python linetypes.load do not know acadiso.lin.
     - [x] (ss4) `_secondFromZ` is not kept through a transparent command that itself takes a distance by two points (the outer first point's Z may be overwritten); probe first.
-    - [ ] (measure) ss1 leftovers: a click at "ALL or AUto?" is unmeasured (needs the window). At FROM's "Base point:" inside (ssget ":S"), AutoCAD asks "ALL or AUto?" for A where ours refuses it; a space in an answer typed at a clarify question ("ALL 5,0") is refused whole where AutoCAD ends the answer at the space (initget questions too). (int129 did: SU, O)
+    - [ ] (measure) ss1 leftovers: a click at "ALL or AUto?" is unmeasured (needs the window). At FROM's "Base point:" inside (ssget ":S") and a space in an answer at a clarify question: as AutoCAD already (C11). (int129 did: SU, O)
     - [ ] (parked, fl1 review) text a callback writes is lost for events that a file handed over by vl-load-all raises itself (its setvar with a sysvar reactor): the file's own output is dropped too. The cause of the PerChangeListener slowdown in full checks is still unknown (the test is a ratio now).
     - [x] (flaky, cause fixed by fl1, nothing more to change) SessionEventsTests.TheSaveEvents_ReachTheReactorsOfAutoLispAfterTheHandlersOfCSharp missed "from-lisp" once in F3REL410 (class green alone 3/3, green in F3INT127A).
     - [x] ms1 leftovers (done, int128 ms2, int151 C1 and R2; MLEADERSCALE not measurable)
@@ -252,7 +252,7 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
     - [x] (int131, pd1) PLOTSTYLE Current Plot Style dialog and the ribbon box's 'Select Plot Style...' item.
     - [x] pdq1: Sp12/Pdo1 slow on the machine only (int107..int112 A/B identical, same binary 1.4x slower an hour later); guards to 0.6 s and 2.5 s (int114).
     - [x] sp2+tsb1 Block Editor: TABLESTYLE/MLEADERSTYLE Modify redraw the block's INSERTs while the editor is open (bes1, int119).
-    - [ ] (open) ac2: AutoCAD's quirks in runs of empty commands of a routine; Ctrl+Z at a first prompt to confirm in the app. (int151 did: routine steps, A6; REDO struck, C1)
+    - [ ] (parked, measured by C11) ac2: AutoCAD's quirks in runs of empty commands of a routine (U steps of no effect, no clean rule); Ctrl+Z at a first prompt to confirm in the app. (int151 did: routine steps, A6; REDO struck, C1)
     - [x] PLIMMAX: a header-less DXF reads (12, 9) as the DWG writes and AutoCAD does (GeometryHelper ghpl1, int116).
     - [x] upd2 nit: the Check for Updates window is re-centred on restore (done, int149 A3)
     - [ ] (open) cmd20: ORTHO+POLAR both on without tracking keeps ortho first (AutoCAD unmeasured); Extension/Parallel crossings with tracking lines dropped under ortho (unmeasured).
@@ -275,8 +275,9 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
     - [x] (int157) C8: annotative dimensions keep words, points and pictures at each scale, through copies, PURGE and WBLOCK; DIMUPT as AutoCAD.
           C9: SUPERHATCH, BREAKLINE Block, EXOFFSET's picks and duplicates, plot styles inside blocks, the values commands keep under U and REDO.
           LINE after U goes on from the point taken back.
-    - [ ] (open, from int155) constraints: both lines of an angle fixed is refused at the angle, not at the second GCFIX; a first line held level, or in a
-          chain, against a fixed second one is said to be unsatisfiable where AutoCAD solves it; MCP close_drawing with save while LISP waits (C11).
+    - [ ] (open, from int155) constraints: chains of two or more lines that turn where AutoCAD moves them; chains with an arc, a polyline or a far
+          fixed end are said to be unsatisfiable; after two point fixes DCALIGNED and GCHORIZONTAL are refused; ARRAYPATH on a 3DPOLY makes separate
+          items; Align items is not remembered. (int158 C11 did: GCFIX refusals, angles of a lone line, path corners, close_drawing struck)
     - [ ] (open, from int151) dynamic blocks (GeometryHelper): an INSERT drawn unlike its values is redrawn from them, AutoCAD applies the change to what is drawn; a stretch over a REGION, BODY or surface is refused; a flip that mirrors part of what a stretch moves is not worked out.
     - [x] (from int151) old versions (GeometryHelper): done: multiline ATTRIBs saved to R2000-R2010 (G13), annotation scales of AutoCAD's own R2000-R2007 files (G16), int157.
     - [ ] (open, from int151) speed, parked: ARRAYPATH one after another 76 ms at 1 000 (the library's placer and undo state); hatch pick on open space among 8 000 blocks with rays 2.1 s, in a room of 20 000 blocks 4 s. (int157 C7 did: dimensions and wipeouts, 0.2 s)
@@ -285,11 +286,15 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
     - [ ] (open, from int151) drawings and scripts: UNDO of LASTANGLE (AutoCAD after LINE and ARC, not after PLINE). (int157 C7 did: PASTECLIP at an ELEVATION; int155 C6: SAVEALL ends no waiting command; a sheet set that saves a modified open drawing stays, AutoCAD's help says nothing of it)
     - [ ] (open, from int151) snaps and selection: tracking under a one-shot snap (F1-08), window or crossing by direction or winding (F1-04); both need AutoCAD's window.
     - [x] (from int151) Express Tools left out (done, int157 C9)
+    - [x] (int158, 2026-12-27) C10: Properties rows AutoCAD has, in the drawing's units, read back as typed; EXTEND and TRIM in plan; a replaced
+          layout is the first LayoutN no layout has; typed plot corners; tables after BLOCK Retain. C11: constraints, path corners, LAYERP with
+          viewports, SPACETRANS, COPYHIST, `(initdia)`. F3INT158A: Unit 31 162 (3 timing reds under load, green in turns with main), Wpf 6 604,
+          Plugins 189 + 142, Remote 604, PyStubs 77, Mcp 1 138, Viewer 74 twice, Python 1 924 twice; 35 minutes in three lanes (62 before).
   - [x] feedback-2026-12-13 leftovers (done: the triage of 2026-12-21 and TR1 took its rows up; DWG-04 and GH-04 cured;
         what stays is in the feedback triage line above)
   - [ ] Audits asked by the maintainer 2026-12-19: left in the preview and UI lines below. (speed and AutoCAD done)
     - [ ] Audit preview: left PV-03 (measure), PV-14, PV-15 (need AutoCAD's window) and PV-P2 (speed, plausible), .claude/scratch/audit-preview/FINDINGS.md; PV-06 dropped by the maintainer's ask. (int106-int149 did: the rest)
-    - [ ] Audit UI: left UI-16 (greyed CHECKSTANDARDS and others), UI-17's rest (ABOUT, LAYOUTWIZARD, COPYHIST), 2 plausible (at 150 %), .claude/scratch/audit-ui/FINDINGS.md. (int106-int135 did: the rest)
+    - [ ] Audit UI: left UI-16 (greyed CHECKSTANDARDS and others), UI-17's rest (ABOUT, LAYOUTWIZARD), 2 plausible (at 150 %), .claude/scratch/audit-ui/FINDINGS.md. (int106-int135 did: the rest)
     - [x] Audit speed: 14 findings (done, int107 sp1, int109 sp2, int110 sp3, int114 sp4)
     - [x] Audit compare AutoCAD: 24 differences (done, int108 ac1 and ac2, int112 ac3; AC-22 is ghsp3, parked)
 
@@ -310,15 +315,7 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
   candidate for Review 2, V13/V15). DisplaySpeed20Tests.
   ARegenOfLinesOnThreeLayersInTurn_... sits at its limit on this machine (idle, 2026-11-30: 0.08 s against 0.07-0.08 s;
   3 of 5 runs alone failed).
-- Layouts: a drawing that opens with Layout1 and Layout2 in accoreconsole gave Layout1 for `R Layout2 Foo; D Layout1;
-  D Foo` where the rule gives Layout2; a name deleted twice with one delete undone and redone can be counted once too
-  few.
-- Plot: a Window< corner typed in the dynamic-input tooltip or built by FROM/M2P/.X is mapped like a pick; -EXPORT Pdf
-  offers `<monochrome.ctb>` where AutoCAD offers `<>`.
 - Fields: a mistyped variable in a field that already showed words keeps them (AutoCAD shows `$(GETVAR,??)`).
-- Undo: REDO after a U that undid nothing should say "REDO must immediately follow the U or UNDO command." (transcripts
-  t1, t8, p5 in .claude/tmp/q2acad).
-- Blocks: an annotative dimension through -BLOCK with a base point off the origin is untested.
 - Editing: the cursor's ortho in an isometric snap squares the point (CHANGE follows AutoCAD's oblique rule); LENGTHEN's
   first prompt lacks "or [Undo]"; FILLET Polyline on a closed polyline starts its ring at another vertex (same shape).
 - Recent Input: UCS or world storage unmeasured; INPUTHISTORYMODE bits 1 and 8 not built; a point refused by its prompt
@@ -343,11 +340,7 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
   set after the columns.
 
 - Review 2 and UI leftovers of 2026-12-01 (Low unless said):
-  - V6: a refused entmod of a shared dimension leaves an empty orphan *D block; zero-length DIMENSION via entmod
-    (AutoCAD draws 0, we refuse).
-  - V7/V10: angle and point boxes of SYSVDLG still rounded; app-kept variables set over Remote raise no signal;
-    IMAGEFRAME/XCLIPFRAME/WIPEOUTFRAME recorded as TableChanged so the window misses them; old STA window tests
-    never close their window.
+  - V7/V10: old STA window tests never close their window.
   - V8: no user note when a settings save is skipped; CadLaunchChannel has the Stop pattern V8 fixed in Remote;
     not reviewed yet: Display/, Styles/, Fonts/, Linetypes/, CadStandardRun rest, CadSpatial.Free, CadToolRun,
     CadPlugin.
