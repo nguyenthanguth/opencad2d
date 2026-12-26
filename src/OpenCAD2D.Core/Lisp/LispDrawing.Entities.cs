@@ -2956,18 +2956,29 @@ namespace OpenCAD2D.Lisp
             if (backwards || upsideDown)
             {
                 double turn = text.Rotation;
-                GeoPoint3 about = text.AlignmentPoint;
-                GeoPoint3 placed = text.Position;
+                GeoVector3 about = InPlane(text, text.AlignmentPoint);
+                GeoVector3 placed = InPlane(text, text.Position);
                 double x = ((placed.X - about.X) * Math.Cos(turn)) + ((placed.Y - about.Y) * Math.Sin(turn));
                 double y = ((placed.Y - about.Y) * Math.Cos(turn)) - ((placed.X - about.X) * Math.Sin(turn));
                 x = backwards ? -x : x;
                 y = upsideDown ? -y : y;
-                text.Position = new GeoPoint3(
+                text.Position = InWorld(
+                    text,
                     about.X + (x * Math.Cos(turn)) - (y * Math.Sin(turn)),
                     about.Y + (x * Math.Sin(turn)) + (y * Math.Cos(turn)),
                     placed.Z
                 );
             }
+        }
+
+        // A point of a text in the axes of its plane, whose turn is measured there, and back.
+        private static GeoVector3 InPlane(DxfDBText text, GeoPoint3 point) =>
+            new DxfOcsTransform.Axes(text.Normal).FromWorld(new GeoVector3(point.X, point.Y, point.Z));
+
+        private static GeoPoint3 InWorld(DxfDBText text, double x, double y, double z)
+        {
+            GeoVector3 world = new DxfOcsTransform.Axes(text.Normal).ToWorld(new GeoVector3(x, y, z));
+            return new GeoPoint3(world.X, world.Y, world.Z);
         }
 
         // The first point of a justified text written forwards and upright, from its second.
@@ -3015,12 +3026,12 @@ namespace OpenCAD2D.Lisp
                 : 0.0;
             double cos = Math.Cos(text.Rotation);
             double sin = Math.Sin(text.Rotation);
-            GeoPoint3 held = text.AlignmentPoint;
-            GeoPoint3 first = text.Position;
-            text.Position = new GeoPoint3(
+            GeoVector3 held = InPlane(text, text.AlignmentPoint);
+            text.Position = InWorld(
+                text,
                 held.X + along * cos - aside * sin,
                 held.Y + along * sin + aside * cos,
-                first.Z
+                InPlane(text, text.Position).Z
             );
         }
 
