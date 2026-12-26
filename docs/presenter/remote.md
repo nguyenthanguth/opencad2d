@@ -660,7 +660,9 @@ the result says so, and the command goes on in the app; type the answer with ano
 AutoCAD 2010); `SaveAs` makes the new path the drawing's name from then on. While the drawing remains open, the `command`
 answer also includes its updated `document` entry so `Name`, `Path`, `IsActive` and `IsModified` reflect commands such as
 `SAVEAS` right away. `IsModified` is told with the answer to every request about the drawing, so that after a
-`SaveAs` and an `Undo` it is `true`.
+`SaveAs` and an `Undo` it is `true`; with the refusal of a request that failed, with the lines, commands and end of a
+tool's run, and, for another drawing that a command changed, with that command's answer. An app of an older version says
+nothing of these, and the value is the one it said last.
 `drawing.IsReadOnly` says that the app has the drawing [open read-only](app.md#drawings-in-use-and-read-only-drawings),
 and `drawing.ReadOnlyReason` why; `Save()` of such a drawing is refused, and `SaveAs` to another file makes it writable.
 `drawing.ReadLosses` lists what of the file the app could not read, a sentence each, as its command line says it: saving

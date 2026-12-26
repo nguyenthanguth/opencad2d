@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using GeometryHelper;
 
 namespace OpenCAD2D.Remote
@@ -550,6 +551,47 @@ namespace OpenCAD2D.Remote
 
                     document.UpdateModified(modified);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Takes what an answer says of changes not saved, where it says it: of the drawing it names by <c>doc</c>, else of
+        /// <paramref name="asked"/>, and of the others a command changed.
+        /// </summary>
+        internal void TakeModified(JsonObject answer, CadRemoteDocument asked)
+        {
+            long requestId = answer.GetLong("id");
+
+            if (answer.Get("modified") is bool modified)
+            {
+                CadRemoteDocument of = answer.Get("doc") == null ? asked : KnownDocument(answer.GetLong("doc"));
+
+                if (of != null)
+                {
+                    UpdateModified(of, modified, requestId);
+                }
+            }
+
+            if (answer.Get("others") is JsonArray others)
+            {
+                foreach (JsonObject other in others.OfType<JsonObject>())
+                {
+                    CadRemoteDocument of = KnownDocument(other.GetLong("id"));
+
+                    if (of != null && other.Get("modified") is bool changed)
+                    {
+                        UpdateModified(of, changed, requestId);
+                    }
+                }
+            }
+        }
+
+        // The drawing of an id, where this connection has met it; the others are asked about when they are first walked.
+        private CadRemoteDocument KnownDocument(long id)
+        {
+            lock (_documentsGate)
+            {
+                return _documents.TryGetValue((int)id, out CadRemoteDocument document) ? document : null;
             }
         }
 

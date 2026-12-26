@@ -1470,10 +1470,10 @@ found as typed, and `"nofile.dwt": Can't find file.` says it is not there) and `
 `Layout(s) in drawing:` and the sheets of the file, and asks again, names are parted by commas and take wild cards (`Lay*`), a name
 the file has no sheet of is passed over, and where none is found `The specified layout(s) were not found in <file>.` is said and the
 question asked again; Enter ends it. The file may be a DWT or DWG (read as a DWG) or a DXF. Each sheet comes as the last tabs, with
-its page settings and everything in it, its own viewport 1 made again, and its layers, linetypes and styles; the layout shown does not change,
-nothing is said, and the whole is one undo step. A layer's colour, linetype, lineweight, transparency and plot style for a
-viewport come with the sheet; a drawing with no true colours takes the nearest colour of the index, one of AutoCAD 2000 no
-transparency, and one plotted by colour no plot style. A sheet takes its own name where the drawing has no layout of that name, else
+its page settings and everything in it, its own viewport 1 made again, and its layers, linetypes and styles; the layout shown
+does not change, nothing is said, and the whole is one undo step. The layers frozen on the sheet and in its viewports come
+with it; a layer's overrides for a viewport do not, as AutoCAD 2021 brings none (LAYOUT Copy within a drawing keeps the
+overrides of colour, linetype, lineweight and plot style, not of transparency). A sheet takes its own name where the drawing has no layout of that name, else
 `Layout3-Plan`: the first N that no layout of the drawing starts with (the numbers AutoCAD 2021 gave: with Layout1, Layout2 and Plan
 there, a second Plan was Layout3-Plan and Layout1 then Layout4-Layout1). SAveas asks `Enter layout to save to template <Layout1>:`
 and `Enter name of output file:` and writes the drawing as a template of that one layout: the other layouts out, model space empty,
@@ -3244,7 +3244,8 @@ written in LUNITS and LUPREC too, as `<5.00>` for a radius of 5 at LUPREC 2 and 
 length as it is, not as it is written. What is no length does not follow LUNITS: the percentage of LENGTHEN and the
 factors DIMOVERRIDE asks for (DIMSCALE, DIMLFAC, DIMTFAC, DIMALTF, DIMTVP) are decimals to LUPREC places, and the scales
 of linetypes and hatches stay at four places. SETVAR, and a variable typed by its name, offer a length or a point the same
-way (`<0'-5">` for FILLETRAD at LUNITS 4), and CELTSCALE, CMLSCALE, DIMALTF, DIMLFAC, DIMTFAC, DIMTVP, GFCLRLUM,
+way (`<0'-5">` for FILLETRAD at LUNITS 4), so do the read-only lengths and points (`VIEWSIZE = 57.43 (read only)` at
+LUPREC 2) and the lines of SETVAR ?, the value in a column of 37 characters before `(read only)`, and CELTSCALE, CMLSCALE, DIMALTF, DIMLFAC, DIMTFAC, DIMTVP, GFCLRLUM,
 HPGAPTOL, HPSCALE, LTSCALE and TSPACEFAC to four places. All inquiry output (DIST,
 ID, AREA, LIST, MEASUREGEOM, STATUS and MASSPROP) follows LUNITS, LUPREC, AUNITS, AUPREC and UNITMODE (ignoring DIMZIN):
 Engineering and Architectural units write areas as square inches and square feet (`100.00 square in. (0.6944 square ft.)`)
@@ -5823,11 +5824,16 @@ is set.
 TAN and PER taken on a circle, an arc or a line before the point they are measured from is known are deferred, as AutoCAD
 2021's: at LINE's first point, and at every point of CIRCLE 2P and 3P, clicked or typed after the override or given by a
 running snap. LINE TAN then TAN on circles of 10 about (0, 0) and of 20 about (50, 0), picked at their tops, is the common
-tangent from (-2, 9.798) to (46, 19.596). CIRCLE 2P ends its diameter square on each object taken (TAN and PER alike): the
-two circles picked at (10, 0) and (30, 0) give the circle of 10 about (20, 0). CIRCLE 3P takes TAN as touching the object
+tangent from (-2, 9.798) to (46, 19.596). CIRCLE 2P ends its diameter square on each object taken by TAN: the
+two circles picked at (10, 0) and (30, 0) give the circle of 10 about (20, 0). PER at an end of CIRCLE 2P's diameter is not
+deferred: the end is the foot of LASTPOINT on the object (of the first end, for the second), as AutoCAD 2021 takes it, so
+that with LASTPOINT (50, 200), PER on the line y = -40 and then (70, 30) give the circle about (60, -5) of radius 36.40.
+CIRCLE 3P takes TAN as touching the object
 and PER on a line as the circle that has its centre on it. PER on a line beside a circle is the foot of the other end, so
 the pick on the circle alone chooses among the answers. PLINE defers nothing, as AutoCAD 2021 defers nothing there: TAN
-and PER at its start are measured from the last point.
+and PER at its start are measured from the last point, and so are they at ARC's start point. PER on a circle picked as near
+to one of its two feet as to the other takes the one on the side of the point it is measured from, and PER from the centre
+of a circle gives its point at 0 or 180 degrees, whichever is nearer the pick.
 
 A deferred pick leaves LASTPOINT where it was, and a `@dx,dy` or `@distance<angle` typed next counts from it, as CIRCLE 2P
 and 3P do. At LINE's next point the offset is the line itself, its direction and length: TAN takes the circle or arc where
@@ -7281,6 +7287,10 @@ selected (while Thaw prompts `Enter layer name(s) to thaw:` without object selec
 AutoCAD 2021's CVPORT 1: a layer frozen there is hidden from the paper's own objects, on the screen and in a plot, and
 still shows through the viewports. A viewport whose own layer is frozen there, or off or frozen in LAYER, loses its frame
 only: its model space is still shown and plotted, as AutoCAD 2021 plots it, and the frame is not picked or snapped to.
+The overrides of the sheet's own viewport work the same way: VPLAYER `Color`, `Current` with red on layer NOTES shows the
+paper's objects of NOTES red, the parts of blocks on NOTES too, on the screen, in a plot and in a PDF, and leaves model
+space and its viewports as they were; `All` writes the sheet and every viewport. The Layer Properties Manager's VP columns
+on a layout with no viewport active are the sheet's (`Layout1, paper space`).
 In a drawing of named plot styles (`$PSTYLEMODE` 0) `PStyle` (`P`) asks `Enter Plot Style Name or [?] <Normal>:` (`?` lists the
 styles of the layout's plot style table; a name is taken with letters of either case; `Unknown plot style.` asks again) and then
 the layers and viewports as `Color` does. The override is the layer's `ADSK_XREC_LAYER_PLOTSTYLE_OVR`, and PLOT, plot preview and

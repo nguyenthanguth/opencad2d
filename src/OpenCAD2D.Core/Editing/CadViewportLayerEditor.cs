@@ -60,6 +60,19 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The viewport the VP columns of the Layer manager act on: <see cref="TargetViewport"/>, else on a layout the sheet's
+        /// own, AutoCAD's current viewport in paper space; null on the Model tab.
+        /// </summary>
+        internal static DxfViewport LayerViewport(CadDocument document) =>
+            TargetViewport(document) ?? SheetViewport(document.CurrentSpace);
+
+        /// <summary>The sheet's own viewport of a layout; null for model space and where the layout has none.</summary>
+        internal static DxfViewport SheetViewport(CadSpace space) =>
+            space == null || space.IsModel
+                ? null
+                : space.Block?.OfType<DxfViewport>().FirstOrDefault(v => !v.IsErased && v.Number == 1);
+
+        /// <summary>
         /// Gets the viewports of every layout, the sheets' own left out, in the order of the layout tabs and of each layout's
         /// block: those "in all viewports" acts on.
         /// </summary>
@@ -1255,8 +1268,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The viewports of the handles, each once, in the order given; null with the refusal ("The drawing has no viewport
-        /// handle" and <paramref name="ending"/>) where a handle is none of a layout's viewports, the sheet's
-        /// own and an erased one included.
+        /// handle" and <paramref name="ending"/>) where a handle is no viewport or an erased one. The sheet's own viewport
+        /// takes overrides too, as AutoCAD 2021's VPLAYER writes them on it in paper space.
         /// </summary>
         private static List<DxfViewport> LayoutViewportsOf(
             CadDocument document,
@@ -1270,7 +1283,7 @@ namespace OpenCAD2D
 
             foreach (string handle in handles)
             {
-                if (!(document.FindEntity(handle) is DxfViewport viewport) || viewport.IsErased || viewport.Number == 1)
+                if (!(document.FindEntity(handle) is DxfViewport viewport) || viewport.IsErased)
                 {
                     refused = CadEditResult.Refuse("The drawing has no viewport " + handle + ending);
                     return null;

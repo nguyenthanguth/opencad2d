@@ -546,7 +546,7 @@ namespace OpenCAD2D
             {
                 if (one == null)
                 {
-                    return BoundsEmpty;
+                    return ComputeDotLocalBox(entity, out box);
                 }
 
                 if (!AddShapeBounds(one, ref box))
@@ -569,9 +569,24 @@ namespace OpenCAD2D
 
             if (box.IsEmpty)
             {
+                return ComputeDotLocalBox(entity, out box);
+            }
+
+            return IsFiniteBox(box) ? BoundsFinite : BoundsUnbounded;
+        }
+
+        // The box of an entity with no shape to bound: the point of its dot (AddDot), else none. Asked only of such an entity,
+        // as reading the ends of every line of a block costs a clipped drawing its time.
+        private static sbyte ComputeDotLocalBox(DxfEntity entity, out DisplayBox box)
+        {
+            box = DisplayBox.Empty;
+
+            if (!(DotOf(entity) is GeoPoint3 dot))
+            {
                 return BoundsEmpty;
             }
 
+            box = new DisplayBox(dot.X, dot.Y, dot.X, dot.Y);
             return IsFiniteBox(box) ? BoundsFinite : BoundsUnbounded;
         }
 

@@ -85,7 +85,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return new JsonObject();
+            return Dispatch(() => TellRunDrawing(new JsonObject(), state.Run.Document));
         }
 
         /// <summary>Starts the command, nested in the run's own.</summary>

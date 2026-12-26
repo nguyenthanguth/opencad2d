@@ -57,6 +57,10 @@ each file then waits on the disk and the virus scanner. A program that shows dra
 [`CadTrueTypeFonts.WarmUp`](xref:OpenCAD2D.CadTrueTypeFonts.WarmUp) as it starts: the fonts are then read on a thread of
 their own, and a `GetDisplay` made before they are done waits for the same reading and does not start another.
 
+A LINE of zero length, a polyline whose vertices are one point and a circle or arc of no radius to speak of are each one
+item, a dot, as AutoCAD 2021 shows them: one pixel on the screen, as wide as the lineweight in a plot, taken by a window
+and counted in the extents.
+
 An attribute definition of a space (model space, paper space, the Block Editor, and REFEDIT where its definitions are
 displayed) is drawn by its **tag**, as AutoCAD 2021 draws it, a constant, an invisible and one with an empty default too:
 the definition tagged `WWWWWWWW` with the default `i`, 10 high in `txt`, is 103.33 wide, and is picked, snapped to and

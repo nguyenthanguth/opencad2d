@@ -159,17 +159,24 @@ namespace OpenCAD2D.Remote
         {
             var request = new JsonObject().Set("op", op).Set("doc", (long)Id);
             fill?.Invoke(request);
-            JsonObject answer = _app.Connection.Request(request);
+            JsonObject answer;
+
+            try
+            {
+                answer = _app.Connection.Request(request);
+            }
+            catch (CadRemoteException ex) when (ex.Answer != null)
+            {
+                _app.TakeModified(ex.Answer, this);
+                throw;
+            }
 
             if (answer.Get("document") is JsonObject entry)
             {
                 _app.UpdateDocument(this, entry, answer.GetLong("id"));
             }
-            else if (answer.Get("modified") is bool modified)
-            {
-                _app.UpdateModified(this, modified, answer.GetLong("id"));
-            }
 
+            _app.TakeModified(answer, this);
             return answer;
         }
 
