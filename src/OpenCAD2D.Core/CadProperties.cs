@@ -1977,11 +1977,15 @@ namespace OpenCAD2D
                     bool gradient = Read(() => hatch.IsGradient, false);
                     bool solid = gradient || Read(() => hatch.IsSolidFill, false);
                     bool user = !solid && Read(() => hatch.PatternType == DxfHatchPatternType.UserDefined, false);
-                    Group(
-                        "Pattern",
+                    var pattern = new List<CadPropertyRow>
+                    {
                         Pick("Type", () => HatchTypeText(hatch.PatternType), HatchTypeChoices, gradient),
                         Row("Pattern name", () => gradient ? hatch.GradientName : hatch.PatternName, gradient),
-                        Row("Angle", () => f.Angle(hatch.PatternAngle), solid),
+                        Row(
+                            "Angle",
+                            () => f.Angle(gradient ? hatch.GradientAngle : hatch.PatternAngle),
+                            solid && !gradient
+                        ),
                         Row("Scale", () => Factor(hatch.PatternScale), solid || user),
                         Row("Spacing", () => Length(hatch.PatternSpace), !user),
                         Pick("Double", () => YesNo(hatch.PatternDouble), YesNoChoices, !user),
@@ -2000,8 +2004,15 @@ namespace OpenCAD2D
                                     ? Length(0.0)
                                     : Length(CadHatchOrigin.Shown(hatch, f.Document).Y),
                             solid || user
-                        )
-                    );
+                        ),
+                    };
+
+                    if (gradient)
+                    {
+                        pattern.AddRange(GradientRows(hatch));
+                    }
+
+                    Group("Pattern", pattern.ToArray());
                     Group(
                         "Geometry",
                         Row("Elevation", () => Length(hatch.Elevation)),

@@ -106,6 +106,59 @@ namespace OpenCAD2D
         internal static double ImageScale(DxfDatabase database, DxfRasterImage image) =>
             image.Width / ImageBaseWidth(database, image);
 
+        /// <summary>AutoCAD's names of the nine gradients, as the palette and HATCH's dialog say them.</summary>
+        internal static readonly string[] GradientChoices =
+        {
+            "Linear",
+            "Cylinder",
+            "Inverted Cylinder",
+            "Spherical",
+            "Inverted Spherical",
+            "Hemispherical",
+            "Inverted Hemispherical",
+            "Curved",
+            "Inverted Curved",
+        };
+
+        /// <summary>The names a drawing keeps the gradients of <see cref="GradientChoices"/> under, in the same order.</summary>
+        internal static readonly string[] GradientNames =
+        {
+            "LINEAR",
+            "CYLINDER",
+            "INVCYLINDER",
+            "SPHERICAL",
+            "INVSPHERICAL",
+            "HEMISPHERICAL",
+            "INVHEMISPHERICAL",
+            "CURVED",
+            "INVCURVED",
+        };
+
+        // The rows of a gradient fill: its colours (one in one-colour mode where it holds one), whether it is centred, its name.
+        private static IEnumerable<CadPropertyRow> GradientRows(DxfHatch hatch)
+        {
+            DxfGradientColor[] colours = Read(() => hatch.GetGradientColors(), new DxfGradientColor[0]);
+
+            for (int i = 0; i < colours.Length && i < 2; i++)
+            {
+                int at = i;
+                yield return Shown("Color " + (at + 1), () => ColorText(colours[at].Color));
+            }
+
+            yield return Chosen("Centered", () => YesNo(hatch.GradientShift == 0.0f), YesNoChoices);
+            yield return Chosen(
+                "Gradient name",
+                () =>
+                {
+                    int index = Array.FindIndex(GradientNames, n =>
+                        string.Equals(n, hatch.GradientName, StringComparison.OrdinalIgnoreCase)
+                    );
+                    return index >= 0 ? GradientChoices[index] : hatch.GradientName;
+                },
+                GradientChoices
+            );
+        }
+
         /// <summary>The groups of the kinds of this file; none for a kind it does not hold.</summary>
         private static IEnumerable<CadPropertyGroup> KindGroups(DxfEntity entity, Formats f)
         {

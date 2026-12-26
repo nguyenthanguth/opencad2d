@@ -252,8 +252,9 @@ namespace OpenCAD2D
                 }
 
                 case "Dim scale overall":
-                    write = e => ((DxfLeader)e).Dimscale = v;
-                    error = number && v > 0.0 ? null : notPositive;
+                    // AutoCAD 2021 takes 0, the scale of the space, and keeps 1.
+                    write = e => ((DxfLeader)e).Dimscale = v == 0.0 ? 1.0 : v;
+                    error = number && v >= 0.0 ? null : label + " is a number of nought or more.";
                     return true;
 
                 case "Text offset":

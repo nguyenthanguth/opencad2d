@@ -1,3 +1,4 @@
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -104,6 +105,48 @@ namespace OpenCAD2D.UnitTest
 
             Near(new GeoPoint3(start, 0, 0), line.StartPoint, 1E-6);
             Near(new GeoPoint3(end, 0, 0), line.EndPoint, 1E-6);
+        }
+
+        [Theory]
+        [InlineData("TRIM")]
+        [InlineData("EXTEND")]
+        public void A_box_over_many_cuts_is_undone_and_done_again(string command)
+        {
+            DxfLine line = Line(0, 0, 50, 0);
+            DxfLine first = Line(30, -25, 30, 25);
+            DxfLine second = Line(60, -25, 60, 25);
+            CadDocument document = With(line, first, second);
+            CadCommandSession session = Session(document);
+            var edges = new[] { first.Handle, second.Handle };
+            double[] Ends() =>
+                All<DxfLine>(document.ModelSpace)
+                    .Where(l => l.StartPoint.Y == l.EndPoint.Y)
+                    .SelectMany(l => new[] { l.StartPoint.X, l.EndPoint.X })
+                    .OrderBy(x => x)
+                    .ToArray();
+            double[] before = Ends();
+            double x = command == "TRIM" ? 10 : 40;
+
+            Run(
+                session,
+                command,
+                "MO",
+                "S",
+                command == "TRIM" ? "T" : "B",
+                edges,
+                Enter,
+                "C",
+                P(x, -3),
+                P(x + 8, 3),
+                Enter
+            );
+            double[] after = Ends();
+            Assert.NotEqual(before, after);
+
+            Run(session, "U");
+            Assert.Equal(before, Ends());
+            Run(session, "REDO");
+            Assert.Equal(after, Ends());
         }
     }
 }

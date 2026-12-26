@@ -169,6 +169,16 @@ namespace OpenCAD2D
                 Distance("Lines & Arrows", "Ext line offset", d => d.Dimexo, (d, v) => d.Dimexo = v),
                 CentreMarkRow(),
                 CentreMarkSizeRow(),
+                Choice(
+                        "Lines & Arrows",
+                        "Arc length symbol",
+                        ArcSymbolChoices,
+                        0,
+                        d => d.Dimarcsym,
+                        (d, v) => d.Dimarcsym = v
+                    )
+                    .On(d => d is DxfArcDimension),
+                JogAngleRow(),
                 new DimensionRow("Text", "Fill color", (d, a) => FillText(d), ParseFill),
                 Choice("Text", "Fractional type", FractionChoices, 0, d => d.Dimfrac, (d, v) => d.Dimfrac = v),
                 Colour("Text", "Text color", d => d.Dimclrt, (d, v) => d.Dimclrt = v),

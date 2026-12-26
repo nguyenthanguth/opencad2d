@@ -5317,10 +5317,11 @@ namespace OpenCAD2D
             if (project)
             {
                 double? curveZ = knownCurveZ ?? ConstantZOf(curve, cache);
+                double? otherZ = ConstantZOf(other, cache);
 
                 if (
                     curve is DxfCurve run
-                    && (!curveZ.HasValue || !ConstantZOf(other, cache).HasValue)
+                    && (!curveZ.HasValue || !otherZ.HasValue)
                     && MeetInPlan(run, curveZ, other, extendOther) is IReadOnlyList<GeoPoint3> lifted
                 )
                 {
@@ -5329,8 +5330,6 @@ namespace OpenCAD2D
 
                 if (curveZ.HasValue)
                 {
-                    double? otherZ = ConstantZOf(other, cache);
-
                     if (otherZ.HasValue && Math.Abs(curveZ.Value - otherZ.Value) > Tolerance.Default.EqualPoint)
                     {
                         try

@@ -47,6 +47,29 @@ namespace OpenCAD2D
 
         private static bool HasCentre(DxfDimension d) => IsRadius(d) || d is DxfDiametricDimension;
 
+        private static readonly string[] ArcSymbolChoices =
+        {
+            "Preceding dimension text",
+            "Above dimension text",
+            "None",
+        };
+
+        // The turn of a jogged radius's cross line, DIMJOGANG, from 5 to 90 degrees as AutoCAD 2021 takes it.
+        private static DimensionRow JogAngleRow() =>
+            new DimensionRow(
+                "Lines & Arrows",
+                "Jog angle",
+                (d, a) => a(d.Dimjogang),
+                (DxfDatabase db, string t, out Action<DxfDimension> w) =>
+                {
+                    bool number = CadPropertyEditor.Number("Jog angle", t, out double degrees);
+                    w = d => d.Dimjogang = degrees * Math.PI / 180.0;
+                    return number && degrees >= 5.0 - 1E-9 && degrees <= 90.0 + 1E-9
+                        ? null
+                        : "Jog angle is from 5 to 90 degrees.";
+                }
+            ).On(d => d is DxfRadialDimensionLarge);
+
         private static DimensionRow CentreMarkRow() =>
             new DimensionRow(
                 "Lines & Arrows",

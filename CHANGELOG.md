@@ -4,6 +4,22 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** TRIM and EXTEND as AutoCAD 2021 in a turned UCS and in 3D: PROJMODE 1 projects along the UCS's Z, a tilted
+circle, arc or ellipse is met as seen, a 3D polyline that climbs is met in plan inside a block too, and EDGEMODE 1 runs
+polyline segments and an elliptical arc on as AutoCAD does.
+
+**CHANGED.** A crossing box of TRIM and EXTEND picks each object where its sides cross it, clockwise from the first corner,
+and leaves alone an object wholly inside; a crossing or fence EXTEND runs each end of an object on once. A box from 10 to 40
+over a line cut at 30 and 60 takes both spans left of 60.
+
+**NEW.** Properties shows more rows of AutoCAD 2021's: Arc length symbol of an arc length dimension, Jog angle of a jogged
+radius, and Color 1, Color 2, Centered and Gradient name of a gradient, whose Angle can now be typed.
+
+**FIXED.** LIST writes an image, a wipeout and a tolerance as AutoCAD 2021 does (an image: Image, Insertion, Scale,
+Rotation angle, Brightness, ..., Clip boundary type and the corners), where it wrote the rows of Properties.
+
+**FIXED.** Properties takes 0 for the Dim scale overall of a leader, as AutoCAD 2021 does, and keeps 1; it refused it.
+
 **FIXED.** A system variable the app keeps (PICKBOX, AUTOSNAPSIZE, ...) set by a program, through Remote, MCP or a
 plugin's `SetVariable`, is kept in the settings without waiting for the next command to end. The writes of a program that
 sets one after another are merged: one a second after the last change (at the latest five seconds after the first), and at
