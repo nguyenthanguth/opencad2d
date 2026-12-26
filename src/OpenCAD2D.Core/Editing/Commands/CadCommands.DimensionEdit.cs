@@ -1188,7 +1188,9 @@ namespace OpenCAD2D
         /// Under DIMTMOVE 0 AutoCAD 2021's DIMTEDIT and DIMUPT do not leave the words of a linear or aligned dimension on an
         /// extension line or just past it: a point there is moved along the dimension line to DIMASZ, the gap and half the
         /// words past the line, so "40.00" 2.5 high with a gap of 0.625 put 0 to 7.5 past the second line of a line 40 long
-        /// stands at 47.5; a point between the lines stays. The arrowhead counts twice under DIMATFIT 0 and 1. Words turned
+        /// stands at 47.5; a point between the lines stays. The arrowhead counts twice under DIMATFIT 0 and 1, and where the two
+        /// arrowheads do not fit between the lines (6 long under arrowheads 2.5 and a gap of 0.625): there a point between the
+        /// lines goes to the middle and one past a line to 2 arrowheads, the gap and half the words past it. Words turned
         /// against the line by DIMTEDIT Angle take the room the line has through them; words level by DIMTOH on a line that is
         /// not take half their width and the gap times the cosine of the line's angle (under DIMTAD 0, the arrowhead too).
         /// </summary>
@@ -1246,8 +1248,12 @@ namespace OpenCAD2D
             double low = Math.Min(one, two);
             double high = Math.Max(one, two);
 
-            double arrow = ArrowSize(data, scale) * (data.Dimatfit < 2 ? 2.0 : 1.0);
             double gap = Math.Abs(data.Dimgap) * scale;
+            double head = ArrowSize(data, scale);
+            // Arrowheads that do not fit between the extension lines, a line shorter than two of them and two gaps, stand
+            // outside and take their tails too: words put between the lines go to the middle.
+            bool outside = !HasTicks(data) && high - low < 2.0 * (head + gap) - NearZero;
+            double arrow = head * (outside || data.Dimatfit < 2 ? 2.0 : 1.0);
             double half = width / 2.0 + gap;
             double room;
 
@@ -1278,6 +1284,11 @@ namespace OpenCAD2D
             if (gripped && (Math.Abs(one) <= NearZero || Math.Abs(two) <= NearZero))
             {
                 return at;
+            }
+
+            if (outside && low < -NearZero && high > NearZero)
+            {
+                return at + along * ((low + high) / 2.0);
             }
 
             if (Math.Abs(one) <= NearZero || (low > -NearZero && low < room))

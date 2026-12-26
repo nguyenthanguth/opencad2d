@@ -352,11 +352,34 @@ namespace OpenCAD2D
             }
 
             DropLineweights(dimension.Item.File, picture);
-            Fill(block, picture);
+            FillTogether(block, picture);
 
             dimension.ClearDimBlockPosition();
             BreakAgain(dimension);
             return true;
+        }
+
+        /// <summary>
+        /// <see cref="Fill(DxfBlockTableRecord, List{DxfEntity})"/> with the picture's records put into the file at once: the
+        /// blocks a session makes share one list of records, and each entity appended alone moved every record after it, so that
+        /// ROTATE of 2,000 dimensions spent 0.27 s of 1.9 s in moving them.
+        /// </summary>
+        private static void FillTogether(DxfBlockTableRecord block, List<DxfEntity> picture)
+        {
+            var file = block.Item?.File;
+            bool held = file != null && file.BeginBulkPlace(block.EntitySpace?.Block);
+
+            try
+            {
+                Fill(block, picture);
+            }
+            finally
+            {
+                if (held)
+                {
+                    file.EndBulkPlace();
+                }
+            }
         }
 
         /// <summary>Whether the record of a dimension that has no block names none, or an anonymous one (group 2).</summary>

@@ -2084,6 +2084,8 @@ namespace OpenCAD2D
                 }
             }
 
+            // An angle's arrowheads that do not fit are left out under DIMSOXD, DIMTIX or not (AutoCAD 2021).
+            arrowsLeftOut |= !arcLength && !arrowsInside && style.Dimsoxd && !(style.Dimsd1 && style.Dimsd2);
             textInside |= placed.HasValue;
             wordsOutside = !placed.HasValue && !textInside;
 
@@ -2718,7 +2720,28 @@ namespace OpenCAD2D
 
             if (arrowsLeftOut)
             {
-                // DIMSOXD leaves out the arrowheads that do not fit, and the arc with them.
+                // DIMSOXD leaves out the arrowheads that do not fit and the arcs they stand on; without DIMTIX the arc between
+                // the rays stays, as AutoCAD 2021 draws an angle of 17 degrees 10 out, broken about words on it. An arc length
+                // keeps none.
+                if (!arcLength && !style.Dimtix && !(style.Dimsd1 || style.Dimsd2))
+                {
+                    if (breakTo > breakFrom && breakTo > from && breakFrom < to && (breakFrom > from || breakTo < to))
+                    {
+                        if (breakFrom > from + 1E-12)
+                        {
+                            arcs.Add(new KeyValuePair<double, double>(from, breakFrom));
+                        }
+
+                        if (breakTo < to - 1E-12)
+                        {
+                            arcs.Add(new KeyValuePair<double, double>(breakTo, to));
+                        }
+                    }
+                    else
+                    {
+                        arcs.Add(new KeyValuePair<double, double>(from, to));
+                    }
+                }
             }
             else if (arrowsInside)
             {
