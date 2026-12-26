@@ -572,12 +572,15 @@ namespace OpenCAD2D
 
                     break;
                 case CadSpatialIndex.SegmentsLeaf:
-                    IReadOnlyList<double> all = ((DisplaySegments2)index.LeafItem[leaf]).Xy;
-
-                    for (int i = 0; i + 3 < all.Count; i += 4)
-                    {
-                        AddSegment(all[i], all[i + 1], all[i + 2], all[i + 3], reach, margin, step, eps, into);
-                    }
+                    // A segment outside the reach adds nothing: of a large hatch only the lines near it are worked out.
+                    ((DisplaySegments2)index.LeafItem[leaf]).WalkNear(
+                        new DisplayBox(reach.X0, reach.Y0, reach.X1, reach.Y1),
+                        (x0, y0, x1, y1) =>
+                        {
+                            AddSegment(x0, y0, x1, y1, reach, margin, step, eps, into);
+                            return true;
+                        }
+                    );
 
                     break;
                 case CadSpatialIndex.ArcLeaf:

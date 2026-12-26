@@ -474,7 +474,7 @@ from two threads at once, so nothing else may use it until it returns.
 | Item | What it is |
 |---|---|
 | [`DisplayPolyline2`](xref:OpenCAD2D.DisplayPolyline2) | a chain of points, open or closed: a line is one of two points; an ellipse and a spline are sampled into one |
-| [`DisplaySegments2`](xref:OpenCAD2D.DisplaySegments2) | many separate segments in one item: the lines of a hatch's pattern |
+| [`DisplaySegments2`](xref:OpenCAD2D.DisplaySegments2) | many separate segments in one item: the lines of a hatch's pattern. Those of a large hatch (more than 4 096 lines) are worked out when read and held only while someone uses them |
 | [`DisplayRay2`](xref:OpenCAD2D.DisplayRay2) | a line without end from its base point: both ways for an XLINE, on from it for a RAY; the canvas draws the part the view shows (`TryClip`) |
 | [`DisplayArc2`](xref:OpenCAD2D.DisplayArc2) | an arc or a whole circle, kept as an arc and flattened by the canvas to the tolerance of the screen |
 | [`DisplayFill2`](xref:OpenCAD2D.DisplayFill2) | a filled outline with its holes: a solid hatch, a SOLID, and a WIPEOUT, which masks what is under it |

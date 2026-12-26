@@ -41,6 +41,14 @@ across as AutoCAD does.
 was centred at 0.88 of its size. A sheet or a fit given to `CadPlot.WritePdf` alone still takes the whole layout onto the
 sheet.
 
+**CHANGED.** A drawing with dense hatch patterns holds a small part of the memory it held: the lines of a hatch of more
+than 4 096 are kept as the stretches its loops cut and worked out as they are drawn, picked or snapped to, and the
+library keeps the stretches, not the lines. 500 walls of AR-CONC, 37.8 million lines, hold 98 MB where they held 2.3 GB, and a PDF of
+200 of them takes 1.2 GB where it took 2.8 GB. Pixels, PDF and SVG files, picks and snaps are the same.
+**NEW.** OpenCAD2D.Viewer: `CadDrawing.ToWpf` takes the part of the drawing to show, a `DisplayBox`: its upper left corner
+is (0, 0) of the group, whatever the drawing holds, and the group is cut to it. A function says which items are drawn, by
+handle or layer, so that some objects can be faded in a group of their own. The guide of the viewer says when a drawing
+made in memory wants `Regen()`.
 **FIXED.** `@dx,dy` after a TAN or PER taken deferred counts as AutoCAD 2021 counts it: TAN on a circle of 10 about (0, 0)
 and then `@20,0` draws the line from (0, 10) to (20, 10), where it drew one from the point picked, and CIRCLE 2P and 3P
 count the offset from LASTPOINT, which the pick no longer moves.

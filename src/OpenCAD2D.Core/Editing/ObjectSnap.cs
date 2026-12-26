@@ -1085,15 +1085,18 @@ namespace OpenCAD2D
                 }
                 else if (index.List.Items[i] is DisplaySegments2 many)
                 {
-                    for (int s = 0; s + 3 < many.Xy.Count; s += 4)
-                    {
-                        segments.Add(
-                            new KeyValuePair<GeoPoint2, GeoPoint2>(
-                                new GeoPoint2(many.Xy[s], many.Xy[s + 1]),
-                                new GeoPoint2(many.Xy[s + 2], many.Xy[s + 3])
-                            )
-                        );
-                    }
+                    // Only a segment with an end at the point says anything about it.
+                    double near = 10.0 * Tolerance.EqualPoint;
+                    many.WalkNear(
+                        new DisplayBox(point.X - near, point.Y - near, point.X + near, point.Y + near),
+                        (x0, y0, x1, y1) =>
+                        {
+                            segments.Add(
+                                new KeyValuePair<GeoPoint2, GeoPoint2>(new GeoPoint2(x0, y0), new GeoPoint2(x1, y1))
+                            );
+                            return true;
+                        }
+                    );
                 }
             }
 
@@ -1207,7 +1210,11 @@ namespace OpenCAD2D
                     item.Handle != null
                     && !item.IsClipFrame
                     && !item.IsHiddenBy(HiddenLayers)
-                    && item.DistanceTo(cursor.X, cursor.Y) <= aperture
+                    && (
+                        item is DisplaySegments2 lines
+                            ? lines.DistanceWithin(cursor.X, cursor.Y, aperture)
+                            : item.DistanceTo(cursor.X, cursor.Y)
+                    ) <= aperture
                     && !handles.Contains(item.Handle)
                 )
                 {
@@ -2169,21 +2176,18 @@ namespace OpenCAD2D
             List<Curve> curves
         )
         {
-            IReadOnlyList<double> xy = segments.Xy;
-            int n = segments.Count;
             DisplayClipRegion clip = segments.BlockClip;
             double minX = cursor.X - aperture;
             double maxX = cursor.X + aperture;
             double minY = cursor.Y - aperture;
             double maxY = cursor.Y + aperture;
 
-            for (int i = 0; i < n; i++)
-            {
-                double ax = xy[4 * i];
-                double ay = xy[4 * i + 1];
-                double bx = xy[4 * i + 2];
-                double by = xy[4 * i + 3];
+            // The number of a piece says nothing here: only the pieces of a sampled curve are told apart by theirs.
+            int i = 0;
+            segments.WalkNear(new DisplayBox(minX, minY, maxX, maxY), Add);
 
+            bool Add(double ax, double ay, double bx, double by)
+            {
                 if (
                     Math.Max(ax, bx) < minX
                     || Math.Min(ax, bx) > maxX
@@ -2191,7 +2195,7 @@ namespace OpenCAD2D
                     || Math.Min(ay, by) > maxY
                 )
                 {
-                    continue;
+                    return true;
                 }
 
                 var a = new GeoPoint2(ax, ay);
@@ -2203,14 +2207,14 @@ namespace OpenCAD2D
                 {
                     if (!LineVisibleInBox(clip, a, b - a, 0.0, 1.0, cursor, aperture))
                     {
-                        continue;
+                        return true;
                     }
                 }
                 else
                 {
                     if (reach > aperture)
                     {
-                        continue;
+                        return true;
                     }
 
                     if (
@@ -2218,7 +2222,7 @@ namespace OpenCAD2D
                         && !LineVisibleInAperture(clip, a, b - a, false, 0.0, 1.0, cursor, aperture, foot, tFoot)
                     )
                     {
-                        continue;
+                        return true;
                     }
                 }
 
@@ -2265,6 +2269,9 @@ namespace OpenCAD2D
                         );
                     }
                 }
+
+                i++;
+                return true;
             }
         }
 
