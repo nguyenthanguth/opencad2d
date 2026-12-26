@@ -1172,7 +1172,7 @@ namespace OpenCAD2D
                 slid && (wordsAt - center).X * unit.X + (wordsAt - center).Y * unit.Y < radius - 1E-10,
                 free,
                 out bool atPoint,
-                turned: textAngle.HasValue
+                turned: textAngle
             );
 
             // Under DIMTMOVE 1 AutoCAD 2021 records the words by the point they were put at, where the leader ends: "R20" put
@@ -2893,6 +2893,27 @@ namespace OpenCAD2D
                 segments.Add(segment);
             }
 
+            // A line run on to words put past an arrowhead outside begins at the back of that head, one line with the short
+            // line it stands on, as AutoCAD 2021 draws it after DIMTEDIT.
+            for (int end = 0; end < 2 && placed.HasValue; end++)
+            {
+                GeoPoint2 tip = end == 0 ? q1 : q2;
+                GeoVector2 outward = end == 0 ? -along : along;
+                GeoPoint2 back = tip + outward * arrow;
+                int tail = segments.FindIndex(s =>
+                    (s.Key - back).Length <= 1E-9 && (s.Value - (back + outward * arrow)).Length <= 1E-9
+                );
+                int run = segments.FindIndex(s => (s.Key - tip).Length <= 1E-9 && Dot(s.Value - back, outward) > arrow);
+
+                if (layout.Tailed[end] && tail >= 0 && run >= 0 && tail != run)
+                {
+                    segments[run] = new KeyValuePair<GeoPoint2, GeoPoint2>(back, segments[run].Value);
+                    segments.RemoveAt(tail);
+                    jogFrom -= tail < jogFrom ? 1 : 0;
+                    jogTo -= tail < jogTo ? 1 : 0;
+                }
+            }
+
             for (int i = 0; i < segments.Count; i++)
             {
                 KeyValuePair<GeoPoint2, GeoPoint2> segment = segments[i];
@@ -3327,11 +3348,14 @@ namespace OpenCAD2D
                 {
                     GeoPoint2 tip = end == 1 ? q1 : q2;
                     GeoVector2 outward = end == 1 ? -along : along;
+                    // A head that takes no room (Dot small, None) has its line from the extension line itself.
+                    double from = CadArrowheads.TakesNoRoom(
+                        ArrowOf(style, end == 1 ? DxfDimArrowFlag.FirstArrow : DxfDimArrowFlag.SecondArrow)
+                    )
+                        ? 0.0
+                        : tailFrom;
                     layout.Outside.Add(
-                        new KeyValuePair<GeoPoint2, GeoPoint2>(
-                            tip + outward * tailFrom,
-                            tip + outward * (tailFrom + arrow)
-                        )
+                        new KeyValuePair<GeoPoint2, GeoPoint2>(tip + outward * from, tip + outward * (from + arrow))
                     );
                     layout.Tailed[end - 1] = true;
                 }
@@ -3675,9 +3699,16 @@ namespace OpenCAD2D
                 // Next to an extension line, an arrowhead and twice DIMGAP in from it, where the words and that much each side
                 // fit; else in the middle.
                 double from = (centred ? half : width / 2.0 + gap) + gap + (ticks && !hasTicks ? 0.0 : arrow);
+                // Centred between the backs of the arrowheads, as AutoCAD 2021 centres them: a closed filled one and a Dot small
+                // 2.5 long put "45" of a line 45 long 1.25 towards the dot.
+                double firstRoom =
+                    hasTicks || CadArrowheads.TakesNoRoom(ArrowOf(style, DxfDimArrowFlag.FirstArrow)) ? 0.0 : arrow;
+                double secondRoom =
+                    hasTicks || CadArrowheads.TakesNoRoom(ArrowOf(style, DxfDimArrowFlag.SecondArrow)) ? 0.0 : arrow;
                 GeoPoint2 on =
                     just == 1 && 2.0 * from <= length ? q1 + along * from
                     : just == 2 && 2.0 * from <= length ? q2 - along * from
+                    : arrowsInside ? middle + along * ((firstRoom - secondRoom) / 2.0)
                     : middle;
                 layout.Angle = inside;
 
@@ -3724,9 +3755,17 @@ namespace OpenCAD2D
                 )
                     ? arrow
                     : 0.0;
+            // The line to words outside starts an arrowhead out where the head there takes room.
+            double outerArrow =
+                arrowsOut
+                && !CadArrowheads.TakesNoRoom(
+                    ArrowOf(style, outerSide == 1 ? DxfDimArrowFlag.FirstArrow : DxfDimArrowFlag.SecondArrow)
+                )
+                    ? arrow
+                    : 0.0;
             double clear =
                 tailed ? 2.0 * arrow
-                : ticks && !hasTicks ? 0.0
+                : ticks && !hasTicks && TickBlocks(style) ? 0.0
                 : arrow;
             layout.Angle = outward2;
 
@@ -3753,7 +3792,7 @@ namespace OpenCAD2D
                     if (arrowsOut)
                     {
                         layout.Outside.Add(
-                            new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * arrow, start + away * clear)
+                            new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * outerArrow, start + away * clear)
                         );
                     }
 
@@ -3769,10 +3808,7 @@ namespace OpenCAD2D
                 else if (!outerSuppressed)
                 {
                     layout.Outside.Add(
-                        new KeyValuePair<GeoPoint2, GeoPoint2>(
-                            start + away * (arrowsOut ? arrow : 0.0),
-                            start + away * clear
-                        )
+                        new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * outerArrow, start + away * clear)
                     );
                 }
 
@@ -3806,7 +3842,7 @@ namespace OpenCAD2D
                 {
                     if (arrowsOut && clear > arrow)
                     {
-                        layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * arrow, bend));
+                        layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * outerArrow, bend));
                     }
 
                     double backReach =
@@ -3822,9 +3858,7 @@ namespace OpenCAD2D
                 {
                     if (clear > (arrowsOut ? arrow : 0.0))
                     {
-                        layout.Outside.Add(
-                            new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * (arrowsOut ? arrow : 0.0), bend)
-                        );
+                        layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * outerArrow, bend));
                     }
 
                     if (landed)
@@ -3851,7 +3885,7 @@ namespace OpenCAD2D
                 if (arrowsOut)
                 {
                     layout.Outside.Add(
-                        new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * arrow, start + away * clear)
+                        new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * outerArrow, start + away * clear)
                     );
                 }
 
@@ -3863,10 +3897,7 @@ namespace OpenCAD2D
             }
             else if (!outerSuppressed)
             {
-                layout.Leader = new KeyValuePair<GeoPoint2, GeoPoint2>(
-                    start + away * (arrowsOut ? arrow : 0.0),
-                    start + away * reach
-                );
+                layout.Leader = new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * outerArrow, start + away * reach);
                 layout.Outside.Add(layout.Leader.Value);
             }
 
@@ -4393,6 +4424,11 @@ namespace OpenCAD2D
 
         /// <summary>Whether the style draws oblique ticks of DIMTSZ instead of arrowheads (DIMTSZ &gt; 0).</summary>
         private static bool HasTicks(DxfDimStyleTableRecord style) => style.Dimtsz > 0.0;
+
+        /// <summary>Whether both arrowhead blocks are ticks (Oblique, Architectural tick), not only heads that take no room.</summary>
+        private static bool TickBlocks(DxfDimStyleTableRecord style) =>
+            CadArrowheads.IsTick(ArrowOf(style, DxfDimArrowFlag.FirstArrow))
+            && CadArrowheads.IsTick(ArrowOf(style, DxfDimArrowFlag.SecondArrow));
 
         /// <summary>Whether both ends of a dimension line are ticks: those of DIMTSZ, or arrowhead blocks that are ticks.</summary>
         private static bool Ticked(DxfDimStyleTableRecord style) =>

@@ -4,6 +4,13 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Dimensions are drawn as AutoCAD 2021 draws them in more cases (of 4,837 pictures compared, 135 differ, 243
+before): stacked tolerances under `\A1` and `\A2` stand up to 0.49 higher; words with a text angle on an angle or a
+level radius; angles past 180 degrees with DIMSD1 or DIMSD2; round, angular and ordinate dimensions seen from below
+(normal -Z); arrowhead pairs with a Dot small, None, Integral or tick ("45" of a line 45 long stands 1.25 towards the
+dot); the line to words DIMTEDIT puts past an arrowhead; the arrowheads of an angle after DIMTEDIT; and the arc symbol
+of DIMARC under DIMTXTDIRECTION.
+
 **FIXED.** `\T` in a TrueType font is as AutoCAD 2021 sets it: a letter moves the pen by its own advance and the rest of
 the tracking times the font's average width, not by its advance times the tracking, the last letter too, in each half of a
 stack as well, and the extents reach the tracked width ("BBBB" of Arial 9 high at `\T0.75;` is 26.40 wide, where it was

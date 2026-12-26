@@ -36,9 +36,12 @@ namespace OpenCAD2D
 
             // A dimension whose plane stands out of the world's (a UCS turned about X) is turned into it, drawn there and turned
             // back: its block holds the system of its normal either way, and the turn leaves the block as it is.
+            // So is a round or angular one seen from below (normal (0, 0, -1)): AutoCAD 2021 lays it out as its normal sees
+            // it, its arc point two thirds of the way round in the world and its leader landing on that view's side.
             if (
                 Math.Abs(normal.X) > Tolerance.Default.EqualVector
                 || Math.Abs(normal.Y) > Tolerance.Default.EqualVector
+                || (normal.Z < 0.0 && IsRoundOrAngular(dimension))
             )
             {
                 Action keepAngles = KeptAngles(dimension);
@@ -85,6 +88,15 @@ namespace OpenCAD2D
             return drawn;
         }
 
+        private static bool IsRoundOrAngular(DxfDimension dimension) =>
+            dimension is DxfLineAngularDimension2
+            || dimension is DxfPoint3AngularDimension
+            || dimension is DxfArcDimension
+            || dimension is DxfRadialDimension
+            || dimension is DxfDiametricDimension
+            || dimension is DxfRadialDimensionLarge
+            || dimension is DxfOrdinateDimension;
+
         /// <summary><c>Redraw</c> of a dimension turned about z by its group 51, and turned back with its picture.</summary>
         private static bool RedrawTurned(
             DxfDimension dimension,
@@ -129,12 +141,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// What puts back the angles of a dimension's record (groups 50, 52 and 53) after it is turned and turned back: a turn
+        /// What puts back the angles of a dimension's record (groups 50, 51, 52 and 53) after it is turned and turned back: a turn
         /// writes an angle of 210 degrees as -150, and AutoCAD 2021 leaves it as it was.
         /// </summary>
         private static Action KeptAngles(DxfDimension dimension)
         {
             double words = dimension.TextRotation;
+            double horizontal = dimension.HorizontalRotation;
             var rotated = dimension as DxfRotatedDimension;
             var aligned = dimension as DxfAlignedDimension;
             double rotation = rotated?.Rotation ?? 0.0;
@@ -143,6 +156,7 @@ namespace OpenCAD2D
             return () =>
             {
                 dimension.TextRotation = words;
+                dimension.HorizontalRotation = horizontal;
 
                 if (rotated != null)
                 {
@@ -1431,7 +1445,7 @@ namespace OpenCAD2D
                 !dimension.UsingDefaultTextPosition,
                 free,
                 outward,
-                ExplicitTextRotation(dimension).HasValue,
+                ExplicitTextRotation(dimension),
                 stood
             );
         }

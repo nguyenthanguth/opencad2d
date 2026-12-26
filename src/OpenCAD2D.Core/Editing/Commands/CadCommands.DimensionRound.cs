@@ -60,7 +60,7 @@ namespace OpenCAD2D
             bool placed = false,
             bool free = false,
             GeoVector2? direction = null,
-            bool turned = false,
+            double? turned = null,
             double stood = 0.0
         ) =>
             RadialLaidOut(
@@ -103,7 +103,7 @@ namespace OpenCAD2D
             bool free,
             out bool atPoint,
             GeoVector2? direction = null,
-            bool turned = false,
+            double? turned = null,
             double stood = 0.0
         )
         {
@@ -165,9 +165,22 @@ namespace OpenCAD2D
 
             // Words turned to an angle of their own are laid out as level ones are, inside and outside, by their width as
             // though they were not turned, as AutoCAD 2021 draws them: "R6" turned 30 degrees stands past a landing.
-            bool levelIn = style.Dimtih || turned;
-            bool levelOut = style.Dimtoh || turned;
-            var words2 = new RoundWords(style, scale, height, gap, width, turned, stood);
+            bool levelIn = style.Dimtih || turned.HasValue;
+            bool levelOut = style.Dimtoh || turned.HasValue;
+            // Turned words on a radius that lies level are not lifted off it, whatever DIMTAD says: they stand on the line, which
+            // stops where it meets their box, turned and grown by the gap ("R10" 2.5 high turned 30 degrees, DIMGAP 0.625, its
+            // middle 36 out along the x axis: the line ends 3.803 short of it, as AutoCAD 2021 draws it).
+            bool lying = turned.HasValue && Math.Abs(u.Y) <= 1E-9;
+            var words2 = new RoundWords(
+                style,
+                scale,
+                height,
+                gap,
+                lying ? 2.0 * (Chord(width, height, gap, turned.Value) - gap) : width,
+                turned.HasValue,
+                stood,
+                lying
+            );
             var lines = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
             bool arrowOut;
             bool farArrow = false;
@@ -282,12 +295,7 @@ namespace OpenCAD2D
                 single = true;
                 at = Math.Min(
                     along,
-                    radius
-                        - (
-                            levelIn && !flatLine
-                                ? 2.0 * arrow + (lower ? height : 0.0)
-                                : 2.0 * arrow + gap + width / 2.0
-                        )
+                    radius - (levelIn && !flatLine ? 2.0 * arrow + (lower ? height : 0.0) : 2.0 * arrow + words2.Beside)
                 );
 
                 // AutoCAD 2021 draws no arrowhead on a radius whose words stand inside next to the first extension line.
@@ -959,14 +967,15 @@ namespace OpenCAD2D
                 double gap,
                 double width,
                 bool turned = false,
-                double stood = 0.0
+                double stood = 0.0,
+                bool lying = false
             )
             {
                 _turned = turned;
                 _stood = stood;
                 _arrow = ArrowSize(style, scale);
                 _bendRecorded = style.Dimtmove == 1;
-                _tad = style.Dimtad;
+                _tad = lying ? 0 : style.Dimtad;
                 _box = style.Dimgap < 0.0;
                 _gap = gap;
                 _width = width;
@@ -1857,13 +1866,16 @@ namespace OpenCAD2D
             // The words laid out as high as the font measures them, past the height their text is written with.
             double width = WordsWidth(style, words, height, out height);
             var round = new RoundWords(style, scale, height, gap, width);
-            bool levelInside = style.Dimtih;
-            bool onInside = round.On(levelInside);
+            // Words turned to an angle of their own are fitted and led out as level ones are, by their width as though they were
+            // not turned, as AutoCAD 2021 draws them.
+            bool levelInside = style.Dimtih || turned.HasValue;
+            bool levelOutside = style.Dimtoh || turned.HasValue;
+            bool onInside = round.On(style.Dimtih) || turned.HasValue;
             double needText = width + before + 2.0 * gap + (onInside ? 2.0 * gap : 0.0);
             double needArrows = noRoom ? 0.0 : 2.0 * arrow;
             double needBoth = needText + needArrows;
 
-            if (levelInside && !turned.HasValue)
+            if (levelInside)
             {
                 // The words of an angle or an arc length dimension, with the symbol, stand level where DIMTIH keeps them so: what
                 // they take of the arc is their width times the sine of the direction of the arc's middle and their height
@@ -1877,7 +1889,7 @@ namespace OpenCAD2D
                 // to 0.4, text 0.18 and 0.36 high, words of 1 to 6 characters, arcs from 0 to 150 degrees: 8 600 pictures), the
                 // chord that first took them was linear in the width and gaps as the sine and the height and gaps as the
                 // cosine, within 0.02.
-                double toward = from + sweep / 2.0;
+                double toward = from + sweep / 2.0 - (turned ?? 0.0);
 
                 if (onInside)
                 {
@@ -2014,7 +2026,10 @@ namespace OpenCAD2D
             bool arrowsInside;
             bool arrowsLeftOut = false;
 
-            if (placed.HasValue)
+            // Words put by DIMTEDIT leave the arrowheads where words at their default place would (AutoCAD 2021: an angle of 60
+            // degrees 10.6 out keeps them outside, the words and the arrowheads being too long for it). Under DIMUPT, the place
+            // given when it is made, the arrowheads are judged alone.
+            if (placed.HasValue && style.Dimupt)
             {
                 textInside = true;
                 arrowsInside = needArrows <= room;
@@ -2063,6 +2078,7 @@ namespace OpenCAD2D
                 }
             }
 
+            textInside |= placed.HasValue;
             wordsOutside = !placed.HasValue && !textInside;
 
             // Where the words stand, and the arc and the lines that go with them.
@@ -2097,7 +2113,7 @@ namespace OpenCAD2D
 
                 if (levelInside)
                 {
-                    textAngle = 0.0;
+                    textAngle = turned ?? 0.0;
                     double off =
                         (width / 2.0 + gap) * Math.Abs(Math.Sin(tangent))
                         + (height / 2.0 + gap) * Math.Abs(Math.Cos(tangent));
@@ -2463,7 +2479,7 @@ namespace OpenCAD2D
                     }
                 }
             }
-            else if (style.Dimtmove != 0 && !style.Dimtoh)
+            else if (style.Dimtmove != 0 && !levelOutside)
             {
                 // Over the arc where DIMTMOVE is 1 or 2, out along the middle of the sweep and turned along the arc there, as
                 // AutoCAD 2021 puts words the fit moved out. Under 1 a leader runs from the arc to two arrowheads past it, or past
@@ -2600,13 +2616,14 @@ namespace OpenCAD2D
                 double across = middle - Math.PI / 2.0;
                 double tangent = end - Math.PI / 2.0 + (Math.Cos(Readable(across) - across) < 0.0 ? Math.PI : 0.0);
                 var up = new GeoVector2(-Math.Sin(tangent), Math.Cos(tangent));
-                bool on = round.On(false);
+                // Turned words led out level stand on their landing whatever DIMTAD says, as AutoCAD 2021 draws them.
+                bool on = round.On(false) || turned.HasValue;
 
-                if (style.Dimtoh)
+                if (levelOutside)
                 {
                     // Level words run out the way the arc runs on there, left or right, as AutoCAD 2021 puts those of an angle
                     // whose first ray points at -5 degrees to the left, and at 100 degrees to the right.
-                    textAngle = 0.0;
+                    textAngle = turned ?? 0.0;
                     double flat = way.X < -1E-9 ? -1.0 : 1.0;
 
                     if (!arcLength && !second)
@@ -2722,7 +2739,28 @@ namespace OpenCAD2D
                 }
                 else if (!keepFirst || !keepSecond)
                 {
-                    if (b > a + 1E-12)
+                    // Past half a turn, with the words off the arc, AutoCAD 2021 does not split it: with the middle of the angle
+                    // above the vertex DIMSD1 leaves it whole and DIMSD2 leaves a piece an arrowhead long at the first end; below,
+                    // DIMSD1 leaves that piece at the second end and DIMSD2 the whole (angles of 181 to 340 degrees; at 179 one
+                    // half goes, as it says).
+                    if (!arcLength && sweep > Math.PI && b > a + 1E-12)
+                    {
+                        bool above = Math.Sin(from + sweep / 2.0) > 0.0;
+
+                        if (above == keepSecond)
+                        {
+                            arcs.Add(new KeyValuePair<double, double>(a, b));
+                        }
+                        else if (above)
+                        {
+                            arcs.Add(new KeyValuePair<double, double>(a, a + (a - from)));
+                        }
+                        else
+                        {
+                            arcs.Add(new KeyValuePair<double, double>(b - (to - b), b));
+                        }
+                    }
+                    else if (b > a + 1E-12)
                     {
                         double underHalf =
                             textInside && !onInside && !turned.HasValue && radius > 1E-12
