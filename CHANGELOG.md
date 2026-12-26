@@ -6,16 +6,24 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 **NEW.** The variables LASTANGLE and SNAPANG.
 
-**FIXED.** A TEXT letter its TrueType font lacks is drawn from the font Windows links to it, as AutoCAD 2021 does and as
-it is measured: the `%%c` of tahoma.ttf is MS UI Gothic's, on the canvas, in PDF, raster and TXTEXP.
+**FIXED.** A symbol or a Chinese or Japanese letter a TEXT's TrueType font lacks is drawn from the font Windows links to
+it, as AutoCAD 2021 does and as it is measured: the `%%c` of tahoma.ttf is MS UI Gothic's, on the canvas, in PDF, raster,
+TXTEXP and the viewer.
 
-**FIXED.** EXPLODE of a mirrored block under MIRRTEXT 1 writes its words backwards, as AutoCAD 2021 does.
+**FIXED.** EXPLODE of a mirrored block under MIRRTEXT 1 writes its words backwards, those held by the right, the middle or
+both ends and its MTEXT among them, as AutoCAD 2021 does.
 
-**FIXED.** A style whose font is a bare name with no file, drawn in the replacement font, is measured in that font too,
-not in a Windows font of the same name, so that justified text is saved at the point it is drawn from.
+**FIXED.** A style of txt or another SHX font of AutoCAD's that is not found, drawn in the replacement font, is measured
+in that font too, not in the TrueType font of the same name AutoCAD installs, so that justified text is saved at the point
+it is drawn from.
+
+**FIXED.** A style whose font is a TrueType family written with no extension (`Tahoma`, `arial`) is drawn in that family,
+as AutoCAD 2021 draws it, and no longer in the replacement font, and the Text Style dialog names it so; `txt`, `romans`
+and AutoCAD's other SHX fonts are not.
 
 **CHANGED.** GeometryHelper's newest text measures: a TrueType line is boxed by its first letter's left ink and its last
-letter's right ink, and a missing font file is measured by the font Windows takes for it, as AutoCAD 2021 does.
+letter's right ink, and a style whose font file is missing and that names a typeface is measured in that typeface, as
+AutoCAD 2021 does.
 
 **FIXED.** 3DPOLY sets the way ARC and the next LINE go on, as LINE does, and a LINE of no length or one that rises or
 falls leaves it along the X axis of the UCS, as AutoCAD 2021 does.

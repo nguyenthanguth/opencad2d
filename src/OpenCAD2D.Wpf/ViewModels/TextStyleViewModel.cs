@@ -869,7 +869,11 @@ namespace OpenCAD2D.Wpf
         private void ShowFont(CadTextStyleSettings settings)
         {
             string name = FontOf(settings);
-            bool trueType = settings.Font.TypeFace.Length > 0 || IsFontFile(settings.FileName) || IsFontFile(name);
+            bool trueType =
+                settings.Font.TypeFace.Length > 0
+                || IsFontFile(settings.FileName)
+                || IsFontFile(name)
+                || IsBareFamily(name);
             FontItemViewModel item = Find(_installed, name, trueType) ?? (trueType ? Alias(name) : null);
             FontItemViewModel extra = null;
 
@@ -1102,7 +1106,7 @@ namespace OpenCAD2D.Wpf
                 .ToList();
 
         /// <summary>The font of a style as the list names it: its TrueType family, the presenter's own font by its name in the list, else its SHX file with .shx.</summary>
-        private static string FontOf(CadTextStyleSettings settings)
+        private string FontOf(CadTextStyleSettings settings)
         {
             if (settings.Font.TypeFace.Length > 0)
             {
@@ -1122,8 +1126,12 @@ namespace OpenCAD2D.Wpf
                 return CadTrueTypeFonts.FamilyOf(file) ?? file;
             }
 
-            return extension.Length == 0 ? file + ".shx" : file;
+            return extension.Length == 0 && !IsBareFamily(file) ? file + ".shx" : file;
         }
+
+        /// <summary>A font written with no extension that is an installed TrueType family, as the drawing is drawn: Tahoma, not txt.</summary>
+        private bool IsBareFamily(string file) =>
+            _document.Fonts.IsFamilyName(file) && _document.Fonts.Locate(file + ".shx", null) == null;
 
         /// <summary>The name New offers: style1, else the first styleN the drawing has not.</summary>
         private string NextName()

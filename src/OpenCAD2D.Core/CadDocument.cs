@@ -472,7 +472,8 @@ namespace OpenCAD2D
             string file = Database.TextStyleTable[text.TextStyleName].FileName.Trim();
             return file.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)
                 || file.EndsWith(".ttc", StringComparison.OrdinalIgnoreCase)
-                || file.EndsWith(".otf", StringComparison.OrdinalIgnoreCase);
+                || file.EndsWith(".otf", StringComparison.OrdinalIgnoreCase)
+                || Fonts.IsFamilyName(file);
         }
 
         /// <summary>How far below and above its baseline the ink of a text runs, as MIRROR measures it; false where the font's letters are not read.</summary>

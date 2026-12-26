@@ -472,6 +472,10 @@ namespace OpenCAD2D.Wpf
             {
                 font = CadTrueTypeFonts.FamilyOf(file) ?? System.IO.Path.GetFileNameWithoutExtension(file);
             }
+            else if (Document.Fonts.IsFamilyName(file) && Document.FaceOfStyle(name).Shx == null)
+            {
+                font = file;
+            }
             else if (file.Length > 0)
             {
                 font = file.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)

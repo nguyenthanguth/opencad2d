@@ -37,6 +37,47 @@ namespace OpenCAD2D.Viewer
             Faces.GetOrAdd((name ?? string.Empty, bold, italic), key => Find(key.Item1, key.Item2, key.Item3));
 
         /// <summary>
+        /// A line of a TEXT as the runs of the faces that draw it, in order: a letter <paramref name="linked"/> gives a family
+        /// for, which the face lacks, in that family, as the canvas draws it; the line alone in the face where there is none.
+        /// </summary>
+        public static List<(ViewerFace Face, string Letters)> Runs(
+            ViewerFace face,
+            string line,
+            Func<int, string> linked,
+            bool bold,
+            bool italic
+        )
+        {
+            var runs = new List<(ViewerFace, string)>();
+            int from = 0;
+
+            for (int i = 0; linked != null && i < line.Length; i++)
+            {
+                string family = face.Has(line[i]) ? null : linked(line[i]);
+
+                if (family == null || !HasFamily(family))
+                {
+                    continue;
+                }
+
+                if (i > from)
+                {
+                    runs.Add((face, line.Substring(from, i - from)));
+                }
+
+                runs.Add((Face(family, bold, italic), line.Substring(i, 1)));
+                from = i + 1;
+            }
+
+            if (from < line.Length || runs.Count == 0)
+            {
+                runs.Add((face, line.Substring(from)));
+            }
+
+            return runs;
+        }
+
+        /// <summary>
         /// The size TrueType letters are set at, in heights of the text: what puts the top of the capital A at the height, as
         /// AutoCAD sets it (1.397 for Arial). An SHX font's name keeps <see cref="CadTextInk.UnreadEmPerHeight"/>.
         /// </summary>
@@ -178,6 +219,9 @@ namespace OpenCAD2D.Viewer
         }
 
         public double EmPerHeight { get; }
+
+        /// <summary>Whether the face has a letter of its own.</summary>
+        public bool Has(char c) => _glyphs == null || _glyphs.CharacterToGlyphMap.ContainsKey(c);
 
         /// <summary>The width of a line at an em of <see cref="ViewerFonts.Em"/>.</summary>
         public double Width(string line)
