@@ -966,10 +966,6 @@ namespace OpenCAD2D
                             ink.Lean(text, at, lean, ref l, ref r);
                         }
 
-                        // A tracked TrueType letter's right goes with the pen: "B" of arial.ttf 9 high at \T0.75; is 1.39
-                        // narrower in AutoCAD. Nothing is added untracked or in an SHX font.
-                        r = Math.Max(l, r + ink.Tracked(0.0, track));
-
                         l = advance + (l * across);
                         r = advance + (r * across);
                         left = inked ? Math.Min(left, l) : l;
@@ -1040,8 +1036,12 @@ namespace OpenCAD2D
                     out bool lInked,
                     out _
                 );
-                double uw = uInked ? ur - ul : 0.0;
-                double lw = lInked ? lr - ll : 0.0;
+                // Under tracking a TrueType half takes its last letter's added room too, as every letter does ("\T2;\S1/2;B" of
+                // arial.ttf 10 high moves B 6.17 further than tracking B alone, and a diagonal stack's halves 6.17 each). Nought
+                // for an SHX font, whose room is in StackGap.
+                double added = atom.Ink.Tracked(0.0, atom.Track) * h * atom.Wf;
+                double uw = uInked ? ur - ul + added : 0.0;
+                double lw = lInked ? lr - ll + added : 0.0;
                 double wide = Math.Max(uw, lw);
 
                 // Each part is as high as its ink from bottom to top: Arial's 0 a fiftieth over its height, a y as high as a capital, a hyphen an eighth.
@@ -1064,9 +1064,9 @@ namespace OpenCAD2D
                 }
                 else if (sign == '/')
                 {
-                    atom.UpperX = (wide / 2.0) - ((ul + ur) / 2.0);
+                    atom.UpperX = ((wide - uw) / 2.0) - ul;
                     atom.UpperY = lowerTop + (h / 3.0);
-                    atom.LowerX = (wide / 2.0) - ((ll + lr) / 2.0);
+                    atom.LowerX = ((wide - lw) / 2.0) - ll;
                     atom.Bar = new[] { 0.0, lowerTop + (h / 6.0), wide, lowerTop + (h / 6.0) };
                     atom.StackHigh = lowerTop + (h / 3.0) + upperTop;
                     end = wide;
@@ -1226,7 +1226,9 @@ namespace OpenCAD2D
                     bool inked = false;
                     double point = double.NaN;
                     KeyValuePair<double, char> stop =
-                        tab != null ? Stop(format, pen) : default(KeyValuePair<double, char>);
+                        tab != null
+                            ? Stop(format, pen, wraps ? right : double.PositiveInfinity)
+                            : default(KeyValuePair<double, char>);
                     char separator = "., ".IndexOf(stop.Value) >= 0 ? stop.Value : '.';
 
                     // A right, centre or decimal stop places all that follows its tab, to the next tab or the end of the
@@ -1322,6 +1324,33 @@ namespace OpenCAD2D
                         continue;
                     }
 
+                    // A tab that starts its line keeps it where the word after it does not fit, the word going to the next, and is
+                    // left out where its stop is past the width: AutoCAD 2021 lays "\tSteel" 12 wide and 2.5 high on two lines,
+                    // the tab to 10 and then "Steel", and 9 wide as "Steel" alone.
+                    if (
+                        wraps
+                        && !any
+                        && tab != null
+                        && !((start - origin - moved) + (inkRight - inkLeft) <= right - line.Left + 1E-9)
+                    )
+                    {
+                        if (stop.Key <= right + 1E-9)
+                        {
+                            tab.X = pen;
+                            tab.Advance = stop.Key - pen;
+                            line.Atoms.Add(tab);
+                            line.HasTab = true;
+                            moved = 0.0;
+                            End(line);
+                            line = Start(format, align, false, false);
+                            pen = line.Left;
+                            origin = line.Left;
+                        }
+
+                        i = j;
+                        continue;
+                    }
+
                     // A word that ends on the width fits, as "with end" 21.62 wide in opencad2d 4.5 high stays one line in AutoCAD 2021 (21.615 gives two).
                     if (wraps && any && !((start - origin - moved) + (inkRight - inkLeft) <= right - line.Left + 1E-9))
                     {
@@ -1384,12 +1413,16 @@ namespace OpenCAD2D
                 return line;
             }
 
-            /// <summary>The stop a tab moves the pen to: the next of the paragraph's past the pen, then the next of every four heights.</summary>
-            private KeyValuePair<double, char> Stop(Format format, double pen)
+            /// <summary>
+            /// The stop a tab moves the pen to: the next of the paragraph's past the pen and short of
+            /// <paramref name="right"/>, then the next of every four heights. AutoCAD 2021 passes over a stop set on or past the
+            /// width: 20 wide and 2.5 high, a tab to 37.5 or to 20 goes to 10.
+            /// </summary>
+            private KeyValuePair<double, char> Stop(Format format, double pen, double right)
             {
                 foreach (KeyValuePair<double, char> stop in format.Tabs)
                 {
-                    if (stop.Key > pen + (1E-6 * _h))
+                    if (stop.Key > pen + (1E-6 * _h) && stop.Key < right - 1E-9)
                     {
                         return stop;
                     }

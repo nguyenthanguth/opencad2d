@@ -25,6 +25,8 @@ namespace OpenCAD2D
             private readonly DxfBlockReference _reference;
             private readonly DxfSpatialFilter _filter;
             private readonly Affine2 _placing;
+            private readonly GeoTransform3 _world;
+            private readonly IReadOnlyList<GeoPoint2> _upright;
             private readonly DisplayClip2 _outline;
             private readonly Dictionary<double, DisplayClip2> _rings = new Dictionary<double, DisplayClip2>();
             private double _key;
@@ -45,17 +47,25 @@ namespace OpenCAD2D
             /// <param name="filter">Its clip.</param>
             /// <param name="placing">The block's coordinates into drawing units.</param>
             /// <param name="outline">The boundary's ring in drawing units, shown where no section can be made.</param>
+            /// <param name="world">The whole transform of the block into the drawing where heights move its points on the sheet
+            /// (<see cref="HeightedPlacing"/>), and the ring of a height then stands where that height is seen; else null.</param>
+            /// <param name="upright">The boundary in the block's plan where it stands upright, the same at every height; else
+            /// null.</param>
             public SectionLevels(
                 DxfBlockReference reference,
                 DxfSpatialFilter filter,
                 Affine2 placing,
-                DisplayClip2 outline
+                DisplayClip2 outline,
+                GeoTransform3 world,
+                IReadOnlyList<GeoPoint2> upright
             )
             {
                 _reference = reference;
                 _filter = filter;
                 _placing = placing;
                 _outline = outline;
+                _world = world;
+                _upright = upright;
             }
 
             /// <summary>Puts the ring of an entity's height on the list, taking the one before off where the height is not the same.</summary>
@@ -83,8 +93,12 @@ namespace OpenCAD2D
 
                 if (!_rings.TryGetValue(key, out DisplayClip2 ring))
                 {
-                    IReadOnlyList<GeoPoint2> section = _reference.GetClipSectionAt(_filter, height);
-                    ring = section == null ? _outline : WorldRing(section, _placing);
+                    IReadOnlyList<GeoPoint2> section = _reference.GetClipSectionAt(_filter, height)
+                        ?? (_world == null ? null : _upright);
+                    ring =
+                        section == null
+                            ? _outline
+                            : WorldRing(section, _world == null ? _placing : PlanOf(_world, height));
                     _rings.Add(key, ring);
                 }
 

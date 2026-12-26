@@ -35,6 +35,27 @@ across as AutoCAD does.
 2021 does: on A4 with an origin of (10, 15) the line from (10, 20) to (60, 30) lies from 25.8 to 75.8 mm across, where it
 was centred at 0.88 of its size. A sheet or a fit given to `CadPlot.WritePdf` alone still takes the whole layout onto the
 sheet.
+**FIXED.** PDFIMPORT and -PDFIMPORT draw forms nested up to 100 deep (12 before: of 30 forms one in another, what lay
+deeper was left out), and a clip path that crosses itself, a pentagram or a bow tie, cuts nothing, as in AutoCAD 2021
+(a pentagram cut to a pentagon).
+
+**FIXED.** MATCHPROP of a pattern onto an annotative hatch that was solid or a gradient writes the lines at every
+annotation scale, each at its size, where the other scales were left with none.
+**CHANGED.** `(textbox)` of TrueType words is the box of their ink, as AutoCAD 2021 gives it, where it was the run of the
+pen, from the left of the first letter to the right of the last, and words of spaces alone give a box of nothing. Of 332
+texts measured, 233 now agree to 0.005 (44 before).
+**FIXED.** Centred and right justified TrueType TEXT stands where AutoCAD 2021 stores its first point, and JUSTIFYTEXT to
+Align and Fit gives AutoCAD's points: up to 0.25 and 0.17 off at height 10.
+**FIXED.** MTEXT on a tilted normal is drawn projected onto the drawing plane, as TEXT is.
+**FIXED.** Character tracking (`\T`) of TrueType MTEXT adds to every letter the share of the font's average character
+width that AutoCAD 2021 adds, the last letter too, in each half of a stack as well, and the extents reach the tracked width.
+**FIXED.** A TrueType TEXT of spaces alone takes part in the extents, as in AutoCAD 2021.
+**FIXED.** Words made bold where a font has no bold face keep the letter spacing of the regular face, as in AutoCAD
+2021, on the canvas, in plots and in `OpenCAD2D.Viewer`: Impact bold was 4% wider.
+**FIXED.** NCOPY out of a mirrored INSERT copies a TEXT as it stands there, reading backwards, where it came out
+readable, and writes it and an attribute in the drawing's plane (normal +Z), as AutoCAD 2021 does.
+**FIXED.** In a turned UCS the Delta rows of a line and the Rotation of an MTEXT in Properties are those of the UCS, as
+AutoCAD 2021 holds them; the point rows stay world coordinates.
 
 **FIXED.** With the library after GeometryHelper 15.0.0: EXPLODE of a hatch draws nothing along the edge of a hole or a slit
 and cuts a line that crosses a slit, as AutoCAD 2021 does; backwards and upside-down texts of a mirrored block are turned
@@ -278,9 +299,32 @@ in a turned UCS are laid out along its axes.
 **FIXED.** A second annotation scale added to a dimension in a plane seen from below has its picture the right way
 round.
 
+**FIXED.** Dimensions: DIMSD1 and DIMSD2 of linear and aligned dimensions whose words were moved or stand past the ends
+keep the line AutoCAD 2021 keeps; words of a dimension are parted at the first `\\X`, even `\\\\X`, and a second `\\X` is
+printed as typed, in an MTEXT too.
+
+**FIXED.** MTEXT tab stops set on or past the width are passed over, and a tab that starts its line stays alone where the word
+after it does not fit, as AutoCAD 2021 lays them.
+
+**FIXED.** Drawing: the words of complex linetypes in a scaled viewport are covered by what is drawn later, a wipeout among
+it; a layout of five or more viewport scales no longer sets them anew at every frame (6 viewports, 10,000 `GAS_LINE`
+lines: 76 ms to 2 ms); lines, arcs and circles at a height in tilted blocks, and clipped references in a viewport with a
+3D view, are drawn where AutoCAD 2021 draws them; a decomposed letter in `opencad2d.shx` is drawn composed; the preview
+of HATCH with a corner origin and several areas is phased as the hatch made.
+
+**CHANGED.** Opening a DXF writes into each fitted or aligned TEXT the width factor or height that fills its two points,
+as AutoCAD 2021 saves it, where the letters of its font are read (one with `%%c` in a TrueType font keeps what the file
+says: its diameter sign is not measured as AutoCAD measures it).
+
 **CHANGED.** Fitted and aligned texts of a DXF keep the factor they were measured by until the text, its style or the
 fonts change: 20,000 are drawn again in about 110 ms where each build took about 420 ms; the first build takes as long as
 before.
+**NEW.** The Express Tools AutoCAD 2021 has and the app had not: TCASE, TCIRCLE, TEXTFIT, TEXTMASK, TEXTUNMASK,
+PSTSCALE, EXTRIM, MOCORO, BSCALE, PSBSCALE, ALIGNSPACE, CLIPIT, GETSEL, SSX, FASTSEL (FS), FSMODE, QLATTACH,
+QLATTACHSET, QLDETACHSET, BREAKLINE, EXOFFSET, XLIST, DIMEX, DIMIM, BLOCKTOXREF, LAYOUTMERGE and REVERT, with their
+buttons on the Express Tools tab. A dialog of AutoCAD's is asked on the command line.
+
+**FIXED.** NCOPY picked inside a fill takes a line within the aperture before the fill, as AutoCAD 2021 does.
 
 ## 5.0.0 (2026-12-26)
 

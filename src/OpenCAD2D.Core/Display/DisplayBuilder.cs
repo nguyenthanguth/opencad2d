@@ -3718,11 +3718,16 @@ namespace OpenCAD2D
             if (entity is DxfPolyline polyline)
             {
                 // Only a polyline that has a width is drawn by its own code, as the last case below does.
+                Affine2 wideUnder =
+                    frame.Depth > 0 && frame.Transform3D != null && IsFlat(polyline.Normal)
+                        ? LiftedMatrix(frame.Transform3D, polyline.Elevation, frame.Matrix)
+                        : frame.Matrix;
+
                 if (
                     polyline.HasWidth
                     && AddWide(
                         polyline,
-                        frame.Matrix,
+                        wideUnder,
                         frame.Depth == 0 ? _projection : null,
                         list,
                         style,
@@ -4203,12 +4208,21 @@ namespace OpenCAD2D
                 under = Affine2.Identity;
             }
 
+            // The shapes of a block tilted out of the plan, or of one seen through a 3D view, stand off by their heights.
+            GeoTransform3 lifting = frame.Depth > 0 ? frame.Transform3D : null;
+
             int beforeShapes = list.Count;
 
             // The items of an entity with dashes are kept off the list until the pattern is laid out along them.
             bool placeDashes = style.Dashes != null && DashesPlaced(entity);
 
-            if (placeDashes && shapes == null && entity is DxfLine && Projected(one, projection) is GeoLine3 placedLine)
+            if (
+                placeDashes
+                && shapes == null
+                && entity is DxfLine
+                && lifting == null
+                && Projected(one, projection) is GeoLine3 placedLine
+            )
             {
                 NoteShapeZ(one, frame);
                 AddPlacedLine(placedLine, under, list, style, handle, layerName);
@@ -4229,14 +4243,19 @@ namespace OpenCAD2D
                 if (shapes == null)
                 {
                     NoteShapeZ(one, frame);
-                    AddShape(Projected(one, projection), under, list, style, handle, layerName, fill, mask);
+                    Affine2 at = under;
+                    object drawn = lifting == null ? Projected(one, projection) : Lifted(one, lifting, ref at);
+                    AddShape(drawn, at, list, style, handle, layerName, fill, mask);
                 }
                 else
                 {
                     for (int i = 0; i < shapes.Count; i++)
                     {
                         NoteShapeZ(shapes[i], frame);
-                        AddShape(Projected(shapes[i], projection), under, list, style, handle, layerName, fill, mask);
+                        Affine2 at = under;
+                        object drawn =
+                            lifting == null ? Projected(shapes[i], projection) : Lifted(shapes[i], lifting, ref at);
+                        AddShape(drawn, at, list, style, handle, layerName, fill, mask);
                     }
                 }
             }
@@ -4587,11 +4606,29 @@ namespace OpenCAD2D
                     // tilted out of the block's plane shows the block where its prism cuts the plane, and the frame stands over
                     // the boundary itself.
                     DisplayClipRegion before = null;
-                    DisplayClip2 frameRing = clip == null ? null : WorldRing(clip, placed.Then(frame.Matrix));
-                    bool tilted = !ReferenceEquals(section, clip);
+                    GeoTransform3 cell3D =
+                        insertTransform3D == null ? null
+                        : shiftX == 0.0 && shiftY == 0.0 && shiftZ == 0.0 ? insertTransform3D
+                        : GeoTransform3.Translation(new GeoVector3(shiftX, shiftY, shiftZ)).Multiply(insertTransform3D);
+                    GeoTransform3 heighted =
+                        clip == null
+                            ? null
+                            : HeightedPlacing(frame, placed, insertZScale, insertZOffset + shiftZ, cell3D);
+                    Affine2 clipPlacing = heighted == null ? placed.Then(frame.Matrix) : PlanOf(heighted, 0.0);
+                    DisplayClip2 frameRing = clip == null ? null : WorldRing(clip, clipPlacing);
+
+                    // Seen through a 3D view, or in a tilted block, the boundary stands off by the height of what it cuts.
+                    bool tilted = !ReferenceEquals(section, clip) || heighted != null;
                     DisplayClip2 ring = tilted ? null : frameRing;
                     SectionLevels levels = tilted
-                        ? new SectionLevels(reference, reference.DrawnFilter, placed.Then(frame.Matrix), frameRing)
+                        ? new SectionLevels(
+                            reference,
+                            reference.DrawnFilter,
+                            clipPlacing,
+                            frameRing,
+                            heighted,
+                            ReferenceEquals(section, clip) ? clip : null
+                        )
                         : null;
 
                     if (ring != null)
@@ -4615,12 +4652,6 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            GeoTransform3 cell3D =
-                                insertTransform3D == null ? null
-                                : shiftX == 0.0 && shiftY == 0.0 && shiftZ == 0.0 ? insertTransform3D
-                                : GeoTransform3
-                                    .Translation(new GeoVector3(shiftX, shiftY, shiftZ))
-                                    .Multiply(insertTransform3D);
                             DrawBlock(
                                 block,
                                 placed,
@@ -4919,12 +4950,20 @@ namespace OpenCAD2D
                 // Clipped (XCLIP), the drawing shows inside the boundary alone, and the frame of the boundary is drawn over it. The
                 // boundary is in the drawing's own coordinates, so it is placed as its content is: with the drawing's base point
                 // at the insertion point, and goes with the content when that base point changes.
-                Affine2 world = placed.Then(frame.Matrix);
+                GeoTransform3 heighted = HeightedPlacing(frame, placed, insertZScale, xrefZOffset, xref3D);
+                Affine2 world = heighted == null ? placed.Then(frame.Matrix) : PlanOf(heighted, 0.0);
                 DisplayClip2 frameRing = WorldRing(clip, world);
-                bool tilted = !ReferenceEquals(section, clip);
+                bool tilted = !ReferenceEquals(section, clip) || heighted != null;
                 DisplayClip2 ring = tilted ? null : frameRing;
                 SectionLevels levels = tilted
-                    ? new SectionLevels(reference, reference.DrawnFilter, world, frameRing)
+                    ? new SectionLevels(
+                        reference,
+                        reference.DrawnFilter,
+                        world,
+                        frameRing,
+                        heighted,
+                        ReferenceEquals(section, clip) ? clip : null
+                    )
                     : null;
                 DisplayClipRegion before = ring != null ? list.PushClip(ring) : null;
 
@@ -6030,7 +6069,16 @@ namespace OpenCAD2D
                     : read.TextString;
             string value = DecodeDbText(Trimmed(said ?? string.Empty, '\n', '\n'), out byte[] marks);
 
-            if (string.IsNullOrWhiteSpace(value) || !(read.Height > 0.0) || double.IsInfinity(read.Height))
+            // A TEXT of spaces alone draws nothing and, in a TrueType font, takes its room in the extents all the same, as AutoCAD
+            // 2021 has it: "   " of arial.ttf 10 high at (100, 50) puts EXTMAX at (111.64, 62.65). In an SHX font it takes none.
+            bool blank = string.IsNullOrWhiteSpace(value);
+
+            if (
+                string.IsNullOrEmpty(value)
+                || !(read.Height > 0.0)
+                || double.IsInfinity(read.Height)
+                || (blank && (value.IndexOf('\n') >= 0 || !IsFoundTrueType(Style(read.TextStyleName).Face)))
+            )
             {
                 return default;
             }
@@ -6253,6 +6301,17 @@ namespace OpenCAD2D
                 vertical = vertical == 1 && value.IndexOf('\n') >= 0 ? 1 : 0;
             }
 
+            // Words centred or on the right are placed by the sum of their advances where they are drawn (and the canvas, the
+            // plot and the viewer each do): moved to where the box AutoCAD justifies by puts them.
+            if (horizontal != 0 && JustifyShift(face, value, horizontal) is double over && over != 0.0)
+            {
+                double along = over * textHeight * widthFactor * (read.IsMirroredInX ? -1.0 : 1.0);
+                double alongX = Math.Cos(textRotation) * along;
+                double alongY = Math.Sin(textRotation) * along;
+                anchorX += m.A * alongX + m.C * alongY;
+                anchorY += m.B * alongX + m.D * alongY;
+            }
+
             DisplayText2 shown = Text(
                 face,
                 value,
@@ -6280,6 +6339,58 @@ namespace OpenCAD2D
             shown.IsQuick = _quick;
             list.Add(shown);
             return new GeoPoint2(frame.Matrix.X(at.X, at.Y), frame.Matrix.Y(at.X, at.Y));
+        }
+
+        /// <summary>Whether a face is a TrueType font the drawing finds, whose letters are read from its own file.</summary>
+        private static bool IsFoundTrueType(CadFontFace face) =>
+            face.Shx == null
+            && HasOwnLetters(face, face.Bold, face.Italic)
+            && CadTextInk.Of(face, face.Bold, face.Italic).TrueType != null;
+
+        /// <summary>
+        /// How far, in heights at the width factor 1, the words of a TrueType TEXT centred or on the right stand from where
+        /// the sum of their advances alone puts them: AutoCAD 2021 justifies by the box from the start of the baseline to the
+        /// last pen, the ink past either counted, so that "jf" of arial.ttf 10 high on the right has its j 92.53 from a point
+        /// at 100, not 93.02, its f reaching 0.48 past its advance. Of the ink only that left of the first letter and right of
+        /// the last counts, so that "f." of timesi.ttf ends at its dot. Nought where no ink reaches past them, and for an SHX
+        /// font or one whose letters are not read, which are placed as they are.
+        /// </summary>
+        private static double? JustifyShift(CadFontFace face, string words, int horizontal)
+        {
+            if (face.Shx != null || words.IndexOf('\n') >= 0 || !HasOwnLetters(face, face.Bold, face.Italic))
+            {
+                return null;
+            }
+
+            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic);
+
+            if (ink.TrueType == null)
+            {
+                return null;
+            }
+
+            double pen = 0.0;
+            double left = 0.0;
+            double right = 0.0;
+            bool first = true;
+            int at = 0;
+
+            while (at < words.Length)
+            {
+                CadTextInk.Letter letter = ink.Next(words, ref at);
+
+                if (letter.HasInk)
+                {
+                    left = first ? Math.Min(0.0, pen + letter.Left) : left;
+                    right = pen + letter.Right;
+                    first = false;
+                }
+
+                pen += letter.Advance;
+            }
+
+            double past = Math.Max(0.0, right - pen);
+            return horizontal == 1 ? -(left + past) / 2.0 : -past;
         }
 
         private string _fitFontPath;
@@ -6372,6 +6483,60 @@ namespace OpenCAD2D
         // by the measure the library fits a text with (that of a copy, so that nothing of the drawing changes), and their turn.
         // False for a DWG, which AutoCAD opens as stored, and where there is nothing to fit: a definition, a mirrored or a
         // vertical text, two points at one place, and words the drawing's fonts do not measure.
+        /// <summary>
+        /// Writes into the fitted and aligned TEXT of a drawing opened from a DXF the width factor or the height that fills
+        /// its two points, where they are not so already, as AutoCAD 2021 does on opening: "Steel column" in txt.shx, 5 high
+        /// from (0, 0) to (100, 0) set to Fit with a width factor of 1 is saved with 1.875. Only a text whose letters are
+        /// read is measured; one in a font that is not found keeps what the file says, and so does one with %%c in a TrueType
+        /// font, whose diameter sign the library does not measure as AutoCAD does ("%%c25" of tahoma.ttf aligned over 100 is
+        /// saved 45.67 high by AutoCAD and measured 40.41).
+        /// </summary>
+        /// <param name="document">The document opened.</param>
+        /// <param name="cancellationToken">What stops the opening.</param>
+        internal static void FitTextsAsRead(CadDocument document, System.Threading.CancellationToken cancellationToken)
+        {
+            var builder = new DisplayBuilder(document.Database, document);
+            int seen = 0;
+
+            foreach (DxfBlockTableRecord record in document.Database.BlockTable)
+            {
+                foreach (DxfEntity entity in record)
+                {
+                    if ((++seen & 4095) == 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+
+                    if (
+                        !(entity is DxfDBText text)
+                        || (
+                            text.HorizontalMode != DxfTextHorizontalMode.TextAlign
+                            && text.HorizontalMode != DxfTextHorizontalMode.TextFit
+                        )
+                        || text.VerticalMode != DxfTextVerticalMode.TextBase
+                        || (
+                            text.TextString.IndexOf("%%c", StringComparison.OrdinalIgnoreCase) >= 0
+                            && document.IsTrueTypeText(text)
+                        )
+                        || !builder.TryFitToPoints(text, out double fit, out _)
+                        || Math.Abs(fit - 1.0) <= 1E-9
+                    )
+                    {
+                        continue;
+                    }
+
+                    if (text.HorizontalMode == DxfTextHorizontalMode.TextAlign)
+                    {
+                        text.Height *= fit;
+                    }
+                    else
+                    {
+                        text.WidthFactor *= fit;
+                    }
+                }
+            }
+        }
+
         private bool TryFitToPoints(DxfDBText text, out double factor, out double direction)
         {
             factor = 1.0;
@@ -6567,7 +6732,7 @@ namespace OpenCAD2D
         {
             string words = shown.Text;
 
-            if (face.Shx != null || !HasFullWidth(words))
+            if (face.Shx != null || !(HasFullWidth(words) || string.IsNullOrWhiteSpace(words)))
             {
                 return;
             }
@@ -7560,10 +7725,20 @@ namespace OpenCAD2D
             GeoVector3 direction = text.Direction;
             double twistOffset = ShouldMatchPaperOrientation(cacheKey ?? text, frame) ? _viewportTwist : 0.0;
             double rotation = Math.Atan2(direction.Y, direction.X) - twistOffset;
+            Affine2 own = frame.Matrix;
+
+            bool projected = TryProjectPlane(text, own, out Affine2 seen);
+
+            if (projected)
+            {
+                frame.Matrix = seen;
+            }
+
             Affine2 m = frame.Matrix;
 
             // Seen from below (MIRROR with MIRRTEXT 1), its up is on the other side of its direction, as CadMTextEdit.Axes has it.
-            bool below = text.Normal.Z < 0.0;
+            // The projection of a tilted plane has the side it is seen from in it already.
+            bool below = text.Normal.Z < 0.0 && !projected;
             double turn = OrientStretched(
                 m,
                 rotation,
@@ -7615,6 +7790,63 @@ namespace OpenCAD2D
             );
             whole.IsQuick = _quick;
             list.Add(whole);
+            frame.Matrix = own;
+        }
+
+        // An MTEXT on a tilted plane is seen as AutoCAD 2021 has it, its plane projected to the plan, as a TEXT's is: "Abc Qj"
+        // of arial.ttf 10 high on the normal (1, 1, 1), its direction (-1, 1, 0), reaches 34.32 up from its point, not 13.12
+        // down. The matrix given places what is laid out turned by the direction's angle in plan, as the parts are.
+        private static bool TryProjectPlane(DxfMText text, Affine2 m, out Affine2 seen)
+        {
+            seen = m;
+            GeoVector3 normal = text.Normal;
+
+            if (!(Math.Abs(normal.X) > 1E-9 || Math.Abs(normal.Y) > 1E-9))
+            {
+                return false;
+            }
+
+            // Seen edge on, the plane keeps a hair of area, as a TEXT's does.
+            double flat = GeometryHelper.Tolerance.Default.EqualVector;
+            var axes = new DxfOcsTransform.Axes(
+                Math.Abs(normal.Z) < flat ? new GeoVector3(normal.X, normal.Y, normal.Z < 0.0 ? -flat : flat) : normal
+            );
+            GeoVector3 n = axes.ToWorld(GeoVector3.ZAxis);
+            GeoVector3 direction = text.Direction;
+            double out1 = (direction.X * n.X) + (direction.Y * n.Y) + (direction.Z * n.Z);
+            var along = new GeoVector3(
+                direction.X - (out1 * n.X),
+                direction.Y - (out1 * n.Y),
+                direction.Z - (out1 * n.Z)
+            );
+            double length = Math.Sqrt((along.X * along.X) + (along.Y * along.Y) + (along.Z * along.Z));
+
+            if (!(length > flat))
+            {
+                return false;
+            }
+
+            along = new GeoVector3(along.X / length, along.Y / length, along.Z / length);
+            GeoVector3 up = n.CrossProduct(along);
+            double angle = Math.Atan2(direction.Y, direction.X);
+            double cos = Math.Cos(angle);
+            double sin = Math.Sin(angle);
+            double a = (along.X * cos) - (up.X * sin);
+            double b = (along.Y * cos) - (up.Y * sin);
+            double c = (along.X * sin) + (up.X * cos);
+            double d = (along.Y * sin) + (up.Y * cos);
+            GeoPoint3 at = text.Location;
+            double e = at.X - ((a * at.X) + (c * at.Y));
+            double f = at.Y - ((b * at.X) + (d * at.Y));
+            seen = new Affine2(
+                (m.A * a) + (m.C * b),
+                (m.B * a) + (m.D * b),
+                (m.A * c) + (m.C * d),
+                (m.B * c) + (m.D * d),
+                m.X(e, f),
+                m.Y(e, f)
+            );
+            return true;
         }
 
         /// <summary>

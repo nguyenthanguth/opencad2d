@@ -9,9 +9,9 @@ using GeometryHelper.Geometry;
 namespace OpenCAD2D.Lisp
 {
     /// <summary>
-    /// <c>textbox</c>, which AutoCAD has before <c>vl-load-com</c> and the ActiveX bounding box of a text shares its measure
-    /// with: the box of a text's words in the document's fonts, as the DXF layer measures them for <c>GeometricExtents</c>
-    /// (check F1a of the DXF layer: the ink of the line for an SHX font, the pen's run for a TrueType one).
+    /// <c>textbox</c>, which AutoCAD has before <c>vl-load-com</c>: the box of a text's words in the document's fonts, as
+    /// AutoCAD 2021 takes it, the ink of the letters of a TrueType font and the strokes and lines of an SHX one, and a box
+    /// of nothing for spaces alone.
     /// </summary>
     internal sealed partial class LispActiveX
     {
@@ -97,17 +97,22 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            // The drawing's font entities measure no font of symbols and no words with a letter their TrueType font lacks,
-            // of which AutoCAD 2021 gives a box: those are measured as the picture is.
-            if (
-                !TryMeasureBox(Document, copy, out GeoAabb3 box)
-                && !(
-                    Document.IsTrueTypeText(copy)
-                    && TryMeasureTextLocalBox(Document, PlainText(copy), out box, out _, out _, out _)
-                )
-            )
+            // AutoCAD 2021 boxes the ink, not the pen's run GeometricExtents gives of a TrueType font, and measures words of
+            // spaces alone as nothing.
+            if (!TryMeasureInk(copy, out GeoAabb3 box))
             {
-                return null;
+                // The drawing's font entities measure no font of symbols and no words with a letter their TrueType font
+                // lacks, of which AutoCAD 2021 gives a box: those are measured as the picture is.
+                if (
+                    !TryMeasureBox(Document, copy, out box)
+                    && !(
+                        Document.IsTrueTypeText(copy)
+                        && TryMeasureTextLocalBox(Document, PlainText(copy), out box, out _, out _, out _)
+                    )
+                )
+                {
+                    return null;
+                }
             }
 
             double minX = box.Min.X - at.X;
@@ -141,6 +146,275 @@ namespace OpenCAD2D.Lisp
                     LispInterpreter.ListOf(new object[] { maxX + 0.0, maxY + 0.0, maxZ + 0.0 }),
                 }
             );
+        }
+
+        // What textbox gives of words standing unturned at the origin, where it is not the library's GeometricExtents: the box
+        // of the ink of a TrueType font's letters without the spaces at either end (AutoCAD 2021: " AB " of arial.ttf 5 high
+        // from -0.0102 to 8.9461, as "AB"), from the left of the first letter to the right of the last, the four corners
+        // leaned by the oblique angle; of an SHX font's letters leaned
+        // point by point, with the lines of %%u, %%o and %%k; nought for spaces alone. False where the library's box is it,
+        // or where no font is read.
+        private bool TryMeasureInk(DxfDBText text, out GeoAabb3 box)
+        {
+            box = default;
+
+            if (
+                (text is DxfAttributeReference { IsMTextAttribute: true })
+                || (text is DxfAttributeDefinition { IsMTextAttributeDefinition: true })
+                || !Document.Database.TextStyleTable.Has(text.TextStyleName)
+            )
+            {
+                return false;
+            }
+
+            DxfTextStyleTableRecord style = Document.Database.TextStyleTable[text.TextStyleName];
+            string words = text.TextString;
+
+            if (style.IsVertical)
+            {
+                return false;
+            }
+
+            if (Document.IsTrueTypeText(text))
+            {
+                CadFontFace face = Document.FaceOfStyle(text.TextStyleName);
+                DxfTrueTypeFont file = CadTextInk.Of(face, face.Bold, face.Italic).TrueType;
+                return file != null && TryMeasureLetters(text, file, face, words, out box);
+            }
+
+            using (new MeasuringScope(Document))
+            {
+                DxfFont font = Document.Database.Fonts?.FontOf(style, out DxfFonts.Big big);
+
+                if (!(font is DxfShxFont) || style.BigFontFileName.Trim().Length > 0)
+                {
+                    return false;
+                }
+
+                bool plain = words.IndexOf("%%", StringComparison.Ordinal) < 0 && text.Oblique == 0.0;
+                return (!plain || words.Trim(' ').Length == 0) && TryMeasureLetters(text, font, null, words, out box);
+            }
+        }
+
+        // The letters of TEXT words one by one, its %% codes read as the library reads them (DxfFonts.Text), and the box of
+        // their ink. A letter a TrueType font lacks is boxed from the pen to the pen past it, as high as the font's glyph for a
+        // missing letter (.notdef), as AutoCAD 2021 boxes it: arial.ttf 5 high gives U+2205 (0, 0) to (5.2387, 4.3656). The
+        // face is given for a TrueType font, null for an SHX one, whose lines under and over letters are boxed.
+        private static bool TryMeasureLetters(
+            DxfDBText text,
+            DxfFont font,
+            CadFontFace face,
+            string words,
+            out GeoAabb3 box
+        )
+        {
+            box = default;
+            bool strokes = face == null;
+            double height = text.Height;
+            double widthFactor = text.WidthFactor;
+            double slant = Math.Tan(text.Oblique);
+            var numbers = new List<KeyValuePair<int, int>>();
+            int marks = 0;
+            int i = 0;
+
+            while (i < words.Length)
+            {
+                int number;
+
+                if (words[i] == '%' && i + 1 < words.Length && words[i + 1] == '%')
+                {
+                    if (i + 2 >= words.Length)
+                    {
+                        break;
+                    }
+
+                    char code = char.ToLowerInvariant(words[i + 2]);
+                    int mark =
+                        code == 'u' ? 1
+                        : code == 'k' ? 2
+                        : code == 'o' ? 4
+                        : 0;
+
+                    if (mark != 0)
+                    {
+                        marks ^= mark;
+                        i += 3;
+                        continue;
+                    }
+
+                    if (code == 'c' || code == 'd' || code == 'p' || code == '%')
+                    {
+                        bool unicode = !(font is DxfShxFont shx) || shx.IsUnifont;
+                        number =
+                            code == '%' ? '%'
+                            : code == 'd' ? (unicode ? 0xB0 : 127)
+                            : code == 'p' ? (unicode ? 0xB1 : 128)
+                            : !strokes && font.GlyphOf(0x2205) == null ? 0xD8
+                            : unicode ? 0x2205
+                            : 129;
+                        i += 3;
+                    }
+                    else if (DxfReader.TryReadControlCodeNumber(words, i, out number, out int consumed))
+                    {
+                        i += consumed;
+
+                        if (number == 0 && strokes)
+                        {
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        i += 2;
+                        continue;
+                    }
+                }
+                else
+                {
+                    number = CadTextInk.CodePointAt(words, i, out int units);
+                    i += units;
+                }
+
+                numbers.Add(new KeyValuePair<int, int>(number, marks));
+            }
+
+            int from = 0;
+            int to = numbers.Count;
+
+            // TrueType: the spaces at either end are as if they were not there.
+            while (!strokes && from < to && numbers[from].Key == ' ')
+            {
+                from++;
+            }
+
+            while (!strokes && to > from && numbers[to - 1].Key == ' ')
+            {
+                to--;
+            }
+
+            var line = new DxfTextLine(font);
+            bool lined = false;
+            bool first = true;
+            double start = 0.0;
+            double end = 0.0;
+
+            for (int k = from; k < to; k++)
+            {
+                int number = numbers[k].Key;
+                double pen = line.Advance;
+
+                DxfFont.Glyph glyph = null;
+
+                if (!line.Add(number, widthFactor, height, false, slant: strokes ? slant : 0.0))
+                {
+                    if (!TryMissingLetter((DxfTrueTypeFont)font, face, number, out glyph))
+                    {
+                        return false;
+                    }
+
+                    line.Add(font, glyph, number, widthFactor, height);
+                }
+
+                // The sides of a TrueType box are those of the first and the last letter with ink, not of one that reaches
+                // farther: "f." of timesi.ttf ends at its dot, though the f reaches past it.
+                if (!strokes && (glyph ?? font.GlyphOf(number)) is DxfFont.Glyph drawn && drawn.HasInk)
+                {
+                    double across = height * widthFactor / font.Above;
+                    start = first ? pen + (across * drawn.Xs.Min()) : start;
+                    end = pen + (across * drawn.Xs.Max());
+                    first = false;
+                }
+
+                if (!strokes || numbers[k].Value == 0)
+                {
+                    continue;
+                }
+
+                // The lines of %%u, %%k and %%o: along the pens of the letters, 0.15 of the height left of them (ShxText).
+                double shift = 0.15 * height * widthFactor;
+
+                foreach (int mark in new[] { 1, 2, 4 })
+                {
+                    if ((numbers[k].Value & mark) == 0)
+                    {
+                        continue;
+                    }
+
+                    double y =
+                        (
+                            mark == 1 ? -0.2
+                            : mark == 2 ? 0.5
+                            : 1.2
+                        ) * height;
+                    line.Dot(pen - shift + (y * slant), y);
+                    line.Dot(line.Advance - shift + (y * slant), y);
+                    lined = true;
+                }
+            }
+
+            // Words that are lined and end in a space reach to their last pen.
+            if (lined && line.EndsWithSpace)
+            {
+                line.Dot(line.Advance, 0.0);
+            }
+
+            if (!line.HasInk)
+            {
+                box = new GeoAabb3(GeoPoint3.Origin, GeoPoint3.Origin);
+                return true;
+            }
+
+            // A TrueType font's box leans by its corners.
+            double lean = strokes ? 0.0 : slant;
+            double low = line.InkBottom * lean;
+            double high = line.InkTop * lean;
+            box = new GeoAabb3(
+                new GeoPoint3((strokes ? line.InkLeft : start) + Math.Min(low, high), line.InkBottom, 0.0),
+                new GeoPoint3((strokes ? line.InkRight : end) + Math.Max(low, high), line.InkTop, 0.0)
+            );
+            return true;
+        }
+
+        // The box of a letter the font lacks, in the font's units: Chinese, Japanese and Korean letters, which Windows draws
+        // from another font, move the pen by an em (AutoCAD's 6.89 for U+4E2D of arial.ttf 5 high, an em 6.98); symbols and
+        // private letters, and every letter of a font of symbols, by the advance of the glyph for a missing letter. False for
+        // the letters of other scripts, whose width is that of the font Windows links, which is not known here.
+        private static bool TryMissingLetter(
+            DxfTrueTypeFont font,
+            CadFontFace face,
+            int number,
+            out DxfFont.Glyph missing
+        )
+        {
+            missing = null;
+            bool wide =
+                !font.IsSymbols
+                && (
+                    (number >= 0x2E80 && number <= 0x9FFF)
+                    || (number >= 0xAC00 && number <= 0xD7AF)
+                    || (number >= 0xF900 && number <= 0xFAFF)
+                    || (number >= 0xFF00 && number <= 0xFF60)
+                    || number >= 0x20000
+                );
+            bool symbol = (number >= 0x2000 && number < 0x2E80) || (number >= 0xE000 && number <= 0xF8FF);
+
+            if (!wide && !symbol && !font.IsSymbols)
+            {
+                return false;
+            }
+
+            string path = CadTrueTypeFonts.FaceFileOf(face.Name, face.Bold, face.Italic, out int index);
+            CadFontMetrics metrics = path == null ? null : CadFontMetrics.OfFace(path, index);
+
+            if (metrics == null)
+            {
+                return false;
+            }
+
+            double advance = (wide ? 1.0 : metrics.NotdefAdvance) * metrics.UnitsPerEm;
+            double top = metrics.NotdefTop * metrics.UnitsPerEm;
+            missing = new DxfFont.Glyph(advance, new[] { 0.0, advance }, new[] { 0.0, top });
+            return true;
         }
 
         /// <summary>

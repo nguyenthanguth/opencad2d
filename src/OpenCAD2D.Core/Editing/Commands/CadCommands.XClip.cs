@@ -1071,7 +1071,7 @@ namespace OpenCAD2D
             OnSegment(a, b, c, tolerance) || OnSegment(b, c, a, tolerance);
 
         /// <summary>Whether two sides strictly cross one another.</summary>
-        private static bool SidesStrictlyCross(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, GeoPoint2 d, double tolerance)
+        internal static bool SidesStrictlyCross(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, GeoPoint2 d, double tolerance)
         {
             double d1 = Side(a, b, c);
             double d2 = Side(a, b, d);

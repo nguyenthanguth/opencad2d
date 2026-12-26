@@ -10,8 +10,20 @@ namespace OpenCAD2D.UnitTest
     /// A text on a layer turned off in the drawing's extents, as AutoCAD 2021 has EXTMAX: by its letters, as with the layer
     /// on. Measured in accoreconsole: "H " of txt.shx 10 high at (100, 100) on a layer turned off reaches (106.67, 110).
     /// </summary>
-    public sealed class OffLayerTextExtentsTests
+    [Collection(ViewerSpeedCollection.Name)] // CadRender sets the canvas's measure, which other tests read as none.
+    public sealed class OffLayerTextExtentsTests : IDisposable
     {
+        private readonly Func<string, bool, bool, string, double> _measure = CadTrueTypeFonts.MeasureWidth;
+
+        private readonly Func<string, bool, bool, double> _em = CadTextInk.CanvasEm;
+
+        /// <summary>Puts the text measure back.</summary>
+        public void Dispose()
+        {
+            CadTrueTypeFonts.MeasureWidth = _measure;
+            CadTextInk.CanvasEm = _em;
+        }
+
         private static DisplayBox Extents(string font, DxfEntity entity, bool off, bool inBlock)
         {
             DxfDatabase database = CadTemplate.CreateMetric();

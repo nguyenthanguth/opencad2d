@@ -1491,9 +1491,9 @@ namespace OpenCAD2D
                         Row("End X", () => Length(line.EndPoint.X)),
                         Row("End Y", () => Length(line.EndPoint.Y)),
                         Row("End Z", () => Length(line.EndPoint.Z)),
-                        Row("Delta X", () => Length(line.EndPoint.X - line.StartPoint.X), true),
-                        Row("Delta Y", () => Length(line.EndPoint.Y - line.StartPoint.Y), true),
-                        Row("Delta Z", () => Length(line.EndPoint.Z - line.StartPoint.Z), true),
+                        Row("Delta X", () => Length(f.OfUcs(line.EndPoint - line.StartPoint).X), true),
+                        Row("Delta Y", () => Length(f.OfUcs(line.EndPoint - line.StartPoint).Y), true),
+                        Row("Delta Z", () => Length(f.OfUcs(line.EndPoint - line.StartPoint).Z), true),
                         Row("Length", () => Length(line.Length), true),
                         Row(
                             "Angle",
@@ -1695,7 +1695,7 @@ namespace OpenCAD2D
                         words.Add(Row("Text height", () => Length(mtext.TextHeight)));
                     }
 
-                    words.Add(Row("Rotation", () => f.Angle(mtext.Rotation)));
+                    words.Add(Row("Rotation", () => f.Angle(f.TurnedToUcs(mtext.Rotation))));
                     words.Add(Row("Line space factor", () => Length(mtext.LineSpacingFactor)));
                     words.Add(Row("Line space distance", () => Length(mtext.LineSpaceDistance)));
                     words.Add(
@@ -3066,6 +3066,29 @@ namespace OpenCAD2D
                         world.DotProduct(Ucs.YAxis),
                         world.DotProduct(Ucs.ZAxis)
                     );
+
+            /// <summary>
+            /// A vector in the current UCS, where AutoCAD 2021 holds a property so whatever the points are shown in: the
+            /// Delta of the line from (1, 1) to (11, 4) reads 10.1603, -2.4019 in a UCS turned 30 degrees.
+            /// </summary>
+            public GeoVector3 OfUcs(GeoVector3 world)
+            {
+                CadUcs ucs = Ucs ?? Document?.Ucs.Current;
+                return ucs == null
+                    ? world
+                    : new GeoVector3(
+                        world.DotProduct(ucs.XAxis),
+                        world.DotProduct(ucs.YAxis),
+                        world.DotProduct(ucs.ZAxis)
+                    );
+            }
+
+            /// <summary>
+            /// The angle of an MTEXT as AutoCAD 2021 holds it, from the X axis of the current UCS: what <see cref="Angle"/>
+            /// is then given. Where <see cref="Ucs"/> is set, <see cref="Angle"/> turns it itself.
+            /// </summary>
+            public double TurnedToUcs(double world) =>
+                Ucs == null && Document != null ? Document.Ucs.Current.AngleToUcs(world) : world;
 
             /// <summary>
             /// A direction in radians from the X axis written in degrees from 0 up to 360, counted as the drawing counts

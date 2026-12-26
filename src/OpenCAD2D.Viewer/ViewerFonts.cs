@@ -149,17 +149,26 @@ namespace OpenCAD2D.Viewer
         private readonly Typeface _typeface;
         private readonly GlyphTypeface _glyphs;
 
+        // The face the advances are read from: the glyphs' own, or where those are made bold by the system, which widens
+        // them by 4 %, the face they are made of, as AutoCAD keeps the regular advances under a bold it makes.
+        private readonly GlyphTypeface _advances;
+
         // The glyphs are those of the face found; the typeface draws what they lack.
         public ViewerFace(Typeface typeface, GlyphTypeface glyphs)
         {
             _typeface = typeface;
             _glyphs = glyphs;
+            _advances =
+                glyphs == null || (glyphs.StyleSimulations & StyleSimulations.BoldSimulation) == 0
+                    ? glyphs
+                    : new GlyphTypeface(glyphs.FontUri, glyphs.StyleSimulations & ~StyleSimulations.BoldSimulation);
 
             EmPerHeight = CadTextInk.UnreadEmPerHeight;
 
-            if (_glyphs != null && _glyphs.CharacterToGlyphMap.TryGetValue('A', out ushort glyph))
+            // The capital is that of the face not made bold, which the made one is taller than.
+            if (_advances != null && _advances.CharacterToGlyphMap.TryGetValue('A', out ushort glyph))
             {
-                double top = -_glyphs.GetGlyphOutline(glyph, ViewerFonts.Em, ViewerFonts.Em).Bounds.Top;
+                double top = -_advances.GetGlyphOutline(glyph, ViewerFonts.Em, ViewerFonts.Em).Bounds.Top;
 
                 if (top > 0.0)
                 {
@@ -245,7 +254,7 @@ namespace OpenCAD2D.Viewer
                 }
 
                 found[i] = glyph;
-                advances[i] = _glyphs.AdvanceWidths[glyph] * ViewerFonts.Em;
+                advances[i] = _advances.AdvanceWidths[glyph] * ViewerFonts.Em;
             }
 
             glyphs = found;

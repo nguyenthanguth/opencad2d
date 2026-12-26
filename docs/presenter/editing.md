@@ -479,7 +479,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | dimension | DIM (Angular, Baseline, Continue, Ordinate, aliGn, Distribute, Layer, Undo), DIMLINEAR (Mtext, Text, Angle, Horizontal, Vertical, Rotated), DIMALIGNED (Mtext, Text, Angle), DIMRADIUS (Mtext, Text, Angle), DIMDIAMETER (Mtext, Text, Angle), DIMANGULAR (Mtext, Text, Angle, Quadrant), DIMARC (Mtext, Text, Angle, Partial, Leader), DIMORDINATE (Xdatum, Ydatum, Mtext, Text, Angle), DIMCONTINUE, DIMBASELINE, QDIM, DIMEDIT, DIMTEDIT, DIMSPACE, DIMBREAK, DIMINSPECT, -DIMINSPECT (Add, Remove; Round, Angular, None), DIMJOGLINE (Remove), DIMJOGGED (Mtext, Text, Angle), DIMREASSOCIATE (Select object), DIMDISASSOCIATE, DIMREGEN, DIMCENTER, CENTERMARK, CENTERLINE, -DIMSTYLE (ANnotative, Save, Restore, STatus, Variables, Apply, ?), DIMUPDATE |
 | parametric | GCCOINCIDENT (Object, Autoconstrain), GCCOLLINEAR, GCEQUAL (Multiple), GCCONCENTRIC, GCPARALLEL, GCPERPENDICULAR, GCTANGENT, GCFIX (Object), GCHORIZONTAL, GCVERTICAL (2Points), GCSYMMETRIC (2Points), GCSMOOTH, GEOMCONSTRAINT, AUTOCONSTRAIN (Settings), CONSTRAINTBAR (Show, Hide, Reset), DELCONSTRAINT, DCLINEAR, DCHORIZONTAL, DCVERTICAL, DCALIGNED, DCANGULAR, DCRADIUS, DCDIAMETER, DIMCONSTRAINT, DCCONVERT, DCFORM, DCDISPLAY, -PARAMETERS (New, Edit, Rename, Delete, ?), PARAMETERS, PARAMETERSCLOSE, CONSTRAINTSETTINGS; the variables CCONSTRAINTFORM, CONSTRAINTBARDISPLAY, CONSTRAINTBARMODE, CONSTRAINTINFER, CONSTRAINTNAMEFORMAT, DYNCONSTRAINTMODE, CONSTRAINTSOLVEMODE, PARAMETERCOPYMODE, PARAMETERSSTATUS, CONSTRAINTRELAX (see Parametric constraints below) |
 | tables | TABLE, -TABLE (Style, Width, Height, data Link), TABLESTYLE, TABLEDIT, TABLEEXPORT, DATALINK, DATALINKUPDATE, DATAEXTRACTION, -DATAEXTRACTION |
-| express | NCOPY, FLATTEN, TCOUNT, TORIENT, BLOCKREPLACE, -BLOCKREPLACE, COPYM, BCOUNT (see [below](#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount)) |
+| express | NCOPY, FLATTEN, TCOUNT, TORIENT, BLOCKREPLACE, -BLOCKREPLACE, COPYM, BCOUNT (see [below](#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount)), TCASE, -TCASE, TCIRCLE, TEXTFIT, TEXTMASK, TEXTUNMASK, PSTSCALE, EXTRIM, MOCORO, BSCALE, PSBSCALE, ALIGNSPACE, CLIPIT, GETSEL, SSX, FASTSEL, FSMODE, QLATTACH, QLATTACHSET, QLDETACHSET, BREAKLINE, EXOFFSET, XLIST, -XLIST, DIMEX, DIMIM, BLOCKTOXREF, -BLOCKTOXREF, LAYOUTMERGE, -LAYOUTMERGE |
 | selection | SELECT, QSELECT, FILTER, FIND, DRAWORDER (Above objects, Under objects, Front, Back), TEXTTOFRONT, GROUP, -GROUP (?, Order, Add, Remove, Explode, REName, Selectable, Create), UNGROUP, CLASSICGROUP, GROUPEDIT (Name; Add objects, Remove objects, REName) |
 | OLE objects | INSERTOBJ (a bitmap or a PNG, as a static picture), OLEOPEN (an object's document in its application), OLERESET (a frame back to its size at 100 percent), and the variables OLEFRAME, OLEHIDE and OLEQUALITY (see OLE objects below) |
 | metafiles | WMFIN (Basepoint, Scale, X, Y, Z, Rotate, Explode, REpeat), and the variables WMFBKGND and WMFFOREGND (see WMFIN below) |
@@ -1797,7 +1797,7 @@ DIMLFAC (negative factors applying only in paper space), DIMLUNIT (6 as decimal)
 DIMLUNIT 3 DIMDEC 2), and angles follow DIMAUNIT, DIMADEC (DIMDEC at -1) and DIMZIN (`<45>` at DIMAUNIT 0
 DIMADEC 0, `<45d30'>` at DIMAUNIT 1 DIMADEC 2, `<50.00g>` at DIMAUNIT 2 DIMADEC 2, `<0.785r>` at DIMAUNIT 3
 DIMADEC 3), omitting DIMPOST, DIMDSEP, DIMRND, DIMALT and prefix/degree symbols as AutoCAD 2021 does
-(DIMEDIT New keeps `<<>>` before objects are selected, and QDIM has no Text option). Typing a single space (`" "`) suppresses the dimension text and leaves the dimension line unbroken; `<>` is replaced only at its first occurrence; `\X` splits the override into two texts, one above and one below the dimension line. On linear and aligned dimensions the point of the words (group 11, the grip, the point of `DIMTEDIT`) is the middle between the two, so they stand one each side of the line through it under `DIMTAD` 1 to 4 as under 0; the two are fitted, broken about, boxed and led to as one block as high as both and the gap each side of the line between them; at the end of a leader (`DIMTMOVE` 1) each line starts where the leader ends; and words turned to an angle are one text of two lines (as in AutoCAD 2021); in a UCS turned about Z the DIM commands write group 51 and lay each picture out along the UCS axes (in one turned 160 degrees, 51 is 200 and level words read at 160), as AutoCAD 2021 does; all dimension creation commands (`DIMLINEAR`, `DIMALIGNED`, `DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`, `DIMANGULAR`, `DIMARC`, `DIMORDINATE`, `DIMCONTINUE`, `DIMBASELINE`, and `DIM` on circles/arcs) echo the plain unrounded measurement (`Dimension text = 10.0000`, without `DIMPOST`, `DIMRND`, text overrides, or `R`/diameter/degree prefixes) on the command line, and paper-space creation with negative `DIMLFAC` applies `|DIMLFAC|` to the `*D` block `MTEXT` immediately on creation. On radial, diameter and jogged dimensions (`DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`, `QDIM` Radius/Diameter, `DIMTEDIT`, redraws and Properties `Text override`), the default `R` / Unicode `∅` (`U+2205`) diameter prefix is placed after any leading tolerance alignment code (`\A1;`/`\A2;`) and also appears on alternate units when `DIMALT` is on (unless `DIMAPOST` contains `[]`), while any `DIMPOST` containing `<>` (such as `R<>`, `L=<> mm` or `<> mm`) replaces the primary prefix and a plain suffix without `<>` (such as `mm`) keeps it; `[]` placeholders in text overrides expand alternate units alongside `<>`, matching AutoCAD 2021. Angle turns the words
+(DIMEDIT New keeps `<<>>` before objects are selected, and QDIM has no Text option). Typing a single space (`" "`) suppresses the dimension text and leaves the dimension line unbroken; `<>` is replaced only at its first occurrence; `\X` splits the override into two texts, one above and one below the dimension line. On linear and aligned dimensions the point of the words (group 11, the grip, the point of `DIMTEDIT`) is the middle between the two, so they stand one each side of the line through it under `DIMTAD` 1 to 4 as under 0; the two are fitted, broken about, boxed and led to as one block as high as both and the gap each side of the line between them; at the end of a leader (`DIMTMOVE` 1) each line starts where the leader ends; and words turned to an angle are one text of two lines (as in AutoCAD 2021); ordinate and jogged dimensions draw the two parts as one text of two lines (AutoCAD 2021 writes an ordinate's as two texts, one each side of the leader); in a UCS turned about Z the DIM commands write group 51 and lay each picture out along the UCS axes (in one turned 160 degrees, 51 is 200 and level words read at 160), as AutoCAD 2021 does; all dimension creation commands (`DIMLINEAR`, `DIMALIGNED`, `DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`, `DIMANGULAR`, `DIMARC`, `DIMORDINATE`, `DIMCONTINUE`, `DIMBASELINE`, and `DIM` on circles/arcs) echo the plain unrounded measurement (`Dimension text = 10.0000`, without `DIMPOST`, `DIMRND`, text overrides, or `R`/diameter/degree prefixes) on the command line, and paper-space creation with negative `DIMLFAC` applies `|DIMLFAC|` to the `*D` block `MTEXT` immediately on creation. On radial, diameter and jogged dimensions (`DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`, `QDIM` Radius/Diameter, `DIMTEDIT`, redraws and Properties `Text override`), the default `R` / Unicode `∅` (`U+2205`) diameter prefix is placed after any leading tolerance alignment code (`\A1;`/`\A2;`) and also appears on alternate units when `DIMALT` is on (unless `DIMAPOST` contains `[]`), while any `DIMPOST` containing `<>` (such as `R<>`, `L=<> mm` or `<> mm`) replaces the primary prefix and a plain suffix without `<>` (such as `mm`) keeps it; `[]` placeholders in text overrides expand alternate units alongside `<>`, matching AutoCAD 2021. Angle turns the words
 (`Specify angle of dimension text:`, refusing invalid text with `Invalid Input.`), and Rotated sets the line's angle (`Specify angle of dimension line <0>:`, refusing invalid text with `Invalid Input.`):
 0,0 to 100,0 rotated 30 at (50, 40) measures 86.6025. Both unfixed DIMLINEAR (base angle 0) and
 Rotated (base angle R) pick between R and R + 90 degrees (mod 360) in the UCS frame turned by R: the line flips to
@@ -3504,7 +3504,7 @@ From a file, PDFIMPORT shows the file box and then Import PDF: the page drawn wi
 
 On an underlay, `Specify first corner of area to import or [Polygonal/All/Settings] <All>:` asks what to take: every object that crosses the area or lies in it, whole, and a fill the area lies inside. The objects come where the underlay stands, with its scale and rotation, through its clip and with the layers PDFLAYERS shows. Settings opens PDF Import Settings, and then `Keep, Detach or Unload PDF underlay? [Keep/Detach/Unload] <Unload>:`.
 
-What a page gives: a polyline for each path (a rectangle closed, with arcs as bulges), a circle or an arc for a curve within 0.01 mm of one, a spline for any other curve, and with Join line and arc segments one polyline of paths of one colour and width that meet end to end. Lineweights are the PDF's widths taken to the nearest of the list (0.25 point is 0.09 mm). Black is ByLayer; other colours are kept, white too. A fill is a SOLID where it is a convex triangle or quadrilateral and a solid hatch otherwise, 50 % see-through (a filled circle is a hatch of four arcs); a hatch takes the current lineweight, a SOLID and a picture the width of the page's line, as in AutoCAD. A ring of fewer than three distinct points has no area and is left out, and said; a fill of more than 4000 rings comes without its holes, which is said too. The dash pattern of a PDF's line is not read: such a line comes continuous, as in AutoCAD. Words are MTEXT, a line's words one text, in a text style named after the font (PDF Arial), standing where the page has them; a font Windows does not have is written in Arial, said once, and a font that does not say which characters its codes are gives no text, said once. What lies wholly outside the page's box is left out; what crosses its edge comes whole. A clip of the page cuts the lines and fills, and an arc that is cut stays an arc. Text that only clips (render mode 7) comes; invisible text does not. Layers are PDF_ and the name of the PDF's layer (characters a layer name cannot have become `$`), or PDF_Geometry, PDF_Solid Fills, PDF_Text and PDF_Images, or the current layer; a second import makes PDF2_ layers. Pictures (with Raster images, off at first) are written into PDFIMPORTIMAGEPATH, `PDF Images` beside the drawing, and attached from there; for a drawing never saved the command says which folder that is, and a dry run writes no file and says how many there would be. The whole import is one undo step; Esc while a large page is read leaves nothing behind. 200 000 lines come in about 5 s in the app.
+What a page gives: a polyline for each path (a rectangle closed, with arcs as bulges), a circle or an arc for a curve within 0.01 mm of one, a spline for any other curve, and with Join line and arc segments one polyline of paths of one colour and width that meet end to end. Lineweights are the PDF's widths taken to the nearest of the list (0.25 point is 0.09 mm). Black is ByLayer; other colours are kept, white too. A fill is a SOLID where it is a convex triangle or quadrilateral and a solid hatch otherwise, 50 % see-through (a filled circle is a hatch of four arcs); a hatch takes the current lineweight, a SOLID and a picture the width of the page's line, as in AutoCAD. A ring of fewer than three distinct points has no area and is left out, and said; a fill of more than 4000 rings comes without its holes, which is said too. The dash pattern of a PDF's line is not read: such a line comes continuous, as in AutoCAD. Words are MTEXT, a line's words one text, in a text style named after the font (PDF Arial), standing where the page has them; a font Windows does not have is written in Arial, said once, and a font that does not say which characters its codes are gives no text, said once. What lies wholly outside the page's box is left out; what crosses its edge comes whole. A clip of the page cuts the lines and fills, and an arc that is cut stays an arc. Text that only clips (render mode 7) comes; invisible text does not. Layers are PDF_ and the name of the PDF's layer (characters a layer name cannot have become `$`), or PDF_Geometry, PDF_Solid Fills, PDF_Text and PDF_Images, or the current layer; a second import makes PDF2_ layers. Pictures (with Raster images, off at first) are written into PDFIMPORTIMAGEPATH, `PDF Images` beside the drawing, and attached from there; for a drawing never saved the command says which folder that is, and a dry run writes no file and says how many there would be. The whole import is one undo step; Esc while a large page is read leaves nothing behind. 200 000 lines come in about 5 s in the app. Forms drawn inside forms are followed 100 deep. A clip of the page whose sides cross themselves (a pentagram, a bow tie) cuts nothing, as in AutoCAD 2021.
 
 | Variable | At first | Holds |
 |---|---|---|
@@ -5575,7 +5575,7 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
   `Specify base point or [Displacement/Multiple]` as COPY does (after Multiple, `[Displacement]`; AutoCAD 2021 offers no
   mOde here). A pick takes the object nearest to the point: a circle of radius 100 picked on it is taken over a line 4
   away, a polyline 20 wide is picked on its border, 10 from its centre line, and the empty corner of a triangle's box picks
-  nothing. A fill counts as nearest anywhere inside it. What a frozen or off layer or an XCLIP hides is not taken. A line 10 long held by a block inserted at scale 2 is
+  nothing. A fill is taken anywhere inside it, a line within the aperture before it. What a frozen or off layer or an XCLIP hides is not taken. A line 10 long held by a block inserted at scale 2 is
   copied 20 long, a circle of radius 5 in a block scaled (2, 1, 1) comes as an ellipse of radii 10 and 5, and an object
   picked in any cell of a MINSERT is copied where the first cell has it, a layer 0 object keeping layer 0 there. An attribute of
   an insert that is inside a block or a reference comes as an attribute definition of its tag, its value the default and the
@@ -5585,7 +5585,8 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
   its margins left as they are, a row its words no longer fit raised (out of an insert at 1 by 3 a title of 6 is 18; at a
   fifth, a title row of margins 1.5 comes to 4.6). Out of a sheared insert it comes square, along the image of its
   direction, its columns and rows as long as the images of the ways along and across them. A PDF underlay is copied out of an external reference and not out of a block
-  (`No valid objects selected for NCOPY.`), as AutoCAD 2021 does. `Settings` chooses Insert or Bind, kept for the session: from a reference `ref`, the
+  (`No valid objects selected for NCOPY.`), as AutoCAD 2021 does. An attribute, or a text, taken out of a mirrored
+  INSERT comes as it stands there, reading backwards, written in the drawing's plane as turned by 180 degrees and upside down. `Settings` chooses Insert or Bind, kept for the session: from a reference `ref`, the
   layer `XL` is `XL` with Insert and `ref$0$XL` with Bind, the dimension style `DS` then `ref$0$DS` and its arrowhead
   block `NB` `$0$NB`; a multileader style keeps its name. NCOPY takes no object of the space itself and no selection made
   before, and it copies from a block on a locked layer.
@@ -5613,6 +5614,80 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
   15 along 40 puts them at 15 and 30) and `Undo`. AutoCAD's dynamic `Array` option is not there.
 - **BCOUNT** lists how many references of each block the objects selected hold, or the whole space on Enter:
   `OLD.....2`. The layout of the list is our own: it is not measured in AutoCAD.
+
+### TCASE, -TCASE, TCIRCLE, TEXTFIT, TEXTMASK, TEXTUNMASK and PSTSCALE
+
+AutoCAD 2021's Express Tools for texts. A command that opens a dialog in AutoCAD asks on the command line.
+
+- **TCASE** and **-TCASE** ask `Select case [Sentence/Lower/Upper/Title/toGgle] <Upper>:` for the TEXT, MTEXT, attribute
+  definitions, dimensions and block references with attributes selected. Codes of MTEXT, and `%%u` and its like of TEXT,
+  stay. toGgle turns every letter; AutoCAD 2021 turns only A to Z that stand in capitals into small ones.
+- **TCIRCLE** puts a circle, slot or rectangle round each text, its box widened on each side by a factor of the text
+  height, on the current layer; Constant makes all of one size. The box of a TrueType text is the ink of its letters,
+  so a g reaches below the line; that of an SHX text runs from its line up to its height. An annotative text is
+  measured as the current annotation scale shows it, here and in TEXTFIT, TEXTMASK and PSTSCALE.
+- **TEXTFIT** sets the width factor of one TEXT so that it fills the distance to a point, from its start or from a new
+  one: `AB` 5 high in arial.ttf, 8.956 of ink, fitted over 20 has a width factor of 2.233.
+- **TEXTMASK** hides what lies behind texts, `Offset` times the text height round them (0.35 at first): a TEXT gets a
+  wipeout tied to it in an unnamed group, an MTEXT its own background mask (a factor of 5 at most). AutoCAD 2021 also
+  offers 3D face and solid masks and makes an MTEXT's mask a wipeout. Every masked text is drawn above every mask of
+  the pick, so that no mask hides the words of a neighbour. **TEXTUNMASK** takes the masks off.
+- **PSTSCALE** keeps a height on the sheet in a text's extended data (Set), and makes the text that high in the current
+  viewport (Set and Update) about `Existing`, `Start` or any justification point: a text set 2.5 high and updated in a
+  viewport at 1:50 is 125 high. A block reference with attributes is not taken, as AutoCAD 2021 changes nothing on one.
+
+### EXTRIM, MOCORO, BSCALE, PSBSCALE, ALIGNSPACE and CLIPIT
+
+- **EXTRIM** takes one object as the cutting edge, then a point on the side to trim: every curve that crosses the edge
+  loses its parts on that side; a curve on a layer that is off, frozen or locked stays. A block reference, a solid
+  and a 3D face are not taken as edges.
+- **MOCORO** moves, copies, rotates and scales one selection from one base point, step after step, each step an undo step
+  of its own, until Enter; `Base` picks another point and `Undo` takes back the last step.
+- **BSCALE** sets (Absolute) or multiplies (Relative) the scale factors of block references, each about its own
+  insertion point, its attributes carried with it. **PSBSCALE** keeps a scale relative to paper space in the block
+  reference (Set) and applies it for the current viewport: a block set at 1 and updated in a viewport at 1:50 is
+  inserted at 50.
+- **ALIGNSPACE** takes one or two points of model space through a viewport, then as many of the sheet: the view is
+  panned so that the first points meet, and with two also scaled and twisted so that the second ones do.
+- **CLIPIT** clips a block reference, external reference or image by the outline of a circle, arc, ellipse, polyline,
+  spline or text, curves flattened within the error distance asked for: a circle of radius 10 at an error of 0.1 is a
+  polygon of 32 corners. An xline, a ray and a leader are not taken. A wipeout cannot be clipped. An image keeps one
+  polygon.
+
+### GETSEL, SSX, FASTSEL, FSMODE, QLATTACH, QLATTACHSET and QLDETACHSET
+
+- **GETSEL** selects every object of the drawing on the layer of the first object picked and of the type of the second,
+  Enter standing for any. **SSX** takes a filter from an object picked, changes it option by option and selects what
+  passes it. Both make the Previous selection.
+- **FASTSEL** (`FS`) selects the objects that touch the one picked; with **FSMODE** ON also what touches those, and so
+  on. What is on a layer that is off or frozen is passed over.
+- **QLATTACH** makes an MTEXT, tolerance or block reference the annotation of a leader; **QLATTACHSET** gives each
+  selected leader that points to nothing the nearest selected annotation, the shortest distances first; **QLDETACHSET**
+  makes the selected leaders point to nothing.
+
+### BREAKLINE, EXOFFSET, XLIST, -XLIST, DIMEX, DIMIM, BLOCKTOXREF, -BLOCKTOXREF, LAYOUTMERGE, -LAYOUTMERGE and REVERT
+
+- **BREAKLINE** draws one polyline with a zigzag break symbol from a first to a second point, run past both by the
+  extension; size and extension are multiplied by DIMSCALE. The symbol is our own: AutoCAD's `Block` option is not there.
+- **EXOFFSET** offsets every curve selected by one distance or through points, with `Multiple`, `Options` (distance,
+  layer of the new curves, gap type) and `Undo`.
+- **XLIST** and **-XLIST** list an object inside a block reference or external reference on the command line: object,
+  block or style name, layer, colour and linetype.
+- **DIMEX** writes the dimension styles named, and the text styles they use, to a `.dim` file, and **DIMIM** reads it
+  back. The format is our own: a `.dim` file of AutoCAD 2021 is not read. A file that cannot be written or read says
+  why.
+- **BLOCKTOXREF** and **-BLOCKTOXREF** make every reference of a block a reference of a drawing file, attached under the
+  file's name; attributes go, an external reference having none. The path is saved as XATTACH saves it (REFPATHTYPE).
+  The drawing itself, a name another file's xref has and a nested name that a block of the drawing has are refused.
+  Not in the Block Editor or while a reference is edited.
+- **LAYOUTMERGE** and **-LAYOUTMERGE** move the paper objects and viewports of the layouts named (with commas, `*` for
+  all) onto one layout, made if need be, side by side a quarter of their diagonal apart, and delete the emptied layouts
+  on request. The first layout merged onto an empty one stays where it is; each next one is put by the lower left of its
+  objects. Not in the Block Editor or while a reference is edited. The named view AutoCAD 2021 keeps for each layout
+  merged is not made.
+- **REVERT** opens the drawing's file again and drops the changes, after `Abandon changes to plan.dwg? [Yes/No] <No>:`.
+  A drawing never saved, or whose file is gone, has nothing to go back to and keeps its changes; one opened read-only
+  is opened read-only again. AutoCAD 2021's SUPERHATCH is not there.
 
 ### Hatches: what bounds them, what moves them, origin and turned axes
 
@@ -6716,7 +6791,9 @@ CadPropertyEditor.Set(document, new[] { handle }, "Radius", "12.5");     // Done
 The rows that can be set are Color (ByLayer, ByBlock, Red to White, an index 1 to 255, or `255,128,0`), Layer, Linetype,
 Linetype scale, Plot style (in named-plot-style drawings; read-only `ByColor` in color-dependent drawings), Lineweight, Transparency (ByLayer, ByBlock, or 0 to 90 per cent), Hyperlink, and Thickness (for lines, circles, arcs, texts, points, 2D solids and 2D/light polylines) of every entity; the ends of a line; the centre, radius, diameter and circumference of a
 circle; the centre, radius and start and end angles of an arc; the contents, style, annotative flag, justify (AutoCAD 2021's 15 justifications, the text held by the point it was held by and its words moved about it), height (or, when annotative, `Paper text height` and `Model text height`, where `Model text height` is paper height divided by the active annotation scale — the current space's scale when supported by the text, else its default scale, and 1:1 in paper space — and editing either updates every scale representation in one undo step), rotation, width factor, obliquing
-(degrees, -85 to 85), Text alignment X, Y and Z, Upside down, Backward and position of a text (Position is read only for a justified text). A line also reads Delta X, Y and Z, Length and Angle, a circle its Area and an arc its Total angle, Arc length and
+(degrees, -85 to 85), Text alignment X, Y and Z, Upside down, Backward and position of a text (Position is read only for a justified text). A line also reads Delta X, Y and Z, Length and Angle (in a turned UCS the Delta rows
+and the Rotation of an MTEXT are those of the UCS, and the point rows stay world coordinates, as AutoCAD 2021 holds
+them: the line from (1, 1) to (11, 4) has Delta X 10.1603 and Delta Y -2.4019 in a UCS turned 30 degrees), a circle its Area and an arc its Total angle, Arc length and
 Area (between the arc and its chord: 28.5398 for radius 10 over 90 degrees), each read only. A value
 that cannot be taken, a row that cannot be set and an entity on a locked layer are refused with the reason: with Steel
 locked, setting the radius gives `Refused: The circle 105 is on a locked layer.` With nothing selected the first six rows, and Plot style in a drawing of named plot styles (ByLayer, ByBlock, Normal and the
@@ -6859,7 +6936,8 @@ Some rows of the table write as AutoCAD 2021 writes them (measured):
 A Pattern name takes the presenter's own patterns, those of a .pat file of the same name in a support folder, and those of
 the acadiso.pat or acad.pat there; the hatch has the lines of the pattern at its angle and scale. MATCHPROP gives a hatch
 the lines of the source where its pattern is custom or in no file. An annotative hatch has the new pattern at every scale,
-each at its size. The Overall scale of an annotative multileader and the Dim scale overall of an annotative dimension are those
+each at its size, one that was solid or a gradient too; a solid or a gradient given to it is written on the hatch alone,
+with the lines at its scales left, as AutoCAD 2021 leaves them. The Overall scale of an annotative multileader and the Dim scale overall of an annotative dimension are those
 of their annotation scales, so the rows are read only.
 
 The words of a multileader whose Text color is ByBlock or ByLayer are drawn, plotted and exploded in the multileader's

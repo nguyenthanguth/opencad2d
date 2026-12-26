@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace OpenCAD2D
 {
@@ -510,6 +511,7 @@ namespace OpenCAD2D
             i++;
             c = c == '\t' ? ' ' : c;
             ShxFont font = face.Shx;
+            c = Composed(font, c, line, ref i);
             ShxGlyph glyph = Own(font, c, vertical);
             from = font;
 
@@ -547,6 +549,45 @@ namespace OpenCAD2D
 
             return glyph;
         }
+
+        /// <summary>
+        /// The letter and the marks that follow it as one composed letter (NFC), read on past the marks, where the font composes
+        /// them and has that letter: "e" followed by U+0323 and U+0302 is U+1EC7; else the letter as it is.
+        /// </summary>
+        private static int Composed(ShxFont font, int c, string line, ref int i)
+        {
+            if (
+                font == null
+                || !font.ComposesMarks
+                || i >= line.Length
+                || !IsMark(line[i])
+                || c > 0xFFFF
+                || !char.IsLetter((char)c)
+            )
+            {
+                return c;
+            }
+
+            int end = i + 1;
+
+            while (end < line.Length && IsMark(line[end]))
+            {
+                end++;
+            }
+
+            string composed = (((char)c) + line.Substring(i, end - i)).Normalize(NormalizationForm.FormC);
+
+            if (composed.Length != 1 || Own(font, composed[0], false) == null)
+            {
+                return c;
+            }
+
+            i = end;
+            return composed[0];
+        }
+
+        /// <summary>Whether a letter is one of the combining diacritical marks.</summary>
+        private static bool IsMark(char c) => c >= '\u0300' && c <= '\u036F';
 
         /// <summary>Whether the SHX font itself defines a glyph for a code point, without falling back to '?'.</summary>
         internal static bool HasOwnGlyph(ShxFont font, int c) => font != null && Own(font, c, false) != null;

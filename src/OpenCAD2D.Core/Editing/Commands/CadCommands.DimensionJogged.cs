@@ -224,7 +224,7 @@ namespace OpenCAD2D
                 text ?? string.Empty,
                 null
             );
-            string words = Words(c, style, probe, radius, text, "R");
+            string words = PartedAtX(Words(c, style, probe, radius, text, "R"));
             Sizes(
                 style,
                 DrawnScale(c, style),
@@ -491,6 +491,7 @@ namespace OpenCAD2D
                 return null;
             }
 
+            words = PartedAtX(words);
             double radius = (chord - center).Length;
             Sizes(
                 style,

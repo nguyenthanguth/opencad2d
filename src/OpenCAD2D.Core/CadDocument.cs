@@ -436,6 +436,9 @@ namespace OpenCAD2D
         /// <summary>The width the display gives the words of a text, as MIRROR measures one it keeps readable.</summary>
         internal double TextWidth(DxfDBText text) => _builder.WidthOf(text);
 
+        /// <summary>The face the display draws a text style's letters in.</summary>
+        internal CadFontFace FaceOfStyle(string style) => _builder.FaceOf(style);
+
         /// <summary>Whether the display lays a text out vertically in an SHX font.</summary>
         internal bool IsVerticalShxText(DxfDBText text) => _builder.IsVerticalShx(text);
 
@@ -842,6 +845,12 @@ namespace OpenCAD2D
             lost = lost.Concat(CadR12.Sentences(database)).ToArray();
             var document = new CadDocument(WithHandles(database), fileName, hasPath);
             document.ReadLosses = lost.Concat(CadSolids.Opened(document.Database, cancellationToken)).ToArray();
+
+            // AutoCAD 2021 measures a fitted or aligned TEXT of a DXF anew on opening it, and saves what it measured.
+            if (!isDwg && !asStored)
+            {
+                DisplayBuilder.FitTextsAsRead(document, cancellationToken);
+            }
 
             // A template opened to be edited keeps its description: QSAVE writes it again, and Save As shows it.
             if (isDwg && CadDrawingFile.IsTemplateName(fileName))

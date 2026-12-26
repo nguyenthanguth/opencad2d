@@ -365,6 +365,7 @@ namespace OpenCAD2D
                 out double offset,
                 out _
             );
+            words = PartedAtX(words);
             var picture = new List<DxfEntity>();
             var x = new GeoVector2(Math.Cos(turn), Math.Sin(turn));
             var y = new GeoVector2(-Math.Sin(turn), Math.Cos(turn));

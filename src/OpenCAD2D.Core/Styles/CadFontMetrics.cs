@@ -56,8 +56,15 @@ namespace OpenCAD2D
         /// <summary>The height of the capitals as a part of the em, 0 where the font does not give it: 0.716 for Arial.</summary>
         public double CapHeight { get; private set; }
 
-        /// <summary>The average width of a letter as the font gives it (xAvgCharWidth) as a part of the em: 0.441 for Arial.</summary>
-        public double AverageWidth { get; private set; }
+        /// <summary>The average character width of the font (xAvgCharWidth of its OS/2 table), in units of its em: 904 for Arial.</summary>
+        public int AverageWidth { get; private set; }
+
+        /// <summary>The top of the glyph of a letter the font lacks (<c>.notdef</c>, glyph 0) as a part of the em, 0 where
+        /// the font keeps none: 0.625 for Arial.</summary>
+        public double NotdefTop { get; private set; }
+
+        /// <summary>The advance of the glyph of a letter the font lacks (glyph 0) as a part of the em: 0.75 for Arial.</summary>
+        public double NotdefAdvance => Advance(0) / (double)_units;
 
         /// <summary>
         /// Gets the metrics of a font file, null where the file is none, or is no TrueType font (kept, as the file is no font). A
@@ -250,10 +257,11 @@ namespace OpenCAD2D
                     int hMetrics = CadTrueTypeFonts.ReadBig16(reader);
                     stream.Position = os2[0];
                     int version = CadTrueTypeFonts.ReadBig16(reader);
-                    int average = (short)CadTrueTypeFonts.ReadBig16(reader);
                     stream.Position = os2[0] + 74;
                     int winAscent = CadTrueTypeFonts.ReadBig16(reader);
                     int winDescent = CadTrueTypeFonts.ReadBig16(reader);
+                    stream.Position = os2[0] + 2;
+                    int average = (short)CadTrueTypeFonts.ReadBig16(reader);
                     int cap = 0;
 
                     if (version >= 2 && os2[1] >= 90)
@@ -331,11 +339,34 @@ namespace OpenCAD2D
                         }
                     }
 
+                    int notdefTop = 0;
+
+                    if (offsets.TryGetValue("loca", out long[] loca) && offsets.TryGetValue("glyf", out long[] glyf))
+                    {
+                        stream.Position = head[0] + 50;
+                        bool longOffsets = CadTrueTypeFonts.ReadBig16(reader) != 0;
+                        stream.Position = loca[0];
+                        long first = longOffsets
+                            ? CadTrueTypeFonts.ReadBig32(reader)
+                            : 2L * CadTrueTypeFonts.ReadBig16(reader);
+                        long next = longOffsets
+                            ? CadTrueTypeFonts.ReadBig32(reader)
+                            : 2L * CadTrueTypeFonts.ReadBig16(reader);
+
+                        // The glyph's header: the count of its contours, then xMin, yMin, xMax and yMax.
+                        if (next > first && first + 10 <= glyf[1])
+                        {
+                            stream.Position = glyf[0] + first + 8;
+                            notdefTop = (short)CadTrueTypeFonts.ReadBig16(reader);
+                        }
+                    }
+
                     return new CadFontMetrics(units, advances, starts, ends, deltas, rangeOffsets, glyphs)
                     {
+                        NotdefTop = notdefTop / (double)units,
+                        AverageWidth = average,
                         Ascent = winAscent / (double)units,
                         Descent = winDescent / (double)units,
-                        AverageWidth = (double)average / units,
                         CapHeight = cap / (double)units,
                     };
                 }

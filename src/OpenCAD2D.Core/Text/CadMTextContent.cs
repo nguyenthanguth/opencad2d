@@ -803,9 +803,13 @@ namespace OpenCAD2D
                         return;
                     case 'P':
                     case 'N':
-                    case 'X':
                         EndParagraph();
                         _startsColumn = code == 'N';
+                        _at += 2;
+                        return;
+                    case 'X':
+                        // A code of dimension words alone: an MTEXT prints it as typed, as AutoCAD 2021 does.
+                        Symbol(_text.Substring(_at, 2), _text.Substring(_at, 2));
                         _at += 2;
                         return;
                     case 'L':

@@ -134,7 +134,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool Annotates(DxfEntity entity) =>
+        internal static bool Annotates(DxfEntity entity) =>
             entity is DxfMText || entity is DxfTolerance || entity is DxfBlockReference;
     }
 }

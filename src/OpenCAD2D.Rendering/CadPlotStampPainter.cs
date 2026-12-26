@@ -120,6 +120,7 @@ namespace OpenCAD2D.Wpf
                         {
                             using (var font = new SKFont(run.Value, fontSize))
                             {
+                                font.Embolden = SkiaCanvasRenderer.IsThickened(run.Value);
                                 canvas.DrawText(run.Key, x, y, SKTextAlign.Left, font, paint);
                                 x += font.MeasureText(run.Key);
                             }

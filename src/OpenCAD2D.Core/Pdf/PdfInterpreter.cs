@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Threading;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
@@ -15,7 +16,7 @@ namespace OpenCAD2D
     internal sealed class PdfInterpreter
     {
         private const int MostItems = 3_000_000;
-        private const int DeepestForm = 12;
+        private const int DeepestForm = 100;
         private const int MostFormCalls = 200_000;
         private const int DeepestSaved = 256;
         private const int DeepestMarked = 256;
@@ -1083,7 +1084,39 @@ namespace OpenCAD2D
                 ring = new[] { minX, minY, maxX, minY, maxX, maxY, minX, maxY };
             }
 
+            // AutoCAD 2021's PDFIMPORT cuts nothing by a clip that crosses itself (a pentagram, a bow tie).
+            if (_import && CrossesItself(ring))
+            {
+                return;
+            }
+
             _state.Clip = new PdfClip((double[])ring.Clone(), _state.Clip);
+        }
+
+        /// <summary>Whether two sides of a ring cross; one of more than 2000 corners is not looked through.</summary>
+        private static bool CrossesItself(double[] ring)
+        {
+            int n = ring.Length / 2;
+
+            if (n < 4 || n > 2000)
+            {
+                return false;
+            }
+
+            GeoPoint2 At(int i) => new GeoPoint2(ring[2 * (i % n)], ring[2 * (i % n) + 1]);
+
+            for (int i = 0; i < n; i++)
+            {
+                for (int j = i + 2; j < n; j++)
+                {
+                    if (CadCommands.SidesStrictlyCross(At(i), At(i + 1), At(j), At(j + 1), 1E-9))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         /// <summary>A ring whose curves are kept as their points, cut into pieces.</summary>
