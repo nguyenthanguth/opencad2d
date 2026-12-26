@@ -1105,11 +1105,34 @@ namespace OpenCAD2D
 
             GeoPoint2 At(int i) => new GeoPoint2(ring[2 * (i % n)], ring[2 * (i % n) + 1]);
 
+            // Only sides whose spans along an axis overlap can cross. The sides are swept in the order they start along the
+            // axis they cover least of, which meets the fewest pairs: a ring of 2000 corners in a few thousand, not 2 million.
+            var low = new double[n];
+            var high = new double[n];
+            var order = new int[n];
+            int axis = Covered(ring, 0) <= Covered(ring, 1) ? 0 : 1;
+
             for (int i = 0; i < n; i++)
             {
-                for (int j = i + 2; j < n; j++)
+                double a = ring[2 * i + axis];
+                double b = ring[2 * ((i + 1) % n) + axis];
+                low[i] = Math.Min(a, b);
+                high[i] = Math.Max(a, b);
+                order[i] = i;
+            }
+
+            Array.Sort(order, (x, y) => low[x] != low[y] ? low[x].CompareTo(low[y]) : x.CompareTo(y));
+
+            for (int k = 0; k < n; k++)
+            {
+                int one = order[k];
+
+                for (int m = k + 1; m < n && low[order[m]] <= high[one] + 1E-9; m++)
                 {
-                    if (CadCommands.SidesStrictlyCross(At(i), At(i + 1), At(j), At(j + 1), 1E-9))
+                    int i = Math.Min(one, order[m]);
+                    int j = Math.Max(one, order[m]);
+
+                    if (j >= i + 2 && CadCommands.SidesStrictlyCross(At(i), At(i + 1), At(j), At(j + 1), 1E-9))
                     {
                         return true;
                     }
@@ -1117,6 +1140,25 @@ namespace OpenCAD2D
             }
 
             return false;
+        }
+
+        // How many times over the sides of a ring cover its span along an axis (0 x, 1 y): what a sweep along it would meet.
+        private static double Covered(double[] ring, int axis)
+        {
+            int n = ring.Length / 2;
+            double sum = 0.0;
+            double min = double.PositiveInfinity;
+            double max = double.NegativeInfinity;
+
+            for (int i = 0; i < n; i++)
+            {
+                double at = ring[2 * i + axis];
+                sum += Math.Abs(ring[2 * ((i + 1) % n) + axis] - at);
+                min = Math.Min(min, at);
+                max = Math.Max(max, at);
+            }
+
+            return max > min ? sum / (max - min) : double.PositiveInfinity;
         }
 
         /// <summary>A ring whose curves are kept as their points, cut into pieces.</summary>

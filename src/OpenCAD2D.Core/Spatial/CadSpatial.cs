@@ -328,6 +328,22 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The box on the drawing of the part of a frame <see cref="CadSpatialShapes.ClipSegment"/> cuts segments by.</summary>
+        private static DisplayBox BoxOf(in CadTextFrame frame, double margin)
+        {
+            DisplayBox box = DisplayBox.Empty;
+
+            foreach (double x in new[] { frame.X0 + margin, frame.X1 - margin })
+            {
+                foreach (double y in new[] { frame.Y0 + margin, frame.Y1 - margin })
+                {
+                    box = box.Add(frame.X + x * frame.Cos - y * frame.Sin, frame.Y + x * frame.Sin + y * frame.Cos);
+                }
+            }
+
+            return box;
+        }
+
         internal static void MeetCurve(
             in CadTextFrame frame,
             double margin,
@@ -367,20 +383,16 @@ namespace OpenCAD2D
 
                     break;
                 case DisplaySegments2 segments:
-                    IReadOnlyList<double> all = segments.Xy;
-
-                    for (int i = 0; i + 3 < all.Count; i += 4)
+                    CadTextFrame around = frame;
+                    CadMeeting met = meeting;
+                    // Only a segment that meets the frame can add to the meeting: of a large hatch only the lines near the box
+                    // of the frame are worked out.
+                    segments.WalkNear(BoxOf(around, margin), (x0, y0, x1, y1) =>
                     {
-                        CadSpatialShapes.ClipSegment(
-                            frame,
-                            margin,
-                            all[i],
-                            all[i + 1],
-                            all[i + 2],
-                            all[i + 3],
-                            ref meeting
-                        );
-                    }
+                        CadSpatialShapes.ClipSegment(around, margin, x0, y0, x1, y1, ref met);
+                        return true;
+                    });
+                    meeting = met;
 
                     break;
                 case DisplayArc2 arc:

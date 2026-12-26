@@ -390,6 +390,7 @@ namespace OpenCAD2D
             if (!HasSheet(document, space))
             {
                 settings.FitToPaper = true;
+                settings.FitsLayoutPaper = true;
             }
 
             return CadPdfWriter.Write(path, document, space, settings, CadCommands.DisplayOf(null, document, space));
@@ -506,6 +507,7 @@ namespace OpenCAD2D
                     document,
                     options.PlotStyle ?? plot.EffectiveStyleSheet
                 );
+                canvas.PlotPreview.Viewport = CadViewportLayerEditor.SheetViewport(space)?.Handle;
             }
 
             return space;

@@ -231,6 +231,16 @@ namespace OpenCAD2D
             (sector < 0 ? -value : value) + (Math.Abs(sector) == 2 ? 180.0 : 0.0);
 
         /// <summary>
+        /// The angle that lines whose directions turn by <paramref name="between"/> degrees hold in the sector
+        /// <paramref name="sector"/>, from 0 up to 360: <see cref="AngleBetween"/> the other way round.
+        /// </summary>
+        internal static double InSector(double between, int sector)
+        {
+            double turned = (between - AngleBetween(sector, 0.0)) * Math.Sign(sector);
+            return (turned % 360.0 + 360.0) % 360.0;
+        }
+
+        /// <summary>
         /// The sector in which lines whose directions turn by <paramref name="between"/> degrees hold the angle
         /// <paramref name="value"/>, as <see cref="AngleBetween"/> counts them; 1 where they hold it in none. AutoCAD 2021 keeps
         /// the angle between the lines as picked, so that 45 may stand for lines that turn by -45 or by 135.

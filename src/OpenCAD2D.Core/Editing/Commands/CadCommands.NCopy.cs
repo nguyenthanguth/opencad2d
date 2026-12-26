@@ -108,6 +108,23 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// A TEXT as it is seen where a mirrored reference draws it, reading backwards from the same point; null for one not
+        /// mirrored. Words right justified at (90, 0) out of a block inserted with X -1 run from there to the right, as drawn,
+        /// where a copy turned readable runs to the left of it.
+        /// </summary>
+        internal static DxfDBText SeenInMirror(DxfEntity entity, GeoTransform3 placing)
+        {
+            if (!(entity is DxfDBText text) || !NestedSource.Mirrors(placing))
+            {
+                return null;
+            }
+
+            var copy = (DxfDBText)Placed(text, placing);
+            NestedSource.TakeMirroredLook(text, placing, copy);
+            return copy;
+        }
+
         /// <summary>Adds the objects picked to the space worked in, once at each move; what was added.</summary>
         private static List<string> PlaceNested(
             CadCommandContext c,
@@ -320,15 +337,28 @@ namespace OpenCAD2D
                 }
 
                 // A text out of a mirrored reference keeps the look it has there, unlike EXPLODE, which makes it readable.
-                // The words are placed from a copy that no drawing's fonts measure, as the library turns a measured one over.
                 if (wanted is DxfDBText text && placed[0] is DxfDBText kept && Mirrors(found.Placing))
                 {
-                    var words = new DxfDBText();
-                    CopyLettering(text, words);
-                    CopyLettering((DxfDBText)PlacedText(words, found.Placing), kept);
+                    TakeMirroredLook(text, found.Placing, kept);
                 }
 
                 return new NestedSource { _detached = placed };
+            }
+
+            // Gives a placed copy the look a text has in a mirrored reference. The words are placed from a copy that no
+            // drawing's fonts measure, as the library turns a measured one over.
+            internal static void TakeMirroredLook(DxfDBText text, GeoTransform3 placing, DxfDBText copy)
+            {
+                var words = new DxfDBText();
+                CopyLettering(text, words);
+                CopyLettering((DxfDBText)PlacedText(words, placing), copy);
+
+                // Justified words are held at the image of their point whatever fonts are at hand: placed as words turned
+                // readable, "Right" held at (90, 0) would be held at its far end and drawn past it.
+                if (!text.IsDefaultAlignment)
+                {
+                    copy.AlignmentPoint = placing.Transform(text.AlignmentPoint);
+                }
             }
 
             // A TEXT or attribute definition put where it stands. Out of a mirrored reference AutoCAD 2021's console copied it
@@ -378,7 +408,7 @@ namespace OpenCAD2D
                 return copy;
             }
 
-            private static bool Mirrors(GeoTransform3 placing)
+            internal static bool Mirrors(GeoTransform3 placing)
             {
                 GeoPoint3 origin = placing.Transform(new GeoPoint3(0.0, 0.0, 0.0));
                 GeoVector3 x = placing.Transform(new GeoPoint3(1.0, 0.0, 0.0)) - origin;

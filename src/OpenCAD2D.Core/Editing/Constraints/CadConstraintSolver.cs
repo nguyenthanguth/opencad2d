@@ -201,6 +201,7 @@ namespace OpenCAD2D
         /// <param name="weight">The weight of each number of each object; null for 1 everywhere.</param>
         /// <param name="keepLengths">Optional temporary segment lengths to preserve while positioning a newly applied constraint.</param>
         /// <param name="turnLoneAngles">Whether the second line of an angle's constraint that nothing else is tied to is turned about the crossing before the solve (<see cref="TurnLoneAngle"/>).</param>
+        /// <param name="placed">The objects an edit has just placed; the other line of an angle of three points that nothing else is tied to is moved to them before the solve (<see cref="CarryLoneAngle"/>). Null where there is no edit.</param>
         /// <returns>The result: the numbers solved, or why there are none.</returns>
         internal static CadSolveResult Solve(
             CadConstraintSet set,
@@ -208,7 +209,8 @@ namespace OpenCAD2D
             Func<string, double?> parameter,
             Weighter weight,
             IReadOnlyList<KeyValuePair<CadRef, double>> keepLengths = null,
-            bool turnLoneAngles = false
+            bool turnLoneAngles = false,
+            ISet<string> placed = null
         )
         {
             var result = new CadSolveResult();
@@ -301,6 +303,17 @@ namespace OpenCAD2D
                 }
             }
 
+            if (placed != null && placed.Count > 0)
+            {
+                foreach (CadDimConstraint constraint in set.Dimensional)
+                {
+                    if (!constraint.IsReference && constraint.Kind == CadDimKind.Angular && constraint.Refs.Count == 3)
+                    {
+                        CarryLoneAngle(problem, set, constraint, parameter(constraint.Name).Value, placed);
+                    }
+                }
+            }
+
             if (turnLoneAngles)
             {
                 foreach (CadDimConstraint constraint in set.Dimensional)
@@ -308,6 +321,14 @@ namespace OpenCAD2D
                     if (!constraint.IsReference && constraint.Kind == CadDimKind.Angular && constraint.Refs.Count == 2)
                     {
                         TurnLoneAngle(problem, set, constraint, parameter(constraint.Name).Value);
+                    }
+                    else if (
+                        !constraint.IsReference
+                        && constraint.Kind == CadDimKind.Angular
+                        && constraint.Refs.Count == 3
+                    )
+                    {
+                        TurnLoneEnd(problem, set, constraint, parameter(constraint.Name).Value);
                     }
                 }
             }
@@ -686,6 +707,157 @@ namespace OpenCAD2D
             }
 
             bool Same(CadRef r) => string.Equals(r.Handle, second.Handle, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Whether no constraint but this one is tied to the object, a line.
+        private static bool IsLoneLine(Problem problem, CadConstraintSet set, CadDimConstraint own, string handle) =>
+            problem.Shapes.TryGetValue(handle, out CadShape shape)
+            && shape.Kind == CadShapeKind.Line
+            && !set.Geometric.Any(c => c.Refs.Any(r => Of(r, handle)))
+            && !set.Dimensional.Any(c => c != own && !c.IsReference && c.Refs.Any(r => Of(r, handle)));
+
+        private static bool Of(CadRef r, string handle) =>
+            string.Equals(r.Handle, handle, StringComparison.OrdinalIgnoreCase);
+
+        // An angle of three points that nothing else holds: the line of the end picked second turns about the vertex, keeping
+        // its length, as AutoCAD 2021 turns it. The line of the first end stays.
+        private static void TurnLoneEnd(Problem problem, CadConstraintSet set, CadDimConstraint angle, double degrees)
+        {
+            CadRef second = angle.Refs[2];
+
+            if (
+                Of(angle.Refs[1], second.Handle)
+                || !IsLoneLine(problem, set, angle, second.Handle)
+                || !TryPoint(problem, angle.Refs[0], out Pt vertex)
+                || !TryPoint(problem, angle.Refs[1], out Pt first)
+                || !TryPoint(problem, second, out Pt end)
+                || !problem.At.TryGetValue(second.Handle, out int at)
+            )
+            {
+                return;
+            }
+
+            double[] v = problem.X.ToArray();
+            double cx = vertex.X(v);
+            double cy = vertex.Y(v);
+            double ux = first.X(v) - cx;
+            double uy = first.Y(v) - cy;
+            double wx = end.X(v) - cx;
+            double wy = end.Y(v) - cy;
+
+            if (ux * ux + uy * uy <= 1E-18 || wx * wx + wy * wy <= 1E-18)
+            {
+                return;
+            }
+
+            double turn =
+                Math.Atan2(uy, ux)
+                + CadDimConstraint.AngleBetween(angle.Direction, degrees) * Math.PI / 180.0
+                - Math.Atan2(wy, wx);
+            double cos = Math.Cos(turn);
+            double sin = Math.Sin(turn);
+
+            for (int i = at; i < at + 4; i += 2)
+            {
+                double x = v[i] - cx;
+                double y = v[i + 1] - cy;
+                problem.X[i] = cx + x * cos - y * sin;
+                problem.X[i + 1] = cy + x * sin + y * cos;
+            }
+        }
+
+        // An angle of three points over two lines that nothing else holds, one of them just placed by an edit: the other is
+        // moved, keeping its length and direction, by the least that gives the angle, as AutoCAD 2021 moves it.
+        private static void CarryLoneAngle(
+            Problem problem,
+            CadConstraintSet set,
+            CadDimConstraint angle,
+            double degrees,
+            ISet<string> placed
+        )
+        {
+            CadRef vertexRef = angle.Refs[0];
+            CadRef firstRef = angle.Refs[1];
+            CadRef secondRef = angle.Refs[2];
+            string free = null;
+            string held = null;
+
+            foreach (CadRef r in angle.Refs)
+            {
+                if (placed.Contains(r.Handle))
+                {
+                    held = r.Handle;
+                }
+                else if (free == null || Of(r, free))
+                {
+                    free = r.Handle;
+                }
+                else
+                {
+                    return;
+                }
+            }
+
+            if (
+                free == null
+                || held == null
+                || angle.Refs.Any(r => !Of(r, free) && !Of(r, held))
+                || !IsLoneLine(problem, set, angle, free)
+                || !IsLoneLine(problem, set, angle, held)
+                || !TryPoint(problem, vertexRef, out Pt vertex)
+                || !TryPoint(problem, firstRef, out Pt first)
+                || !TryPoint(problem, secondRef, out Pt second)
+                || !problem.At.TryGetValue(free, out int at)
+            )
+            {
+                return;
+            }
+
+            double[] v = problem.X.ToArray();
+            bool hasVertex = Of(vertexRef, free);
+            bool hasFirst = Of(firstRef, free);
+
+            // With the vertex, one end moves along; without it, one end moves alone.
+            if (hasFirst == Of(secondRef, free))
+            {
+                return;
+            }
+
+            // The end that stays on its side of the angle, and the one whose ray from the vertex is to be met: the end on the
+            // moved line without the vertex, else the end that was just placed.
+            bool meetFirst = hasVertex ? !hasFirst : hasFirst;
+            Pt met = meetFirst ? first : second;
+            Pt other = meetFirst ? second : first;
+            double between = CadDimConstraint.AngleBetween(angle.Direction, degrees) * Math.PI / 180.0;
+            double ox = other.X(v) - vertex.X(v);
+            double oy = other.Y(v) - vertex.Y(v);
+            double ray = Math.Atan2(oy, ox) + (meetFirst ? -between : between);
+            double ux = Math.Cos(ray);
+            double uy = Math.Sin(ray);
+            double mx = met.X(v) - vertex.X(v);
+            double my = met.Y(v) - vertex.Y(v);
+            double along = mx * ux + my * uy;
+
+            if (ox * ox + oy * oy <= 1E-18 || along <= 0.0)
+            {
+                return;
+            }
+
+            // The end met moves onto its ray where it goes without the vertex; with the vertex, the vertex moves the other way.
+            double dx = along * ux - mx;
+            double dy = along * uy - my;
+
+            if (hasVertex)
+            {
+                dx = -dx;
+                dy = -dy;
+            }
+
+            for (int i = at; i < at + 4; i += 2)
+            {
+                problem.X[i] += dx;
+                problem.X[i + 1] += dy;
+            }
         }
 
         private static bool TrySeg(Problem problem, CadRef r, out Seg seg)

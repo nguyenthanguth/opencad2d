@@ -73,7 +73,8 @@ namespace OpenCAD2D.UnitTest
             string refused = extmin.SetFromText(session, "1,2");
 
             Assert.Equal(typed.History.Last(), refused);
-            Assert.Equal("EXTMIN = " + before + " (read only)", refused);
+            // AutoCAD 2021 (accoreconsole) writes it so at LUNITS 2 and LUPREC 4, where GETVAR gives the number.
+            Assert.Equal("EXTMIN = 1.0000E+20,1.0000E+20,1.0000E+20 (read only)", refused);
             Assert.Equal(before, extmin.GetValue(session));
             Assert.False(session.IsRunning);
         }

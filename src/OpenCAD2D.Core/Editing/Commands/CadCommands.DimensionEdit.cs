@@ -1207,16 +1207,20 @@ namespace OpenCAD2D
             GeoPoint2 feature = P2(ordinate.DefiningPoint);
             GeoVector2 way = (at - feature).X * square.X + (at - feature).Y * square.Y < 0.0 ? -square : square;
             double gap = Math.Abs(data.Dimgap) * scale;
-            double width = WordsWidth(
-                data,
-                Formatted(ordinate, ordinate.Measurement, string.Empty),
-                WordsHeight(data, data.Dimtxt, scale),
-                out double tall
-            );
+            string words = Formatted(ordinate, ordinate.Measurement, string.Empty);
+            double height = WordsHeight(data, data.Dimtxt, scale);
+            // Words parted at \X stand one each side of the leader, which runs at them: AutoCAD 2021 ends the leader of
+            // words moved to (160, 260) at 260.
+            bool split =
+                TrySplitDimensionX(words, out string over, out string under) && ExplicitTextRotation(ordinate) == null;
+            double tall = 0.0;
+            double width = split
+                ? PartedWidth(data, over, under, height, out _, out _)
+                : WordsWidth(data, words, height, out tall);
             double angle = turn + (xDatum ? Math.PI / 2.0 : 0.0);
             var above = new GeoVector2(-Math.Sin(angle), Math.Cos(angle));
             double lift =
-                data.Dimtad == 0 ? 0.0
+                data.Dimtad == 0 || split ? 0.0
                 : data.Dimtad == 4 ? -(gap + tall / 2.0)
                 : gap + tall / 2.0;
             return at - way * (gap + width / 2.0) - above * lift;

@@ -1584,7 +1584,10 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                double distance = item.DistanceTo(x, y);
+                // A large hatch works out only the lines near the point.
+                double distance = item is DisplaySegments2 lines
+                    ? lines.DistanceWithin(x, y, tolerance)
+                    : item.DistanceTo(x, y);
 
                 if (distance <= tolerance && hasClipped && item.BlockClip != null)
                 {

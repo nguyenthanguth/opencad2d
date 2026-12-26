@@ -82,7 +82,7 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Portrait | the sheet upright, 297 by 420, its margins turning with it; in PDF, a sheet rotated from its physical media keeps its physical `/MediaBox` and writes `/Rotate 270` (or `/Rotate 90` when also upside down) |
 | Upside down | the plot turned half round about the middle of the printable area after it is laid, the printable area staying where the sheet has it (with even margins the middle of the sheet): (120, 60) at (397.5, 281), and on a sheet with a bottom margin of 4.4 and no top margin a point laid at (10, 24.4) lands at (295, 467), as AutoCAD 2021 plots it; in PDF, `/Rotate 180` is written on the page so viewers show it upright as AutoCAD 2021 does |
 | Not centred | the area's lower left corner at the printable corner plus the offset: (3, 4) puts (120, 60) at (8, 21) |
-| Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet. A page setup's paper image origin (148, 149) moves it too, turned with the plot, as AutoCAD 2021 does: (10, 15) on A4 puts (10, 20) at (20, 35); no other plot area moves by it, and choosing another plotter or sheet sets it to 0 |
+| Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless given another scale. Fit to paper is 1:1 too, on paper and in pixels, as AutoCAD 2021's is, for the Layout area is the printable area itself: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet. A page setup's paper image origin (148, 149) moves it too, turned with the plot, as AutoCAD 2021 does: (10, 15) on A4 puts (10, 20) at (20, 35); no other plot area moves by it, and choosing another plotter or sheet sets it to 0 |
 | Window | the window given; an empty one or one narrower or lower than AutoCAD 2021's `1e-6` limit gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
 | Extents | the extents of what is drawn in the space, its texts taken by their letters ([below](#the-extents-of-texts)); objects on a layer that is off count too, though they are not printed, as EXTMIN and EXTMAX hold them, and those of a frozen layer do not; when the space has nothing drawn, a blank page of the chosen sheet is laid out (using Model's drawing limits, a layout's paper bounds, or the sheet's printable size), matching AutoCAD 2021 |
 | Limits | LIMMIN to LIMMAX in model space, `$PLIMMIN` to `$PLIMMAX` on the current paper-space layout (`*Paper_Space`) and the layout's own limits on other layouts |
@@ -507,7 +507,8 @@ sizes of your own, then Custom…, which asks a width and a height of 16 to 8 00
 the size to the list as `2480 x 1754 Pixels (Custom)`. The ten newest sizes of your own are kept in the settings file
 from one session to the next.
 
-Choosing a raster device starts on 1920 x 1080, fitted to the image and centred, with no plot style table: the image is
+Choosing a raster device starts on 1920 x 1080, fitted to the image and centred (a layout's Layout area is not: fitted, it is
+one pixel a drawing unit), with no plot style table: the image is
 drawn on white, as the paper, every colour as displayed except colour 7, which plots black. The whole image is printable,
 the offset and the scale read in pixels (Fit to paper off, the scale is pixels per drawing unit), and each line is as wide
 as its lineweight at 96 dots an inch, 0.5 mm being 1.9 pixels. The DPI box is grey, the size being set in pixels. The
@@ -1027,7 +1028,8 @@ scale given, each call one undo step and none of them typed at a command prompt 
 
 A frame 200 by 100 at 1:10 shows 2 000 by 1 000 units; a centre left out is the middle of what model space draws. `CadPlot.WritePdf(path,
 document, "Layout1", paper, scale, fit)` (in `OpenCAD2D.Rendering.dll`, beside `CadRender`) plots a layout as the PDF plotter does with the
-layout's page setup, or with a sheet, a scale or fit given for that plot alone, and, with the overload that takes a `window` (a
+layout's page setup, or with a sheet, a scale or fit given for that plot alone (a sheet or fit given here takes the layout's whole
+paper onto the sheet, so that an A3 layout asked onto A4 is scaled down; a page setup's own Fit is 1:1), and, with the overload that takes a `window` (a
 `DisplayBox`, null for the layout's own plot area) as a last argument, only that window of the space, as PLOT's Window plot area does; it writes the text of an SHX font also as invisible text so that
 the words of a plot can be found; it gives the `CadPlotPage` as it was laid on the sheet. From outside the app the same calls are
 `CadRemoteDocument.GetLayoutSetups`, `AddLayout`, `SetPageSetup` and `AddViewport` (the request `sheets`). Python's `drawing.layouts` is the

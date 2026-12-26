@@ -222,7 +222,7 @@ namespace OpenCAD2D.Remote
         {
             try
             {
-                _app.Connection.Request(new JsonObject().Set("op", RemoteOps.End).Set("run", (long)Id));
+                Told(new JsonObject().Set("op", RemoteOps.End).Set("run", (long)Id));
             }
             finally
             {
@@ -243,13 +243,27 @@ namespace OpenCAD2D.Remote
 
             try
             {
-                _app.Connection.Request(
-                    new JsonObject().Set("op", RemoteOps.Fail).Set("run", (long)Id).Set("message", message)
-                );
+                Told(new JsonObject().Set("op", RemoteOps.Fail).Set("run", (long)Id).Set("message", message));
             }
             finally
             {
                 _app.Connection.ClearRunIdIf(Id);
+            }
+        }
+
+        // Sends a request of the run and takes what its answer, or its refusal, says of changes not saved.
+        private JsonObject Told(JsonObject request)
+        {
+            try
+            {
+                JsonObject answer = _app.Connection.Request(request);
+                _app.TakeModified(answer, null);
+                return answer;
+            }
+            catch (CadRemoteException ex) when (ex.Answer != null)
+            {
+                _app.TakeModified(ex.Answer, null);
+                throw;
             }
         }
 
@@ -259,7 +273,7 @@ namespace OpenCAD2D.Remote
 
             try
             {
-                return _app.Connection.Request(request);
+                return Told(request);
             }
             catch (CadRemoteException ex) when (ex.IsCancelled)
             {

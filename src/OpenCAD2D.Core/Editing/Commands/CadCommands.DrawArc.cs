@@ -19,7 +19,10 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Arc(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Specify start point of arc", null, new[] { "Center" });
+            // TAN and PER at the start are measured from the last point at once, as PLINE's are.
+            yield return CadPrompt
+                .ForPoint("Specify start point of arc", null, new[] { "Center" })
+                .SnappingFrom(c.Session.LastPoint);
 
             if (c.Input.IsNone)
             {

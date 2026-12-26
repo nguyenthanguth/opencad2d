@@ -2594,13 +2594,7 @@ namespace OpenCAD2D
             }
             else if (splitX)
             {
-                double aw = string.IsNullOrEmpty(aboveWords)
-                    ? 0.0
-                    : WordsWidth(style, aboveWords, textDrawHeight, out aboveHeight);
-                double bw = string.IsNullOrEmpty(belowWords)
-                    ? 0.0
-                    : WordsWidth(style, belowWords, textDrawHeight, out belowHeight);
-                width = Math.Max(aw, bw);
+                width = PartedWidth(style, aboveWords, belowWords, textDrawHeight, out aboveHeight, out belowHeight);
 
                 // The two lines are laid out as one block, one over the other with the gap each side of the line between them:
                 // AutoCAD 2021 clears, breaks and boxes by the height of the block.
@@ -3282,6 +3276,14 @@ namespace OpenCAD2D
             bool arrowsOut = !arrowsInside && !layout.ArrowsSuppressed && !ticks;
             var readable = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
             var above = new GeoVector2(-readable.Y, readable.X);
+
+            // A plane seen from below is laid out here in the mirror of the UCS it was made in: above a level or slanted line is
+            // above it there too, but left of an upright one is right, where AutoCAD 2021 keeps it left.
+            if (seenFromBelow && Math.Abs(readable.X) <= 1E-9)
+            {
+                above = -above;
+            }
+
             var middle = new GeoPoint2((q1.X + q2.X) / 2.0, (q1.Y + q2.Y) / 2.0);
 
             // Words above the line stand clear of it by the gap, and a box round them (DIMGAP below nought) by the gap again.
@@ -3381,7 +3383,12 @@ namespace OpenCAD2D
 
                 if (TryLanding(style, placed.Value, q1, q2, along, width, gap, arrow, wordsAngle, out Landing landing))
                 {
-                    double off = tad == 0 ? raised : (tad == 4 ? -lift : lift);
+                    // DIMTAD 2 keeps them on the side of the landing the line stands on, away from the points.
+                    double off =
+                        tad == 0 ? raised
+                        : tad == 2 ? Side(tad, new GeoVector2(0.0, 1.0), p1, p2, middle) * lift
+                        : tad == 4 ? -lift
+                        : lift;
                     double run = tad == 0 ? arrow : width + gap;
                     layout.Angle = 0.0;
                     layout.At = placed.Value + new GeoVector2(0.0, off);
@@ -3436,6 +3443,9 @@ namespace OpenCAD2D
                         : (double?)null,
                     levelled ? 0.0 : inside,
                     split ? judgedOffLine : (double?)null,
+                    flat && style.Dimtmove == 2 && !Parallel(0.0, angle)
+                        ? Chord(width, height, gap, -angle)
+                        : (double?)null,
                     style.Dimsd1 || style.Dimsd2
                 );
 
@@ -3901,6 +3911,7 @@ namespace OpenCAD2D
             double? turnedHalf = null,
             double turnedAngle = 0.0,
             double? judgedOffLine = null,
+            double? levelHalf = null,
             bool suppressed = false
         )
         {
@@ -4188,10 +4199,29 @@ namespace OpenCAD2D
                 }
             }
 
+            // Level words put by DIMTMOVE 2 over a slanting line break it where it runs through their box, grown by the gap, by the
+            // chord through their middle, centred on what the line has of the box: "30" on a line at 30 degrees, its point 0.63
+            // off it, breaks it 5.57 wide centred 0.15 on from the foot of the point, as AutoCAD 2021 draws it.
+            if (levelHalf.HasValue)
+            {
+                GeoVector2 toBox = at - q1;
+                chord = LineThroughBox(
+                    along,
+                    toBox,
+                    width / 2.0 + gap,
+                    height / 2.0 + gap,
+                    out double enters,
+                    out double leaves
+                );
+                chordMiddle = (enters + leaves) / 2.0;
+                chord = chord && leaves > NearZero && enters < length - NearZero;
+                half = levelHalf.Value;
+            }
+
             double breakAt = chord ? chordMiddle : t;
 
             if (
-                (move == 1 && turnedHalf.HasValue ? chord : crossing)
+                (levelHalf.HasValue || (move == 1 && turnedHalf.HasValue) ? chord : crossing)
                 && (move == 2 || onLine)
                 && !turnedOut
                 && !covers

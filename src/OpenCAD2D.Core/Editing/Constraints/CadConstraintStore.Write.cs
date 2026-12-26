@@ -1012,11 +1012,19 @@ namespace OpenCAD2D
                     case CadDimKind.Angular:
                         if (c.Refs.Count == 3)
                         {
+                            bool second =
+                                string.Equals(c.Refs[1].Handle, c.Refs[0].Handle, StringComparison.OrdinalIgnoreCase)
+                                && !string.Equals(
+                                    c.Refs[2].Handle,
+                                    c.Refs[0].Handle,
+                                    StringComparison.OrdinalIgnoreCase
+                                );
+                            ArmLine(c.Refs[0], c.Refs[second ? 2 : 1]);
                             n = NewNode("Ac3PointAngleConstraint", 0);
                             Plain(n, 0, active);
                             n.Body.G(340, valueDependency);
                             n.Body.G(340, dimensionDependency);
-                            n.Body.G(280, 0);
+                            n.Body.G(280, SectorOf(c));
                             Tie(n, PointOf(c.Refs[0]), PointOf(c.Refs[1]), PointOf(c.Refs[2]));
                             break;
                         }
@@ -1025,7 +1033,7 @@ namespace OpenCAD2D
                         Plain(n, 0, active);
                         n.Body.G(340, valueDependency);
                         n.Body.G(340, dimensionDependency);
-                        n.Body.G(280, 0);
+                        n.Body.G(280, SectorOf(c));
                         Tie(n, GeometryOf(c.Refs[0]).Own, GeometryOf(c.Refs[1]).Own);
                         break;
                     default:
@@ -1040,6 +1048,41 @@ namespace OpenCAD2D
 
                 return n;
             }
+
+            // The line from the vertex of an angle of three points to an end on another object than the vertex's (the first end
+            // where both or neither are), which AutoCAD 2021 writes with the angle: its AUDIT erases the dimension of one
+            // without.
+            private void ArmLine(CadRef vertex, CadRef end)
+            {
+                Node from = PointOf(vertex);
+                Node to = PointOf(end);
+                Node arm = NewNode("AcConstrained2PointsConstructionLine", 0);
+                GeoPoint2 v = CadConstraintShapes.PointOf(_shapes[vertex.Handle], vertex) ?? default;
+                GeoPoint2 e = CadConstraintShapes.PointOf(_shapes[end.Handle], end) ?? default;
+                arm.Body.G(330, "0");
+                arm.Body.G(90, 0);
+                arm.Body.P(10, v.X, v.Y, 0.0);
+                arm.Body.P(10, e.X - v.X, e.Y - v.Y, 0.0);
+
+                foreach (Node point in new[] { from, to })
+                {
+                    Node held = NewNode("AcPointCurveConstraint", 0);
+                    Plain(held, 1);
+                    Tie(held, point, arm);
+                }
+            }
+
+            // The sector of an angle as AutoCAD 2021 writes it for lines of 0 and 45 degrees: 0 for 45 from the first to the
+            // second, 1 for 135, 2 for 45 with the slanting line picked first, 3 for 135 so. Its AUDIT erases the dimension of
+            // a constraint that says another.
+            private static int SectorOf(CadDimConstraint c) =>
+                c.Direction switch
+                {
+                    -2 => 1,
+                    -1 => 2,
+                    2 => 3,
+                    _ => 0,
+                };
 
             #endregion
 

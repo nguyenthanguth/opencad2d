@@ -57,6 +57,10 @@ each file then waits on the disk and the virus scanner. A program that shows dra
 [`CadTrueTypeFonts.WarmUp`](xref:OpenCAD2D.CadTrueTypeFonts.WarmUp) as it starts: the fonts are then read on a thread of
 their own, and a `GetDisplay` made before they are done waits for the same reading and does not start another.
 
+A LINE of zero length, a polyline whose vertices are one point and a circle or arc of no radius to speak of are each one
+item, a dot, as AutoCAD 2021 shows them: one pixel on the screen, as wide as the lineweight in a plot, taken by a window
+and counted in the extents.
+
 An attribute definition of a space (model space, paper space, the Block Editor, and REFEDIT where its definitions are
 displayed) is drawn by its **tag**, as AutoCAD 2021 draws it, a constant, an invisible and one with an empty default too:
 the definition tagged `WWWWWWWW` with the default `i`, 10 high in `txt`, is 103.33 wide, and is picked, snapped to and
@@ -474,7 +478,7 @@ from two threads at once, so nothing else may use it until it returns.
 | Item | What it is |
 |---|---|
 | [`DisplayPolyline2`](xref:OpenCAD2D.DisplayPolyline2) | a chain of points, open or closed: a line is one of two points; an ellipse and a spline are sampled into one |
-| [`DisplaySegments2`](xref:OpenCAD2D.DisplaySegments2) | many separate segments in one item: the lines of a hatch's pattern |
+| [`DisplaySegments2`](xref:OpenCAD2D.DisplaySegments2) | many separate segments in one item: the lines of a hatch's pattern. Those of a large hatch (more than 4 096 lines) are worked out when read and held only while someone uses them |
 | [`DisplayRay2`](xref:OpenCAD2D.DisplayRay2) | a line without end from its base point: both ways for an XLINE, on from it for a RAY; the canvas draws the part the view shows (`TryClip`) |
 | [`DisplayArc2`](xref:OpenCAD2D.DisplayArc2) | an arc or a whole circle, kept as an arc and flattened by the canvas to the tolerance of the screen |
 | [`DisplayFill2`](xref:OpenCAD2D.DisplayFill2) | a filled outline with its holes: a solid hatch, a SOLID, and a WIPEOUT, which masks what is under it |
@@ -577,7 +581,7 @@ AutoCAD 2021 was found to follow on 155 MTEXTs of 536 lines:
   each part as high as its ink; `\A0;`, `\A1;` and `\A2;` set the words beside a stack at its bottom, middle or top.
 - **Paragraphs.** In a `\p` code, `i`, `l` and `r` indent the first line, the left and the right; `ql`, `qc`, `qr`,
   `qj` and `qd` align left, centre, right, justified and distributed; `t` sets tab stops (left, centre, right, decimal;
-  with none a stop every 4 heights); `b` and `a` give space before and after the paragraph, and `sm`, `se` and `sa` a
+  with none a stop every 4 heights; an MTEXT of width 0 takes none of them, as AutoCAD 2021); `b` and `a` give space before and after the paragraph, and `sm`, `se` and `sa` a
   line spacing of the paragraph's own (a multiple, exactly, at least), which the MTEXT's own factor (44) and style (73) do
   not scale. In letters 10 high a line's box is 4/3 of its tallest letters and its cell 5/4 of its box: `\pxsm2;` sets the cell
   at twice that (the lines of "A", "B" and "C" 33.33 apart, 43.33 and 57.30 where the middle one is 20 high); `\pxsa2;` makes
@@ -615,7 +619,9 @@ width takes the caret down with it; Home, End and the arrows up and down follow 
 end makes an empty line for the caret, which the drawn MTEXT does not have. Typing in an MTEXT of 2 000 letters lays it
 out again in about 0.5 ms a key and draws it in about 1 ms. A width code in times is times the style's width, as AutoCAD
 2021 draws it: `{\W1.2x;ABC}` in a style 0.8 wide is 0.96 wide in the editor as in the drawing, and written back as
-`\W0.9600;`. Where a line breaks between two letters with no space, as between two ideographs, End puts the caret at
+`\W0.9600;`. A tracking code, `\T0.75;` to `\T4;`, is as AutoCAD 2021 sets it: in an SHX font each letter moves the
+pen by its advance times the tracking, and in a TrueType font by its advance and the rest of the tracking times the font's
+average width ("BBBB" of Arial 9 high is 31.95 wide, 26.40 at `\T0.75;` and 43.05 at `\T1.5;`). Where a line breaks between two letters with no space, as between two ideographs, End puts the caret at
 the end of that line, though its place is the first of the next line, and Home, Up and Down go on from the line it is
 drawn on; a click past the end of such a line does the same.
 

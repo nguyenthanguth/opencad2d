@@ -107,6 +107,11 @@ namespace OpenCAD2D
 
             DxfDBText text = ShownText(document, record);
 
+            if (TryTrueTypeBox(document, text, out frame))
+            {
+                return true;
+            }
+
             // Words written backward or upside down are measured as written forward, then turned over the text's point.
             bool backward = text.IsMirroredInX;
             bool upsideDown = text.IsMirroredInY;
@@ -132,8 +137,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            // textbox gives the ink of a TrueType text from side to side, not the run of its pen: "AB" of arial.ttf 5 high is
-            // -0.01 to 8.95 in AutoCAD 2021, its pen's run 0 to 9.32.
+            // The ink's sides, not the run of the pen, where the font's letters are read, as textbox gives them.
             if (document.TextInk(text, out _, out double left, out double right) && right > left)
             {
                 ink = new GeoAabb3(
@@ -152,6 +156,44 @@ namespace OpenCAD2D
             }
 
             frame = new WordBox(pivot, angle, ink, height, text.Position.Z);
+            return true;
+        }
+
+        // The frame of a TEXT of a TrueType font: the box textbox gives, set at the insertion point and turned with the words,
+        // as AutoCAD 2021's Express Tools take it. "Hello gyp" 5 high of arial.ttf is 0.56 to 28.84 along and -1.47 to 5 up.
+        // False for a text of an SHX font, or one mirrored in the plan, which are measured as before.
+        private static bool TryTrueTypeBox(CadDocument document, DxfDBText text, out WordBox frame)
+        {
+            frame = default;
+            DxfDBText words = CadDefinitionWords.Shown(text);
+
+            if (
+                string.IsNullOrWhiteSpace(words.TextString)
+                || !(words.Height > 0.0)
+                || CadMTextEdit.FacesDown(words.Normal)
+                || !Lisp.LispActiveX.TryMeasureTrueTypeInk(document, words, out GeoAabb3 ink)
+            )
+            {
+                return false;
+            }
+
+            GeoPoint3 at = text.Position;
+            double angle =
+                text.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                || text.HorizontalMode == DxfTextHorizontalMode.TextFit
+                    ? Math.Atan2(text.AlignmentPoint.Y - at.Y, text.AlignmentPoint.X - at.X)
+                    : text.Rotation;
+            double minX = at.X + (text.IsMirroredInX ? -ink.Max.X : ink.Min.X);
+            double maxX = at.X + (text.IsMirroredInX ? -ink.Min.X : ink.Max.X);
+            double minY = at.Y + (text.IsMirroredInY ? -ink.Max.Y : ink.Min.Y);
+            double maxY = at.Y + (text.IsMirroredInY ? -ink.Min.Y : ink.Max.Y);
+            frame = new WordBox(
+                new GeoPoint2(at.X, at.Y),
+                angle,
+                new GeoAabb3(new GeoPoint3(minX, minY, at.Z), new GeoPoint3(maxX, maxY, at.Z)),
+                text.Height,
+                at.Z
+            );
             return true;
         }
 

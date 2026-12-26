@@ -104,6 +104,7 @@
                                 <Border x:Name="Node" Background="Transparent" Padding="2,3">
                                     <DockPanel>
                                         <ToggleButton
+                                            Focusable="False"
                                             x:Name="Arrow"
                                             DockPanel.Dock="Left"
                                             Width="14"
@@ -218,6 +219,7 @@
         <Border DockPanel.Dock="Top" Padding="12,6" BorderBrush="{StaticResource GhBorder}" BorderThickness="0,0,0,1">
             <WrapPanel>
                 <Button
+                    Focusable="False"
                     Style="{StaticResource GhDialogButton}"
                     Content="New layer"
                     Command="{Binding NewLayerCommand}"
@@ -225,6 +227,7 @@
                     ToolTip="New layer (Alt+N)"
                 />
                 <Button
+                    Focusable="False"
                     Style="{StaticResource GhDialogButton}"
                     Content="New layer VP frozen in all viewports"
                     Command="{Binding NewLayerVpFrozenCommand}"
@@ -232,6 +235,7 @@
                     ToolTip="Adds a layer frozen in every viewport of every layout"
                 />
                 <Button
+                    Focusable="False"
                     Style="{StaticResource GhDialogButton}"
                     Content="Delete"
                     Command="{Binding DeleteCommand}"
@@ -239,6 +243,7 @@
                     ToolTip="Deletes the chosen layer (Alt+D); one in use, the current one, 0 and Defpoints are kept"
                 />
                 <Button
+                    Focusable="False"
                     Style="{StaticResource GhDialogButton}"
                     Content="Set current"
                     Command="{Binding SetCurrentCommand}"
@@ -246,6 +251,7 @@
                     ToolTip="Makes the chosen layer current (Alt+C)"
                 />
                 <Button
+                    Focusable="False"
                     Style="{StaticResource GhDialogButton}"
                     Content="Layer states"
                     Command="{Binding LayerStatesCommand}"
@@ -307,6 +313,7 @@
                 Visibility="{Binding IsFilterTreeExpanded, Converter={StaticResource Hidden}}"
             >
                 <Button
+                    Focusable="False"
                     Style="{StaticResource GhFlatButton}"
                     Content="»"
                     VerticalAlignment="Top"
@@ -331,6 +338,7 @@
                     <Border DockPanel.Dock="Top" Background="{StaticResource GhHeader}" Padding="6,4">
                         <DockPanel>
                             <Button
+                                Focusable="False"
                                 DockPanel.Dock="Right"
                                 Style="{StaticResource GhFlatButton}"
                                 Padding="4,2"
@@ -340,6 +348,7 @@
                                 AutomationProperties.Name="Hide filter tree"
                             />
                             <Button
+                                Focusable="False"
                                 DockPanel.Dock="Right"
                                 Style="{StaticResource GhFlatButton}"
                                 Padding="5,2"
@@ -348,6 +357,7 @@
                                 ToolTip="New Group Filter: an empty group, layers are dragged onto it"
                             />
                             <Button
+                                Focusable="False"
                                 DockPanel.Dock="Right"
                                 Style="{StaticResource GhFlatButton}"
                                 Padding="5,2"
@@ -366,6 +376,7 @@
                     </Border>
                     <StackPanel DockPanel.Dock="Bottom" Margin="8,6">
                         <CheckBox
+                            Focusable="False"
                             Style="{StaticResource Check}"
                             Margin="0,0,0,4"
                             Content="Invert filter"
@@ -373,6 +384,7 @@
                             ToolTip="List the layers the filter does not let through"
                         />
                         <CheckBox
+                            Focusable="False"
                             Style="{StaticResource Check}"
                             Margin="0,0,0,6"
                             Content="Apply to layers toolbar"
@@ -832,24 +844,28 @@
                                             </Grid>
                                         </Border>
                                         <CheckBox
+                                            Focusable="False"
                                             Grid.Column="2"
                                             Style="{StaticResource Check}"
                                             IsChecked="{Binding IsOn}"
                                             ToolTip="On"
                                         />
                                         <CheckBox
+                                            Focusable="False"
                                             Grid.Column="3"
                                             Style="{StaticResource Check}"
                                             IsChecked="{Binding IsFrozen}"
                                             ToolTip="Frozen"
                                         />
                                         <CheckBox
+                                            Focusable="False"
                                             Grid.Column="4"
                                             Style="{StaticResource Check}"
                                             IsChecked="{Binding IsLocked}"
                                             ToolTip="Locked"
                                         />
                                         <Button
+                                            Focusable="False"
                                             Grid.Column="5"
                                             Margin="8,2"
                                             Style="{StaticResource GhFlatButton}"
@@ -876,6 +892,7 @@
                                             </StackPanel>
                                         </Button>
                                         <Button
+                                            Focusable="False"
                                             Grid.Column="6"
                                             Margin="8,2"
                                             Style="{StaticResource GhFlatButton}"
@@ -932,6 +949,7 @@
                                             />
                                         </Grid>
                                         <CheckBox
+                                            Focusable="False"
                                             Grid.Column="10"
                                             Style="{StaticResource Check}"
                                             IsChecked="{Binding IsPlotted}"
@@ -967,6 +985,7 @@
                                                 IsEnabled="{Binding DataContext.HasTargetViewport, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                             >
                                                 <CheckBox
+                                                    Focusable="False"
                                                     Style="{StaticResource Check}"
                                                     Margin="6,0"
                                                     IsChecked="{Binding IsVpFrozen}"
@@ -975,6 +994,7 @@
                                             </Border>
                                             <Border Width="104" Style="{StaticResource VpCell}">
                                                 <CheckBox
+                                                    Focusable="False"
                                                     Style="{StaticResource Check}"
                                                     Margin="6,0"
                                                     IsChecked="{Binding IsNewVpFrozen}"
@@ -988,6 +1008,7 @@
                                                 IsEnabled="{Binding DataContext.HasTargetViewport, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                             >
                                                 <Button
+                                                    Focusable="False"
                                                     Style="{StaticResource GhFlatButton}"
                                                     HorizontalContentAlignment="Left"
                                                     Padding="4,3"
@@ -1021,6 +1042,7 @@
                                                 IsEnabled="{Binding DataContext.HasTargetViewport, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                             >
                                                 <Button
+                                                    Focusable="False"
                                                     Style="{StaticResource GhFlatButton}"
                                                     HorizontalContentAlignment="Left"
                                                     Padding="4,3"

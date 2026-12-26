@@ -168,8 +168,14 @@ namespace OpenCAD2D
             bool layout = settings.Area == CadPlotArea.Layout && !space.IsModel;
             DisplayBox area = AreaOf(document, space, settings, display, printable, width, height, out bool isBlank);
             double scale = settings.Scale;
+            // The Layout area of a layout is the printable area to AutoCAD 2021, so that its fit is 1:1 and lies as at 1:1.
+            bool oneToOne = layout && settings.FitToPaper && !settings.FitsLayoutPaper;
 
-            if (settings.FitToPaper)
+            if (oneToOne)
+            {
+                scale = settings.PaperUnitMillimetres;
+            }
+            else if (settings.FitToPaper)
             {
                 double byWidth = area.Width > 0.0 ? printable.Width / area.Width : double.PositiveInfinity;
                 double byHeight = area.Height > 0.0 ? printable.Height / area.Height : double.PositiveInfinity;
@@ -182,7 +188,7 @@ namespace OpenCAD2D
             double e;
             double f;
 
-            if (layout && !settings.FitToPaper)
+            if (layout && (!settings.FitToPaper || oneToOne))
             {
                 // The paper's origin at the printable area's corner, moved by the offset and by the page setup's paper image origin,
                 // as AutoCAD plots a layout: an origin of (10, 15) on A4 puts (10, 20) at (20, 35), turned with the plot. No other

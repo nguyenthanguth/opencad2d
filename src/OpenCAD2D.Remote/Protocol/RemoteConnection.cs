@@ -141,7 +141,10 @@ namespace OpenCAD2D.Remote
                         throw new CadRemoteException(
                             answer.GetString("error") ?? "The app refused the request.",
                             answer.GetBool("cancelled")
-                        );
+                        )
+                        {
+                            Answer = answer,
+                        };
                     }
 
                     return answer;

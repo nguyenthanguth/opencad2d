@@ -146,6 +146,7 @@ namespace OpenCAD2D.Wpf
 
             OpenDocument(document, document.FileName);
             Say("Started from the template " + Path.GetFileName(template) + ".");
+            SayReadLosses(document);
             return document;
         }
 
@@ -170,10 +171,15 @@ namespace OpenCAD2D.Wpf
                     database = CadDocument.AsAutoCadReads(database);
                 }
 
+                // A handle given twice would go into the new drawing, which AutoCAD 2021 then refuses.
+                string[] renumbered = CadDocument.RenumberHandlesGivenTwice(database);
+
                 // A file with no list of scales gives the drawing the default list, as AutoCAD 2021 reads it.
                 CadAnnotationScale.EnsureList(database);
                 failure = null;
-                return CadDocument.From(database, name());
+                CadDocument document = CadDocument.From(database, name());
+                document.ReadLosses = renumbered;
+                return document;
             }
             catch (Exception ex)
                 when (ex is IOException
