@@ -3625,7 +3625,8 @@ namespace OpenCAD2D
                                 "Enter percentage length",
                                 null,
                                 null,
-                                Length(c, c.Remembered("lengthen.percent", 100.0))
+                                // A percentage: decimals to LUPREC places whatever LUNITS is.
+                                CadUnits.Length(c.Remembered("lengthen.percent", 100.0), 2, c.Database.Luprec)
                             )
                             .Refusing("Requires numeric value.");
 

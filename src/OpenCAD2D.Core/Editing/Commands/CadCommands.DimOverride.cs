@@ -212,6 +212,8 @@ namespace OpenCAD2D
             );
         }
 
+        private static readonly string[] DimFactors = { "Dimaltf", "Dimlfac", "Dimscale", "Dimtfac", "Dimtvp" };
+
         /// <summary>The variable a typed name names, letters of either case the same; null for a name DIMOVERRIDE does not know.</summary>
         private static DxfDimVariable OverridableVariable(string typed)
         {
@@ -250,7 +252,12 @@ namespace OpenCAD2D
                 switch (variable.Kind)
                 {
                     case DxfDimKind.Real:
-                        yield return CadPrompt.ForDistance(ask, null, null, Length(c, (double)shown));
+                        // The factors stay decimals, to LUPREC places; the others are lengths, in LUNITS too.
+                        string offered =
+                            Array.IndexOf(DimFactors, variable.Name) >= 0
+                                ? CadUnits.Length((double)shown, 2, c.Database.Luprec)
+                                : Length(c, (double)shown);
+                        yield return CadPrompt.ForDistance(ask, null, null, offered);
 
                         if (c.Input.Kind == CadInputKind.Number)
                         {

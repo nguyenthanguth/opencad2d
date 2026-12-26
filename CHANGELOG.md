@@ -6,8 +6,9 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 **FIXED.** The lengths the prompts offer (the radius of CIRCLE and FILLET, the distance of OFFSET and CHAMFER, the
 settings of RECTANG, DONUT, PLINE, text heights, LIMITS and the others) are written in LUNITS and LUPREC, as AutoCAD 2021
-writes them: `<5.00>` at LUPREC 2, `<5.0000>` before whatever LUPREC was. Scales of linetypes and hatches stay at four
-places.
+writes them: `<5.00>` at LUPREC 2, `<5.0000>` before whatever LUPREC was. SETVAR offers its lengths and points the same
+way (`<-5.13>` for an ELEVATION of -5.125 at LUPREC 2, `<-5.1250>` before). The percentage of LENGTHEN and the factors of
+DIMOVERRIDE stay decimals whatever LUNITS is; scales of linetypes and hatches stay at four places.
 
 **FIXED.** Quick Properties switched by its button or Ctrl+Shift+P is kept at once; it was kept when the next command
 ended.
