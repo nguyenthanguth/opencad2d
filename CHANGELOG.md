@@ -14,19 +14,20 @@ it is measured: the `%%c` of tahoma.ttf is MS UI Gothic's, on the canvas, in PDF
 **FIXED.** A style whose font is a bare name with no file, drawn in the replacement font, is measured in that font too,
 not in a Windows font of the same name, so that justified text is saved at the point it is drawn from.
 
-**FIXED.** The first edit of a drawing built in memory with many block references is no longer slower by their placing
-(300,000 lines and 10 block references: 0.26 s for `entmod` of a layer, now 0.12 s).
-
 **CHANGED.** GeometryHelper's newest text measures: a TrueType line is boxed by its first letter's left ink and its last
 letter's right ink, and a missing font file is measured by the font Windows takes for it, as AutoCAD 2021 does.
 
-**FIXED.** A sheet's layer overrides apply to the shapes drawn while a command runs (rubber shapes, grip stretch, paste,
-a long polyline), and LAYERSTATE's "restore as viewport overrides" on a sheet with no viewport active writes to the
-sheet's viewport, not the layer table.
+**FIXED.** 3DPOLY sets the way ARC and the next LINE go on, as LINE does, and a LINE of no length or one that rises or
+falls leaves it along the X axis of the UCS, as AutoCAD 2021 does.
 
-**FIXED.** PER and TAN at a first point are drawn from LASTPOINT, as AutoCAD 2021 draws them; an arc that ends at its
-start angle is a dot, not a circle; PER takes nothing on a polyline's dot; VIEWCTR stands at ELEVATION; a long LASTPOINT
-is offered with an exponent; a negative FILLETRAD is refused.
+**FIXED.** A sheet's layer overrides apply to the shapes drawn while a command runs (rubber shapes, grip stretch, paste,
+a long polyline, the block INSERT drags), and LAYERSTATE's "restore as viewport overrides" on a sheet with no viewport
+active writes to the sheet's viewport, not the layer table.
+
+**FIXED.** PER and TAN at a first point are drawn from LASTPOINT, as AutoCAD 2021 draws them; an arc of no sweep (from
+30 to 30 degrees, or from 390 to 30) is a dot and bounds no hatch, where it was a circle; PER takes nothing on a
+polyline's dot; VIEWCTR stands at ELEVATION; a long LASTPOINT is offered with an exponent; a negative FILLETRAD is
+refused.
 
 **FIXED.** A Remote command that fails after it changed another drawing names that drawing among the others.
 
@@ -34,8 +35,8 @@ is offered with an exponent; a negative FILLETRAD is refused.
 open space among 20,000 blocks with dimensions or wipeouts from 1.5 to 2.8 s to 0.2 s; toggling objects in a large
 selection does not walk the selection.
 
-**FIXED.** A dimension style picked for a leader takes its overrides away, as AutoCAD 2021 does; the alternate unit
-formats are spelled "Architectural (Stacked)" and "Fractional (Stacked)".
+**CHANGED.** The alternate unit formats of a dimension in Properties are spelled as AutoCAD 2021 spells them,
+"Architectural (Stacked)" and "Fractional (Stacked)"; the old spellings are still taken when typed.
 
 **FIXED.** PASTECLIP puts its base point at the insertion point's height, ELEVATION for a 2D point, as PASTEBLOCK does,
 and COPYCLIP's base point is on the construction plane.
@@ -45,8 +46,51 @@ and COPYCLIP's base point is on the construction plane.
 **CHANGED.** With GeometryHelper's newest library: an MTEXT of neither group 11 nor 50 has the world x axis for its
 `Direction` whatever its normal (drawn as before), and `entmake` of one with a normal alone writes it; a fitted or aligned
 ATTRIB of a DXF is fitted on opening; "%%c" of a TEXT in Tahoma and the like, set to Fit or Aligned, is fitted on opening,
-and `textbox` gives the letter of the font Windows links (68.77 wide and 60.17 high at 100; it is still drawn as the
-face's own U+00D8); MTEXT in columns has its width, height and extents.
+and `textbox` gives the letter of the font Windows links (68.77 wide and 60.17 high at 100), which is the one drawn; MTEXT in columns has its width, height and extents.
+
+**FIXED.** MTEXT with stacks is as high as AutoCAD 2021 measures it and its halves stand where AutoCAD explodes them: an
+empty half of a fraction (`\S1/;`, `\S#2;`) takes no height ("H\S1/;" 2.5 high is 3.34 high, it was 5.84), a lower
+half alone of a tolerance is a third of the height higher, and under `\A1` and `\A2` the stack goes to the words of its
+line, the height being the same under every code.
+
+**FIXED.** Dimensions are drawn as AutoCAD 2021 draws them in more cases (of 4,837 pictures compared, 135 differ, 243
+before): stacked tolerances under `\A1` and `\A2` stand up to 0.49 higher; words with a text angle on an angle or a
+level radius; angles past 180 degrees with DIMSD1 or DIMSD2; round, angular and ordinate dimensions seen from below
+(normal -Z); arrowhead pairs with a Dot small, None, Integral or tick ("45" of a line 45 long stands 1.25 towards the
+dot); the line to words DIMTEDIT puts past an arrowhead; the arrowheads of an angle after DIMTEDIT; and the arc symbol
+of DIMARC under DIMTXTDIRECTION.
+
+**CHANGED.** The descriptions of LAYOUTREGENCTL and MAXACTVP say that the value is kept and not acted on.
+
+**NEW.** MCP: `list_drawings`, `switch_drawing` and `close_drawing`, for a server attached to an app with several drawings
+open (a close of a modified drawing refuses unless told to save or discard). Python: `drawing.activate()` shows a drawing
+of the app.
+
+**FIXED.** A copy written by MCP's `save_as` or by Remote's `SaveCopy` is told to the drawing's save events, the LISP
+reactors `:vlr-beginSave` and `:vlr-saveComplete` among them, with the path of the copy, as SAVE to another name is.
+
+**CHANGED.** SAVEALL no longer ends the commands waiting in the drawings it saves (a LINE left after its first segments in
+another drawing is still asking for its next point), as AutoCAD 2021's SAVEALL does; what they have drawn is saved.
+
+**FIXED.** ARRAYEDIT takes a path array with an item moved on its own, and keeps the item off its new place by the same
+amount, as AutoCAD 2021 does; an array of any kind that AutoCAD saved right after moving an item is read (it was refused).
+
+**FIXED.** An annotative hatch edited (-HATCHEDIT, Hatch Editor) keeps its scales and its lines, as AutoCAD 2021 does:
+-HATCHEDIT ANnotative Yes on one that was annotative laid its lines unscaled (2.25 apart for 112.25 at 1:50), and a new
+pattern added the scale of CANNOSCALE to it.
+
+**FIXED.** A custom hatch pattern carried by Match Properties, or a hatch of one made annotative, under a turned UCS was turned by it twice: lines made with the UCS at 45 degrees and carried under it ran at 90.
+
+**FIXED.** -HATCH and HATCH: Select objects, answered after points picked, takes the islands round texts out of the areas
+picked before it, as AutoCAD 2021 does, with nothing selected too.
+
+**FIXED.** Many constraints are quicker to make and to change: constraints that share no object are solved each by itself,
+and only the dimensions that changed are drawn again. 200 DCANGULAR between 400 lines take 16 s (47 s before), the last of
+them 0.13 s (0.51 s); 200 DCLINEAR take 16 s (38 s).
+
+**FIXED.** A new value of an angle constraint where a fix constraint holds the second line moves the first, as AutoCAD 2021
+does, where it said "Constraints cannot be satisfied.": the first turns about its own start, and a segment of a polyline
+counts as a line. With one point of the second line fixed, that line turns about it.
 
 **FIXED.** `\T` in a TrueType font is as AutoCAD 2021 sets it: a letter moves the pen by its own advance and the rest of
 the tracking times the font's average width, not by its advance times the tracking, the last letter too, in each half of a
@@ -73,7 +117,10 @@ AutoCAD numbers it, and a three-point angle with the construction line from its 
 
 **FIXED.** Separate hatches of objects selected (HPSEPARATE 1) come out as AutoCAD 2021 makes them where one circle stands
 inside another level with its centre: circles 8 and 3 beside one of 40 make three hatches (two before), and concentric
-circles 15, 10 and 5 two (one before). Loops that AutoCAD flags external are flagged so.
+circles 15, 10 and 5 two (one before). Ellipses and splines are asked like circles (an ellipse round a circle level with
+its first point, a circle round an ellipse: two hatches), and a square that touches the circle round it is a hatch of its
+own. The loops of these hatches are flagged external as AutoCAD flags them in the cases measured, but for slightly tilted
+ellipses and for splines that touch the loop round them elsewhere (AutoCAD does not split those).
 
 **FIXED.** DCANGULAR keeps the lines and ends in the order picked, so that a new value turns the second one, as AutoCAD 2021
 does: with the slanting line picked first the flat one turns to (96.59, 25.88). A new value of an angle of three points
@@ -89,30 +136,45 @@ sheet.
 than 4 096 are kept as the stretches its loops cut and worked out as they are drawn, picked or snapped to, and the
 library keeps the stretches, not the lines. 500 walls of AR-CONC, 37.8 million lines, hold 98 MB where they held 2.3 GB, and a PDF of
 200 of them takes 1.2 GB where it took 2.8 GB. Pixels, PDF and SVG files, picks and snaps are the same.
+
 **FIXED.** PSBSCALE of an annotative block reference scales it at the current annotation scale alone, where it scaled it by
 the factor of the 1:1 scale. REVERT reads the file first, so a damaged one leaves the drawing and its changes as they are.
 LAYOUTMERGE that cannot move the objects deletes no layout. TEXTUNMASK of 1,000 texts takes under 0.6 s (2.7 s).
+
 **FIXED.** The frame TCIRCLE, TEXTMASK and TEXTFIT draw round TrueType words is that of their ink, as AutoCAD 2021 draws it.
+
 **FIXED.** REFCLOSE Save keeps a change of draw order alone, and the layers of the vertices of an R12 polyline reversed or
 edited in the reference.
+
 **FIXED.** An MTEXT tilted out of the plane has its grips where its words are seen and is sized in its own plane; the
 editor in place stands flat over it, turned as the words are seen.
+
 **FIXED.** NCOPY takes a justified TEXT of a mirrored reference anywhere along the words as they are drawn, and copies
 right justified words to the mirrored point.
+
 **FIXED.** `(textbox)` in a style with a big font leans SHX words point by point by their oblique angle, as AutoCAD 2021
 does ("AB" 100 high at 15 degrees ends at 188.9958, not 193.462), and measures words with %%u, %%o and %%k.
+
 **FIXED.** PDFIMPORT of 100 clip paths of 2,000 corners takes 0.07 s where it took 7.6 s.
+
 **FIXED.** `-PURGE All` with no verifying deletes blocks and dimension styles that keep only each other, as AutoCAD 2021
 does, and one UNDO brings them back.
+
 **FIXED.** A drawing that gives one handle to two objects, which AutoCAD 2021 refuses, opens with a handle of its own
 for each, and the command line says so.
+
 **NEW.** BPARAMETER of a linear parameter asks Base, Startpoint or Midpoint, as AutoCAD 2021 does.
+
 **FIXED.** An MTEXT of width 0 takes none of its own tab stops, as AutoCAD 2021: `A`, tab, `B.5` with a stop at 50 is as wide
 as with no code.
+
 **CHANGED.** An ordinate dimension with `\X` in its words has two texts, one each side of the leader, as AutoCAD 2021
 writes them, where it had one text of two lines.
+
 **FIXED.** PURGE's dialog lists blocks and dimension styles that keep only each other and purges them.
+
 **FIXED.** A new drawing from a template that gives one handle to two objects has a handle of its own for each.
+
 **FIXED.** The open Blocks palette draws its pictures again after a text style is changed (the Text Style dialog, -STYLE,
 ActiveX or `entmod`) or a linetype is loaded again: a block with a word in a style of its own, NOTES say, moved from
 txt to Times, kept the picture in txt until the palette was opened anew.
@@ -129,6 +191,7 @@ right edge of its tile.
 is (0, 0) of the group, whatever the drawing holds, and the group is cut to it. A function says which items are drawn, by
 handle or layer, so that some objects can be faded in a group of their own. The guide of the viewer says when a drawing
 made in memory wants `Regen()`.
+
 **FIXED.** `@dx,dy` after a TAN or PER taken deferred counts as AutoCAD 2021 counts it: TAN on a circle of 10 about (0, 0)
 and then `@20,0` draws the line from (0, 10) to (20, 10), where it drew one from the point picked, and CIRCLE 2P and 3P
 count the offset from LASTPOINT, which the pick no longer moves.

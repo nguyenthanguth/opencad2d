@@ -425,6 +425,9 @@ namespace OpenCAD2D
 
             // A stack: its parts, where each starts, the bar or the diagonal, and how high it stands.
             public string Upper;
+
+            // Whether the stack is a diagonal fraction (#), its upper part not raised past the lower one's gap.
+            public bool Diagonal;
             public string Lower;
             public double UpperX;
             public double UpperY;
@@ -1015,6 +1018,7 @@ namespace OpenCAD2D
                 double h = atom.H;
                 atom.Upper = upper;
                 atom.Lower = lower;
+                atom.Diagonal = sign == '#';
                 atom.Letters = 1;
                 Span(
                     atom.Ink,
@@ -1054,8 +1058,16 @@ namespace OpenCAD2D
                 double wide = Math.Max(uw, lw);
 
                 // Each part is as high as its ink from bottom to top: Arial's 0 a fiftieth over its height, a y as high as a capital, a hyphen an eighth.
-                double upperTop = uInked ? ut - ub : h;
-                double lowerTop = lInked ? lt - lb : h;
+                // A part with nothing in it has no height: "H\S1/;" 2.5 high is 3.344 high, its bar 0.417 over the baseline, where
+                // "H\S1/2;" is 5.854 (AutoCAD 2021, / and # as ^).
+                double upperTop =
+                    atom.Upper.Length == 0 ? 0.0
+                    : uInked ? ut - ub
+                    : h;
+                double lowerTop =
+                    atom.Lower.Length == 0 ? 0.0
+                    : lInked ? lt - lb
+                    : h;
                 double end;
 
                 if (sign == '#')
@@ -1084,12 +1096,9 @@ namespace OpenCAD2D
                 {
                     // A tolerance: both parts at the left; an upper part alone raised a third, a lower part alone on the baseline.
                     atom.UpperX = -ul;
-                    atom.UpperY = atom.Lower.Length == 0 ? h / 3.0 : lowerTop + (h / 3.0);
+                    atom.UpperY = lowerTop + (h / 3.0);
                     atom.LowerX = -ll;
-                    atom.StackHigh =
-                        atom.Lower.Length == 0 ? (h / 3.0) + upperTop
-                        : atom.Upper.Length == 0 ? lowerTop
-                        : lowerTop + (h / 3.0) + upperTop;
+                    atom.StackHigh = lowerTop + (h / 3.0) + upperTop;
                     end = wide;
 
                     // A stack of ~ (DIMTALN's) puts the two separators one over the other: the half whose separator stands further
@@ -1691,13 +1700,13 @@ namespace OpenCAD2D
 
                 foreach (Line line in _lines)
                 {
-                    // How far the ink of the line hangs below its baseline, a run raised in its line less.
-                    double lineHigh = exactly ? _h : line.Top;
+                    // How far the ink of the line hangs below its baseline. A run raised by \A counts as one on the baseline:
+                    // AutoCAD 2021 gives "H{\H0.5x;g}" 2.5 high the height 2.867 under \A0, \A1 and \A2 alike.
                     line.Depth = 0.0;
 
                     foreach (Atom a in line.Atoms)
                     {
-                        line.Depth = Math.Max(line.Depth, -(a.Bottom + Rise(a, lineHigh)));
+                        line.Depth = Math.Max(line.Depth, -a.Bottom);
                     }
 
                     if (_columns && before != null && line.StartsColumn && line.First && column < fixedCount - 1)
@@ -2076,6 +2085,27 @@ namespace OpenCAD2D
                 return _text.Height;
             }
 
+            /// <summary>
+            /// How far <c>\A1</c> and <c>\A2</c> move a stack from where its lower part stands on the baseline: the words of
+            /// the line are raised to the middle or the top of the line, and the stack goes to them by its upper part's
+            /// baseline, whatever its letters. Under <c>\A1</c> the middle of the gap between the halves stands at the middle
+            /// of the line (a diagonal fraction's upper baseline at it), under <c>\A2</c> the top of the upper part's letters at
+            /// its top, as AutoCAD 2021 explodes them: "\A1;H\S+0,1^-2;" 2.5 high has the baselines of +0,1 and -2 at 1.667
+            /// above and 1.677 below that of H, and "\A1;H\S+1^-0,2;" at 1.667 above and 2.171 below.
+            /// </summary>
+            private static double StackRise(Atom a, double lineHigh)
+            {
+                int align = a.Look.Align ?? 0;
+
+                if (align == 1)
+                {
+                    double gap = a.Diagonal ? 0.0 : a.H / 6.0;
+                    return (lineHigh / 2.0) + gap - a.UpperY;
+                }
+
+                return align == 2 ? lineHigh - a.H - a.UpperY : 0.0;
+            }
+
             /// <summary>How far a run stands above the baseline of its line (<c>\A1;</c> centred, <c>\A2;</c> at the top).</summary>
             private static double Rise(Atom a, double lineHigh)
             {
@@ -2112,15 +2142,16 @@ namespace OpenCAD2D
                     if (a.Kind == Kind.Stack)
                     {
                         open = null;
+                        double sy = y + StackRise(a, lineHigh);
 
                         if (a.Upper.Length > 0)
                         {
-                            AddWords(a, a.Upper, ax + a.UpperX, y + a.UpperY, number, line.Column, a.UpperAdvance);
+                            AddWords(a, a.Upper, ax + a.UpperX, sy + a.UpperY, number, line.Column, a.UpperAdvance);
                         }
 
                         if (a.Lower.Length > 0)
                         {
-                            AddWords(a, a.Lower, ax + a.LowerX, y, number, line.Column, a.LowerAdvance);
+                            AddWords(a, a.Lower, ax + a.LowerX, sy, number, line.Column, a.LowerAdvance);
                         }
 
                         if (a.Bar != null)
@@ -2129,9 +2160,9 @@ namespace OpenCAD2D
                                 new Stroke
                                 {
                                     X0 = ax + a.Bar[0],
-                                    Y0 = y + a.Bar[1],
+                                    Y0 = sy + a.Bar[1],
                                     X1 = ax + a.Bar[2],
-                                    Y1 = y + a.Bar[3],
+                                    Y1 = sy + a.Bar[3],
                                     Look = a.Look,
                                     IsBar = true,
                                 }

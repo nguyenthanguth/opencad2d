@@ -156,6 +156,9 @@ namespace OpenCAD2D
         // null where it overrides none, and for model space.
         private Dictionary<string, LayerState> _sheetLooks;
 
+        // The sheet what is built of a block of no layout is drawn on, for a preview (AsOnSheetOf); null for none.
+        private DxfViewport _previewSheet;
+
         /// <summary>One less than how many entities of a space are drawn between two reports of <see cref="Progress"/>, a power of two.</summary>
         private const int ReportEvery = 4095;
 
@@ -997,7 +1000,8 @@ namespace OpenCAD2D
 
             string fontFolder = _document?.FontFolder;
             string annotation = AnnotationScaleOf(space);
-            DxfViewport sheet = isModel ? null : SheetViewportOf(space);
+            // A block has no sheet of its own: one dragged over a layout takes the sheet it is dragged on (AsOnSheetOf).
+            DxfViewport sheet = isModel ? null : SheetViewportOf(space) ?? _previewSheet;
             HashSet<string> sheetFrozen = FrozenOnSheet(sheet);
             List<DxfLayerViewportProperties> sheetLooks = LooksIn(_database, sheet);
             string sheetLooksKey = sheetLooks == null ? null : ModelOverrideKey(null, "sheet", sheetLooks);
@@ -5727,6 +5731,7 @@ namespace OpenCAD2D
         internal DisplayBuilder AsOnSheetOf(CadDocument document)
         {
             DxfViewport sheet = CadViewportLayerEditor.SheetViewport(document.WorkingSpace);
+            _previewSheet = sheet;
             _sheetFrozen = FrozenOnSheet(sheet);
             DrawLayersAs(StatesOf(LooksIn(document.Database, sheet)));
             return this;

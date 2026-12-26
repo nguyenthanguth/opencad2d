@@ -68,6 +68,22 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        [Fact]
+        public void PerIsDrawnFromWhereLastPointStandsWhenThePointIsGiven()
+        {
+            CadCommandSession session = Drawing(out _);
+            session.SetLastPoint(new GeoPoint3(50, 90, 0));
+
+            Run(
+                session,
+                "(progn (command \"_.RECTANG\") (setvar \"LASTPOINT\" (quote (70 90))) (command \"_per\" (quote (20 -40))))"
+            );
+
+            Assert.Equal(70.0, session.LastPoint.X, 3);
+            Assert.Equal(-40.0, session.LastPoint.Y, 3);
+            Run(session, Esc);
+        }
+
         [Theory]
         [InlineData("MOVE")]
         [InlineData("COPY")]

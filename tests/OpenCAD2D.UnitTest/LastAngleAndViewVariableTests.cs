@@ -44,6 +44,39 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Math.PI / 4, Number(session, "LASTANGLE"), 6);
         }
 
+        [Theory]
+        [InlineData("3DPOLY", "0,0", "-10,10", 135.0)]
+        [InlineData("3DPOLY", "0,0,0", "10,10,9", 0.0)]
+        [InlineData("LINE", "0,0,0", "10,10,5", 0.0)]
+        [InlineData("LINE", "0,0,7", "10,10,7", 45.0)]
+        [InlineData("LINE", "3,3", "3,3", 0.0)]
+        public void LastAngleFollowsA3dPolylineAndIsNoughtForALineThatRisesOrHasNoLength(
+            string command,
+            string from,
+            string to,
+            double degrees
+        )
+        {
+            CadCommandSession session = Drawing(out _);
+            Run(session, "LINE", P(0, 0), P(0, 10), Enter);
+
+            Run(session, command, from, to, Enter);
+
+            Assert.Equal(degrees, Number(session, "LASTANGLE") * 180.0 / Math.PI, 6);
+        }
+
+        [Fact]
+        public void UndoingA3dPolylinesSegmentPutsLastAngleBackAndClosingSetsIt()
+        {
+            CadCommandSession session = Drawing(out _);
+            Run(session, "LINE", P(0, 0), P(0, 10), Enter);
+            Run(session, "3DPOLY", "0,0", "10,0", "U");
+            Assert.Equal(Math.PI / 2, Number(session, "LASTANGLE"), 6);
+
+            Run(session, "10,0", "10,10", "C");
+            Assert.Equal(-3 * Math.PI / 4, Number(session, "LASTANGLE"), 6);
+        }
+
         [Fact]
         public void SnapAngIsKeptInTheDrawingsActiveViewport()
         {

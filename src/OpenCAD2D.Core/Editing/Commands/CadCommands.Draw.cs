@@ -37,7 +37,7 @@ namespace OpenCAD2D
 
                 made.Add(handle);
                 points.Add(next);
-                RememberLast(c, P2(next), P2(next) - P2(last), false, next.Z);
+                RememberLast(c, P2(next), RanAlong(c, last, next), false, next.Z);
                 after.Add(KeepLastDrawn(c));
                 return true;
             }
@@ -207,7 +207,7 @@ namespace OpenCAD2D
                         AddedHandle(c.Apply(null, s => s.Append(c.Space, Current(c, new DxfLine(last, first))))) != null
                     )
                     {
-                        RememberLast(c, P2(first), P2(first) - P2(last), false, first.Z);
+                        RememberLast(c, P2(first), RanAlong(c, last, first), false, first.Z);
                     }
 
                     yield break;

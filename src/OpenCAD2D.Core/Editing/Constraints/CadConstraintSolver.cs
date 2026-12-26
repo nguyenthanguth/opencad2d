@@ -162,6 +162,14 @@ namespace OpenCAD2D
             internal int R;
         }
 
+        /// <summary>A figure that hangs together: its numbers, the equations over them and the objects they are of.</summary>
+        private sealed class Figure
+        {
+            internal readonly List<int> Vars = new List<int>();
+            internal readonly List<Row> Rows = new List<Row>();
+            internal readonly List<(CadShape Shape, int At)> Shapes = new List<(CadShape, int)>();
+        }
+
         private sealed class Problem
         {
             internal readonly List<double> X = new List<double>();
@@ -339,9 +347,11 @@ namespace OpenCAD2D
             result.Equations = problem.Rows.Count;
             bool converged = true;
 
-            foreach (List<int> component in Components(problem, x.Length))
+            List<Figure> figures = Figures(problem, x.Length);
+
+            foreach (Figure figure in figures)
             {
-                if (!SolveComponent(problem, component, x, w))
+                if (!SolveFigure(figure, x, w))
                 {
                     converged = false;
                 }
@@ -360,9 +370,9 @@ namespace OpenCAD2D
                     }
                 }
 
-                foreach (List<int> component in Components(problem, x.Length))
+                foreach (Figure figure in figures)
                 {
-                    if (!SolveComponent(problem, component, x, w))
+                    if (!SolveFigure(figure, x, w))
                     {
                         converged = false;
                     }
@@ -377,7 +387,14 @@ namespace OpenCAD2D
                 }
             }
 
-            int rank = RankOf(problem.Rows, x, w);
+            // No equation of one figure reads a number of another, so the rank of all of them is the sum of the ranks.
+            int rank = 0;
+
+            foreach (Figure figure in figures)
+            {
+                rank += RankOf(figure, x);
+            }
+
             result.Rank = rank;
             result.Freedom = Math.Max(0, x.Length - rank);
 
@@ -656,22 +673,63 @@ namespace OpenCAD2D
         /// Turns the second line of an angle's constraint about the point where the two lines cross, its length kept, to meet
         /// the angle, where no other constraint is tied to that line: AutoCAD 2021 keeps the first picked line as it is (of
         /// lines from (0, 0) to (100, 0) and to (70, 70), ang1 = 30 moves the end of the second to (85.73, 49.50)). Parallel
-        /// lines cross nowhere and are left to the solve.
+        /// lines cross nowhere and are left to the solve. Where a fix constraint holds one point of the second line and nothing
+        /// else does, it turns about that point. Where fix constraints hold the whole second line, or both its ends, and nothing
+        /// is tied to the first, the first turns about its own start: from (10, 0) to (100, 0) against a held line at 45 degrees,
+        /// ang1 = 30 moves its end to (96.93, 23.29).
         /// </summary>
         private static void TurnLoneAngle(Problem problem, CadConstraintSet set, CadDimConstraint angle, double degrees)
         {
+            CadRef first = angle.Refs[0];
             CadRef second = angle.Refs[1];
 
-            if (
-                string.Equals(second.Handle, angle.Refs[0].Handle, StringComparison.OrdinalIgnoreCase)
-                || problem.Shapes[second.Handle].Kind != CadShapeKind.Line
-                || set.Geometric.Any(c => c.Refs.Any(r => Same(r)))
-                || set.Dimensional.Any(c => c != angle && !c.IsReference && c.Refs.Any(r => Same(r)))
-                || !TrySeg(problem, angle.Refs[0], out Seg a)
-                || !TrySeg(problem, second, out Seg b)
-            )
+            if (Of(first, second.Handle) || !TrySeg(problem, first, out Seg a) || !TrySeg(problem, second, out Seg b))
             {
                 return;
+            }
+
+            // Which line turns: the second, unless something is tied to it that fix constraints alone do not explain.
+            Pt? pivot = null;
+            bool turnFirst = false;
+
+            if (!IsLoneLine(problem, set, angle, second.Handle))
+            {
+                List<CadGeoConstraint> held = set.Geometric.Where(c => c.Refs.Any(r => Of(r, second.Handle))).ToList();
+
+                if (
+                    held.Count == 0
+                    || held.Any(c => c.Kind != CadGeoKind.Fix || c.Refs[0].Segment != second.Segment)
+                    || set.Dimensional.Any(c => c != angle && !c.IsReference && c.Refs.Any(r => Of(r, second.Handle)))
+                )
+                {
+                    return;
+                }
+
+                if (held.Count == 1 && held[0].Refs[0].IsPoint)
+                {
+                    if (
+                        problem.Shapes[second.Handle].Kind != CadShapeKind.Line
+                        || !TryPoint(problem, held[0].Refs[0], out Pt point)
+                    )
+                    {
+                        return;
+                    }
+
+                    pivot = point;
+                }
+                else if (
+                    (held.Count == 1 || BothEnds(held))
+                    && !set.Geometric.Any(c => c.Refs.Any(r => Of(r, first.Handle)))
+                    && !set.Dimensional.Any(c => c != angle && !c.IsReference && c.Refs.Any(r => Of(r, first.Handle)))
+                )
+                {
+                    turnFirst = true;
+                    pivot = a.P;
+                }
+                else
+                {
+                    return;
+                }
             }
 
             double[] v = problem.X.ToArray();
@@ -681,32 +739,43 @@ namespace OpenCAD2D
             double wy = b.Q.Y(v) - b.P.Y(v);
             double cross = ux * wy - uy * wx;
 
-            if (Math.Abs(cross) <= 1E-9 * Math.Sqrt((ux * ux + uy * uy) * (wx * wx + wy * wy)))
+            if (!pivot.HasValue && Math.Abs(cross) <= 1E-9 * Math.Sqrt((ux * ux + uy * uy) * (wx * wx + wy * wy)))
             {
                 return;
             }
 
-            double along = ((b.P.X(v) - a.P.X(v)) * wy - (b.P.Y(v) - a.P.Y(v)) * wx) / cross;
-            double cx = a.P.X(v) + along * ux;
-            double cy = a.P.Y(v) + along * uy;
+            double cx;
+            double cy;
+
+            if (pivot.HasValue)
+            {
+                cx = pivot.Value.X(v);
+                cy = pivot.Value.Y(v);
+            }
+            else
+            {
+                double along = ((b.P.X(v) - a.P.X(v)) * wy - (b.P.Y(v) - a.P.Y(v)) * wx) / cross;
+                cx = a.P.X(v) + along * ux;
+                cy = a.P.Y(v) + along * uy;
+            }
 
             // How far the second line is from the angle: the first turned by it, against the second.
             double radians = CadDimConstraint.AngleBetween(angle.Direction, degrees) * Math.PI / 180.0;
             double rx = ux * Math.Cos(radians) - uy * Math.Sin(radians);
             double ry = ux * Math.Sin(radians) + uy * Math.Cos(radians);
             double turn = -Math.Atan2(rx * wy - ry * wx, rx * wx + ry * wy);
+            Seg turned = turnFirst ? a : b;
+            turn = turnFirst ? -turn : turn;
             double cos = Math.Cos(turn);
             double sin = Math.Sin(turn);
 
-            foreach (Pt point in new[] { b.P, b.Q })
+            foreach (Pt point in new[] { turned.P, turned.Q })
             {
                 double x = point.X(v) - cx;
                 double y = point.Y(v) - cy;
                 problem.X[point.A] = cx + x * cos - y * sin;
                 problem.X[point.A + 1] = cy + x * sin + y * cos;
             }
-
-            bool Same(CadRef r) => string.Equals(r.Handle, second.Handle, StringComparison.OrdinalIgnoreCase);
         }
 
         // Whether no constraint but this one is tied to the object, a line.
@@ -715,6 +784,11 @@ namespace OpenCAD2D
             && shape.Kind == CadShapeKind.Line
             && !set.Geometric.Any(c => c.Refs.Any(r => Of(r, handle)))
             && !set.Dimensional.Any(c => c != own && !c.IsReference && c.Refs.Any(r => Of(r, handle)));
+
+        private static bool BothEnds(List<CadGeoConstraint> held) =>
+            held.Count == 2
+            && held.Any(c => c.Refs[0].Part == CadPart.Start)
+            && held.Any(c => c.Refs[0].Part == CadPart.End);
 
         private static bool Of(CadRef r, string handle) =>
             string.Equals(r.Handle, handle, StringComparison.OrdinalIgnoreCase);
@@ -1873,7 +1947,9 @@ namespace OpenCAD2D
         #region Solving
 
         /// <summary>The groups of unknowns that some equation joins, each in ordinal order of its first unknown.</summary>
-        private static List<List<int>> Components(Problem problem, int n)
+        // The figures of a problem in the order of their first numbers, each with its equations and objects gathered in one pass:
+        // 200 angles between 400 lines are 200 figures of 8 numbers, and each is solved as if it stood alone.
+        private static List<Figure> Figures(Problem problem, int n)
         {
             var parent = new int[n];
 
@@ -1907,7 +1983,7 @@ namespace OpenCAD2D
                 }
             }
 
-            var byRoot = new SortedDictionary<int, List<int>>();
+            var byRoot = new SortedDictionary<int, Figure>();
             var used = new bool[n];
 
             foreach (Row row in problem.Rows)
@@ -1927,30 +2003,53 @@ namespace OpenCAD2D
 
                 int root = Find(i);
 
-                if (!byRoot.TryGetValue(root, out List<int> list))
+                if (!byRoot.TryGetValue(root, out Figure figure))
                 {
-                    byRoot[root] = list = new List<int>();
+                    byRoot[root] = figure = new Figure();
                 }
 
-                list.Add(i);
+                figure.Vars.Add(i);
             }
-
-            return new List<List<int>>(byRoot.Values);
-        }
-
-        private static bool SolveComponent(Problem problem, List<int> vars, double[] x, double[] w)
-        {
-            var inside = new HashSet<int>(vars);
-            var rows = new List<Row>();
 
             foreach (Row row in problem.Rows)
             {
-                if (inside.Contains(row.Vars[0]))
+                byRoot[Find(row.Vars[0])].Rows.Add(row);
+            }
+
+            var shapeKeys = new List<string>(problem.Shapes.Keys);
+            shapeKeys.Sort(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string key in shapeKeys)
+            {
+                CadShape shape = problem.Shapes[key];
+
+                if (!problem.At.TryGetValue(key, out int start))
                 {
-                    rows.Add(row);
+                    continue;
+                }
+
+                // An object may stand in two figures: a circle's centre in one, its radius in another.
+                var roots = new List<int>();
+
+                for (int i = 0; i < shape.Values.Length; i++)
+                {
+                    int root = Find(start + i);
+
+                    if (used[start + i] && !roots.Contains(root))
+                    {
+                        roots.Add(root);
+                        byRoot[root].Shapes.Add((shape, start));
+                    }
                 }
             }
 
+            return new List<Figure>(byRoot.Values);
+        }
+
+        private static bool SolveFigure(Figure figure, double[] x, double[] w)
+        {
+            List<int> vars = figure.Vars;
+            List<Row> rows = figure.Rows;
             int m = rows.Count;
             int n = vars.Count;
 
@@ -1968,39 +2067,13 @@ namespace OpenCAD2D
 
             double[] r = Residuals(rows, x);
 
-            // The size of the things the equations tie, counted deterministically for any shape touching this component.
+            // The size of the things the equations tie, counted deterministically for any shape touching this figure.
             double extent = 0.0;
-            int counted = 0;
-            var shapeKeys = new List<string>(problem.Shapes.Keys);
-            shapeKeys.Sort(StringComparer.OrdinalIgnoreCase);
+            int counted = figure.Shapes.Count;
 
-            foreach (string key in shapeKeys)
+            foreach ((CadShape shape, int start) in figure.Shapes)
             {
-                CadShape shape = problem.Shapes[key];
-
-                if (!problem.At.TryGetValue(key, out int start))
-                {
-                    continue;
-                }
-
-                bool touches = false;
-
-                for (int i = 0; i < shape.Values.Length; i++)
-                {
-                    if (inside.Contains(start + i))
-                    {
-                        touches = true;
-                        break;
-                    }
-                }
-
-                if (!touches)
-                {
-                    continue;
-                }
-
                 extent += SizeOf(shape, x, start);
-                counted++;
             }
 
             double baseReach = Math.Max(1E-6, counted == 0 ? 1.0 : 0.3 * extent / counted);
@@ -2385,14 +2458,23 @@ namespace OpenCAD2D
         /// The rank of the equations at a place: how many of them are independent, by Gram-Schmidt on their rows with each
         /// column scaled by the weight of its number, a row counting where it leaves more than a thousandth of its length.
         /// </summary>
-        private static int RankOf(List<Row> rows, double[] x, double[] w)
+        private static int RankOf(Figure figure, double[] x)
         {
+            List<Row> rows = figure.Rows;
+
             if (rows.Count == 0)
             {
                 return 0;
             }
 
-            int n = x.Length;
+            int n = figure.Vars.Count;
+            var local = new Dictionary<int, int>(n);
+
+            for (int i = 0; i < n; i++)
+            {
+                local[figure.Vars[i]] = i;
+            }
+
             var basis = new List<double[]>();
 
             foreach (Row row in rows)
@@ -2401,7 +2483,7 @@ namespace OpenCAD2D
 
                 foreach (int v in row.Vars)
                 {
-                    d[v] = Derivative(row, x, v, false);
+                    d[local[v]] = Derivative(row, x, v, false);
                 }
 
                 double length = Norm(d);

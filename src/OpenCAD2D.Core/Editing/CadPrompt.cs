@@ -122,6 +122,19 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>
+        /// Whether <see cref="SnapFrom"/> is the last point, which it follows while the prompt waits: AutoCAD 2021 draws PER
+        /// from where LASTPOINT stands when the point is given.
+        /// </summary>
+        internal bool SnapsFromLastPoint { get; private set; }
+
+        /// <summary>Has PER and TAN here drawn from the last point (<see cref="SnapsFromLastPoint"/>).</summary>
+        internal void SnapFromLastPoint(GeoPoint2 last)
+        {
+            SnapsFromLastPoint = true;
+            SnapFrom = last;
+        }
+
         /// <summary>The deferred Perpendicular/Tangent target picked at the preceding point prompt, if any.</summary>
         internal CadDeferredSnap DeferredFrom { get; private set; }
 

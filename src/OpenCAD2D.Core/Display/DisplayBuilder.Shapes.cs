@@ -243,11 +243,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether an arc's record gives it the same start and end angle, which AutoCAD 2021 draws as the one point at that
-        /// angle: of radius 10 about the origin from 30 to 30 degrees it is the point (8.66, 5). An arc from 0 to 360
-        /// degrees is the whole circle, so the two groups are compared as written and not turned into one turn.
+        /// Whether an arc's record gives it no sweep, which AutoCAD 2021 draws as the one point at its start angle: of
+        /// radius 10 about the origin from 30 to 30 degrees it is the point (8.66, 5), and so from 390 to 30, a whole turn
+        /// written backwards. An arc from 0 to 360 degrees, or from -30 to 330, is the whole circle, so the two groups are
+        /// compared as written and not turned into one turn.
         /// </summary>
-        private static bool IsUnswept(DxfArc arc)
+        internal static bool IsUnswept(DxfArc arc)
         {
             // Angles more than that apart once turned into one turn are apart as written too.
             double turned = Math.Abs(arc.EndAngle - arc.StartAngle);
@@ -257,7 +258,8 @@ namespace OpenCAD2D
                 return false;
             }
 
-            return Math.Abs(Written(51, 360.0) - Written(50, 0.0)) <= UnsweptDegrees;
+            double sweep = Written(51, 360.0) - Written(50, 0.0);
+            return sweep <= UnsweptDegrees && Math.Abs(Math.IEEERemainder(sweep, 360.0)) <= UnsweptDegrees;
 
             double Written(int code, double fallback) =>
                 GeometryHelper.Export.Numbers.TryRead(arc.Item.File.ValueOf(arc.Item, code), out double value)
