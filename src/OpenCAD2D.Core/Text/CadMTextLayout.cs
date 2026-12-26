@@ -1222,7 +1222,9 @@ namespace OpenCAD2D
                     bool inked = false;
                     double point = double.NaN;
                     KeyValuePair<double, char> stop =
-                        tab != null ? Stop(format, pen) : default(KeyValuePair<double, char>);
+                        tab != null
+                            ? Stop(format, pen, wraps ? right : double.PositiveInfinity)
+                            : default(KeyValuePair<double, char>);
                     char separator = "., ".IndexOf(stop.Value) >= 0 ? stop.Value : '.';
 
                     // A right, centre or decimal stop places all that follows its tab, to the next tab or the end of the
@@ -1318,6 +1320,33 @@ namespace OpenCAD2D
                         continue;
                     }
 
+                    // A tab that starts its line keeps it where the word after it does not fit, the word going to the next, and is
+                    // left out where its stop is past the width: AutoCAD 2021 lays "\tSteel" 12 wide and 2.5 high on two lines,
+                    // the tab to 10 and then "Steel", and 9 wide as "Steel" alone.
+                    if (
+                        wraps
+                        && !any
+                        && tab != null
+                        && !((start - origin - moved) + (inkRight - inkLeft) <= right - line.Left + 1E-9)
+                    )
+                    {
+                        if (stop.Key <= right + 1E-9)
+                        {
+                            tab.X = pen;
+                            tab.Advance = stop.Key - pen;
+                            line.Atoms.Add(tab);
+                            line.HasTab = true;
+                            moved = 0.0;
+                            End(line);
+                            line = Start(format, align, false, false);
+                            pen = line.Left;
+                            origin = line.Left;
+                        }
+
+                        i = j;
+                        continue;
+                    }
+
                     // A word that ends on the width fits, as "with end" 21.62 wide in opencad2d 4.5 high stays one line in AutoCAD 2021 (21.615 gives two).
                     if (wraps && any && !((start - origin - moved) + (inkRight - inkLeft) <= right - line.Left + 1E-9))
                     {
@@ -1380,12 +1409,16 @@ namespace OpenCAD2D
                 return line;
             }
 
-            /// <summary>The stop a tab moves the pen to: the next of the paragraph's past the pen, then the next of every four heights.</summary>
-            private KeyValuePair<double, char> Stop(Format format, double pen)
+            /// <summary>
+            /// The stop a tab moves the pen to: the next of the paragraph's past the pen and short of
+            /// <paramref name="right"/>, then the next of every four heights. AutoCAD 2021 passes over a stop set on or past the
+            /// width: 20 wide and 2.5 high, a tab to 37.5 or to 20 goes to 10.
+            /// </summary>
+            private KeyValuePair<double, char> Stop(Format format, double pen, double right)
             {
                 foreach (KeyValuePair<double, char> stop in format.Tabs)
                 {
-                    if (stop.Key > pen + (1E-6 * _h))
+                    if (stop.Key > pen + (1E-6 * _h) && stop.Key < right - 1E-9)
                     {
                         return stop;
                     }

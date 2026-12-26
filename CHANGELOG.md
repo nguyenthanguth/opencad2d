@@ -4,6 +4,12 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** PDFIMPORT and -PDFIMPORT draw forms nested up to 100 deep (12 before: of 30 forms one in another, what lay
+deeper was left out), and a clip path that crosses itself, a pentagram or a bow tie, cuts nothing, as in AutoCAD 2021
+(a pentagram cut to a pentagon).
+
+**FIXED.** MATCHPROP of a pattern onto an annotative hatch that was solid or a gradient writes the lines at every
+annotation scale, each at its size, where the other scales were left with none.
 **FIXED.** With the library after GeometryHelper 15.0.0: EXPLODE of a hatch draws nothing along the edge of a hole or a slit
 and cuts a line that crosses a slit, as AutoCAD 2021 does; backwards and upside-down texts of a mirrored block are turned
 over as AutoCAD turns them; the attributes of a mirrored block on a tilted plane take AutoCAD's angle; U after a change of
@@ -245,6 +251,23 @@ in a turned UCS are laid out along its axes.
 
 **FIXED.** A second annotation scale added to a dimension in a plane seen from below has its picture the right way
 round.
+
+**FIXED.** Dimensions: DIMSD1 and DIMSD2 of linear and aligned dimensions whose words were moved or stand past the ends
+keep the line AutoCAD 2021 keeps; words of a dimension are parted at the first `\\X`, even `\\\\X`, and a second `\\X` is
+printed as typed, in an MTEXT too.
+
+**FIXED.** MTEXT tab stops set on or past the width are passed over, and a tab that starts its line stays alone where the word
+after it does not fit, as AutoCAD 2021 lays them.
+
+**FIXED.** Drawing: the words of complex linetypes in a scaled viewport are covered by what is drawn later, a wipeout among
+it; a layout of five or more viewport scales no longer sets them anew at every frame (6 viewports, 10,000 `GAS_LINE`
+lines: 76 ms to 2 ms); lines, arcs and circles at a height in tilted blocks, and clipped references in a viewport with a
+3D view, are drawn where AutoCAD 2021 draws them; a decomposed letter in `opencad2d.shx` is drawn composed; the preview
+of HATCH with a corner origin and several areas is phased as the hatch made.
+
+**CHANGED.** Opening a DXF writes into each fitted or aligned TEXT the width factor or height that fills its two points,
+as AutoCAD 2021 saves it, where the letters of its font are read (one with `%%c` in a TrueType font keeps what the file
+says: its diameter sign is not measured as AutoCAD measures it).
 
 **CHANGED.** Fitted and aligned texts of a DXF keep the factor they were measured by until the text, its style or the
 fonts change: 20,000 are drawn again in about 110 ms where each build took about 420 ms; the first build takes as long as

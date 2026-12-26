@@ -3154,7 +3154,8 @@ namespace OpenCAD2D.Wpf
             HashSet<string> only,
             ISet<string> frozen,
             int background,
-            SKRectI? clipRows = null
+            SKRectI? clipRows = null,
+            DisplayList2 words = null
         )
         {
             double zoom = m.Scale;
@@ -3256,11 +3257,30 @@ namespace OpenCAD2D.Wpf
                     int shownCount = shown?.Count ?? items.Count;
                     int moreCount = more?.Count ?? 0;
 
-                    while (a < shownCount || b < moreCount)
+                    int w = 0;
+                    int wordCount = words?.Count ?? 0;
+
+                    while (a < shownCount || b < moreCount || w < wordCount)
                     {
+                        // A word comes right after the item it belongs to: before the first item past that one.
+                        bool isWord =
+                            w < wordCount
+                            && (
+                                (a >= shownCount && b >= moreCount)
+                                || words.WordsAfter[w]
+                                    < (
+                                        shown == null ? a
+                                        : a < shownCount && (b >= moreCount || shown[a] < more[b]) ? shown[a]
+                                        : more[b]
+                                    )
+                            );
                         int itemIndex;
 
-                        if (shown == null)
+                        if (isWord)
+                        {
+                            itemIndex = w++;
+                        }
+                        else if (shown == null)
                         {
                             itemIndex = a++;
                         }
@@ -3278,7 +3298,7 @@ namespace OpenCAD2D.Wpf
                             itemIndex = more[b++];
                         }
 
-                        if (boxes != null)
+                        if (boxes != null && !isWord)
                         {
                             int k = 4 * itemIndex;
 
@@ -3293,7 +3313,7 @@ namespace OpenCAD2D.Wpf
                             }
                         }
 
-                        DisplayItem2 item = items[itemIndex];
+                        DisplayItem2 item = isWord ? words.Items[itemIndex] : items[itemIndex];
 
                         if (
                             preRejectQuery
@@ -3306,7 +3326,10 @@ namespace OpenCAD2D.Wpf
                         }
 
                         // What is shown of a clipped item is within its clip's box: one clipped right off the view is left out.
-                        if ((shown == null || item.BlockClip != null) && !item.VisibleBounds.Intersects(visible))
+                        if (
+                            (shown == null || isWord || item.BlockClip != null)
+                            && !item.VisibleBounds.Intersects(visible)
+                        )
                         {
                             continue;
                         }
@@ -7205,6 +7228,8 @@ namespace OpenCAD2D.Wpf
                             clipRows = SKRectI.Ceiling(localClip);
                         }
 
+                        // The words of the complex linetypes, which the list set where its patterns were laid out, are set again at the
+                        // places the viewport's layout gives them, each drawn after the item it belongs to.
                         DrawList(
                             canvas,
                             document,
@@ -7219,35 +7244,9 @@ namespace OpenCAD2D.Wpf
                             null,
                             viewport.FrozenLayers,
                             paperBackground,
-                            clipRows
+                            clipRows,
+                            DashesLaidOut ? null : LinetypeTextsOf(document, viewport, _dashZoomFactor)
                         );
-
-                        // The words of the complex linetypes, which the list set where its patterns were laid out, are set again at the
-                        // places the viewport's layout gives them, after the shapes.
-                        if (!DashesLaidOut)
-                        {
-                            DisplayList2 words = LinetypeTextsOf(document, viewport, _dashZoomFactor);
-
-                            if (words != null)
-                            {
-                                DrawList(
-                                    canvas,
-                                    document,
-                                    document?.ModelSpace,
-                                    words,
-                                    inner,
-                                    visible,
-                                    options,
-                                    null,
-                                    null,
-                                    null,
-                                    null,
-                                    viewport.FrozenLayers,
-                                    paperBackground,
-                                    clipRows
-                                );
-                            }
-                        }
                     }
                 }
                 finally
