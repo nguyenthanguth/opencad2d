@@ -65,8 +65,15 @@ namespace OpenCAD2D.Viewer
         /// Makes a scene of the window of the list alone, its units the pixels of the window's scale; its images are those
         /// <paramref name="whole"/>, the scene of the whole list on the same ground, read.
         /// </summary>
-        public ViewerScene(DisplayList2 list, int background, bool lineWeights, ViewerWindow window, ViewerScene whole)
-            : this(list, background, lineWeights, null, 1.0, window, window.Scale, whole._pictures) { }
+        public ViewerScene(
+            DisplayList2 list,
+            int background,
+            bool lineWeights,
+            ViewerWindow window,
+            ViewerScene whole,
+            Func<DisplayItem2, bool> shows = null
+        )
+            : this(list, background, lineWeights, null, 1.0, window, window.Scale, whole._pictures, null, shows) { }
 
         // The model space a viewport shows is a scene of its own, without its frozen layers, its patterns at the viewport's factor.
         private ViewerScene(
