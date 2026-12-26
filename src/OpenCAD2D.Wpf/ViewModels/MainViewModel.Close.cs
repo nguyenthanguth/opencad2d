@@ -256,6 +256,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _sheetSetManager?.ReleaseLocks();
+            WriteKeptVariables();
             SaveCommandUse();
             CloseAutosaveSessionMarker();
             return true;

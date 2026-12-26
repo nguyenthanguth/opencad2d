@@ -32,15 +32,31 @@ namespace OpenCAD2D
             .Select(name => new CadFontFace(name, null, null, null))
             .ToArray();
 
-        /// <summary>The first of the fallback fonts, in the weight and slant asked, that has a letter; null where none has it.</summary>
-        private static DxfTrueTypeFont Fallback(int number, bool bold, bool italic)
+        /// <summary>
+        /// The font the canvas draws a letter a face lacks from, where it has it (<see cref="CadTrueTypeFonts.FallbackFamily"/>),
+        /// so that the outlines are those of the letters shown and measured; else the first of the fallback fonts, in the
+        /// weight and slant asked, that has the letter; null where none has it. The canvas draws its font at the em of the
+        /// text's, not as high in its capitals: <paramref name="em"/> is what the size by the capitals is multiplied by
+        /// for that, 1 for a font of the list.
+        /// </summary>
+        private static DxfTrueTypeFont Fallback(string fontName, int number, bool bold, bool italic, out double em)
         {
-            foreach (CadFontFace face in Fallbacks)
+            em = 1.0;
+            string shown = CadTrueTypeFonts.FallbackFamily?.Invoke(fontName, bold, italic, number);
+            IEnumerable<CadFontFace> faces =
+                shown == null ? Fallbacks : new[] { new CadFontFace(shown, null, null, null) }.Concat(Fallbacks);
+
+            foreach (CadFontFace face in faces)
             {
                 DxfTrueTypeFont file = CadTextInk.Of(face, bold, italic).TrueType;
 
                 if (file != null && file.Above > 0.0 && file.GlyphOf(number) != null)
                 {
+                    if (shown != null && face.Name == shown && CadTextInk.CanvasEm != null)
+                    {
+                        em = CadTextInk.CanvasEm(fontName, bold, italic) / CadTextInk.CanvasEm(shown, bold, italic);
+                    }
+
                     return file;
                 }
             }
@@ -267,17 +283,20 @@ namespace OpenCAD2D
                     DxfTrueTypeFont from = linked ?? file;
                     DxfFont.Glyph glyph = from.GlyphOf(number);
 
-                    // A letter the font lacks is taken from the font that has it, its capitals as high as the font's own.
+                    // A letter the font lacks is taken from the font that has it, at the size the canvas draws it, else its
+                    // capitals as high as the font's own.
+                    double em = 1.0;
+
                     if (glyph == null && number >= 0x80 && !(number <= 0xFFFF && char.IsWhiteSpace((char)number)))
                     {
-                        from = Fallback(number, text.IsBold, text.IsItalic) ?? file;
+                        from = Fallback(text.FontName, number, text.IsBold, text.IsItalic, out em) ?? file;
                         glyph = from.GlyphOf(number);
                     }
 
                     double unit =
                         linked != null ? size
                         : ReferenceEquals(from, file) ? 1.0
-                        : file.Above / from.Above;
+                        : file.Above / from.Above * em;
                     IReadOnlyList<double[]> outline = from.OutlineOf(number);
 
                     if (outline != null && outline.Count > 0)

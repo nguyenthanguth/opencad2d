@@ -35,6 +35,10 @@ namespace OpenCAD2D.Lisp
             internal Dictionary<string, KeyValuePair<CadClipboardData, string>> Erased { get; } =
                 new Dictionary<string, KeyValuePair<CadClipboardData, string>>(StringComparer.OrdinalIgnoreCase);
 
+            /// <summary>The entity <c>entnext</c> gave after each entity <c>entdel</c> erased, by its handle: AutoCAD 2021 walks on from an erased one.</summary>
+            internal Dictionary<string, string> Following { get; } =
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
             /// <summary>The extension dictionary (its handle) of each object <c>entdel</c> erased, by the handle the object had: it stays in the drawing, readable, and a second <c>entdel</c> gives it to the entity brought back.</summary>
             internal Dictionary<string, string> Extensions { get; } =
                 new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -1227,7 +1231,7 @@ namespace OpenCAD2D.Lisp
 
             if (found == null)
             {
-                return null;
+                return NextOfErased(document, state, handle);
             }
 
             // The BLOCK that opens a definition goes on to the first entity of the block, nil for an empty block, whose ENDBLK
@@ -1482,6 +1486,7 @@ namespace OpenCAD2D.Lisp
 
             CadSpace space = document.FindSpace(handle);
             string note = (entity as DxfLeader)?.AnnotationHandle;
+            string following = Following(session, state, entity);
             CadClipboardData keptData = null;
             string keptExtension = null;
 
@@ -1533,6 +1538,8 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            state.Following[handle] = following;
+
             if (keptData != null)
             {
                 state.Erased[handle] = new KeyValuePair<CadClipboardData, string>(keptData, space?.Name);
@@ -1557,6 +1564,42 @@ namespace OpenCAD2D.Lisp
             }
 
             return name;
+        }
+
+        /// <summary>The entity <c>entnext</c> gives after an entity and the records that follow it; null at the last.</summary>
+        private static string Following(CadCommandSession session, DrawingState state, DxfEntity entity)
+        {
+            var next = EntNext(session, state, new LispEntityName(entity.Handle)) as LispEntityName;
+
+            while (next != null && FindItem(session.Document, next.Handle)?.Parent == entity.Item)
+            {
+                next = EntNext(session, state, next) as LispEntityName;
+            }
+
+            return next?.Handle;
+        }
+
+        // What entnext gives of an erased entity: the one that followed it, or where that is erased too the one after that.
+        private static object NextOfErased(CadDocument document, DrawingState state, string handle)
+        {
+            for (int i = 0; i < state.Following.Count; i++)
+            {
+                if (!state.Following.TryGetValue(handle, out string next) || next == null)
+                {
+                    return null;
+                }
+
+                string now = state.Resolve(next, document);
+
+                if (FindItem(document, now) != null)
+                {
+                    return new LispEntityName(now);
+                }
+
+                handle = next;
+            }
+
+            return null;
         }
 
         /// <summary>Whether an entity is on a locked layer, which <c>entmod</c> and <c>entdel</c> leave as it is.</summary>

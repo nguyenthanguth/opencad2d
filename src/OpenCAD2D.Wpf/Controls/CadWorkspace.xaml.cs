@@ -1375,6 +1375,7 @@ namespace OpenCAD2D.Wpf
                     CadQuestionWindow.AskSave(Window.GetWindow(this), new[] { document });
                 _model.AskSaveAll = documents => CadQuestionWindow.AskSave(Window.GetWindow(this), documents);
                 _model.AskOpenReadOnly = line => CadQuestionWindow.AskOpenReadOnly(Window.GetWindow(this), line);
+                _model.AskRecover = line => CadQuestionWindow.AskRecover(Window.GetWindow(this), line);
                 _model.AskPublishInProgress = publish =>
                     CadQuestionWindow.AskPublishInProgress(Window.GetWindow(this), publish);
                 _model.PickColor = dialog => SelectColorWindow.Pick(Window.GetWindow(this), dialog);

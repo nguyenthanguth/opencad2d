@@ -6266,6 +6266,13 @@ namespace OpenCAD2D.Wpf
             return width / 100.0;
         }
 
+        /// <summary>
+        /// The family <see cref="MeasureWidth"/> takes a letter from that the face of a name lacks, for
+        /// <see cref="CadTrueTypeFonts.FallbackFamily"/>; null where no face has it.
+        /// </summary>
+        internal static string FallbackFamilyOf(string family, bool bold, bool italic, int letter) =>
+            CadGlyphFallback.Other(DrawnFace(family, "Arial", bold, italic), letter)?.FamilyName;
+
         private static SKFont MeasuredFontOf(SKTypeface face, float size) =>
             MeasuredFonts.TryGetValue((face, size), out SKFont font)
                 ? font

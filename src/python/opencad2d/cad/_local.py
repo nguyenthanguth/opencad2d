@@ -1140,15 +1140,18 @@ def documents() -> Documents:
     return _tool.documents()
 
 
-def open_drawing(path: str) -> Drawing:
+def open_drawing(path: str, recover: bool = False) -> Drawing:
     """Open a drawing file in the app, as OPEN does, and return it (the open one where it already is).
+
+    With ``recover`` a damaged file is opened as what can be read of it, as AutoCAD's RECOVER does, as a drawing
+    with no file; without it a damaged DWG is refused.
 
     Example:
         drawing = open_drawing(r"C:\\plans\\plan.dxf")   # shown in the app; open_drawing again gives the same one
     """
     if not _tool.in_tool():
         raise _inside_only("open_drawing")
-    return _tool.open_drawing(os.path.abspath(path))
+    return _tool.open_drawing(os.path.abspath(path), recover)
 
 
 def new_drawing(template: str | None = None) -> Drawing:
@@ -1162,14 +1165,27 @@ def new_drawing(template: str | None = None) -> Drawing:
     return _tool.new_drawing(None if template is None else os.path.abspath(template))
 
 
-def open_file(path: str) -> Drawing:
+def open_file(path: str, recover: bool = False) -> Drawing:
     """Open a DXF or DWG file with no app: ``open_file("plan.dxf")``. Changes reach the file after ``save()``.
+
+    With ``recover`` a damaged file is opened as what can be read of it, as AutoCAD's RECOVER does: the drawing has
+    no file, so ``save_as`` it under another name. A sound file opens as without it.
 
     Example:
         drawing = open_file("plan.dxf")       # drawing.name == "plan.dxf", drawing.is_modified == False
         len(drawing.entities())               # 5 for the drawing built under Drawing.save_as
     """
-    return Drawing(_LocalBackend(_cad.CadDocument.Open(os.path.abspath(path))))
+    full = os.path.abspath(path)
+
+    try:
+        document = _cad.CadDocument.Open(full)
+    except Exception:
+        if not recover:
+            raise
+
+        document, _report = _cad.CadRecovery.Open(full)
+
+    return Drawing(_LocalBackend(document))
 
 
 def new_file() -> Drawing:

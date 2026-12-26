@@ -624,6 +624,8 @@ namespace OpenCAD2D
                 }
             }
 
+            RefuseOverRecovered(document, full);
+
             // The file of another drawing open in the app is no more to be overwritten than this one's: the app would hold a drawing its file no longer is.
             CheckNotOtherOpenDrawing(document, full);
 
@@ -635,6 +637,17 @@ namespace OpenCAD2D
             }
 
             return full;
+        }
+
+        // The damaged file a drawing was recovered from is written by no request.
+        private static void RefuseOverRecovered(CadDocument document, string full)
+        {
+            string why = CadRecovery.RefusalToWriteOver(document, full);
+
+            if (why != null)
+            {
+                throw new Refusal(why);
+            }
         }
 
         /// <summary>Creates any missing parent folders of <paramref name="full"/> for <paramref name="work"/>, and deletes the empty folders it created if the job fails.</summary>

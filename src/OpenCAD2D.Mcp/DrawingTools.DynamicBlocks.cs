@@ -238,7 +238,7 @@ namespace OpenCAD2D.Mcp
                     );
                 }
 
-                return new ChangedResult { Changed = changed.Count, Handles = changed };
+                return Reshaped(drawing, changed);
             });
 
         [McpServerTool(
@@ -262,8 +262,20 @@ namespace OpenCAD2D.Mcp
                     "reset_block",
                     new CadMakeArgs().Set("handles", list.ToArray())
                 );
-                return new ChangedResult { Changed = changed.Count, Handles = changed };
+                return Reshaped(drawing, changed);
             });
+
+        // What a change of dynamic blocks answers, with what the reshaped blocks left out.
+        private static ChangedResult Reshaped(IDrawingBackend drawing, IReadOnlyList<string> changed)
+        {
+            IReadOnlyList<string> said = Editing(drawing).MadeNotices;
+            return new ChangedResult
+            {
+                Changed = changed.Count,
+                Handles = changed,
+                Notices = said.Count > 0 ? said : null,
+            };
+        }
 
         // A list of objects as a member of the spec; nothing where it is left out.
         private static string List(string key, System.Text.Json.Nodes.JsonObject[] items) =>

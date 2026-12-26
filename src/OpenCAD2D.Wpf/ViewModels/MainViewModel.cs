@@ -235,6 +235,7 @@ namespace OpenCAD2D.Wpf
 
             // The runs of an MTEXT of several looks are put one after another as the canvas measures their letters.
             CadTrueTypeFonts.MeasureWidth = SkiaCanvasRenderer.MeasureWidth;
+            CadTrueTypeFonts.FallbackFamily = SkiaCanvasRenderer.FallbackFamilyOf;
             CadTextInk.CanvasEm = SkiaCanvasRenderer.DrawnEm;
         }
 
@@ -985,7 +986,7 @@ namespace OpenCAD2D.Wpf
                     // Let go before the recovery reads it and shows what it saves.
                     held?.Dispose();
                     held = null;
-                    return OpenRecovered(full, ex);
+                    return OpenRecovered(full, ex, unasked: _openUnasked);
                 }
 
                 if (readOnly)

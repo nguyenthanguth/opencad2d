@@ -638,131 +638,21 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Attaches a multileader's words from above and below or from the sides, and puts its content base and the ends of its
-        /// leaders where AutoCAD 2021 puts them: vertical, under the middle of the words by the landing gap, the leader of an
-        /// arrow above the words above them; horizontal, beside the words by the gap at the height the side is attached at, the
-        /// leader a dogleg away along its own direction.
+        /// leaders where AutoCAD 2021 puts them (<c>DxfMLeader.TurnTextAttachment</c>), the words measured as they are drawn.
         /// </summary>
         private static void TurnAttachment(CadDocument document, DxfMLeader mleader, bool vertical)
         {
-            bool was = CadCommands.AttachedVertically(mleader);
-            mleader.TextAttachmentDirection = vertical
-                ? DxfTextAttachmentDirection.AttachmentVertical
-                : DxfTextAttachmentDirection.AttachmentHorizontal;
-
-            DxfMText words = mleader.MText;
-
-            // Nothing moves where the words are attached so already.
-            if (was == vertical || mleader.ContentType != DxfContentType.MTextContent || words == null)
-            {
-                return;
-            }
+            DxfMText words = mleader.ContentType == DxfContentType.MTextContent ? mleader.MText : null;
 
             // The words are measured as they are drawn, in the fonts of the drawing.
-            CadMTextLayout layout = document.LayoutOf(words);
-            double width = layout.ActualWidth;
-            double height = layout.ActualHeight;
-            double line = Math.Min(words.TextHeight, height);
-            GeoVector3 along = words.ReadingDirection.Normalize();
-            GeoVector3 up = words.Normal.CrossProduct(along);
-            double gap = mleader.LandingGap * mleader.Scale;
-            int column = ((int)words.Attachment - 1) % 3;
-            GeoPoint3 left = words.Location - along * (width * column / 2.0);
-            GeoPoint3 under = left + along * (width / 2.0) - up * (height + gap);
-            GeoPoint3 over = left + along * (width / 2.0) + up * gap;
-            GeoPoint3 middle = left + along * (width / 2.0) - up * (height / 2.0);
-            List<KeyValuePair<int, string>> groups = CadCommands.ContextGroups(mleader);
-            int first = groups.FindIndex(g => g.Key == 302);
-            GeoPoint3? based = null;
-
-            for (int start = first; start >= 0; start = groups.FindIndex(start + 1, g => g.Key == 302))
-            {
-                int end = groups.FindIndex(start + 1, g => g.Key == 303);
-                end = end < 0 ? groups.Count : end;
-                int drawn = groups.FindIndex(start, end - start, g => g.Key == 304);
-
-                for (int i = start; i < end; i++)
-                {
-                    if (groups[i].Key == 271)
-                    {
-                        groups[i] = new KeyValuePair<int, string>(271, vertical ? "1" : "0");
-                    }
-                }
-
-                int vertex = drawn < 0 ? start : drawn;
-
-                if (vertical)
-                {
-                    if (drawn >= 0)
-                    {
-                        // The arrow is the first point of the first line of the leader.
-                        GeoPoint3 arrow = PointAt(groups, drawn, end, 10, middle);
-                        Put(groups, start, vertex, 10, (arrow - middle).DotProduct(up) > 0.0 ? over : under);
-                    }
-
-                    based = based ?? under;
-                }
-                else
-                {
-                    // The arrow says on which side of the words the leader stands: the dogleg's direction (11) of a leader
-                    // attached from above or below is turned over by AutoCAD, and is written again from the side.
-                    bool fromLeft;
-
-                    if (drawn >= 0)
-                    {
-                        fromLeft = (PointAt(groups, drawn, end, 10, middle) - middle).DotProduct(along) < 0.0;
-                        GeoVector3 toward = fromLeft ? along : -along;
-                        // Nought added so that no -0 is written.
-                        var way = new GeoPoint3(toward.X + 0.0, toward.Y + 0.0, toward.Z + 0.0);
-                        Put(groups, start, vertex, 11, way);
-                    }
-                    else
-                    {
-                        GeoPoint3 way = PointAt(groups, start, vertex, 11, new GeoPoint3(1.0, 0.0, 0.0));
-                        fromLeft = along.X * way.X + along.Y * way.Y + along.Z * way.Z >= 0.0;
-                    }
-
-                    DxfTextAttachmentType type = CadCommands.ContextAttachment(
-                        mleader,
-                        fromLeft ? DxfLeaderDirectionType.LeftLeader : DxfLeaderDirectionType.RightLeader
-                    );
-                    GeoPoint3 beside =
-                        left + along * (fromLeft ? -gap : width + gap) - up * AttachmentDepth(type, line, height);
-                    int dogleg = groups.FindIndex(start, vertex - start, g => g.Key == 40);
-                    double length = mleader.EnableDogleg && dogleg >= 0 ? Read(groups[dogleg].Value) : 0.0;
-                    double sign = fromLeft ? -length : length;
-                    Put(groups, start, vertex, 10, beside + along * sign);
-                    based = based ?? beside;
-                }
-            }
-
-            if (based != null)
-            {
-                Put(groups, 0, first, 10, based.Value);
-            }
-
-            mleader.SetContextData(groups);
-        }
-
-        /// <summary>How far below the top of the words a side's leader meets them.</summary>
-        private static double AttachmentDepth(DxfTextAttachmentType type, double line, double height)
-        {
-            switch (type)
-            {
-                case DxfTextAttachmentType.AttachmentTopOfTop:
-                    return 0.0;
-                case DxfTextAttachmentType.AttachmentMiddleOfTop:
-                    return line / 2.0;
-                case DxfTextAttachmentType.AttachmentBottomOfTop:
-                case DxfTextAttachmentType.AttachmentBottomOfTopLine:
-                    return line;
-                case DxfTextAttachmentType.AttachmentMiddleOfBottom:
-                    return height - line / 2.0;
-                case DxfTextAttachmentType.AttachmentBottomOfBottom:
-                case DxfTextAttachmentType.AttachmentBottomLine:
-                    return height;
-                default:
-                    return height / 2.0;
-            }
+            CadMTextLayout layout = words == null ? null : document.LayoutOf(words);
+            mleader.TurnTextAttachment(
+                vertical
+                    ? DxfTextAttachmentDirection.AttachmentVertical
+                    : DxfTextAttachmentDirection.AttachmentHorizontal,
+                layout?.ActualWidth ?? 0.0,
+                layout?.ActualHeight ?? 0.0
+            );
         }
 
         /// <summary>The point of the groups of a code (and 10, 20 on) within a run of context groups.</summary>

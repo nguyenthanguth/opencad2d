@@ -831,7 +831,10 @@ namespace OpenCAD2D
                             return number && v > 0.0 ? null : notPositive;
                         case "Rotation":
                             write = e => ((DxfDBText)e).Rotation = Direction(db, v);
-                            return number ? null : notNumber;
+                            return !number ? notNumber
+                                : CadCommands.IsSpanned((DxfDBText)entity)
+                                    ? "An aligned or fitted text is turned by its two points."
+                                : null;
                         case "Position X":
                         case "Position Y":
                         case "Position Z":

@@ -75,6 +75,30 @@ namespace OpenCAD2D.Mcp
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<string> NotRead { get; set; }
+
+        /// <summary>Gets or sets what <c>open_drawing</c> with recover found of a damaged file; omitted for a file opened as it is.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public RecoveryResult Recovery { get; set; }
+    }
+
+    /// <summary>
+    /// What was found of a damaged file that was recovered: how many things, how many were fixed, and a sentence each of the
+    /// first 20 and of what was lost. The drawing has no file, so <c>save</c> needs a path, not the damaged file's.
+    /// </summary>
+    internal sealed class RecoveryResult
+    {
+        public RecoveryResult(int found, int fixedCount, IReadOnlyList<string> messages)
+        {
+            Found = found;
+            Fixed = fixedCount;
+            Messages = messages;
+        }
+
+        public int Found { get; }
+
+        public int Fixed { get; }
+
+        public IReadOnlyList<string> Messages { get; }
     }
 
     /// <summary>What <c>info</c> answers.</summary>
@@ -287,6 +311,10 @@ namespace OpenCAD2D.Mcp
         public int Changed { get; set; }
 
         public IReadOnlyList<string> Handles { get; set; }
+
+        /// <summary>Gets or sets what was said of the change, as entities not in a reshaped block; omitted where nothing.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<string> Notices { get; set; }
     }
 
     /// <summary>What <c>undo</c> answers.</summary>

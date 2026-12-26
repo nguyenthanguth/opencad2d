@@ -32,8 +32,47 @@ namespace OpenCAD2D.Mcp
         public CadDocument Document { get; }
 
         /// <summary>Opens a DXF or DWG file.</summary>
-        public static LocalBackend Open(string path) =>
-            new LocalBackend(CadDocument.Open(System.IO.Path.GetFullPath(path)));
+        public static LocalBackend Open(string path) => Open(path, false, out _);
+
+        /// <summary>
+        /// Opens a DXF or DWG file, a damaged one as what can be read of it where <paramref name="recover"/> is set; the
+        /// report is null where it was opened as it is.
+        /// </summary>
+        /// <exception cref="ArgumentException">Thrown for a damaged DWG not asked to be recovered, and where nothing can be.</exception>
+        public static LocalBackend Open(string path, bool recover, out DxfRepairReport report)
+        {
+            string full = System.IO.Path.GetFullPath(path);
+            report = null;
+
+            try
+            {
+                return new LocalBackend(CadDocument.Open(full));
+            }
+            catch (Exception ex)
+                when (!(
+                        ex is IOException
+                        || ex is UnauthorizedAccessException
+                        || ex is ArgumentException
+                        || ex is NotSupportedException
+                        || ex is OutOfMemoryException
+                    ) && (recover || CadDrawingFile.IsDwg(full))
+                )
+            {
+                if (!recover)
+                {
+                    throw new ArgumentException(CadRecovery.NotAsked(System.IO.Path.GetFileName(full)), ex);
+                }
+
+                CadDocument recovered = CadRecovery.Open(full, out report);
+
+                if (CadRecovery.NothingRecovered(report))
+                {
+                    throw new ArgumentException("Nothing could be recovered of " + full + ".", ex);
+                }
+
+                return new LocalBackend(recovered);
+            }
+        }
 
         /// <summary>
         /// Makes a blank drawing with no file, the app's new metric drawing (<see cref="CadTemplate.CreateMetric"/>): AutoCAD
@@ -701,6 +740,7 @@ namespace OpenCAD2D.Mcp
             }
 
             target = System.IO.Path.GetFullPath(target);
+            RefuseOverRecovered(target);
 
             if (Path != null && CadPaths.CompareFiles(Path, target) == CadFileComparison.Same)
             {
@@ -709,6 +749,18 @@ namespace OpenCAD2D.Mcp
 
             Document.SavingInGroup(() => Document.SaveAs(target, null, SaveBackup.Value));
             return target;
+        }
+
+        /// <summary>Refuses to write the damaged file the drawing was recovered from.</summary>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="target"/> is that file.</exception>
+        internal void RefuseOverRecovered(string target)
+        {
+            string why = CadRecovery.RefusalToWriteOver(Document, target);
+
+            if (why != null)
+            {
+                throw new ArgumentException(why);
+            }
         }
 
         public byte[] RenderPng(RenderRequest request)

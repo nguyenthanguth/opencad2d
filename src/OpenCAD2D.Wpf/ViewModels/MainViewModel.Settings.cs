@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Windows.Input;
+using System.Windows.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Plugins;
@@ -483,6 +485,19 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        private static readonly TimeSpan KeptVariableBurst = TimeSpan.FromSeconds(2);
+
+        // Far more than a person sets in the span: only a program's sets are held back.
+        private const int KeptVariablesAtOnce = 10;
+
+        private DispatcherTimer _keptVariableTimer;
+
+        private Stopwatch _keptVariableSpan;
+
+        private int _keptVariableWrites;
+
+        private bool _keptVariablesUnwritten;
+
         /// <summary>Persists changed registry-stored system variables (including LWUNITS and LWDEFAULT) into GlobalSettings and propagates them to open drawings.</summary>
         private void KeepAppVariables(CadCommandSession session)
         {
@@ -561,7 +576,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            ChangeSettings(
+            KeepVariables(
                 s =>
                 {
                     foreach (KeyValuePair<string, string> pair in changed)
@@ -600,6 +615,62 @@ namespace OpenCAD2D.Wpf
                         variable.SeedValue(file.Session, parsed);
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// Keeps variables set from outside a command: <see cref="KeptVariablesAtOnce"/> sets within
+        /// <see cref="KeptVariableBurst"/> are each written to the settings file at once; those beyond are in use at once
+        /// and written together when the span is over, so that a program setting a variable a thousand times does not write
+        /// the file a thousand times. A crash loses no more than that span.
+        /// </summary>
+        /// <param name="change">What to change.</param>
+        /// <param name="what">What was changed, for the log line.</param>
+        private void KeepVariables(Action<GlobalSettings> change, string what)
+        {
+            if (_keptVariableSpan == null || _keptVariableSpan.Elapsed >= KeptVariableBurst)
+            {
+                _keptVariableSpan = Stopwatch.StartNew();
+                _keptVariableWrites = 0;
+            }
+
+            if (_keptVariableWrites < KeptVariablesAtOnce)
+            {
+                _keptVariableWrites++;
+                _keptVariableTimer?.Stop();
+                _keptVariablesUnwritten = false;
+                ChangeSettings(change, what);
+                return;
+            }
+
+            change(_settings);
+            _keptVariablesUnwritten = true;
+
+            if (_keptVariableTimer == null)
+            {
+                _keptVariableTimer = new DispatcherTimer(DispatcherPriority.Background)
+                {
+                    Interval = KeptVariableBurst,
+                };
+                _keptVariableTimer.Tick += (s, e) => WriteKeptVariables();
+            }
+
+            // Not started again by the sets that follow: a burst without an end is still written once a span.
+            if (!_keptVariableTimer.IsEnabled)
+            {
+                _keptVariableTimer.Start();
+            }
+        }
+
+        /// <summary>Writes the kept variables of a burst that are not yet in the settings file.</summary>
+        internal void WriteKeptVariables()
+        {
+            _keptVariableTimer?.Stop();
+
+            if (_keptVariablesUnwritten)
+            {
+                _keptVariablesUnwritten = false;
+                ChangeSettings(_ => { }, "variables were set");
             }
         }
 
