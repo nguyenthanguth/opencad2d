@@ -801,6 +801,7 @@ namespace OpenCAD2D
                 {
                     // The write may run more than once: what is said is that of the last run.
                     leftOut.Clear();
+                    HashSet<string> held = DimensionsHeld(s.Database);
 
                     foreach (KeyValuePair<string, DxfDatabase> step in plan)
                     {
@@ -813,6 +814,8 @@ namespace OpenCAD2D
                             leftOut.AddRange(s.Database.CopyWarnings);
                         }
                     }
+
+                    DrawContextPictures(s.Database, held);
                 }
             );
             c.Session.RaiseDeepCloneEnds(null, null, result.Succeeded);
