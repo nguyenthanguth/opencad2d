@@ -899,8 +899,8 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<string> AutosaveBeforeEnd() => RunAutosave(out _, true);
 
         /// <summary>
-        /// Writes an autosave copy: of <paramref name="before"/> where given, else of the drawing as it stands, a viewport VPMAX
-        /// has maximized written as it was before.
+        /// Writes an autosave copy: of <paramref name="before"/> where given, else of the drawing as it stands, readied as for a
+        /// save (<see cref="CadDocument.ReadiedForCopy"/>).
         /// </summary>
         private static void WriteAutosave(CadDocument document, DxfDatabase before, string copy, string version)
         {
@@ -910,7 +910,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            using (document.MinimizedForOutput())
+            using (document.ReadiedForCopy())
             {
                 CadDrawingFile.Save(document.Database, copy, version, null, null);
             }

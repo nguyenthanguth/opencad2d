@@ -2774,7 +2774,9 @@ namespace OpenCAD2D
         /// The drawing as it stood before the open group of edits, read anew from what the undo list holds, the drawing and its
         /// group left as they are: for the autosave of a drawing whose command waits. Null where no group has written anything,
         /// the drawing as it stands being that one. A header variable set by a step that kept no drawing of its own
-        /// (<c>ORTHOMODE</c>) has its value, and a viewport VPMAX has maximized is as it was before, as a save writes it.
+        /// (<c>ORTHOMODE</c>) has its value, and a viewport VPMAX has maximized is as it was before, as a save writes it. What a
+        /// save writes from beside the drawing is in it too: the UCS, the tiles of model space, the snap and grid of a viewport,
+        /// and the objects ISOLATEOBJECTS hid, shown.
         /// </summary>
         internal DxfDatabase StateBeforeGroup()
         {
@@ -2788,8 +2790,96 @@ namespace OpenCAD2D
             DxfDatabase before = DxfDatabase.Open(bytes, bytes.Length);
             before.UnreadState = state.Unread;
             CopySettingsRun(before);
+            CopyDrafting(before);
             MinimizeCopy(before);
+            _ucs?.WriteTo(before);
+            _tiles?.WriteTo(before);
+
+            foreach (DxfEntity entity in before.Layouts.SelectMany(l => l.BlockTableRecord))
+            {
+                if (IsolationHidden.Contains(entity.Handle))
+                {
+                    entity.Visible = true;
+                }
+            }
+
             return before;
+        }
+
+        /// <summary>
+        /// Readies the drawing shown for a copy written from it while it may still be edited (an autosave): the UCS and the
+        /// tiles of model space written into it, the objects ISOLATEOBJECTS hid shown and a viewport VPMAX has maximized as it
+        /// was before, until the hold is disposed. Unlike <see cref="StateForCopy"/> it is not refused inside a group, as the copy
+        /// written before the app ends on a fault takes the drawing as it stands.
+        /// </summary>
+        /// <returns>The hold, to dispose when the copy is written.</returns>
+        internal IDisposable ReadiedForCopy()
+        {
+            _ucs?.WriteTo(Database);
+            _tiles?.WriteTo(Database);
+            return new CopyHold(ShowIsolated(), MinimizedForOutput());
+        }
+
+        /// <summary>What <see cref="ReadiedForCopy"/> puts back.</summary>
+        private sealed class CopyHold : IDisposable
+        {
+            private readonly List<DxfEntity> _hidden;
+            private readonly IDisposable _minimized;
+
+            public CopyHold(List<DxfEntity> hidden, IDisposable minimized)
+            {
+                _hidden = hidden;
+                _minimized = minimized;
+            }
+
+            public void Dispose()
+            {
+                _minimized.Dispose();
+
+                foreach (DxfEntity entity in _hidden)
+                {
+                    entity.Visible = false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gives a copy the snap and grid of the drawing shown, model space's in the <c>*Active</c> records and a viewport's in
+        /// the viewport: steps that keep no drawing of their own set them, so the state the undo list holds has the old ones.
+        /// </summary>
+        private void CopyDrafting(DxfDatabase copy)
+        {
+            List<DxfViewportTableRecord> from = Database.ViewportTable.Where(IsActive).ToList();
+            List<DxfViewportTableRecord> to = copy.ViewportTable.Where(IsActive).ToList();
+
+            for (int i = 0; i < Math.Min(from.Count, to.Count); i++)
+            {
+                to[i].SnapEnabled = from[i].SnapEnabled;
+                to[i].GridEnabled = from[i].GridEnabled;
+                to[i].SnapIncrements = from[i].SnapIncrements;
+                to[i].GridIncrements = from[i].GridIncrements;
+                to[i].SnapBase = from[i].SnapBase;
+                to[i].SnapAngle = from[i].SnapAngle;
+                to[i].GridMajor = from[i].GridMajor;
+                to[i].IsometricSnapEnabled = from[i].IsometricSnapEnabled;
+                to[i].SnapPair = from[i].SnapPair;
+                to[i].GridDisplay = from[i].GridDisplay;
+            }
+
+            foreach (DxfViewport viewport in copy.Layouts.SelectMany(l => l.BlockTableRecord.OfType<DxfViewport>()))
+            {
+                if (FindEntity(viewport.Handle) is DxfViewport shown)
+                {
+                    viewport.SnapOn = shown.SnapOn;
+                    viewport.GridOn = shown.GridOn;
+                    viewport.SnapIncrement = shown.SnapIncrement;
+                    viewport.GridIncrement = shown.GridIncrement;
+                    viewport.SnapBasePoint = shown.SnapBasePoint;
+                }
+            }
+
+            bool IsActive(DxfViewportTableRecord record) =>
+                string.Equals(record.Name, "*Active", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

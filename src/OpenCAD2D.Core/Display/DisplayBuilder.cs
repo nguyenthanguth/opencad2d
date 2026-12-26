@@ -148,6 +148,10 @@ namespace OpenCAD2D
         /// <summary>The handles of the layout's other viewports that VPMAX turned off while a viewport is maximized; null when no viewport of the space is maximized.</summary>
         private HashSet<string> _maximizedOff;
 
+        // The layers frozen in the sheet's own viewport (VPLAYER in paper space), which the paper's objects on them leave out;
+        // null where it has none, and for model space.
+        private HashSet<string> _sheetFrozen;
+
         /// <summary>One less than how many entities of a space are drawn between two reports of <see cref="Progress"/>, a power of two.</summary>
         private const int ReportEvery = 4095;
 
@@ -983,6 +987,7 @@ namespace OpenCAD2D
 
             string fontFolder = _document?.FontFolder;
             string annotation = AnnotationScaleOf(space);
+            HashSet<string> sheetFrozen = isModel ? null : FrozenOnSheet(space);
             double msLtFactor = ModelSpaceLinetypeScaleFactor(isModel);
 
             if (
@@ -992,6 +997,7 @@ namespace OpenCAD2D
                     || !string.Equals(older.FontFolder, fontFolder, StringComparison.Ordinal)
                     || !string.Equals(older.AnnotationKey, annotation, StringComparison.Ordinal)
                     || older.ModelSpaceLinetypeScale != msLtFactor
+                    || !SameLayers(older.SheetFrozen, sheetFrozen)
                 )
             )
             {
@@ -1009,7 +1015,10 @@ namespace OpenCAD2D
                 FontFolder = fontFolder,
                 AnnotationKey = annotation,
                 ModelSpaceLinetypeScale = msLtFactor,
+                SheetFrozen = sheetFrozen,
             };
+            HashSet<string> previousSheetFrozen = _sheetFrozen;
+            _sheetFrozen = sheetFrozen;
             var root = new Frame(_rootMatrix, _defaultWeight) { Transform3D = _projection };
             string previousSpace = _spaceName;
             HashSet<string> previousMaximizedOff = _maximizedOff;
@@ -1278,6 +1287,7 @@ namespace OpenCAD2D
             {
                 _spaceName = previousSpace;
                 _maximizedOff = previousMaximizedOff;
+                _sheetFrozen = previousSheetFrozen;
                 _constructionStyle = null;
                 _psltscale = previousPsltscale;
                 _msLtFactor = previousMsLtFactor;
@@ -3695,7 +3705,21 @@ namespace OpenCAD2D
             // switched off or frozen never needs.
             LayerState layerState = slot.State;
 
-            if ((layerState != null && !layerState.Visible && !_drawHiddenLayers) || (!shown && !entity.Visible))
+            // A reference's entities are drawn by a builder of its own, under the sheet of the builder showing it.
+            DisplayBuilder sheet = this;
+
+            while (sheet._host != null)
+            {
+                sheet = sheet._host;
+            }
+
+            bool hidden =
+                (layerState != null && !layerState.Visible && !_drawHiddenLayers)
+                || (sheet._sheetFrozen != null && sheet._sheetFrozen.Contains(layerName));
+            // A viewport of the sheet on such a layer loses its frame only and still shows its model space, as AutoCAD 2021's.
+            bool frameHidden = hidden && frame.Depth == 0 && entity is DxfViewport;
+
+            if ((hidden && !frameHidden) || (!shown && !entity.Visible))
             {
                 return;
             }
@@ -3766,7 +3790,7 @@ namespace OpenCAD2D
             switch (entity)
             {
                 case DxfViewport viewport:
-                    DrawViewport(viewport, frame, list, style, handle, layerName);
+                    DrawViewport(viewport, frame, list, style, handle, layerName, frameHidden);
                     return;
                 case DxfDimension dimension:
                 {
@@ -5596,6 +5620,19 @@ namespace OpenCAD2D
             DrawBlockEntities(block, content, inner, list, _refHidden, slabs, levels);
         }
 
+        private static bool SameLayers(HashSet<string> one, HashSet<string> other) =>
+            one == null ? other == null : other != null && one.SetEquals(other);
+
+        /// <summary>The names of the layers frozen in the sheet viewport of a layout's block; null where there are none.</summary>
+        private HashSet<string> FrozenOnSheet(DxfBlockTableRecord space)
+        {
+            DxfViewport sheet = LayoutOf(space)?.GetViewports().FirstOrDefault(v => v.Number == 1);
+            IReadOnlyList<DxfLayerTableRecord> frozen = sheet?.GetFrozenLayers();
+            return frozen == null || frozen.Count == 0
+                ? null
+                : new HashSet<string>(frozen.Select(l => l.Name), StringComparer.OrdinalIgnoreCase);
+        }
+
         /// <summary>
         /// The handles of the other viewports of <paramref name="space"/> that VPMAX turned off while a viewport of that
         /// layout is maximized; null when no viewport of the space is currently maximized.
@@ -5614,7 +5651,8 @@ namespace OpenCAD2D
             DisplayList2 list,
             DisplayStyle style,
             string handle,
-            string layerName
+            string layerName,
+            bool frameHidden
         )
         {
             if (
@@ -5681,6 +5719,7 @@ namespace OpenCAD2D
             {
                 Clip = outline,
                 PaperSpaceLinetypeScale = _psltscale,
+                IsFrameHidden = frameHidden,
             };
 
             // A viewport drawn under a transform, as a paste or scale/rotate preview makes it, follows CadViewportPreview rules.

@@ -544,14 +544,7 @@ namespace OpenCAD2D
                 )
                 {
                     // In PSPACE (CVPORT = 1), AutoCAD 2021's "eXcept current" skips the active layout's id-1 viewport.
-                    foreach (DxfEntity entity in c.Document.CurrentSpace.Block)
-                    {
-                        if (entity is DxfViewport paperVp && !paperVp.IsErased && paperVp.Number == 1)
-                        {
-                            excluded = paperVp;
-                            break;
-                        }
-                    }
+                    excluded = SheetViewport(c.Document);
                 }
 
                 IReadOnlyList<DxfViewport> all = includePaperViewport
@@ -577,11 +570,22 @@ namespace OpenCAD2D
             {
                 viewports.Value = new List<string> { current.Handle };
             }
+            else if (includePaperViewport && SheetViewport(c.Document) is DxfViewport sheet)
+            {
+                // In paper space the current viewport is the sheet's own, as AutoCAD 2021's CVPORT 1.
+                viewports.Value = new List<string> { sheet.Handle };
+            }
             else
             {
                 c.Write("There is no current viewport: enter one (MSPACE) or select one first.");
             }
         }
+
+        /// <summary>The sheet viewport of the layout shown; null in model space and where the layout has none.</summary>
+        private static DxfViewport SheetViewport(CadDocument document) =>
+            document.CurrentSpace.IsModel
+                ? null
+                : document.CurrentSpace.Block?.OfType<DxfViewport>().FirstOrDefault(v => !v.IsErased && v.Number == 1);
 
         private static IEnumerable<CadPrompt> ListViewportFrozenLayers(CadCommandContext c)
         {
