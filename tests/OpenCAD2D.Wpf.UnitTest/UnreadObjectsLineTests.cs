@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
 using OpenCAD2D.TestSupport;
 using Xunit;
 
@@ -38,11 +37,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             DamagedDwg.Write(path);
             MainViewModel model = Model();
             Assert.True(model.Open(path));
-            int before = model.History.Count;
 
             Assert.True(model.Reload(path));
 
-            Assert.Contains(model.History.Skip(before), l => l.Contains("could not be read (damaged 1)"));
+            // A drawing reloaded starts its history afresh: the line stands in it once, the new one.
+            Assert.Single(model.History, l => l.Contains("could not be read (damaged 1)"));
         }
 
         [Fact]

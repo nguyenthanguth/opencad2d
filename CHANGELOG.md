@@ -75,6 +75,42 @@ sheet.
 than 4 096 are kept as the stretches its loops cut and worked out as they are drawn, picked or snapped to, and the
 library keeps the stretches, not the lines. 500 walls of AR-CONC, 37.8 million lines, hold 98 MB where they held 2.3 GB, and a PDF of
 200 of them takes 1.2 GB where it took 2.8 GB. Pixels, PDF and SVG files, picks and snaps are the same.
+**FIXED.** PSBSCALE of an annotative block reference scales it at the current annotation scale alone, where it scaled it by
+the factor of the 1:1 scale. REVERT reads the file first, so a damaged one leaves the drawing and its changes as they are.
+LAYOUTMERGE that cannot move the objects deletes no layout. TEXTUNMASK of 1,000 texts takes under 0.6 s (2.7 s).
+**FIXED.** The frame TCIRCLE, TEXTMASK and TEXTFIT draw round TrueType words is that of their ink, as AutoCAD 2021 draws it.
+**FIXED.** REFCLOSE Save keeps a change of draw order alone, and the layers of the vertices of an R12 polyline reversed or
+edited in the reference.
+**FIXED.** An MTEXT tilted out of the plane has its grips where its words are seen and is sized in its own plane; the
+editor in place stands flat over it, turned as the words are seen.
+**FIXED.** NCOPY takes a justified TEXT of a mirrored reference anywhere along the words as they are drawn, and copies
+right justified words to the mirrored point.
+**FIXED.** `(textbox)` in a style with a big font leans SHX words point by point by their oblique angle, as AutoCAD 2021
+does ("AB" 100 high at 15 degrees ends at 188.9958, not 193.462), and measures words with %%u, %%o and %%k.
+**FIXED.** PDFIMPORT of 100 clip paths of 2,000 corners takes 0.07 s where it took 7.6 s.
+**FIXED.** `-PURGE All` with no verifying deletes blocks and dimension styles that keep only each other, as AutoCAD 2021
+does, and one UNDO brings them back.
+**FIXED.** A drawing that gives one handle to two objects, which AutoCAD 2021 refuses, opens with a handle of its own
+for each, and the command line says so.
+**NEW.** BPARAMETER of a linear parameter asks Base, Startpoint or Midpoint, as AutoCAD 2021 does.
+**FIXED.** An MTEXT of width 0 takes none of its own tab stops, as AutoCAD 2021: `A`, tab, `B.5` with a stop at 50 is as wide
+as with no code.
+**CHANGED.** An ordinate dimension with `\X` in its words has two texts, one each side of the leader, as AutoCAD 2021
+writes them, where it had one text of two lines.
+**FIXED.** PURGE's dialog lists blocks and dimension styles that keep only each other and purges them.
+**FIXED.** A new drawing from a template that gives one handle to two objects has a handle of its own for each.
+**FIXED.** The open Blocks palette draws its pictures again after a text style is changed (the Text Style dialog, -STYLE,
+ActiveX or `entmod`) or a linetype is loaded again: a block with a word in a style of its own, NOTES say, moved from
+txt to Times, kept the picture in txt until the palette was opened anew.
+
+**FIXED.** The pictures of blocks (the Blocks palette, the Insert gallery, DesignCenter, Tool Palettes and the block
+dialogs) show the drawing's own layer 0, text style Standard and dimension styles: with Standard set to Times, layer 0
+red and larger arrows in ISO-25, the pictures kept txt, white and the small arrows, even when opened anew. Layer 0 off or
+frozen still shows its objects.
+
+**FIXED.** A picture of a block or of a style holds the whole of a word: "UNIT" in Times lost the end of its T at the
+right edge of its tile.
+
 **NEW.** OpenCAD2D.Viewer: `CadDrawing.ToWpf` takes the part of the drawing to show, a `DisplayBox`: its upper left corner
 is (0, 0) of the group, whatever the drawing holds, and the group is cut to it. A function says which items are drawn, by
 handle or layer, so that some objects can be faded in a group of their own. The guide of the viewer says when a drawing

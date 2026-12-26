@@ -95,6 +95,28 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The angle the editor in place stands at: the MTEXT's rotation where it lies in the plan. Of words tilted out of it,
+        /// whose rotation is an angle in their own plane, the angle they are seen to run at, the editor flat and unslanted
+        /// over them; nought where they run towards the eye.
+        /// </summary>
+        internal static double EditorRotation(DxfMText text)
+        {
+            GeoVector3 normal = text.Normal;
+
+            if (
+                Math.Abs(normal.X) <= GeometryHelper.Tolerance.Default.EqualVector
+                && Math.Abs(normal.Y) <= GeometryHelper.Tolerance.Default.EqualVector
+            )
+            {
+                return text.Rotation;
+            }
+
+            GeoVector3 direction = text.Direction;
+            double seen = Math.Sqrt((direction.X * direction.X) + (direction.Y * direction.Y));
+            return seen > GeometryHelper.Tolerance.Default.EqualVector ? Math.Atan2(direction.Y, direction.X) : 0.0;
+        }
+
+        /// <summary>
         /// Whether a normal points straight down, (0, 0, -1), to the tolerance: that of words mirrored in the plan, which
         /// run one way and have their top to the right of it.
         /// </summary>

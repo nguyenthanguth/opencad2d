@@ -6970,7 +6970,7 @@ namespace OpenCAD2D
         /// <c>%%c</c> decode to <c>°</c>, <c>±</c>, <c>∅</c> (U+2205); <c>%%%</c> decodes to <c>%</c>; and <c>%%n</c>..
         /// <c>%%nnn</c> (1 to 3 digits) decodes to the character of that code.
         /// </summary>
-        private static string DecodeDbText(string value, out byte[] marks)
+        internal static string DecodeDbText(string value, out byte[] marks)
         {
             marks = null;
 

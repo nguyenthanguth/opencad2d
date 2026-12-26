@@ -99,7 +99,7 @@ namespace OpenCAD2D.Lisp
 
             // AutoCAD 2021 boxes the ink, not the pen's run GeometricExtents gives of a TrueType font, and measures words of
             // spaces alone as nothing.
-            if (!TryMeasureInk(copy, out GeoAabb3 box))
+            if (!TryMeasureInk(Document, copy, out GeoAabb3 box))
             {
                 // The drawing's font entities measure no font of symbols and no words with a letter their TrueType font
                 // lacks, of which AutoCAD 2021 gives a box: those are measured as the picture is.
@@ -148,26 +148,44 @@ namespace OpenCAD2D.Lisp
             );
         }
 
+        /// <summary>
+        /// The box <c>(textbox)</c> gives of a TEXT of a TrueType font, of its words standing unturned and written forward at
+        /// the origin, its insertion point: "AB" 5 high of arial.ttf is (-0.01, 0) to (8.95, 5). False for words an SHX font
+        /// draws, and where the font's letters are not read.
+        /// </summary>
+        internal static bool TryMeasureTrueTypeInk(CadDocument document, DxfDBText text, out GeoAabb3 box)
+        {
+            box = default;
+
+            if (!document.IsTrueTypeText(text) || !(text.Clone() is DxfDBText level))
+            {
+                return false;
+            }
+
+            NormalizeForTextBox(level);
+            return TryMeasureInk(document, level, out box) && box.Max.X > box.Min.X;
+        }
+
         // What textbox gives of words standing unturned at the origin, where it is not the library's GeometricExtents: the box
         // of the ink of a TrueType font's letters without the spaces at either end (AutoCAD 2021: " AB " of arial.ttf 5 high
         // from -0.0102 to 8.9461, as "AB"), from the left of the first letter to the right of the last, the four corners
         // leaned by the oblique angle; of an SHX font's letters leaned
         // point by point, with the lines of %%u, %%o and %%k; nought for spaces alone. False where the library's box is it,
         // or where no font is read.
-        private bool TryMeasureInk(DxfDBText text, out GeoAabb3 box)
+        private static bool TryMeasureInk(CadDocument document, DxfDBText text, out GeoAabb3 box)
         {
             box = default;
 
             if (
                 (text is DxfAttributeReference { IsMTextAttribute: true })
                 || (text is DxfAttributeDefinition { IsMTextAttributeDefinition: true })
-                || !Document.Database.TextStyleTable.Has(text.TextStyleName)
+                || !document.Database.TextStyleTable.Has(text.TextStyleName)
             )
             {
                 return false;
             }
 
-            DxfTextStyleTableRecord style = Document.Database.TextStyleTable[text.TextStyleName];
+            DxfTextStyleTableRecord style = document.Database.TextStyleTable[text.TextStyleName];
             string words = text.TextString;
 
             if (style.IsVertical)
@@ -175,25 +193,90 @@ namespace OpenCAD2D.Lisp
                 return false;
             }
 
-            if (Document.IsTrueTypeText(text))
+            if (document.IsTrueTypeText(text))
             {
-                CadFontFace face = Document.FaceOfStyle(text.TextStyleName);
+                CadFontFace face = document.FaceOfStyle(text.TextStyleName);
                 DxfTrueTypeFont file = CadTextInk.Of(face, face.Bold, face.Italic).TrueType;
                 return file != null && TryMeasureLetters(text, file, face, words, out box);
             }
 
-            using (new MeasuringScope(Document))
+            using (new MeasuringScope(document))
             {
-                DxfFont font = Document.Database.Fonts?.FontOf(style, out DxfFonts.Big big);
+                DxfFonts.Big big = null;
+                DxfFont font = document.Database.Fonts?.FontOf(style, out big);
 
-                if (!(font is DxfShxFont) || style.BigFontFileName.Trim().Length > 0)
+                if (!(font is DxfShxFont))
                 {
                     return false;
                 }
 
                 bool plain = words.IndexOf("%%", StringComparison.Ordinal) < 0 && text.Oblique == 0.0;
-                return (!plain || words.Trim(' ').Length == 0) && TryMeasureLetters(text, font, null, words, out box);
+
+                if (plain && words.Trim(' ').Length > 0)
+                {
+                    return false;
+                }
+
+                // Words the style's font draws all by itself are measured as with no big font beside it.
+                return DxfFonts.HasBigLetter(font, big, words)
+                    ? TryMeasureStrokes(document, text, out box)
+                    : TryMeasureLetters(text, font, null, words, out box);
             }
+        }
+
+        // Words with letters of a big font, boxed by the strokes they are drawn with: leaned point by point as AutoCAD 2021
+        // boxes them, the lines of %%u, %%o and %%k among them. False where nothing of them is drawn.
+        private static bool TryMeasureStrokes(CadDocument document, DxfDBText text, out GeoAabb3 box)
+        {
+            box = default;
+            string words = DisplayBuilder.DecodeDbText(text.TextString, out byte[] marks);
+            CadFontFace face = document.FaceOfStyle(text.TextStyleName);
+
+            if (face.Shx == null)
+            {
+                return false;
+            }
+
+            double minX = double.PositiveInfinity;
+            double minY = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double maxY = double.NegativeInfinity;
+
+            foreach (
+                double[] stroke in ShxText.Strokes(
+                    face,
+                    words,
+                    0.0,
+                    0.0,
+                    text.Height,
+                    0.0,
+                    text.WidthFactor,
+                    0,
+                    0,
+                    text.Oblique,
+                    false,
+                    0.0,
+                    out _,
+                    marks
+                )
+            )
+            {
+                for (int i = 0; i + 1 < stroke.Length; i += 2)
+                {
+                    minX = Math.Min(minX, stroke[i]);
+                    maxX = Math.Max(maxX, stroke[i]);
+                    minY = Math.Min(minY, stroke[i + 1]);
+                    maxY = Math.Max(maxY, stroke[i + 1]);
+                }
+            }
+
+            if (!(minX <= maxX))
+            {
+                return false;
+            }
+
+            box = new GeoAabb3(new GeoPoint3(minX, minY, 0.0), new GeoPoint3(maxX, maxY, 0.0));
+            return true;
         }
 
         // The letters of TEXT words one by one, its %% codes read as the library reads them (DxfFonts.Text), and the box of

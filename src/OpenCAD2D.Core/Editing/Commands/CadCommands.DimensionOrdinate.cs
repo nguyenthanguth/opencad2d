@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -319,6 +320,8 @@ namespace OpenCAD2D
             double measured = Math.Abs((feature - origin).X * axis.X + (feature - origin).Y * axis.Y);
             string drawnWords = Words(c, style, made, measured, text, string.Empty);
             words = DimTextDefault(c, style, measured, false);
+            // Words turned to an angle of their own are one text of two lines, as of a linear dimension.
+            drawnWords = textAngle.HasValue ? PartedAtX(drawnWords) : drawnWords;
             double textHeight = TextHeight(c, style);
             return WithTextAngle(
                 style,
@@ -326,6 +329,22 @@ namespace OpenCAD2D
                 Ordinate(style, DrawnScale(c, style), textHeight, origin, feature, end, xDatum, turn, drawnWords),
                 textAngle
             );
+        }
+
+        // The width of words parted at \X, the wider of the two texts, and how high each is laid out.
+        private static double PartedWidth(
+            DxfDimStyleTableRecord style,
+            string over,
+            string under,
+            double height,
+            out double overHeight,
+            out double underHeight
+        )
+        {
+            overHeight = underHeight = height;
+            double first = string.IsNullOrEmpty(over) ? 0.0 : WordsWidth(style, over, height, out overHeight);
+            double second = string.IsNullOrEmpty(under) ? 0.0 : WordsWidth(style, under, height, out underHeight);
+            return Math.Max(first, second);
         }
 
         /// <summary>
@@ -365,7 +384,15 @@ namespace OpenCAD2D
                 out double offset,
                 out _
             );
-            words = PartedAtX(words);
+            // Words parted at \X are two texts, one each side of the leader, as of a linear dimension and as AutoCAD 2021
+            // writes them: "50" at 50.18 and "below" at 49.82 about a leader at 50.
+            bool split = TrySplitDimensionX(words, out string over, out string under);
+
+            if (split && HasAlignmentCode(over) && !HasAlignmentCode(under))
+            {
+                under = over.Substring(0, 4) + under;
+            }
+
             var picture = new List<DxfEntity>();
             var x = new GeoVector2(Math.Cos(turn), Math.Sin(turn));
             var y = new GeoVector2(-Math.Sin(turn), Math.Cos(turn));
@@ -379,9 +406,23 @@ namespace OpenCAD2D
 
             // The words read along the leader as AutoCAD turns them, not turned to read from below: 120 degrees in a UCS turned 30.
             double angle = Turned(turn + (xDatum ? Math.PI / 2.0 : 0.0));
-            DxfEntity text = Words(style, default, angle, height, words, scale);
+            DxfEntity text = Words(style, default, angle, height, split ? over : words, scale);
+            DxfEntity second = split ? Words(style, default, angle, height, under, scale) : null;
             // The words laid out as high as the font measures them, past the height their text is written with.
-            double width = WordsWidth(style, words, height, out height);
+            double overHeight = height;
+            double underHeight = height;
+            double width;
+
+            if (split)
+            {
+                width = PartedWidth(style, over, under, height, out overHeight, out underHeight);
+                height = overHeight + underHeight + 2.0 * gap;
+            }
+            else
+            {
+                width = WordsWidth(style, words, height, out height);
+            }
+
             int tad = style.Dimtad;
             GeoPoint2 jogged = end - way * leg;
             GeoPoint2 last = tad != 0 && !free ? end + way * (gap + width) : end;
@@ -420,15 +461,37 @@ namespace OpenCAD2D
 
             var above = new GeoVector2(-Math.Sin(angle), Math.Cos(angle));
             double lift =
-                tad == 0 ? 0.0
+                tad == 0 || split ? 0.0
                 : tad == 4 ? -(gap + height / 2.0)
                 : gap + height / 2.0;
             // A box round the words (DIMGAP below nought) stands off the line they are beside: the words another gap off.
             lift += style.Dimgap < 0.0 ? Math.Sign(lift) * gap : 0.0;
             GeoPoint2 wordsAt = end + way * (gap + width / 2.0) + above * lift;
-            ((DxfMText)text).Location = P3(wordsAt);
-            picture.Add(text);
-            AddFrame(picture, style, wordsAt, angle, width, height, gap);
+
+            if (split)
+            {
+                // Each text stands off the leader by the gap; the point between them is the words'.
+                foreach (
+                    (DxfEntity part, double off) in new[]
+                    {
+                        (text, gap + overHeight / 2.0),
+                        (second, -(gap + underHeight / 2.0)),
+                    }
+                )
+                {
+                    ((DxfMText)part).Location = P3(wordsAt + above * off);
+                    WordsStarts.Add((DxfMText)part, new StrongBox<GeoPoint3>(P3(wordsAt)));
+                    picture.Add(part);
+                }
+            }
+            else
+            {
+                ((DxfMText)text).Location = P3(wordsAt);
+                picture.Add(text);
+            }
+
+            GeoPoint2 boxed = split ? wordsAt + above * ((overHeight - underHeight) / 2.0) : wordsAt;
+            AddFrame(picture, style, boxed, angle, width, height, gap);
             picture.Add(Definition(feature));
             picture.Add(Definition(end));
             picture.Add(Definition(origin));
@@ -461,6 +524,7 @@ namespace OpenCAD2D
                 return null;
             }
 
+            string own = Formatted(dimension, ordinate.Measurement, string.Empty);
             return Ordinate(
                 style,
                 style.Dimscale,
@@ -470,7 +534,7 @@ namespace OpenCAD2D
                 end,
                 ordinate.UsingXAxis,
                 -ordinate.HorizontalRotation,
-                Formatted(dimension, ordinate.Measurement, string.Empty),
+                ExplicitTextRotation(dimension) == null ? own : PartedAtX(own),
                 !dimension.UsingDefaultTextPosition && style.Dimtmove == 2
             );
         }

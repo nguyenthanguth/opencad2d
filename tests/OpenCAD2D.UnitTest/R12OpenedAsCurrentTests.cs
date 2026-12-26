@@ -14,7 +14,7 @@ namespace OpenCAD2D.UnitTest
     /// A DXF of R12 is brought to AutoCAD 2018 as it is opened, as AutoCAD 2021 brings one: the commands of a later version
     /// work in it, it is not marked changed, and QSAVE asks for a name, so that the file of R12 is not written over.
     /// </summary>
-    public sealed class R12OpenedAsCurrentTests : IDisposable
+    public sealed partial class R12OpenedAsCurrentTests : IDisposable
     {
         private const string Line = "0|LINE|5|A0|8|0|10|0|20|0|11|100|21|0|";
 

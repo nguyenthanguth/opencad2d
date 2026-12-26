@@ -827,6 +827,9 @@ namespace OpenCAD2D
                 database = AsAutoCadReads(database, cancellationToken, asStored);
             }
 
+            // Before anything looks a record up by its handle, and before any undo state.
+            lost = lost.Concat(RenumberHandlesGivenTwice(database)).ToArray();
+
             // A drawing of R2007 or later with no list of scales, of either kind of file, is given the default list.
             CadAnnotationScale.EnsureList(database);
 
@@ -861,6 +864,16 @@ namespace OpenCAD2D
             return document;
         }
 
+        // AutoCAD 2021 refuses a drawing that gives one handle to two objects, and the two would be drawn as one here: the
+        // later ones are given handles of their own, and the library's sentence that says so is returned.
+        internal static string[] RenumberHandlesGivenTwice(DxfDatabase database)
+        {
+            int said = database.Warnings.Count;
+            return database.RenumberHandlesGivenTwice()
+                ? database.Warnings.Skip(said).ToArray()
+                : Array.Empty<string>();
+        }
+
         /// <summary>
         /// Gets what of the file the drawing was opened from could not be read, a sentence each for the command line; saving
         /// the drawing over the file loses it. Empty where it was read whole.
@@ -880,11 +893,12 @@ namespace OpenCAD2D
             }
 
             DxfDatabase database = AsAutoCadReads(DxfDatabase.Open(stream));
+            string[] renumbered = RenumberHandlesGivenTwice(database);
             CadAnnotationScale.EnsureList(database);
             CadCommands.SyncRasterVariablesUnit(database);
             var document = new CadDocument(WithHandles(database), name);
-            document.ReadLosses = CadR12
-                .Sentences(database)
+            document.ReadLosses = renumbered
+                .Concat(CadR12.Sentences(database))
                 .Concat(CadSolids.Opened(document.Database, default))
                 .ToArray();
             return document;

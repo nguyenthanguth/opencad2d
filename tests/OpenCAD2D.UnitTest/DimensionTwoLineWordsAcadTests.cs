@@ -407,9 +407,22 @@ namespace OpenCAD2D.UnitTest
             foreach (DxfDimension dimension in session.Document.ModelSpace.Block.OfType<DxfDimension>())
             {
                 CadCommands.Redraw(dimension);
-                string words = dimension.DimBlock.OfType<DxfMText>().Single().Contents;
-                Assert.Contains("\\Pa\\Xb", words);
-                Assert.DoesNotContain("\\Xa", words);
+                // Measured in accoreconsole (2026-12-26): the ordinate has two texts, "1000" over the leader and "a\\Xb"
+                // under it, the jogged radius one, "R500\\Pa\\Xb".
+                string[] words = dimension.DimBlock.OfType<DxfMText>().Select(m => m.Contents).ToArray();
+
+                if (dimension is DxfOrdinateDimension)
+                {
+                    Assert.Equal(2, words.Length);
+                    Assert.EndsWith("a\\Xb", words[1], StringComparison.Ordinal);
+                    Assert.DoesNotContain("\\P", words[0]);
+                }
+                else
+                {
+                    Assert.Contains("\\Pa\\Xb", Assert.Single(words));
+                }
+
+                Assert.DoesNotContain("\\Xa", string.Concat(words));
             }
 
             Assert.Equal(2, session.Document.ModelSpace.Block.OfType<DxfDimension>().Count());

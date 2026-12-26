@@ -2024,8 +2024,9 @@ namespace OpenCAD2D
                 }
 
                 // Nor Nearest or Perpendicular: AutoCAD 2021 gives them on the sides of a frame's rows alone (probe GHTH2).
-                // Nor Nearest or Perpendicular on the dot of a polyline of no length, which it gives END alone.
-                bool dot = sampled && (b - a).Length <= Tolerance.EqualPoint;
+                // Nor Nearest or Perpendicular on the dot of a polyline of no length, which it gives END alone; the apex of a
+                // solid, a point that is not plotted, has them.
+                bool dot = sampled && !item.IsNotPlotted && (b - a).Length <= Tolerance.EqualPoint;
 
                 if (!inside && !hasAnalytical && !dot && Has(CadSnapModes.Nearest))
                 {
