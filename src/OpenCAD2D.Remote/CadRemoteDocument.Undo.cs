@@ -23,9 +23,9 @@ namespace OpenCAD2D.Remote
         }
 
         /// <summary>
-        /// Puts forward again the step an undo took back, as REDO does, with nothing written on the command line. After
-        /// <see cref="Undo"/> took a line away, <c>Redo()</c> brings it back and answers <c>Done</c>; a second <c>Redo()</c> answers
-        /// that nothing was done.
+        /// Puts forward again what the last undo took back, as REDO does, with nothing written on the command line. After
+        /// <see cref="Undo"/> took a line away, <c>Redo()</c> brings it back and answers <c>Done</c>; after <c>Undo(3)</c> it
+        /// puts all three steps back, and <c>Name</c> names each. A second <c>Redo()</c> answers that nothing was done.
         /// </summary>
         /// <returns>Whether a step was put forward again, and its name.</returns>
         /// <exception cref="CadRemoteException">Thrown as <see cref="Undo"/> is.</exception>

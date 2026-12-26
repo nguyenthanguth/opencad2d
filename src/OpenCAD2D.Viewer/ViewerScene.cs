@@ -8,9 +8,10 @@ namespace OpenCAD2D.Viewer
 {
     /// <summary>
     /// A display list made into what WPF draws, once, and drawn at any scale: the items in the order of the list, the lines of
-    /// one look that follow one another gathered into one geometry. Its units are drawing units with y down from the upper
-    /// left corner of the extents (<see cref="OriginX"/>, <see cref="OriginY"/>), so that coordinates far from the drawing's
-    /// origin keep their digits. What depends on the scale, the pens, the dashes and the dense hatches, is made as it is drawn.
+    /// one look that follow one another gathered into one geometry. Its units are <see cref="Unit"/> to a drawing unit, with y
+    /// down from <see cref="OriginX"/>, <see cref="OriginY"/>: the upper left corner of the extents, or the middle of the window
+    /// a scene is made of, so that coordinates far from the drawing's origin keep their digits. What depends on the scale, the
+    /// pens, the dashes and the dense hatches, is made as it is drawn.
     /// </summary>
     internal sealed class ViewerScene
     {
@@ -25,6 +26,16 @@ namespace OpenCAD2D.Viewer
         private readonly double _dashFactor;
         private StrokeOp _open;
 
+        // Null for a scene of the whole list, laid out from the corner of its extents.
+        private readonly ViewerWindow _window;
+
+        // The bitmaps of the images, read once: those of a scene of a window are the whole scene's. Looked up only.
+        private readonly Dictionary<DisplayImage2, BitmapSource> _pictures;
+
+        // WPF sets the dashes of a pen under 0.0025 units thick as if it were that thick (50 pixels for 20 at 1 000 pixels a
+        // unit): the units of a scene are fine enough that no pen it is drawn with comes under that.
+        private const double LeastPen = 1.0 / 400.0;
+
         /// <summary>
         /// Makes a scene of the whole list or of the items <paramref name="shows"/> takes, laid out from the upper left corner
         /// of <paramref name="view"/> where one is given.
@@ -33,10 +44,36 @@ namespace OpenCAD2D.Viewer
             DisplayList2 list,
             int background,
             bool lineWeights,
+            double unit = 0.0,
             DisplayBox? view = null,
             Func<DisplayItem2, bool> shows = null
         )
-            : this(list, background, lineWeights, null, 1.0, view, shows) { }
+            : this(
+                list,
+                background,
+                lineWeights,
+                null,
+                1.0,
+                null,
+                unit,
+                new Dictionary<DisplayImage2, BitmapSource>(),
+                view,
+                shows
+            ) { }
+
+        /// <summary>
+        /// Makes a scene of the window of the list alone, its units the pixels of the window's scale; its images are those
+        /// <paramref name="whole"/>, the scene of the whole list on the same ground, read.
+        /// </summary>
+        public ViewerScene(
+            DisplayList2 list,
+            int background,
+            bool lineWeights,
+            ViewerWindow window,
+            ViewerScene whole,
+            Func<DisplayItem2, bool> shows = null
+        )
+            : this(list, background, lineWeights, null, 1.0, window, window.Scale, whole._pictures, null, shows) { }
 
         // The model space a viewport shows is a scene of its own, without its frozen layers, its patterns at the viewport's factor.
         private ViewerScene(
@@ -45,23 +82,34 @@ namespace OpenCAD2D.Viewer
             bool lineWeights,
             ISet<string> frozen,
             double dashFactor,
+            ViewerWindow window,
+            double unit,
+            Dictionary<DisplayImage2, BitmapSource> pictures,
             DisplayBox? view = null,
             Func<DisplayItem2, bool> shows = null
         )
         {
+            _window = window;
+            _pictures = pictures;
             _background = background;
             _lineWeights = lineWeights;
             _dashFactor = dashFactor;
             DisplayBox extents = list.ExtentsBounds;
             Extents = extents.IsFinite ? extents : DisplayBox.Empty;
             OriginX =
-                view != null ? view.Value.MinX
+                window != null ? 0.5 * (window.Box.MinX + window.Box.MaxX)
+                : view != null ? view.Value.MinX
                 : Extents.IsEmpty ? 0.0
                 : Extents.MinX;
             OriginY =
-                view != null ? view.Value.MaxY
+                window != null ? 0.5 * (window.Box.MinY + window.Box.MaxY)
+                : view != null ? view.Value.MaxY
                 : Extents.IsEmpty ? 0.0
                 : Extents.MaxY;
+            Reach = Extents.IsEmpty ? 0.0 : Math.Max(Extents.Width, Extents.Height);
+
+            // Where no unit is asked, that of the control: no deeper than a window's scene takes over.
+            Unit = unit > 0.0 ? unit : UnitFor(Reach > 0.0 ? CadViewer.MostPixels / Reach : 0.0);
             IReadOnlyList<DisplayItem2> items = list.Items;
 
             for (int i = 0; i < items.Count; i++)
@@ -69,6 +117,11 @@ namespace OpenCAD2D.Viewer
                 DisplayItem2 item = items[i];
 
                 // The words of a linetype are set where its pattern was laid out: a viewport that draws it from the start has none.
+                if (window != null && IsOutside(item, window.Box))
+                {
+                    continue;
+                }
+
                 if (shows != null && !shows(item))
                 {
                     continue;
@@ -86,11 +139,34 @@ namespace OpenCAD2D.Viewer
             Close();
         }
 
+        /// <summary>The units of the scene to one unit of the drawing: 1 for a drawing in millimetres as a rule.</summary>
+        public double Unit { get; }
+
+        /// <summary>The units to a drawing unit that keep the pens of a scene shown at up to a scale thick enough for WPF.</summary>
+        public static double UnitFor(double scale) =>
+            scale * LeastPen > 1.0 && scale < double.MaxValue
+                ? Math.Pow(2.0, Math.Ceiling(Math.Log(scale * LeastPen, 2.0)))
+                : 1.0;
+
         public DisplayBox Extents { get; }
 
         public double OriginX { get; }
 
         public double OriginY { get; }
+
+        /// <summary>
+        /// The greatest length WPF is handed in this scene, in drawing units of the list: the size of the extents, and that of the
+        /// model space its viewports show at their scales. Times the scale it is what single precision has to hold.
+        /// </summary>
+        public double Reach { get; private set; }
+
+        /// <summary>Whether a scene of a window stands for a view at a scale.</summary>
+        public bool Serves(DisplayBox visible, double scale) =>
+            _window != null
+            && _window.Box.Contains(visible)
+            && scale <= 2.0 * _window.Scale
+            && scale >= 0.5 * _window.Scale
+            && (!_window.ScaleBound || scale == _window.Scale);
 
         // A ray has no box. The box of a text is a guess of 0.6 of its height a letter: one outside by it is measured by its
         // letters, as the extents take it, and asked to lie a height of its own further off.
@@ -142,7 +218,7 @@ namespace OpenCAD2D.Viewer
             }
         }
 
-        private Point At(double x, double y) => new Point(x - OriginX, OriginY - y);
+        private Point At(double x, double y) => new Point((x - OriginX) * Unit, (OriginY - y) * Unit);
 
         private SolidColorBrush Brush(int rgb, byte alpha = 255)
         {
@@ -226,10 +302,22 @@ namespace OpenCAD2D.Viewer
                 return _open;
             }
 
-            var made = new StrokeOp(brush, pixels, dashes, dashScale, phase, round);
+            var made = new StrokeOp(brush, pixels, Unit, dashes, dashScale, phase, round, PeriodOf(dashes, dashScale));
             Push(made, clip);
             _open = made;
             return made;
+        }
+
+        // The pattern's length where figures cut to a window are to keep their dashes.
+        private double PeriodOf(double[] dashes, double dashScale) => _window?.PeriodOf(dashes, dashScale) ?? 0.0;
+
+        // A dot or an end far outside the window would be drawn millions of pixels off.
+        private void Put(DotsOp dots, double x, double y)
+        {
+            if (_window == null || _window.Box.Contains(x, y))
+            {
+                dots.Points.Add(At(x, y));
+            }
         }
 
         private void Add(DisplayItem2 item)
@@ -237,8 +325,8 @@ namespace OpenCAD2D.Viewer
             switch (item)
             {
                 case DisplayPolyline2 chain when chain.Count == 1:
-                    var dot = new DotsOp(BrushOf(item), 3.0, true);
-                    dot.Points.Add(At(chain.VertexX(0), chain.VertexY(0)));
+                    var dot = new DotsOp(BrushOf(item), 3.0, Unit, true);
+                    Put(dot, chain.VertexX(0), chain.VertexY(0));
                     Push(dot, item.BlockClip);
                     break;
                 case DisplayPolyline2 chain:
@@ -309,16 +397,16 @@ namespace OpenCAD2D.Viewer
                         .Chain(this, between, false);
                 }
 
-                var dots = new DotsOp(BrushOf(item), PixelsOf(item), false);
+                var dots = new DotsOp(BrushOf(item), PixelsOf(item), Unit, false);
 
                 if (start > 0.0 && flat.Length >= 2)
                 {
-                    dots.Points.Add(At(flat[0], flat[1]));
+                    Put(dots, flat[0], flat[1]);
                 }
 
                 if (end > 0.0 && flat.Length >= 2)
                 {
-                    dots.Points.Add(At(flat[flat.Length - 2], flat[flat.Length - 1]));
+                    Put(dots, flat[flat.Length - 2], flat[flat.Length - 1]);
                 }
 
                 Push(dots, item.BlockClip);
@@ -350,7 +438,7 @@ namespace OpenCAD2D.Viewer
             }
             else if (chain.Count == 2 && !chain.Closed)
             {
-                lines.Line(At(chain.VertexX(0), chain.VertexY(0)), At(chain.VertexX(1), chain.VertexY(1)));
+                lines.Line(this, chain.VertexX(0), chain.VertexY(0), chain.VertexX(1), chain.VertexY(1));
             }
             else
             {
@@ -360,11 +448,13 @@ namespace OpenCAD2D.Viewer
         }
 
         // The vertices of a line or an arc as X and Y in turn, a closed chain's back to its first.
-        private static double[] Flat(DisplayArc2 arc, DisplayPolyline2 chain)
+        private double[] Flat(DisplayArc2 arc, DisplayPolyline2 chain)
         {
             if (arc != null)
             {
-                return arc.Flatten(arc.Radius * 1e-4);
+                return arc.Flatten(
+                    _window == null ? arc.Radius * 1e-4 : Math.Min(arc.Radius * 1e-4, 0.1 / _window.Scale)
+                );
             }
 
             IReadOnlyList<double> xy = chain.Xy;
@@ -380,27 +470,55 @@ namespace OpenCAD2D.Viewer
 
         private void AddSegments(DisplaySegments2 segments)
         {
+            (StrokeOp lines, DotsOp dots, double shortest) = SegmentsOf(segments, 0.0);
+            Geometry loops = segments.Rings.Count > 0 ? Rings(segments.Rings) : null;
+            Push(new HatchOp(this, segments, loops, lines, dots, shortest), segments.BlockClip);
+        }
+
+        // The lines and the dots of a hatch: a segment is a dot where its two ends are the same point, or lie under
+        // <paramref name="least"/> apart along both axes. With them the shortest of the lines, as far as it reaches along an axis.
+        private (StrokeOp, DotsOp, double) SegmentsOf(DisplaySegments2 segments, double least)
+        {
             IReadOnlyList<double> xy = segments.Xy;
             DisplayStyle style = segments.Style;
-            var dots = new DotsOp(BrushOf(segments), 1.0, false);
-            var lines = new StrokeOp(BrushOf(segments), PixelsOf(segments), style?.Dashes, _dashFactor, 0.0, false);
+            // The canvas strokes a square a pixel wide for a dot, round, a pixel more across than its lines are wide: a square
+            // of the same area here, which WPF draws far quicker than 40 000 circles.
+            var dots = new DotsOp(
+                BrushOf(segments),
+                Math.Sqrt(Math.PI / 4.0) * (1.0 + PixelsOf(segments)),
+                Unit,
+                false
+            );
+            var lines = new StrokeOp(
+                BrushOf(segments),
+                PixelsOf(segments),
+                Unit,
+                style?.Dashes,
+                _dashFactor,
+                0.0,
+                false,
+                PeriodOf(style?.Dashes, _dashFactor)
+            );
+            double shortest = double.PositiveInfinity;
 
             for (int i = 0; i + 3 < xy.Count; i += 4)
             {
+                double reach = Math.Max(Math.Abs(xy[i + 2] - xy[i]), Math.Abs(xy[i + 3] - xy[i + 1]));
+
                 // A dot of a pattern is a segment whose two ends are the same point.
-                if (xy[i] == xy[i + 2] && xy[i + 1] == xy[i + 3])
+                if (reach < least || (xy[i] == xy[i + 2] && xy[i + 1] == xy[i + 3]))
                 {
-                    dots.Points.Add(At(xy[i], xy[i + 1]));
+                    Put(dots, xy[i], xy[i + 1]);
                 }
                 else
                 {
-                    lines.Line(At(xy[i], xy[i + 1]), At(xy[i + 2], xy[i + 3]));
+                    shortest = Math.Min(shortest, reach);
+                    lines.Line(this, xy[i], xy[i + 1], xy[i + 2], xy[i + 3]);
                 }
             }
 
             lines.Freeze();
-            Geometry loops = segments.Rings.Count > 0 ? Rings(segments.Rings) : null;
-            Push(new HatchOp(this, segments, loops, lines, dots), segments.BlockClip);
+            return (lines, dots, shortest);
         }
 
         private Geometry Rings(IReadOnlyList<double[]> rings)
@@ -409,8 +527,10 @@ namespace OpenCAD2D.Viewer
 
             using (StreamGeometryContext context = geometry.Open())
             {
-                foreach (double[] ring in rings)
+                foreach (double[] given in rings)
                 {
+                    double[] ring = _window == null || given.Length < 6 ? given : _window.Ring(given);
+
                     if (ring.Length < 6)
                     {
                         continue;
@@ -477,12 +597,12 @@ namespace OpenCAD2D.Viewer
                         RadiusY = 1.0,
                         // The unit circle laid on the gradient's ellipse, y down.
                         Transform = new MatrixTransform(
-                            ramp.M11,
-                            -ramp.M21,
-                            ramp.M12,
-                            -ramp.M22,
-                            x + ramp.Dx - OriginX,
-                            OriginY - y - ramp.Dy
+                            ramp.M11 * Unit,
+                            -ramp.M21 * Unit,
+                            ramp.M12 * Unit,
+                            -ramp.M22 * Unit,
+                            (x + ramp.Dx - OriginX) * Unit,
+                            (OriginY - y - ramp.Dy) * Unit
                         ),
                     }
                 : new LinearGradientBrush(stops)
@@ -545,6 +665,7 @@ namespace OpenCAD2D.Viewer
             }
 
             ViewerFace face = ViewerFonts.Face(text.FontName, text.IsBold, text.IsItalic);
+            height *= Unit;
             double unit =
                 height * ViewerFonts.EmPerHeight(text.FontName ?? "Arial", text.IsBold, text.IsItalic) / ViewerFonts.Em;
             double oblique = text.Oblique;
@@ -599,21 +720,40 @@ namespace OpenCAD2D.Viewer
 
             if (viewport.ShowsModel)
             {
+                ViewerWindow window = _window == null ? null : ModelWindow(viewport);
                 var model = new ViewerScene(
                     viewport.Model,
                     _background,
                     _lineWeights,
                     viewport.FrozenLayers,
-                    ViewportDashes.FactorOf(viewport)
+                    ViewportDashes.FactorOf(viewport),
+                    window,
+                    Unit * viewport.Scale,
+                    _pictures
                 );
+                Reach = Math.Max(Reach, model.Reach * viewport.Scale);
 
                 // The model scene's units (y down from its corner) to these: through model space, the viewport and back.
                 Affine2 m = viewport.ModelToPaper;
                 double x = model.OriginX;
                 double y = model.OriginY;
-                var place = new MatrixTransform(m.A, -m.B, -m.C, m.D, m.X(x, y) - OriginX, OriginY - m.Y(x, y));
+                double f = Unit / model.Unit;
+                var place = new MatrixTransform(
+                    m.A * f,
+                    -m.B * f,
+                    -m.C * f,
+                    m.D * f,
+                    (m.X(x, y) - OriginX) * Unit,
+                    (OriginY - m.Y(x, y)) * Unit
+                );
                 place.Freeze();
                 Push(new ViewportOp(model, viewport, outline, place), viewport.BlockClip);
+
+                // Figures cut into the model's patterns hold for this scale alone.
+                if (window != null && window.ScaleBound)
+                {
+                    _window.Bind();
+                }
             }
 
             // The border of a clipped viewport is its boundary entity, which the drawing draws as itself.
@@ -623,9 +763,35 @@ namespace OpenCAD2D.Viewer
             }
         }
 
+        // The window in the model space a viewport shows: the part of the window on its frame, taken back through it.
+        private ViewerWindow ModelWindow(DisplayViewport2 viewport)
+        {
+            DisplayBox frame = viewport.Bounds;
+            double minX = Math.Max(frame.MinX, _window.Box.MinX);
+            double minY = Math.Max(frame.MinY, _window.Box.MinY);
+            double maxX = Math.Max(minX, Math.Min(frame.MaxX, _window.Box.MaxX));
+            double maxY = Math.Max(minY, Math.Min(frame.MaxY, _window.Box.MaxY));
+            Affine2 m = viewport.ModelToPaper;
+            double det = m.A * m.D - m.B * m.C;
+            DisplayBox box = DisplayBox.Empty;
+
+            foreach ((double x, double y) in new[] { (minX, minY), (maxX, minY), (maxX, maxY), (minX, maxY) })
+            {
+                double dx = x - m.E;
+                double dy = y - m.F;
+                box = box.Add((m.D * dx - m.C * dy) / det, (m.A * dy - m.B * dx) / det);
+            }
+
+            return new ViewerWindow(box, _window.Scale * viewport.Scale);
+        }
+
         private void AddPicture(DisplayImage2 picture)
         {
-            BitmapSource image = ViewerPictures.Read(picture, RgbOf(BrushOf(picture).Color), _background);
+            if (!_pictures.TryGetValue(picture, out BitmapSource image))
+            {
+                image = ViewerPictures.Read(picture, RgbOf(BrushOf(picture).Color), _background);
+                _pictures.Add(picture, image);
+            }
 
             if (image == null)
             {
@@ -653,7 +819,7 @@ namespace OpenCAD2D.Viewer
 
             // The unit square of the picture, its upper left corner first, laid on the parallelogram.
             Point corner = At(x + vx, y + vy);
-            var place = new MatrixTransform(ux, -uy, -vx, vy, corner.X, corner.Y);
+            var place = new MatrixTransform(ux * Unit, -uy * Unit, -vx * Unit, vy * Unit, corner.X, corner.Y);
             place.Freeze();
             Brush ground = picture.IsTransparent ? null : Brush(_background);
             Push(new PictureOp(image, outline, place, ground), picture.BlockClip);
@@ -701,18 +867,24 @@ namespace OpenCAD2D.Viewer
             public int Segments;
             private StreamGeometry _geometry = new StreamGeometry();
             private StreamGeometryContext _context;
+            private readonly double _period;
+            private readonly double _unit;
             private Pen _pen;
             private double _penScale;
 
             public StrokeOp(
                 SolidColorBrush brush,
                 double pixels,
+                double unit,
                 double[] dashes,
                 double dashScale,
                 double phase,
-                bool round
+                bool round,
+                double period
             )
             {
+                _period = period;
+                _unit = unit;
                 Brush = brush;
                 Pixels = pixels;
                 Dashes = dashes != null && dashes.Length > 0 ? dashes : null;
@@ -722,11 +894,27 @@ namespace OpenCAD2D.Viewer
                 _context = _geometry.Open();
             }
 
-            public void Line(Point a, Point b)
+            public void Line(ViewerScene scene, double x0, double y0, double x1, double y1)
             {
-                _context.BeginFigure(a, false, false);
-                _context.LineTo(b, true, false);
+                ViewerWindow window = scene._window;
+
+                if (window != null && !(window.Box.Contains(x0, y0) && window.Box.Contains(x1, y1)))
+                {
+                    Cut(scene, window.Pieces(new[] { x0, y0, x1, y1 }, false, _period));
+                    return;
+                }
+
+                _context.BeginFigure(scene.At(x0, y0), false, false);
+                _context.LineTo(scene.At(x1, y1), true, false);
                 Segments++;
+            }
+
+            private void Cut(ViewerScene scene, IEnumerable<double[]> pieces)
+            {
+                foreach (double[] piece in pieces)
+                {
+                    Figure(scene, piece, false);
+                }
             }
 
             public void Chain(ViewerScene scene, IReadOnlyList<double> xy, bool closed)
@@ -736,6 +924,17 @@ namespace OpenCAD2D.Viewer
                     return;
                 }
 
+                if (scene._window != null && !scene._window.Holds(xy))
+                {
+                    Cut(scene, scene._window.Pieces(xy, closed, _period));
+                    return;
+                }
+
+                Figure(scene, xy, closed);
+            }
+
+            private void Figure(ViewerScene scene, IReadOnlyList<double> xy, bool closed)
+            {
                 _context.BeginFigure(scene.At(xy[0], xy[1]), false, closed);
 
                 for (int i = 2; i + 1 < xy.Count; i += 2)
@@ -748,7 +947,25 @@ namespace OpenCAD2D.Viewer
             public void Arc(ViewerScene scene, DisplayArc2 arc)
             {
                 double r = arc.Radius;
-                var size = new Size(r, r);
+                ViewerWindow window = scene._window;
+
+                // An arc that leaves the window, or whose centre WPF could not hold, is drawn as its chords there.
+                if (window != null && !(r <= window.Box.Width && window.Box.Contains(arc.Bounds)))
+                {
+                    Cut(scene, window.ArcPieces(arc, _period));
+                    return;
+                }
+
+                // A centre further off than the drawing is wide, as of a segment of a polyline all but straight: WPF would not
+                // hold it, so it is drawn as chords that leave it by a ten millionth of the drawing's size.
+                double wide = Math.Max(scene.Extents.Width, scene.Extents.Height);
+
+                if (window == null && r > wide && wide > 0.0)
+                {
+                    Figure(scene, arc.Flatten(wide * 1e-7), false);
+                    return;
+                }
+                var size = new Size(r * _unit, r * _unit);
                 SweepDirection way = arc.Sweep < 0.0 ? SweepDirection.Clockwise : SweepDirection.Counterclockwise;
 
                 Point On(double angle)
@@ -758,6 +975,22 @@ namespace OpenCAD2D.Viewer
                 }
 
                 _context.BeginFigure(On(arc.Start), false, false);
+
+                // In a window as quarters at most: the centre of a half circle is found badly from ends a rounding apart, four
+                // pixels off for a circle of 80 about a point 10 000 000 from nought at 100 000 000 pixels a unit.
+                if (window != null)
+                {
+                    int quarters = Math.Max(1, (int)Math.Ceiling(Math.Abs(arc.Sweep) / (Math.PI / 2.0) - 1e-9));
+
+                    for (int i = 1; i <= quarters; i++)
+                    {
+                        Point to = On(arc.Start + arc.Sweep * i / quarters);
+                        _context.ArcTo(to, size, 0.0, false, way, true, i > 1);
+                    }
+
+                    Segments += 8;
+                    return;
+                }
 
                 // A whole circle as two halves: an arc from a point to itself is nothing.
                 if (arc.IsCircle)
@@ -788,7 +1021,7 @@ namespace OpenCAD2D.Viewer
                     return _pen;
                 }
 
-                var pen = new Pen(Brush, Pixels / scale)
+                var pen = new Pen(Brush, Pixels * _unit / scale)
                 {
                     StartLineCap = Round ? PenLineCap.Round : PenLineCap.Flat,
                     EndLineCap = Round ? PenLineCap.Round : PenLineCap.Flat,
@@ -830,9 +1063,11 @@ namespace OpenCAD2D.Viewer
             private readonly Brush _brush;
             private readonly double _pixels;
             private readonly bool _round;
+            private readonly double _unit;
 
-            public DotsOp(Brush brush, double pixels, bool round)
+            public DotsOp(Brush brush, double pixels, double unit, bool round)
             {
+                _unit = unit;
                 _brush = brush;
                 _pixels = pixels;
                 _round = round;
@@ -840,7 +1075,7 @@ namespace OpenCAD2D.Viewer
 
             public override void Draw(DrawingContext context, double scale, DisplayBox visible)
             {
-                double half = _pixels / scale / 2.0;
+                double half = _pixels * _unit / scale / 2.0;
 
                 foreach (Point p in Points)
                 {
@@ -864,9 +1099,23 @@ namespace OpenCAD2D.Viewer
             private readonly Geometry _loops;
             private readonly StrokeOp _lines;
             private readonly DotsOp _dots;
+            private readonly double _shortest;
 
-            public HatchOp(ViewerScene scene, DisplaySegments2 segments, Geometry loops, StrokeOp lines, DotsOp dots)
+            // The lines and dots at a scale where some of the dashes are under half a pixel.
+            private StrokeOp _nearLines;
+            private DotsOp _nearDots;
+            private double _nearScale;
+
+            public HatchOp(
+                ViewerScene scene,
+                DisplaySegments2 segments,
+                Geometry loops,
+                StrokeOp lines,
+                DotsOp dots,
+                double shortest
+            )
             {
+                _shortest = shortest;
                 _scene = scene;
                 _segments = segments;
                 _loops = loops;
@@ -884,8 +1133,22 @@ namespace OpenCAD2D.Viewer
                     return;
                 }
 
-                _lines.Draw(context, scale, visible);
-                _dots.Draw(context, scale, visible);
+                // A dash under half a pixel would fade away: the canvas draws it as a dot of a pixel.
+                if (!(_shortest * scale < 0.5))
+                {
+                    _lines.Draw(context, scale, visible);
+                    _dots.Draw(context, scale, visible);
+                    return;
+                }
+
+                if (_nearLines == null || _nearScale != scale)
+                {
+                    (_nearLines, _nearDots, _) = _scene.SegmentsOf(_segments, 0.5 / scale);
+                    _nearScale = scale;
+                }
+
+                _nearLines.Draw(context, scale, visible);
+                _nearDots.Draw(context, scale, visible);
             }
         }
 
@@ -914,7 +1177,7 @@ namespace OpenCAD2D.Viewer
                     && _ray.TryClip(visible, out double x0, out double y0, out double x1, out double y1)
                 )
                 {
-                    var pen = new Pen(_brush, _pixels / scale) { DashCap = PenLineCap.Flat };
+                    var pen = new Pen(_brush, _pixels * _scene.Unit / scale) { DashCap = PenLineCap.Flat };
 
                     // The pattern starts at the line's own point, so that it stays where it is as the view is moved.
                     double along = (x0 - _ray.X) * _ray.Dx + (y0 - _ray.Y) * _ray.Dy;

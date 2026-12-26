@@ -1204,7 +1204,8 @@ namespace OpenCAD2D
                 ExplicitTextRotation(dimension),
                 dimension.FlipFirstArrow,
                 dimension.FlipSecondArrow,
-                angle
+                angle,
+                dimension.Normal.Z < 0.0
             );
         }
 

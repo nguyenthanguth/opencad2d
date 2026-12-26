@@ -299,7 +299,9 @@ namespace OpenCAD2D
             double tolerance = c.Session.Tolerance.EqualPoint;
             GeoPoint2 origin2 = Flat(origin);
             GeoPoint3 originInUcs = now.ToUcs(origin);
-            string xDefault = isThreePoint ? PointDefault(originInUcs.X + 1.0, originInUcs.Y, originInUcs.Z) : "accept";
+            string xDefault = isThreePoint
+                ? PointDefault(c, originInUcs.X + 1.0, originInUcs.Y, originInUcs.Z)
+                : "accept";
             string xMessage = isThreePoint
                 ? "Specify point on positive portion of X-axis"
                 : "Specify point on X-axis or";
@@ -332,7 +334,9 @@ namespace OpenCAD2D
                 break;
             }
 
-            string yDefault = isThreePoint ? PointDefault(originInUcs.X, originInUcs.Y + 1.0, originInUcs.Z) : "accept";
+            string yDefault = isThreePoint
+                ? PointDefault(c, originInUcs.X, originInUcs.Y + 1.0, originInUcs.Z)
+                : "accept";
             string yMessage = isThreePoint
                 ? "Specify point on positive-Y portion of the UCS XY plane"
                 : "Specify point on the XY plane or";
@@ -771,9 +775,12 @@ namespace OpenCAD2D
                         + (ucs.IsPlanar ? string.Empty : "  (not parallel to the view: kept, not made current here)")
                 );
                 c.Write(
-                    "     Origin = " + Triple(origin.X, origin.Y, origin.Z) + ", X Axis = " + Axis(current, ucs.XAxis)
+                    "     Origin = "
+                        + Triple(c, origin.X, origin.Y, origin.Z)
+                        + ", X Axis = "
+                        + Axis(c, current, ucs.XAxis)
                 );
-                c.Write("     Y Axis = " + Axis(current, ucs.YAxis) + ", Z Axis = " + Axis(current, ucs.ZAxis));
+                c.Write("     Y Axis = " + Axis(c, current, ucs.YAxis) + ", Z Axis = " + Axis(c, current, ucs.ZAxis));
             }
 
             if (shown == 0)
@@ -978,8 +985,8 @@ namespace OpenCAD2D
             return new CadUcs(origin, turned.XAxis, turned.YAxis);
         }
 
-        private static string PointDefault(double x, double y, double z) =>
-            Length(x) + "," + Length(y) + "," + Length(z);
+        private static string PointDefault(CadCommandContext c, double x, double y, double z) =>
+            Length(c, x) + "," + Length(c, y) + "," + Length(c, z);
 
         private static GeoPoint2 Origin2(CadUcs ucs) => new GeoPoint2(ucs.Origin.X, ucs.Origin.Y);
 
@@ -1004,10 +1011,10 @@ namespace OpenCAD2D
             return false;
         }
 
-        private static string Axis(CadUcs current, GeoVector3 axis) =>
-            Triple(axis.DotProduct(current.XAxis), axis.DotProduct(current.YAxis), axis.DotProduct(current.ZAxis));
+        private static string Axis(CadCommandContext c, CadUcs current, GeoVector3 axis) =>
+            Triple(c, axis.DotProduct(current.XAxis), axis.DotProduct(current.YAxis), axis.DotProduct(current.ZAxis));
 
-        private static string Triple(double x, double y, double z) =>
-            "<" + Length(x) + "," + Length(y) + "," + Length(z) + ">";
+        private static string Triple(CadCommandContext c, double x, double y, double z) =>
+            "<" + Length(c, x) + "," + Length(c, y) + "," + Length(c, z) + ">";
     }
 }

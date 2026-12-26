@@ -293,6 +293,28 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        // Words typed under a link's block move down with the rows a longer source puts in; they are not written over.
+        [Fact]
+        public void UpdatingALinkWhoseSourceGrew_PutsRowsIn_AndLeavesTheCellsBelowItsRange()
+        {
+            string folder = Folder();
+            string file = Csv(folder, "parts.csv", "Mark\r\nB-12\r\n");
+            CadDocument document = Drawing(out DxfTable table);
+            CadDataLinks.Create(document, Settings("Parts", file));
+            CadDataLinks.LinkCells(document, table.Handle, 0, 0, "Parts");
+            DxfTable linked = (DxfTable)document.FindEntity(table.Handle);
+            Assert.Equal("B-12", Text(linked, 1, 0));
+            linked.SetTextString(2, 0, "Total");
+
+            File.WriteAllText(file, "Mark\r\nB-12\r\nB-13\r\nB-14\r\n");
+            CadDataLinkRun grown = CadDataLinks.Update(document, new[] { CadDataLinks.Find(document, "Parts") });
+
+            Assert.Equal((1, 0), (grown.Succeeded, grown.Failed));
+            DxfTable now = (DxfTable)document.FindEntity(table.Handle);
+            Assert.Equal("B-14", Text(now, 3, 0));
+            Assert.Equal("Total", Text(now, 4, 0));
+        }
+
         [Fact]
         public void ALinkWhoseSourceIsGone_IsCountedFailedWithItsMessage_ItsTableIsLeftAndItsStatusSaysSo()
         {

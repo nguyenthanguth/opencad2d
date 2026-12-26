@@ -217,7 +217,7 @@ namespace OpenCAD2D
                     do
                     {
                         yield return CadPrompt
-                            .ForDistance("Specify height", null, null, Length(height))
+                            .ForDistance("Specify height", null, null, Length(c, height))
                             .Refusing("Requires numeric distance or second point.");
                     } while (NotPositive(c));
 

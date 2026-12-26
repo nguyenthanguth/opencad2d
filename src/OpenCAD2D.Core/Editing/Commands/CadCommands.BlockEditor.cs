@@ -49,6 +49,10 @@ namespace OpenCAD2D
             "ETRANSMIT",
             "-ETRANSMIT",
             "SAVEAS",
+            "LAYOUTMERGE",
+            "-LAYOUTMERGE",
+            "BLOCKTOXREF",
+            "-BLOCKTOXREF",
         };
 
         internal static void AddBlockEditorTo(CadCommandRegistry registry)

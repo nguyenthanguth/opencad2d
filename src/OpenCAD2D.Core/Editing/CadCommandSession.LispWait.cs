@@ -28,11 +28,9 @@ namespace OpenCAD2D
         private bool _lispStep;
         private string _lispStepName;
 
-        // The step the last form typed at the Command prompt made that joins (HoldLispStep), while no command has run since: the next
-        // such form's step joins it (D250), so that the forms typed one after the other are one U, as AutoCAD's are; and whether the
-        // step now open is to join.
-        private CadUndoStep _lispTypedStep;
-        private bool _lispStepJoins;
+        // The step that what AutoLISP changes outside a command next joins (CloseLispStep): the last command's, or the last one such
+        // changes made, as AutoCAD 2021 takes them back with one U; null where the next changes are a step of their own.
+        private CadUndoStep _lispJoinStep;
 
         // The step that was the last when the command running now started: the command made a step of its own where it is another now.
         private CadUndoStep _stepBeforeCommand;
@@ -195,9 +193,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Opens the undo step of the evaluation before a change made outside any command (entmake, entmod, entdel, setvar of
-        /// a drawing variable), once: named after the <c>c:</c> command, or <c>(Lisp Expression)</c> for a form typed. Inside a
-        /// command the routine started, the change joins that command's step and this does nothing. The step ends with the
-        /// evaluation, or where the routine starts a command.
+        /// a drawing variable, an object function), once: named after the <c>c:</c> command, or <c>(Lisp Expression)</c> for a form
+        /// typed. Inside a command the routine started, the change joins that command's step and this does nothing. The step ends
+        /// with the evaluation, or where the routine starts a command.
         /// </summary>
         internal void OpenLispStep()
         {
@@ -211,41 +209,45 @@ namespace OpenCAD2D
                 Document.BeginGroup(_lispStepName ?? "(Lisp Expression)");
                 _grouped = true;
                 _lispStep = true;
-                _lispStepJoins = false;
             }
         }
 
         /// <summary>
-        /// Closes the undo step <see cref="OpenLispStep"/> opened, so that the edits that follow are steps of their own. The step
-        /// of a form typed at the Command prompt that <see cref="HoldLispStep"/> marked (an object function or <c>entmod</c>) is
-        /// closed joined to the step of the form marked before it, where no command ran between them (AutoCAD 2021, probe g3:
-        /// two typed <c>vla-put-Color</c> forms, or two <c>entmod</c>, and one <c>U</c> takes both); no undo group stays open,
-        /// so autosave, the remote server and the block editor see a drawing at rest (D250).
+        /// Closes the undo step <see cref="OpenLispStep"/> opened, joined to the step before it: AutoCAD 2021 takes what
+        /// AutoLISP changes outside a command back with the command before it, whether a routine or a typed form changed it
+        /// (a LINE, then a routine of two <c>entmake</c>: one U takes all three; a routine that draws a line with <c>(command)</c>
+        /// and then makes another with <c>entmake</c>: one U takes both). The exception is a <c>(command)</c> that changed
+        /// nothing, as DIST or REGEN: what follows it is a step of its own, under the word of that command, and the command's
+        /// own step is then worded "GROUP". No undo group stays open, so autosave, the remote server and the block editor see a
+        /// drawing at rest (D250).
         /// </summary>
         internal void CloseLispStep()
         {
             if (_lispStep && _grouped)
             {
-                bool typed = _lispStepName == null && _lispStepJoins;
                 bool marked = Document.NextStepTakesMark;
 
-                // Joined only to the step that is still the last: an edit of the Properties palette or an entmake in between made
-                // another, which this step then follows as a step of its own. Never over an UNDO Mark or an UNDO BEgin.
-                bool joins =
-                    typed
-                    && _lispTypedStep != null
-                    && ReferenceEquals(Document.LastStep, _lispTypedStep)
-                    && !Document.IsUndoBoundary;
+                // Joined only to the step that is still the last: an edit of the Properties palette or of a program in between
+                // made another, which this step then follows as a step of its own. Never over an UNDO Mark or an UNDO BEgin.
+                CadUndoStep before =
+                    _lispJoinStep != null && ReferenceEquals(Document.LastStep, _lispJoinStep) ? _lispJoinStep : null;
+                bool joins = before != null && !before.KeepsApart && !Document.IsUndoBoundary;
 
                 if (Document.EndGroup(joins))
                 {
-                    // What forms change right after a mark is taken back with the mark (AutoCAD 2021: one U, "Mark encountered").
-                    Document.LastStep.TakesMark = marked;
+                    CadUndoStep made = Document.LastStep;
 
-                    if (typed)
+                    // What forms change right after a mark is taken back with the mark (AutoCAD 2021: one U, "Mark encountered").
+                    made.TakesMark = marked;
+                    made.OfLisp = true;
+
+                    if (before != null && before.KeepsApart && before.Routine != null)
                     {
-                        _lispTypedStep = Document.LastStep;
+                        made.Name = before.Routine;
+                        before.WordedAsGroup = true;
                     }
+
+                    _lispJoinStep = made;
                 }
 
                 _grouped = false;
@@ -253,35 +255,20 @@ namespace OpenCAD2D
             }
 
             _lispStep = false;
-            _lispStepJoins = false;
             _lispStepName = null;
         }
 
-        /// <summary>
-        /// Marks the undo step <see cref="OpenLispStep"/> opened as one that joins the step of the form typed before it, as
-        /// AutoCAD does for what the object functions of AutoLISP and <c>entmod</c> change: the forms typed one after the other
-        /// at the Command prompt are one <c>U</c> (<see cref="CloseLispStep"/>). Does nothing inside a command or a <c>c:</c>
-        /// routine, whose step is its own.
-        /// </summary>
-        internal void HoldLispStep()
-        {
-            if (_lispStep && _grouped && _lispStepName == null)
-            {
-                _lispStepJoins = true;
-            }
-        }
-
-        /// <summary>Forgets the step of the last typed form, as a command starting does: the next typed form's step is a step of its own.</summary>
-        internal void ReleaseLispHold() => _lispTypedStep = null;
+        /// <summary>Makes what AutoLISP changes next a step of its own, as a command starting does until it ends.</summary>
+        internal void ReleaseLispHold() => _lispJoinStep = null;
 
         /// <summary>
-        /// Called as a command ends: the forms typed after it make their changes part of its step, as AutoCAD 2021 does (feed undo G:
-        /// REGEN, entmake, LINE, entmake, then U takes the LINE and the entmake after it, and the second U the REGEN and the entmake
-        /// after it: measured again, with the step of no edits a REGEN makes). A command that made a step, one of no edits as well, is
-        /// the last step the next typed form joins; one that made none (a command a program typed, or the carrier of a question)
-        /// leaves the form a step of its own; U, UNDO and REDO leave the step that is last again, so the forms typed
-        /// after them join it (feed undo, sections B to G: the third U of G took five entities at once). The carrier of a routine's
-        /// question is no command of the user's and leaves the chain as it was.
+        /// Called as a command ends: what AutoLISP changes outside a command after it is part of its step, as AutoCAD 2021 does
+        /// (feed undo G: REGEN, entmake, LINE, entmake, then U takes the LINE and the entmake after it, and the second U the
+        /// REGEN and the entmake after it: measured again, with the step of no edits a REGEN makes). A command that AutoLISP ran
+        /// with <c>(command)</c> and that changed nothing keeps its step to itself. A command that made no step (a command a
+        /// program typed) leaves the changes a step of their own; U, UNDO and REDO leave the step that is last again, so the
+        /// changes made after them join it (feed undo, sections B to G: the third U of G took five entities at once). The carrier
+        /// of a routine's question is no command of the user's and leaves the chain as it was.
         /// </summary>
         private void JoinTypedFormsToCommand()
         {
@@ -291,6 +278,7 @@ namespace OpenCAD2D
             }
 
             bool undoes = IsUndoCommand(Current.Name);
+            bool ranByLisp = _lispStarted != null && ReferenceEquals(Current, _lispStarted);
             CadUndoStep last = Document.LastStep;
 
             // The step a command of a c: routine made is worded as the routine's, whichever words U and UNDO write for it. One a
@@ -298,19 +286,21 @@ namespace OpenCAD2D
             // then U, writes "GROUP (Lisp Expression)").
             bool made = last != null && !ReferenceEquals(last, _stepBeforeCommand);
             bool empty = made && last.IsEmpty;
-            string routine = _commandStepRoutine
-                ?? (
-                    empty && _lispStarted != null && ReferenceEquals(Current, _lispStarted) ? "(Lisp Expression)" : null
-                );
+            string routine = _commandStepRoutine ?? (empty && ranByLisp ? "(Lisp Expression)" : null);
 
             if (routine != null && !undoes && made)
             {
                 last.Routine = routine;
             }
 
+            if (empty && ranByLisp)
+            {
+                last.KeepsApart = true;
+            }
+
             _commandStepRoutine = null;
 
-            _lispTypedStep = undoes || made ? last : null;
+            _lispJoinStep = undoes || made || ranByLisp ? last : null;
         }
 
         /// <summary>
@@ -583,10 +573,10 @@ namespace OpenCAD2D
 
             if (Current == null)
             {
-                // The question is no command of the user's: the forms typed before it and after it are still one run.
-                CadUndoStep typed = _lispTypedStep;
+                // The question is no command of the user's: the changes before it and after it are still one run.
+                CadUndoStep join = _lispJoinStep;
                 Run(command, Array.Empty<string>());
-                _lispTypedStep = typed;
+                _lispJoinStep = join;
                 return;
             }
 

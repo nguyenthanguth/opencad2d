@@ -180,6 +180,37 @@ namespace OpenCAD2D.Viewer.UnitTest
             });
         }
 
+        // The app's canvas was once held for good by an event of the whole program, where its Unloaded never came. The viewer
+        // listens to none: one loaded, drawn and dropped, never unloaded, is collected.
+        [Fact]
+        public void AViewerLoadedAndNeverUnloadedIsCollected()
+        {
+            Sta.Run(() =>
+            {
+                WeakReference held = LoadOne();
+
+                for (int i = 0; i < 5 && held.IsAlive; i++)
+                {
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                }
+
+                Assert.False(held.IsAlive);
+            });
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference LoadOne()
+        {
+            var viewer = new CadViewer { Drawing = Bar() };
+            viewer.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            Lay(viewer, 200, 150);
+            Picture.Of(200, 150, viewer);
+            return new WeakReference(viewer);
+        }
+
         // A drawing opened, readied and shown, and nothing of the test holding it afterwards.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static WeakReference Show(CadViewer viewer)

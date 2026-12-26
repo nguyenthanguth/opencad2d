@@ -855,7 +855,7 @@ namespace OpenCAD2D
                             write = e => ((DxfMText)e).TextHeight = v;
                             return number && v > 0.0 ? null : notPositive;
                         case "Rotation":
-                            write = e => ((DxfMText)e).Rotation = Direction(db, v);
+                            write = e => ((DxfMText)e).Rotation = document.Ucs.Current.AngleToWorld(Direction(db, v));
                             return number ? null : notNumber;
                         case "Position X":
                             write = e =>

@@ -84,7 +84,37 @@ namespace OpenCAD2D.Viewer
                 file?.Weight ?? (bold ? FontWeights.Bold : FontWeights.Normal),
                 FontStretches.Normal
             );
-            return new ViewerFace(typeface, file);
+
+            if (file == null)
+            {
+                typeface.TryGetGlyphTypeface(out file);
+            }
+
+            return new ViewerFace(typeface, Looked(file, bold, italic));
+        }
+
+        // The face made bold or slanted where it is neither and is asked to be, as AutoCAD draws a file or a family that
+        // has no face of that look: a style in bold of calibril.ttf, the letters of Calibri Light made thicker.
+        private static GlyphTypeface Looked(GlyphTypeface face, bool bold, bool italic)
+        {
+            if (face == null)
+            {
+                return null;
+            }
+
+            StyleSimulations made = face.StyleSimulations;
+
+            if (bold && face.Weight.ToOpenTypeWeight() < FontWeights.SemiBold.ToOpenTypeWeight())
+            {
+                made |= StyleSimulations.BoldSimulation;
+            }
+
+            if (italic && face.Style == FontStyles.Normal)
+            {
+                made |= StyleSimulations.ItalicSimulation;
+            }
+
+            return made == face.StyleSimulations ? face : new GlyphTypeface(face.FontUri, made);
         }
 
         // One face of a file, never a family: Fonts.GetFontFamilies of a file lists the families of its whole folder.
@@ -119,22 +149,26 @@ namespace OpenCAD2D.Viewer
         private readonly Typeface _typeface;
         private readonly GlyphTypeface _glyphs;
 
-        // The glyphs are the file's where one is given; the typeface draws what they lack.
-        public ViewerFace(Typeface typeface, GlyphTypeface file)
+        // The face the advances are read from: the glyphs' own, or where those are made bold by the system, which widens
+        // them by 4 %, the face they are made of, as AutoCAD keeps the regular advances under a bold it makes.
+        private readonly GlyphTypeface _advances;
+
+        // The glyphs are those of the face found; the typeface draws what they lack.
+        public ViewerFace(Typeface typeface, GlyphTypeface glyphs)
         {
             _typeface = typeface;
-            _glyphs = file;
-
-            if (_glyphs == null)
-            {
-                typeface.TryGetGlyphTypeface(out _glyphs);
-            }
+            _glyphs = glyphs;
+            _advances =
+                glyphs == null || (glyphs.StyleSimulations & StyleSimulations.BoldSimulation) == 0
+                    ? glyphs
+                    : new GlyphTypeface(glyphs.FontUri, glyphs.StyleSimulations & ~StyleSimulations.BoldSimulation);
 
             EmPerHeight = CadTextInk.UnreadEmPerHeight;
 
-            if (_glyphs != null && _glyphs.CharacterToGlyphMap.TryGetValue('A', out ushort glyph))
+            // The capital is that of the face not made bold, which the made one is taller than.
+            if (_advances != null && _advances.CharacterToGlyphMap.TryGetValue('A', out ushort glyph))
             {
-                double top = -_glyphs.GetGlyphOutline(glyph, ViewerFonts.Em, ViewerFonts.Em).Bounds.Top;
+                double top = -_advances.GetGlyphOutline(glyph, ViewerFonts.Em, ViewerFonts.Em).Bounds.Top;
 
                 if (top > 0.0)
                 {
@@ -220,7 +254,7 @@ namespace OpenCAD2D.Viewer
                 }
 
                 found[i] = glyph;
-                advances[i] = _glyphs.AdvanceWidths[glyph] * ViewerFonts.Em;
+                advances[i] = _advances.AdvanceWidths[glyph] * ViewerFonts.Em;
             }
 
             glyphs = found;

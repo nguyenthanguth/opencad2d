@@ -782,7 +782,7 @@ namespace OpenCAD2D
                         "Enter magnification or height",
                         null,
                         null,
-                        height.ToString("0.0000", CultureInfo.InvariantCulture),
+                        Length(c, height),
                         true
                     );
 

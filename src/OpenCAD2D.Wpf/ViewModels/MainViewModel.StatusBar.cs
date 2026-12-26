@@ -554,6 +554,7 @@ namespace OpenCAD2D.Wpf
                 case "QP":
                     int mag = _quickPropertiesMode == 0 ? 1 : Math.Abs(_quickPropertiesMode);
                     QuickPropertiesMode = toggle.IsOn ? mag : -mag;
+                    KeepQuickPropertiesMode();
                     Say(toggle.IsOn ? "<Quick Properties panel on>" : "<Quick Properties panel off>");
                     break;
                 case "SC":

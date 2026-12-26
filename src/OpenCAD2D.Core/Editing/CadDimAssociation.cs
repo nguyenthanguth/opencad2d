@@ -1970,17 +1970,17 @@ namespace OpenCAD2D
             {
                 if (document.FindEntity(handle) is DxfLeader leader)
                 {
-                    string done = FollowLeader(document, leader, edited, notices, cache);
+                    string did = FollowLeader(document, leader, edited, mirrored, notices, cache);
 
-                    if (done != null)
+                    if (did != null)
                     {
                         followed.Add(
                             new CadEditRecord(
-                                done == "Untied" ? CadEditRecordKind.PropertyChanged : CadEditRecordKind.Reshaped,
+                                did == "Untied" ? CadEditRecordKind.PropertyChanged : CadEditRecordKind.Reshaped,
                                 leader.Handle,
                                 "Associative",
                                 null,
-                                done
+                                did
                             )
                             {
                                 Space = document.FindSpace(handle)?.Name,
@@ -2020,16 +2020,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Follows one tied leader as AutoCAD 2021 does (measured in its console): its arrow goes with the object it is tied
-        /// to, the other vertices where they were, and a leader edited alone whose arrow is no longer on the object is untied,
-        /// with AutoCAD's "Dimension disassociated.", though the arrow be where it was tied first. Where the object's point
-        /// cannot be worked out (a foot, a tangent, a crossing) the point stored in the tie stands in for it. "Moved", "Untied"
-        /// or null where nothing changed.
+        /// Follows the object a leader is tied to, as AutoCAD 2021 does: the object moved, stretched or scaled takes the
+        /// leader's arrow with it, its other vertices left where they stand; the object erased unties the leader, and so does
+        /// the leader moved alone, or turned about its tail, where one turned about its arrow or moved with its object stays
+        /// tied. A line from (0, 0) moved down by 10 takes an arrow at (0, 0) to (0, -10). "Moved", "Untied" or null.
         /// </summary>
+        /// <remarks>The point the DIMASSOC keeps is left as it is, as AutoCAD leaves it: the object says where it is.</remarks>
         private static string FollowLeader(
             CadDocument document,
             DxfLeader leader,
             ISet<string> edited,
+            ISet<string> mirrored,
             List<string> notices,
             NestedCache cache
         )
@@ -2041,37 +2042,125 @@ namespace OpenCAD2D
                 return null;
             }
 
-            DxfOsnapPointRef reference = assoc.PointReferences[0];
-            bool objectEdited = TopsOf(reference).Any(edited.Contains);
+            DxfOsnapPointRef reference = SwapMirroredArcEnd(
+                document,
+                assoc.PointReferences[0],
+                mirrored,
+                out bool swapped
+            );
+            bool itselfEdited = edited.Contains(leader.Handle);
+            bool objectsEdited = TopsOf(reference)
+                .Any(top => LiveEntity(document, top) == null || edited.Contains(top));
 
-            if (!objectEdited && !edited.Contains(leader.Handle))
+            if (!itselfEdited && !objectsEdited)
             {
                 return null;
             }
 
-            DxfEntity entity = Target(document, reference, cache, out _);
-            GeoPoint3? at = entity == null || Lost(reference, entity) ? null : Evaluate(reference, entity);
-            bool off = leader.FirstVertex.DistanceTo(at ?? reference.Point) > Tolerance.Default.EqualPoint;
+            DxfEntity entity = Target(document, reference, cache, out bool unknown);
+            DxfEntity other = null;
+            bool otherUnknown = false;
 
-            if (!off)
+            if (reference.IntersectionObjectHandle != null)
             {
-                return null;
+                other = Target(document, reference, cache, out otherUnknown, true);
             }
 
-            if (objectEdited)
+            DxfViewport viewport =
+                reference.ViewportHandle == null ? null : LiveEntity(document, reference.ViewportHandle) as DxfViewport;
+
+            if (
+                (entity == null && !unknown)
+                || (reference.IntersectionObjectHandle != null && other == null && !otherUnknown)
+                || (reference.ViewportHandle != null && viewport == null)
+            )
             {
-                if (!at.HasValue)
+                DxfDimension.Release(leader, assoc);
+                notices?.Add(DisassociatedNotice(1, 0));
+                return "Untied";
+            }
+
+            GeoPoint3 arrow = leader.FirstVertex;
+            GeoPoint3? point = LeaderPoint(reference, entity, other, arrow, viewport);
+
+            // Where it cannot be told where the object is now, the point the tie keeps says whether the leader left it.
+            GeoPoint3 target = point ?? (objectsEdited ? arrow : reference.Point);
+
+            if (Distance(target, arrow) <= Tolerance.Default.EqualPoint)
+            {
+                if (swapped)
                 {
-                    return null;
+                    DxfDimension.Tie(leader, new List<DxfOsnapPointRef> { reference });
                 }
 
-                leader.SetVertexAt(0, at.Value);
-                return "Moved";
+                return null;
             }
 
-            DxfDimension.Release(leader, assoc);
-            notices?.Add(DisassociatedNotice(1, 0));
-            return "Untied";
+            if (itselfEdited && !objectsEdited)
+            {
+                DxfDimension.Release(leader, assoc);
+                notices?.Add(DisassociatedNotice(1, 0));
+                return "Untied";
+            }
+
+            if (swapped)
+            {
+                DxfDimension.Tie(leader, new List<DxfOsnapPointRef> { reference });
+            }
+
+            leader.SetVertexAt(0, target);
+            return "Moved";
+        }
+
+        /// <summary>
+        /// Where a leader's tied point is now: where its two objects cross, the crossing nearest the arrow, or the point on its
+        /// object as <see cref="Evaluate"/> finds it; null where it cannot be told.
+        /// </summary>
+        private static GeoPoint3? LeaderPoint(
+            DxfOsnapPointRef reference,
+            DxfEntity entity,
+            DxfEntity other,
+            GeoPoint3 arrow,
+            DxfViewport viewport
+        )
+        {
+            if (
+                entity == null
+                || Lost(reference, entity)
+                || reference.OsnapType == DxfOsnapType.Perpendicular
+                || reference.OsnapType == DxfOsnapType.Tangent
+            )
+            {
+                return null;
+            }
+
+            GeoPoint3? found = null;
+
+            if (
+                reference.OsnapType != DxfOsnapType.Intersection
+                && reference.OsnapType != DxfOsnapType.ApparentIntersection
+            )
+            {
+                found = Evaluate(reference, entity);
+            }
+            else if (
+                viewport == null
+                && PieceOf(entity, reference.GsMarker, out Piece a)
+                && PieceOf(other, reference.IntersectionGsMarker, out Piece b)
+            )
+            {
+                foreach (GeoPoint2 crossing in Crossings(a, b))
+                {
+                    var candidate = new GeoPoint3(crossing.X, crossing.Y, arrow.Z);
+
+                    if (!found.HasValue || Distance(candidate, arrow) < Distance(found.Value, arrow))
+                    {
+                        found = candidate;
+                    }
+                }
+            }
+
+            return found.HasValue && viewport != null ? OnSheet(viewport, found.Value) : found;
         }
 
         /// <summary>
@@ -2136,16 +2225,16 @@ namespace OpenCAD2D
             {
                 if (one.Value is DxfLeader leader)
                 {
-                    DxfOsnapPointRef onto = Onto(one.Key.PointReferences[0], 0, leader.FirstVertex, copies);
+                    // TieCopies has tied it; its arrow is brought back to its object.
+                    DxfOsnapPointRef onto = DxfDimension.AssocOf(leader)?.PointReferences.FirstOrDefault();
 
-                    if (onto != null && LiveEntity(s.Document, onto.ObjectHandle) is DxfEntity of)
+                    if (
+                        onto != null
+                        && LiveEntity(s.Document, onto.ObjectHandle) is DxfEntity of
+                        && Evaluate(onto, of) is GeoPoint3 at
+                    )
                     {
-                        DxfDimension.Tie(leader, new List<DxfOsnapPointRef> { onto });
-
-                        if (Evaluate(onto, of) is GeoPoint3 at)
-                        {
-                            leader.SetVertexAt(0, at);
-                        }
+                        leader.SetVertexAt(0, at);
                     }
                 }
                 else if (one.Value is DxfDimension dimension)
@@ -2320,6 +2409,12 @@ namespace OpenCAD2D
 
             foreach (string original in originals)
             {
+                if (originalOf(original) is DxfLeader leader)
+                {
+                    TieLeaderCopy(leader, copies[original] as DxfLeader, copies);
+                    continue;
+                }
+
                 if (
                     !(originalOf(original) is DxfDimension dimension)
                     || dimension.DimAssoc == null
@@ -2350,6 +2445,39 @@ namespace OpenCAD2D
                 {
                     SetAssoc(copy, references);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Ties the copy of a tied leader to the copy of its object, as AutoCAD 2021's COPY, MIRROR, ROTATE with Copy and ARRAY
+        /// do; a leader copied without its object is tied to nothing.
+        /// </summary>
+        private static void TieLeaderCopy(
+            DxfLeader original,
+            DxfLeader copy,
+            IReadOnlyDictionary<string, DxfEntity> copies
+        )
+        {
+            DxfDimAssoc assoc = DxfDimension.AssocOf(original);
+
+            if (assoc == null || assoc.PointReferences.Count == 0 || copy == null)
+            {
+                return;
+            }
+
+            DxfOsnapPointRef reference = assoc.PointReferences[0];
+            DxfOsnapPointRef onto = Onto(reference, reference.PointIndex, copy.FirstVertex, copies);
+
+            if (onto != null)
+            {
+                DxfDimension.Tie(
+                    copy,
+                    new List<DxfOsnapPointRef> { WithLast(onto, reference.LastPointReference, copies) }
+                );
+            }
+            else if (DxfDimension.AssocOf(copy) is DxfDimAssoc kept)
+            {
+                DxfDimension.Release(copy, kept);
             }
         }
 

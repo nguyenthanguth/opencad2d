@@ -78,7 +78,7 @@ namespace OpenCAD2D
                         "Specify new model height",
                         null,
                         new[] { "Paper height", "Match object", "Scale factor" },
-                        Length(c.Remembered("scaletext.height", TextSize(c)))
+                        Length(c, c.Remembered("scaletext.height", TextSize(c)))
                     )
                     .Refusing("Requires numeric distance, two points, or option keyword.");
 
@@ -91,7 +91,7 @@ namespace OpenCAD2D
                                 "Specify new paper height",
                                 null,
                                 null,
-                                Length(c.Remembered("scaletext.height", TextSize(c)))
+                                Length(c, c.Remembered("scaletext.height", TextSize(c)))
                             )
                             .Refusing("Requires numeric distance or two points.");
                     } while (NotPositive(c));
@@ -130,7 +130,7 @@ namespace OpenCAD2D
 
                     if (value > 0.0)
                     {
-                        c.Write("Height=" + Length(value));
+                        c.Write("Height=" + Length(c, value));
                         c.Remember("scaletext.height", value);
                         break;
                     }
@@ -237,6 +237,20 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            if (ScaleTexts(c, jobs))
+            {
+                c.Write(jobs.Count.ToString(CultureInfo.InvariantCulture) + " objects changed");
+            }
+        }
+
+        // Scales each text about its base point by its factor, as one edit; PSTSCALE's height on the sheet is not scaled.
+        private static bool ScaleTexts(CadCommandContext c, List<TextScaling> jobs)
+        {
+            if (jobs.Count == 0)
+            {
+                return false;
+            }
+
             var planned = jobs.Select(j => new CadEditRecord(
                     CadEditRecordKind.Transformed,
                     j.Handle,
@@ -253,7 +267,18 @@ namespace OpenCAD2D
                     {
                         DxfEntity target = s.Document.FindEntity(job.Handle);
                         string contents = target is DxfMText mtext ? mtext.Contents : null;
+                        List<DxfTypedValue> sheet = target.GetXDataForApplication(PsTScaleApplication)?.ToList();
                         target.TransformBy(GeoTransform3.Scaling(job.Base, job.Factor));
+
+                        if (sheet != null && sheet.Count > 0)
+                        {
+                            if (sheet[0].TypeCode != 1001)
+                            {
+                                sheet.Insert(0, new DxfTypedValue(1001, PsTScaleApplication));
+                            }
+
+                            target.XData = sheet;
+                        }
 
                         // AutoCAD 2021: SCALETEXT scales MTEXT height, box and location without altering inline \H codes.
                         if (
@@ -267,10 +292,7 @@ namespace OpenCAD2D
                 }
             });
 
-            if (result.Succeeded)
-            {
-                c.Write(jobs.Count.ToString(CultureInfo.InvariantCulture) + " objects changed");
-            }
+            return result.Succeeded;
         }
 
         /// <summary>

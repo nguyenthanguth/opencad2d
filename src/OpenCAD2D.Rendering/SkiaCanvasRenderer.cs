@@ -343,7 +343,7 @@ namespace OpenCAD2D.Wpf
 
             public KeptFont(SKTypeface face)
             {
-                Font = new SKFont(face);
+                Font = new SKFont(face) { Embolden = IsThickened(face) };
                 Size = Font.Size;
                 ScaleX = Font.ScaleX;
                 SkewX = Font.SkewX;
@@ -1489,7 +1489,7 @@ namespace OpenCAD2D.Wpf
                     }
                 }
             }
-            else if (options.PlotPreview != null && viewport.IsFrameNotPlotted)
+            else if (viewport.IsFrameHidden || (options.PlotPreview != null && viewport.IsFrameNotPlotted))
             {
                 return 0f;
             }
@@ -3154,7 +3154,8 @@ namespace OpenCAD2D.Wpf
             HashSet<string> only,
             ISet<string> frozen,
             int background,
-            SKRectI? clipRows = null
+            SKRectI? clipRows = null,
+            DisplayList2 words = null
         )
         {
             double zoom = m.Scale;
@@ -3256,11 +3257,30 @@ namespace OpenCAD2D.Wpf
                     int shownCount = shown?.Count ?? items.Count;
                     int moreCount = more?.Count ?? 0;
 
-                    while (a < shownCount || b < moreCount)
+                    int w = 0;
+                    int wordCount = words?.Count ?? 0;
+
+                    while (a < shownCount || b < moreCount || w < wordCount)
                     {
+                        // A word comes right after the item it belongs to: before the first item past that one.
+                        bool isWord =
+                            w < wordCount
+                            && (
+                                (a >= shownCount && b >= moreCount)
+                                || words.WordsAfter[w]
+                                    < (
+                                        shown == null ? a
+                                        : a < shownCount && (b >= moreCount || shown[a] < more[b]) ? shown[a]
+                                        : more[b]
+                                    )
+                            );
                         int itemIndex;
 
-                        if (shown == null)
+                        if (isWord)
+                        {
+                            itemIndex = w++;
+                        }
+                        else if (shown == null)
                         {
                             itemIndex = a++;
                         }
@@ -3278,7 +3298,7 @@ namespace OpenCAD2D.Wpf
                             itemIndex = more[b++];
                         }
 
-                        if (boxes != null)
+                        if (boxes != null && !isWord)
                         {
                             int k = 4 * itemIndex;
 
@@ -3293,7 +3313,7 @@ namespace OpenCAD2D.Wpf
                             }
                         }
 
-                        DisplayItem2 item = items[itemIndex];
+                        DisplayItem2 item = isWord ? words.Items[itemIndex] : items[itemIndex];
 
                         if (
                             preRejectQuery
@@ -3306,7 +3326,10 @@ namespace OpenCAD2D.Wpf
                         }
 
                         // What is shown of a clipped item is within its clip's box: one clipped right off the view is left out.
-                        if ((shown == null || item.BlockClip != null) && !item.VisibleBounds.Intersects(visible))
+                        if (
+                            (shown == null || isWord || item.BlockClip != null)
+                            && !item.VisibleBounds.Intersects(visible)
+                        )
                         {
                             continue;
                         }
@@ -4868,7 +4891,18 @@ namespace OpenCAD2D.Wpf
                     y0 = chain.VertexY(0);
                 double x1 = chain.VertexX(1),
                     y1 = chain.VertexY(1);
-                canvas.DrawLine((float)m.X(x0, y0), (float)m.Y(x0, y0), (float)m.X(x1, y1), (float)m.Y(x1, y1), stroke);
+                float ax = (float)m.X(x0, y0),
+                    ay = (float)m.Y(x0, y0);
+                float bx = (float)m.X(x1, y1),
+                    by = (float)m.Y(x1, y1);
+
+                if (plot && stroke.StrokeCap == SKStrokeCap.Butt && IsPlottedDot(ax, ay, bx, by))
+                {
+                    DrawButtDot(canvas, ax, ay, stroke);
+                    return;
+                }
+
+                canvas.DrawLine(ax, ay, bx, by, stroke);
                 return;
             }
 
@@ -4881,7 +4915,15 @@ namespace OpenCAD2D.Wpf
 
                 if (plot)
                 {
-                    canvas.DrawLine(px, py, px + PlottedDotLength, py, stroke);
+                    if (stroke.StrokeCap == SKStrokeCap.Butt)
+                    {
+                        DrawButtDot(canvas, px, py, stroke);
+                    }
+                    else
+                    {
+                        canvas.DrawLine(px, py, px + PlottedDotLength, py, stroke);
+                    }
+
                     return;
                 }
 
@@ -5097,6 +5139,8 @@ namespace OpenCAD2D.Wpf
             }
 
             IReadOnlyList<double> xy = segments.Xy;
+            // Under a pen that ends lines Butt the dots are drawn after the path, each a disc.
+            List<SKPoint> buttDots = plot && stroke.StrokeCap == SKStrokeCap.Butt ? new List<SKPoint>() : null;
 
             if (!banded)
             {
@@ -5113,7 +5157,11 @@ namespace OpenCAD2D.Wpf
 
                         if (plot ? IsPlottedDot(x0, y0, x1, y1) : IsScreenDot(x0, y0, x1, y1))
                         {
-                            if (plot)
+                            if (buttDots != null)
+                            {
+                                buttDots.Add(new SKPoint(x0, y0));
+                            }
+                            else if (plot)
                             {
                                 builder.MoveTo(x0, y0);
                                 builder.LineTo(x0 + PlottedDotLength, y0);
@@ -5134,6 +5182,7 @@ namespace OpenCAD2D.Wpf
                         canvas.DrawPath(built, stroke);
                 }
 
+                DrawButtDots(canvas, buttDots, stroke);
                 return;
             }
 
@@ -5152,7 +5201,11 @@ namespace OpenCAD2D.Wpf
 
                 if (plot ? IsPlottedDot(x0, y0, x1, y1) : IsScreenDot(x0, y0, x1, y1))
                 {
-                    if (plot)
+                    if (buttDots != null)
+                    {
+                        buttDots.Add(new SKPoint(x0, y0));
+                    }
+                    else if (plot)
                     {
                         // A dot of the pattern, a segment of no length, is a dot as wide as the pen on the sheet.
                         path.MoveTo(x0, y0);
@@ -5173,6 +5226,30 @@ namespace OpenCAD2D.Wpf
 #pragma warning restore CS0618
 
             canvas.DrawPath(path, stroke);
+            DrawButtDots(canvas, buttDots, stroke);
+        }
+
+        /// <summary>The dots of a pattern a pen that ends lines Butt leaves out of its path; nothing where there are none.</summary>
+        private static void DrawButtDots(SKCanvas canvas, List<SKPoint> dots, SKPaint stroke)
+        {
+            if (dots != null)
+            {
+                foreach (SKPoint dot in dots)
+                {
+                    DrawButtDot(canvas, dot.X, dot.Y, stroke);
+                }
+            }
+        }
+
+        /// <summary>
+        /// A dot under a pen that ends lines Butt, which would stroke nothing of its hundredth of a point: a disc as wide as
+        /// the pen all the same, as AutoCAD 2021 fills its dots whatever the ends of the lines.
+        /// </summary>
+        private static void DrawButtDot(SKCanvas canvas, float x, float y, SKPaint stroke)
+        {
+            stroke.StrokeCap = SKStrokeCap.Round;
+            canvas.DrawLine(x, y, x + PlottedDotLength, y, stroke);
+            stroke.StrokeCap = SKStrokeCap.Butt;
         }
 
         /// <summary>Whether a segment of a hatch's pattern is a dot on the screen: under half a pixel along both axes.</summary>
@@ -6247,6 +6324,22 @@ namespace OpenCAD2D.Wpf
                 return em;
             }
 
+            // A variable font's tables hold its default shape: the A of a named instance of it (Sitka Small, of
+            // SitkaVF.ttf) is read from the outline drawn.
+            if (TableNumber(face, "fvar", 0, 2) != null)
+            {
+                using (var font = new SKFont(face, units) { Hinting = SKFontHinting.None, LinearMetrics = true })
+                using (SKPath outline = font.GetGlyphPath((ushort)glyph))
+                {
+                    if (outline != null && outline.TightBounds.Top < 0f)
+                    {
+                        em.Value = units / -(double)outline.TightBounds.Top;
+                    }
+                }
+
+                return em;
+            }
+
             int width = longOffsets == 0 ? 2 : 4;
 
             if (
@@ -6294,7 +6387,62 @@ namespace OpenCAD2D.Wpf
             return value;
         }
 
+        // The faces whose letters are made thicker as they are drawn (SKFont.Embolden): the regular face of a family that has
+        // no bold one, for a bold look.
+        private static readonly ConditionalWeakTable<SKTypeface, object> Thickened =
+            new ConditionalWeakTable<SKTypeface, object>();
+
+        /// <summary>Whether a face's letters are made thicker as they are drawn (<see cref="Thicken"/>).</summary>
+        internal static bool IsThickened(SKTypeface face) => Thickened.TryGetValue(face, out _);
+
+        /// <summary>
+        /// A bold face the system makes of a regular one, its advances widened by 4 %, given back as the regular face, marked
+        /// to have its letters made thicker as they are drawn: AutoCAD 2021 keeps the regular advances under a bold it makes
+        /// itself ("Hamburgefonts" of Impact 10 high in MTEXT is 79.52 wide in bold, 79.69 without). A real bold face, a variable
+        /// font's among them (Bahnschrift, Sitka), and a face whose file cannot be read, is given back as it is; so is one whose
+        /// italic the system made too (bold italic Impact), since the face opened from the file would stand upright.
+        /// </summary>
+        /// <param name="face">The face asked for in bold.</param>
+        private static SKTypeface Thicken(SKTypeface face)
+        {
+            // A variable font's bold is an instance of the one file, whose own weight is that of the regular instance.
+            if (face == null || !face.IsBold || TableNumber(face, "fvar", 0, 2) != null)
+            {
+                return face;
+            }
+
+            SKStreamAsset data = face.OpenStream(out int index);
+
+            if (data == null)
+            {
+                return face;
+            }
+
+            // The stream is the typeface's from here; its weight is the file's, not the one made.
+            SKTypeface plain = SKTypeface.FromStream(data, index);
+
+            if (
+                plain == null
+                || plain.FontWeight >= (int)SKFontStyleWeight.SemiBold
+                || (face.FontSlant != SKFontStyleSlant.Upright && plain.FontSlant == SKFontStyleSlant.Upright)
+            )
+            {
+                plain?.Dispose();
+                return face;
+            }
+
+            Thickened.Add(plain, new object());
+            face.Dispose();
+            return plain;
+        }
+
         private static SKTypeface ResolveFace(string name, string fallback, bool bold, bool italic)
+        {
+            SKTypeface face = ResolveLook(name, fallback, bold, italic);
+            return bold ? Thicken(face) : face;
+        }
+
+        private static SKTypeface ResolveLook(string name, string fallback, bool bold, bool italic)
         {
             string fallbackFamily = string.IsNullOrWhiteSpace(fallback) ? "Arial" : fallback.Trim();
             var style = new SKFontStyle(
@@ -6416,7 +6564,8 @@ namespace OpenCAD2D.Wpf
                         SKFontStyleWidth.Normal,
                         italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright
                     )
-                ) ?? regular;
+                );
+                face = face == null ? regular : (bold ? Thicken(face) : face);
                 _faces[key] = face;
             }
 
@@ -6993,6 +7142,7 @@ namespace OpenCAD2D.Wpf
                         {
                             drawn[r] = new SKFont(runs[r].Value, fontSize)
                             {
+                                Embolden = IsThickened(runs[r].Value),
                                 ScaleX = (float)text.WidthFactor,
                                 SkewX = skewX,
                             };
@@ -7189,6 +7339,8 @@ namespace OpenCAD2D.Wpf
                             clipRows = SKRectI.Ceiling(localClip);
                         }
 
+                        // The words of the complex linetypes, which the list set where its patterns were laid out, are set again at the
+                        // places the viewport's layout gives them, each drawn after the item it belongs to.
                         DrawList(
                             canvas,
                             document,
@@ -7203,35 +7355,9 @@ namespace OpenCAD2D.Wpf
                             null,
                             viewport.FrozenLayers,
                             paperBackground,
-                            clipRows
+                            clipRows,
+                            DashesLaidOut ? null : LinetypeTextsOf(document, viewport, _dashZoomFactor)
                         );
-
-                        // The words of the complex linetypes, which the list set where its patterns were laid out, are set again at the
-                        // places the viewport's layout gives them, after the shapes.
-                        if (!DashesLaidOut)
-                        {
-                            DisplayList2 words = LinetypeTextsOf(document, viewport, _dashZoomFactor);
-
-                            if (words != null)
-                            {
-                                DrawList(
-                                    canvas,
-                                    document,
-                                    document?.ModelSpace,
-                                    words,
-                                    inner,
-                                    visible,
-                                    options,
-                                    null,
-                                    null,
-                                    null,
-                                    null,
-                                    viewport.FrozenLayers,
-                                    paperBackground,
-                                    clipRows
-                                );
-                            }
-                        }
                     }
                 }
                 finally
@@ -7275,8 +7401,8 @@ namespace OpenCAD2D.Wpf
 
             CadPlotStyleResolver framed = _plot?.Resolver ?? options.PlotPreview;
 
-            // A frame on a layer whose Plot is off is not on paper.
-            if (framed != null && viewport.IsFrameNotPlotted)
+            // A frame on a layer that is off or frozen is not seen; one on a layer whose Plot is off is not on paper.
+            if ((viewport.IsFrameHidden && !isSelected) || (framed != null && viewport.IsFrameNotPlotted))
             {
                 return;
             }

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -166,6 +168,33 @@ namespace OpenCAD2D
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Gives a drawing read from the state kept at the position the header variables that the settings changed since that
+        /// state have now. The values are copied from the drawing shown and no replay is run: a replay writes into the drawing
+        /// the document shows. A setting the header does not hold (a viewport's snap and grid) stays as the state has it.
+        /// </summary>
+        private void CopySettingsRun(DxfDatabase copy)
+        {
+            for (int i = SettingsRunStart(); i < _position; i++)
+            {
+                foreach (CadEditRecord record in _steps[i].Records)
+                {
+                    if (record.Replay == null || record.Property == null)
+                    {
+                        continue;
+                    }
+
+                    string name = "$" + record.Property;
+                    var value = Database.GetHeader(name);
+
+                    if (value != null)
+                    {
+                        copy.SetHeader(name, value.ToArray());
+                    }
+                }
+            }
         }
 
         /// <summary>Puts the settings of steps undone or redone back in the drawing shown: the old values from the last record back, or the new ones from the first on.</summary>

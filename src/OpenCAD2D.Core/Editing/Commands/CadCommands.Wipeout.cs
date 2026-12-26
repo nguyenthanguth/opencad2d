@@ -361,33 +361,21 @@ namespace OpenCAD2D
             MakeWipeout(c, points, elevation, erase ? polyline.Handle : null);
         }
 
-        /// <summary>
-        /// Makes the wipeout of corners in the world, closed on the first, in the current layer; with the polyline of a handle
-        /// erased in the same step. The frame is the square on the box of the corners at their lowest corner, as AutoCAD's
-        /// WIPEOUT writes it, where <see cref="DxfWipeout.SetFrom"/> lays it on the box and the origin both: the corners are
-        /// framed from the origin, and the wipeout moved to where they stand, up to the elevation of their plane.
-        /// </summary>
-        private static void MakeWipeout(
-            CadCommandContext c,
-            IReadOnlyList<GeoPoint2> corners,
-            double elevation,
-            string erased
-        )
+        /// <summary>A wipeout of corners in the world, closed on the first, at an elevation; null where they enclose no area.</summary>
+        private static DxfWipeout WipeoutOf(IReadOnlyList<GeoPoint2> corners, double elevation)
         {
-            IReadOnlyList<GeoPoint2> world = corners;
-
             double minX = double.MaxValue;
             double minY = double.MaxValue;
 
-            foreach (GeoPoint2 point in world)
+            foreach (GeoPoint2 point in corners)
             {
                 minX = Math.Min(minX, point.X);
                 minY = Math.Min(minY, point.Y);
             }
 
-            var framed = new List<GeoPoint2>(world.Count + 1);
+            var framed = new List<GeoPoint2>(corners.Count + 1);
 
-            foreach (GeoPoint2 point in world)
+            foreach (GeoPoint2 point in corners)
             {
                 framed.Add(new GeoPoint2(point.X - minX, point.Y - minY));
             }
@@ -401,11 +389,34 @@ namespace OpenCAD2D
             }
             catch (ArgumentException)
             {
+                return null;
+            }
+
+            wipeout.TransformBy(GeoTransform3.Translation(new GeoVector3(minX, minY, elevation)));
+            return wipeout;
+        }
+
+        /// <summary>
+        /// Makes the wipeout of corners in the world, closed on the first, in the current layer; with the polyline of a handle
+        /// erased in the same step. The frame is the square on the box of the corners at their lowest corner, as AutoCAD's
+        /// WIPEOUT writes it, where <see cref="DxfWipeout.SetFrom"/> lays it on the box and the origin both: the corners are
+        /// framed from the origin, and the wipeout moved to where they stand, up to the elevation of their plane.
+        /// </summary>
+        private static void MakeWipeout(
+            CadCommandContext c,
+            IReadOnlyList<GeoPoint2> corners,
+            double elevation,
+            string erased
+        )
+        {
+            DxfWipeout wipeout = WipeoutOf(corners, elevation);
+
+            if (wipeout == null)
+            {
                 // AutoCAD 2021 ends silently without creating a wipeout when points are collinear or enclose no area.
                 return;
             }
 
-            wipeout.TransformBy(GeoTransform3.Translation(new GeoVector3(minX, minY, elevation)));
             Current(c, wipeout);
 
             CadEditResult result = c.Apply(

@@ -224,7 +224,7 @@ namespace OpenCAD2D
                 text ?? string.Empty,
                 null
             );
-            string words = Words(c, style, probe, radius, text, "R");
+            string words = PartedAtX(Words(c, style, probe, radius, text, "R"));
             Sizes(
                 style,
                 DrawnScale(c, style),
@@ -290,7 +290,8 @@ namespace OpenCAD2D
                 over,
                 jog,
                 at,
-                words
+                words,
+                textAngle
             );
 
             if (picture == null)
@@ -310,7 +311,9 @@ namespace OpenCAD2D
         /// centre drawn 100 below, stand at (36.38, -15.905), the radius at -23.61 degrees. The jog's middle lies half way
         /// between the radius and its parallel through the centre drawn, as far from a point on that middle line as the point
         /// given is: the point where a line from the centre drawn at the jog's angle, leaning away from the rim, meets it. Words
-        /// the jog would leave off the line stand past the arrowhead, a gap clear.
+        /// the jog would leave off the line stand past the arrowhead, a gap clear. Words given an angle of their own
+        /// (DIMTEDIT's angle) stand as level ones do, on the line where DIMTAD is 1 or 4, and the line breaks about
+        /// their box as it lies: words stood upright on a radius at -23.5 degrees take 2.07 of it either side.
         /// </summary>
         internal static void JogPlaces(
             GeoPoint2 center,
@@ -469,7 +472,8 @@ namespace OpenCAD2D
             GeoPoint2 over,
             GeoPoint2 jog,
             GeoPoint2 at,
-            string words
+            string words,
+            double? turned = null
         )
         {
             if (
@@ -487,6 +491,7 @@ namespace OpenCAD2D
                 return null;
             }
 
+            words = PartedAtX(words);
             double radius = (chord - center).Length;
             Sizes(
                 style,
@@ -508,8 +513,10 @@ namespace OpenCAD2D
             GeoVector2 u = toward / toward.Length;
             double angle = Readable(Math.Atan2(u.Y, u.X));
             // DIMTIH keeps the words level, on the line when it is not level, as AutoCAD 2021 draws them (see FreeRadial).
-            bool level = style.Dimtih && Math.Abs(Math.Sin(angle)) > 1E-9;
-            double wordsAngle = level ? 0.0 : angle;
+            bool level = !turned.HasValue && style.Dimtih && Math.Abs(Math.Sin(angle)) > 1E-9;
+            double wordsAngle = turned ?? (level ? 0.0 : angle);
+            // Words that lie across the line: level on a line that is not, or turned to an angle of their own.
+            bool across = level || (turned.HasValue && Math.Abs(Math.Sin(wordsAngle - angle)) > 1E-9);
             DxfEntity text = Words(style, default, wordsAngle, height, words, scale);
             double width = WordsWidth(style, words, height, out height);
             JogFrame(
@@ -524,10 +531,12 @@ namespace OpenCAD2D
                 out double side
             );
             bool hasTicks = HasTicks(style);
-            double dle = hasTicks ? Math.Max(0.0, style.Dimdle) * scale : 0.0;
             string arrowName = ArrowOf(style, DxfDimArrowFlag.FirstArrow);
+            // DIMDLE runs the line on past a tick, one of DIMTSZ or an arrowhead block that is a tick.
+            bool ticked = hasTicks || CadArrowheads.IsTick(arrowName);
+            double dle = ticked ? Math.Max(0.0, style.Dimdle) * scale : 0.0;
             GeoPoint2 arrowBack =
-                hasTicks ? chord + u * (side * dle)
+                ticked ? chord + u * (side * dle)
                 : CadArrowheads.TakesNoRoom(arrowName) ? chord
                 : chord - u * (side * arrow);
             // DIMSD1 alone takes the arrowhead, the jog and the line to the centre drawn: AutoCAD 2021 leaves the line from the
@@ -559,15 +568,15 @@ namespace OpenCAD2D
             {
                 new KeyValuePair<GeoPoint2, GeoPoint2>(back, arrowBack),
             };
-            bool onLine = style.Dimtad == 0 || (level && (style.Dimtad == 1 || style.Dimtad == 4));
+            bool onLine = style.Dimtad == 0 || (across && (style.Dimtad == 1 || style.Dimtad == 4));
             GeoPoint2 wordsAt = at;
             GeoPoint2 tick2 = back;
 
             if (onLine)
             {
                 double along = Dot(at - center, u);
-                // Level words take out of the line what runs through their box grown by the gap.
-                double half = level ? Chord(width, height, gap, wordsAngle - Math.Atan2(u.Y, u.X)) : width / 2.0 + gap;
+                // Words across the line take out of it what runs through their box grown by the gap.
+                double half = across ? Chord(width, height, gap, wordsAngle - Math.Atan2(u.Y, u.X)) : width / 2.0 + gap;
 
                 // Words whose box straddles the rim leave the line a box all on their side of their point, not about it, as AutoCAD
                 // 2021 breaks it: "R8" of a circle of 20 put 21.795 out (the box would run from 18.044 to 25.544) has the line gone
@@ -575,6 +584,16 @@ namespace OpenCAD2D
                 if (along - half < radius - 1E-9 && along + half > radius + 1E-9)
                 {
                     along += along > radius + 1E-9 ? half : -half;
+                }
+                else if (!ticked)
+                {
+                    // Words whose box straddles the back of the jog leave it likewise, all on the chord's side of it.
+                    double behind = Dot(back - center, u);
+
+                    if (along - half < behind - 1E-9 && along + half > behind + 1E-9)
+                    {
+                        along += side * half;
+                    }
                 }
 
                 if (hasTicks)
@@ -624,16 +643,27 @@ namespace OpenCAD2D
 
                     if (along - half < end - 1E-9 && along + half > end + 1E-9)
                     {
+                        // Out to that edge, but not past the chord point.
                         double edge = Dot(back - center, u) < end ? along + half : along - half;
+
+                        if (side * (edge - radius) > 0.0)
+                        {
+                            edge = radius;
+                        }
+
                         run.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(arrowBack, center + u * edge));
                     }
+
+                    KeepStub(run, back, arrowBack, arrow);
                 }
             }
             else
             {
                 var reads = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
                 var above = new GeoVector2(-reads.Y, reads.X);
-                wordsAt = at + above * ((style.Dimtad == 4 ? -1.0 : 1.0) * (gap + height / 2.0));
+                // A basic box (DIMGAP below nought) stands the words a gap further off, as those of an angle.
+                double lift = gap + height / 2.0 + (style.Dimgap < 0.0 ? gap : 0.0);
+                wordsAt = at + above * ((style.Dimtad == 4 ? -1.0 : 1.0) * lift);
             }
 
             lines.AddRange(run);
@@ -682,6 +712,41 @@ namespace OpenCAD2D
             return picture;
         }
 
+        /// <summary>
+        /// Keeps the line from the back of the jog an arrowhead long however near the words break it, or all of it where it is
+        /// shorter, as AutoCAD 2021 draws it: words on a radius of 20 that reach back past the jog still leave 2.5 of line at
+        /// DIMASZ 2.5.
+        /// </summary>
+        private static void KeepStub(
+            List<KeyValuePair<GeoPoint2, GeoPoint2>> run,
+            GeoPoint2 back,
+            GeoPoint2 arrowBack,
+            double arrow
+        )
+        {
+            double length = (arrowBack - back).Length;
+
+            if (length <= 1E-9)
+            {
+                return;
+            }
+
+            double stub = Math.Min(arrow, length);
+            int at = run.FindIndex(piece => (piece.Key - back).Length <= 1E-9);
+
+            if (at >= 0 && (run[at].Value - back).Length >= stub - 1E-9)
+            {
+                return;
+            }
+
+            if (at >= 0)
+            {
+                run.RemoveAt(at);
+            }
+
+            run.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(back, back + (arrowBack - back) * (stub / length)));
+        }
+
         /// <summary>The picture of a jogged radius of the drawing from its points, its words at its text's point.</summary>
         private static List<DxfEntity> JoggedPicture(
             DxfRadialDimensionLarge dimension,
@@ -692,6 +757,15 @@ namespace OpenCAD2D
             GeoPoint2 center = P2(dimension.Center);
             GeoPoint2 chord = P2(dimension.ChordPoint);
             double radius = (chord - center).Length;
+            GeoPoint2 at = P2(dimension.TextPosition);
+
+            // Words at their default place are recorded where they stand, above the radius for DIMTAD 1 and 4; they are laid
+            // out again from the point of the radius beside them.
+            if (dimension.UsingDefaultTextPosition && radius > 1E-12)
+            {
+                GeoVector2 u = (chord - center) / radius;
+                at = center + u * Dot(at - center, u);
+            }
 
             return Jogged(
                 style,
@@ -701,8 +775,9 @@ namespace OpenCAD2D
                 chord,
                 P2(dimension.OverrideCenter),
                 P2(dimension.JogPoint),
-                P2(dimension.TextPosition),
-                Formatted(dimension, radius, "R")
+                at,
+                Formatted(dimension, radius, "R"),
+                ExplicitTextRotation(dimension)
             );
         }
 

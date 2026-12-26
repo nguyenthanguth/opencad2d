@@ -639,7 +639,7 @@ namespace OpenCAD2D.UnitTest
                 Assert.True(File.Exists(Path.Combine(tempDir, "rel-saveas.dxf")));
 
                 // SAVE relative name "rel-save.dxf" -> must land in tempDir, not CWD!
-                Run(session, "SAVE", "rel-save.dxf");
+                Run(session, "SAVE", "rel-save.dxf", Enter);
                 Assert.False(session.IsRunning);
                 Assert.True(File.Exists(Path.Combine(tempDir, "rel-save.dxf")));
 

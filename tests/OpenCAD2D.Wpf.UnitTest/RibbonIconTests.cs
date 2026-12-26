@@ -28,7 +28,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var all = icons.Keys.Cast<object>().Where(k => icons[k] is RibbonIcon).Select(k => (string)k).ToList();
                 var problems = new List<string>();
 
-                Assert.Equal(399, all.Count);
+                Assert.Equal(417, all.Count);
                 Assert.All(all, k => Assert.EndsWith(".Color", k, StringComparison.Ordinal));
                 Assert.Contains("GhIconLine.Color", all);
                 Assert.Contains("GhIconSheetSet.Color", all);

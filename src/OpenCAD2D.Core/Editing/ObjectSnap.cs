@@ -242,6 +242,9 @@ namespace OpenCAD2D
         /// <summary>Resolved start point computed together with this end point when solving a two-object deferred PER/TAN pair.</summary>
         internal GeoPoint2? DeferredStart { get; set; }
 
+        /// <summary>TAN or PER on an ellipse or a spline where the others defer: the point is measured from the last point.</summary>
+        internal bool FromLastPoint { get; set; }
+
         /// <inheritdoc/>
         public override string ToString() => Kind + " " + Point;
     }
@@ -1603,7 +1606,7 @@ namespace OpenCAD2D
                 {
                     switch (item)
                     {
-                        case DisplayViewport2 viewport when viewport.Clip == null:
+                        case DisplayViewport2 viewport when viewport.Clip == null && !viewport.IsFrameHidden:
                             // A viewport that is its frame gives the corners and sides of its rectangle; one clipped is bordered by
                             // the entity that clips it, which is snapped to as any other.
                             AddChain(

@@ -107,7 +107,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ACopy_HoldsItsOwnName_AndTheDrawingKeepsItsWords()
+        public void ACopy_HoldsItsOwnName_AndSoDoTheDrawingsFields_AsAutoCad()
         {
             CadDocument document = Drawing("AC1032");
             document.SaveAs(At("first.dxf"));
@@ -115,7 +115,8 @@ namespace OpenCAD2D.UnitTest
             document.SaveCopyAsSave(At("copy.dxf"), null, false);
 
             Assert.Equal(Three("copy.dxf"), Stored(At("copy.dxf")));
-            Assert.Equal(Three("first.dxf"), Words(document.Database));
+            // AutoCAD 2021: after SAVE to another name the drawing's fields show the copy's name; the file stays the drawing's.
+            Assert.Equal(Three("copy.dxf"), Words(document.Database));
             Assert.Equal(At("first.dxf"), document.FileName);
         }
 

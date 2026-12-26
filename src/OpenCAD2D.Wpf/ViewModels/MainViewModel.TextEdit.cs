@@ -362,11 +362,25 @@ namespace OpenCAD2D.Wpf
             InPlaceEditChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        /// <summary>The TrueType family the edit box of a text of a style writes in: the style's, or null for an SHX style, which the box shows in the canvas's own font.</summary>
+        /// <summary>
+        /// The TrueType font the edit box of a text of a style writes in: the style's family, the full path of its file where
+        /// the canvas draws it from a folder of the user's own (<see cref="CadMTextEditBox.FontFamilyOf"/> takes either), or
+        /// null for an SHX style, which the box shows in the canvas's own font.
+        /// </summary>
         internal string TrueTypeFamilyOf(string styleName)
         {
             StyleFontOf(styleName, out string font, out bool shx);
-            return shx ? null : font;
+
+            if (shx || font == null)
+            {
+                return null;
+            }
+
+            DxfTextStyleTableRecord record = Document.Database.TextStyleTable[
+                string.IsNullOrEmpty(styleName) ? "Standard" : styleName
+            ];
+            string drawn = Document.Fonts.FaceOf(record.FileName, null, record.Font.TypeFace, null).Name;
+            return CadMTextEditBox.IsFileOfAFolder(drawn) ? drawn : font;
         }
 
         /// <summary>

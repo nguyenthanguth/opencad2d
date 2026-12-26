@@ -95,6 +95,11 @@ namespace OpenCAD2D.UnitTest
             Assert.True(frame.Closed);
             Assert.Null(frame.BlockClip);
             Assert.Equal(4, frame.Count);
+            // A drawing that names no XCLIPFRAME has 2, as in AutoCAD 2021.
+            Assert.True(frame.IsNotPlotted);
+
+            Run(session, "XCLIPFRAME", "1");
+            frame = Assert.IsType<DisplayPolyline2>(Assert.Single(Drawn(document, handle), i => i.IsClipFrame));
             Assert.False(frame.IsNotPlotted);
 
             Run(session, "XCLIPFRAME", "2");

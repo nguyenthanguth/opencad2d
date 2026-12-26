@@ -465,6 +465,23 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(margin, saved.VerticalCellMargin, 9);
         }
 
+        // AutoCAD 2021's SCALE scales the margins a table has from its style, and so does opening a scaled block.
+        [Theory]
+        [InlineData(2)]
+        [InlineData(0.5)]
+        public void ATableOfAScaledBlock_HasItsMarginsScaledInTheDrawing(double scale)
+        {
+            CadDocument document = Tabled(scale, scale, out DxfBlockTableRecord block, out string insert);
+            DxfTable kept = block.OfType<DxfTable>().Single();
+            double margin = kept.VerticalCellMargin;
+
+            Assert.True(document.OpenRefEdit(new[] { insert }, null).Succeeded);
+
+            DxfTable opened = Assert.Single(document.ModelSpace.Block.OfType<DxfTable>(), e => !e.IsErased);
+            Assert.Equal(margin * scale, opened.VerticalCellMargin, 9);
+            Assert.Equal(kept.RowHeight(1) * scale, opened.RowHeight(1), 9);
+        }
+
         [Fact]
         public void ATableMadeInTheSession_HasInTheBlockTheHeightsThatLookAsItDid()
         {

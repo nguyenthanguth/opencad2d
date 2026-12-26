@@ -111,7 +111,7 @@ namespace OpenCAD2D
             // AutoCAD 2021 writes a second line at \X, and stands words parted so on their line, not above it; where it places
             // them itself along a line outside the circle it writes them as two, one over the line and one under it.
             bool parted = TrySplitDimensionX(words, out string over, out string under);
-            words = words.Replace("\\X", "\\P");
+            words = parted ? over + "\\P" + under : words;
             Sizes(
                 style,
                 dimscale,
@@ -368,7 +368,13 @@ namespace OpenCAD2D
             }
             else if (single)
             {
-                // Inside where they were put: the line from the back of the arrowhead in to the words.
+                // Inside where they were put: the line from the back of the arrowhead in to the words. Where they stand on it
+                // (DIMTAD 0) in a diameter, DIMSD2 leaves the arrowhead out and the line in, as AutoCAD 2021 draws it.
+                if (diameter && style.Dimsd2 && words2.On(level))
+                {
+                    nearArrow = false;
+                }
+
                 wordsAt = words2.Along(
                     lines,
                     back,
@@ -1701,8 +1707,10 @@ namespace OpenCAD2D
             + 2.0 * gap;
 
         /// <summary>
-        /// <see cref="Angular"/>, and whether its words stand outside the arc, where they did not fit between the extension lines
-        /// (and were not put by hand): AutoCAD 2021 writes the arc point of such an angle two thirds of the way round, not a third.
+        /// <see cref="Angular"/>, and whether its words stand past the first ray, where they did not fit between the extension
+        /// lines (and were not put by hand): AutoCAD 2021 writes the arc point of such an angle two thirds of the way round, not a
+        /// third. Words past the second ray (DIMJUST 1), and words moved out over the middle of the arc (DIMTMOVE 1 and 2), keep
+        /// it at a third.
         /// The words kept level by DIMTIH fit by what they take of the chord across the turn of the arc.
         /// For an arc length dimension (<paramref name="arcLength"/>) words outside stand level past the first end (the second
         /// for DIMJUST 1), the room of the arc symbol (<paramref name="before"/>) between the landing and them; words inside stand
@@ -1732,8 +1740,8 @@ namespace OpenCAD2D
         {
             wordsFirst = false;
             // Words parted by \X stand on the arc, not above it, as AutoCAD 2021 draws them.
-            bool parted = TrySplitDimensionX(words, out _, out _);
-            words = words.Replace("\\X", "\\P");
+            bool parted = TrySplitDimensionX(words, out string aboveArc, out string belowArc);
+            words = parted ? aboveArc + "\\P" + belowArc : words;
             Sizes(
                 style,
                 dimscale,
@@ -2464,9 +2472,9 @@ namespace OpenCAD2D
                 // past the arc, or, where the points lie beyond it, a gap and half their height beyond where their box first
                 // fits between the extension lines, no further than the farthest point: "8%%d" over an angle of 8 degrees at 20,
                 // its points 40 out, at 32.04.
+                // Such words stay in the middle of the arc, and AutoCAD 2021 writes its arc point a third of the way round.
                 GeoVector2 outward = Heading(middle);
                 overArc = true;
-                wordsFirst = true;
                 textAngle = Readable(middle + Math.PI / 2.0);
                 bool towardVertex = Dot(new GeoVector2(-Math.Sin(textAngle), Math.Cos(textAngle)), outward) < 0.0;
                 double farthest = 0.0;
@@ -2499,8 +2507,6 @@ namespace OpenCAD2D
                 // Outside past the first ray (the second for DIMJUST 1): the arc run on, then a line along it to the words.
                 bool second = style.Dimjust == 1;
                 bool arrowsBeside = false;
-                wordsFirst = !second;
-
                 // Level words past a half turn that the arrowheads inside would stand too near send the arrowheads outside as well:
                 // probed with arcs of 1 from 0 to 355 degrees by 5, sweeps 181 to 250, put 0.3 to 1.2 out, with and without the
                 // symbol, and by the text, arrowhead and gap sizes (1 929 pictures with the words outside, 669 of them with the
@@ -2662,20 +2668,23 @@ namespace OpenCAD2D
                     at = point + way * (gap + width / 2.0) + up * (on ? onOffset : upSide * lift);
                 }
 
-                if (arcLength && reflex && (!style.Dimtoh || !second))
-                {
-                    // Past a half turn AutoCAD 2021 writes the arc point two thirds of the way round where the middle of the words
-                    // stands nearer the first end of the arc than the second, a third where it stands nearer the second, by the
-                    // angle about the vertex each end is from it the short way round (the words stand in the half turn left over,
-                    // or, with their box all but in, a hair inside the arc), whichever end they hang on to: probed with arcs of 1
-                    // from 0, 100 and 250 degrees, sweeps 181 to 250, put 0.3 to 0.8 out by 0.01, aligned (DIMJUST 0, 1 and 2),
-                    // DIMARCSYM 2 and 0, and with the words level: all of the 1 969 pictures with the words outside, where a third
-                    // (two thirds for aligned words, a third for DIMJUST 1) whatever the distance had 36 of 72 wrong in the
-                    // first and 6 to 20 of 326 to 556 in the others.
-                    double around = Math.Atan2(at.Y - vertex.Y, at.X - vertex.X);
-                    wordsFirst = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, to);
-                }
+                // AutoCAD 2021 writes the arc point two thirds of the way round where the middle of the words stands nearer the
+                // first end of the arc than the second, a third where it stands nearer the second, by the angle about the vertex
+                // each end is from it the short way round, whichever end they hang on to: words run on so far past the first ray
+                // that they stand nearer the second keep the third. Past a half turn (the words stand in the half turn left over,
+                // or, with their box all but in, a hair inside the arc) this was probed with arcs of 1 from 0, 100 and 250
+                // degrees, sweeps 181 to 250, put 0.3 to 0.8 out by 0.01, aligned (DIMJUST 0, 1 and 2), DIMARCSYM 2 and 0, and
+                // with the words level: all of the 1 969 pictures with the words outside, where a third (two thirds for aligned
+                // words, a third for DIMJUST 1) whatever the distance had 36 of 72 wrong in the first and 6 to 20 of 326 to 556
+                // in the others. Level words by the second end of such an arc (DIMTOH, DIMJUST 1) keep the third.
+                double around = Math.Atan2(at.Y - vertex.Y, at.X - vertex.X);
+                wordsFirst =
+                    !(arcLength && reflex && style.Dimtoh && second)
+                    && ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, to) - 1E-9;
             }
+
+            // Words outside the extension lines send an angle's arc point two thirds of the way round only past the first ray.
+            wordsOutside &= wordsFirst;
 
             // DIMSD1 and DIMSD2 take their own side away where the words stand between the extension lines, or were put by hand
             // with the arrowheads in; where the fit moved the words out, and with the arrowheads out under words put by hand,

@@ -149,6 +149,9 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             model.OpenDocument(CadDocument.From(TestFiles.Room(out _, out _), "room.dxf"));
             model.Toggles.Single(t => t.Name == "SNAP").IsOn = false;
+
+            // The middle of a wall is snapped to here; a new profile has OSMODE 4133, which leaves Midpoint out.
+            model.Snap.Modes |= CadSnapModes.Midpoint;
         }
     }
 }

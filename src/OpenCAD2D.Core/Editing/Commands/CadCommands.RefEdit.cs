@@ -18,7 +18,8 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        // The commands that cannot run while a reference is edited in place: those that open another edit or the Block Editor, and that save the drawing with the edit open.
+        // The commands that cannot run while a reference is edited in place: those that open another edit or the Block Editor, that save the drawing with the edit open, and that move what is outside the
+        // working set.
         private static readonly HashSet<string> LeaveRefEdit = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "BEDIT",
@@ -27,6 +28,10 @@ namespace OpenCAD2D
             "-REFEDIT",
             "QSAVE",
             "SAVEAS",
+            "LAYOUTMERGE",
+            "-LAYOUTMERGE",
+            "BLOCKTOXREF",
+            "-BLOCKTOXREF",
         };
 
         internal static void AddRefEditTo(CadCommandRegistry registry)
@@ -56,7 +61,7 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>Whether the edit of a reference in place refuses a command, "Not allowed while a reference is being edited.": BEDIT, REFEDIT again, QSAVE and SAVEAS.</summary>
+        /// <summary>Whether the edit of a reference in place refuses a command, "Not allowed while a reference is being edited.": BEDIT, REFEDIT again, QSAVE, SAVEAS, LAYOUTMERGE and BLOCKTOXREF.</summary>
         internal static bool LeavesRefEdit(string name) => name != null && LeaveRefEdit.Contains(name);
 
         /// <summary>

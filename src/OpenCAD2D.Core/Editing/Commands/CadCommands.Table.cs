@@ -277,7 +277,7 @@ namespace OpenCAD2D
                 "Current table style: "
                     + style
                     + "  Cell width: "
-                    + Length(width)
+                    + Length(c, width)
                     + "  Cell height: "
                     + lines.ToString(CultureInfo.InvariantCulture)
                     + " line(s)"
@@ -482,7 +482,7 @@ namespace OpenCAD2D
                     do
                     {
                         yield return CadPrompt
-                            .ForDistance("Enter cell width", null, null, Length(width))
+                            .ForDistance("Enter cell width", null, null, Length(c, width))
                             .Refusing("Requires numeric distance or two points.");
                     } while (NotPositive(c));
 

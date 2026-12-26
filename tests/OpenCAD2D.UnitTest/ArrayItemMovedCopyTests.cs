@@ -9,8 +9,9 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// COPY within a drawing of an array with an item moved by itself (flag bit 2 of the item, the matrix it stands off its
-    /// place by after it), which AutoCAD 2021 keeps: the copy is an array with the item where it was moved to.
+    /// An array with an item moved by itself (flag bit 2 of the item, the matrix it stands off its place by after it), which
+    /// AutoCAD 2021 keeps: the copy of COPY is an array with the item where it was moved to, and ARRAYEDIT makes the item
+    /// again off its new place by the same amount.
     /// </summary>
     public class ArrayItemMovedCopyTests
     {
@@ -66,6 +67,100 @@ namespace OpenCAD2D.UnitTest
             }
 
             throw new InvalidOperationException("Not found: " + string.Join(" ", wanted));
+        }
+
+        // What AutoCAD 2021 gives for the file above: the items of 5 columns 10 apart, the second of the first row 2 up.
+        [Fact]
+        public void ArrayEdit_OfAnArrayWithAnItemMovedByItself_KeepsTheItemOffItsNewPlace()
+        {
+            With(folder =>
+            {
+                CadDocument document = Moved(folder);
+                string array = All<DxfBlockReference>(document.ModelSpace).Single().Handle;
+
+                Run(Session(document), "ARRAYEDIT", new[] { array }, "COLumns", "5", "10", "eXit");
+
+                Assert.Equal(
+                    new[]
+                    {
+                        "0,0",
+                        "0,12",
+                        "0,6",
+                        "10,12",
+                        "10,2",
+                        "10,6",
+                        "20,0",
+                        "20,12",
+                        "20,6",
+                        "30,0",
+                        "30,12",
+                        "30,6",
+                        "40,0",
+                        "40,12",
+                        "40,6",
+                    },
+                    Items(document)
+                );
+                Assert.NotNull(CadArrays.TryRead(document, array));
+            });
+        }
+
+        [Fact]
+        public void ArrayEditReset_PutsAMovedItemBackInItsPlace()
+        {
+            With(folder =>
+            {
+                CadDocument document = Moved(folder);
+                string array = All<DxfBlockReference>(document.ModelSpace).Single().Handle;
+
+                Run(Session(document), "ARRAYEDIT", new[] { array }, "RESet", "eXit");
+
+                Assert.Contains("6,0", Items(document));
+                Assert.DoesNotContain("6,2", Items(document));
+            });
+        }
+
+        [Fact]
+        public void Explode_OfAnArrayWithAnItemMovedByItself_LeavesTheItemWhereItWasMoved()
+        {
+            With(folder =>
+            {
+                CadDocument document = Moved(folder);
+                string array = All<DxfBlockReference>(document.ModelSpace).Single().Handle;
+
+                Run(Session(document), "EXPLODE", new[] { array }, Enter);
+
+                Assert.Contains(
+                    All<DxfBlockReference>(document.ModelSpace)
+                        .Select(r => r.Position)
+                        .Concat(All<DxfCircle>(document.ModelSpace).Select(c => c.Center)),
+                    p => Math.Abs(p.X - 6) < 1e-6 && Math.Abs(p.Y - 2) < 1e-6
+                );
+            });
+        }
+
+        private static string[] Items(CadDocument document) =>
+            ((DxfBlockReference)All<DxfBlockReference>(document.ModelSpace).Single())
+                .BlockTableRecord.OfType<DxfBlockReference>()
+                .Where(r => !r.IsErased)
+                .Select(r => Math.Round(r.Position.X, 3) + "," + Math.Round(r.Position.Y, 3))
+                .OrderBy(t => t, StringComparer.Ordinal)
+                .ToArray();
+
+        private static void With(Action<string> test)
+        {
+            string folder = Directory
+                .CreateDirectory(Path.Combine(Path.GetTempPath(), "moved-" + Guid.NewGuid().ToString("N")))
+                .FullName;
+
+            try
+            {
+                test(folder);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
         }
 
         [Fact]

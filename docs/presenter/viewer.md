@@ -130,7 +130,9 @@ have on a screen, so the group is made for one scale: 2 for a drawing 400 wide s
 
 To lay the picture where you know its coordinates, under buttons of your own for example, say which part of the drawing
 you want. The upper left corner of that box is (0, 0) then, whatever the drawing holds; the group is cut to the box and
-its bounds are the box's. A point (x, y) of the drawing lies at (x - `view.MinX`, `view.MaxY` - y):
+its bounds are the box's. A point (x, y) of the drawing lies at (x - `view.MinX`, `view.MaxY` - y). Where the drawing
+reaches past some two million pixels, its lines and areas are cut to the box in double precision, so that they lie where
+they are at any zoom (a line 200 000 long shown at 1 000 pixels a unit, say):
 
 ```csharp
 // 300 by 200 pixels at 20 mm a pixel, the point (-1000, 5000) of the drawing in the upper left corner.
@@ -192,9 +194,17 @@ small to read is drawn as letters, where the app draws bars. In a viewport whose
 (PSLTSCALE 1), the words and shapes of a complex linetype are left out. Entity transparency is not shown on the screen,
 as the app does not show it.
 
-WPF draws in single precision. Where the extents are 1 000 000 units wide (1 km in millimetres), a line may be drawn
-0.1 unit off, which shows once a unit is some tens of pixels; where they are 10 000 000 wide, as with one stray object
-far from the rest, deep zooms break up.
+WPF draws in single precision, which the control makes up for: where the extents times the scale pass some two million
+pixels (a drawing 10 000 units wide at 200 pixels a unit, or one stray object 10 000 000 units away at 0.2), it draws
+what lies round the view from the view's own place, in double precision. Lines stay within half a pixel of their
+coordinates at every zoom. That part is made again as the view leaves it or the scale doubles or halves, and at every
+zoom where it holds dots or dashes of about a pixel; images are read once. A `DrawingGroup` of `ToWpf` given no box has
+no view to go by: in it a line may be off by about the drawing's size in units times `pixelsPerUnit`, divided by ten million, pixels.
+Past some 400 pixels a unit the group is drawn in finer units and cut to the drawing's extents, 16 pixels round them,
+since WPF finds the bounds of thin lines through such a scale too large.
+
+The fonts of Windows are read once in a process, as the app reads them: a font installed while your program runs is used
+from its next start.
 
 To draw a picture of a drawing with no window at all, on a server for example, use the renderer of the app instead (the
 Python package's `render_png`).

@@ -102,7 +102,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         // ---- E4-06: a drawing or layout switch with a form pending --------------------------------------------------------
 
         [Fact]
-        public void SwitchingDrawing_WithALispFormPendingInsideALine_EndsTheCommandOfTheDrawingLeft()
+        public void SwitchingDrawing_WithALispFormPendingInsideALine_LeavesItWaitingInTheDrawingLeft()
         {
             string a = _folder.Write("a.dxf", Plan());
             string b = _folder.Write("b.dxf", Plan());
@@ -114,8 +114,12 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.True(model.Open(b));
 
+            // As AutoCAD keeps each drawing's command: shown again, the form is finished and LINE goes on.
+            Assert.True(leftSession.IsRunning);
+            Assert.True(model.ShowDocument(left));
+            model.Execute("2)");
+            model.Escape();
             Assert.False(leftSession.IsRunning);
-            Assert.False(leftSession.IsLispWaiting);
             Assert.False(left.IsInGroup);
         }
 

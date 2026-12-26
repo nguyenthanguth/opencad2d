@@ -780,8 +780,18 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the annotation scale annotative objects were drawn at when the list was made, with ANNOALLVISIBLE; null for none.</summary>
         internal string AnnotationKey { get; set; }
 
+        /// <summary>The layers frozen in the sheet viewport when the paper's list was built; null for none.</summary>
+        internal HashSet<string> SheetFrozen { get; set; }
+
         /// <summary>Gets or sets the model-space linetype scale factor (1 / CANNOSCALEVALUE when MSLTSCALE is on, else 1) baked into this list's dashes.</summary>
         internal double ModelSpaceLinetypeScale { get; set; } = 1.0;
+
+        /// <summary>
+        /// Gets or sets, for a list of words set again for a viewport (<see cref="LinetypeTextsAt"/>), the place in the list they
+        /// were set from of the item each word belongs to, in ascending order: a word is drawn right after that item, so that what
+        /// is drawn later, a wipeout among it, covers it. Null for any other list.
+        /// </summary>
+        internal List<int> WordsAfter { get; set; }
 
         /// <summary>The most factors whose words of the complex linetypes <see cref="LinetypeTextsAt"/> keeps for a list.</summary>
         internal const int MostLinetypeTextFactors = 4;
@@ -2366,6 +2376,12 @@ namespace OpenCAD2D
         public bool IsFrameNotPlotted { get; internal set; }
 
         /// <summary>
+        /// Gets whether there is no frame to see or pick, because the viewport is on a layer that is off or frozen, or frozen on
+        /// the sheet (VPLAYER in paper space); the viewport still shows its model space, as AutoCAD 2021's does.
+        /// </summary>
+        public bool IsFrameHidden { get; internal set; }
+
+        /// <summary>
         /// Gets whether the owning layout's <c>PSLTSCALE</c> (bit 1 of <c>AcDbLayout</c> group 70) is on, scaling
         /// model-space linetype patterns inside this viewport to paper space units (<c>1 / Scale</c>).
         /// </summary>
@@ -2397,6 +2413,27 @@ namespace OpenCAD2D
 
         /// <summary>Gets the model-space items the viewport shows.</summary>
         public DisplayList2 Model { get; }
+
+        // The words of the complex linetypes set for this viewport's factor. Kept here too, as a layout of more factors than
+        // the model list keeps (DisplayList2.MostLinetypeTextFactors) would set them anew at every frame.
+        private Tuple<long, DisplayList2> _words;
+
+        /// <summary>The words of the model list for this viewport's <paramref name="factor"/> (<see cref="DisplayList2.LinetypeTextsAt"/>), made once while it stays the factor.</summary>
+        /// <param name="factor">What the patterns are multiplied by in the viewport.</param>
+        /// <param name="make">Sets the words.</param>
+        internal DisplayList2 LinetypeTextsAt(double factor, Func<DisplayList2> make)
+        {
+            long key = BitConverter.DoubleToInt64Bits(factor);
+            Tuple<long, DisplayList2> kept = _words;
+
+            if (kept == null || kept.Item1 != key)
+            {
+                kept = Tuple.Create(key, Model.LinetypeTextsAt(factor, make));
+                _words = kept;
+            }
+
+            return kept.Item2;
+        }
 
         /// <summary>Gets whether the viewport has a scale and a frame to show model space through: all of them finite and above nought.</summary>
         internal bool ShowsModel =>
@@ -2454,8 +2491,16 @@ namespace OpenCAD2D
         public override DisplayBox Bounds => _bounds;
 
         /// <inheritdoc/>
+        public override bool IsInside(DisplayBox box) => !IsFrameHidden && base.IsInside(box);
+
+        /// <inheritdoc/>
         public override double DistanceTo(double x, double y)
         {
+            if (IsFrameHidden)
+            {
+                return double.MaxValue;
+            }
+
             if (Clip != null)
             {
                 return Clip.DistanceToEdge(x, y);
@@ -2482,7 +2527,7 @@ namespace OpenCAD2D
         /// <inheritdoc/>
         public override bool Touches(DisplayBox box)
         {
-            if (box.IsEmpty)
+            if (box.IsEmpty || IsFrameHidden)
             {
                 return false;
             }

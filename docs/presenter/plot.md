@@ -82,7 +82,7 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Portrait | the sheet upright, 297 by 420, its margins turning with it; in PDF, a sheet rotated from its physical media keeps its physical `/MediaBox` and writes `/Rotate 270` (or `/Rotate 90` when also upside down) |
 | Upside down | the plot turned half round about the middle of the printable area after it is laid, the printable area staying where the sheet has it (with even margins the middle of the sheet): (120, 60) at (397.5, 281), and on a sheet with a bottom margin of 4.4 and no top margin a point laid at (10, 24.4) lands at (295, 467), as AutoCAD 2021 plots it; in PDF, `/Rotate 180` is written on the page so viewers show it upright as AutoCAD 2021 does |
 | Not centred | the area's lower left corner at the printable corner plus the offset: (3, 4) puts (120, 60) at (8, 21) |
-| Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
+| Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet. A page setup's paper image origin (148, 149) moves it too, turned with the plot, as AutoCAD 2021 does: (10, 15) on A4 puts (10, 20) at (20, 35); no other plot area moves by it, and choosing another plotter or sheet sets it to 0 |
 | Window | the window given; an empty one or one narrower or lower than AutoCAD 2021's `1e-6` limit gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
 | Extents | the extents of what is drawn in the space, its texts taken by their letters ([below](#the-extents-of-texts)); objects on a layer that is off count too, though they are not printed, as EXTMIN and EXTMAX hold them, and those of a frozen layer do not; when the space has nothing drawn, a blank page of the chosen sheet is laid out (using Model's drawing limits, a layout's paper bounds, or the sheet's printable size), matching AutoCAD 2021 |
 | Limits | LIMMIN to LIMMAX in model space, `$PLIMMIN` to `$PLIMMAX` on the current paper-space layout (`*Paper_Space`) and the layout's own limits on other layouts |
@@ -148,7 +148,7 @@ and the end and join of the line are applied in a PDF, an image and a printout a
 | Screening | 0 to 100 per cent: each channel part way to white as `255 - ((255 - channel) * percent) / 100` (red `#FF0000` is `#FFC0C0` at 25%, `#FF8080` at 50% and `#FF4040` at 75%, matching AutoCAD 2021) |
 | Lineweight | the table's lineweight list (27 entries from 0 to 2.11 mm), counted from 1 as AutoCAD's files count it: `lineweight=0` is the object's own, `1` the first entry (0 mm, the thinnest line), `9` the ninth (0.25 mm), `27` the last (2.11 mm); a number beyond the list is the object's own. Measured in AutoCAD 2021 on a CTB and on an STB (its Normal style at 9 plots 0.254 mm). A table made by an earlier version of OpenCAD2D counted from 0: its pens plot one entry thinner, and a pen set in the style table editor is picked again |
 | Linetype | one of AutoCAD's 31 names (Solid, Dashed, … ISO Dash Triple Dot) as dashes of our own, a unit of which is a quarter of the style's pattern size (3.175 mm at 0.5 inch); the pattern is not adapted to the line's length |
-| Line end, line join | butt, square, round, diamond (drawn round) and the object's own (plotted round, matching AutoCAD 2021); miter, bevel, round, diamond (drawn mitred) and the object's own (plotted round) |
+| Line end, line join | butt, square, round, diamond (drawn round) and the object's own (plotted round, matching AutoCAD 2021); miter, bevel, round, diamond (drawn mitred) and the object's own (plotted round). A point, and a dot of a hatch pattern, is a filled disc as wide as the pen under every end, as AutoCAD 2021 plots it |
 | Dithering, pens, adaptive adjustment, fill style | kept and shown in the editor, not used: a PDF or an image has no pens to dither or number, and a filled area is plotted solid |
 
 A colour-dependent table (`.ctb`) applies only to AutoCAD Color Index (ACI 1 to 255) objects: a true-colour (24-bit RGB)
@@ -771,6 +771,14 @@ menu's Print, Batch Plot start it. The window's Publish dialog is over a list of
 `plan-level2-Model`, `plan-level2-Layout1` and `plan-level2-Layout2`, in the order of the tabs. The name is edited in the
 row; one with `< > / \ " : ? * |` in it, or that another sheet has (letters of either case the same), is told and not taken,
 and a sheet added twice from files of one name is numbered (`plan-level2-Model (2)`).
+
+With `PUBLISHALLSHEETS` 1, as AutoCAD starts, the list holds the sheets of every open drawing, those of the drawing PUBLISH
+was typed in first, the others after them by file name; 0 lists that drawing's alone. A sheet of another open drawing with changes not saved is asked about
+before anything is published, as AutoCAD 2021 asks ("Save changes to annex.dxf?"): saved, its sheets are of the saved file;
+not saved, the command line says `You must save changes before continuing with publish.` and nothing is published. A script,
+or a host with no question to show, publishes the file as last saved and says so. A drawing that no save can write is not
+asked about: one opened read-only (`annex.dxf is read-only and cannot be saved: its sheets are published as last saved.`), or
+one opened from a DXF of R12, which a save does not write over; the publish goes on with the file as last saved.
 
 - **Add Sheets…** asks drawing files (DWG or DXF, several at once), reads each with the presenter's own readers and lists its
   Model and layouts. The drawing that is open is used as it stands, with its edits not saved; a file that is not there, or

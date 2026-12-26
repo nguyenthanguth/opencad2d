@@ -123,6 +123,9 @@ namespace OpenCAD2D
         >(StringComparer.OrdinalIgnoreCase);
         private bool _changed;
 
+        // Set once the drawing has had them written: a drawing kept for undo before then lacks them.
+        private bool _written;
+
         internal CadTiledViewports(CadDocument document)
         {
             _document = document;
@@ -845,7 +848,9 @@ namespace OpenCAD2D
                 _changed = true;
             }
 
-            if (!_changed)
+            bool own = ReferenceEquals(database, _document.Database);
+
+            if (!_changed && (own || !_written))
             {
                 return;
             }
@@ -894,7 +899,9 @@ namespace OpenCAD2D
                 }
             }
 
-            _changed = false;
+            // A copy of the drawing, as the autosave of a waiting command writes, leaves them for the drawing's own next save.
+            _changed &= !own;
+            _written |= own;
         }
 
         // The groups of AcDbViewportTableRecord the tiles write, in the order AutoCAD 2021 gives them.

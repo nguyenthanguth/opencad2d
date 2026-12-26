@@ -89,7 +89,7 @@ session.Feed("(command \"CIRCLE\" '(0 0) 5)");              // Command: (command
 | ActiveX data | `vlax-ldata-put`, `vlax-ldata-get`, `vlax-ldata-delete`, `vlax-ldata-list`, `vlax-ldata-test` (defined from the start; in AutoCAD 2021 after `vl-load-com`) |
 | ActiveX curves | after `vl-load-com`: the eighteen `vlax-curve-` functions, `getStartParam` to `isPlanar` |
 | ActiveX objects | after `vl-load-com`: `vlax-get-acad-object`, `vlax-ename->vla-object`, `vlax-vla-object->ename`, `vlax-get-property`, `vlax-put-property`, `vlax-invoke-method`, `vlax-get`, `vlax-put`, `vlax-invoke`, `vlax-for` (before it too), `vlax-map-collection`, `vlax-dump-object`, `vlax-property-available-p`, `vlax-method-applicable-p`, `vlax-object-released-p`, `vlax-release-object`, `vlax-erased-p`, `vlax-read-enabled-p`, `vlax-write-enabled-p`, `vlax-typeinfo-available-p`; refused with a message: `vlax-create-object`, `vlax-get-object`, `vlax-get-or-create-object`, `vlax-import-type-library` |
-| ActiveX members | after `vl-load-com`: 235 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
+| ActiveX members | after `vl-load-com`: 279 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
 | Reactors | the 46 `vlr-` functions, the nineteen constructors among them (`vlr-command-reactor`, `vlr-lisp-reactor`, `vlr-sysvar-reactor`, `vlr-dwg-reactor`, `vlr-editor-reactor`, `vlr-object-reactor`, `vlr-acdb-reactor` and twelve more), `vlr-add`, `vlr-remove`, `vlr-reactors`, `vlr-data`, `vlr-owner-add` and the rest, with `vl-load-reactors` and `vlax-queueexpr`: [Reactors](#reactors) |
 | Dialogs | `load_dialog`, `unload_dialog`, `new_dialog`, `start_dialog`, `done_dialog`, `term_dialog`, `action_tile`, `get_tile`, `set_tile`, `mode_tile`, `get_attr`, `client_data_tile`, `start_list`, `add_list`, `end_list`, `start_image`, `fill_image`, `vector_image`, `slide_image`, `end_image`, `dimx_tile`, `dimy_tile`, and the variables `$key`, `$value`, `$reason`, `$data`, `$x` and `$y` inside an action |
 
@@ -746,9 +746,12 @@ get functions write their prompts whatever CMDECHO is.
 CIRCLE is undone by U one command at a time, and U writes the routine's words for them as AutoCAD 2021 does: the first
 command of a `c:` routine is `GH9A GROUP` (the routine's name in capitals, however it was typed), each later one
 `(Lisp Expression) GROUP`, and REDO writes them the other way round, `GROUP GH9A`; a command typed at the prompt is still
-named by itself, `LINE`. `(command "_.U")` writes its names on the line of its echo, `Command: _.U GH9A GROUP`. The changes a routine makes between its commands, `entmake`, `entmod`,
-`entdel` and `setvar` of a drawing variable, are one step of their own, named after the `c:` command or `(Lisp Expression)`
-for a form typed; forms typed at the Command prompt join the steps of the forms and commands before them, as
+named by itself, `LINE`. `(command "_.U")` writes its names on the line of its echo, `Command: _.U GH9A GROUP`. What a routine changes outside any command, with `entmake`, `entmod`, `entdel`, `setvar` of a drawing variable or an
+object function, goes with the step before it, as AutoCAD 2021 takes it: before the routine's first command that is the
+command before the routine, so a routine of two `entmake` run after a LINE is taken back with the line by one U; after a
+command of the routine it goes with that command. The exception is a command of `command` that changed nothing, as DIST,
+ID, REGEN or one cancelled: what follows it is a step of its own, which U writes by the word of that command, and the
+command's step is then `GROUP` alone. Forms typed at the Command prompt join in the same way, as
 [described below](#undo-of-typed-forms). `UNDO BEgin` and `End`
 run by `command` group what lies between them as when typed, and a change made after `BEgin` is not one step with what was
 made before it. Where the routine leaves the group open, U stops at its start and says that `UNDO END` must be entered
@@ -760,9 +763,7 @@ command run after a mark is taken back by itself, and the next U meets the mark.
 and the change, U takes the change alone and leaves the mark, and a mark set inside a group is gone with `UNDO End`, as in
 AutoCAD 2021. Esc at a routine's wait ends the routine's step; what `*error*`
 then changes is a step of its own, and U undoes it first.
-A `c:` routine that changes the drawing only through `entmod` (no `command`) is one step of its own here; AutoCAD 2021's
-console made no step for it and one U took back the forms typed before it and the command before them too (L9 row u4, a
-difference kept: U here takes back only what the routine did).
+
 
 **The commands themselves.** A routine runs the presenter's commands, so it gets what they do. Its routines asked for some
 of AutoCAD's command-line forms the presenter did not have, and they were added as AutoCAD 2021's console asks them:
@@ -942,7 +943,7 @@ ends. The first argument gives it a mode:
 | Mode | The set |
 |---|---|
 | `"X"` or `"_X"` | the whole drawing, every space, the newest object first |
-| `"A"` or `"_A"` | all objects in the current space whose layer is not frozen or viewport-frozen (excluding paper viewport 1), the newest object first |
+| `"A"` or `"_A"` | all objects of every space whose layer is not frozen (nor, in model space through a viewport, frozen in that viewport), the viewport of each sheet (69 = 1) among them, the newest object first. A command given such a set at `Select objects:` leaves the objects of other spaces (`1 was not in current space.`) and the sheet's viewport (`1 was the paper space viewport.`) |
 | `"W"`, `"C"` | the window or crossing of two points (limited to the current view when one is open): `(ssget "W" '(-1 -1) '(11 1))` |
 | `"WP"`, `"CP"`, `"F"` | a window polygon (limited to the current view when one is open), a crossing polygon or a fence through a list of points (crossing polygons and fences are not held to the current view, matching AutoCAD 2021) |
 | `"L"`, `"P"` | the last selectable object (skipping off/frozen/viewport-frozen layers and paper viewport 1, keeping hidden objects), the previous selection |
@@ -1064,6 +1065,8 @@ program's `(ssget "F" ...)` has no crossing points. `(ssnamex nil)` is `bad argu
 
 ## Entities and tables
 
+A **table** (`ACAD_TABLE`) is listed in the form of R2007 and later in a drawing of every version, as AutoCAD 2021 lists it: each cell with its value from `301 CELL_VALUE` to `304 ACVALUE_END` (a table of 4 rows and 3 columns in an R2004 drawing: 251 groups). `entmod` takes that list back and writes it in the form of the drawing's own version, and U undoes it. In a drawing of R2000 or R2004, a number or a whole number typed in a cell is listed as the text it was saved as (`90 4` with `1 "7"`, where AutoCAD lists `91 7`).
+
 `(entget ename [apps])` gives the entity as an association list: `(-1 . ename)` first, then its groups in the order the
 presenter holds them (when any leading `102` block such as `{ACAD_REACTORS` or `{ACAD_XDICTIONARY` is present, group `5`
 precedes the `102` blocks and owner `330` follows them, as in AutoCAD 2021). The pointer groups (330-369, 390-399,
@@ -1155,7 +1158,10 @@ xdata, and answers `nil` to any other (`440` too), as to a list that `vl-remove-
 DIMENSION answers `nil` to `41`, `42`, `44`, `45`, `71`, `72` or `280` so given, and to any list that gives a marker twice.
 An ELLIPSE, SPLINE, LWPOLYLINE, MTEXT or another kind that came after R12 answers `nil` to a list without its markers that
 carries xdata beside groups of its own, and a LINE, CIRCLE, TEXT, INSERT or another older kind to a plot style (`390`) so
-given. A TEXT's obliquing (`51`) is brought into one turn: 90 radians is kept as 2.03541. Give `entmod` what `entget` gave,
+given. A SPLINE, LWPOLYLINE, MTEXT, ELLIPSE, RAY, XLINE or ATTDEF also answers `nil` to a list with a `100` marker twice, or
+with xdata beside fewer than two different markers: `(entmod (append (entget e) (list '(100 . "AcDbEntity") xdata)))`.
+A list of common properties and xdata with no marker sets the xdata alone: `(entmod (list (cons -1 spline) '(62 . 1) xdata))`
+leaves the spline's colour. A TEXT's obliquing (`51`) is brought into one turn: 90 radians is kept as 2.03541. Give `entmod` what `entget` gave,
 markers and all. `entmod` of a VIEWPORT is
 `nil` whatever the list. A whole list keeps an attribute's or attribute definition's `50` as given, 90 radians too; a short
 one turns it to 2.0354, as `entmake` does. On a `HATCH`, as in AutoCAD 2021, header groups (such as `8` and `62`) keep the
@@ -1437,6 +1443,8 @@ As in AutoCAD 2021, `dictadd` and `dictrename` give a material the key as its na
 | `MLINESTYLE` (`AcDbMlineStyle`) | nothing more | `2` and `3` empty, `70` 0, `62` 256, `51` and `52` 90 degrees; `71` elements (`49`), each `62` 0 and `6` Continuous (an unloaded linetype too) |
 | `PLOTSETTINGS` (`AcDbPlotSettings`) | nothing more; a group a page setup does not have (`6`, `90`) makes nothing | every other group of a page setup: `2` `none_device` (AutoCAD puts the system's printer), `142` and `143` 1.0, `70` 688, `74` 5, `75` 16, `147` 1.0, `77` 2, `78` 300, the rest 0 or empty. Values are kept as given, but of `70` the bits of 32511, and a `142` of 0 is 1 |
 | `DBCOLOR` (`AcDbColor`) | nothing more | `62` 256. The list is read in order: a `62` sets the index, a `420` after it the true colour and its nearest index, a `430` with a `$` after that the book's name; a `420` or `430` elsewhere is left out |
+| `FIELD` (`AcDbField`) | nothing more; a value of text (`90` 4 after the `7`) or none | `1` and `2` empty, `90` 0, `97` 0, `91` 63, `92` 0, `94` 0, `95` 1, `96` 0, `300` empty and an empty value `ACFD_FIELD_VALUE`. Another data type, child fields (`360`) or objects (`331`) are `nil` here |
+| `SORTENTSTABLE` (`AcDbSortentsTable`) | nothing more | it lists the block its `330` names with that block's own pairs, whatever pairs the list gives; with no `330`, `(330 . 0)` alone |
 | `GROUP` (`AcDbGroup`) | `340` members that are entities | `70` 0 (its first two bits are kept), `71` 1 (0 or 1); the members get the group as a reactor |
 | `MATERIAL` (`AcDbMaterial`) | `1`, its name | every other group of a new material |
 | `IMAGEDEF` (`AcDbRasterImageDef`) | nothing more | `90` 0, `1` empty, `10` 1 by 1, `11` 0 by 0, `280` and `281` 0. AutoCAD also reads the pixels of a file it finds; here the list's are kept |
@@ -1448,7 +1456,7 @@ outside), and degrees in the file. Its elements are listed from the highest offs
 offsets. A material's map source (`72`, `77`, `171`, `175`, `179`, `273`) is 0 or 1 here (`nil` otherwise; AutoCAD takes 2 in
 memory). `dictadd` puts a page setup in `ACAD_PLOTSETTINGS`, where PAGESETUP and PLOT list it, and a book colour in
 `ACAD_COLOR`; a new drawing has both dictionaries, as AutoCAD's has (one opened from a file without them has none until
-something makes it), and a DBCOLOR is kept but no entity is coloured by it. VISUALSTYLE, SORTENTSTABLE and FIELD, which AutoCAD 2021
+something makes it), and a DBCOLOR is kept but no entity is coloured by it. VISUALSTYLE, which AutoCAD 2021
 makes too, and ACDBPLACEHOLDER, which it does not, are `nil`. So is a LAYOUT: AutoCAD 2021 takes one, but the layout it
 makes has no paper space block of its own, and its AUDIT finds the drawing at fault; make a layout with the LAYOUT command.
 
@@ -2089,7 +2097,7 @@ curve functions, and the errors for a value that is no object. The objects thems
 AutoCAD 2021, 523 forms each written with its value to a file. The 668 tests of the stage say beside each expected value
 whether AutoCAD gave it, the ActiveX reference gives it, or it is the presenter's own choice.
 
-There are 235 `vla-` functions (107 `vla-get-`, 60 `vla-put-` and 68 for methods), 57 `vlax-` functions in the ActiveX stage
+There are 279 `vla-` functions (126 `vla-get-`, 69 `vla-put-` and 84 for methods), 57 `vlax-` functions in the ActiveX stage
 (18 of them `vlax-curve-`; 69 `vlax-` functions in all including `vlax-ldata-*`, `vlax-queueexpr` and the AutoCAD-alone refusals),
 the 11 `vlax-vb` constants and the 11 old variant and safearray names (`variant-value`, `safearray-value`, `variant`,
 `variant-type`, `safearray`, `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`, `safearray-get-element`,
@@ -2496,7 +2504,7 @@ older `vlax-get-property`, `vlax-put-property` and `vlax-invoke-method`, and the
 | a collection | `Count`, `Application`, `ObjectName` and `Handle` of a table | `Item`; `Add` of `SelectionSets`, `Layers`, `Blocks` (`Origin`, `Name`), `TextStyles`, `Linetypes`, `DimStyles` and `Layouts` |
 | a layout | `Name`, `TabOrder`, `ModelType`, `Block`, `Application` | |
 | a selection set | `Name`, `Count`, `Application` | `Item`, `Clear`, `Delete`, `AddItems`, `RemoveItems`, `Select`, `SelectAtPoint`, `Highlight`, `Update` |
-| a block, model space, a layout | `Name` (writable on non-layout blocks), `Count`, `IsLayout`, `IsXRef`, `IsDynamicBlock`, `Origin` (writable), and what every object has | `Item`, `AddLine`, `AddCircle`, `AddArc`, `AddLightWeightPolyline`, `AddText`, `AddMText`, `AddPoint`, `InsertBlock`, `AddPolyline`, `AddEllipse`, `AddRay`, `AddXline`, `AddSolid`, `AddAttribute`, `AddDimAligned`, `AddDimRotated`, `AddDimRadial`, `AddDimDiametric` |
+| a block, model space, a layout | `Name` (writable on non-layout blocks), `Count`, `IsLayout`, `IsXRef`, `IsDynamicBlock`, `Origin` (writable), and what every object has | `Item`, `AddLine`, `AddCircle`, `AddArc`, `AddLightWeightPolyline`, `AddText`, `AddMText`, `AddPoint`, `InsertBlock`, `AddPolyline`, `AddEllipse`, `AddRay`, `AddXline`, `AddSolid`, `AddAttribute`, `AddDimAligned`, `AddDimRotated`, `AddDimRadial`, `AddDimDiametric`, `AddSpline`, `AddHatch`, `AddLeader`, `AddMInsertBlock`, `Add3DPoly`, `Add3DFace`, `AddTable`, `AddMLine`, `AddDimAngular`, `AddDim3PointAngular`, `AddDimOrdinate`, `AddDimArc` |
 | every record, block and entity | `Application`, `Document`, `Handle`, `ObjectName`, `ObjectID`, `OwnerID` | |
 | a layer | `Name`, `Color`, `TrueColor`, `Linetype`, `Lineweight`, `LayerOn`, `Freeze`, `Lock`, `Plottable`, `Description` (all writable) | |
 | a text style, a linetype, a dimension style | `Name` (writable on a linetype or dimension style, read only on a text style); `FontFile`, `Height`, `Width`, `ObliqueAngle` (all writable) of a text style; `Description` (writable) of a linetype | |
@@ -2871,10 +2879,14 @@ integer given where AutoCAD turns it to the text `"5"` for the name of `ConvertT
 
 `(textbox elist)` is the box of the words of a TEXT, ATTRIB or ATTDEF (measured by its tag, group `2`, as in AutoCAD 2021; `MTEXT` returns `nil`, including synthetic MTEXT lists) — including entities in block definitions, synthetic text lists without an entity name such as `'((1 . "Hello") (40 . 2.5))` using `TEXTSIZE` and `TEXTSTYLE` defaults, group `71` backwards/upside-down flips, aligned text normalized to its local baseline, and overrides such as `subst` of group `1`, `3`, `40`, `41`, `51` or `7` (or group `2` for an ATTDEF, where group `1` is ignored) — as though it stood unturned at its insertion point: the lower
 left and upper right corners, relative to that point. AutoCAD 2021 gives `((0.0 0.0 0.0) (6.66667 2.5 0.0))` for `abc` 2.5
-high in the font `txt`. The presenter measures the words in the fonts of the drawing, its support folders and Windows'
-Fonts folder, so the same text in Arial 2.5 high gives `((0.0 -0.0409277 0.0) (5.63097 2.5 0.0))`; a TrueType text with a
-letter its font lacks, or in a font of symbols, is measured as it is drawn (AutoCAD 2021 gives a box too; the corners may
-differ from AutoCAD's: 100 high, measured, by under 0.1 in Wingdings, up to 5.4 in Symbol and up to 16 for `\U+2205` in Arial). A TrueType font that is not found
+high in the font `txt`. The box of a TrueType text is the ink of its letters, not the run of the pen, from the left of
+the first letter to the right of the last, though a letter between them reaches farther ("f." in Times New Roman Italic ends
+at its dot); words of
+spaces alone give `((0.0 0.0 0.0) (0.0 0.0 0.0))`. The presenter measures the words in the fonts of the drawing, its support folders and Windows'
+Fonts folder, so the same text in Arial 2.5 high gives `((0.0 -0.0409277 0.0) (5.63097 2.5 0.0))`; a letter the TrueType font
+lacks takes the box AutoCAD 2021 gives it (`\U+2205` 100 high in Arial reaches 104.8 by 87.3), and a font of symbols is
+measured as it is drawn (the corners may differ from AutoCAD's: 100 high, measured, by under 0.1 in Wingdings and up to 5.4
+in Symbol). A TrueType font that is not found
 gives a box guessed from the height and the count of letters (0.6 of the height a letter). It gives `nil` for words in an
 SHX font it cannot find and for something that is no text, and `bad DXF group` for a list with invalid group entries.
 `vla-GetBoundingBox` of a TEXT, MTEXT, ATTRIB, ATTDEF or block reference borrows the same fonts so its box matches the words,
@@ -3007,10 +3019,31 @@ text is typed once that script has run.
 `ModelSpace`, `PaperSpace` and a block also make `AddPolyline` (a heavy polyline from a flat array of points, at the
 elevation of the first), `AddEllipse`, `AddRay`, `AddXline`, `AddSolid`, `AddAttribute` (height, mode, prompt, point, tag,
 value; a mode of 32, several lines, is refused) and the dimensions `AddDimAligned`, `AddDimRotated`, `AddDimRadial` and `AddDimDiametric`, in the current dimension
-style and with their pictures. AutoCAD's console has no object model, so these follow the ActiveX reference, and the words of
-their errors are the presenter's. Not there yet: `Documents`, `Preferences`, `Dictionaries`, `AddSpline`, `AddHatch`,
-`AddLeader`, `AddMInsertBlock`, `Add3DPoly`, `Add3DFace`, `AddTable`, `AddMLine` and the angular, ordinate and arc length
-dimensions.
+style and with their pictures. AutoCAD's console has no object model, so these follow the ActiveX reference and the type
+library of AutoCAD 2021, and the words of their errors are the presenter's.
+
+They also make, with the parameters in AutoCAD's order: `AddSpline` (fit points and the two end tangents, a tangent of
+`(0 0 0)` being none; the spline `SPLINE` makes), `AddHatch` (pattern type 0 to 2, name, associative; no gradient object)
+with `AppendOuterLoop`, `AppendInnerLoop` (an array of objects that bound an area) and `Evaluate`, `AddLeader` (points, an
+MTEXT, tolerance or block reference or `nil`, the type 0 to 3 of `acLineNoArrow` to `acSplineWithArrow`), `AddMInsertBlock`,
+`Add3DPoly`, `Add3DFace`, `AddTable` (point, rows, columns, row height, column width, in the current table style),
+`AddMLine` (in the current multiline style, scale and justification) and the dimensions `AddDimAngular` (vertex, two end
+points, point of the words), `AddDim3PointAngular`, `AddDimOrdinate` (point, end of the leader, `:vlax-true` for the X
+datum) and `AddDimArc`. The picture of an ordinate dimension made here has its words on the leader, where `DIMORDINATE`
+puts them beside it. `Alignment` and `TextAlignmentPoint` are those of attributes and attribute definitions too.
+
+```text
+Command: (setq h (vla-AddHatch ms 1 "ANSI31" :vlax-true))
+Command: (vla-AppendOuterLoop h (vlax-safearray-fill (vlax-make-safearray vlax-vbObject '(0 . 0)) (list circle)))
+```
+
+`Documents` of the application holds the drawing the routine runs in (`Count`, `Item`, `vlax-for`). `Dictionaries` of the
+document are the entries of the named object dictionary (`Count`, `Item` by name or index, `Add` of an empty one); a
+dictionary has `Name`, `Count`, `Item` and `GetObject`. `Preferences` of the application has `Files` (`SupportPath`,
+`PrinterStyleSheetPath`, `TemplateDwgPath`, `TempFilePath`, read only; `TemplateDwgPath` is the folder of the templates
+that come with the program), `Selection` (`PickFirst`, `PickAdd`, `PickAuto`, `DisplayGrips`, `GripSize`,
+`GripColorSelected`, `GripColorUnselected`, `PickBoxSize`) and `Display` (`CursorSize`). Each of the latter is the system
+variable of that setting: `PickBoxSize` and `CursorSize` are the app's, not there in a session with no window.
 
 AutoCAD 2021's console has no object model, so these members follow AutoCAD's reference and the probes of the other members;
 the words of the errors above are the presenter's, not measured.
@@ -3040,10 +3073,10 @@ and a `vla-put-Color` after it, or a `setvar` and an `entmod`, are each taken ba
 ends the run, and what is typed after the command is part of that command's step, as AutoCAD 2021 does: REGEN, `entmake`,
 LINE, `entmake` and three `U` take the LINE and the `entmake` after it, then the first `entmake`, then everything earlier. A
 command that changes nothing, `REGEN` for one, leaves a step of no edits, as AutoCAD counts it, and the form after it joins
-that step: REGEN, `entmake` and `U` take the `REGEN` and the `entmake` together. `U` and `REDO` make no step: the forms typed after them
+that step: REGEN, `entmake` and `U` take the `REGEN` and the `entmake` together. A command that changes nothing and that AutoLISP ran with `command` is the exception: the form
+after it is a step of its own. `U` and `REDO` make no step: the forms typed after them
 join the step that is last again, and the next `U` takes both. `StartUndoMark` and `EndUndoMark` around forms make one step
-of those too. A form that changes nothing between two forms does not separate them. A `c:` command is one step, and the forms
-typed after it are not yet part of it.
+of those too. A form that changes nothing between two forms does not separate them. What a `c:` command changes outside any command, and the forms typed after it, join the steps before them in the same way.
 
 ```text
 Command: (setq o (vlax-ename->vla-object l1))
@@ -3135,9 +3168,8 @@ an error (`LispException`) is skipped. A value that is no object is `bad argumen
 The `vlr-` functions, with `vl-load-reactors` and `vlax-queueexpr`, are [built](#reactors). The `vlax-ldata-` functions are
 [built](#data-kept-in-the-drawing). These are not defined, and a call is `; error: no function definition: NAME`: the others
 listed here.
-`vlax-add-cmd`, `vlax-remove-cmd` and the product keys are [defined and refused](#functions-of-autocad-alone). The `Documents`
-collection, `GetXData` and `SetXData`,
-`SelectOnScreen`, a selection by fence or polygon, `Utility` and `Preferences` are not there either: a `vla-` function of
+`vlax-add-cmd`, `vlax-remove-cmd` and the product keys are [defined and refused](#functions-of-autocad-alone). `GetXData` and `SetXData`,
+`SelectOnScreen`, a selection by fence or polygon and `Utility` are not there either: a `vla-` function of
 one of them is not defined, or where its name is defined for another object, it is `unknown name`.
 
 Where the presenter differs from the full AutoCAD 2021 that measured it:

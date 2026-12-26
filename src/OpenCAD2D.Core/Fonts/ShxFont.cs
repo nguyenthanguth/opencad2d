@@ -114,6 +114,12 @@ namespace OpenCAD2D
             _cellHeight = cellHeight;
         }
 
+        /// <summary>
+        /// Gets or sets whether a letter followed by its marks is drawn as the composed letter the font has (NFC): set for the
+        /// presenter's own font alone, which has the Vietnamese letters but only the tones of the marks by themselves.
+        /// </summary>
+        internal bool ComposesMarks { get; set; }
+
         /// <summary>Gets the form of the file.</summary>
         public ShxFontKind Kind { get; }
 

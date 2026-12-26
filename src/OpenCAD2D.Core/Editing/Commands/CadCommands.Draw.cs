@@ -87,11 +87,11 @@ namespace OpenCAD2D
                                 {
                                     c.Write(
                                         "Zero length line created at ("
-                                            + Length(from2.X)
+                                            + Length(c, from2.X)
                                             + ", "
-                                            + Length(from2.Y)
+                                            + Length(c, from2.Y)
                                             + ", "
-                                            + Length(fromZ)
+                                            + Length(c, fromZ)
                                             + ")"
                                     );
                                 }
@@ -108,6 +108,8 @@ namespace OpenCAD2D
 
                 GeoPoint3 last = points[points.Count - 1];
                 string[] keywords = made.Count >= 2 ? new[] { "Close", "Undo" } : new[] { "Undo" };
+                // LASTPOINT as it is before this answer: TAN or PER deferred has left it, and @dx,dy counts from it.
+                GeoPoint2 lastBefore = c.Session.CurveFrom;
                 yield return CadPrompt
                     .ForPoint("Specify next point", P2(last), keywords)
                     .FromZ(last.Z)
@@ -127,19 +129,40 @@ namespace OpenCAD2D
                         else
                         {
                             // A TAN or PER clicked on a second object that forms no pair with the first has no line.
+                            // A point of an ellipse or a spline is a point, the deferred object is solved against it.
                             bool unpaired =
-                                c.Input.Snap?.Kind == CadSnapKind.Tangent
-                                || c.Input.Snap?.Kind == CadSnapKind.Perpendicular;
-                            GeoPoint2? resolved = unpaired
-                                ? null
-                                : CadCalcSnap.Snap(c.Session, deferred.Kind, deferred.Handle, deferred.Pick, P2(next));
+                                c.Input.Snap?.FromLastPoint != true
+                                && (
+                                    c.Input.Snap?.Kind == CadSnapKind.Tangent
+                                    || c.Input.Snap?.Kind == CadSnapKind.Perpendicular
+                                );
+                            // @dx,dy gives the line's direction and length, not its end: AutoCAD 2021 takes the object where
+                            // a line of that direction touches it or leaves it square, and has no such line off a straight one.
+                            GeoVector2? typed = TypedOffset(c, lastBefore);
+                            GeoPoint2? resolved =
+                                typed.HasValue ? CadCalcSnap.DeferredAlong(c.Session, deferred, typed.Value)
+                                : unpaired ? null
+                                : CadCalcSnap.SnapDeferred(
+                                    c.Session,
+                                    deferred.Kind,
+                                    deferred.Handle,
+                                    deferred.ViewportHandle,
+                                    deferred.Pick,
+                                    P2(next)
+                                );
 
                             if (resolved.HasValue)
                             {
                                 last = P3(resolved.Value, last.Z);
                                 points[points.Count - 1] = last;
+
+                                if (typed.HasValue)
+                                {
+                                    next = P3(resolved.Value + typed.Value, next.Z);
+                                    c.Session.SetLastPoint(next);
+                                }
                             }
-                            else if (unpaired || deferred.Kind == CadSnapKind.Tangent)
+                            else if (typed.HasValue || unpaired || deferred.Kind == CadSnapKind.Tangent)
                             {
                                 // As AutoCAD 2021 answers a point inside the circle: asked again, the object still held.
                                 c.Write(
@@ -194,6 +217,18 @@ namespace OpenCAD2D
                     yield break;
                 }
             }
+        }
+
+        /// <summary>The offset of a point typed as @dx,dy or @distance&lt;angle from <paramref name="from"/>; null for any other.</summary>
+        private static GeoVector2? TypedOffset(CadCommandContext c, GeoPoint2 from)
+        {
+            if (c.Input.Snap != null || c.Input.Text?.TrimStart().StartsWith("@", StringComparison.Ordinal) != true)
+            {
+                return null;
+            }
+
+            GeoVector2 offset = c.Input.Point - from;
+            return offset.Length > c.Session.Tolerance.EqualPoint ? offset : (GeoVector2?)null;
         }
 
         private static IEnumerable<CadPrompt> Circle(CadCommandContext c)
@@ -257,7 +292,7 @@ namespace OpenCAD2D
                         "Specify radius of circle",
                         null,
                         null,
-                        last > 0.0 ? Length(last) : null
+                        last > 0.0 ? Length(c, last) : null
                     );
                 } while (NotPositive(c, last, "Requires numeric distance or two points."));
 
@@ -324,9 +359,14 @@ namespace OpenCAD2D
                     if (
                         !CadCalcSnap.ResolveDeferredPair(
                             c.Session,
-                            new CadDeferredSnap(CadSnapKind.Perpendicular, first.Handle, first.Pick),
+                            new CadDeferredSnap(
+                                CadSnapKind.Perpendicular,
+                                first.Handle,
+                                first.Pick,
+                                first.ViewportHandle
+                            ),
                             CadSnapKind.Perpendicular,
-                            new[] { second.Handle },
+                            new[] { (second.Handle, second.ViewportHandle) },
                             second.Pick,
                             out a,
                             out b,
@@ -335,8 +375,7 @@ namespace OpenCAD2D
                     )
                     {
                         bool lines =
-                            TouchedAt(c, first.Pick, first.Handle) is DxfLine
-                            && TouchedAt(c, second.Pick, second.Handle) is DxfLine;
+                            TouchedAt(c, first.Pick, first) is DxfLine && TouchedAt(c, second.Pick, second) is DxfLine;
                         c.Write(lines ? "Diameter can't be tangent to two lines." : "Circle does not exist.");
                         yield break;
                     }
@@ -423,7 +462,7 @@ namespace OpenCAD2D
                 elevation = PointElevation(c);
                 GeoPoint2 at = center;
                 double last = c.Remembered("circle", 0.0);
-                string offered = last > 0.0 ? Length(last) : null;
+                string offered = last > 0.0 ? Length(c, last) : null;
 
                 // A radius of nought or less (or Enter with none remembered) is refused, as AutoCAD 2021 refuses it, and asked again.
                 do
@@ -449,7 +488,7 @@ namespace OpenCAD2D
                                 "Specify diameter of circle",
                                 center,
                                 null,
-                                last > 0.0 && Guard.IsFinite(2.0 * last) ? Length(2.0 * last) : null
+                                last > 0.0 && Guard.IsFinite(2.0 * last) ? Length(c, 2.0 * last) : null
                             )
                             .Refusing("Requires numeric distance or second point.")
                             .Previewing(
@@ -534,7 +573,14 @@ namespace OpenCAD2D
         ) =>
             taken == null
                 ? otherwise
-                : CadCalcSnap.Snap(c.Session, CadSnapKind.Perpendicular, taken.Handle, taken.Pick, other) ?? otherwise;
+                : CadCalcSnap.SnapDeferred(
+                    c.Session,
+                    CadSnapKind.Perpendicular,
+                    taken.Handle,
+                    taken.ViewportHandle,
+                    taken.Pick,
+                    other
+                ) ?? otherwise;
 
         /// <summary>The circle CIRCLE makes, and previews, of a centre, radius and world elevation, in the current layer and colour.</summary>
         private static DxfCircle MakeCircle(CadCommandContext c, GeoPoint2 center, double radius, double z) =>
@@ -988,7 +1034,7 @@ namespace OpenCAD2D
                 "Current point modes:  PDMODE="
                     + c.Database.Pdmode.ToString(CultureInfo.InvariantCulture)
                     + "  PDSIZE="
-                    + Length(c.Database.Pdsize)
+                    + Length(c, c.Database.Pdsize)
             );
             yield return CadPrompt.ForPoint("Specify a point");
 
@@ -1334,7 +1380,7 @@ namespace OpenCAD2D
                                         "Specify fixed landing distance",
                                         null,
                                         null,
-                                        Length(landingDist)
+                                        Length(c, landingDist)
                                     );
 
                                     if (c.Input.IsNone)

@@ -2077,7 +2077,7 @@ namespace OpenCAD2D
 
         private Extra MakeExtra() => _extra ?? (_extra = new Extra());
 
-        private double MeasuredWidth => _extra == null ? double.NaN : _extra.Width;
+        internal double MeasuredWidth => _extra == null ? double.NaN : _extra.Width;
 
         private double Descent => _extra == null ? 0.0 : _extra.Descent;
 

@@ -204,6 +204,8 @@ namespace OpenCAD2D.UnitTest
         // the Arial font of its text styles and the description Standard of its multileader and table styles, as acadiso.dwt does.
         // Re-pinned for GeometryHelper 9245e3d4, all of them and the template's: the DIMSTYLE table's own list holds the current style
         // alone (71 = 2 and one 340, where it held 71 = 1 and none), as AutoCAD 2021 keeps it; nothing else of their texts differs.
+        // AC1018 and AC1021 re-pinned for GeometryHelper f173c937: the classes of annotation contexts, which these versions now
+        // keep, are listed with the version number 0, where it was 1024; their texts read back are the same.
         [Theory]
         [InlineData(
             null,
@@ -232,14 +234,14 @@ namespace OpenCAD2D.UnitTest
         [InlineData(
             "AC1021",
             ".dwg",
-            "D4AEAC2F11764E2C0598EB24968DF0EAC23E407837592E7918D9527E7AA42565",
-            "D7DBB460859B02A4C7ABE6CE9CCB7597BF39BBF63E7EBDA53FF3BBD5DE7C07F8"
+            "4F870BD3558A5E42A040EA3B9D217AF3643191DBCC2E688432884B3EE4CCEFA8",
+            "D627CCDA6DF56961B44D883137DD104017284A4F94E9D1E077F8A6C8A4EFD920"
         )]
         [InlineData(
             "AC1018",
             ".dwg",
-            "22886E75DB884F8B8C008EB4CB7CFB53EEA69BF91CEB9AA42D3DBE8BEC494D56",
-            "022B54FFEE9A39C76538E009CD4AE08D032A52D768D31781D21CDCB69399A020"
+            "2E8F2666CA7420982E4B35BE812A07248285D3564E5CE8396ED07489B785827A",
+            "BC862F316947E61A885FE0403029B4D66EAC7756CECFD96F0DE757F6C9156055"
         )]
         [InlineData(
             "AC1015",

@@ -39,8 +39,12 @@ the user switches tabs meanwhile: a drawing the user has closed makes the next c
 `The drawing A-101.dwg is no longer open.`, and no call ever falls through to another drawing. `app.Documents` lists the
 drawings (`Id`, `Name`, `Path`, `IsActive`), `app.Documents.Get("A-101.dwg")` finds one by its path or name, `app.Open(path)`
 returns the drawing at once where the app has the file open, and `drawing.Activate()` shows it as clicking its tab does.
-A request to a drawing that is not shown does not show it, except the ones that work on what the user sees: a command, a
-pick and the switch of a layout.
+A request to a drawing that is not shown does not show it, `Save` and `SaveAs` among them, except the ones that work on what
+the user sees: a command, a pick and the switch of a layout. A command the user had under way in the drawing left waits
+there and goes on when it is shown again ([commands and drawings](app.md#a-command-and-the-other-drawings)). Such a command
+is not typed into: `SendCommand` for a drawing that is not shown and has a command waiting is refused (`The app is busy with a
+command of the user: LINE. ... Nothing was typed.`) and the drawing is not shown. The command a program's own `SendCommand`
+left waiting is answered by its next one, until something is typed or picked there; Esc (`"\u001b\n"`) ends either.
 
 ## Reading and writing
 
@@ -604,6 +608,9 @@ CadRemoteUndoResult again = drawing.Redo();     // puts both back
 CadRemoteUndoResult none = drawing.Redo();      // Done is false: there was nothing taken back
 ```
 
+A redo puts back all that the undo before it took, as REDO after U does: after `Undo(3)` one `Redo()` puts the three steps
+back, and so does a `REDO` the user types.
+
 - **The answer.** `CadRemoteUndoResult.Done` is true where at least one step was taken, and false where the list had none to give
   (the first undo of a drawing just opened, a redo after nothing was undone): the app's own answer, not a reading of its command line.
   `Name` is the step's name as U writes it (`REMOTE` for a commit of a program, `LINE`, `GROUP LINE CIRCLE` for a group). `Undo(count)`
@@ -652,7 +659,8 @@ the result says so, and the command goes on in the app; type the answer with ano
 `drawing.Save()` and `drawing.SaveAs(path, version)` write the file (`SaveAs("A-101.dwg", "AC1024")` writes a DWG of
 AutoCAD 2010); `SaveAs` makes the new path the drawing's name from then on. While the drawing remains open, the `command`
 answer also includes its updated `document` entry so `Name`, `Path`, `IsActive` and `IsModified` reflect commands such as
-`SAVEAS` right away.
+`SAVEAS` right away. `IsModified` is told with the answer to every request about the drawing, so that after a
+`SaveAs` and an `Undo` it is `true`.
 `drawing.IsReadOnly` says that the app has the drawing [open read-only](app.md#drawings-in-use-and-read-only-drawings),
 and `drawing.ReadOnlyReason` why; `Save()` of such a drawing is refused, and `SaveAs` to another file makes it writable.
 `drawing.ReadLosses` lists what of the file the app could not read, a sentence each, as its command line says it: saving

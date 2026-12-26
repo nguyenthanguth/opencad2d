@@ -145,13 +145,12 @@ namespace OpenCAD2D.Wpf
             ConnectHelpSite();
             Snap = new ObjectSnap(Tolerance.Default)
             {
-                Modes = CadSnapModes.All & ~CadSnapModes.Nearest,
+                Modes = GlobalSettings.NewProfileSnaps,
                 GridX = 10.0,
                 GridY = 10.0,
                 PolarAngle = Math.PI / 2.0,
             };
-            // As AutoCAD 2021 starts: SNAPMODE 0 and ORTHOMODE 0, AUTOSNAP 63 (POLAR and OTRACK on), OSNAP on (OSMODE 439 here, the
-            // snaps the presenter ticks: AutoCAD's own is 4133). Ordered as AutoCAD 2021's tray Customization list (D-D11):
+            // As AutoCAD 2021 starts: SNAPMODE 0 and ORTHOMODE 0, AUTOSNAP 63 (POLAR and OTRACK on), OSNAP on (OSMODE 4133). Ordered as AutoCAD 2021's tray Customization list (D-D11):
             // GRID, SNAP, DYN, ORTHO, POLAR, ISODRAFT, OTRACK, OSNAP, LWT, and hidden-by-default SC and QP.
             DynamicInput = new StatusToggleViewModel("DYN", _settings.DynamicInput);
             DynamicInput.PropertyChanged += OnDynamicInputChanged;
@@ -723,11 +722,14 @@ namespace OpenCAD2D.Wpf
         }
 
         private readonly CommandHistoryLines _history = new CommandHistoryLines();
+
+        // The drawing whose lines History holds.
+        private KnownFile _historyOf;
         private int _deferHistory;
         private bool _historyDirty;
 
         /// <summary>
-        /// Gets every line the command line has written, the oldest first: the last
+        /// Gets every line the command line of the drawing shown has written, the oldest first: the last
         /// <see cref="GlobalSettings.CommandHistoryLinesKept"/> of them (400 by default, as AutoCAD 2021 keeps), the oldest
         /// taken off at the top as the new ones come, in one event for a run of them.
         /// </summary>
@@ -744,11 +746,23 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal long HistoryAdded { get; private set; }
 
-        /// <summary>Gives the lines added to <see cref="History"/> since a mark taken from <see cref="HistoryAdded"/>, the oldest first, those since taken off the top left out.</summary>
+        // Every line added to History, of whichever drawing, the last of them: History holds those of the drawing shown alone.
+        private readonly List<string> _said = new List<string>();
+
+        private void Log(IEnumerable<string> lines)
+        {
+            _said.AddRange(lines);
+            _said.RemoveRange(0, Math.Max(0, _said.Count - _settings.CommandHistoryLinesKept));
+        }
+
+        /// <summary>
+        /// Gives the lines written since a mark taken from <see cref="HistoryAdded"/>, in whichever drawing they were written, the
+        /// oldest first, those past the number the history keeps left out.
+        /// </summary>
         /// <param name="mark">The value of <see cref="HistoryAdded"/> before.</param>
         /// <returns>The lines.</returns>
         internal IEnumerable<string> HistorySince(long mark) =>
-            History.Skip(Math.Max(0, History.Count - (int)Math.Min(HistoryAdded - mark, int.MaxValue)));
+            _said.Skip(Math.Max(0, _said.Count - (int)Math.Min(HistoryAdded - mark, int.MaxValue)));
 
         /// <summary>
         /// Gets the last three lines of <see cref="History"/>; before any, the welcome line of <see cref="NewDocumentOffer"/>
@@ -2784,15 +2798,17 @@ namespace OpenCAD2D.Wpf
             "X " + x.ToString("#,0.00", Spaced) + "   Y " + y.ToString("#,0.00", Spaced);
 
         /// <summary>The commands of the session: AutoCAD's of C2, the window's commands and variables, and the extensions'.</summary>
-        private CadCommandRegistry Commands()
+        private CadCommandRegistry Commands(KnownFile file)
         {
             CadCommandRegistry registry = CadCommandRegistry.CreateDefault();
             registry.Add(new CadCommand("CLOSE", CloseCommandBody));
+            registry.Add(new CadCommand("REVERT", RevertCommandBody));
             registry.Add(new CadCommand("SELECT", SelectCommandBody));
             AddCloseAllWindowCommands(registry);
             AddWindowCommands(registry);
-            AddWindowVariables(registry);
+            AddWindowVariables(registry, file);
             AddWorkspaceVariables(registry);
+            AddFontVariables(registry);
             AddPythonCommands(registry);
             AttachPlugins(registry);
 
@@ -2842,13 +2858,14 @@ namespace OpenCAD2D.Wpf
             }
 
             file.Drafting = ReadDrafting(document);
-            file.Session = new CadCommandSession(document, Commands());
+            file.Session = new CadCommandSession(document, Commands(file));
             file.Session.InputHistoryModeSource = () => _settings.InputHistoryMode;
             file.Session.UserPgpPathSource = () => PgpPath;
             file.Session.PgpReloaded += OnPgpReloaded;
             file.Session.ViewOfSpace = space => file.Views.TryGetValue(space, out ViewState state) ? state.View : null;
             document.FieldVariable = CadCommands.VariableLookup(file.Session);
             file.Session.PromptChanged += OnPromptChanged;
+            file.Session.ScriptStepped = () => ShownAfterScriptStep(file.Session);
             file.Session.TypedWordTaker = word =>
                 ReferenceEquals(_current?.Session, file.Session) && TakeSnapOverride(file.Session, word);
             file.Session.UiRequested += OnUiRequested;
@@ -2928,15 +2945,52 @@ namespace OpenCAD2D.Wpf
             else
             {
                 History.Add(line);
+                Log(new[] { line });
                 HistoryAdded++;
                 TrimHistory();
                 Raise(nameof(RecentHistory));
             }
         }
 
+        /// <summary>
+        /// Shows the lines of the drawing now shown in place of those of the one left, as each drawing of AutoCAD 2021 keeps
+        /// its own history. What was said before any drawing was shown stays above the first one's lines.
+        /// </summary>
+        private void ShowHistoryOf(KnownFile file)
+        {
+            if (_historyOf == file)
+            {
+                return;
+            }
+
+            bool first = _historyOf == null;
+            _historyOf = file;
+
+            if (first)
+            {
+                return;
+            }
+
+            IReadOnlyList<string> lines = file.Session.History;
+            _history.Clear();
+            _history.AddRange(lines.Skip(Math.Max(0, lines.Count - _settings.CommandHistoryLinesKept)).ToList());
+            file.Session.TakeHistoryExtension(out _);
+
+            // Those written while it was not shown are written now.
+            for (int i = file.Synced; i < lines.Count; i++)
+            {
+                Log(new[] { lines[i] });
+                HistoryAdded++;
+            }
+
+            file.Synced = lines.Count;
+            Raise(nameof(RecentHistory));
+        }
+
         private void SyncHistory()
         {
-            if (_current == null)
+            // A drawing that is current only while a value of it is read or written keeps its lines until it is shown.
+            if (_current == null || (_historyOf != null && _current != _historyOf))
             {
                 return;
             }
@@ -2949,7 +3003,9 @@ namespace OpenCAD2D.Wpf
             {
                 if (lines.Count < _current.Synced)
                 {
-                    HistoryAdded -= _history.RemoveLast(_current.Synced - lines.Count);
+                    int taken = _history.RemoveLast(_current.Synced - lines.Count);
+                    _said.RemoveRange(_said.Count - Math.Min(taken, _said.Count), Math.Min(taken, _said.Count));
+                    HistoryAdded -= taken;
                     _current.Synced = lines.Count;
                 }
 
@@ -2959,6 +3015,13 @@ namespace OpenCAD2D.Wpf
                 {
                     if (offset + i >= 0 && offset + i < History.Count && History[offset + i] != lines[i])
                     {
+                        int logged = _said.LastIndexOf(History[offset + i]);
+
+                        if (logged >= 0)
+                        {
+                            _said[logged] = lines[i];
+                        }
+
                         History[offset + i] = lines[i];
                     }
                 }
@@ -2980,6 +3043,7 @@ namespace OpenCAD2D.Wpf
             // that show the history are given the last ones only (a DBLIST of 600 objects writes 5 000 lines for a history of 400).
             int past = Math.Max(0, added.Count - _settings.CommandHistoryLinesKept);
             _history.AddRange(past > 0 ? added.GetRange(past, added.Count - past) : added);
+            Log(added);
             HistoryAdded += added.Count;
 
             _current.Synced = lines.Count;
@@ -2995,24 +3059,9 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            // An object snap taken for one point (END typed, the Shift+right-click menu) ends with the prompt it was taken at, and
-            // so do the points acquired for tracking and the object clicked first for an apparent intersection.
-            // The temporary track points (TT) given for the point asked stay acquired until it is given.
-            Snap.Override = null;
-            Snap.CustomOverride = null;
+            // An object snap taken for one point (END typed, the Shift+right-click menu) ends with the prompt it was taken at.
             _current.Session.SnapOverride = null;
-            Snap.ClearAcquired();
-
-            // POLARMODE 1 counts the polar angles from the last segment drawn, a line of the LINE running among them.
-            Snap.LastSegment = _current.Session.LastSegment;
-
-            // <30 typed at a point prompt holds the cursor on that angle from the base point until the point is given.
-            Snap.AngleOverride = _current.Session.AngleOverride;
-
-            foreach (GeoPoint2 tracked in _current.Session.TemporaryTrackPoints)
-            {
-                Snap.AcquireTrackPoint(tracked);
-            }
+            FollowPromptSnap();
 
             if (_deferHistory > 0 || _current.Session.IsPumpingLisp)
             {
@@ -3078,6 +3127,30 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(IsGroupSelectionOn));
             RaiseRibbonSettings();
             AnswerPendingOption();
+        }
+
+        /// <summary>
+        /// Gives the object snaps what the prompt of the drawing shown holds for the point it asks: after a new prompt, and as
+        /// another drawing is shown, whose command may be waiting for a point, with the snap it took for that point.
+        /// </summary>
+        private void FollowPromptSnap()
+        {
+            // The points acquired for tracking and the object clicked first for an apparent intersection end with the prompt.
+            // The temporary track points (TT) given for the point asked stay acquired until it is given.
+            Snap.Override = _current.Session.SnapOverride;
+            Snap.CustomOverride = _current.Session.CustomSnapOverride;
+            Snap.ClearAcquired();
+
+            // POLARMODE 1 counts the polar angles from the last segment drawn, a line of the LINE running among them.
+            Snap.LastSegment = _current.Session.LastSegment;
+
+            // <30 typed at a point prompt holds the cursor on that angle from the base point until the point is given.
+            Snap.AngleOverride = _current.Session.AngleOverride;
+
+            foreach (GeoPoint2 tracked in _current.Session.TemporaryTrackPoints)
+            {
+                Snap.AcquireTrackPoint(tracked);
+            }
         }
 
         /// <summary>
@@ -3960,13 +4033,13 @@ namespace OpenCAD2D.Wpf
                 AnnounceActivating(old, file.Document);
             }
 
+            // A command of the drawing left, and a form of AutoLISP waiting in it, stay as they are and go on when the drawing is
+            // shown again, as AutoCAD keeps each drawing's command.
             if (old != null && old != file.Document)
             {
                 old.Selection.Changed -= OnSelectionChanged;
-
-                // A command of the drawing left, and a form of AutoLISP waiting in it, end: they would go on unseen, holding the
-                // drawing's undo step open.
-                EndCommands(_current.Session);
+                _pendingOptions.Clear();
+                _pendingGate = null;
             }
 
             if (old != file.Document)
@@ -3977,8 +4050,15 @@ namespace OpenCAD2D.Wpf
             }
 
             _current = file;
+            ShowHistoryOf(file);
             ForgetSelectedGeneral();
             LoadDrafting();
+
+            if (switches)
+            {
+                FollowPromptSnap();
+            }
+
             ResetSpaceTabTracking(file.Document.CurrentSpace);
             SpaceTabs.Clear();
 
@@ -4013,6 +4093,7 @@ namespace OpenCAD2D.Wpf
             SyncInPlace();
             SyncTableCell();
             SyncBlockEditor();
+            SyncHatchTab();
 
             if (switches)
             {
@@ -4121,11 +4202,34 @@ namespace OpenCAD2D.Wpf
             var handles = _current
                 .Document.Selection.Handles.Where(h => _current.Document.FindEntity(h) != null)
                 .ToList();
-            handles.Sort(StringComparer.OrdinalIgnoreCase);
+            // PROPOBJLIMIT, Options' Object limit for Properties palette.
+            int limit = _settings.SavedWhole("PROPOBJLIMIT", 25000);
+            bool over = limit > 0 && handles.Count > limit;
+
+            // Over the limit the handles are neither sorted nor joined, 60 ms for 100,000, unless the Image or the PDF
+            // Underlay tab may show for them, which keeps them in order.
+            if (
+                !over
+                || _current.Document.FindEntity(handles[0]) is DxfRasterImage
+                || _current.Document.FindEntity(handles[0]) is DxfPdfUnderlay
+            )
+            {
+                handles.Sort(StringComparer.OrdinalIgnoreCase);
+            }
+
             SyncArrayTab(handles);
             SyncHatchTab();
             SyncImageTab(handles);
             SyncPdfTab(handles);
+
+            // A selection of more objects than the limit shows its count and no properties, as AutoCAD's does, and no row to
+            // set the defaults of new objects through; the objects are not looked over.
+            if (over)
+            {
+                _kindSelection = null;
+                ShowOverLimit(handles.Count, limit);
+                return;
+            }
 
             // The selection box lists the kinds of object selected; with one chosen, its objects alone are shown and edited, the
             // drawing's selection staying whole. Another selection returns the box to All; so does a kind no longer selected.
@@ -4135,16 +4239,6 @@ namespace OpenCAD2D.Wpf
             {
                 _kindSelection = selection;
                 _kindName = null;
-            }
-
-            // PROPOBJLIMIT, Options' Object limit for Properties palette: a selection of more objects shows its count and no
-            // properties, as AutoCAD's does, and no row to set the defaults of new objects through; the objects are not looked over.
-            int limit = _settings.SavedWhole("PROPOBJLIMIT", 25000);
-
-            if (limit > 0 && handles.Count > limit)
-            {
-                ShowOverLimit(handles.Count, limit);
-                return;
             }
 
             IReadOnlyList<CadSelectionKind> kinds = CadProperties.Kinds(_current.Document, handles);

@@ -73,7 +73,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("ATTDEF", AttributeDefinition));
             registry.Add(new CadCommand("-ATTDEF", AttributeDefinitionTyped));
             registry.Add(new CadCommand("EATTEDIT", c => AttributeEdit(c, "Select a block")));
-            registry.Add(new CadCommand("ATTEDIT", c => AttributeEdit(c, "Select block reference")));
+            registry.Add(new CadCommand("ATTEDIT", AttributeValuesEdit));
             registry.Add(new CadCommand("-ATTEDIT", AttributeEditTyped));
             registry.Add(new CadCommand("ATTSYNC", AttributeSync));
             registry.Add(new CadCommand("BATTMAN", AttributeManager, true));
@@ -1123,7 +1123,7 @@ namespace OpenCAD2D
                 end.Linetype = linetype;
             }
 
-            DxfColor colour = database.Cecolor;
+            DxfColor colour = database.CurrentColor;
 
             if (!colour.IsByLayer)
             {
@@ -3658,7 +3658,7 @@ namespace OpenCAD2D
 
                 if (request.Action == CadDialogAction.PickHeight)
                 {
-                    yield return CadPrompt.ForDistance("Specify text height", from, null, Length(request.Height));
+                    yield return CadPrompt.ForDistance("Specify text height", from, null, Length(c, request.Height));
 
                     if (c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0)
                     {
@@ -3940,7 +3940,7 @@ namespace OpenCAD2D
                     "Current text style:  \""
                         + (request.TextStyle ?? "Standard")
                         + "\"  Text height:  "
-                        + Length(DisplayedTextHeight(c, styleRecord, request.Height))
+                        + Length(c, DisplayedTextHeight(c, styleRecord, request.Height))
                         + "  Justify:  "
                         + DTextJustifications[justify]
                 );
@@ -4077,7 +4077,7 @@ namespace OpenCAD2D
             else if (request.Justification != DxfAttachmentPoint.BaseAlign)
             {
                 yield return CadPrompt
-                    .ForDistance(TextHeightPrompt(activeStyle), at, null, Length(request.Height))
+                    .ForDistance(TextHeightPrompt(activeStyle), at, null, Length(c, request.Height))
                     .PositiveOnly();
 
                 if (c.Input.Kind == CadInputKind.Number)
@@ -4331,7 +4331,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// EATTEDIT and ATTEDIT: a block with attributes picked, then the window's Enhanced Attribute Editor over its attributes,
+        /// EATTEDIT: a block with attributes picked, then the window's Enhanced Attribute Editor over its attributes,
         /// what is typed shown on the canvas at once (<see cref="CadAttributeEditRequest.Preview"/>), Apply keeping it with the
         /// editor open, OK keeping it and ending, Cancel taking back what was not applied, Select block taking it back and taking
         /// another; the values asked in turn with no window. One undo step for the whole command.
@@ -4423,6 +4423,61 @@ namespace OpenCAD2D
                     yield break;
                 }
             }
+        }
+
+        /// <summary>
+        /// ATTEDIT, as AutoCAD 2021's: "Select block reference:", then the window's Edit Attributes dialog with the value of
+        /// each attribute of the block picked, OK writing them as one undo step; the values asked in turn with no window.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AttributeValuesEdit(CadCommandContext c)
+        {
+            CadAttributeEditRequest request = null;
+
+            foreach (CadPrompt prompt in PickAttributed(c, "Select block reference", r => request = r))
+            {
+                yield return prompt;
+            }
+
+            if (request == null)
+            {
+                yield break;
+            }
+
+            List<CadAttributeRow> before = request.Rows.Select(r => r.Clone()).ToList();
+            var values = new CadAttributeValuesRequest(
+                c.Document,
+                request.Block,
+                request.Rows.Select(r => new CadAttributeValueRow(r.Tag, r.Prompt, r.Value)).ToList()
+            );
+
+            if (c.Session.Request("ATTEDIT", c.Document, values))
+            {
+                if (values.Action != CadDialogAction.Ok)
+                {
+                    yield break;
+                }
+
+                for (int i = 0; i < request.Rows.Count; i++)
+                {
+                    request.Rows[i].Value = values.Rows[i].Value;
+                }
+            }
+            else
+            {
+                foreach (CadAttributeRow row in request.Rows)
+                {
+                    yield return CadPrompt
+                        .ForString("Enter new value for attribute \"" + row.Tag + "\"", row.Value)
+                        .AllowingSpaces();
+
+                    if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        row.Value = c.Input.Text;
+                    }
+                }
+            }
+
+            WriteAttributes(c, request, before);
         }
 
         /// <summary>Asks for a block with attributes until one is picked, Enter or Esc, as EATTEDIT asks: one of none says so.</summary>
@@ -4908,7 +4963,7 @@ namespace OpenCAD2D
                                 "Specify new height",
                                 HeldAt(c, pair.Key, pair.Value),
                                 null,
-                                Length(row.Height)
+                                Length(c, row.Height)
                             )
                             .PositiveOnly();
 
@@ -5610,7 +5665,7 @@ namespace OpenCAD2D
                 "Enter base point",
                 null,
                 null,
-                Length(shown.X) + "," + Length(shown.Y) + "," + Length(shown.Z)
+                Length(c, shown.X) + "," + Length(c, shown.Y) + "," + Length(c, shown.Z)
             );
 
             if (!c.Input.IsPoint)

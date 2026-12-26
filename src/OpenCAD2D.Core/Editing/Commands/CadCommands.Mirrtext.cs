@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -38,6 +39,60 @@ namespace OpenCAD2D
                 : entity is DxfTolerance ? (mirrtext ? null : ReadableTolerance(mirror))
                 : mirrtext ? (InPlane(entity, mirror, tolerance) ?? InOwnPlane(entity, mirror))
                 : Readable(document, entity, mirror, tolerance);
+        }
+
+        /// <summary>
+        /// Writes the words of a mirrored block exploded as MIRROR writes them under MIRRTEXT, as AutoCAD 2021's EXPLODE does:
+        /// their normal up the Z axis, readable with 0, backwards with 1. A block placed at (100, 50) scaled -1 by 1 with a
+        /// middle centred text at (10, 0) gives one at (90, 50), readable or written backwards.
+        /// </summary>
+        private static void TurnExplodedWords(
+            CadCommandSession session,
+            DxfBlockReference insert,
+            IReadOnlyList<DxfEntity> pieces
+        )
+        {
+            GeoVector3 scale = insert.ScaleFactors;
+
+            if (scale.X * scale.Y >= 0.0 || !Flat(insert.Normal, session.Tolerance))
+            {
+                return;
+            }
+
+            // The piece mirrored back across the upright through the origin, then mirrored as MIRROR mirrors it.
+            var mirror = GeoTransform3.Mirror(new GeoPlane3(GeoPoint3.Origin, new GeoVector3(1.0, 0.0, 0.0)));
+            Func<DxfEntity, ReadableMirror> readable = MirrorReadable(session, mirror);
+
+            foreach (DxfDBText text in pieces.OfType<DxfDBText>())
+            {
+                if (!CadMTextEdit.FacesDown(text.Normal))
+                {
+                    continue;
+                }
+
+                GeoPoint3 position = mirror.Transform(text.Position);
+                GeoPoint3 alignment = mirror.Transform(text.AlignmentPoint);
+                double rotation = text.Rotation;
+                text.Normal = new GeoVector3(0.0, 0.0, 1.0);
+                text.Rotation = rotation;
+                text.Position = position;
+
+                if (!text.IsDefaultAlignment)
+                {
+                    text.AlignmentPoint = alignment;
+                }
+
+                ReadableMirror how = readable(text);
+
+                if (how == null)
+                {
+                    text.TransformBy(mirror);
+                    continue;
+                }
+
+                text.TransformBy(how.Transform);
+                how.Finish(text);
+            }
         }
 
         /// <summary>

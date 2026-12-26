@@ -317,17 +317,10 @@ namespace OpenCAD2D
 
             try
             {
-                AddModel(viewport, viewport.Model, reach, scaled);
-
-                if (scaled)
-                {
-                    DisplayList2 words = ViewportDashes.LinetypeTextsOf(document, viewport, factor, true, false);
-
-                    if (words != null)
-                    {
-                        AddModel(viewport, words, reach, scaled);
-                    }
-                }
+                DisplayList2 words = scaled
+                    ? ViewportDashes.LinetypeTextsOf(document, viewport, factor, true, false)
+                    : null;
+                AddModel(viewport, viewport.Model, words, reach, scaled);
             }
             finally
             {
@@ -335,7 +328,7 @@ namespace OpenCAD2D
             }
 
             // The border of a clipped viewport is its outline, an object of its own; a frame on a layer that is not plotted is not on paper.
-            if (viewport.Clip == null && !viewport.IsFrameNotPlotted)
+            if (viewport.Clip == null && !viewport.IsFrameNotPlotted && !viewport.IsFrameHidden)
             {
                 DisplayBox frame = viewport.Bounds;
                 _items.Add(
@@ -360,10 +353,31 @@ namespace OpenCAD2D
             }
         }
 
-        private void AddModel(DisplayViewport2 viewport, DisplayList2 list, DisplayBox reach, bool scaled)
+        private void AddModel(
+            DisplayViewport2 viewport,
+            DisplayList2 list,
+            DisplayList2 words,
+            DisplayBox reach,
+            bool scaled
+        )
         {
-            foreach (DisplayItem2 item in list.Items)
+            IReadOnlyList<DisplayItem2> items = list.Items;
+            int wordCount = words?.Count ?? 0;
+
+            // Each word set again for the viewport comes right after the item it belongs to.
+            for (int i = 0, w = 0; i < items.Count || w < wordCount; )
             {
+                DisplayItem2 item = w < wordCount && words.WordsAfter[w] < i ? words.Items[w++] : null;
+
+                if (item == null && i < items.Count)
+                {
+                    item = items[i++];
+                }
+                else if (item == null)
+                {
+                    item = words.Items[w++];
+                }
+
                 if (item.IsNotPlotted || item.IsHiddenBy(viewport.FrozenLayers))
                 {
                     continue;

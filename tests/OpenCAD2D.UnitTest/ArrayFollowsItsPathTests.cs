@@ -838,11 +838,11 @@ namespace OpenCAD2D.UnitTest
         }
 
         // The app wrote that nought into drawings of R2010 until the arrays were written without it; AutoCAD 2021 discards such a
-        // drawing, so it is taken out when the drawing is opened.
+        // drawing, so it is taken out when the drawing is saved.
         [Theory]
         [InlineData("ellipse", 4)]
         [InlineData("polyline from below", 6)]
-        public void ACurveWithTheNoughtOfR2013InADrawingOfR2010_HasItTakenOutWhenOpened(string kind, int numbers)
+        public void ACurveWithTheNoughtOfR2013InADrawingOfR2010_IsSavedWithoutIt(string kind, int numbers)
         {
             CadDocument document = OnCurve(kind, "AC1024");
             List<string> lines = document.Database.ToText().Replace("\r", string.Empty).Split('\n').ToList();
@@ -863,7 +863,10 @@ namespace OpenCAD2D.UnitTest
             byte[] bytes = Encoding.UTF8.GetBytes(string.Join("\r\n", lines));
             CadDocument read = CadDocument.Open(new MemoryStream(bytes), "old.dxf");
 
-            List<string> saved = read.Database.ToText().Replace("\r", string.Empty).Split('\n').ToList();
+            string path = Path.Combine(Path.GetTempPath(), "nought-" + Guid.NewGuid().ToString("N") + ".dxf");
+            read.SaveAs(path, "AC1024", null);
+            List<string> saved = File.ReadAllLines(path).ToList();
+            File.Delete(path);
             int found = 0;
 
             for (int i = saved.LastIndexOf("ACDBASSOCEDGEACTIONPARAM") + 1; saved[i].Trim() != "0"; i += 2)

@@ -299,7 +299,8 @@ namespace OpenCAD2D.UnitTest
 
             // A drawing with no table style is given Standard by CTABLESTYLE, as AutoCAD gives it on opening, so that this variable
             // is taken back like the rest. CMLSTYLE takes "Standard" back even before the style is made, as MLINE draws with it then.
-            Assert.Empty(refused);
+            // FRAME reads 3 where the four frames differ, as in a new drawing (XCLIPFRAME 2), and takes 0 to 2, as AutoCAD 2021.
+            Assert.Equal(new[] { "FRAME" }, refused);
         }
     }
 }

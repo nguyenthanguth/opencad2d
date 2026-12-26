@@ -185,11 +185,26 @@ namespace OpenCAD2D
                 CadHatchSettings settings = c.Document.HatchSettings;
                 DxfHatch hatch = Current(c, new DxfHatch());
                 string searched = c.Database.PatternSearchPath;
+                var shown = new List<IReadOnlyList<CadBoundaryLoop>>(picks);
+
+                if (!Specified(picks, region[0], c.Session.Tolerance))
+                {
+                    shown.Add(region);
+                }
 
                 try
                 {
-                    // From the origin and the angle the hatch made will be laid from.
-                    CadHatchSettings laid = InUcs(c.Document, WithOrigin(settings, region, run.OriginOnce), settings);
+                    // From the origin and the angle the hatch made will be laid from: one hatch is made of all the areas, unless
+                    // HPSEPARATE has each made of its own.
+                    CadHatchSettings laid = InUcs(
+                        c.Document,
+                        WithOrigin(
+                            settings,
+                            c.Remembered(HatchSeparateKey, 0.0) != 0.0 ? region : KeptLoops(shown),
+                            run.OriginOnce
+                        ),
+                        settings
+                    );
                     laid.ApplyTo(hatch, c.Database, c.Document);
 
                     if (run.Carried != null && run.Carried.Matches(laid))
@@ -206,13 +221,6 @@ namespace OpenCAD2D
                     {
                         c.Database.PatternSearchPath = searched;
                     }
-                }
-
-                var shown = new List<IReadOnlyList<CadBoundaryLoop>>(picks);
-
-                if (!Specified(picks, region[0], c.Session.Tolerance))
-                {
-                    shown.Add(region);
                 }
 
                 AppendLoops(hatch, KeptLoops(shown));
@@ -932,7 +940,7 @@ namespace OpenCAD2D
                     "Specify spacing between the lines",
                     null,
                     null,
-                    Length(settings.Spacing)
+                    Length(c, settings.Spacing)
                 );
 
                 if (c.Input.Kind == CadInputKind.Number && c.Input.Number <= 1E-9)

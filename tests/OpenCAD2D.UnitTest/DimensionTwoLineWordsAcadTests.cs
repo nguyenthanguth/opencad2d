@@ -346,6 +346,75 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        // The words are parted at the first \X whatever stands before it, and a second is printed as typed (AutoCAD 2021).
+        [Theory]
+        [InlineData("<>\\Xb\\Xc", "\\A1;3400", "\\A1;b\\Xc")]
+        [InlineData("a\\\\Xb", "\\A1;a\\", "\\A1;b")]
+        public void TheFirstBackslashXAloneParts(string typed, string above, string below)
+        {
+            CadCommandSession session = Metric(1, 0, null);
+            Run(
+                session,
+                "DIMALIGNED",
+                new GeoPoint2(0, 0),
+                new GeoPoint2(3400, 0),
+                "T",
+                typed,
+                new GeoPoint2(1700, 500)
+            );
+            DxfDimension dimension = session.Document.ModelSpace.Block.OfType<DxfDimension>().Last();
+
+            Assert.Equal(
+                new[] { above, below },
+                dimension.DimBlock.OfType<DxfMText>().OrderByDescending(t => t.Location.Y).Select(t => t.Contents)
+            );
+        }
+
+        // \X is a code of dimension words alone: an MTEXT prints it on the one line.
+        [Fact]
+        public void AnMTextPrintsBackslashXAsTyped()
+        {
+            CadCommandSession session = Metric(1, 0, null);
+            var mtext = new DxfMText { TextHeight = 100.0, Contents = "A\\XB" };
+            session.Document.Database.ModelSpace.AppendEntity(mtext);
+
+            Run(session, "EXPLODE", new[] { mtext.Handle }, "");
+
+            DxfDBText text = Assert.Single(session.Document.ModelSpace.Block.OfType<DxfDBText>());
+            Assert.Equal("A\\XB", text.TextString);
+        }
+
+        // AutoCAD 2021 parts the words of an ordinate and of a jogged radius at \X too: the code is never printed.
+        [Fact]
+        public void TheWordsOfAnOrdinateAndOfAJoggedRadiusArePartedAtBackslashX()
+        {
+            CadCommandSession session = Metric(0, 0, null);
+            var circle = new DxfCircle(new GeoPoint3(0, 0, 0), GeoVector3.ZAxis, 500.0);
+            session.Document.Database.ModelSpace.AppendEntity(circle);
+
+            Run(session, "DIMORDINATE", new GeoPoint2(1000, 1000), "T", "<>\\Xa\\Xb", new GeoPoint2(1000, 1500));
+            Run(
+                session,
+                "DIMJOGGED",
+                new[] { circle.Handle },
+                new GeoPoint2(0, -1000),
+                "T",
+                "<>\\Xa\\Xb",
+                new GeoPoint2(300, 0),
+                new GeoPoint2(200, 0)
+            );
+
+            foreach (DxfDimension dimension in session.Document.ModelSpace.Block.OfType<DxfDimension>())
+            {
+                CadCommands.Redraw(dimension);
+                string words = dimension.DimBlock.OfType<DxfMText>().Single().Contents;
+                Assert.Contains("\\Pa\\Xb", words);
+                Assert.DoesNotContain("\\Xa", words);
+            }
+
+            Assert.Equal(2, session.Document.ModelSpace.Block.OfType<DxfDimension>().Count());
+        }
+
         // Group 11 of words at home is the point between the two lines, as AutoCAD 2021 writes it: what the grip of the words
         // and a redraw of words put somewhere go by.
         [Theory]
