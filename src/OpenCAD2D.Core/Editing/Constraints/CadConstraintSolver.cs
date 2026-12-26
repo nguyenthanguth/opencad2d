@@ -431,7 +431,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The coordinates of an object that are an x (0) or a y (1) of a point, and -1 for a radius or ratio: the layout of <see cref="CadShapeKind"/>.</summary>
-        private static int Axis(CadShapeKind kind, int index) =>
+        internal static int Axis(CadShapeKind kind, int index) =>
             kind == CadShapeKind.Circle ? (index < 2 ? index : -1)
             : kind == CadShapeKind.Arc
                 ? (
@@ -696,7 +696,11 @@ namespace OpenCAD2D
             bool turnFirst = false;
             List<string> chain = null;
 
-            bool lone = IsLone(problem, set, angle, second.Handle);
+            // A line with others tied to it end to end, and nothing else holding any of them, turns with them as a lone one does.
+            List<string> carried = null;
+            bool lone =
+                IsLone(problem, set, angle, second.Handle)
+                || (carried = Carried(problem, set, angle, first.Handle, second.Handle)) != null;
 
             if (!lone)
             {
@@ -789,6 +793,11 @@ namespace OpenCAD2D
             {
                 points.AddRange(PointsOf(problem, chain.Skip(1)));
             }
+            else if (carried != null)
+            {
+                // The whole chain is turned about the same point, rigidly: each point of each object in it.
+                points = carried.SelectMany(h => PointsIn(problem, h)).Distinct().ToList();
+            }
 
             foreach (int at in points)
             {
@@ -865,6 +874,65 @@ namespace OpenCAD2D
         }
 
         // Where in the numbers each point of the lines begins.
+        // The lines, polylines and arcs tied to the second line of an angle by coincident ends, directly or through others, the
+        // second among them; null where nothing is tied, or anything else holds one of them: another constraint, a dimension, or a
+        // tie to the first line.
+        private static List<string> Carried(
+            Problem problem,
+            CadConstraintSet set,
+            CadDimConstraint angle,
+            string first,
+            string second
+        )
+        {
+            var chain = new List<string> { second };
+
+            for (int i = 0; i < chain.Count; i++)
+            {
+                if (
+                    !problem.Shapes.TryGetValue(chain[i], out CadShape shape)
+                    || (
+                        shape.Kind != CadShapeKind.Line
+                        && shape.Kind != CadShapeKind.Polyline
+                        && shape.Kind != CadShapeKind.Arc
+                    )
+                    || set.Dimensional.Any(c => c != angle && !c.IsReference && c.Refs.Any(r => Of(r, chain[i])))
+                )
+                {
+                    return null;
+                }
+
+                foreach (CadGeoConstraint c in set.Geometric.Where(c => c.Refs.Any(r => Of(r, chain[i]))))
+                {
+                    if (c.Kind != CadGeoKind.Coincident || c.Refs.Any(r => !r.IsPoint || Of(r, first)))
+                    {
+                        return null;
+                    }
+
+                    foreach (CadRef r in c.Refs)
+                    {
+                        if (!chain.Contains(r.Handle, StringComparer.OrdinalIgnoreCase))
+                        {
+                            chain.Add(r.Handle);
+                        }
+                    }
+                }
+            }
+
+            return chain.Count > 1 ? chain : null;
+        }
+
+        // Where the x of each point of an object stands among the numbers: the ends of a line, the vertices of a polyline, the
+        // centre and ends of an arc.
+        private static IEnumerable<int> PointsIn(Problem problem, string handle)
+        {
+            CadShape shape = problem.Shapes[handle];
+            int at = problem.At[handle];
+            return shape.Kind == CadShapeKind.Arc
+                ? new[] { at, at + 3, at + 5 }
+                : Enumerable.Range(0, shape.Values.Length / 2).Select(i => at + 2 * i);
+        }
+
         private static IEnumerable<int> PointsOf(Problem problem, IEnumerable<string> lines) =>
             lines.SelectMany(h =>
                 Enumerable.Range(0, problem.Shapes[h].Values.Length / 2).Select(i => problem.At[h] + 2 * i)

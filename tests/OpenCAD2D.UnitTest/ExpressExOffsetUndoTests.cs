@@ -63,6 +63,7 @@ namespace OpenCAD2D.UnitTest
     public sealed class ExpressExOffsetPickSpeedTests
     {
         [Fact]
+        [Trait("Category", "Timing")]
         public void FourThousandPicksDoNotSaveTheDrawingForEach()
         {
             CadDocument document = Blank();

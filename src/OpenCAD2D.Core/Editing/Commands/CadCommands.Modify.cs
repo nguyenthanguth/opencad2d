@@ -217,6 +217,9 @@ namespace OpenCAD2D
                     var locked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     var cannotTrim = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+                    // The ends the picks of this fence or box have run on: an EXTEND runs each on once (AutoCAD 2021).
+                    var runOn = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
                     foreach (KeyValuePair<string, GeoPoint2> pick in picks)
                     {
                         PickFate fate = FateOf(c, pick, extend, out string handle);
@@ -242,7 +245,7 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        if (Cut(c, handle, pick.Value, extend, edges.Value, meetCache))
+                        if (Cut(c, handle, pick.Value, extend, edges.Value, meetCache, runOn))
                         {
                             meetCache.Invalidate(handle);
                             any = true;
@@ -652,8 +655,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Asks the corners of a crossing box and gives each object it takes, picked where it comes nearest the first corner
-        /// within the box, the nearest first; the second corner previews what those picks cut.
+        /// Asks the corners of a crossing box and gives what its sides cross, picked where they cross it; the second corner
+        /// previews what those picks cut.
         /// </summary>
         private static IEnumerable<CadPrompt> Crossing(
             CadCommandContext c,
@@ -714,6 +717,9 @@ namespace OpenCAD2D
         )
         {
             var pieces = new List<DxfEntity>();
+            var runOn = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var takenFrom = new List<string>();
+            double eps = Slack(c);
 
             // The xlines and rays are found once for all the picks, not again for each cut; the drawing does not change here.
             meetCache.Infinite = edges == null ? meetCache.InfiniteFor(c) : null;
@@ -727,9 +733,11 @@ namespace OpenCAD2D
                         continue;
                     }
 
+                    int before = pieces.Count;
+
                     try
                     {
-                        CutOne(c, handle, pick.Value, extend, edges, pieces, meetCache);
+                        CutOne(c, handle, pick.Value, extend, edges, pieces, meetCache, runOn);
                     }
                     catch (Exception exception)
                         when (exception is InvalidCastException
@@ -738,6 +746,20 @@ namespace OpenCAD2D
                         )
                     {
                         // An object the cut cannot be made of previews nothing; the commit says so in words.
+                    }
+
+                    // Two picks of one span, as two sides of a box are, show it once: the commit cuts it once.
+                    for (int i = pieces.Count - 1; i >= before; i--)
+                    {
+                        if (IsShown(pieces, takenFrom, handle, pieces[i], eps))
+                        {
+                            pieces.RemoveAt(i);
+                        }
+                    }
+
+                    while (takenFrom.Count < pieces.Count)
+                    {
+                        takenFrom.Add(handle);
                     }
                 }
             }
@@ -749,7 +771,34 @@ namespace OpenCAD2D
             return pieces;
         }
 
-        /// <summary>What a pick of a fence or a crossing box comes to: the object cut, none left at the place, one on a locked layer, or a dimension a trim cannot cut.</summary>
+        /// <summary>Whether a piece taken from an object is among those already shown of it, its ends at the same places.</summary>
+        private static bool IsShown(
+            List<DxfEntity> pieces,
+            List<string> takenFrom,
+            string handle,
+            DxfEntity piece,
+            double eps
+        )
+        {
+            for (int i = 0; i < takenFrom.Count; i++)
+            {
+                if (
+                    takenFrom[i] == handle
+                    && pieces[i] is DxfCurve shown
+                    && piece is DxfCurve curve
+                    && shown.GetType() == curve.GetType()
+                    && shown.StartPoint.DistanceTo(curve.StartPoint) <= eps
+                    && shown.EndPoint.DistanceTo(curve.EndPoint) <= eps
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>What a pick of a fence or a crossing box comes to: the object cut, none left at the place, one on a locked layer, or an object a trim cannot cut.</summary>
         private enum PickFate
         {
             Cut,
@@ -783,10 +832,23 @@ namespace OpenCAD2D
                 return PickFate.Locked;
             }
 
-            return !extend && IsPlanLinearDimension(target) ? PickFate.CannotTrim : PickFate.Cut;
+            // AutoCAD 2021's TRIM says once of an object it cannot cut, however often the box or the fence crosses it; its
+            // EXTEND says so at each crossing.
+            bool refused =
+                !extend
+                && target != null
+                && (
+                    IsPlanLinearDimension(target)
+                    || !(target is DxfCurve || CadMlineEdit.IsMline(target) || CanCutDimension(target, false))
+                );
+            return refused ? PickFate.CannotTrim : PickFate.Cut;
         }
 
-        /// <summary>Gives each object a crossing box from <paramref name="first"/> to <paramref name="second"/> takes, picked where it comes nearest the first corner within the box, the nearest first.</summary>
+        /// <summary>
+        /// Gives the picks of a crossing box from <paramref name="first"/> to <paramref name="second"/>: as AutoCAD 2021, the
+        /// box is a closed fence run clockwise from the first corner, each place a side crosses an object a pick of it
+        /// there, and an object wholly inside the box is not taken.
+        /// </summary>
         private static void CrossingPicks(
             CadCommandContext c,
             GeoPoint2 first,
@@ -795,99 +857,33 @@ namespace OpenCAD2D
             List<KeyValuePair<string, GeoPoint2>> picks
         )
         {
-            double eps = Slack(c);
+            // Round the box clockwise from the first corner, the order AutoCAD takes its sides in.
+            var upright = new GeoPoint2(first.X, second.Y);
+            var level = new GeoPoint2(second.X, first.Y);
+            bool up = (second.X > first.X) == (second.Y > first.Y);
+            var loop = new[] { first, up ? upright : level, second, up ? level : upright, first };
+            var crossed = new List<KeyValuePair<string, GeoPoint2>>();
+            FenceCrossings(c, loop, extend, crossed);
+            picks.AddRange(crossed);
             var box = new DisplayBox(
                 Math.Min(first.X, second.X),
                 Math.Min(first.Y, second.Y),
                 Math.Max(first.X, second.X),
                 Math.Max(first.Y, second.Y)
             );
-            var corners = new[]
+            var taken = new HashSet<string>(crossed.Select(p => p.Key), StringComparer.OrdinalIgnoreCase);
+
+            // A dimension the box touches away from its lines (its text, an arrowhead) is taken all the same.
+            foreach (
+                string handle in c
+                    .Document.GetPickIndex(c.Space)
+                    .Crossing(box)
+                    .Where(h => !taken.Contains(h) && CanCutDimension(c.Document.FindEntity(h), extend))
+                    .OrderBy(h => h, StringComparer.Ordinal)
+            )
             {
-                new GeoPoint2(box.MinX, box.MinY),
-                new GeoPoint2(box.MaxX, box.MinY),
-                new GeoPoint2(box.MaxX, box.MaxY),
-                new GeoPoint2(box.MinX, box.MaxY),
-            };
-            var found = new List<Tuple<double, string, GeoPoint2>>();
-
-            foreach (string handle in c.Document.GetPickIndex(c.Space).Crossing(box))
-            {
-                DxfEntity entity = c.Document.FindEntity(handle);
-
-                if (entity == null)
-                {
-                    continue;
-                }
-
-                if (entity is DxfCurve curve)
-                {
-                    GeoPoint2? pick = NearestInBox(curve, first, box, corners, eps);
-
-                    if (pick != null)
-                    {
-                        found.Add(Tuple.Create((pick.Value - first).Length, handle, pick.Value));
-                    }
-                }
-                else if (CanCutDimension(entity, extend))
-                {
-                    GeoPoint2? pick = null;
-
-                    foreach (DxfCurve part in DimensionEdges((DxfDimension)entity))
-                    {
-                        GeoPoint2? candidate = NearestInBox(part, first, box, corners, eps);
-
-                        if (
-                            candidate != null
-                            && (pick == null || (candidate.Value - first).Length < (pick.Value - first).Length)
-                        )
-                        {
-                            pick = candidate;
-                        }
-                    }
-
-                    GeoPoint2 chosen = pick ?? first;
-                    found.Add(Tuple.Create((chosen - first).Length, handle, chosen));
-                }
-                else if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
-                {
-                    found.Add(Tuple.Create(0.0, handle, first));
-                }
+                picks.Add(new KeyValuePair<string, GeoPoint2>(handle, first));
             }
-
-            found.Sort(
-                (x, y) => x.Item1 != y.Item1 ? x.Item1.CompareTo(y.Item1) : string.CompareOrdinal(x.Item2, y.Item2)
-            );
-            picks.AddRange(found.Select(f => new KeyValuePair<string, GeoPoint2>(f.Item2, f.Item3)));
-        }
-
-        private static GeoPoint2? NearestInBox(
-            DxfCurve curve,
-            GeoPoint2 first,
-            DisplayBox box,
-            GeoPoint2[] corners,
-            double eps
-        )
-        {
-            GeoPoint3 near = curve.GetClosestPointTo(P3(first), false);
-            GeoPoint2? pick = box.Inflate(eps).Contains(near.X, near.Y)
-                ? new GeoPoint2(near.X, near.Y)
-                : (GeoPoint2?)null;
-
-            for (int i = 0; i < 4 && pick == null; i++)
-            {
-                foreach (GeoPoint3 point in MeetPlanSegment(curve, corners[i], corners[(i + 1) % 4]))
-                {
-                    var flat = new GeoPoint2(point.X, point.Y);
-
-                    if (pick == null || (flat - first).Length < (pick.Value - first).Length)
-                    {
-                        pick = flat;
-                    }
-                }
-            }
-
-            return pick;
         }
 
         /// <summary>Whether an entity is a REGION, a 3DSOLID, a BODY or a surface.</summary>
@@ -932,6 +928,12 @@ namespace OpenCAD2D
             {
                 var flatLine = new DxfLine(P3(P2(slopedLine.StartPoint)), P3(P2(slopedLine.EndPoint)));
                 return Meet(flatLine, new DxfLine(P3(a), P3(b)), false);
+            }
+
+            // A climbing 3D polyline or a tilted curve is met as it is seen from above, as the pick of it is.
+            if (sloped && entity is DxfCurve)
+            {
+                return Meet(entity, new DxfLine(P3(a), P3(b)), false, GeoVector3.ZAxis);
             }
 
             return Meet(entity, new DxfLine(new GeoPoint3(a.X, a.Y, z), new GeoPoint3(b.X, b.Y, z)), false);
@@ -993,13 +995,17 @@ namespace OpenCAD2D
             GeoPoint2 at,
             bool extend,
             IReadOnlyList<string> edges,
-            EdgeMeetCache meetCache = null
-        ) => Splits(c, extend ? "extended" : "trimmed", () => CutOne(c, handle, at, extend, edges, null, meetCache));
+            EdgeMeetCache meetCache = null,
+            ISet<string> runOn = null
+        ) =>
+            Splits(c, extend ? "extended" : "trimmed", () =>
+                CutOne(c, handle, at, extend, edges, null, meetCache, runOn)
+            );
 
         /// <summary>
         /// Trims or extends one object picked at a point. Given a list to preview into, it adds to it what the preview
         /// shows instead, and changes nothing: the piece a trim takes out (the whole object where Quick erases it), or a copy of
-        /// the object run on.
+        /// the object run on. Given the ends already run on, a second pick toward one of them changes nothing.
         /// </summary>
         private static bool CutOne(
             CadCommandContext c,
@@ -1008,7 +1014,8 @@ namespace OpenCAD2D
             bool extend,
             IReadOnlyList<string> edges,
             List<DxfEntity> preview = null,
-            EdgeMeetCache meetCache = null
+            EdgeMeetCache meetCache = null,
+            ISet<string> runOn = null
         )
         {
             if (!CanChange(c, handle, extend ? "extended" : "trimmed"))
@@ -1036,10 +1043,17 @@ namespace OpenCAD2D
 
             if (extend)
             {
+                if (runOn != null && runOn.Contains(EndKey(handle, curve, at)))
+                {
+                    return false;
+                }
+
                 if (!TryExtension(c, curve, at, edges, extendEdges, out bool atStart, out GeoPoint3 to, meetCache))
                 {
                     return false;
                 }
+
+                runOn?.Add(EndKey(handle, curve, at));
 
                 if (preview != null)
                 {
@@ -1056,12 +1070,12 @@ namespace OpenCAD2D
 
             DisplayBox box = BoxOf(c, curve);
             List<GeoPoint3> meetings = new List<GeoPoint3>();
-            bool project = c.Remembered(ProjectionKey, 1.0) != 0.0;
-            double? curveZ = project ? ConstantZOf(curve, meetCache) : null;
+            GeoVector3? along = ProjectionOf(c);
+            double? curveZ = along.HasValue ? ConstantZOf(curve, meetCache) : null;
 
-            foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges, meetCache?.Infinite))
+            foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges || IsTilted(along), meetCache?.Infinite))
             {
-                meetings.AddRange(Meet(curve, edge, extendEdges, project, meetCache, curveZ));
+                meetings.AddRange(Meet(curve, edge, extendEdges, along, meetCache, curveZ));
             }
 
             List<DxfCurve> kept = TrimmedAtSelf(c, curve, P3(at), meetings, edges, meetCache, out DxfCurve gone);
@@ -1820,6 +1834,22 @@ namespace OpenCAD2D
                 Math.Abs(one - other) == 1 || (_polyline.Closed && Math.Abs(one - other) == _count - 1);
         }
 
+        /// <summary>Whether a pick of an EXTEND runs on the start of a curve: the end of the half it falls in.</summary>
+        private static bool IsAtStart(DxfCurve curve, GeoPoint2 at)
+        {
+            if (curve is DxfRay)
+            {
+                return true;
+            }
+
+            Span(curve, out _, out double length);
+            return (DistanceOf(curve, NearestToPick(curve, P3(at))) ?? length) < length / 2.0;
+        }
+
+        /// <summary>The name of the end of an object that a pick of an EXTEND runs on.</summary>
+        private static string EndKey(string handle, DxfCurve curve, GeoPoint2 at) =>
+            handle + (IsAtStart(curve, at) ? ":start" : ":end");
+
         /// <summary>
         /// Finds where the end of a curve nearer a point runs on to: the first edge its line, circle or ellipse meets past the
         /// end. False, with the reason written, where it meets none or is not a curve that is extended.
@@ -1863,8 +1893,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            Span(curve, out _, out double length);
-            atStart = curve is DxfRay || (DistanceOf(curve, NearestToPick(curve, P3(at))) ?? length) < length / 2.0;
+            atStart = IsAtStart(curve, at);
             GeoPoint3 end = atStart ? curve.StartPoint : curve.EndPoint;
             bool found;
 
@@ -1885,12 +1914,13 @@ namespace OpenCAD2D
                 DisplayBox box = BoxOf(c, run);
                 double best = double.PositiveInfinity;
                 found = false;
-                bool project = c.Remembered(ProjectionKey, 1.0) != 0.0;
-                double? runZ = project ? ConstantZOf(run, null) : null;
+                GeoVector3? along = ProjectionOf(c);
+                double? runZ = along.HasValue ? ConstantZOf(run, null) : null;
+                bool all = extendEdges || IsTilted(along);
 
-                foreach (DxfEntity edge in Near(c, box, curve.Handle, edges, extendEdges, meetCache?.Infinite))
+                foreach (DxfEntity edge in Near(c, box, curve.Handle, edges, all, meetCache?.Infinite))
                 {
-                    foreach (GeoPoint3 point in Meet(run, edge, extendEdges, project, meetCache, runZ))
+                    foreach (GeoPoint3 point in Meet(run, edge, extendEdges, along, meetCache, runZ))
                     {
                         double travel = Travel(curve, run, end, way, sweep, atStart, point);
 
@@ -1974,16 +2004,16 @@ namespace OpenCAD2D
 
             double bestT = double.PositiveInfinity;
             bool found = false;
-            bool project = c.Remembered(ProjectionKey, 1.0) != 0.0;
+            GeoVector3? along = ProjectionOf(c);
 
             if (curved != null)
             {
                 DisplayBox box = BoxOf(c, curved);
-                double? curvedZ = project ? ConstantZOf(curved, null) : null;
+                double? curvedZ = along.HasValue ? ConstantZOf(curved, null) : null;
 
-                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges))
+                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges || IsTilted(along)))
                 {
-                    foreach (GeoPoint3 point in Meet(curved, edge, extendEdges, project, meetCache, curvedZ))
+                    foreach (GeoPoint3 point in Meet(curved, edge, extendEdges, along, meetCache, curvedZ))
                     {
                         double t;
 
@@ -2009,22 +2039,22 @@ namespace OpenCAD2D
             if (straight != null && straightSpeed > 0.0)
             {
                 DisplayBox box = BoxOf(c, straight);
-                double? straightZ = project ? ConstantZOf(straight, null) : null;
+                double? straightZ = along.HasValue ? ConstantZOf(straight, null) : null;
 
-                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges))
+                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges || IsTilted(along)))
                 {
-                    foreach (GeoPoint3 point in Meet(straight, edge, extendEdges, project, meetCache, straightZ))
+                    foreach (GeoPoint3 point in Meet(straight, edge, extendEdges, along, meetCache, straightZ))
                     {
-                        double along = straight.BasePoint.GetVectorTo(point).DotProduct(straight.UnitDir);
+                        double ahead = straight.BasePoint.GetVectorTo(point).DotProduct(straight.UnitDir);
 
                         if (transitionT <= 0.0)
                         {
-                            if (!(along > eps))
+                            if (!(ahead > eps))
                             {
                                 continue;
                             }
 
-                            double t = along / straightSpeed;
+                            double t = ahead / straightSpeed;
 
                             if (t < bestT)
                             {
@@ -2033,9 +2063,9 @@ namespace OpenCAD2D
                                 found = true;
                             }
                         }
-                        else if (along >= -eps)
+                        else if (ahead >= -eps)
                         {
-                            double t = transitionT + Math.Max(0.0, along) / straightSpeed;
+                            double t = transitionT + Math.Max(0.0, ahead) / straightSpeed;
 
                             if (t < bestT)
                             {
@@ -4982,6 +5012,34 @@ namespace OpenCAD2D
                 return _infiniteKept;
             }
 
+            private readonly Dictionary<string, DxfEntity> _turned = new Dictionary<string, DxfEntity>(
+                StringComparer.OrdinalIgnoreCase
+            );
+            private GeoVector3 _turnedAlong;
+
+            /// <summary>A copy of an edge turned so that a projection direction is the world's Z, made once for each edge and direction.</summary>
+            internal DxfEntity Turned(DxfEntity edge, GeoVector3 along, GeoTransform3 turn)
+            {
+                if (string.IsNullOrEmpty(edge.Handle))
+                {
+                    return TurnedCopy(edge, turn);
+                }
+
+                if (!along.IsEqualTo(_turnedAlong, Tolerance.Default))
+                {
+                    _turned.Clear();
+                    _turnedAlong = along;
+                }
+
+                if (!_turned.TryGetValue(edge.Handle, out DxfEntity copy))
+                {
+                    copy = TurnedCopy(edge, turn);
+                    _turned[edge.Handle] = copy;
+                }
+
+                return copy;
+            }
+
             public bool TryGetZ(string handle, out double? z) => _constantZ.TryGetValue(handle, out z);
 
             public void SetZ(string handle, double? z) => _constantZ[handle] = z;
@@ -5010,6 +5068,7 @@ namespace OpenCAD2D
                     _constantZ.Remove(handle);
                     _exploded.Remove(handle);
                     _sides.Remove(handle);
+                    _turned.Remove(handle);
                 }
             }
 
@@ -5018,6 +5077,7 @@ namespace OpenCAD2D
                 _constantZ.Clear();
                 _exploded.Clear();
                 _sides.Clear();
+                _turned.Clear();
                 _infiniteKept = null;
             }
         }
@@ -5045,7 +5105,9 @@ namespace OpenCAD2D
             return computed;
         }
 
-        private static IReadOnlyList<DxfEntity> ExplodedEdgeParts(DxfUnknownEntity entity, EdgeMeetCache cache)
+        private static bool IsBlockEdge(DxfEntity entity) => entity is DxfBlockReference && !(entity is DxfTable);
+
+        private static IReadOnlyList<DxfEntity> ExplodedEdgeParts(DxfEntity entity, EdgeMeetCache cache)
         {
             string handle = entity.Handle;
 
@@ -5069,15 +5131,15 @@ namespace OpenCAD2D
             return flat;
         }
 
-        private static void CollectExplodedEdgeParts(DxfUnknownEntity entity, List<DxfEntity> flat)
+        private static void CollectExplodedEdgeParts(DxfEntity entity, List<DxfEntity> flat)
         {
             try
             {
                 foreach (DxfEntity part in entity.Explode())
                 {
-                    if (CadMlineEdit.IsMline(part) || IsRegion(part))
+                    if (CadMlineEdit.IsMline(part) || IsRegion(part) || IsBlockEdge(part))
                     {
-                        CollectExplodedEdgeParts((DxfUnknownEntity)part, flat);
+                        CollectExplodedEdgeParts(part, flat);
                     }
                     else
                     {
@@ -5149,12 +5211,13 @@ namespace OpenCAD2D
 
                     z = 0.0;
                     return false;
+                // A unit direction is an angle, not a length: a ray 26 long that climbs 0.022 is not flat, or it misses the edge by 0.04.
                 case DxfRay ray:
                     z = ray.BasePoint.Z;
-                    return Math.Abs(ray.UnitDir.Z) <= eps;
+                    return Math.Abs(ray.UnitDir.Z) <= Tolerance.Default.EqualVector;
                 case DxfXline xline:
                     z = xline.BasePoint.Z;
-                    return Math.Abs(xline.UnitDir.Z) <= eps;
+                    return Math.Abs(xline.UnitDir.Z) <= Tolerance.Default.EqualVector;
             }
 
             if (IsBody(entity))
@@ -5180,12 +5243,16 @@ namespace OpenCAD2D
             return false;
         }
 
-        /// <summary>The points where a curve meets an object, the object run on past its ends where asked; none for an object the library meets nothing of.</summary>
+        /// <summary>
+        /// The points where a curve meets an object, the object run on past its ends where asked; none for an object the library
+        /// meets nothing of. With a projection direction the two are met as they are seen along it and the points are the
+        /// curve's own.
+        /// </summary>
         private static IReadOnlyList<GeoPoint3> Meet(
             DxfEntity curve,
             DxfEntity other,
             bool extendOther,
-            bool project = false,
+            GeoVector3? along = null,
             EdgeMeetCache cache = null,
             double? knownCurveZ = null
         )
@@ -5194,11 +5261,63 @@ namespace OpenCAD2D
             if (CadMlineEdit.IsMline(other) || IsRegion(other))
             {
                 var points = new List<GeoPoint3>();
-                IReadOnlyList<DxfEntity> parts = ExplodedEdgeParts((DxfUnknownEntity)other, cache);
+                IReadOnlyList<DxfEntity> parts = ExplodedEdgeParts(other, cache);
 
                 foreach (DxfEntity part in parts)
                 {
-                    points.AddRange(Meet(curve, part, false, project, null, knownCurveZ));
+                    points.AddRange(Meet(curve, part, false, along, null, knownCurveZ));
+                }
+
+                return points;
+            }
+
+            // Project UCS in a turned system: both are turned so that the direction is the world's Z, met, and turned back.
+            if (IsTilted(along))
+            {
+                GeoVector3 toZ = along.Value.Normalize();
+                toZ = toZ.Z < 0.0 ? toZ.Negate() : toZ;
+                GeoVector3 axis = toZ.CrossProduct(GeoVector3.ZAxis);
+                axis = axis.Length > Tolerance.Default.EqualVector ? axis.Normalize() : GeoVector3.XAxis;
+                double angle = Math.Atan2(toZ.CrossProduct(GeoVector3.ZAxis).Length, toZ.Z);
+                GeoTransform3 turn = GeoTransform3.RotationAxis(axis, angle);
+                GeoTransform3 back = GeoTransform3.RotationAxis(axis, -angle);
+                DxfEntity turnedCurve = TurnedCopy(curve, turn);
+                DxfEntity turnedOther = cache?.Turned(other, toZ, turn) ?? TurnedCopy(other, turn);
+
+                return turnedCurve == null || turnedOther == null
+                    ? Array.Empty<GeoPoint3>()
+                    : Meet(turnedCurve, turnedOther, extendOther, GeoVector3.ZAxis)
+                        .Select(point => back.Transform(point))
+                        .ToList();
+            }
+
+            bool project = along.HasValue;
+
+            // A tilted polyline is met segment by segment, so that each arc is seen as the ellipse it projects to.
+            if (project && IsTiltedPolyline(curve, cache))
+            {
+                return ExplodedEdgeParts(curve, null)
+                    .SelectMany(part => Meet(part, other, extendOther, along, cache))
+                    .ToList();
+            }
+
+            if (project && IsTiltedPolyline(other, cache))
+            {
+                return extendOther && IsSimplePolyline(other)
+                    ? MeetExtendedPolyline(curve, other, cache, along)
+                    : ExplodedEdgeParts(other, cache)
+                        .SelectMany(part => Meet(curve, part, extendOther, along, null, knownCurveZ))
+                        .ToList();
+            }
+
+            // A block whose content is not all in one plane is met part by part, each in plan by its own.
+            if (project && IsBlockEdge(other) && !ConstantZOf(other, cache).HasValue)
+            {
+                var points = new List<GeoPoint3>();
+
+                foreach (DxfEntity part in ExplodedEdgeParts(other, cache))
+                {
+                    points.AddRange(Meet(curve, part, extendOther, along, null, knownCurveZ));
                 }
 
                 return points;
@@ -5207,10 +5326,11 @@ namespace OpenCAD2D
             if (project)
             {
                 double? curveZ = knownCurveZ ?? ConstantZOf(curve, cache);
+                double? otherZ = ConstantZOf(other, cache);
 
                 if (
                     curve is DxfCurve run
-                    && (!curveZ.HasValue || !ConstantZOf(other, cache).HasValue)
+                    && (!curveZ.HasValue || !otherZ.HasValue)
                     && MeetInPlan(run, curveZ, other, extendOther) is IReadOnlyList<GeoPoint3> lifted
                 )
                 {
@@ -5219,8 +5339,6 @@ namespace OpenCAD2D
 
                 if (curveZ.HasValue)
                 {
-                    double? otherZ = ConstantZOf(other, cache);
-
                     if (otherZ.HasValue && Math.Abs(curveZ.Value - otherZ.Value) > Tolerance.Default.EqualPoint)
                     {
                         try
@@ -5229,12 +5347,23 @@ namespace OpenCAD2D
                             shifted.TransformBy(
                                 GeoTransform3.Translation(new GeoVector3(0.0, 0.0, curveZ.Value - otherZ.Value))
                             );
-                            return Meet(curve, shifted, extendOther, false);
+                            return Meet(curve, shifted, extendOther);
                         }
                         catch (Exception exception)
                             when (exception is NotSupportedException || exception is InvalidOperationException) { }
                     }
                 }
+            }
+
+            // With Edge Extend an elliptical arc is its whole ellipse, as AutoCAD 2021; the library runs on an arc of a circle only.
+            if (extendOther && other is DxfEllipse oval && oval.EndParam - oval.StartParam < 2.0 * Math.PI)
+            {
+                other = new DxfEllipse(oval.Center, oval.Normal, oval.MajorAxis, oval.RadiusRatio, 0.0, 2.0 * Math.PI);
+            }
+
+            if (extendOther && IsSimplePolyline(other))
+            {
+                return MeetExtendedPolyline(curve, other, cache, along);
             }
 
             try
@@ -5253,6 +5382,113 @@ namespace OpenCAD2D
                 return Array.Empty<GeoPoint3>();
             }
         }
+
+        /// <summary>
+        /// The direction edges are projected along, or null for None: the Z axis of the current UCS for Project UCS, and the
+        /// world's Z for View, as this app's view is never turned out of the plan.
+        /// </summary>
+        private static GeoVector3? ProjectionOf(CadCommandContext c)
+        {
+            double mode = c.Remembered(ProjectionKey, 1.0);
+
+            if (mode == 0.0)
+            {
+                return null;
+            }
+
+            return mode == 1.0 ? c.Document.Ucs.Current.ZAxis : GeoVector3.ZAxis;
+        }
+
+        private static bool IsTilted(GeoVector3? along) =>
+            along.HasValue && !along.Value.IsParallelTo(GeoVector3.ZAxis, Tolerance.Default);
+
+        private static DxfEntity TurnedCopy(DxfEntity entity, GeoTransform3 turn)
+        {
+            try
+            {
+                var copy = (DxfEntity)entity.Clone();
+                copy.TransformBy(turn);
+                return copy;
+            }
+            catch (Exception exception)
+                when (exception is NotSupportedException || exception is InvalidOperationException) { }
+
+            return null;
+        }
+
+        private static bool IsTiltedPolyline(DxfEntity entity, EdgeMeetCache cache) =>
+            (entity is DxfPolyline || entity is DxfPolyline2d) && !ConstantZOf(entity, cache).HasValue;
+
+        private static bool IsSimplePolyline(DxfEntity entity) =>
+            entity is DxfPolyline
+            || (entity is DxfPolyline2d heavy && heavy.PolyType == DxfPoly2dType.SimplePoly)
+            || (entity is DxfPolyline3d three && three.PolyType == DxfPoly3dType.SimplePoly);
+
+        /// <summary>
+        /// Where a curve meets a polyline edge with Edge Extend, as AutoCAD 2021: every segment of a 2D or 3D polyline runs on,
+        /// a line both ways and an arc round its circle; of a lightweight polyline only the first segment past the start and the
+        /// last past the end, and none of a closed one.
+        /// </summary>
+        private static IReadOnlyList<GeoPoint3> MeetExtendedPolyline(
+            DxfEntity curve,
+            DxfEntity polyline,
+            EdgeMeetCache cache,
+            GeoVector3? along
+        )
+        {
+            var points = new List<GeoPoint3>();
+            IReadOnlyList<DxfEntity> parts = ExplodedEdgeParts(polyline, cache);
+
+            if (polyline is DxfPolyline light)
+            {
+                points.AddRange(Meet(curve, light, false, along));
+
+                for (int i = 0; !light.Closed && i < parts.Count; i++)
+                {
+                    bool first = i == 0;
+                    bool last = i == parts.Count - 1;
+
+                    if (parts[i] is DxfArc arc && (first || last))
+                    {
+                        points.AddRange(Meet(curve, CircleOf(arc), false, along));
+                    }
+                    else if (parts[i] is DxfLine line && (first || last))
+                    {
+                        GeoVector3 side = line.EndPoint - line.StartPoint;
+
+                        if (side.Length > Tolerance.Default.EqualPoint)
+                        {
+                            GeoVector3 way = side.Normalize();
+
+                            if (first)
+                            {
+                                var back = new DxfRay { BasePoint = line.StartPoint, UnitDir = way.Negate() };
+                                points.AddRange(Meet(curve, back, false, along));
+                            }
+
+                            if (last)
+                            {
+                                var on = new DxfRay { BasePoint = line.EndPoint, UnitDir = way };
+                                points.AddRange(Meet(curve, on, false, along));
+                            }
+                        }
+                    }
+                }
+
+                return points;
+            }
+
+            foreach (DxfEntity part in parts)
+            {
+                points.AddRange(
+                    part is DxfArc arc ? Meet(curve, CircleOf(arc), false, along) : Meet(curve, part, true, along)
+                );
+            }
+
+            return points;
+        }
+
+        private static DxfCircle CircleOf(DxfArc arc) => new DxfCircle(arc.Center, arc.Normal, arc.Radius);
 
         /// <summary>
         /// Where a curve and an edge of which one leaves its plane meet in plan, each point on the curve, as AutoCAD 2021
@@ -5321,9 +5557,65 @@ namespace OpenCAD2D
                         polyline.Select(v => Down(v.Position)),
                         polyline.Closed
                     );
+                case DxfCircle circle:
+                    GeoVector3 out1 = Math.Abs(circle.Normal.X) < 0.9 ? GeoVector3.XAxis : GeoVector3.YAxis;
+                    GeoVector3 first = circle.Normal.CrossProduct(out1).Normalize();
+                    GeoVector3 second = circle.Normal.CrossProduct(first).Normalize();
+                    return EllipseShadow(
+                        circle.Center,
+                        first * circle.Radius,
+                        second * circle.Radius,
+                        0.0,
+                        2.0 * Math.PI
+                    );
+                case DxfArc arc:
+                    GeoVector3 start1 = arc.Center.GetVectorTo(arc.StartPoint);
+                    GeoVector3 next = arc.Normal.Normalize().CrossProduct(start1);
+                    return EllipseShadow(arc.Center, start1, next, 0.0, arc.TotalAngle);
+                case DxfEllipse whole:
+                    GeoVector3 minor = whole.Normal.Normalize().CrossProduct(whole.MajorAxis) * whole.RadiusRatio;
+                    return EllipseShadow(whole.Center, whole.MajorAxis, minor, whole.StartParam, whole.EndParam);
                 default:
                     return null;
             }
+        }
+
+        /// <summary>
+        /// The ellipse at z = 0 that the arc <c>center + cos t p + sin t q</c>, t from <paramref name="from"/> to
+        /// <paramref name="to"/>, looks like from above; null for one seen edge-on.
+        /// </summary>
+        private static DxfEllipse EllipseShadow(GeoPoint3 center, GeoVector3 p, GeoVector3 q, double from, double to)
+        {
+            double px = p.X;
+            double py = p.Y;
+            double qx = q.X;
+            double qy = q.Y;
+            double turn =
+                0.5 * Math.Atan2(2.0 * ((px * qx) + (py * qy)), (px * px) + (py * py) - (qx * qx) - (qy * qy));
+            double cos = Math.Cos(turn);
+            double sin = Math.Sin(turn);
+            var major = new GeoVector3((px * cos) + (qx * sin), (py * cos) + (qy * sin), 0.0);
+            var minor = new GeoVector3((qx * cos) - (px * sin), (qy * cos) - (py * sin), 0.0);
+
+            if (!(minor.Length > Tolerance.Default.EqualPoint))
+            {
+                return null;
+            }
+
+            GeoVector3 normal = major.CrossProduct(minor).Z < 0.0 ? GeoVector3.ZAxis.Negate() : GeoVector3.ZAxis;
+            double ratio = Math.Min(1.0, minor.Length / major.Length);
+            bool full = to - from >= (2.0 * Math.PI) - Tolerance.Default.EqualVector;
+
+            // The constructor takes the angle seen from the centre, not the parameter: atan(ratio tan u) in the same quadrant.
+            double Seen(double u) => Math.Atan2(ratio * Math.Sin(u - turn), Math.Cos(u - turn));
+            return new DxfEllipse(
+                Down(center),
+                normal,
+                major,
+                ratio,
+                full ? 0.0 : Seen(from),
+                full ? 2.0 * Math.PI : Seen(to)
+            );
         }
 
         private static GeoPoint3 Down(GeoPoint3 point) => new GeoPoint3(point.X, point.Y, 0.0);
@@ -5334,6 +5626,17 @@ namespace OpenCAD2D
         /// </summary>
         private static GeoPoint3 Above(DxfCurve curve, GeoPoint3 point)
         {
+            // A tilted arc or ellipse: the point of its plane above the point in plan.
+            if (curve is DxfCircle || curve is DxfArc || curve is DxfEllipse)
+            {
+                (GeoPoint3 center, GeoVector3 normal) =
+                    curve is DxfCircle round ? (round.Center, round.Normal)
+                    : curve is DxfArc bow ? (bow.Center, bow.Normal)
+                    : (((DxfEllipse)curve).Center, ((DxfEllipse)curve).Normal);
+                double rise = ((normal.X * (point.X - center.X)) + (normal.Y * (point.Y - center.Y))) / normal.Z;
+                return new GeoPoint3(point.X, point.Y, center.Z - rise);
+            }
+
             if (curve is DxfPolyline3d polyline)
             {
                 List<GeoPoint3> corners = polyline.Select(v => v.Position).ToList();

@@ -1542,6 +1542,26 @@ namespace OpenCAD2D.Wpf
         /// <param name="input">The line.</param>
         public void Execute(string input)
         {
+            _executingLine++;
+
+            try
+            {
+                ExecuteLine(input);
+            }
+            finally
+            {
+                _executingLine--;
+
+                // What a script or a routine the line ran left to be written goes to the settings file now, in one write.
+                if (_current?.Session?.IsScriptRunning != true)
+                {
+                    FlushSettings();
+                }
+            }
+        }
+
+        private void ExecuteLine(string input)
+        {
             if (RefusedWhileOpening(input))
             {
                 return;

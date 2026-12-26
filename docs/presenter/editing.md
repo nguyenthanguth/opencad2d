@@ -446,7 +446,12 @@ command is typed; the console does not clear it between lines as long as the lin
   (TRIMEXTENDMODE 0); in Quick mode they ask as before and report `Edge=None` in their `Current settings:` line even
   when `EDGEMODE` is 1, matching AutoCAD 2021. Both commands accept a `REGION` as a cutting or boundary edge (without
   extending its boundary loops even when `EDGEMODE` is 1), honour `PROJMODE` (`0` None checks true 3D intersections;
-  `1` UCS and `2` View shift the edge along world Z when each object lies at one constant world Z), and TRIM reports
+  `1` UCS meets them as seen along the Z of the UCS, `2` View as seen from above: a tilted circle, arc or ellipse is then
+  an ellipse, and a 3D polyline that climbs is met in plan, inside a block too). With `EDGEMODE` 1 the segments of a
+  lightweight polyline run on at its first and last, those of a 2D or 3D POLYLINE at every one, and an elliptical arc as
+  the whole ellipse, as AutoCAD 2021 does. A crossing box picks each object where its sides cross it, clockwise from the
+  first corner, and leaves alone an object wholly inside it: a box from 10 to 40 over a line cut at 30 and 60 takes both
+  spans left of 60. A crossing box or a fence of EXTEND runs each end of an object on once. TRIM reports
   `Cannot TRIM this object.` for non-trimmable entities and `Does not intersect with the cutting edge.` in Standard mode
   when no cutting edge meets the curve or multiline. A polyline of two sides or more, lightweight or heavy (a POLYLINE that is not fitted), is its own cutting edge
   (in Quick mode, and in Standard mode when it was selected among the edges) and is trimmed on the side picked, as AutoCAD
@@ -3335,6 +3340,13 @@ handle no object has, a text style of none and a block of the handle of a layer 
 `CadUnits.ToDirection` and `FromDirection` are the two conversions, and `session.CountAngle(radians)` the second with
 the drawing's settings.
 
+An image lists as AutoCAD 2021 writes it, its labels in 25 places: `Image:`, `Insertion:` (in the UCS), `Scale:`,
+`Rotation angle:` (330 for an unturned picture seen from a UCS turned 30), `Brightness:`, `Contrast:`, `Fade:`,
+`Show image:`, `Show non-ortho:`, `Background Transparency:`, `Clipping:`, `Clip boundary type:` and the corners it is
+shown by, `Number of boundary points: 4` and one `at point,` line each. A wipeout lists its corners the same way, and a
+tolerance its `location`, `text`, `dimension style:` with the style's overrides and `Annotative:`. A leader's hook line
+(the short level run to its words) is said by `Hook Line: On`, and the vertex it starts at is not listed.
+
 A LIST listing longer than 20 lines (three lines of a drawing, say) opens the text window, where it is read as AutoCAD's is.
 
 `<30` typed at a prompt for a point that has a base point, as LINE's next point, is AutoCAD's angle override: the
@@ -4383,6 +4395,13 @@ These were checked against AutoCAD 2021 itself: its console ran the commands ove
 wrote was read here, and the DXF written here was loaded into it (its `AssocArray` API gave back each array's kind, counts,
 spacings and the origin and X axis of every item, and AUDIT found 0 errors in each of eight files).
 
+ARRAYPATH also takes a 3D polyline that is not fitted to a curve: the array is associative, stored as AutoCAD 2021 stores it,
+and its items stand along the path's length with its height (on 20 mm steps along (0,0,0), (100,0,0), (100,50,20) the last two
+are at (100, 18.5695, 7.4278) and (100, 37.1391, 14.8556)). An item turns by the direction of the path in plan. AutoCAD 2021 turns it
+otherwise where the path climbs after a bend (by 2.6 degrees on the second leg of (0,0,0), (100,0,0), (100,100,50)), and
+where the path starts straight up it turns the items by 180 degrees. Align items is kept for the next ARRAYPATH of the session, through U, as
+AutoCAD 2021 keeps it.
+
 ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and the Rectangular, Polar and PAth types of ARRAY) follow `ARRAYASSOCIATIVITY` (1 at
 the start, 0 or 1, kept in Global settings as `GlobalSettings.ArrayAssociativity` / `support.arrayAssociativity` across
 open drawings and restarts, undone by U as in AutoCAD 2021) and update `ARRAYTYPE` (`0` Rectangular, `1` Path, `2` Polar, default `0`, session-scoped), which `ARRAY` uses as its default `<Rectangular>`/`<Path>`/`<Polar>` prompt: at 1 they write
@@ -4503,7 +4522,16 @@ The Parametric tab of AutoCAD 2021, for the objects a small solver can move: lin
 polylines, ellipses, texts, mtexts and splines, drawn in the plane of the world's XY. A constraint is applied by moving the objects
 to meet it, the one picked first held and the others moved to it, and is one undo step; where no place meets it with the
 constraints already there nothing changes and the history says `Constraints cannot be satisfied.`, and a constraint the others
-already imply is refused as over-constraining (AutoCAD's console says nothing for these). The prompts were read from AutoCAD's
+already imply is refused as over-constraining (AutoCAD's console says nothing for these). The same constraint asked again on
+the same objects or points, in either order, is answered `The constraint already exists on the selected objects.`, as AutoCAD
+2021 answers it (a dimension after its value is typed; a horizontal or vertical one with its points in the same order, of
+which AutoCAD's console says nothing, is refused as over-constraining). Where fixes hold both objects, GCHORIZONTAL,
+GCVERTICAL, GCPARALLEL, GCPERPENDICULAR and GCCOLLINEAR of lines fixed whole or at both ends, and GCCONCENTRIC, GCEQUAL and
+GCTANGENT of circles and arcs fixed whole (or of one and a fixed line), add nothing and say nothing, as AutoCAD 2021 does.
+GCEQUAL of two lines fixed whole is added, their ends running along them, and so is GCHORIZONTAL or GCVERTICAL of two of
+their points; of lines fixed at their ends GCEQUAL adds nothing. GCCOINCIDENT of two points moves a second line or arc that
+nothing but GCHORIZONTAL or GCVERTICAL holds bodily to the first point, and of a polyline the segment picked (at a vertex,
+the one that starts there), as AutoCAD 2021 does. The prompts were read from AutoCAD's
 console, and the files written here were loaded into it.
 
 **Geometric constraints.** GCCOINCIDENT (`Select first point or [Object/Autoconstrain] <Object>:`, a point and a point, or a point
@@ -4539,7 +4567,7 @@ is drawn by the style's variables; a value typed moves the objects at once. DIMC
 form = Dynamic` and asks which; `DCFORM` (and `DIMCONSTRAINT` -> `Form`) loops back to the `DIMCONSTRAINT` prompt after updating the form. DCCONVERT filters non-associative selections (`N was/were filtered out`, exiting silently on empty selection) and turns associative dimensions (linear, aligned, angular, radius, diameter) into constraints
 (`1 associative dimensions converted`, followed by `0 associative dimension(s) could not be converted`). DCDISPLAY (`Enter an option [Show/Hide]<Show>:`, and hidden `Showall`/`Hideall` at both `Select objects:` and `Enter an option [Show/Hide]<Show>:`) shows or hides the dynamic ones of the objects selected, or — for `Showall`/`Hideall` — all dynamic constraints of the drawing.
 
-**An angle that nothing else holds.** Where the two lines of an angle constraint are under no other constraint, a new value turns the second line about the point where they cross and keeps its length, as AutoCAD 2021 does: lines from (0, 0) to (100, 0) and to (70, 70) with ang1 = 30 move the end of the second to (85.73, 49.50) and leave the first. The second line is the second one picked with DCANGULAR, whichever way the angle runs and the lines are drawn: picked the other way round, the flat line turns, to (96.59, 25.88). A second line that stands alone (a line, or a segment of a polyline under nothing else) turns about its own start where the two lines, extended, cross 1000 or more from the origin of the drawing, whether it touches the first or not, and about the crossing where they cross nearer, as AutoCAD 2021 does both: of lines from (3000, 0) to (3100, 0) and from (3070, 70) to (3000, 0), ang1 = 30 keeps (3070, 70) and the other end of the second leaves the first.
+**An angle that nothing else holds.** Where the two lines of an angle constraint are under no other constraint, a new value turns the second line about the point where they cross and keeps its length, as AutoCAD 2021 does: lines from (0, 0) to (100, 0) and to (70, 70) with ang1 = 30 move the end of the second to (85.73, 49.50) and leave the first. Lines, polylines and arcs tied to the second by coincident ends alone turn with it about the same point, as one rigid piece: a third line from (13.43, 46.62) to (22.54, 7.48) on a second line from (0, 0) turned from 74 to 96.756 degrees goes to (-5.71, 48.18) and (17.88, 15.64), as AutoCAD 2021 moves it. The second line is the second one picked with DCANGULAR, whichever way the angle runs and the lines are drawn: picked the other way round, the flat line turns, to (96.59, 25.88). A second line that stands alone (a line, or a segment of a polyline under nothing else) turns about its own start where the two lines, extended, cross 1000 or more from the origin of the drawing, whether it touches the first or not, and about the crossing where they cross nearer, as AutoCAD 2021 does both: of lines from (3000, 0) to (3100, 0) and from (3070, 70) to (3000, 0), ang1 = 30 keeps (3070, 70) and the other end of the second leaves the first.
 
 A fix constraint moves the turning. Where the whole second line, or both its ends, is fixed and nothing is tied to the first, the first turns about its own start, wherever the lines cross, and a segment of a polyline counts as a line: of lines from (10, 0) to (100, 0) and from (20, 20) to (70, 70), ang1 = 30 with the second fixed moves the end of the first to (96.93, 23.29). Where one point of the second line is fixed, it turns about that point: with (70, 70) fixed its other end goes to (-15.73, 20.50). Lines tied to the first by coincidences turn with it as one (one tied only at its start, which does not move, stays), and a length on the first does not hold it. A chain of two or more tied lines turns rigidly here, where AutoCAD 2021 moves the further ones without turning them; a chain through an arc or a polyline, or fixed at its far end, is answered `Constraints cannot be satisfied`.
 
@@ -6995,11 +7023,11 @@ alone:
 | Ellipse | Center X, Y and Z, Major radius, Minor radius, Radius ratio, Start and End angle (360 for a whole ellipse) | Major and Minor axis vector X, Y and Z, Area |
 | Arc | Center X, Y and Z, Radius, Start and End angle | Start and End X, Y and Z, Total angle, Arc length, Area, Normal X, Y and Z |
 | Circle | Center X, Y and Z, Radius, Diameter, Circumference | Area, Normal X, Y and Z |
-| Hatch | Type, Pattern name, Angle, Scale, Spacing, Double, Origin X and Y, Elevation, Island detection, Background color, Associative (to No only, on a hatch that is not annotative) | Area |
+| Hatch | Type, Pattern name, Angle, Scale, Spacing, Double, Origin X and Y, Elevation, Island detection, Background color, Associative (to No only, on a hatch that is not annotative); of a gradient, Color 1, Color 2, Centered and Gradient name, and Angle is the gradient's | Area |
 | Dimension | Dim style; the Lines & Arrows, Text, Fit, Primary Units, Alternate Units and Tolerances rows of the Dimension Style dialog's variables (see below); Text override; Ext line fixed and Ext line fixed length (DIMFXLON, DIMFXL), Fill color, Fractional type, Text position X and Y, Text view direction | Associative, Measurement |
 | MTEXT | Contents, Style, Annotative, Justify, Direction, Text height (or `Paper text height` when annotative), Rotation, Line space factor, distance and style, Background mask, Defined width, Defined height (or `Paper defined height` when annotative and in no columns), Columns, Text frame, Position | Annotative scale, Model text height and Model defined height (when annotative) |
 | Block reference | Position, Scale X, Y and Z, Rotation, each attribute by its tag, the Custom rows of a dynamic block | Name (a dynamic block's own for its anonymous copy), Block Unit, Unit factor (the factor that takes the block's units to the drawing's), Saved Path (an external reference) |
-| Viewport | Center, Height, Width, On, Display locked, Annotation scale, Standard scale, Custom scale, UCS per viewport, Shade plot | Clipped, Visual style |
+| Viewport | Center, Height, Width, On, Display locked, Annotation scale, Standard scale, Custom scale, UCS per viewport, Shade plot | Clipped, Layer property overrides, Visual style |
 | Multileader | Multileader style, Overall scale, Content type, Leader type, Leader color, Leader lineweight, Arrowhead, Arrowhead Size, Horizontal landing, Landing distance, Extend leader to text; Text: Contents, Text style, Justify, Text height, Rotation, Defined width, Text color, Text frame, Landing gap, Attachment type, Left/Right or Top/Bottom Attachment; Block: Source block, Attachment (Center Extents or Insertion point), Block color, Block scale, Block rotation | Leader linetype |
 | Point | Position X, Y and Z | |
 | Spline | Closed, Method (to Control vertices only); of a spline of fit points, Knot parameterization (Chord, Square root or Uniform) and Start and End X, Y and Z tangent vector | Start and End X, Y and Z, Control points, Fit points, Degree, Length, Planar, Periodic, Fit tolerance |
@@ -7028,6 +7056,16 @@ The rows of a dimension are those of AutoCAD 2021, each written as an override o
   units that have them.
 - A row that cannot be set as the dimension stands is read only: **Alt precision** while **Alt enabled** is Off, **Center
   mark size** of a mark that is None.
+
+An arc length dimension has **Arc length symbol** (Preceding dimension text, Above dimension text, None), and a jogged
+radius **Jog angle** (5 to 90 degrees), **Jog location X** and **Y** and **Center location override X** and **Y**. Every
+dimension has **Tolerance alignment** (Operational symbols, Decimal separators), and a linear, aligned, ordinate or arc
+length one shows **Dim sub-units scale** and **Alt sub-units scale**, read only.
+
+A hatch of a pattern has **ISO pen width**, its scale in hundredths of a millimetre where that is a pen's width (a scale
+of 1 reads 1.00 mm, one of 3 nothing); it is written for an ISO pattern (ACAD_ISO02W100) and read only for any other.
+
+A leader's **Dim scale overall** takes 0, as AutoCAD 2021 does, and keeps 1, the scale of the space.
 
 Giving a dimension a **Dim style**, the one it has too, takes its overrides away (an arrow size of 5 or a red dimension line
 is that of the style again); its words, their place and their rotation stay. Picking the style it has in the list of
@@ -7213,9 +7251,11 @@ Repeated, it goes back one set at a time. A set is what one command does (LAYISO
 current one is one set), one edit made in the modeless Layer Properties Manager palette (or one change applied to several
 selected rows at once), or one change made on its own, as the layer box makes one. A layer added, renamed or deleted is not a setting: it stays, and a layer renamed or
 deleted since is left out. It takes back the freeze of new viewports (VPLAYER Vpvisdflt) too, and the freezes, thaws and
-overrides of layers in viewports, in whichever viewport they were made; AutoCAD 2021 takes back only those of the viewport
-that was current when they were made, so that there a freeze of another viewport picked from paper space answers `*No
-previous layer status*`. A previously current layer frozen while LAYERPMODE was off is thawed so it can become current again (leaving its other properties as they are), as AutoCAD 2021 does. The words are AutoCAD 2021's: `Restored previous layer status.`, then where they apply `*Warning*
+overrides of layers in viewports. VPLAYER's freezes and thaws go back only in the viewport that was current when they were
+made (the sheet's own in paper space), as in AutoCAD 2021: a freeze of another viewport picked from paper space leaves `*No
+previous layer status*`, and after VPLAYER Freeze All inside a viewport LAYERP thaws that viewport alone. The overrides
+VPLAYER writes from inside a viewport go back in that viewport alone, those it writes from paper space in every one, as in
+AutoCAD 2021. A previously current layer frozen while LAYERPMODE was off is thawed so it can become current again (leaving its other properties as they are), as AutoCAD 2021 does. The words are AutoCAD 2021's: `Restored previous layer status.`, then where they apply `*Warning*
 The current layer is turned off.`, `*Note* The previously current layer was not set because it no longer exists.` and `*Note*
 The linetype of one or more layers could not be restored because the linetype is no longer loaded.`; with nothing kept
 `*No previous layer status*`. LAYERP is one undo step, so U after it brings the change back, and the next LAYERP takes it

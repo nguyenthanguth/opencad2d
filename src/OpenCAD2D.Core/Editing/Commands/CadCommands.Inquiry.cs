@@ -924,6 +924,28 @@ namespace OpenCAD2D
                     }
 
                     yield break;
+                case DxfTolerance tolerance:
+                    foreach (string line in ListedTolerance(c, tolerance))
+                    {
+                        yield return line;
+                    }
+
+                    yield break;
+                // A wipeout is an image to the library, so it is asked first.
+                case DxfWipeout wipeout:
+                    foreach (string line in ListedBoundary(c, wipeout))
+                    {
+                        yield return line;
+                    }
+
+                    yield break;
+                case DxfRasterImage image:
+                    foreach (string line in ListedImage(c, image))
+                    {
+                        yield return line;
+                    }
+
+                    yield break;
                 case DxfLeader leader:
                     foreach (string line in ListedLeader(c, leader))
                     {
@@ -2296,6 +2318,88 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The lines LIST writes of a TOLERANCE, as AutoCAD 2021 writes them: its place in the UCS, its text as it is kept, its
+        /// dimension style with the overrides of it, and whether it is annotative.
+        /// </summary>
+        private static IEnumerable<string> ListedTolerance(CadCommandContext c, DxfTolerance frame)
+        {
+            yield return new string(' ', 19) + "location " + At(c, CadProperties.ToleranceAt(c.Database, frame));
+            yield return new string(' ', 19) + "text " + frame.Text;
+            string styleName = string.IsNullOrEmpty(frame.DimensionStyleName) ? "Standard" : frame.DimensionStyleName;
+            yield return "dimension style: \"" + styleName + "\"";
+
+            foreach (string line in ListedStyleOverrides(c, frame))
+            {
+                yield return line;
+            }
+
+            yield return new string(' ', 19)
+                + "Annotative: "
+                + (frame.Annotative == DxfAnnotativeStates.True ? "Yes" : "No");
+        }
+
+        /// <summary>
+        /// The lines LIST writes of an image, as AutoCAD 2021 writes them: the labels set in 25 places, the insertion point and
+        /// the turn in the UCS, the image settings and the boundary it is shown by.
+        /// </summary>
+        private static IEnumerable<string> ListedImage(CadCommandContext c, DxfRasterImage image)
+        {
+            string Line(string label, string value) => (label + ":").PadRight(25) + value;
+            string OnOff(bool on) => on ? "On" : "Off";
+            string YesNo(bool yes) => yes ? "Yes" : "No";
+
+            yield return Line("Image", image.Name ?? string.Empty);
+            yield return Line("Insertion", AtCommas(c, CadProperties.ImageOrigin(image)));
+            yield return Line("Scale", c.FormatLength(CadProperties.ImageScale(c.Database, image)));
+            yield return Line(
+                "Rotation angle",
+                c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(image.Rotation)))
+            );
+            yield return Line("Brightness", image.Brightness.ToString(CultureInfo.InvariantCulture));
+            yield return Line("Contrast", image.Contrast.ToString(CultureInfo.InvariantCulture));
+            yield return Line("Fade", image.Fade.ToString(CultureInfo.InvariantCulture));
+            yield return Line("Show image", YesNo(image.ShowImage));
+            yield return Line(
+                "Show non-ortho",
+                YesNo((image.DisplayOptions & DxfImageDisplayOptions.ShowUnaligned) != 0)
+            );
+            yield return Line("Background Transparency", OnOff(image.ImageTransparency));
+            yield return Line("Clipping", OnOff(image.IsClipped));
+            yield return Line(
+                "Clip boundary type",
+                image.ClipBoundaryType == DxfClipBoundaryType.Poly ? "Polygonal" : "Rectangular"
+            );
+
+            foreach (string line in ListedBoundary(c, image))
+            {
+                yield return line;
+            }
+        }
+
+        /// <summary>The corners an image or a wipeout is shown by, the closing one not written again, as AutoCAD 2021's LIST.</summary>
+        private static IEnumerable<string> ListedBoundary(CadCommandContext c, DxfRasterImage image)
+        {
+            IReadOnlyList<GeoPoint3> corners = image.GetVertices();
+            int count = corners.Count;
+
+            if (count > 1 && corners[0].IsEqualTo(corners[count - 1], c.Session.Tolerance))
+            {
+                count--;
+            }
+
+            yield return "Number of boundary points: " + count.ToString(CultureInfo.InvariantCulture);
+
+            for (int i = 0; i < count; i++)
+            {
+                yield return "       at point, " + AtCommas(c, corners[i]);
+            }
+        }
+
+        // As At, with the commas LIST sets between an image's numbers.
+        private static string AtCommas(CadCommandContext c, GeoPoint3 world) =>
+            At(c, world).Replace("  Y=", ",  Y=").Replace("  Z=", ",  Z=");
+
         /// <summary>Formats a LEADER for LIST / DBLIST matching AutoCAD 2021's exact output.</summary>
         private static IEnumerable<string> ListedLeader(CadCommandContext c, DxfLeader leader)
         {
@@ -2304,10 +2408,14 @@ namespace OpenCAD2D
             yield return "Horizontal direction: " + AtVector(c, LeaderHorizontalDirection(leader));
 
             int count = leader.NumVertices;
+            int hook = HookLineStart(c, leader);
 
             for (int i = 0; i < count; i++)
             {
-                yield return "Vertex:        " + At(c, leader.VertexAt(i));
+                if (i != hook)
+                {
+                    yield return "Vertex:        " + At(c, leader.VertexAt(i));
+                }
             }
 
             yield return "Hook Line: " + (leader.HasHookLine ? "On" : "Off");
@@ -2327,7 +2435,7 @@ namespace OpenCAD2D
             string styleName = string.IsNullOrEmpty(leader.DimensionStyleName) ? "Standard" : leader.DimensionStyleName;
             yield return "dimension style: \"" + styleName + "\"";
 
-            foreach (string line in ListedLeaderOverrides(c, leader))
+            foreach (string line in ListedStyleOverrides(c, leader))
             {
                 yield return line;
             }
@@ -2344,6 +2452,26 @@ namespace OpenCAD2D
                     yield return "  Annotative scale:  " + active.Name;
                 }
             }
+        }
+
+        // The vertex where a leader's hook line starts, which AutoCAD 2021's LIST leaves out; -1 where it has none, or the
+        // last side does not run along the leader's horizontal direction.
+        private static int HookLineStart(CadCommandContext c, DxfLeader leader)
+        {
+            int count = leader.NumVertices;
+
+            if (!leader.HasHookLine || count < 3)
+            {
+                return -1;
+            }
+
+            GeoVector3 last = leader.VertexAt(count - 1) - leader.VertexAt(count - 2);
+
+            return
+                last.Length > c.Session.Tolerance.EqualPoint
+                && last.IsParallelTo(LeaderHorizontalDirection(leader), c.Session.Tolerance)
+                ? count - 2
+                : -1;
         }
 
         private static GeoVector3 LeaderHorizontalDirection(DxfLeader leader)
@@ -2387,9 +2515,10 @@ namespace OpenCAD2D
             return found ? new GeoVector3(x, y, z) : GeoVector3.XAxis;
         }
 
-        private static IEnumerable<string> ListedLeaderOverrides(CadCommandContext c, DxfLeader leader)
+        // The overrides of its dimension style that a leader or a tolerance keeps in its ACAD xdata.
+        private static IEnumerable<string> ListedStyleOverrides(CadCommandContext c, DxfEntity entity)
         {
-            IReadOnlyList<DxfTypedValue> xdata = leader.GetXDataForApplication("ACAD");
+            IReadOnlyList<DxfTypedValue> xdata = entity.GetXDataForApplication("ACAD");
 
             if (!TryFindDstyleBlock(xdata, out int open, out int close))
             {
@@ -2406,7 +2535,7 @@ namespace OpenCAD2D
                 if (variable != null)
                 {
                     object value = variable.IsReference
-                        ? DxfDimStyleTableRecord.Resolve(leader.Item.File, variable, raw)
+                        ? DxfDimStyleTableRecord.Resolve(entity.Item.File, variable, raw)
                         : variable.FromOverride(raw);
                     lines.Add(
                         new KeyValuePair<string, string>(

@@ -31,6 +31,7 @@ namespace OpenCAD2D
             "ToolReadyLineTests.TheReadyLineOfATool_IsReadWhileTheWindowsThreadIsBusy",
             "Audit11FolderToolTests.FolderTool_UnloadWhileEnsureStartedQuietlyIsInMake_UnloadsAndEndsStartedProcess",
             "SourcePluginAudit11Tests.PackageRestorer_SlowDripServer_CompletesWhenBytesKeepArrivingPastIdleTimeout",
+            "VariableSetByProgramTests.TheLastSetIsWritten_AShortWhileAfterIt",
         };
 
         private static readonly HashSet<string> PollingHelpers = new HashSet<string>(StringComparer.Ordinal)
