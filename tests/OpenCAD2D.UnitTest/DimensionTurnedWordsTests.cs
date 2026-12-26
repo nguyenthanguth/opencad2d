@@ -233,7 +233,8 @@ namespace OpenCAD2D.UnitTest
         {
             // AutoCAD 2021, the same style and line, the words put at (20, 30) or (50, 30) and turned 30: they stand where they
             // were put and the arrowheads go out (18 long, on lines 18 long past 0 and 100); put at (120, 30), past the end,
-            // the arrowheads stay in and the words stand 154.3806, clear of them.
+            // DIMTEDIT pushes them to 177.47 before they are turned, and the arrowheads stay in. The same words stored at
+            // (120, 30) and turned (entmod, then drawn again) stand 154.3806, clear of the arrowheads.
             double[] puts = { 20, 50, 120 };
 
             for (int i = 0; i < puts.Length; i++)
@@ -253,9 +254,16 @@ namespace OpenCAD2D.UnitTest
                 }
                 else
                 {
+                    Near(177.47, 30, Words(dimension).Location);
+                    HasLine(dimension, 18, 30, 82, 30);
+                    HasLine(dimension, 100, 30, 141.0894, 30);
+                    Assert.True(ArrowsInside(dimension), "put at " + puts[i]);
+
+                    dimension.TextPosition = new GeoPoint3(120, 30, 0.0);
+                    Assert.True(CadDimensionPicture.Redraw(dimension));
+
                     Near(154.3806, 30, Words(dimension).Location);
                     HasLine(dimension, 18, 30, 82, 30);
-                    Assert.True(ArrowsInside(dimension), "put at " + puts[i]);
                 }
             }
         }
@@ -528,10 +536,18 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void WordsTurned20_PutPastTheEndOfALineOf7At30DegreesUnderDimtmove0_StandAnArrowheadAndTheLevelChordOnFromTheLine()
         {
-            // AutoCAD 2021: the words, put 1.44 past the end of a line of 7.2, are moved out to 2.5 and 3.3153 cos 30 past it
-            // (12.5711), the line moved out 1.6577 and run on 2.5 past its end.
+            // AutoCAD 2021: the words, put 1.44 past the end of a line of 7.2 by DIMTEDIT, are pushed out before they are
+            // turned, and stand 12.9648 along, the line run to 10.0937. The same words stored 1.44 past the end and turned
+            // (entmod, then the dimension drawn again) stand 2.5 and 3.3153 cos 30 past it (12.5711), the line run on 2.5.
             CadCommandSession session = Probe(v => { });
             DxfDimension dimension = MovedAndTurnedOnASlope(session, 30, 7.2, 1.2, 5, 20);
+
+            Near(Frame(30, 12.9648, 35).X, Frame(30, 12.9648, 35).Y, Words(dimension).Location);
+            HasFramedLine(dimension, 30, 7.2, 36.6577, 10.0937, 36.6577);
+
+            GeoPoint2 stored = Frame(30, 8.64, 35);
+            dimension.TextPosition = new GeoPoint3(stored.X, stored.Y, 0.0);
+            Assert.True(CadDimensionPicture.Redraw(dimension));
 
             Near(Frame(30, 12.5711, 35).X, Frame(30, 12.5711, 35).Y, Words(dimension).Location);
             HasFramedLine(dimension, 30, 7.2, 36.6577, 9.7, 36.6577);

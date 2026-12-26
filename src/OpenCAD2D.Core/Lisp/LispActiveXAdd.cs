@@ -320,6 +320,7 @@ namespace OpenCAD2D.Lisp
             Property("NumberOfLoops", hatch, o => As<DxfHatch>(o).NumberOfLoops);
             Property("Area", hatch, o => AreaOfHatch(As<DxfHatch>(o)));
             RegisterDimensionMeasurement();
+            RegisterDimensionTextPosition();
             RegisterTableCellMembers();
         }
 
@@ -338,20 +339,36 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>A dimension's Measurement, an angle in radians, as the added dimensions are read back.</summary>
         private void RegisterDimensionMeasurement() =>
+            Property("Measurement", Dimensions(), o => As<DxfDimension>(o).Measurement);
+
+        /// <summary>
+        /// A dimension's TextPosition: where its words stand at the annotation scale of its space, and put as DIMTEDIT puts
+        /// them.
+        /// </summary>
+        private void RegisterDimensionTextPosition() =>
             Property(
-                "Measurement",
-                OfInterfaces(
-                    "IAcadDimRotated",
-                    "IAcadDimAligned",
-                    "IAcadDimAngular",
-                    "IAcadDim3PointAngular",
-                    "IAcadDimRadial",
-                    "IAcadDimDiametric",
-                    "IAcadDimOrdinate",
-                    "IAcadDimArcLength",
-                    "IAcadDimRadialLarge"
-                ),
-                o => As<DxfDimension>(o).Measurement
+                "TextPosition",
+                Dimensions(),
+                o => PointOf(CadCommands.ShownWords(As<DxfDimension>(o))),
+                LispAxType.Point,
+                (o, v) =>
+                {
+                    GeoPoint3 point = ToPoint(v);
+                    Set<DxfDimension>(o, "Text position", d => CadCommands.PutWords(Document, d, point));
+                }
+            );
+
+        private static Func<LispVlaObject, bool> Dimensions() =>
+            OfInterfaces(
+                "IAcadDimRotated",
+                "IAcadDimAligned",
+                "IAcadDimAngular",
+                "IAcadDim3PointAngular",
+                "IAcadDimRadial",
+                "IAcadDimDiametric",
+                "IAcadDimOrdinate",
+                "IAcadDimArcLength",
+                "IAcadDimRadialLarge"
             );
 
         /// <summary>

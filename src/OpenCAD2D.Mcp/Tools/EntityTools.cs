@@ -359,6 +359,7 @@ namespace OpenCAD2D.Mcp
                     {
                         var dimension = (DxfDimension)r.Object;
                         bool angular = EntityDetails.IsAngular(dimension);
+                        GeoPoint3 words = CadCommands.ShownWords(dimension);
                         return new DimensionRow
                         {
                             Handle = r.Handle,
@@ -370,11 +371,7 @@ namespace OpenCAD2D.Mcp
                             Text = EntityDetails.DrawnText(dimension),
                             TextOverride = dimension.DimensionText ?? string.Empty,
                             Points = new Dictionary<string, double[]>(EntityDetails.DimensionPoints(dimension)),
-                            TextPosition = new[]
-                            {
-                                EntityDescriber.R(dimension.TextPosition.X),
-                                EntityDescriber.R(dimension.TextPosition.Y),
-                            },
+                            TextPosition = new[] { EntityDescriber.R(words.X), EntityDescriber.R(words.Y) },
                             Box = Rounded(r.Box),
                         };
                     })

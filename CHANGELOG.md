@@ -44,6 +44,25 @@ justified ATTRIB, where AutoCAD 2021 does.
 
 **FIXED.** EXOFFSET of many picks no longer saves the whole drawing at each one: 4,000 picks among 4,000 lines take
 under a second where they took 6 to 13 s.
+**FIXED.** Dimensions whose words were put by hand, as AutoCAD 2021 handles them: DIMTEDIT, DIMUPT, a grip of the words
+and Text position X and Y of Properties push words put on or just past an extension line out clear of it (DIMTMOVE 0;
+"40.00" 2.5 high stands at least 7.5 past); DIMTEDIT Angle moves words on a level line out again where turned they need
+more room; DIMTEDIT of a jogged radius turns it to the point; the last segment of its jog is drawn; a radius or diameter
+whose words are put past the rim under DIMATFIT 2 keeps its line from the centre.
+
+**FIXED.** STRETCH of dimensions, as AutoCAD 2021: angular, radial, diametric and ordinate ones move the points the
+window holds (they moved only whole before); an angle keeps the arc through its point and its words go back to their
+place; a radius or diameter stretched off its circle is associative no more; words of a linear or aligned dimension go
+with its line or with their own point, and a window about them alone moves the line under DIMTMOVE 0.
+
+**FIXED.** ROTATE draws a dimension anew where the turned picture is not AutoCAD 2021's: words kept level, words put by
+hand (pushed off the extension lines) and words left upside down. An ordinate dimension goes on measuring along the axes
+it was made on. Words of a line a millionth of a radian past upright read from below. Turning 2,000 dimensions with level
+words takes about a second longer for it.
+
+**FIXED.** Annotative dimensions at the current scale: DIMBREAK at a scale that is not the default one, `vla-put-TextPosition`
+of a dimension (new), the MCP server's text position, and a dimension inserted from another drawing through Remote, whose
+scales now have pictures of their own.
 
 **FIXED.** A system variable the app keeps (PICKBOX, AUTOSNAPSIZE, ...) set by a program, through Remote, MCP or a
 plugin's `SetVariable`, is kept in the settings without waiting for the next command to end. The writes of a program that

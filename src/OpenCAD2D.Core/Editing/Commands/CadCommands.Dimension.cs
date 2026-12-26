@@ -755,6 +755,8 @@ namespace OpenCAD2D
                 return picture;
             }
 
+            at = OffExtensionLines(made, style, DrawnScale(c, style), picture, at);
+
             switch (made)
             {
                 case DxfPoint3AngularDimension three:
@@ -2637,7 +2639,7 @@ namespace OpenCAD2D
             double angle = Math.Atan2(along.Y, along.X);
 
             // The words read from the left or from below, as AutoCAD turns them.
-            if (angle > Math.PI / 2.0 + 1E-9 || angle <= -Math.PI / 2.0 + 1E-9)
+            if (angle > Math.PI / 2.0 + UprightSlack || angle <= -Math.PI / 2.0 + UprightSlack)
             {
                 angle += Math.PI;
             }
@@ -4356,6 +4358,12 @@ namespace OpenCAD2D
 
         /// <summary>The distance below which words are on an extension line, as AutoCAD 2021 reads their point.</summary>
         private const double NearZero = 1E-9;
+
+        /// <summary>
+        /// How far past upright a dimension line still reads from below, in radians: AutoCAD 2021 reads a line 60 long
+        /// leaning 1E-5 past it from the bottom, one leaning 1E-4 from the top.
+        /// </summary>
+        private const double UprightSlack = 1E-6;
 
         /// <summary>
         /// Whether the length <paramref name="half"/> either side of <paramref name="centre"/> takes in one end of the line from

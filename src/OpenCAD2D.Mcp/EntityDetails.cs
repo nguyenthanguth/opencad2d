@@ -232,7 +232,7 @@ namespace OpenCAD2D.Mcp
             d["unit"] = angular ? "degrees" : "mm";
             d["textOverride"] = dimension.DimensionText ?? string.Empty;
             d["text"] = DrawnText(dimension);
-            d["textPosition"] = P(dimension.TextPosition);
+            d["textPosition"] = P(CadCommands.ShownWords(dimension));
             d["textRotation"] = EntityDescriber.WrapDegrees(dimension.TextRotation);
 
             foreach (KeyValuePair<string, double[]> point in DimensionPoints(dimension))

@@ -515,8 +515,11 @@ namespace OpenCAD2D
                 }
             }
 
+            // Words put past the rim by hand whose arrowhead DIMATFIT 2 keeps inside have its line inside too, DIMTOFL off or not.
+            bool drawnIn = style.Dimtofl || (fitPlaced && textOut && !arrowOut);
+
             // The line the other side of the circle: from the centre, or the far rim, to the rim (DIMTOFL).
-            if (style.Dimtofl && textOut)
+            if (drawnIn && textOut)
             {
                 GeoPoint2 inner = arrowOut ? chord : chord - u * trim;
                 GeoPoint2 from = diameter ? (farOut ? far : far + u * farTrim) : center;
@@ -599,8 +602,8 @@ namespace OpenCAD2D
                 RecordWordsBy(text, words2.Standing);
             }
 
-            // The centre mark where the line stands outside and DIMTOFL draws none through the circle.
-            if ((textOut || (arrowOut && !diameter)) && !style.Dimtofl)
+            // The centre mark where the line stands outside and none is drawn through the circle.
+            if ((textOut || (arrowOut && !diameter)) && !drawnIn)
             {
                 AddCenterMark(picture, style, center, radius, scale);
             }

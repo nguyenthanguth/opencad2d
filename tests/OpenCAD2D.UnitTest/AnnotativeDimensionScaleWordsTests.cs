@@ -254,7 +254,8 @@ namespace OpenCAD2D.UnitTest
 
             Run(Session(document), "STRETCH", "C", P(1900, 850), P(2100, 950), Enter, P(0, 0), P(0, 300));
 
-            Holds(document, dimension, Fifty, "700,900 line 2000,1200 0 0", Twenty);
+            // AutoCAD 2021 (DIMTMOVE 0): the words go with their line.
+            Holds(document, dimension, Fifty, "700,1200 line 2000,1200 0 0", Twenty);
         }
 
         [Fact]

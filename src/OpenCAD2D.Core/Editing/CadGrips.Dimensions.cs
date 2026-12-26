@@ -96,7 +96,7 @@ namespace OpenCAD2D
         /// Where a dimension's words stand: where the user put them, else the middle of the words of its picture (its MTEXT,
         /// put where the picture is inserted), else its text point.
         /// </summary>
-        private static GeoPoint2 WordsAt(DxfDimension dimension)
+        internal static GeoPoint2 WordsAt(DxfDimension dimension)
         {
             if (!dimension.UsingDefaultTextPosition)
             {
@@ -225,7 +225,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Writes into a dimension what dragging one of its grips to a point does.</summary>
-        private static void MoveDimensionPoint(DxfDimension dimension, int gripIndex, GeoPoint2 to)
+        internal static void MoveDimensionPoint(DxfDimension dimension, int gripIndex, GeoPoint2 to)
         {
             switch (dimension)
             {
@@ -409,7 +409,7 @@ namespace OpenCAD2D
         {
             if (gripIndex == 4)
             {
-                CadCommands.DragWords(dimension, to);
+                CadCommands.DragWords(dimension, CadCommands.OffExtensionLines(dimension, to, gripped: true));
                 return;
             }
 
