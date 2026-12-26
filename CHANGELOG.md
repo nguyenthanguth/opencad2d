@@ -4,6 +4,10 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** The open Blocks palette draws its pictures again after a text style is changed (the Text Style dialog, -STYLE,
+ActiveX or `entmod`): a block with a word in a style of its own, NOTES say, moved from txt to Times, kept the picture
+in txt until the palette was opened anew.
+
 **NEW.** OpenCAD2D.Viewer: `CadDrawing.ToWpf` takes the part of the drawing to show, a `DisplayBox`: its upper left corner
 is (0, 0) of the group, whatever the drawing holds, and the group is cut to it. A function says which items are drawn, by
 handle or layer, so that some objects can be faded in a group of their own. The guide of the viewer says when a drawing

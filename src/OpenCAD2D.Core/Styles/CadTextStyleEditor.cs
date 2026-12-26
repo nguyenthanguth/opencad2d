@@ -396,6 +396,8 @@ namespace OpenCAD2D
             }
 
             string set = style.Name;
+
+            // The font before: a record with no old value reads as a style added, which nothing drawn before reads.
             return document.ApplyEdit(
                 "STYLE",
                 new[]
@@ -404,7 +406,7 @@ namespace OpenCAD2D
                         CadEditRecordKind.TableChanged,
                         null,
                         "Text style " + set,
-                        null,
+                        style.FileName ?? string.Empty,
                         settings.FileName
                     ),
                 },
