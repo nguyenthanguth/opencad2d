@@ -152,6 +152,10 @@ namespace OpenCAD2D
         // null where it has none, and for model space.
         private HashSet<string> _sheetFrozen;
 
+        // The layers the sheet's own viewport overrides (VPLAYER in paper space), as the paper's objects on them are drawn;
+        // null where it overrides none, and for model space.
+        private Dictionary<string, LayerState> _sheetLooks;
+
         /// <summary>One less than how many entities of a space are drawn between two reports of <see cref="Progress"/>, a power of two.</summary>
         private const int ReportEvery = 4095;
 
@@ -405,6 +409,7 @@ namespace OpenCAD2D
             _lastState = null;
             Array.Clear(_layerSlots, 0, _layerSlots.Length);
             _layerSlotNext = 0;
+            _merged.Clear();
 
             foreach (DisplayBuilder referenced in _referenced.Values)
             {
@@ -460,6 +465,11 @@ namespace OpenCAD2D
 
                     return merged;
                 }
+            }
+
+            if (_sheetLooks != null && _sheetLooks.TryGetValue(name, out LayerState onSheet))
+            {
+                return onSheet;
             }
 
             return _layers.TryGetValue(name, out LayerState state) ? state : null;
@@ -987,7 +997,10 @@ namespace OpenCAD2D
 
             string fontFolder = _document?.FontFolder;
             string annotation = AnnotationScaleOf(space);
-            HashSet<string> sheetFrozen = isModel ? null : FrozenOnSheet(space);
+            DxfViewport sheet = isModel ? null : SheetViewportOf(space);
+            HashSet<string> sheetFrozen = FrozenOnSheet(sheet);
+            List<DxfLayerViewportProperties> sheetLooks = LooksIn(sheet);
+            string sheetLooksKey = sheetLooks == null ? null : ModelOverrideKey(null, "sheet", sheetLooks);
             double msLtFactor = ModelSpaceLinetypeScaleFactor(isModel);
 
             if (
@@ -998,6 +1011,7 @@ namespace OpenCAD2D
                     || !string.Equals(older.AnnotationKey, annotation, StringComparison.Ordinal)
                     || older.ModelSpaceLinetypeScale != msLtFactor
                     || !SameLayers(older.SheetFrozen, sheetFrozen)
+                    || !string.Equals(older.SheetLooksKey, sheetLooksKey, StringComparison.Ordinal)
                 )
             )
             {
@@ -1016,9 +1030,12 @@ namespace OpenCAD2D
                 AnnotationKey = annotation,
                 ModelSpaceLinetypeScale = msLtFactor,
                 SheetFrozen = sheetFrozen,
+                SheetLooksKey = sheetLooksKey,
             };
             HashSet<string> previousSheetFrozen = _sheetFrozen;
             _sheetFrozen = sheetFrozen;
+            Dictionary<string, LayerState> previousSheetLooks = _sheetLooks;
+            DrawLayersAs(StatesOf(sheetLooks));
             var root = new Frame(_rootMatrix, _defaultWeight) { Transform3D = _projection };
             string previousSpace = _spaceName;
             HashSet<string> previousMaximizedOff = _maximizedOff;
@@ -1288,6 +1305,7 @@ namespace OpenCAD2D
                 _spaceName = previousSpace;
                 _maximizedOff = previousMaximizedOff;
                 _sheetFrozen = previousSheetFrozen;
+                DrawLayersAs(previousSheetLooks);
                 _constructionStyle = null;
                 _psltscale = previousPsltscale;
                 _msLtFactor = previousMsLtFactor;
@@ -4296,6 +4314,11 @@ namespace OpenCAD2D
                 PlaceDashes(entity, list, style);
             }
 
+            if (list.Count == beforeShapes)
+            {
+                AddDot(entity, frame, lifting, projection, under, list, style, handle, layerName);
+            }
+
             // Attach the parametric ellipse snap metadata without changing the base display vertices (including elliptical arcs,
             // which GeometryOrOne represents as a GeoSpline3).
             if (entity is DxfEllipse ellipseEntity && !ellipseEntity.IsNull && list.Count > beforeShapes)
@@ -5623,14 +5646,67 @@ namespace OpenCAD2D
         private static bool SameLayers(HashSet<string> one, HashSet<string> other) =>
             one == null ? other == null : other != null && one.SetEquals(other);
 
-        /// <summary>The names of the layers frozen in the sheet viewport of a layout's block; null where there are none.</summary>
-        private HashSet<string> FrozenOnSheet(DxfBlockTableRecord space)
+        /// <summary>The sheet's own viewport of a layout's block; null where it has none.</summary>
+        private DxfViewport SheetViewportOf(DxfBlockTableRecord space) =>
+            LayoutOf(space)?.GetViewports().FirstOrDefault(v => v.Number == 1);
+
+        /// <summary>The names of the layers frozen in the sheet viewport; null where there are none.</summary>
+        private static HashSet<string> FrozenOnSheet(DxfViewport sheet)
         {
-            DxfViewport sheet = LayoutOf(space)?.GetViewports().FirstOrDefault(v => v.Number == 1);
             IReadOnlyList<DxfLayerTableRecord> frozen = sheet?.GetFrozenLayers();
             return frozen == null || frozen.Count == 0
                 ? null
                 : new HashSet<string>(frozen.Select(l => l.Name), StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>How the layers a viewport overrides look in it, in the order of the layer table; null where it overrides none.</summary>
+        private List<DxfLayerViewportProperties> LooksIn(DxfViewport viewport)
+        {
+            if (viewport == null)
+            {
+                return null;
+            }
+
+            List<DxfLayerViewportProperties> looks = null;
+
+            foreach (DxfLayerTableRecord layer in _database.LayerTable)
+            {
+                if (layer.HasViewportOverrides(viewport))
+                {
+                    looks = looks ?? new List<DxfLayerViewportProperties>();
+                    looks.Add(layer.GetViewportOverrides(viewport));
+                }
+            }
+
+            return looks;
+        }
+
+        /// <summary>The layers as a viewport's overrides have them, by name; null for none.</summary>
+        private Dictionary<string, LayerState> StatesOf(List<DxfLayerViewportProperties> looks)
+        {
+            if (looks == null)
+            {
+                return null;
+            }
+
+            var states = new Dictionary<string, LayerState>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfLayerViewportProperties look in looks)
+            {
+                states[look.Layer.Name] = new LayerState(look.Layer, look, _defaultWeight, _resolveAlpha);
+            }
+
+            return states;
+        }
+
+        /// <summary>Has the layers of the sheet's overrides drawn so from here on, null for the layers as they are.</summary>
+        private void DrawLayersAs(Dictionary<string, LayerState> looks)
+        {
+            if (!ReferenceEquals(looks, _sheetLooks))
+            {
+                _sheetLooks = looks;
+                ForgetLayerSlots();
+            }
         }
 
         /// <summary>
@@ -5757,17 +5833,7 @@ namespace OpenCAD2D
         /// </summary>
         private DisplayList2 ModelSeenThrough(DxfViewport viewport, GeoTransform3 projection)
         {
-            List<DxfLayerViewportProperties> looks = null;
-
-            foreach (DxfLayerTableRecord layer in _database.LayerTable)
-            {
-                if (layer.HasViewportOverrides(viewport))
-                {
-                    looks = looks ?? new List<DxfLayerViewportProperties>();
-                    looks.Add(layer.GetViewportOverrides(viewport));
-                }
-            }
-
+            List<DxfLayerViewportProperties> looks = LooksIn(viewport);
             string scaleName = ViewportScale(viewport);
             bool visibilityDiffers =
                 _modelCache != null && _modelCache.AnnotativeSeen && _allVisible != _database.AnnoAllVisible;
@@ -6839,7 +6905,7 @@ namespace OpenCAD2D
         /// <c>%%c</c> decode to <c>°</c>, <c>±</c>, <c>∅</c> (U+2205); <c>%%%</c> decodes to <c>%</c>; and <c>%%n</c>..
         /// <c>%%nnn</c> (1 to 3 digits) decodes to the character of that code.
         /// </summary>
-        private static string DecodeDbText(string value, out byte[] marks)
+        internal static string DecodeDbText(string value, out byte[] marks)
         {
             marks = null;
 
@@ -8325,20 +8391,19 @@ namespace OpenCAD2D
                 return;
             }
 
-            double[] lines = PatternLines(pattern, frame.Matrix);
-
             // The pattern's own dashes are in its lines; the hatch's linetype is not laid over them, as AutoCAD lays none.
-            list.Add(
-                new DisplaySegments2(
-                    lines,
-                    PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha),
-                    handle,
-                    layerName
-                )
-                {
-                    Rings = rings,
-                }
-            );
+            DisplayStyle plain = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha);
+            DisplaySegments2 segments =
+                pattern.Lines.Count > DisplaySegments2.MostKept
+                    ? new DisplaySegments2(
+                        new DisplayHatchLines(pattern.Lines, pattern.Ecs, pattern.Elevation, frame.Matrix),
+                        plain,
+                        handle,
+                        layerName
+                    )
+                    : new DisplaySegments2(PatternLines(pattern, frame.Matrix), plain, handle, layerName);
+            segments.Rings = rings;
+            list.Add(segments);
         }
 
         /// <summary>
@@ -8537,32 +8602,16 @@ namespace OpenCAD2D
         /// <summary>The lines of a hatch's pattern placed in the drawing under <paramref name="m"/>.</summary>
         private static double[] PatternLines(HatchPattern pattern, Affine2 m)
         {
-            IReadOnlyList<GeoLine2> lines = pattern.Lines;
-            var xy = new double[lines.Count * 4];
-
-            for (int i = 0; i < lines.Count; i++)
-            {
-                GeoLine2 line = lines[i];
-                Place(
-                    pattern.Ecs,
-                    m,
-                    line.StartPoint.X,
-                    line.StartPoint.Y,
-                    pattern.Elevation,
-                    out xy[4 * i],
-                    out xy[4 * i + 1]
-                );
-                Place(
-                    pattern.Ecs,
-                    m,
-                    line.EndPoint.X,
-                    line.EndPoint.Y,
-                    pattern.Elevation,
-                    out xy[4 * i + 2],
-                    out xy[4 * i + 3]
-                );
-            }
-
+            var xy = new double[pattern.Lines.Count * 4];
+            int at = 0;
+            pattern.Lines.Lay(
+                (a, b) =>
+                {
+                    Place(pattern.Ecs, m, a.X, a.Y, pattern.Elevation, out xy[at], out xy[at + 1]);
+                    Place(pattern.Ecs, m, b.X, b.Y, pattern.Elevation, out xy[at + 2], out xy[at + 3]);
+                    at += 4;
+                }
+            );
             return xy;
         }
 
@@ -8681,7 +8730,9 @@ namespace OpenCAD2D
                     return HatchPattern.Solid;
                 }
 
-                IReadOnlyList<GeoLine2> lines = hatch.GetHatchLinesData();
+                // Laid through the hatch, which keeps no lines for it: GetHatchLinesData would hold 32 bytes a line for as
+                // long as the drawing is open.
+                DxfHatch.LineRuns lines = hatch.HatchLineRuns();
 
                 if (lines.Count == 0)
                 {
@@ -8714,7 +8765,7 @@ namespace OpenCAD2D
         {
             /// <summary>A pattern that draws nothing (no definitions, zero spacing/period, or no line crossing any loop).</summary>
             public static readonly HatchPattern Empty = new HatchPattern(
-                Array.Empty<GeoLine2>(),
+                null,
                 default(GeoTransform3),
                 0.0,
                 HatchPatternKind.Empty
@@ -8722,7 +8773,7 @@ namespace OpenCAD2D
 
             /// <summary>A pattern over <see cref="MaxHatchLines"/> that falls back to a solid fill (or nothing when FILLMODE is 0).</summary>
             public static readonly HatchPattern Solid = new HatchPattern(
-                Array.Empty<GeoLine2>(),
+                null,
                 default(GeoTransform3),
                 0.0,
                 HatchPatternKind.Solid
@@ -8730,21 +8781,16 @@ namespace OpenCAD2D
 
             /// <summary>Fallback drawn by its boundary rings when reading the pattern throws.</summary>
             public static readonly HatchPattern Boundary = new HatchPattern(
-                Array.Empty<GeoLine2>(),
+                null,
                 default(GeoTransform3),
                 0.0,
                 HatchPatternKind.Boundary
             );
 
-            public HatchPattern(IReadOnlyList<GeoLine2> lines, GeoTransform3 ecs, double elevation)
+            public HatchPattern(DxfHatch.LineRuns lines, GeoTransform3 ecs, double elevation)
                 : this(lines, ecs, elevation, HatchPatternKind.Lines) { }
 
-            private HatchPattern(
-                IReadOnlyList<GeoLine2> lines,
-                GeoTransform3 ecs,
-                double elevation,
-                HatchPatternKind kind
-            )
+            private HatchPattern(DxfHatch.LineRuns lines, GeoTransform3 ecs, double elevation, HatchPatternKind kind)
             {
                 Lines = lines;
                 Ecs = ecs;
@@ -8752,7 +8798,7 @@ namespace OpenCAD2D
                 Kind = kind;
             }
 
-            public IReadOnlyList<GeoLine2> Lines { get; }
+            public DxfHatch.LineRuns Lines { get; }
 
             public GeoTransform3 Ecs { get; }
 

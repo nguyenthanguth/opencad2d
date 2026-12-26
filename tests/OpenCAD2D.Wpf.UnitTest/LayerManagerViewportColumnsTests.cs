@@ -463,7 +463,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void NewVpFreeze_OnLayoutWithoutTargetViewport_IsEnabledWhileViewportOverrideCellsStayDisabled()
+        public void NewVpFreeze_OnThePaperWithNoViewportActive_TheViewportCellsAreTheSheets()
         {
             OnSta(() =>
             {
@@ -475,7 +475,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                     using (LayerManagerViewModel manager = model.CreateLayerManager())
                     {
                         Assert.True(manager.HasViewportColumns);
-                        Assert.False(manager.HasTargetViewport);
+                        // AutoCAD 2021: in paper space the current viewport is the sheet's own (CVPORT 1), and VPLAYER Current
+                        // writes on it (accoreconsole; the palette itself was not measured).
+                        Assert.True(manager.HasTargetViewport);
 
                         var window = new LayerManagerWindow(manager);
                         FrameworkElement body = window.Body;
@@ -492,13 +494,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                             .First(s => s.Children.OfType<Border>().Count() == 7);
                         Border[] cells = vpRow.Children.OfType<Border>().ToArray();
 
-                        Assert.False(cells[0].IsEnabled); // VP Freeze
+                        Assert.True(cells[0].IsEnabled); // VP Freeze
                         Assert.True(cells[1].IsEnabled); // New VP Freeze
-                        Assert.False(cells[2].IsEnabled); // VP Color
-                        Assert.False(cells[3].IsEnabled); // VP Linetype
-                        Assert.False(cells[4].IsEnabled); // VP Lineweight
-                        Assert.False(cells[5].IsEnabled); // VP Transparency
-                        Assert.False(cells[6].IsEnabled); // VP Plot Style
+                        Assert.True(cells[2].IsEnabled); // VP Color
+                        Assert.True(cells[3].IsEnabled); // VP Linetype
+                        Assert.True(cells[4].IsEnabled); // VP Lineweight
+                        Assert.True(cells[5].IsEnabled); // VP Transparency
+                        Assert.True(cells[6].IsEnabled); // VP Plot Style
 
                         CheckBox newVpFreeze = Descendants(cells[1]).OfType<CheckBox>().Single();
                         Assert.True(newVpFreeze.IsEnabled);

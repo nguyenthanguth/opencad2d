@@ -103,7 +103,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// PSBSCALE: the scale of block references relative to paper space, kept in their extended data (Set), and applied
-        /// for the current viewport (Set and Update). A block set at 1 and updated in a viewport at 1:50 is inserted at 50.
+        /// for the current viewport (Set and Update). A block set at 1 and updated in a viewport at 1:50 is inserted at 50; an
+        /// annotative one takes it at the current annotation scale alone.
         /// </summary>
         private static IEnumerable<CadPrompt> PsBScale(CadCommandContext c)
         {
@@ -199,7 +200,7 @@ namespace OpenCAD2D
                 }
             }
 
-            ScaleInserts(c, inserts.Where(i => updated.ContainsKey(i.Handle)).ToList(), i => updated[i.Handle]);
+            ScaleInserts(c, inserts.Where(i => updated.ContainsKey(i.Handle)).ToList(), i => updated[i.Handle], true);
         }
 
         /// <summary>
@@ -443,7 +444,8 @@ namespace OpenCAD2D
         private static void ScaleInserts(
             CadCommandContext c,
             List<DxfBlockReference> inserts,
-            Func<DxfBlockReference, GeoVector3> factorsOf
+            Func<DxfBlockReference, GeoVector3> factorsOf,
+            bool shownAlone = false
         )
         {
             if (inserts.Count == 0)
@@ -459,7 +461,12 @@ namespace OpenCAD2D
                     {
                         foreach (DxfBlockReference insert in inserts)
                         {
-                            insert.ScaleFactors = factorsOf(insert);
+                            GeoVector3 factors = factorsOf(insert);
+
+                            if (!shownAlone || !CadPropertyEditor.ScaleShownInsert(s.Document, insert, factors))
+                            {
+                                insert.ScaleFactors = factors;
+                            }
                         }
                     }
                 }

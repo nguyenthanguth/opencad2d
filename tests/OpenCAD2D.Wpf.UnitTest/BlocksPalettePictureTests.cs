@@ -163,7 +163,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
-        private static void Type(MainViewModel model, params string[] lines)
+        internal static void Type(MainViewModel model, params string[] lines)
         {
             foreach (string line in lines)
             {
@@ -177,7 +177,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
 
         // The tiles' pictures as the palette shows them, drawn off the window's thread.
-        private static Dictionary<string, string> Shown(BlocksPaletteWindow window)
+        internal static Dictionary<string, string> Shown(BlocksPaletteWindow window)
         {
             WpfTestSync.WaitUntil(
                 () =>
@@ -216,7 +216,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
-        private static void AssertRight(MainViewModel model, BlocksPaletteWindow window)
+        internal static void AssertRight(MainViewModel model, BlocksPaletteWindow window)
         {
             Dictionary<string, string> shown = Shown(window);
             DxfDatabase live = model.Document.Database;

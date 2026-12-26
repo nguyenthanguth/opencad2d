@@ -1063,7 +1063,23 @@ namespace OpenCAD2D
 
             if (words != null && !dimension.UsingDefaultTextPosition && !laidOut)
             {
-                words.Location = dimension.TextPosition;
+                // Words parted at \X are two texts about the point recorded for them, which move together, their box too.
+                if (picture.OfType<DxfMText>().Skip(1).Any() && RecordedPoint(picture) is GeoPoint3 recorded)
+                {
+                    GeoVector3 shift = dimension.TextPosition - recorded;
+
+                    foreach (DxfEntity part in picture.Skip(picture.IndexOf(words)))
+                    {
+                        if (part is DxfMText || part is DxfLine)
+                        {
+                            part.TransformBy(GeoTransform3.Translation(shift));
+                        }
+                    }
+                }
+                else
+                {
+                    words.Location = dimension.TextPosition;
+                }
             }
 
             double? explicitTextRotation = ExplicitTextRotation(dimension);

@@ -2594,13 +2594,7 @@ namespace OpenCAD2D
             }
             else if (splitX)
             {
-                double aw = string.IsNullOrEmpty(aboveWords)
-                    ? 0.0
-                    : WordsWidth(style, aboveWords, textDrawHeight, out aboveHeight);
-                double bw = string.IsNullOrEmpty(belowWords)
-                    ? 0.0
-                    : WordsWidth(style, belowWords, textDrawHeight, out belowHeight);
-                width = Math.Max(aw, bw);
+                width = PartedWidth(style, aboveWords, belowWords, textDrawHeight, out aboveHeight, out belowHeight);
 
                 // The two lines are laid out as one block, one over the other with the gap each side of the line between them:
                 // AutoCAD 2021 clears, breaks and boxes by the height of the block.

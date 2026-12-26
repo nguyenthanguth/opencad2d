@@ -470,16 +470,20 @@ namespace OpenCAD2D.Viewer
 
         private void AddSegments(DisplaySegments2 segments)
         {
-            (StrokeOp lines, DotsOp dots, double shortest) = SegmentsOf(segments, 0.0);
+            // The lines of a large hatch are made when it is first drawn as lines: shown dense it is its loops filled.
+            (StrokeOp lines, DotsOp dots, double shortest) =
+                segments.Count > DisplaySegments2.MostKept ? (null, null, 0.0) : SegmentsOf(segments, 0.0);
             Geometry loops = segments.Rings.Count > 0 ? Rings(segments.Rings) : null;
-            Push(new HatchOp(this, segments, loops, lines, dots, shortest), segments.BlockClip);
+            Push(
+                new HatchOp(this, segments, loops, lines, dots, shortest, BrushOf(segments), PixelsOf(segments)),
+                segments.BlockClip
+            );
         }
 
         // The lines and the dots of a hatch: a segment is a dot where its two ends are the same point, or lie under
         // <paramref name="least"/> apart along both axes. With them the shortest of the lines, as far as it reaches along an axis.
         private (StrokeOp, DotsOp, double) SegmentsOf(DisplaySegments2 segments, double least)
         {
-            IReadOnlyList<double> xy = segments.Xy;
             DisplayStyle style = segments.Style;
             // The canvas strokes a square a pixel wide for a dot, round, a pixel more across than its lines are wide: a square
             // of the same area here, which WPF draws far quicker than 40 000 circles.
@@ -501,21 +505,25 @@ namespace OpenCAD2D.Viewer
             );
             double shortest = double.PositiveInfinity;
 
-            for (int i = 0; i + 3 < xy.Count; i += 4)
-            {
-                double reach = Math.Max(Math.Abs(xy[i + 2] - xy[i]), Math.Abs(xy[i + 3] - xy[i + 1]));
+            segments.Walk(
+                (x0, y0, x1, y1) =>
+                {
+                    double reach = Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0));
 
-                // A dot of a pattern is a segment whose two ends are the same point.
-                if (reach < least || (xy[i] == xy[i + 2] && xy[i + 1] == xy[i + 3]))
-                {
-                    Put(dots, xy[i], xy[i + 1]);
+                    // A dot of a pattern is a segment whose two ends are the same point.
+                    if (reach < least || (x0 == x1 && y0 == y1))
+                    {
+                        Put(dots, x0, y0);
+                    }
+                    else
+                    {
+                        shortest = Math.Min(shortest, reach);
+                        lines.Line(this, x0, y0, x1, y1);
+                    }
+
+                    return true;
                 }
-                else
-                {
-                    shortest = Math.Min(shortest, reach);
-                    lines.Line(this, xy[i], xy[i + 1], xy[i + 2], xy[i + 3]);
-                }
-            }
+            );
 
             lines.Freeze();
             return (lines, dots, shortest);
@@ -1097,9 +1105,13 @@ namespace OpenCAD2D.Viewer
             private readonly ViewerScene _scene;
             private readonly DisplaySegments2 _segments;
             private readonly Geometry _loops;
-            private readonly StrokeOp _lines;
-            private readonly DotsOp _dots;
-            private readonly double _shortest;
+            private readonly SolidColorBrush _brush;
+            private readonly double _pixels;
+
+            // Null until first drawn as lines, for a large hatch.
+            private StrokeOp _lines;
+            private DotsOp _dots;
+            private double _shortest;
 
             // The lines and dots at a scale where some of the dashes are under half a pixel.
             private StrokeOp _nearLines;
@@ -1112,9 +1124,13 @@ namespace OpenCAD2D.Viewer
                 Geometry loops,
                 StrokeOp lines,
                 DotsOp dots,
-                double shortest
+                double shortest,
+                SolidColorBrush brush,
+                double pixels
             )
             {
+                _brush = brush;
+                _pixels = pixels;
                 _shortest = shortest;
                 _scene = scene;
                 _segments = segments;
@@ -1125,12 +1141,17 @@ namespace OpenCAD2D.Viewer
 
             public override void Draw(DrawingContext context, double scale, DisplayBox visible)
             {
-                if (DisplayRules.IsDenseHatch(_segments, scale, _lines.Pixels, out double bare))
+                if (DisplayRules.IsDenseHatch(_segments, scale, _pixels, out double bare))
                 {
-                    Color color = _lines.Brush.Color;
+                    Color color = _brush.Color;
                     int alpha = (int)Math.Round(color.A * (1.0 - bare));
                     context.DrawGeometry(_scene.Brush(RgbOf(color), (byte)alpha), null, _loops);
                     return;
+                }
+
+                if (_lines == null)
+                {
+                    (_lines, _dots, _shortest) = _scene.SegmentsOf(_segments, 0.0);
                 }
 
                 // A dash under half a pixel would fade away: the canvas draws it as a dot of a pixel.

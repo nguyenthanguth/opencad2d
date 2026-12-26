@@ -286,6 +286,7 @@ namespace OpenCAD2D.Wpf
                     Units = block.Units,
                 };
                 excerpt.BlockTable.Add(copy);
+                CadCommands.TakeRecordsForPicture(excerpt, _source);
                 _source.WblockCloneObjects(block.OfType<DxfEntity>().ToList(), copy);
                 _excerpts[name] = excerpt;
                 return true;
@@ -702,6 +703,7 @@ namespace OpenCAD2D.Wpf
 
                 var record = new DxfBlockTableRecord { Name = name, Origin = Request.BasePoint };
                 copy.BlockTable.Add(record);
+                CadCommands.TakeRecordsForPicture(copy, drawing);
 
                 // Only the copies of the objects selected: an annotation a leader points to, or the boundary of a clipped
                 // viewport, comes along with a copy into another drawing, which BLOCK leaves out.
@@ -997,7 +999,8 @@ namespace OpenCAD2D.Wpf
                 && !record.DrawsNothing
                 && !record.ReordersSpace
                 && !record.ChangesLayouts
-                && !record.ForgetsNames
+                // Written under its own name, as a linetype loaded again, which a block that no display has drawn may draw in.
+                && (!record.ForgetsNames || (record.OldValue != null && record.OldValue == record.NewValue))
                 // Something new under a name, as a block or a style loaded, which nothing drawn before reads.
                 && (record.OldValue != null || record.NewValue == null || record.IsLayerLook || record.Redrawn != null)
             );

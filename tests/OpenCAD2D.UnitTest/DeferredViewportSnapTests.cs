@@ -99,7 +99,8 @@ namespace OpenCAD2D.UnitTest
         [InlineData("tan 70,110", "tan 130,120", 115, 100, 35)]
         [InlineData("tan 70,110", "90,140", 82.236067977, 124.472135955, 17.360679775)]
         [InlineData("90,140", "tan 70,110", 82.236067977, 124.472135955, 17.360679775)]
-        [InlineData("per 90,60", "90,140", 90, 100, 40)]
+        // AutoCAD 2021 (accoreconsole, through a viewport): PER takes the foot of LASTPOINT (0, 0) at once, (0, 60).
+        [InlineData("per 90,60", "90,140", 45, 100, 60.207972894)]
         public void CircleTwoPoints_ThroughAViewport_IsAutoCads(
             string first,
             string second,

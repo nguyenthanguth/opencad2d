@@ -170,11 +170,13 @@ namespace OpenCAD2D.Lisp
 
             session.OpenLispStep();
             string nameBefore = NameOfRecord(item);
+
+            // A text style written has a value before: a record with none reads as one added, which nothing drawn before reads.
             var written = new CadEditRecord(
                 CadEditRecordKind.TableChanged,
                 null,
                 "Modify " + item.Type,
-                null,
+                item.Type == "STYLE" ? nameBefore : null,
                 nameBefore
             );
             Action<CadEditScope> applied = s =>

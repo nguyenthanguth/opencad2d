@@ -458,10 +458,23 @@ namespace OpenCAD2D
                 {
                     // A table, a multiline and an underlay have no extents of their own: they are boxed and measured by
                     // what is drawn of them. A table is taken whole, on its lines and its words.
+                    // So is a text a mirrored reference draws backwards, which a copy turned readable would put elsewhere.
+                    // A text of a mirrored reference is turned and laid out to be picked, which one that is away is spared.
+                    if (
+                        entity is DxfDBText words
+                        && !(words is DxfAttributeDefinition)
+                        && !Reaches(into.Transform(AtMost(words)))
+                    )
+                    {
+                        return;
+                    }
+
+                    DxfDBText mirrored = CadCommands.SeenInMirror(entity, into);
                     IReadOnlyList<DisplayItem2> drawn =
                         entity is DxfTable || entity is DxfPdfUnderlay || entity is DxfUnknownEntity
                             ? ItemsOf(entity, into, owner)
-                            : null;
+                        : mirrored != null ? Builder(owner).BuildLoose(new DxfEntity[] { mirrored })
+                        : null;
 
                     // Most objects are away: their own box, put where they stand, says so without placing them.
                     if (
@@ -526,6 +539,20 @@ namespace OpenCAD2D
                 {
                     // An object that cannot be placed is not one the pick can reach.
                 }
+            }
+
+            // A box no words of a text leave, found without laying them out: about the points it is held at, as far as its
+            // characters reach at twice as wide as high. A font not found gives the words no extents to go by.
+            private static GeoAabb3 AtMost(DxfDBText text)
+            {
+                double reach =
+                    text.Height * (1.0 + 2.0 * Math.Max(1.0, Math.Abs(text.WidthFactor)) * text.TextString.Length);
+                var room = new GeoVector3(reach, reach, reach);
+                GeoPoint3 a = text.Position;
+                GeoPoint3 b = text.AlignmentPoint;
+                var low = new GeoPoint3(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z));
+                var high = new GeoPoint3(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z));
+                return new GeoAabb3(low - room, high + room);
             }
 
             private GeoAabb3 BoxOf(DxfEntity entity, GeoTransform3 into, DxfDatabase owner)
@@ -685,13 +712,20 @@ namespace OpenCAD2D
                 }
             }
 
-            // What the display draws of an object put where it stands.
-            private IReadOnlyList<DisplayItem2> ItemsOf(DxfEntity entity, GeoTransform3 into, DxfDatabase owner)
+            private DisplayBuilder Builder(DxfDatabase owner)
             {
                 if (!_builders.TryGetValue(owner, out DisplayBuilder builder))
                 {
                     _builders.Add(owner, builder = new DisplayBuilder(owner, _document));
                 }
+
+                return builder;
+            }
+
+            // What the display draws of an object put where it stands.
+            private IReadOnlyList<DisplayItem2> ItemsOf(DxfEntity entity, GeoTransform3 into, DxfDatabase owner)
+            {
+                DisplayBuilder builder = Builder(owner);
 
                 // A table is drawn by its block, which a copy of it in no drawing has not: what it is drawn with is placed, each
                 // on its own, which any scale can do.

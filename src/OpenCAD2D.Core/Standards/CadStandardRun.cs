@@ -1128,12 +1128,20 @@ namespace OpenCAD2D
 
                     break;
                 case DisplaySegments2 segments:
-                    IReadOnlyList<double> all = segments.Xy;
+                    CadNearest nearest = best;
+                    var around = frame;
+                    segments.Walk(
+                        (x0, y0, x1, y1) =>
+                        {
+                            if (nearest.Distance > 0.0)
+                            {
+                                nearest.Take(CadStandardDistance.FrameSegment(around, x0, y0, x1, y1));
+                            }
 
-                    for (int i = 0; i + 3 < all.Count && best.Distance > 0.0; i += 4)
-                    {
-                        best.Take(CadStandardDistance.FrameSegment(frame, all[i], all[i + 1], all[i + 2], all[i + 3]));
-                    }
+                            return nearest.Distance > 0.0;
+                        }
+                    );
+                    best = nearest;
 
                     break;
                 case DisplayArc2 arc:

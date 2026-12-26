@@ -14,7 +14,7 @@ namespace OpenCAD2D.UnitTest
     /// dynamic block through the library, each a step of undo; the INSERTs of the block saved work as AutoCAD's do; ERASE takes an
     /// element out; BVSTATE, BVHIDE and BVSHOW manage the visibility states.
     /// </summary>
-    public class BlockAuthoringTests
+    public partial class BlockAuthoringTests
     {
         /// <summary>A drawing of R2018 with the block PANEL, a rectangle 100 by 50 of four lines, and an INSERT of it at (1 000, 500).</summary>
         private static CadDocument Panel(out string[] lines)

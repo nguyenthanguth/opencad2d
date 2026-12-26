@@ -23,28 +23,11 @@ namespace OpenCAD2D
         /// </summary>
         private static void TakeDrawingRecords(DxfDatabase target, DxfDatabase source, StylesNamed named)
         {
-            if (source.LayerTable.Has("0"))
-            {
-                DxfLayerTableRecord from = source.LayerTable["0"];
-                CadSymbolCopy.Linetype(target, source, from.LinetypeName);
-                TakeRecord(source, from, target, target.LayerTable["0"], new[] { 70, 62, 420, 430, 6, 290, 370 }, 7);
-            }
-
+            TakeLayerZero(target, source);
             TakeCurrentLayer(target, source);
             target.Measurement = CadHeaderDefaults.MeasurementOf(source);
 
-            if (source.TextStyleTable.Has("Standard"))
-            {
-                DxfTextStyleTableRecord from = source.TextStyleTable["Standard"];
-                DxfTextStyleTableRecord made = target.TextStyleTable["Standard"];
-                TakeRecord(source, from, target, made, new[] { 70, 40, 41, 50, 71, 42, 3, 4 }, 5);
-
-                // The extended data of the record replaces an application's; a TrueType font the drawing has not goes.
-                if (made.Font != from.Font)
-                {
-                    made.Font = from.Font;
-                }
-            }
+            TakeStandardTextStyle(target, source);
 
             target.File.RemoveTableRecord(target.TextStyleTable["Annotative"].Item, "STYLE");
 
@@ -70,6 +53,64 @@ namespace OpenCAD2D
             }
 
             TakeDimensionStyles(target, source);
+        }
+
+        /// <summary>
+        /// Before objects are copied into the new drawing a picture of them is drawn in, which would keep its own records:
+        /// layer 0, the text style Standard and the dimension styles of the drawing's names are the drawing's, so that a
+        /// block with a word in Standard, a line on layer 0 and a leader in Standard is drawn in Times, red and with the
+        /// arrow the drawing gives them. Layer 0 is shown though the drawing has it off or frozen, as a block is shown
+        /// whatever layer is current.
+        /// </summary>
+        /// <param name="target">The new drawing, with nothing copied into it yet.</param>
+        /// <param name="source">The drawing the objects are copied from.</param>
+        internal static void TakeRecordsForPicture(DxfDatabase target, DxfDatabase source)
+        {
+            TakeLayerZero(target, source);
+            target.LayerTable["0"].IsOff = false;
+            target.LayerTable["0"].IsFrozen = false;
+            TakeStandardTextStyle(target, source);
+
+            // Without its own of a name the new drawing takes the drawing's with the objects that are in it.
+            foreach (DxfDimStyleTableRecord style in target.DimStyleTable.Cast<DxfDimStyleTableRecord>().ToList())
+            {
+                if (source.DimStyleTable.Has(style.Name))
+                {
+                    RemoveDimensionStyle(target, style);
+                }
+            }
+        }
+
+        /// <summary>Layer 0 of the new drawing takes the drawing's values, in its own record.</summary>
+        private static void TakeLayerZero(DxfDatabase target, DxfDatabase source)
+        {
+            if (!source.LayerTable.Has("0"))
+            {
+                return;
+            }
+
+            DxfLayerTableRecord from = source.LayerTable["0"];
+            CadSymbolCopy.Linetype(target, source, from.LinetypeName);
+            TakeRecord(source, from, target, target.LayerTable["0"], new[] { 70, 62, 420, 430, 6, 290, 370 }, 7);
+        }
+
+        /// <summary>The text style Standard of the new drawing takes the drawing's values, in its own record.</summary>
+        private static void TakeStandardTextStyle(DxfDatabase target, DxfDatabase source)
+        {
+            if (!source.TextStyleTable.Has("Standard"))
+            {
+                return;
+            }
+
+            DxfTextStyleTableRecord from = source.TextStyleTable["Standard"];
+            DxfTextStyleTableRecord made = target.TextStyleTable["Standard"];
+            TakeRecord(source, from, target, made, new[] { 70, 40, 41, 50, 71, 42, 3, 4 }, 5);
+
+            // The extended data of the record replaces an application's; a TrueType font the drawing has not goes.
+            if (made.Font != from.Font)
+            {
+                made.Font = from.Font;
+            }
         }
 
         /// <summary>

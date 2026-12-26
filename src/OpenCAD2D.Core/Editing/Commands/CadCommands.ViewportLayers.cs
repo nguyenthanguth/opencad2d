@@ -397,7 +397,7 @@ namespace OpenCAD2D
 
                 var viewportsRef = new Ref<List<string>>();
 
-                foreach (CadPrompt prompt in AskViewportTargets(c, viewportsRef, includePaperViewport: true))
+                foreach (CadPrompt prompt in AskViewportTargets(c, viewportsRef))
                 {
                     yield return prompt;
                 }
@@ -506,15 +506,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Asks "Specify viewport(s) [All/Select/Current/eXcept current] &lt;Current&gt;:" and resolves the viewport handles:
-        /// All and eXcept current span every layout in the drawing (including id-1 paper viewports when
-        /// <paramref name="includePaperViewport"/> is true, matching AutoCAD 2021's group 331 writes), while Select
+        /// All and eXcept current span every layout in the drawing, the sheets' own viewports included, as AutoCAD 2021
+        /// writes them (group 331 and the layers' overrides), and Current in paper space is the sheet's own; while Select
         /// temporarily switches to paper space when called from MSPACE so viewport borders can be picked.
         /// </summary>
-        private static IEnumerable<CadPrompt> AskViewportTargets(
-            CadCommandContext c,
-            Ref<List<string>> viewports,
-            bool includePaperViewport = false
-        )
+        private static IEnumerable<CadPrompt> AskViewportTargets(CadCommandContext c, Ref<List<string>> viewports)
         {
             yield return CadPrompt.ForKeyword("Specify viewport(s)", ViewportTargetOptions, "Current");
             DxfViewport current = CadViewportLayerEditor.TargetViewport(c.Document);
@@ -537,19 +533,16 @@ namespace OpenCAD2D
 
                 if (
                     except
-                    && includePaperViewport
                     && excluded == null
                     && !c.Document.CurrentSpace.IsModel
                     && c.Document.CurrentSpace.Block != null
                 )
                 {
                     // In PSPACE (CVPORT = 1), AutoCAD 2021's "eXcept current" skips the active layout's id-1 viewport.
-                    excluded = SheetViewport(c.Document);
+                    excluded = CadViewportLayerEditor.SheetViewport(c.Document.CurrentSpace);
                 }
 
-                IReadOnlyList<DxfViewport> all = includePaperViewport
-                    ? CadViewportLayerEditor.AllLayoutViewports(c.Document)
-                    : CadViewportLayerEditor.LayoutViewports(c.Document);
+                IReadOnlyList<DxfViewport> all = CadViewportLayerEditor.AllLayoutViewports(c.Document);
                 var matched = new List<string>();
 
                 foreach (DxfViewport viewport in all)
@@ -570,7 +563,7 @@ namespace OpenCAD2D
             {
                 viewports.Value = new List<string> { current.Handle };
             }
-            else if (includePaperViewport && SheetViewport(c.Document) is DxfViewport sheet)
+            else if (CadViewportLayerEditor.SheetViewport(c.Document.CurrentSpace) is DxfViewport sheet)
             {
                 // In paper space the current viewport is the sheet's own, as AutoCAD 2021's CVPORT 1.
                 viewports.Value = new List<string> { sheet.Handle };
@@ -580,12 +573,6 @@ namespace OpenCAD2D
                 c.Write("There is no current viewport: enter one (MSPACE) or select one first.");
             }
         }
-
-        /// <summary>The sheet viewport of the layout shown; null in model space and where the layout has none.</summary>
-        private static DxfViewport SheetViewport(CadDocument document) =>
-            document.CurrentSpace.IsModel
-                ? null
-                : document.CurrentSpace.Block?.OfType<DxfViewport>().FirstOrDefault(v => !v.IsErased && v.Number == 1);
 
         private static IEnumerable<CadPrompt> ListViewportFrozenLayers(CadCommandContext c)
         {
