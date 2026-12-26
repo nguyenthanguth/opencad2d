@@ -78,6 +78,20 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(Set(session).Dimensional);
         }
 
+        [Fact]
+        public void AHorizontalDimensionAskedAgain_ItsPointsTheOtherWayRound_IsSaidToExist()
+        {
+            CadCommandSession session = Session(Blank());
+            session.Tolerance = Tolerance.Default;
+            Run(session, "LINE", P(0, 0), P(10, 1), Enter);
+            Run(session, "DCHORIZONTAL", P(0, 0), P(10, 1), P(5, 4), Enter);
+
+            Run(session, "DCHORIZONTAL", P(10, 1), P(0, 0), P(5, 6), Enter);
+
+            Assert.Equal(Exists, session.History.Last());
+            Assert.Single(Set(session).Dimensional);
+        }
+
         [Theory]
         // GCFIX at both ends of each line, or of each line whole, then the constraint.
         [InlineData("GCHORIZONTAL", false)]

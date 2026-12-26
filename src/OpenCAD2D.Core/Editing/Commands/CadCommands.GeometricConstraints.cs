@@ -282,12 +282,15 @@ namespace OpenCAD2D
                 return false;
             }
 
-            // AutoCAD 2021 adds nothing, and says nothing, where fixed objects are asked to lie or stand in a new way: GCHORIZONTAL
-            // of a line fixed whole or at both ends, GCPARALLEL of two such. GCEQUAL only of lines fixed at both ends: of two fixed
-            // whole it is added.
+            // AutoCAD 2021 adds nothing, and says nothing, where fixed objects are asked to lie or stand in a new way:
+            // GCHORIZONTAL of a line fixed whole or at both ends, GCPARALLEL or GCCOLLINEAR of two such, GCCONCENTRIC, GCEQUAL or
+            // GCTANGENT of two circles or arcs fixed whole, met already or not. Two exceptions, where it is added and the free
+            // ends run along the lines: GCEQUAL of lines fixed whole, and two points of them asked to be level or upright.
             if (
-                IsOfDirectionOrLength(constraint.Kind)
-                && constraint.Refs.All(r => IsHeldByFixes(c, work, r, constraint.Kind == CadGeoKind.EqualLength))
+                IsHeldByFixesAsked(constraint.Kind)
+                && constraint.Refs.All(r =>
+                    IsHeldByFixes(c, work, r, constraint.Kind == CadGeoKind.EqualLength || r.IsPoint)
+                )
             )
             {
                 return false;
@@ -308,7 +311,27 @@ namespace OpenCAD2D
 
             ShapeSide(work, constraint);
             work.Set.Geometric.Add(constraint);
-            CadSolveResult result = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars);
+            CadSolveResult result;
+            KeyValuePair<string, CadShape>? carried = CarriedToFirst(work, constraint);
+
+            // Where the second object is moved bodily the solver starts from there; what it changes is told from where it stands.
+            try
+            {
+                if (carried is KeyValuePair<string, CadShape> moved)
+                {
+                    carried = new KeyValuePair<string, CadShape>(moved.Key, work.Shapes[moved.Key]);
+                    work.Shapes[moved.Key] = moved.Value;
+                }
+
+                result = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars);
+            }
+            finally
+            {
+                if (carried is KeyValuePair<string, CadShape> was)
+                {
+                    work.Shapes[was.Key] = was.Value;
+                }
+            }
 
             if (!result.Succeeded)
             {
@@ -434,6 +457,76 @@ namespace OpenCAD2D
 
         private static bool IsPointFix(CadGeoConstraint g) => g.Kind == CadGeoKind.Fix && g.Refs[0].IsPoint;
 
+        // The second object of GCCOINCIDENT of two points moved bodily so that its point meets the first, as AutoCAD 2021 moves
+        // it: a line or an arc whole, of a polyline the segment picked, at a vertex the one that starts there; null where it is
+        // not moved so: a constraint other than Horizontal or Vertical is tied to it already.
+        private static KeyValuePair<string, CadShape>? CarriedToFirst(
+            CadConstraints.Work work,
+            CadGeoConstraint constraint
+        )
+        {
+            if (
+                constraint.Kind != CadGeoKind.Coincident
+                || constraint.Refs.Count != 2
+                || !constraint.Refs.All(r => r.IsPoint)
+            )
+            {
+                return null;
+            }
+
+            CadRef first = constraint.Refs[0];
+            CadRef second = constraint.Refs[1];
+            CadShape shape = work.Shapes[second.Handle];
+            bool Same(CadRef r) => string.Equals(r.Handle, second.Handle, StringComparison.OrdinalIgnoreCase);
+
+            if (
+                Same(first)
+                || (
+                    shape.Kind != CadShapeKind.Line
+                    && shape.Kind != CadShapeKind.Arc
+                    && shape.Kind != CadShapeKind.Polyline
+                )
+                || work.Set.Geometric.Any(g =>
+                    g != constraint
+                    && g.Kind != CadGeoKind.Horizontal
+                    && g.Kind != CadGeoKind.Vertical
+                    && g.Refs.Any(Same)
+                )
+                || work.Set.Dimensional.Any(d => d.Refs.Any(Same))
+                || !(CadConstraintShapes.PointOf(work.Shapes[first.Handle], first) is GeoPoint2 to)
+                || !(CadConstraintShapes.PointOf(shape, second) is GeoPoint2 from)
+            )
+            {
+                return null;
+            }
+
+            // Of a polyline's vertex AutoCAD takes the segment that starts there, where there is one.
+            int segment =
+                second.Part == CadPart.End && (shape.Closed || second.Segment + 1 < shape.Segments)
+                    ? (second.Segment + 1) % shape.Vertices
+                    : second.Segment;
+            double[] values = (double[])shape.Values.Clone();
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                int axis = CadConstraintSolver.Axis(shape.Kind, i);
+
+                if (
+                    axis >= 0
+                    && (
+                        shape.Kind != CadShapeKind.Polyline
+                        || i / 2 == segment
+                        || i / 2 == (segment + 1) % shape.Vertices
+                    )
+                )
+                {
+                    values[i] += axis == 0 ? to.X - from.X : to.Y - from.Y;
+                }
+            }
+
+            return new KeyValuePair<string, CadShape>(second.Handle, shape.WithValues(values));
+        }
+
         /// <summary>What AutoCAD writes where a constraint is there already on the same objects or points.</summary>
         private const string AlreadyExists = "The constraint already exists on the selected objects.";
 
@@ -441,20 +534,25 @@ namespace OpenCAD2D
         private static bool SameRefs(IReadOnlyList<CadRef> a, IReadOnlyList<CadRef> b) =>
             a.Count == b.Count && a.All(b.Contains) && b.All(a.Contains);
 
-        private static bool IsOfDirectionOrLength(CadGeoKind kind) =>
+        private static bool IsHeldByFixesAsked(CadGeoKind kind) =>
             kind == CadGeoKind.Horizontal
             || kind == CadGeoKind.Vertical
             || kind == CadGeoKind.Parallel
             || kind == CadGeoKind.Perpendicular
-            || kind == CadGeoKind.EqualLength;
+            || kind == CadGeoKind.Collinear
+            || kind == CadGeoKind.Concentric
+            || kind == CadGeoKind.Tangent
+            || kind == CadGeoKind.EqualLength
+            || kind == CadGeoKind.EqualRadius;
 
-        // Whether fixes hold a line or polyline segment: fixed whole (unless pointsAlone), or at the points of its two ends. A
-        // circle or an arc is none.
+        // Whether fixes hold an object: a line or polyline segment fixed whole (unless pointsAlone) or at the points of its two
+        // ends, a circle or an arc fixed whole.
         private static bool IsHeldByFixes(CadCommandContext c, CadConstraints.Work work, CadRef r, bool pointsAlone)
         {
             CadShape shape = work.Shapes[r.Handle];
+            bool round = shape.Kind == CadShapeKind.Circle || shape.Kind == CadShapeKind.Arc;
 
-            if (shape.Kind != CadShapeKind.Line && shape.Kind != CadShapeKind.Polyline)
+            if (!round && shape.Kind != CadShapeKind.Line && shape.Kind != CadShapeKind.Polyline)
             {
                 return false;
             }
@@ -467,6 +565,11 @@ namespace OpenCAD2D
             )
             {
                 return true;
+            }
+
+            if (round)
+            {
+                return false;
             }
 
             var fixedAt = work

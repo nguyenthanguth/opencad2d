@@ -40,6 +40,52 @@ namespace OpenCAD2D.UnitTest
             Assert.True(Frozen(session, v[0]));
         }
 
+        private static bool Coloured(CadCommandSession session, string viewport) =>
+            session
+                .Document.Database.LayerTable["L1"]
+                .GetViewportOverrides((DxfViewport)session.Document.FindEntity(viewport))
+                .IsColorOverridden;
+
+        [Theory]
+        // VPLAYER Color from paper space, of the first viewport selected or of all, and from the first one's model space, of
+        // itself, the other selected, all and all but itself: which of the two viewports LAYERP leaves coloured.
+        [InlineData(false, "S0", false, false)]
+        [InlineData(false, "All", false, false)]
+        [InlineData(true, "S0", false, false)]
+        [InlineData(true, "S1", false, true)]
+        [InlineData(true, "All", false, true)]
+        [InlineData(true, "X", false, true)]
+        public void AColourOverride_GoesBackWhereAutoCADTakesItBack(bool inside, string where, bool first, bool second)
+        {
+            (CadCommandSession session, string[] v) = Sheet();
+
+            if (inside)
+            {
+                Run(session, "MSPACE");
+            }
+
+            string current = session.Document.ActiveViewport?.Handle ?? v[0];
+            string other = v.Single(h => h != current);
+            var input = new System.Collections.Generic.List<object> { "VPLAYER", "C", "5", "L1" };
+
+            if (where[0] == 'S')
+            {
+                input.AddRange(new object[] { "S", new[] { where == "S0" ? current : other }, Enter, Enter });
+            }
+            else
+            {
+                input.AddRange(new object[] { where == "All" ? "A" : "X", Enter });
+            }
+
+            Run(session, input.ToArray());
+            Assert.True(Coloured(session, current) || Coloured(session, other));
+
+            Run(session, "LAYERP");
+
+            Assert.Equal(first, Coloured(session, current));
+            Assert.Equal(second, Coloured(session, other));
+        }
+
         [Fact]
         public void AFreezeInAllViewportsFromAViewport_GoesBackInThatViewportAlone()
         {

@@ -4385,8 +4385,9 @@ spacings and the origin and X axis of every item, and AUDIT found 0 errors in ea
 
 ARRAYPATH also takes a 3D polyline that is not fitted to a curve: the array is associative, stored as AutoCAD 2021 stores it,
 and its items stand along the path's length with its height (on 20 mm steps along (0,0,0), (100,0,0), (100,50,20) the last two
-are at (100, 18.5695, 7.4278) and (100, 37.1391, 14.8556)). An item turns by the direction of the path in plan; AutoCAD 2021 turns it
-up to 1.2 degrees more on a leg that climbs. Align items is kept for the next ARRAYPATH of the session, through U, as
+are at (100, 18.5695, 7.4278) and (100, 37.1391, 14.8556)). An item turns by the direction of the path in plan. AutoCAD 2021 turns it
+otherwise where the path climbs after a bend (by 2.6 degrees on the second leg of (0,0,0), (100,0,0), (100,100,50)), and
+where the path starts straight up it turns the items by 180 degrees. Align items is kept for the next ARRAYPATH of the session, through U, as
 AutoCAD 2021 keeps it.
 
 ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and the Rectangular, Polar and PAth types of ARRAY) follow `ARRAYASSOCIATIVITY` (1 at
@@ -4511,10 +4512,14 @@ to meet it, the one picked first held and the others moved to it, and is one und
 constraints already there nothing changes and the history says `Constraints cannot be satisfied.`, and a constraint the others
 already imply is refused as over-constraining (AutoCAD's console says nothing for these). The same constraint asked again on
 the same objects or points, in either order, is answered `The constraint already exists on the selected objects.`, as AutoCAD
-2021 answers it (a dimension after its value is typed). Where both lines are held by fixes, whole or at both ends,
-GCHORIZONTAL, GCVERTICAL, GCPARALLEL and GCPERPENDICULAR add nothing and say nothing, as AutoCAD 2021 does, and so does
-GCEQUAL of two lines fixed at their ends. GCCOINCIDENT moves only as far as the point needs; AutoCAD 2021 moves a free second
-line, arc or polyline segment bodily. The prompts were read from AutoCAD's
+2021 answers it (a dimension after its value is typed; a horizontal or vertical one with its points in the same order, of
+which AutoCAD's console says nothing, is refused as over-constraining). Where fixes hold both objects, GCHORIZONTAL,
+GCVERTICAL, GCPARALLEL, GCPERPENDICULAR and GCCOLLINEAR of lines fixed whole or at both ends, and GCCONCENTRIC, GCEQUAL and
+GCTANGENT of circles and arcs fixed whole (or of one and a fixed line), add nothing and say nothing, as AutoCAD 2021 does.
+GCEQUAL of two lines fixed whole is added, their ends running along them, and so is GCHORIZONTAL or GCVERTICAL of two of
+their points; of lines fixed at their ends GCEQUAL adds nothing. GCCOINCIDENT of two points moves a second line or arc that
+nothing but GCHORIZONTAL or GCVERTICAL holds bodily to the first point, and of a polyline the segment picked (at a vertex,
+the one that starts there), as AutoCAD 2021 does. The prompts were read from AutoCAD's
 console, and the files written here were loaded into it.
 
 **Geometric constraints.** GCCOINCIDENT (`Select first point or [Object/Autoconstrain] <Object>:`, a point and a point, or a point
@@ -7226,8 +7231,9 @@ selected rows at once), or one change made on its own, as the layer box makes on
 deleted since is left out. It takes back the freeze of new viewports (VPLAYER Vpvisdflt) too, and the freezes, thaws and
 overrides of layers in viewports. VPLAYER's freezes and thaws go back only in the viewport that was current when they were
 made (the sheet's own in paper space), as in AutoCAD 2021: a freeze of another viewport picked from paper space leaves `*No
-previous layer status*`, and after VPLAYER Freeze All inside a viewport LAYERP thaws that viewport alone. The overrides,
-LAYFRZ and the Layer manager are taken back in whichever viewport they were made. A previously current layer frozen while LAYERPMODE was off is thawed so it can become current again (leaving its other properties as they are), as AutoCAD 2021 does. The words are AutoCAD 2021's: `Restored previous layer status.`, then where they apply `*Warning*
+previous layer status*`, and after VPLAYER Freeze All inside a viewport LAYERP thaws that viewport alone. The overrides
+VPLAYER writes from inside a viewport go back in that viewport alone, those it writes from paper space in every one, as in
+AutoCAD 2021. A previously current layer frozen while LAYERPMODE was off is thawed so it can become current again (leaving its other properties as they are), as AutoCAD 2021 does. The words are AutoCAD 2021's: `Restored previous layer status.`, then where they apply `*Warning*
 The current layer is turned off.`, `*Note* The previously current layer was not set because it no longer exists.` and `*Note*
 The linetype of one or more layers could not be restored because the linetype is no longer loaded.`; with nothing kept
 `*No previous layer status*`. LAYERP is one undo step, so U after it brings the change back, and the next LAYERP takes it

@@ -5,9 +5,13 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 **FIXED.** A constraint asked again on the same objects is answered `The constraint already exists on the selected objects.`,
-as AutoCAD 2021 answers it; it was refused as over-constraining, or added twice. Between lines held by fixes, GCHORIZONTAL,
-GCVERTICAL, GCPARALLEL, GCPERPENDICULAR (and GCEQUAL of lines fixed at their ends) add and say nothing, as AutoCAD does; they
-were refused.
+as AutoCAD 2021 answers it; it was refused as over-constraining, or added twice. Between objects held by fixes GCHORIZONTAL,
+GCVERTICAL, GCPARALLEL, GCPERPENDICULAR, GCCOLLINEAR, GCCONCENTRIC, GCTANGENT and GCEQUAL (of lines fixed whole GCEQUAL is
+still added) add and say nothing, as AutoCAD does; they were refused.
+
+**FIXED.** GCCOINCIDENT of two points moves a free second line, arc or polyline segment bodily to the first point, as AutoCAD
+2021 does; it moved the picked point alone and stretched the object. Of 1,400 random sets of constraints, 216 more now end
+as in AutoCAD and 5 that agreed no longer do.
 
 **FIXED.** A new value of an angle constraint whose second line has lines or arcs tied to it end to end turns them all about
 one point, rigidly, as AutoCAD 2021 does; only the second line turned and the tied ends were stretched.
@@ -15,8 +19,8 @@ one point, rigidly, as AutoCAD 2021 does; only the second line turned and the ti
 **FIXED.** ARRAYPATH along a 3D polyline makes an associative array, as AutoCAD 2021 does; it made separate items. Align
 items is the default of the next ARRAYPATH of the session.
 
-**FIXED.** LAYERP takes back VPLAYER's freezes and thaws only in the viewport that was current when they were made, as AutoCAD
-2021 does; it took them back in any viewport.
+**FIXED.** LAYERP takes back VPLAYER's freezes and thaws only in the viewport that was current when they were made, and the
+overrides written from inside a viewport only in that one, as AutoCAD 2021 does; it took them back in any viewport.
 
 **FIXED.** What a file brought by `vl-load-all` into another drawing prints, and what the reactors it raises there print, is
 shown in that drawing; it was thrown away.
@@ -27,6 +31,7 @@ shown in that drawing; it was thrown away.
 **CHANGED.** A script or a routine that sets variables the app keeps one after another writes the settings file once, at its
 end (at the latest five seconds after the first change), as the sets of a program do; it wrote it once each. A SETVAR typed
 by hand is kept at once, as before.
+
 **NEW.** A damaged DWG is recovered: RECOVER reads what is there, OPEN asks whether to recover it, and Remote, MCP and
 Python take `recover` (false by default; `app.Open(path, true)`, `open_drawing(path, recover=True)`). The damaged file is
 never written over.
@@ -274,6 +279,9 @@ of DIMARC under DIMTXTDIRECTION.
 **NEW.** MCP: `list_drawings`, `switch_drawing` and `close_drawing`, for a server attached to an app with several drawings
 open (a close of a modified drawing refuses unless told to save or discard). Python: `drawing.activate()` shows a drawing
 of the app.
+
+**FIXED.** A copy written by MCP's `save_as` or by Remote's `SaveCopy` is told to the drawing's save events, the LISP
+reactors `:vlr-beginSave` and `:vlr-saveComplete` among them, with the path of the copy, as SAVE to another name is.
 
 **CHANGED.** SAVEALL no longer ends the commands waiting in the drawings it saves (a LINE left after its first segments in
 another drawing is still asking for its next point), as AutoCAD 2021's SAVEALL does; what they have drawn is saved.

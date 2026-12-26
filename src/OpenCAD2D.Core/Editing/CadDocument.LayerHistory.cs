@@ -39,6 +39,12 @@ namespace OpenCAD2D
         internal string LayerFreezesKeptIn { get; set; }
 
         /// <summary>
+        /// The handle of the one viewport whose overrides are kept for LAYERP while VPLAYER writes, the floating viewport
+        /// current then; null, as from paper space, for every viewport written in.
+        /// </summary>
+        internal string LayerOverridesKeptIn { get; set; }
+
+        /// <summary>
         /// Opens a set of layer changes that LAYERP takes back together, as the Layer manager does for the length of its
         /// dialog: the changes made until <see cref="EndLayerSet"/> are one set, each still its own undo step. Sets nest; the
         /// outermost counts.
@@ -562,6 +568,18 @@ namespace OpenCAD2D
 
                 foreach (DxfViewport viewport in viewports)
                 {
+                    if (
+                        document.LayerOverridesKeptIn != null
+                        && !string.Equals(
+                            viewport.Handle,
+                            document.LayerOverridesKeptIn,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                    {
+                        continue;
+                    }
+
                     if (_watched.Add(viewport.Handle + "|" + layer.Name))
                     {
                         _overrides.Add(CadOverrideLook.Of(layer, viewport));

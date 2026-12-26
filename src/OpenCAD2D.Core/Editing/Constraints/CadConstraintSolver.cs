@@ -431,7 +431,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The coordinates of an object that are an x (0) or a y (1) of a point, and -1 for a radius or ratio: the layout of <see cref="CadShapeKind"/>.</summary>
-        private static int Axis(CadShapeKind kind, int index) =>
+        internal static int Axis(CadShapeKind kind, int index) =>
             kind == CadShapeKind.Circle ? (index < 2 ? index : -1)
             : kind == CadShapeKind.Arc
                 ? (

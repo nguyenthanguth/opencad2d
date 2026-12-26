@@ -143,7 +143,12 @@ namespace OpenCAD2D.Mcp
                 return done.LeftOut;
             }
 
-            return CadCopyWriter.Write(McpKit.Snapshot(drawing), full, kind, code);
+            CadDocument source = McpKit.Snapshot(drawing);
+
+            // A file's own drawing is told of the copy as of a save; an app's is told by the app.
+            return drawing is LocalBackend
+                ? source.ToldAsCopy(full, () => CadCopyWriter.Write(source, full, kind, code))
+                : CadCopyWriter.Write(source, full, kind, code);
         }
 
         /// <summary>Writes the drawing as it stands as a DXF of its own version, replacing a file of the name, for <c>dump_drawing</c>.</summary>
@@ -151,7 +156,11 @@ namespace OpenCAD2D.Mcp
         {
             if (
                 drawing is RemoteBackend app
-                && app.TryInApp(RemoteOps.SaveCopy, d => d.SaveCopy(full, "dxf", null, true), out CadRemoteSavedCopy _)
+                && app.TryInApp(
+                    RemoteOps.SaveCopy,
+                    d => d.SaveCopy(full, "dxf", null, true, quiet: true),
+                    out CadRemoteSavedCopy _
+                )
             )
             {
                 return;
@@ -178,7 +187,7 @@ namespace OpenCAD2D.Mcp
                     if (
                         app.TryInApp(
                             RemoteOps.SaveCopy,
-                            d => d.SaveCopy(temporary, "dxf", null, true),
+                            d => d.SaveCopy(temporary, "dxf", null, true, quiet: true),
                             out CadRemoteSavedCopy _
                         )
                     )

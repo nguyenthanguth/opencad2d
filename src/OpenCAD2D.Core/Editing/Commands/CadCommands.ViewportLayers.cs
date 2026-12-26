@@ -331,12 +331,14 @@ namespace OpenCAD2D
 
                     Said(
                         c,
-                        CadViewportLayerEditor.RemovePropertyOverride(
-                            c.Document,
-                            layersToRemove.Value,
-                            targetsToRemove.Value,
-                            property,
-                            c.Command.Name
+                        KeepingOverrides(c, () =>
+                            CadViewportLayerEditor.RemovePropertyOverride(
+                                c.Document,
+                                layersToRemove.Value,
+                                targetsToRemove.Value,
+                                property,
+                                c.Command.Name
+                            )
                         )
                     );
                     continue;
@@ -462,6 +464,22 @@ namespace OpenCAD2D
             }
         }
 
+        // AutoCAD 2021: from a floating viewport LAYERP takes back the overrides VPLAYER wrote in that one alone; from paper
+        // space those of every viewport written in.
+        private static CadEditResult KeepingOverrides(CadCommandContext c, Func<CadEditResult> edit)
+        {
+            c.Document.LayerOverridesKeptIn = c.Document.ActiveViewport?.Handle;
+
+            try
+            {
+                return edit();
+            }
+            finally
+            {
+                c.Document.LayerOverridesKeptIn = null;
+            }
+        }
+
         /// <summary>Asks layers and viewports for a VPLAYER property override and applies <paramref name="apply"/> to all the pairs in one edit.</summary>
         private static IEnumerable<CadPrompt> ApplyViewportOverride(
             CadCommandContext c,
@@ -492,7 +510,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            Said(c, apply(viewportsRef.Value, layersRef.Value));
+            Said(c, KeepingOverrides(c, () => apply(viewportsRef.Value, layersRef.Value)));
         }
 
         /// <summary>
