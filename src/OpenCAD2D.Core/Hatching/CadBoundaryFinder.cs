@@ -804,25 +804,49 @@ namespace OpenCAD2D
 
         // AutoCAD 2021 flags some objects selected inside another External as well as Outermost (17), and gives each a hatch of
         // its own where the hatches are separate: an island whose first point lies on the loop round it, or is level with the
-        // centre of the circle round it (two concentric circles 8 and 3: 17; the inner one 10 above the centre: 16). Only a
-        // circle and a polyline selected by itself are known to be so.
+        // first point of the circle round it, or of the ellipse round it whose major axis runs to the right (two concentric
+        // circles 8 and 3: 17; the inner one 10 above the centre: 16; in an ellipse whose major axis runs to the left or is
+        // turned by 34 degrees, 16). Circles, polylines, ellipses and splines selected by themselves are known to be so, a
+        // loop that touches the one round it too; a spline that starts on the loop round it is not.
         private static void FlagExternalIslands(CadDocument document, List<CadBoundaryLoop> loops, double tol)
         {
             // The outer loops of one object each, its kind looked up once: a pick of 300 islands tries each against each.
-            var rounds = new List<(CadBoundaryLoop Loop, bool Circle)>();
+            var rounds = new List<(CadBoundaryLoop Loop, DxfEntity Source, GeoPoint2 Low, GeoPoint2 High)>();
 
             foreach (CadBoundaryLoop loop in loops)
             {
-                if (loop.Depth == 0 && loop.Sources.Count == 1 && loop.Vertices.Count >= 2)
+                if (loop.Depth == 0 && loop.Sources.Count == 1 && loop.Outline.Count > 0)
                 {
-                    rounds.Add((loop, document.FindEntity(loop.Sources[0]) is DxfCircle));
+                    double minX = double.MaxValue;
+                    double minY = double.MaxValue;
+                    double maxX = double.MinValue;
+                    double maxY = double.MinValue;
+
+                    foreach (GeoPoint2 p in loop.Outline)
+                    {
+                        minX = Math.Min(minX, p.X);
+                        minY = Math.Min(minY, p.Y);
+                        maxX = Math.Max(maxX, p.X);
+                        maxY = Math.Max(maxY, p.Y);
+                    }
+
+                    // A chord of the outline may fall inside a circle's own side by its sag.
+                    double margin = tol + 0.01 * Math.Max(maxX - minX, maxY - minY);
+                    rounds.Add(
+                        (
+                            loop,
+                            document.FindEntity(loop.Sources[0]),
+                            new GeoPoint2(minX - margin, minY - margin),
+                            new GeoPoint2(maxX + margin, maxY + margin)
+                        )
+                    );
                 }
             }
 
             foreach (CadBoundaryLoop island in loops)
             {
                 if (
-                    island.Depth != 1
+                    island.Depth > 1
                     || !island.Selected
                     || island.IsTextbox
                     || island.IsOpen
@@ -834,37 +858,82 @@ namespace OpenCAD2D
 
                 DxfEntity own = document.FindEntity(island.Sources[0]);
 
-                if (!(own is DxfCircle || own is DxfPolyline) || island.Vertices.Count < 2)
+                if (
+                    !(own is DxfEllipse || own is DxfSpline)
+                    && !((own is DxfCircle || own is DxfPolyline) && island.Vertices.Count >= 2)
+                )
                 {
                     continue;
                 }
 
                 // A circle starts at 0 degrees, the second corner of its loop.
-                GeoPoint2 first = island.Vertices[own is DxfCircle ? 1 : 0];
+                GeoPoint2 first =
+                    own is DxfCircle ? island.Vertices[1]
+                    : own is DxfPolyline ? island.Vertices[0]
+                    : Start((DxfCurve)own);
 
-                foreach ((CadBoundaryLoop round, bool circle) in rounds)
+                foreach ((CadBoundaryLoop round, DxfEntity source, GeoPoint2 low, GeoPoint2 high) in rounds)
                 {
                     bool external;
 
-                    if (circle)
+                    // An outer loop is asked only of a larger one, and no island of a loop its first point is outside the box of.
+                    if (
+                        round == island
+                        || (island.Depth == 0 && round.Area <= island.Area)
+                        || first.X < low.X
+                        || first.X > high.X
+                        || first.Y < low.Y
+                        || first.Y > high.Y
+                    )
+                    {
+                        continue;
+                    }
+
+                    if (source is DxfCircle && round.Vertices.Count >= 2)
                     {
                         double radius = round.Vertices[0].DistanceTo(round.Vertices[1]) / 2.0;
                         GeoPoint2 centre = round.Vertices[0] + (round.Vertices[1] - round.Vertices[0]) / 2.0;
                         double from = first.DistanceTo(centre);
                         external =
-                            Math.Abs(from - radius) <= tol || (from < radius && Math.Abs(first.Y - centre.Y) <= tol);
+                            Math.Abs(from - radius) <= tol
+                                ? !(own is DxfSpline)
+                                : from < radius && Math.Abs(first.Y - centre.Y) <= tol;
+
+                        // An outer loop counts where part of it lies inside this one.
+                        if (island.Depth == 0)
+                        {
+                            external = external && island.Outline.Any(p => p.DistanceTo(centre) < radius - tol);
+                        }
                     }
                     else
                     {
-                        external = OnOutline(round.Outline, first, tol);
+                        external = OnOutline(round.Outline, first, tol)
+                            ? !(own is DxfSpline)
+                            : source is DxfEllipse ellipse
+                                && ellipse.MajorAxis.X > 0.0
+                                && Math.Abs(ellipse.MajorAxis.Y) <= tol
+                                && Math.Abs(first.Y - Start(ellipse).Y) <= tol
+                                && Inside(round.Outline, first);
+
+                        if (island.Depth == 0)
+                        {
+                            external =
+                                external
+                                && island.Outline.Any(p =>
+                                    Inside(round.Outline, p) && !OnOutline(round.Outline, p, tol)
+                                );
+                        }
                     }
 
                     if (external)
                     {
                         island.Flags = DxfHatchLoopTypes.External | DxfHatchLoopTypes.Outermost;
+                        break;
                     }
                 }
             }
+
+            GeoPoint2 Start(DxfCurve curve) => new GeoPoint2(curve.StartPoint.X, curve.StartPoint.Y);
         }
 
         private static bool OnOutline(IReadOnlyList<GeoPoint2> outline, GeoPoint2 point, double tol)

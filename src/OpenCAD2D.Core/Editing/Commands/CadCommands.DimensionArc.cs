@@ -664,7 +664,10 @@ namespace OpenCAD2D
             // Words of no height draw no arc symbol: a zero-radius arc is no shape, and AutoCAD 2021 draws none with no words.
             if (text != null && symbol != 2 && tall > 0.0)
             {
-                var x = new GeoVector2(Math.Cos(text.Rotation), Math.Sin(text.Rotation));
+                // Under DIMTXTDIRECTION the words run the other way, and AutoCAD 2021 turns the symbol half round about their middle
+                // with them: it stands at their other end, or under them for DIMARCSYM 1.
+                double turned = style.Dimtxtdirection ? text.Rotation - Math.PI : text.Rotation;
+                var x = new GeoVector2(Math.Cos(turned), Math.Sin(turned));
                 var y = new GeoVector2(-x.Y, x.X);
                 double width = WordsWidth(style, words, height, out _);
                 GeoPoint2 at = P2(text.Location);
@@ -673,14 +676,14 @@ namespace OpenCAD2D
                         ? new DxfArc(
                             P3(at - x * (width / 2.0 + tall) - y * (0.4 * tall)),
                             0.8 * tall,
-                            Turned(text.Rotation),
-                            Turned(text.Rotation + Math.PI)
+                            Turned(turned),
+                            Turned(turned + Math.PI)
                         )
                         : new DxfArc(
                             P3(at + y * (0.0125 * tall)),
                             1.0875 * tall,
-                            Turned(text.Rotation + Math.Atan2(0.7875, 0.75)),
-                            Turned(text.Rotation + Math.PI - Math.Atan2(0.7875, 0.75))
+                            Turned(turned + Math.Atan2(0.7875, 0.75)),
+                            Turned(turned + Math.PI - Math.Atan2(0.7875, 0.75))
                         );
                 Picture(mark);
                 Tag(mark, CadStylePart.ArcSymbol);

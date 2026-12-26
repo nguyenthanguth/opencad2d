@@ -167,6 +167,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Select objects"))
                 {
+                    DropPickedTextIslands(picks);
                     yield return CadPrompt.ForSelection();
                     IReadOnlyList<CadBoundaryLoop> loops = LoopsOfSelected(c, out int passed);
 
@@ -386,6 +387,22 @@ namespace OpenCAD2D
             settings.PatternType == CadHatchType.Solid ? settings.SolidPatternName
             : settings.PatternType == CadHatchType.UserDefined ? settings.UserPatternName
             : settings.PatternName;
+
+        /// <summary>
+        /// Takes the islands round texts out of the areas found by points picked, as AutoCAD 2021 does when Select objects is
+        /// answered after them, with nothing selected too: of a rectangle with a text and a circle in it, picked inside, the
+        /// hatch keeps the circle alone. A point picked afterwards finds its texts again.
+        /// </summary>
+        private static void DropPickedTextIslands(List<IReadOnlyList<CadBoundaryLoop>> picks)
+        {
+            for (int i = 0; i < picks.Count; i++)
+            {
+                if (picks[i].Any(l => l.IsTextbox && !l.Selected))
+                {
+                    picks[i] = picks[i].Where(l => !l.IsTextbox || l.Selected).ToList().AsReadOnly();
+                }
+            }
+        }
 
         /// <summary>
         /// Whether the outer loop of a new area is one of the outer loops of the areas already picked: the same objects round the
@@ -625,11 +642,11 @@ namespace OpenCAD2D
                     }
                 }
 
-                // A hatch flags its loops by their depth within it. Of three concentric circles 15, 10 and 5, the middle
-                // one is a hatch of its own, and AutoCAD 2021 flags the inner one Outermost (16) in both hatches.
+                // In a hatch split so AutoCAD 2021 flags every loop but its outer one Outermost (16): of four concentric
+                // circles 40, 20, 10 and 5 the two hatches are flagged [1, 16, 16] and [17, 16, 16].
                 foreach (CadBoundaryLoop loop in area)
                 {
-                    if (loop.Depth > 1 && !area.Exists(o => o != root && Nested(loop, o, tolerance)))
+                    if (loop != root && loop.Depth > 1)
                     {
                         loop.Depth = 1;
                     }

@@ -178,7 +178,7 @@ namespace OpenCAD2D
         internal static double TurnOf(DxfHatch hatch, CadHatchPattern pattern) =>
             TryTurnOf(hatch, pattern, out double turn) ? turn : 0.0;
 
-        private static bool TryTurnOf(DxfHatch hatch, CadHatchPattern pattern, out double turn)
+        internal static bool TryTurnOf(DxfHatch hatch, CadHatchPattern pattern, out double turn)
         {
             turn = 0.0;
 
