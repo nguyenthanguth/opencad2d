@@ -2026,22 +2026,10 @@ namespace OpenCAD2D.Lisp
                     }
 
                     // An annotative object is changed at the annotation scale of its space, as entget listed it (AutoCAD 2021).
-                    Action keptScales = null;
-                    bool placed = false;
-
-                    if (target is DxfDimension shown)
-                    {
-                        keptScales = CadCommands.KeepContexts(shown);
-                        CadCommands.AtShownScale(s.Document, shown, () =>
-                            target.Item.File.ReplaceTail(target.Item, 0, written)
-                        );
-                    }
-                    else
-                    {
-                        placed = CadCommands.AtShownScale(s.Document, target, () =>
-                            target.Item.File.ReplaceTail(target.Item, 0, written)
-                        );
-                    }
+                    Action keptScales = target is DxfDimension shown ? CadCommands.KeepContexts(shown) : null;
+                    bool placed = CadCommands.AtShownScale(s.Document, target, () =>
+                        target.Item.File.ReplaceTail(target.Item, 0, written)
+                    );
 
                     if (solid != null)
                     {
@@ -3901,6 +3889,7 @@ namespace OpenCAD2D.Lisp
             // The groups of the look (linetype, colour ...) go where AutoCAD writes them, after the layer and before the subclass.
             List<KeyValuePair<int, object>> look = groups.FindAll(p => LispEntityData.IsHeadCode(p.Key));
             var body = groups.FindAll(p => !LispEntityData.IsHeadCode(p.Key));
+
             List<KeyValuePair<int, object>> placed =
                 type == "ATTDEF" ? AttributeMarked(type, body) : LispEntityData.Marked(type, body);
             var text = new StringBuilder();

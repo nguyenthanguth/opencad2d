@@ -54,7 +54,7 @@ namespace OpenCAD2D.Lisp
                 bool placed = CadCommands.AtShownScale(Document, e, () =>
                 {
                     CadCommands.GiveShown(Document, e);
-                    change((T)e);
+                    OnRecordAlone(e, () => change((T)e));
                 });
 
                 if (places && !placed && e is DxfDBText text)
@@ -62,6 +62,33 @@ namespace OpenCAD2D.Lisp
                     LispDrawing.AlignText(Document, text);
                 }
             });
+
+        // A setter of the library writes an annotative object into the context of the scale 1:1, or the default, whatever the
+        // current scale is. The change is made with the contexts out of its sight, on the record alone, as entmod writes it;
+        // what the current scale keeps of it is written by AtShownScale. A dimension is changed as C8's rule changes it.
+        private void OnRecordAlone(DxfEntity e, Action change)
+        {
+            DxfFile file = Document.Database.File;
+            string contexts =
+                e is DxfDimension || !IsAnnotative(e) || !file.HoldsObjects ? null : file.ExtensionDictionaryOf(e.Item);
+
+            if (contexts == null)
+            {
+                change();
+                return;
+            }
+
+            file.SetExtensionDictionary(e.Item, null);
+
+            try
+            {
+                change();
+            }
+            finally
+            {
+                file.SetExtensionDictionary(e.Item, contexts);
+            }
+        }
 
         private Table EntityTable(DxfEntity entity)
         {
@@ -240,6 +267,20 @@ namespace OpenCAD2D.Lisp
             {
                 case DxfRotatedDimension _:
                     return "Rotated Dimension";
+                case DxfRadialDimension _:
+                    return "Radial Dimension";
+                case DxfDiametricDimension _:
+                    return "Diametric Dimension";
+                case DxfOrdinateDimension _:
+                    return "Ordinate Dimension";
+                case DxfLineAngularDimension2 _:
+                    return "Angular Dimension";
+                case DxfPoint3AngularDimension _:
+                    return "3 Point Angular Dimension";
+                case DxfArcDimension _:
+                    return "Arc";
+                case DxfTable _:
+                    return "Table";
                 case DxfAlignedDimension _:
                     return "Aligned Dimension";
                 case DxfAttributeDefinition _:
@@ -426,13 +467,15 @@ namespace OpenCAD2D.Lisp
             t.Flag("Closed", "Closed", () => e.Closed);
             t.Add("Degree", "int", "Degree", () => e.Degree);
             t.Flag("HasFitData", null, () => e.HasFitData);
-            t.Add("NumFitPoints", "int", "Number of fit points", () => e.NumFitPoints);
-            t.Real("FitTolerance", "Fit tolerance", () => e.FitTolerance);
+            t.Add("NumFitPoints", "int", "Number of fit points", () => e.HasFitData ? e.NumFitPoints : throw Fail());
+            t.Real("FitTolerance", "Fit tolerance", () => e.HasFitData ? e.FitTolerance : throw Fail());
             t.Point("StartPoint", "Start", () => e.StartPoint);
             t.Point("EndPoint", "End", () => e.EndPoint);
             t.Real("StartParam", null, () => e.StartParam);
             t.Real("EndParam", null, () => e.EndParam);
-            t.Real("Area", "Area", () => LispDrawing.AreaOf(e) ?? throw Fail());
+
+            // An open spline encloses nothing here (AutoCAD 2021), whatever the AREA command measures of one.
+            t.Real("Area", "Area", () => (e.Closed ? LispDrawing.AreaOf(e) : null) ?? throw Fail());
         }
 
         private void Point(Table t, DxfDBPoint e)
@@ -464,7 +507,7 @@ namespace OpenCAD2D.Lisp
             t.Real(
                 "ConstantWidth",
                 "Global width",
-                () => e.ConstantWidth,
+                () => OneWidth(e),
                 v =>
                 {
                     double width = v >= 0.0 ? v : throw Fail();
@@ -485,6 +528,26 @@ namespace OpenCAD2D.Lisp
             t.Real("EndParam", null, () => e.EndParam);
             Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v);
             t.Add("Vertices", "AcDbPolylineVertex", null, null).Items = Vertices(e);
+        }
+
+        // A polyline whose segments are of several widths has no global one (AutoCAD 2021).
+        private static double OneWidth(DxfPolyline e)
+        {
+            double width = e.ConstantWidth;
+
+            for (int i = 0; i < e.NumberOfVertices; i++)
+            {
+                double start = e.GetStartWidthAt(i);
+                double end = e.GetEndWidthAt(i);
+
+                // The last vertex of an open polyline starts no segment.
+                if ((i < e.NumberOfVertices - 1 || e.Closed) && (start != end || start != e.GetStartWidthAt(0)))
+                {
+                    throw Fail();
+                }
+            }
+
+            return width;
         }
 
         // (getpropertyvalue pl "Vertices" 1 "Bulge"): the collection, the vertex from 0, the member.
@@ -518,8 +581,9 @@ namespace OpenCAD2D.Lisp
                     "Vertex",
                     () =>
                     {
+                        // A point of the polyline's plane, with no third number (AutoCAD 2021, elevation 3: (10 0 0)).
                         GeoPoint2 at = e.GetPoint2dAt(i);
-                        return new GeoPoint3(at.X, at.Y, e.Elevation);
+                        return new GeoPoint3(at.X, at.Y, 0.0);
                     },
                     p => Change<DxfPolyline>(e, "Vertex", x => x.SetPointAt(i, new GeoPoint2(p.X, p.Y)))
                 );
@@ -565,9 +629,10 @@ namespace OpenCAD2D.Lisp
         // What the current annotation scale shows of an annotative object, where the record holds another scale's.
         private IReadOnlyDictionary<int, double> ShownNumbers(DxfEntity e)
         {
-            IReadOnlyList<DxfTypedValue> groups = CadCommands.ShownGroups(Document, e, e.Item.Groups);
+            IReadOnlyList<DxfTypedValue> own = e.Item.Groups;
+            IReadOnlyList<DxfTypedValue> groups = CadCommands.ShownGroups(Document, e, own);
 
-            if (ReferenceEquals(groups, e.Item.Groups))
+            if (ReferenceEquals(groups, own))
             {
                 return null;
             }
@@ -590,16 +655,31 @@ namespace OpenCAD2D.Lisp
             return numbers;
         }
 
-        private GeoPoint3 ShownPoint(DxfEntity e, int code, GeoPoint3 kept)
+        // A point the current scale shows, where a list holds it: in the world, or in the plane of the normal given.
+        private GeoPoint3 ShownPoint(DxfEntity e, int code, GeoPoint3 kept, GeoVector3? plane = null)
         {
             IReadOnlyDictionary<int, double> n = ShownNumbers(e);
-            return n != null && n.ContainsKey(code)
-                ? new GeoPoint3(
-                    n[code],
-                    n.TryGetValue(code + 10, out double y) ? y : kept.Y,
-                    n.TryGetValue(code + 20, out double z) ? z : kept.Z
-                )
-                : kept;
+
+            if (n == null || !n.ContainsKey(code))
+            {
+                return kept;
+            }
+
+            var listed = new GeoPoint3(
+                n[code],
+                n.TryGetValue(code + 10, out double y) ? y : 0.0,
+                n.TryGetValue(code + 20, out double z) ? z : 0.0
+            );
+            return plane is GeoVector3 normal ? DxfEntity.OcsToWorld(normal, listed) : listed;
+        }
+
+        // Group 53 of a dimension's list, its words' turn, is in degrees too.
+        private double ShownTurn(DxfDimension e)
+        {
+            IReadOnlyDictionary<int, double> n = ShownNumbers(e);
+            return n == null ? e.TextRotation
+                : n.TryGetValue(53, out double degrees) ? degrees * Math.PI / 180.0
+                : 0.0;
         }
 
         // Group 50 of the list is in degrees.
@@ -656,19 +736,22 @@ namespace OpenCAD2D.Lisp
                     }
                 }
             );
+            // AutoCAD 2021 sets a TEXT's and no MTEXT's.
             t.Real(
                 "ModelTextHeight",
                 "Model text height",
                 () => Height(false),
-                v =>
-                {
-                    Positive(v);
-
-                    if (IsAnnotative(e))
+                setModel == null
+                    ? (Action<double>)null
+                    : v =>
                     {
-                        setModel(v);
+                        Positive(v);
+
+                        if (IsAnnotative(e))
+                        {
+                            setModel(v);
+                        }
                     }
-                }
             );
         }
 
@@ -692,7 +775,15 @@ namespace OpenCAD2D.Lisp
         private void Words(Table t, DxfDBText e)
         {
             bool attribute = e.Item.Type != "TEXT";
-            int justify = LispActiveX.AlignmentOf(e);
+            // The mode across is each annotation scale's own; up and down is every scale's.
+            int horizontal = CadCommands
+                .ShownGroups(Document, e, e.Item.Groups)
+                .Where(g => g.TypeCode == 72)
+                .Select(g => int.Parse(g.Value.Trim(), CultureInfo.InvariantCulture))
+                .DefaultIfEmpty(0)
+                .First();
+            int vertical = (int)e.VerticalMode;
+            int justify = vertical == 0 ? horizontal : 6 + ((3 - vertical) * 3) + horizontal;
 
             void Justify(int alignment)
             {
@@ -708,7 +799,7 @@ namespace OpenCAD2D.Lisp
                 {
                     using (new LispActiveX.MeasuringScope(Document))
                     {
-                        LispActiveX.SetAlignment(x, alignment);
+                        Justified(x, alignment);
                     }
                 });
             }
@@ -733,7 +824,7 @@ namespace OpenCAD2D.Lisp
                 t.Point(
                     "Position",
                     "Position",
-                    () => ShownPoint(e, 10, e.Position),
+                    () => ShownPoint(e, 10, e.Position, e.Normal),
                     justify == 0 || justify == 3 || justify == 5
                         ? p => Change<DxfDBText>(e, "Position", x => x.Position = p, places: true)
                         : (Action<GeoPoint3>)null
@@ -745,9 +836,20 @@ namespace OpenCAD2D.Lisp
                 t.Point(
                     "AlignmentPoint",
                     "Text alignment",
-                    () => ShownPoint(e, 11, e.AlignmentPoint),
+                    () => ShownPoint(e, 11, e.AlignmentPoint, e.Normal),
                     justify != 0
-                        ? p => Change<DxfDBText>(e, "Alignment point", x => x.AlignmentPoint = p, places: true)
+                        ? p =>
+                            Change<DxfDBText>(
+                                e,
+                                "Alignment point",
+                                x =>
+                                {
+                                    // The first point goes to the plane of the second: a text has one elevation.
+                                    x.Position += x.Normal * (p - x.Position).DotProduct(x.Normal);
+                                    x.AlignmentPoint = p;
+                                },
+                                places: true
+                            )
                         : (Action<GeoPoint3>)null
                 );
             }
@@ -763,26 +865,20 @@ namespace OpenCAD2D.Lisp
                 }
             );
             TextHeights(t, e, v => Change<DxfDBText>(e, "Height", x => x.Height = v, places: true));
-            t.Add(
-                "HorizontalMode",
-                "AcDb::TextHorzMode",
-                null,
-                () => (int)e.HorizontalMode,
-                v => Modes(Whole(v), (int)e.VerticalMode)
-            );
+            t.Add("HorizontalMode", "AcDb::TextHorzMode", null, () => horizontal, v => Modes(Whole(v), vertical));
             t.Add(
                 "VerticalMode",
                 "AcDb::TextVertMode",
                 null,
                 () => (int)e.VerticalMode,
-                v => Modes((int)e.HorizontalMode, Whole(v))
+                v => Modes(horizontal, Whole(v))
             );
             t.Add("Justify", "AcDbText::AcTextAlignment", "Justify", () => justify, v => Justify(Whole(v)));
             t.Real(
                 "Rotation",
                 "Rotation",
                 () => ShownRotation(e, e.Rotation),
-                v => Change<DxfDBText>(e, "Rotation", x => x.Rotation = v, places: true)
+                v => Change<DxfDBText>(e, "Rotation", x => x.Rotation = CadUnits.NormalizeAngle(v), places: true)
             );
             t.Text("TextString", "AcString", attribute ? null : "Contents", () => e.TextString, v => SetWords(e, v));
             t.Id(
@@ -809,7 +905,7 @@ namespace OpenCAD2D.Lisp
                         throw Fail();
                     }
 
-                    Change<DxfDBText>(e, "Oblique", x => x.Oblique = v, places: true);
+                    Change<DxfDBText>(e, "Oblique", x => x.Oblique = CadUnits.NormalizeAngle(v), places: true);
                 }
             );
             t.Real(
@@ -824,6 +920,58 @@ namespace OpenCAD2D.Lisp
             );
             t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
             Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v);
+        }
+
+        // A new justification leaves the words where they stand, as AutoCAD 2021's property does (vla-put-Alignment does
+        // not): the text is held after by the point it was held by, one left, aligned or fitted by its first.
+        private void Justified(DxfDBText text, int alignment)
+        {
+            int was = LispActiveX.AlignmentOf(text);
+            bool spanned = was == 3 || was == 5;
+            bool spans = alignment == 3 || alignment == 5;
+
+            if (alignment == was)
+            {
+                return;
+            }
+
+            if (spanned && spans)
+            {
+                LispActiveX.SetAlignment(text, alignment);
+                return;
+            }
+
+            GeoPoint3 anchor = was == 0 || spanned ? text.Position : text.AlignmentPoint;
+
+            if (alignment == 0)
+            {
+                LispActiveX.SetAlignment(text, alignment);
+                text.Position = anchor;
+                return;
+            }
+
+            double width = 0.0;
+
+            // How wide the words are, by the measure that fits them: how far before its end they start held by the right.
+            if (spans)
+            {
+                LispActiveX.SetAlignment(text, (int)DxfTextHorizontalMode.TextRight);
+                text.AlignmentPoint = anchor;
+                LispDrawing.AlignText(Document, text);
+                width = (anchor - text.Position).Length;
+            }
+
+            LispActiveX.SetAlignment(text, alignment);
+
+            if (spans)
+            {
+                var along = new GeoVector3(Math.Cos(text.Rotation), Math.Sin(text.Rotation), 0.0);
+                text.Position = anchor;
+                text.AlignmentPoint = anchor + (along * width);
+                return;
+            }
+
+            text.AlignmentPoint = anchor;
         }
 
         private void Definition(Table t, DxfAttributeDefinition e)
@@ -893,14 +1041,15 @@ namespace OpenCAD2D.Lisp
             t.Text("Text", "AcString", null, () => e.Text.Replace("\r\n", "\n").Replace("\n", "\r\n"));
             t.Real("TextHeight", "Text height", Shown, Height);
             t.Real("Height", null, Shown, Height);
-            TextHeights(t, e, Height);
+            TextHeights(t, e, null);
             t.Real(
                 "Width",
                 "Defined width",
                 () => IsAnnotative(e) ? throw Fail() : e.Width,
                 v =>
                 {
-                    double width = v >= 0.0 ? v : throw Fail();
+                    // AutoCAD 2021 takes a negative width for none.
+                    double width = Math.Max(v, 0.0);
 
                     // An annotative MTEXT takes it and keeps the widths of its scales.
                     if (!IsAnnotative(e))
@@ -919,7 +1068,7 @@ namespace OpenCAD2D.Lisp
                         ? (Math.Atan2(y, x) + (2.0 * Math.PI)) % (2.0 * Math.PI)
                         : ShownRotation(e, e.Rotation);
                 },
-                v => Change<DxfMText>(e, "Rotation", x => x.Rotation = v)
+                v => Change<DxfMText>(e, "Rotation", x => x.Rotation = CadUnits.NormalizeAngle(v))
             );
             t.Real(
                 "LineSpacingFactor",
@@ -1013,14 +1162,14 @@ namespace OpenCAD2D.Lisp
             t.Point(
                 "Position",
                 "Insertion point",
-                () => ShownPoint(e, 10, e.Position),
+                () => ShownPoint(e, 10, e.Position, e.Normal),
                 p => Change<DxfBlockReference>(e, "Position", x => x.Position = p)
             );
             t.Real(
                 "Rotation",
                 "Rotation",
                 () => ShownRotation(e, e.Rotation),
-                v => Change<DxfBlockReference>(e, "Rotation", x => x.Rotation = v)
+                v => Change<DxfBlockReference>(e, "Rotation", x => x.Rotation = CadUnits.NormalizeAngle(v))
             );
             t.Add(
                 "ScaleFactors",
@@ -1068,7 +1217,12 @@ namespace OpenCAD2D.Lisp
                     }
                 });
 
-            t.Real("Measurement", "Measurement", () => e.Measurement);
+            // AutoCAD 2021 gives no measurement of an angle or of an arc.
+            t.Real("Measurement", "Measurement", () =>
+                e is DxfLineAngularDimension2 || e is DxfPoint3AngularDimension || e is DxfArcDimension
+                    ? throw Fail()
+                    : e.Measurement
+            );
             t.Text(
                 "DimensionText",
                 "AcString",
@@ -1091,13 +1245,13 @@ namespace OpenCAD2D.Lisp
             t.Point(
                 "TextPosition",
                 "Text position",
-                () => e.TextPosition,
+                () => ShownPoint(e, 11, e.TextPosition, e.Normal),
                 p => Redraw<DxfDimension>("Text position", x => x.TextPosition = p)
             );
             t.Real(
                 "TextRotation",
                 "Text rotation",
-                () => e.TextRotation,
+                () => ShownTurn(e),
                 v => Redraw<DxfDimension>("Text rotation", x => x.TextRotation = v)
             );
 
@@ -1106,19 +1260,19 @@ namespace OpenCAD2D.Lisp
                 t.Point(
                     "XLine1Point",
                     null,
-                    () => rotated.XLine1Point,
+                    () => ShownPoint(e, 13, rotated.XLine1Point),
                     p => Redraw<DxfRotatedDimension>("Dimension", x => x.XLine1Point = p)
                 );
                 t.Point(
                     "XLine2Point",
                     null,
-                    () => rotated.XLine2Point,
+                    () => ShownPoint(e, 14, rotated.XLine2Point),
                     p => Redraw<DxfRotatedDimension>("Dimension", x => x.XLine2Point = p)
                 );
                 t.Point(
                     "DimLinePoint",
                     null,
-                    () => rotated.DimLinePoint,
+                    () => ShownPoint(e, 10, rotated.DimLinePoint),
                     p => Redraw<DxfRotatedDimension>("Dimension", x => x.DimLinePoint = p)
                 );
                 t.Real(
@@ -1126,6 +1280,28 @@ namespace OpenCAD2D.Lisp
                     null,
                     () => rotated.Rotation,
                     v => Redraw<DxfRotatedDimension>("Rotation", x => x.Rotation = v)
+                );
+            }
+
+            if (e is DxfAlignedDimension aligned)
+            {
+                t.Point(
+                    "XLine1Point",
+                    null,
+                    () => ShownPoint(e, 13, aligned.XLine1Point),
+                    p => Redraw<DxfAlignedDimension>("Dimension", x => x.XLine1Point = p)
+                );
+                t.Point(
+                    "XLine2Point",
+                    null,
+                    () => ShownPoint(e, 14, aligned.XLine2Point),
+                    p => Redraw<DxfAlignedDimension>("Dimension", x => x.XLine2Point = p)
+                );
+                t.Point(
+                    "DimLinePoint",
+                    null,
+                    () => ShownPoint(e, 10, aligned.DimLinePoint),
+                    p => Redraw<DxfAlignedDimension>("Dimension", x => x.DimLinePoint = p)
                 );
             }
 
@@ -1154,7 +1330,19 @@ namespace OpenCAD2D.Lisp
                 {
                     case DxfDimKind.Real:
                     case DxfDimKind.Angle:
-                        t.Add(v.Name, "double", null, () => (double)data.Get(v), Writer(o => Number(o)));
+                        t.Add(
+                            v.Name,
+                            "double",
+                            null,
+                            () => (double)data.Get(v),
+                            Writer(o =>
+                            {
+                                // What AutoCAD 2021 refuses: a negative DIMTXT, DIMASZ or DIMSCALE, a DIMTXT of nought.
+                                double number = Number(o);
+                                DxfDatabase.CheckEntityDimRange(v, number, "value");
+                                return number;
+                            })
+                        );
                         break;
                     case DxfDimKind.Whole:
                         t.Add(
@@ -1316,7 +1504,11 @@ namespace OpenCAD2D.Lisp
 
                 t.Add(name, type, null, null).Items = new Collection
                 {
-                    Get = a => get(Index(a)),
+                    // AutoCAD 2021 answers nil for one past the end.
+                    Get = a =>
+                        a.Length >= 4 && a[2] is int past && past >= count && Same(a[3] as string, member)
+                            ? (object)null
+                            : get(Index(a)),
                     Set = a =>
                     {
                         int i = Index(a);

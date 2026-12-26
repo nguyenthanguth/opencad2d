@@ -36,7 +36,7 @@ namespace OpenCAD2D
             }
 
             var marks = new List<ExOffsetMark>();
-            var made = new List<(string Handle, GeoAabb3 Box)>();
+            var made = new ExOffsetMade();
 
             while (true)
             {
@@ -93,7 +93,7 @@ namespace OpenCAD2D
             CadCommandContext c,
             string source,
             List<ExOffsetMark> marks,
-            List<(string Handle, GeoAabb3 Box)> made
+            ExOffsetMade made
         )
         {
             bool multiple = false;
@@ -199,7 +199,7 @@ namespace OpenCAD2D
         // Whether the offset to come adds one curve and no more: none lies where a copy made before does, which is deleted.
         private static bool OnlyAdds(
             CadCommandContext c,
-            List<(string Handle, GeoAabb3 Box)> made,
+            ExOffsetMade made,
             string source,
             GeoPoint2 side,
             double distance
@@ -214,29 +214,83 @@ namespace OpenCAD2D
         // Half of it is how far apart two ends may be: AutoCAD's fuzz of 1E-8.
         private const double ExOffsetFuzz = 2E-8;
 
-        private static IEnumerable<string> Alike(
-            CadCommandContext c,
-            List<(string Handle, GeoAabb3 Box)> made,
-            GeoAabb3 box
-        ) =>
-            made.Where(m =>
-                    Math.Abs(m.Box.Min.X - box.Min.X) <= ExOffsetFuzz
-                    && Math.Abs(m.Box.Min.Y - box.Min.Y) <= ExOffsetFuzz
-                    && Math.Abs(m.Box.Max.X - box.Max.X) <= ExOffsetFuzz
-                    && Math.Abs(m.Box.Max.Y - box.Max.Y) <= ExOffsetFuzz
-                    && c.Document.FindEntity(m.Handle) != null
-                )
-                .Select(m => m.Handle);
+        private static IEnumerable<string> Alike(CadCommandContext c, ExOffsetMade made, GeoAabb3 box) =>
+            made.At(box, ExOffsetFuzz).Where(handle => c.Document.FindEntity(handle) != null);
+
+        // The boxes of the copies made, found by where their corner lies: each of 16 000 picks looked through all of them,
+        // 2.9 s of the 7.4 s the picks took.
+        private sealed class ExOffsetMade
+        {
+            // The side of a cell, far wider than the fuzz: a box within the fuzz of another lies in its cell or in the next.
+            private const double Cell = 1E-3;
+
+            private readonly Dictionary<(double, double), List<(int Order, string Handle, GeoAabb3 Box)>> _cells =
+                new Dictionary<(double, double), List<(int Order, string Handle, GeoAabb3 Box)>>();
+
+            private int _count;
+
+            internal void Add(string handle, GeoAabb3 box)
+            {
+                (double, double) key = (Math.Floor(box.Min.X / Cell), Math.Floor(box.Min.Y / Cell));
+
+                if (!_cells.TryGetValue(key, out List<(int, string, GeoAabb3)> held))
+                {
+                    _cells[key] = held = new List<(int, string, GeoAabb3)>();
+                }
+
+                held.Add((_count++, handle, box));
+            }
+
+            // The handles of the copies of this box, in the order they were made.
+            internal List<string> At(GeoAabb3 box, double fuzz)
+            {
+                var found = new List<(int Order, string Handle)>();
+                double x = Math.Floor((box.Min.X - fuzz) / Cell);
+                double y = Math.Floor((box.Min.Y - fuzz) / Cell);
+                double lastX = Math.Floor((box.Min.X + fuzz) / Cell);
+                double lastY = Math.Floor((box.Min.Y + fuzz) / Cell);
+
+                for (double i = x; ; i = lastX)
+                {
+                    for (double j = y; ; j = lastY)
+                    {
+                        if (_cells.TryGetValue((i, j), out List<(int Order, string Handle, GeoAabb3 Box)> held))
+                        {
+                            foreach ((int order, string handle, GeoAabb3 other) in held)
+                            {
+                                if (
+                                    Math.Abs(other.Min.X - box.Min.X) <= fuzz
+                                    && Math.Abs(other.Min.Y - box.Min.Y) <= fuzz
+                                    && Math.Abs(other.Max.X - box.Max.X) <= fuzz
+                                    && Math.Abs(other.Max.Y - box.Max.Y) <= fuzz
+                                )
+                                {
+                                    found.Add((order, handle));
+                                }
+                            }
+                        }
+
+                        if (j == lastY)
+                        {
+                            break;
+                        }
+                    }
+
+                    if (i == lastX)
+                    {
+                        break;
+                    }
+                }
+
+                return found.OrderBy(f => f.Order).Select(f => f.Handle).ToList();
+            }
+        }
 
         // What EXOFFSET made that lies exactly where the copy just made does, of the same properties, is deleted, as AutoCAD's
         // EXOFFSET does after every offset: OVERKILL's exact duplicates, nothing combined. Only those of the copy's box can be
         // such, so that 10 000 offsets compare boxes rather than run OVERKILL over all of them 10 000 times. An XLINE or a ray
         // has no box and is left, as OVERKILL leaves it.
-        private static void RemoveExOffsetDuplicates(
-            CadCommandContext c,
-            List<(string Handle, GeoAabb3 Box)> made,
-            string copy
-        )
+        private static void RemoveExOffsetDuplicates(CadCommandContext c, ExOffsetMade made, string copy)
         {
             DxfEntity newest = c.Document.FindEntity(copy);
 
@@ -248,7 +302,7 @@ namespace OpenCAD2D
             GeoAabb3 box = newest.GeometricExtents;
 
             List<string> alike = Alike(c, made, box).ToList();
-            made.Add((copy, box));
+            made.Add(copy, box);
 
             if (alike.Count == 0)
             {
@@ -273,7 +327,6 @@ namespace OpenCAD2D
             if (count > 0)
             {
                 c.Write(count.ToString(CultureInfo.InvariantCulture) + " duplicate(s) deleted.");
-                made.RemoveAll(m => c.Document.FindEntity(m.Handle) == null);
             }
         }
 

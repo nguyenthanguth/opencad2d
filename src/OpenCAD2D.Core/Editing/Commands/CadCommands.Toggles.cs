@@ -16,13 +16,29 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("ELEV", Elev));
         }
 
-        /// <summary>ORTHO: "Enter mode [ON/OFF] &lt;OFF&gt;:", ORTHOMODE.</summary>
+        /// <summary>ORTHO: "Enter mode [ON/OFF] &lt;OFF&gt;:", ORTHOMODE; 1 and 0 are taken too, as AutoCAD takes them.</summary>
         private static IEnumerable<CadPrompt> Ortho(CadCommandContext c)
         {
             bool on = c.Database.Orthomode;
-            yield return CadPrompt.ForKeyword("Enter mode", new[] { "ON", "OFF" }, on ? "ON" : "OFF");
+            string typed;
 
-            if ((c.Input.Is("ON") && !on) || (c.Input.Is("OFF") && on))
+            while (true)
+            {
+                yield return CadPrompt.ForKeywordOrText("Enter mode", new[] { "ON", "OFF" }, on ? "ON" : "OFF");
+                typed =
+                    c.Input.Is("ON") || c.Input.Text == "1" ? "ON"
+                    : c.Input.Is("OFF") || c.Input.Text == "0" ? "OFF"
+                    : null;
+
+                if (typed != null || c.Input.IsNone)
+                {
+                    break;
+                }
+
+                c.Write("Invalid option keyword.");
+            }
+
+            if (typed != null && (typed == "ON") != on)
             {
                 var written = new CadEditRecord(
                     CadEditRecordKind.SettingChanged,

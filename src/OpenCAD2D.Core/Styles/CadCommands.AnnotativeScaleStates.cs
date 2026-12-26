@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Lisp;
 
@@ -60,7 +61,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The groups of an object's record as <c>entget</c> lists them: those of the annotation scale of its space. The groups
-        /// as they are for an object that is not annotative, or shown at its default scale.
+        /// given, themselves, for an object that is not annotative, or shown at its default scale. A dimension's are those of
+        /// its words and points; the only way in, so that no caller's static type picks another kind's rule.
         /// </summary>
         internal static IReadOnlyList<DxfTypedValue> ShownGroups(
             CadDocument document,
@@ -68,6 +70,11 @@ namespace OpenCAD2D
             IReadOnlyList<DxfTypedValue> groups
         )
         {
+            if (entity is DxfDimension dimension)
+            {
+                return ShownDimensionGroups(document, dimension, groups);
+            }
+
             AnnotativeView view = AnnotativeView.Of(document, entity, groups);
             return view == null || view.RecordShows
                 ? groups
@@ -91,10 +98,18 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes a change of an object's record at the annotation scale of its space: what the context of that scale holds is
         /// written into it, and at a scale other than the default the record keeps its own there. True where the scale is not
-        /// the default, so the words are placed already.
+        /// the default, so the words are placed already. A dimension is changed with what the context of the scale holds loaded
+        /// into it, and what a scale holds for itself is written into that context alone, the record's part of the other scales
+        /// put back; the change may draw the dimension, and the caller draws it again after. False for a dimension.
         /// </summary>
         internal static bool AtShownScale(CadDocument document, DxfEntity entity, Action change)
         {
+            if (entity is DxfDimension dimension)
+            {
+                AtShownDimensionScale(document, dimension, change);
+                return false;
+            }
+
             AnnotativeView view = AnnotativeView.Of(document, entity, entity.Item.Groups);
 
             if (view == null)
@@ -375,6 +390,13 @@ namespace OpenCAD2D
                     Restore(record, pair[0]);
                 }
 
+                // A text's contexts hold its points flat; their third numbers go and come with them in the record.
+                if (Map == TextContext)
+                {
+                    Restore(record, 30);
+                    Restore(record, 31);
+                }
+
                 if (_type == "MTEXT" && At(_raw, 50) >= 0 && At(_raw, 11) < 0)
                 {
                     Restore(record, 50);
@@ -412,7 +434,15 @@ namespace OpenCAD2D
                     List<AnnotationScaleContextInfo> views = ReadAnnotationScaleContexts(_entity, HatchViews);
                     int view = views.Count == 0 ? -1 : CurrentIndex(document, views);
 
-                    if (view >= 0)
+                    // The view of another scale keeps its own lines.
+                    if (
+                        view >= 0
+                        && string.Equals(
+                            views[view].ScaleHandle,
+                            _current.ScaleHandle,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
                     {
                         WriteLines(views[view], _region);
                     }
@@ -451,15 +481,17 @@ namespace OpenCAD2D
 
             private void PlaceAgain(CadDocument document, DxfDBText text)
             {
-                if (text.HorizontalMode == 0 && text.VerticalMode == 0)
-                {
-                    return;
-                }
-
                 List<AnnotationScaleContextInfo> moved = SharedPlaced
                     ? _contexts
                     : new List<AnnotationScaleContextInfo> { _current };
                 var stands = moved.Select(c => (Context: c, Stand: TextStand.Read(document, text, c))).ToList();
+
+                // The record may be left on its baseline where the scale's own context is not.
+                if (text.VerticalMode == 0 && stands.All(s => s.Stand.IsLeft))
+                {
+                    return;
+                }
+
                 List<KeyValuePair<int, string>> record = Pairs(text.Item.File.TailOf(text.Item, 0));
                 var placed = new List<(DxfItem Context, DxfDBText Words)>();
 
@@ -504,7 +536,9 @@ namespace OpenCAD2D
 
                 if (Differs(written, code))
                 {
-                    record[at] = new KeyValuePair<int, string>(code, Text(Number(written[at].Value) / _factor));
+                    // Found in each by its code: the two lists need not hold their groups in the same places.
+                    double given = Number(written[At(written, code)].Value);
+                    record[at] = new KeyValuePair<int, string>(code, Text(given / _factor));
                 }
                 else
                 {
@@ -526,13 +560,23 @@ namespace OpenCAD2D
                         || (was >= 0 && Number(Shown[was].Value) != otherwise);
                 }
 
-                string now = given[at].Value.Trim();
-                string before = Shown[was].Value.Trim();
-                return
-                    double.TryParse(now, NumberStyles.Float, CultureInfo.InvariantCulture, out double a)
-                    && double.TryParse(before, NumberStyles.Float, CultureInfo.InvariantCulture, out double b)
-                    ? !a.Equals(b)
-                    : !string.Equals(now, before, StringComparison.Ordinal);
+                return !Equal(code, given[at].Value, Shown[was].Value);
+            }
+
+            // Whether two values of a group are the same one. A number through a list and back is off in its last digits, a
+            // turn (50, 51, 53: degrees in a record) by a whole one too: -1 comes back as 359.
+            private static bool Equal(int code, string a, string b)
+            {
+                if (
+                    !double.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out double x)
+                    || !double.TryParse(b, NumberStyles.Float, CultureInfo.InvariantCulture, out double y)
+                )
+                {
+                    return string.Equals(a.Trim(), b.Trim(), StringComparison.Ordinal);
+                }
+
+                double apart = code >= 50 && code <= 53 ? Math.IEEERemainder(x - y, 360.0) : x - y;
+                return Math.Abs(apart) <= Tolerance.Default.EqualVector * Math.Max(1.0, Math.Abs(x));
             }
 
             private void Restore(List<KeyValuePair<int, string>> record, int code)
@@ -666,16 +710,7 @@ namespace OpenCAD2D
 
             private static bool Same(List<KeyValuePair<int, string>> a, List<KeyValuePair<int, string>> b) =>
                 a.Count == b.Count
-                && a.Zip(b, (x, y) =>
-                        x.Key == y.Key
-                        && (
-                            double.TryParse(x.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double m)
-                            && double.TryParse(y.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double n)
-                                ? m.Equals(n)
-                                : string.Equals(x.Value.Trim(), y.Value.Trim(), StringComparison.Ordinal)
-                        )
-                    )
-                    .All(equal => equal);
+                && a.Zip(b, (x, y) => x.Key == y.Key && Equal(x.Key, x.Value, y.Value)).All(equal => equal);
         }
     }
 }

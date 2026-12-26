@@ -1354,7 +1354,8 @@ still finds, and `(tblsearch "LTYPE" "ByLayer" T)` leaves the walk at `nil`), an
 At an annotation scale other than the one an annotative TEXT, ATTRIB, ATTDEF, MTEXT, INSERT or multileader was made at,
 `entget` lists what that scale shows (the points, rotation and justification, and the height and width at that scale) and
 `entmod` changes that scale's alone, as AutoCAD 2021 does: a text 25 high at 1:10 lists `40` as 5 at 1:2, and given 7
-there it is 35 high at 1:10. A list given back unchanged writes nothing.
+there it is 35 high at 1:10. A list given back unchanged writes nothing. The property functions read and write the same
+scale.
 
 ### Property values
 
@@ -1369,13 +1370,20 @@ Command: (getpropertyvalue (tblobjname "LAYER" "0") "Name")
 "0"
 ```
 
-Every failure is `ADS request error`: a name the object has not, a value of the wrong kind, a read-only property, an object
-on a locked layer. One call is one step of U. Of several name and value pairs AutoCAD 2021 takes the first alone, and so
+Every failure is `ADS request error`: a name the object has not, a value of the wrong kind or out of range, a read-only
+property, an object on a locked layer, and an erased object, whose properties AutoCAD 2021 still reads and writes. Points are
+in the world, a polyline's vertex in the polyline's plane. A turn set is kept within a whole one (7 is read back as 0.7168),
+and a negative width of an MTEXT is 0. A TEXT given another `Justify` stays where it stands, held by the point it was
+held by (one left, aligned or fitted by its first point), as AutoCAD 2021's property does and `vla-put-Alignment` does
+not. Typed at the Command prompt, one U takes back the calls made since the last command
+together with it, as after `entmod`. Of several name and value pairs AutoCAD 2021 takes the first alone, and so
 does the presenter. The tables cover LINE, CIRCLE, ARC, ELLIPSE, SPLINE, POINT, LWPOLYLINE (with `Vertices`), TEXT,
 ATTDEF, ATTRIB, MTEXT, INSERT (with its attributes by tag), dimensions, HATCH, LEADER, multileaders, tables (`Rows`,
 `Columns`, `Cells`), viewports, layers, text styles, linetypes and dimension styles. `dumpallproperties` prints as AutoCAD
-does, but lists only what the presenter has. Text styles, linetypes, dimension styles, leaders, the words of table cells and
-the `Annotative` property are read-only here.
+does, but lists only what the presenter has. Text styles, linetypes, dimension styles, leaders, the words of table cells,
+the `Annotative` property, the normal of most objects, the flags of an attribute definition (`Constant`, `Invisible`, ...),
+a multileader's contents, scale and text location and a hatch's elevation are read-only here, where AutoCAD 2021 sets some
+of them.
 
 ### Extended data
 

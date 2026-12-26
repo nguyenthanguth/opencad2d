@@ -5,13 +5,18 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 **NEW.** `getpropertyvalue`, `setpropertyvalue`, `ispropertyreadonly` and `dumpallproperties` in AutoLISP, for the
-common kinds of entity, layers and styles, and `(arxload "AcApp.crx")`.
+common kinds of entity, layers and styles, and `(arxload "AcApp.crx")`. Points are in the world, and an annotative
+object is read and written at the current annotation scale.
 
 **NEW.** ORTHO, SNAP and ELEV in a session with no window (Core, MCP, Remote): they ask AutoCAD's prompts and write what
 the drawing keeps. HPNAME keeps a leading underscore, `_SOLID` or `_ANSI31`.
 
 **FIXED.** `entget` and `entmod` of an annotative TEXT, ATTRIB, ATTDEF, MTEXT, INSERT, multileader or hatch read and
 write what the current annotation scale shows, as AutoCAD 2021 does.
+
+**FIXED.** `entget` of an MTEXT made without `71` lists `(71 . 1)`, and of an MTEXT of no words `43` as its height.
+
+**NEW.** ELEV runs inside another command ('ELEV), and ORTHO takes 1 and 0.
 
 **FIXED.** `entmake` and `entmod` place a justified TEXT or ATTDEF written backwards or upside down, and `entmake` a
 justified ATTRIB, where AutoCAD 2021 does.

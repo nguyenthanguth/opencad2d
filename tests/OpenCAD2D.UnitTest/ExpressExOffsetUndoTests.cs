@@ -30,6 +30,32 @@ namespace OpenCAD2D.UnitTest
             Run(session, "Undo");
             Assert.Equal(new[] { 0.0 }, OffsetHeights(document));
         }
+
+        // A pick taken back by erasing its copy keeps the handle taken: U and REDO of the command and a save stand it.
+        [Fact]
+        public void ExOffset_AfterAPickTakenBack_UndoRedoesAndSaves_AndNoHandleIsGivenTwice()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "LINE", "0,0", "100,0", Enter);
+            string line = document.Database.ModelSpace.Cast<DxfEntity>().Single().Handle;
+            Run(session, "EXOFFSET", "5", new[] { line }, Enter, "Multiple");
+            Assert.True(session.Feed(new GeoPoint2(50, 10), false, false));
+            Run(session, "Undo");
+            Assert.True(session.Feed(new GeoPoint2(50, 20), false, false));
+            Run(session, Enter, Enter);
+            Assert.Equal(new[] { 0.0, 5.0 }, OffsetHeights(document));
+
+            Run(session, "U");
+            Assert.Equal(new[] { 0.0 }, OffsetHeights(document));
+            Run(session, "REDO");
+            Assert.Equal(new[] { 0.0, 5.0 }, OffsetHeights(document));
+            Run(session, "LINE", "0,50", "100,50", Enter);
+
+            string[] handles = document.Database.ModelSpace.Cast<DxfEntity>().Select(e => e.Handle).ToArray();
+            Assert.Equal(3, handles.Distinct().Count());
+            AssertReopens(document);
+        }
     }
 
     /// <summary>The picks of EXOFFSET cost what they add, not a copy of the whole drawing each.</summary>

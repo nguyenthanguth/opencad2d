@@ -1012,7 +1012,7 @@ options, 16 a menu only for a right click held SHORTCUTMENUDURATION milliseconds
 gives "Specify first point:" the Command menu; 10 makes a right click with nothing selected Enter, running the last
 command again.
 
-PAN (`-PAN`), ZOOM, CAL, SETVAR and the settings ORTHO, POLAR, OSNAP, GRID and SNAP run inside a command, typed with an apostrophe
+PAN (`-PAN`), ZOOM, CAL, SETVAR and the settings ORTHO, ELEV, POLAR, OSNAP, GRID and SNAP run inside a command, typed with an apostrophe
 at any prompt but one for text, or (Pan and Zoom) chosen from the Command menu, as AutoCAD 2021 runs 'PAN, '-PAN and 'ZOOM: their prompts are written after ">>"
 (">>Specify first corner:"), and once they end "Resuming LINE command." is written and the command's prompt asked
 again, what "Select objects:" gathered still gathered and the last point as it was. `'ZOOM` `Object` lets its selection run at any command prompt (including while another selection is in progress), then refuses with `** Requires a regen, cannot be transparent.` without zooming and resumes the outer command. 'ZOOM inside a transparent PAN
