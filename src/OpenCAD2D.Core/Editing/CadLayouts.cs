@@ -423,7 +423,6 @@ namespace OpenCAD2D
                 .ThenBy(l => l.TabOrder)
                 .ThenBy(l => l.LayoutName, StringComparer.Ordinal)
                 .ToList();
-            HashSet<string> deletedNames = document.CopyOfDeletedLayoutNames();
             CadEditRecord[] records = targetNames
                 .Select(n => new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", n, null)
                 {
@@ -434,7 +433,7 @@ namespace OpenCAD2D
             {
                 foreach (DxfLayout layout in ordered)
                 {
-                    CadCommands.RemoveLayout(s.Database, layout, deletedNames);
+                    CadCommands.RemoveLayout(s.Database, layout);
                 }
 
                 List<DxfLayout> left = s
@@ -450,14 +449,6 @@ namespace OpenCAD2D
                     WriteTabOrders(left);
                 }
             });
-
-            if (result.Succeeded)
-            {
-                foreach (string name in targetNames)
-                {
-                    document.NoteLayoutDeleted(name);
-                }
-            }
 
             return result;
         }

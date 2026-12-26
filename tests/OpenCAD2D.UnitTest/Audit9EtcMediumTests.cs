@@ -660,7 +660,7 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Null(broken.BlockTableRecord);
 
-            CadCommands.RemoveLayout(db, broken, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            CadCommands.RemoveLayout(db, broken);
 
             Assert.DoesNotContain(db.Layouts, l => ReferenceEquals(l, broken));
         }

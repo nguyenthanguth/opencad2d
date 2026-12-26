@@ -173,10 +173,17 @@ namespace OpenCAD2D.Mcp
         }
 
         /// <summary>
-        /// Remaps kept views after a free command may have renamed or deleted layouts (matched by each layout's underlying
-        /// block record so swaps and multi-renames stay exact), then prunes layouts that no longer exist.
+        /// What a kept view follows: the space's layout, which stays through a rename, and not its block, which a sheet made in
+        /// place of a deleted one takes over.
         /// </summary>
-        public static void SyncLayouts(CadDocument document, Dictionary<DxfBlockTableRecord, string> beforeLayouts)
+        public static object SheetOf(CadSpace space) => (object)space.Layout ?? space.Block;
+
+        /// <summary>
+        /// Remaps kept views after a free command may have renamed or deleted layouts (matched by each layout itself so swaps
+        /// and multi-renames stay exact), drops those of the layouts deleted, a new one of the same name or not, then prunes
+        /// layouts that no longer exist.
+        /// </summary>
+        public static void SyncLayouts(CadDocument document, Dictionary<object, string> beforeLayouts)
         {
             if (document == null)
             {
@@ -190,11 +197,17 @@ namespace OpenCAD2D.Mcp
             )
             {
                 var moved = new List<(string OldKey, string NewKey, double[] Box)>();
+                var sheets = new HashSet<object>(document.Spaces.Where(s => !s.IsBlockEditor).Select(SheetOf));
+
+                foreach (string gone in beforeLayouts.Where(l => !sheets.Contains(l.Key)).Select(l => l.Value))
+                {
+                    kept.Remove(Key(gone));
+                }
 
                 foreach (CadSpace space in document.Spaces.Where(s => !s.IsBlockEditor))
                 {
                     if (
-                        beforeLayouts.TryGetValue(space.Block, out string oldName)
+                        beforeLayouts.TryGetValue(SheetOf(space), out string oldName)
                         && !string.Equals(oldName, space.Name, StringComparison.OrdinalIgnoreCase)
                     )
                     {

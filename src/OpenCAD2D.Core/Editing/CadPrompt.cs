@@ -1795,6 +1795,15 @@ namespace OpenCAD2D
         /// <summary>The trimmed text the user typed before keyword matching expanded an abbreviation; null when not set.</summary>
         internal string Typed { get; set; }
 
+        /// <summary>
+        /// Gets whether a point answer comes of typed values alone though <see cref="Text"/> is null: both fields of the dynamic
+        /// input's tooltip, or FROM, M2P and point filters fed typed points only. -PLOT takes such a corner as it takes a typed one.
+        /// </summary>
+        internal bool IsTypedPoint { get; set; }
+
+        /// <summary>Whether a point of the tooltip's fields was typed relative to the point before it, as <c>@300,100</c> is.</summary>
+        internal bool IsTypedRelative { get; set; }
+
         /// <summary>Gets the handles of a selection, in ordinal order, or of the one object picked.</summary>
         public IReadOnlyList<string> Handles { get; }
 

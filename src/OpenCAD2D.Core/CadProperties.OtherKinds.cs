@@ -35,7 +35,7 @@ namespace OpenCAD2D
                         () => MlineJustificationChoices[(int)mline.Justification],
                         MlineJustificationChoices
                     ),
-                    Shown("Mline scale", () => Length(mline.Scale)),
+                    Shown("Mline scale", () => Factor(mline.Scale)),
                 }
             );
 

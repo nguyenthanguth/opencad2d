@@ -60,6 +60,26 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
+        public async Task The_palette_rows_of_an_entity_stay_in_decimals_whatever_the_drawings_units()
+        {
+            await using McpHarness harness = await McpHarness.StartAsync(new McpOptions());
+            await harness.CallAsync("new_drawing");
+            CadDocument document = ((LocalBackend)harness.Session.Backend).Document;
+            var line = new DxfLine(
+                new GeometryHelper.Geometry.GeoPoint3(0, 0, 0),
+                new GeometryHelper.Geometry.GeoPoint3(300, 400, 0)
+            );
+            document.Database.ModelSpace.AppendEntity(line);
+            document.Database.Lunits = 4;
+            document.Database.Aunits = 3;
+
+            JsonNode answer = await harness.CallAsync("get_entity", ("handle", line.Handle));
+
+            Assert.Contains("\"500.0000\"", answer.ToJsonString());
+            Assert.DoesNotContain("'-", answer.ToJsonString());
+        }
+
+        [Fact]
         public async Task List_linetypes_and_the_two_style_lists_give_what_the_drawing_has()
         {
             await using McpHarness harness = await Sheet("styles");
