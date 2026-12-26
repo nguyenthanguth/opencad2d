@@ -79,6 +79,9 @@ namespace OpenCAD2D
         /// <param name="on">Whether the next command shows its dialogs.</param>
         internal void InitDialogs(bool on) => _initDialogsPending = on;
 
+        /// <summary>Whether the command running is the one a routine started after <c>(initdia)</c>, which is run as typed.</summary>
+        internal bool InitDialogsRunning => _initDialogsRunning;
+
         /// <summary>
         /// Whether the command running is one a routine started with <c>command</c>: TEXT takes the one line it is given and
         /// COPY makes one copy, and each ends then (AutoCAD 2021, q2: <c>(command "TEXT" '(0 0) 2.5 0 "Hello")</c> ends the
@@ -482,7 +485,8 @@ namespace OpenCAD2D
 
             // HATCH from AutoLISP (command "_.HATCH" ...) runs classic HATCH (pattern/scale/angle then Select objects),
             // not -HATCH (which asks Specify internal point first), matching AutoCAD 2021.
-            if (!string.Equals(command.Name, "HATCH", StringComparison.OrdinalIgnoreCase))
+            // After (initdia) the command is the one typed, with its dialogs.
+            if (!_initDialogsPending && !string.Equals(command.Name, "HATCH", StringComparison.OrdinalIgnoreCase))
             {
                 command = Registry.FindTwin(command) ?? command;
             }

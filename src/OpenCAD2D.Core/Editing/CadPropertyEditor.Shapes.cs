@@ -236,6 +236,41 @@ namespace OpenCAD2D
                     write = e => SetArrowSize((DxfLeader)e, v);
                     error = number && v > 0.0 ? null : notPositive;
                     return true;
+
+                case "Dim line color":
+                {
+                    error = ParseColor(text, out DxfColor color);
+                    write = e => ((DxfLeader)e).Dimclrd = color;
+                    return true;
+                }
+
+                case "Dim line lineweight":
+                {
+                    error = ParseLineWeight(text, out DxfLineWeight weight);
+                    write = e => ((DxfLeader)e).Dimlwd = weight;
+                    return true;
+                }
+
+                case "Dim scale overall":
+                    write = e => ((DxfLeader)e).Dimscale = v;
+                    error = number && v > 0.0 ? null : notPositive;
+                    return true;
+
+                case "Text offset":
+                    write = e => ((DxfLeader)e).Dimgap = v;
+                    error = number ? null : label + " is a number.";
+                    return true;
+
+                case "Text pos vert":
+                {
+                    int at = Array.FindIndex(CadProperties.VerticalChoices, c =>
+                        string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
+                    );
+                    write = e => ((DxfLeader)e).Dimtad = (short)at;
+                    error =
+                        at >= 0 ? null : label + " is one of " + string.Join(", ", CadProperties.VerticalChoices) + ".";
+                    return true;
+                }
             }
 
             return false;
@@ -577,6 +612,33 @@ namespace OpenCAD2D
                         CadProperties.YesNoChoices,
                         label,
                         (e, on) => ((DxfAttributeDefinition)e).Constant = on,
+                        out write,
+                        out error
+                    );
+                case "Verify":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfAttributeDefinition)e).Verifiable = on,
+                        out write,
+                        out error
+                    );
+                case "Preset":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfAttributeDefinition)e).Preset = on,
+                        out write,
+                        out error
+                    );
+                case "Lock position":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfAttributeDefinition)e).LockPositionInBlock = on,
                         out write,
                         out error
                     );

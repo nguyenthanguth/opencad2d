@@ -245,7 +245,10 @@ namespace OpenCAD2D.UnitTest
             string handle = leader.Handle;
 
             Assert.Equal(new[] { "Dim style", "Type" }, Labels(document, handle, "Misc").Take(2).ToArray());
-            Assert.Equal(new[] { "Arrow", "Arrow size" }, Labels(document, handle, "Lines & Arrows"));
+            Assert.Equal(
+                new[] { "Arrow", "Arrow size", "Dim line lineweight", "Dim line color" },
+                Labels(document, handle, "Lines & Arrows")
+            );
             Assert.Equal("Straight", Shown(document, handle, "Type"));
             Assert.Equal("Closed filled", Shown(document, handle, "Arrow"));
             Assert.Equal(leader.DimensionStyleName, Shown(document, handle, "Dim style"));

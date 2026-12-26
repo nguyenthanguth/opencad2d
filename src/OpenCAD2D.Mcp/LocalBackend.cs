@@ -769,8 +769,8 @@ namespace OpenCAD2D.Mcp
             return CadOutputJobs.RenderPng(Document, RenderOptions.Remote(request));
         }
 
-        private static Dictionary<DxfBlockTableRecord, string> SnapshotLayouts(CadDocument document) =>
-            document.Spaces.Where(s => !s.IsBlockEditor && s.Block != null).ToDictionary(s => s.Block, s => s.Name);
+        private static Dictionary<object, string> SnapshotLayouts(CadDocument document) =>
+            document.Spaces.Where(s => !s.IsBlockEditor && s.Block != null).ToDictionary(McpViews.SheetOf, s => s.Name);
 
         /// <summary>
         /// Gets or sets whether a plan is running its steps on this drawing: a <c>run_command</c> then may not start a command that
@@ -790,7 +790,7 @@ namespace OpenCAD2D.Mcp
         {
             CadCommandSession session = Session;
             int mark = session.History.Count;
-            Dictionary<DxfBlockTableRecord, string> currentLayouts = SnapshotLayouts(Document);
+            Dictionary<object, string> currentLayouts = SnapshotLayouts(Document);
             Dictionary<string, double[]> currentViews = McpViews.Capture(Document);
             CadUndoStep lastStep = Document.NextUndo;
             CadUndoStep lastRedo = Document.NextRedo;

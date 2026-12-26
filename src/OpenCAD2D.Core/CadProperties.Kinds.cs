@@ -123,7 +123,7 @@ namespace OpenCAD2D
                 case DxfSpline spline:
                     yield return new CadPropertyGroup(
                         "Geometry",
-                        new List<CadPropertyRow>
+                        new List<CadPropertyRow>(Coordinates("Start", () => f.Point(spline.StartPoint), true))
                         {
                             Shown(
                                 "Control points",
@@ -133,6 +133,11 @@ namespace OpenCAD2D
                             Shown("Fit points", () => spline.NumFitPoints.ToString(CultureInfo.InvariantCulture), true),
                             Shown("Degree", () => spline.Degree.ToString(CultureInfo.InvariantCulture), true),
                             Shown("Length", () => Length(spline.GetDistanceAtParameter(spline.EndParam)), true),
+                            Shown("End X", () => Length(f.Point(spline.EndPoint).X), true),
+                            Shown("End Y", () => Length(f.Point(spline.EndPoint).Y), true),
+                            Shown("End Z", () => Length(f.Point(spline.EndPoint).Z), true),
+                            Shown("Planar", () => YesNo(spline.IsPlanar), true),
+                            Shown("Periodic", () => YesNo(spline.IsPeriodic), true),
                         }
                     );
                     yield return SplineGroup(spline);
@@ -209,7 +214,7 @@ namespace OpenCAD2D
                             Shown("Elevation", () => Length(f.Point(new GeoPoint3(0.0, 0.0, poly2d.Elevation)).Z)),
                             Shown("Vertices", () => vertices.Count.ToString(CultureInfo.InvariantCulture), true),
                             Shown("Length", () => Length(poly2d.Length), true),
-                            Shown("Area", () => Length(poly2d.Area), true),
+                            Shown("Area", () => Factor(poly2d.Area), true),
                         }
                     );
                     yield return new CadPropertyGroup(
@@ -285,7 +290,7 @@ namespace OpenCAD2D
                     geometry.Add(Shown("Rotation", () => f.Angle(image.Rotation)));
                     geometry.Add(Shown("Width", () => Length(image.Width)));
                     geometry.Add(Shown("Height", () => Length(image.Height)));
-                    geometry.Add(Shown("Scale", () => Length(ImageScale(f.Database, image))));
+                    geometry.Add(Shown("Scale", () => Factor(ImageScale(f.Database, image))));
                     yield return new CadPropertyGroup("Geometry", geometry);
                     yield return new CadPropertyGroup(
                         "Misc",
@@ -337,7 +342,7 @@ namespace OpenCAD2D
                     );
                     var geometry = Coordinates("Position", () => f.Point(underlay.Position), false).ToList();
                     geometry.Add(Shown("Rotation", () => f.Angle(underlay.Rotation)));
-                    geometry.Add(Shown("Scale", () => Length(underlay.ScaleFactors.X)));
+                    geometry.Add(Shown("Scale", () => Factor(underlay.ScaleFactors.X)));
                     geometry.Add(Shown("Width", () => Length(pdfWidth), true));
                     geometry.Add(Shown("Height", () => Length(pdfHeight), true));
                     yield return new CadPropertyGroup("Geometry", geometry);
@@ -373,6 +378,20 @@ namespace OpenCAD2D
                         {
                             Chosen("Arrow", () => CadArrowheads.NameOf(leader.Dimldrblk), CadArrowheads.Names),
                             Shown("Arrow size", () => Length(leader.Dimasz)),
+                            Shown("Dim line lineweight", () => LineWeightText(leader.Dimlwd)),
+                            Shown("Dim line color", () => ColorText(leader.Dimclrd)),
+                        }
+                    );
+                    yield return new CadPropertyGroup(
+                        "Fit",
+                        new List<CadPropertyRow> { Shown("Dim scale overall", () => Factor(leader.Dimscale)) }
+                    );
+                    yield return new CadPropertyGroup(
+                        "Text",
+                        new List<CadPropertyRow>
+                        {
+                            Shown("Text offset", () => Length(leader.Dimgap)),
+                            Chosen("Text pos vert", () => VerticalText(leader.Dimtad), VerticalChoices),
                         }
                     );
                     break;

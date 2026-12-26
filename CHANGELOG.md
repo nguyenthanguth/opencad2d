@@ -26,6 +26,59 @@ lines them up on the side of their first leader, as AutoCAD 2021 does.
 **FIXED.** Kept variables a program sets one after another no longer write the settings file at each: after ten within
 two seconds the rest are written together when the two seconds are over (1,000 sets took 16.9 s).
 
+**FIXED.** A system variable the app keeps (PICKBOX, AUTOSNAPSIZE, ...) set by a program, through Remote, MCP or a
+plugin's `SetVariable`, is kept in the settings at once, not only when the next command ends.
+
+**FIXED.** A table a block was made of with BLOCK's Retain is turned and scaled again: the block's copy was drawn with the
+same picture, and a table of 190.5 by 22 that stayed, scaled by 2 or rotated by 90 degrees, moved and was still drawn as
+before.
+
+**FIXED.** A plot window corner built by FROM, M2P or a point filter of typed points, or typed in both fields of the
+dynamic input, is a paper point in a layout worked through a viewport (MSPACE), as AutoCAD 2021 takes it: `FROM` 5,5
+`@10,20` is the corner (15, 25) of the sheet. It was taken through the viewport as a picked point is.
+
+**FIXED.** EXTEND and TRIM take a line or 3D polyline that climbs out of its plane to the edge in plan, with Project UCS or
+View, as AutoCAD 2021 does (EXTEND said "Path does not intersect with the bounding edge.", TRIM left the line as it was):
+(0, 30, 0) to (10, 30, 5) extended to the line x = 20 ends at (20, 30, 10). A 3D polyline or a tilted line is such an edge
+too.
+
+**CHANGED.** The rows of the Properties palette are written in the drawing's units, LUNITS, LUPREC, AUNITS and AUPREC, not
+always in decimals to 4 places and degrees, and a value typed is read in them: in an architectural drawing a line 14.5 long
+reads `1'-2 1/2"`, and `2'-3 1/2"` typed into End X is 27.5. Programs keep what they had: the `properties` answers of Remote
+and MCP are still decimals to 4 places and degrees, and a bare number written to an angle row by a program is in degrees.
+
+**FIXED.** A layout made in place of the deleted only sheet is named Layout1, the first LayoutN that no layout has, as
+AutoCAD 2021 names it in a drawing of the acad template (it was Layout2, then Layout3).
+
+**NEW.** Properties shows rows AutoCAD 2021 has that were missing: Start and End X, Y, Z and Normal of an arc and a
+circle's Normal; the Major and Minor axis vectors of an ellipse; the ends, Planar and Periodic of a spline; Block Unit,
+Unit factor and an external reference's Saved Path of a block reference; Verify, Preset, Lock position and Multiple lines
+of an attribute definition; Dim line color and lineweight, Dim scale overall, Text offset and Text pos vert of a leader;
+and Dim scale overall of a tolerance. A whole ellipse's End angle reads 360 (it read 0).
+**NEW.** SPACETRANS converts a distance between model space and paper space by a viewport's scale, typed alone or as
+'SPACETRANS at a command's prompt, and Convert PS to MS of the right-click menu runs it.
+
+**NEW.** COPYHIST puts the command history on the Clipboard as text.
+
+**FIXED.** A path array with Align items off turns its items with the way the path starts when the path is reversed,
+rotated or reshaped, as AutoCAD 2021's does; they kept their first direction.
+
+**FIXED.** A path array along a polyline aligns the item at a corner with the segment it arrives by, in the direction of
+travel, as AutoCAD 2021 does: the item at the corner of an L of 100 by 100 stands at 0 degrees (it stood at 90).
+
+**FIXED.** After `(initdia)` the next command a routine starts shows its dialogs, not the file dialogs alone: HATCH asks
+"Pick internal point", MTEXT opens its editor, and LAYER is not replaced by -LAYER.
+
+**FIXED.** LAYERP takes back freezes, thaws and overrides of layers in viewports too (VPLAYER, LAYFRZ, the Layer manager)
+and the freeze of new viewports (VPLAYER Vpvisdflt); it left them. It takes them back in whichever viewport they were
+made, where AutoCAD 2021 takes back those of the viewport that was current.
+
+**FIXED.** Constraints, as AutoCAD 2021 answers: GCFIX of what the objects fixed before and the relations already hold (the
+second of two parallel lines or of the two lines of an angle, a circle with its own radius dimension, a point a length
+holds) is refused with "Dimensional value or resultant geometry is inconsistent with existing configuration"; a new angle
+turns a first line that is tied to others by coincidences, or has a length, about its start where the second is fixed (it
+could not be satisfied); a second line that stands alone turns about its own start where the lines cross 1000 or more from
+the origin; and a constraint command's pick on a constraint dimension takes the object under it.
 **NEW.** The variables LASTANGLE and SNAPANG.
 
 **FIXED.** A symbol or a Chinese or Japanese letter a TEXT's TrueType font lacks is drawn from the font Windows links to
@@ -1186,6 +1239,7 @@ and the plot style (none in a drawing plotted by colour) left out.
 
 **FIXED.** In a dynamic block, an associative hatch follows its boundary when a stretch or a move reshapes it, an arc of a polyline stretched by one end keeps its height, and a visibility state that a table of sizes chooses changes with the sizes, all as in AutoCAD 2021. What cannot be worked out is refused with a message, not drawn wrong.
 
+- **FIXED.** The view the MCP server keeps for a deleted layout is dropped, not given to the sheet that takes its place.
 - **FIXED.** A text style that names a font file bolder or more slanted than the style asks is drawn by that file: `seguisb.ttf` was drawn as Segoe UI Regular, `arialbd.ttf` as Arial.
 - **FIXED.** A drawing canvas whose window ended without being unloaded is no longer held for good by the cache of image pictures.
 - **FIXED.** ZOOM Object, a new viewport of MVIEW and of a new layout, and the paper of a layout with no page setup take a text by its letters, as ZOOM Extents does, not by a guess of 0.6 of its height a letter.

@@ -131,6 +131,7 @@ namespace OpenCAD2D
             }
 
             var planned = new List<CadEditRecord>();
+            DxfDatabase db = document.Database;
 
             for (int i = 0; i < entities.Count; i++)
             {
@@ -149,7 +150,7 @@ namespace OpenCAD2D
                     );
                 }
 
-                if (!ChangesNothing(entities[i], label, value))
+                if (!ChangesNothing(entities[i], label, value) && !IsShownWholeEnd(db, entities[i], label, value))
                 {
                     planned.Add(PlannedChange(document, entities[i], label, normal));
                 }
@@ -175,6 +176,47 @@ namespace OpenCAD2D
                 CadDimStyleEditor.RedrawsWhereMadeBlockIsNamed(s, planned[0], blocks);
             });
         }
+
+        // Whether the value being set on this thread was typed into the palette.
+        [ThreadStatic]
+        private static bool _typed;
+
+        /// <summary>
+        /// <see cref="Set"/> for what is typed into the palette, where a bare number in an angle row is in the drawing's
+        /// AUNITS, as the row shows it; a program's bare number is in degrees.
+        /// </summary>
+        internal static CadEditResult SetTyped(
+            CadDocument document,
+            IReadOnlyCollection<string> handles,
+            string label,
+            string value
+        )
+        {
+            bool outer = _typed;
+            _typed = true;
+
+            try
+            {
+                return Set(document, handles, label, value);
+            }
+            finally
+            {
+                _typed = outer;
+            }
+        }
+
+        // Whether a text is what a row shows: to 4 places as a program reads it, or typed into the palette, in the drawing's units.
+        private static bool SaysWhatIsShown(DxfDatabase db, Func<string> read, string text) =>
+            string.Equals(read(), text, StringComparison.Ordinal)
+            || (_typed && string.Equals(CadProperties.InUnitsOf(db, read), text, StringComparison.Ordinal));
+
+        // The End angle of a whole ellipse as its row writes it: in radians "6.2832r", past a whole turn, which taken as a
+        // number would leave a sliver of 0.0004 degrees.
+        private static bool IsShownWholeEnd(DxfDatabase db, DxfEntity entity, string label, string value) =>
+            label == "End angle"
+            && entity is DxfEllipse ellipse
+            && ellipse.Closed
+            && CadProperties.InUnitsOf(db, () => CadProperties.EllipseEnd(db, ellipse)) == value.Trim();
 
         // Associative = No on a hatch that is not, and Closed = No on a spline that is open, or that has no interior knot to
         // be opened at.
@@ -466,6 +508,31 @@ namespace OpenCAD2D
             CadPictureShares shares = null
         )
         {
+            _lunits = document.Database.Lunits;
+            _aunits = document.Database.Aunits;
+
+            try
+            {
+                return Plan(document, label, value, vertex, entity, out write, out normal, shares);
+            }
+            finally
+            {
+                _lunits = 0;
+                _aunits = 0;
+            }
+        }
+
+        private static string Plan(
+            CadDocument document,
+            string label,
+            string value,
+            int vertex,
+            DxfEntity entity,
+            out Action<DxfEntity> write,
+            out string normal,
+            CadPictureShares shares
+        )
+        {
             DxfDatabase db = document.Database;
             write = null;
 
@@ -663,7 +730,7 @@ namespace OpenCAD2D
         )
         {
             DxfDatabase db = document.Database;
-            bool number = Number(text, out double v);
+            bool number = Number(label, text, out double v);
             string notNumber = label + " is a number.";
             string notPositive = label + " is a number above nought.";
 
@@ -1412,10 +1479,61 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool Number(string text, out double value) =>
-            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
-            && !double.IsNaN(value)
-            && !double.IsInfinity(value);
+        /// <summary>LUNITS and AUNITS of the drawing whose row is being read on this thread; 0 outside <see cref="Writer"/>.</summary>
+        [ThreadStatic]
+        private static int _lunits;
+
+        [ThreadStatic]
+        private static int _aunits;
+
+        /// <summary>
+        /// A number typed into a row: in the invariant culture, or else a length as the drawing's LUNITS writes one, so that
+        /// what an architectural drawing shows, 1'-2", is read back as 14.
+        /// </summary>
+        internal static bool Number(string text, out double value)
+        {
+            if (
+                double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                && !double.IsNaN(value)
+                && !double.IsInfinity(value)
+            )
+            {
+                return true;
+            }
+
+            return _lunits != 0 && _lunits != 2 && CadUnits.TryLength(text, _lunits, out value);
+        }
+
+        /// <summary>
+        /// The number of a row's text: for a row of an angle in a drawing whose AUNITS is not decimal degrees, the angle as
+        /// those units write one, given in degrees as the rows take it; else <see cref="Number(string, out double)"/>. A bare
+        /// number of a program (<see cref="Set"/>, MCP, a plugin) is in degrees whatever AUNITS is.
+        /// </summary>
+        internal static bool Number(string label, string text, out double value)
+        {
+            if (_aunits == 0 || !IsAngleRow(label))
+            {
+                return Number(text, out value);
+            }
+
+            if (!_typed && Number(text, out value))
+            {
+                return true;
+            }
+
+            bool read = CadUnits.TryAngle(text, _aunits, out double radians);
+            value = radians * 180.0 / Math.PI;
+            return read;
+        }
+
+        private static bool IsAngleRow(string label) =>
+            label == "Angle"
+            || label == "Start angle"
+            || label == "End angle"
+            || label == "Rotation"
+            || label == "Block rotation"
+            || label == "Obliquing"
+            || label == "Text rotation";
 
         /// <summary>A colour as the palette writes it: ByLayer, ByBlock, Red to White, an index 1 to 255, or red, green and blue.</summary>
         internal static string ParseColor(string text, out DxfColor color)
