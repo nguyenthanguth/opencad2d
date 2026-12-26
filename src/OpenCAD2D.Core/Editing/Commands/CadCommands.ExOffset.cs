@@ -35,7 +35,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            var marks = new List<CadGroupMark>();
+            var marks = new List<ExOffsetMark>();
             var made = new List<(string Handle, GeoAabb3 Box)>();
 
             while (true)
@@ -92,7 +92,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> ExOffsetOne(
             CadCommandContext c,
             string source,
-            List<CadGroupMark> marks,
+            List<ExOffsetMark> marks,
             List<(string Handle, GeoAabb3 Box)> made
         )
         {
@@ -151,16 +151,19 @@ namespace OpenCAD2D
                 }
 
                 c.OpenUndoStep();
-                CadGroupMark mark = c.Document.MarkGroup();
                 bool current = c.Remembered(ExOffsetLayerKey, 0.0) != 0.0;
                 bool again = c.Input.Shift;
                 bool erase = c.Input.Control;
+                // A savepoint is the whole drawing saved, so one for each pick made 4 000 offsets save it 4 000 times. A pick
+                // that only adds its copy needs none: erasing the copy takes it back.
+                CadGroupMark mark =
+                    !erase && OnlyAdds(c, made, source, c.Input.Point, distance) ? null : c.Document.MarkGroup();
                 string copy = OffsetOne(c, source, c.Input.Point, distance, false, current);
                 shifted |= again;
 
                 if (copy != null)
                 {
-                    marks.Add(mark);
+                    marks.Add(new ExOffsetMark(mark, copy));
                     chain.Push(source);
 
                     if (erase && c.Document.FindEntity(source) is DxfEntity old)
@@ -178,6 +181,52 @@ namespace OpenCAD2D
                 }
             }
         }
+
+        // What takes one pick back: the savepoint before it, or the copy it added where it did nothing else.
+        private readonly struct ExOffsetMark
+        {
+            internal ExOffsetMark(CadGroupMark savepoint, string copy)
+            {
+                Savepoint = savepoint;
+                Copy = copy;
+            }
+
+            internal CadGroupMark Savepoint { get; }
+
+            internal string Copy { get; }
+        }
+
+        // Whether the offset to come adds one curve and no more: none lies where a copy made before does, which is deleted.
+        private static bool OnlyAdds(
+            CadCommandContext c,
+            List<(string Handle, GeoAabb3 Box)> made,
+            string source,
+            GeoPoint2 side,
+            double distance
+        )
+        {
+            IReadOnlyList<DxfCurve> curves = OffsetCurves(c.Session, source, side, distance, quiet: true);
+            return curves != null
+                && curves.Count == 1
+                && (curves[0] is DxfXline || curves[0] is DxfRay || !Alike(c, made, curves[0].GeometricExtents).Any());
+        }
+
+        // Half of it is how far apart two ends may be: AutoCAD's fuzz of 1E-8.
+        private const double ExOffsetFuzz = 2E-8;
+
+        private static IEnumerable<string> Alike(
+            CadCommandContext c,
+            List<(string Handle, GeoAabb3 Box)> made,
+            GeoAabb3 box
+        ) =>
+            made.Where(m =>
+                    Math.Abs(m.Box.Min.X - box.Min.X) <= ExOffsetFuzz
+                    && Math.Abs(m.Box.Min.Y - box.Min.Y) <= ExOffsetFuzz
+                    && Math.Abs(m.Box.Max.X - box.Max.X) <= ExOffsetFuzz
+                    && Math.Abs(m.Box.Max.Y - box.Max.Y) <= ExOffsetFuzz
+                    && c.Document.FindEntity(m.Handle) != null
+                )
+                .Select(m => m.Handle);
 
         // What EXOFFSET made that lies exactly where the copy just made does, of the same properties, is deleted, as AutoCAD's
         // EXOFFSET does after every offset: OVERKILL's exact duplicates, nothing combined. Only those of the copy's box can be
@@ -198,17 +247,7 @@ namespace OpenCAD2D
 
             GeoAabb3 box = newest.GeometricExtents;
 
-            // Half of it is how far apart two ends may be: AutoCAD's fuzz of 1E-8.
-            const double fuzz = 2E-8;
-            List<string> alike = made.Where(m =>
-                    Math.Abs(m.Box.Min.X - box.Min.X) <= fuzz
-                    && Math.Abs(m.Box.Min.Y - box.Min.Y) <= fuzz
-                    && Math.Abs(m.Box.Max.X - box.Max.X) <= fuzz
-                    && Math.Abs(m.Box.Max.Y - box.Max.Y) <= fuzz
-                    && c.Document.FindEntity(m.Handle) != null
-                )
-                .Select(m => m.Handle)
-                .ToList();
+            List<string> alike = Alike(c, made, box).ToList();
             made.Add((copy, box));
 
             if (alike.Count == 0)
@@ -222,7 +261,7 @@ namespace OpenCAD2D
                 alike,
                 new CadOverkillSettings
                 {
-                    Tolerance = fuzz,
+                    Tolerance = ExOffsetFuzz,
                     OptimizePolylines = false,
                     CombinePartialOverlaps = false,
                     CombineEndToEnd = false,
@@ -238,7 +277,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static void TakeBackExOffset(CadCommandContext c, List<CadGroupMark> marks)
+        private static void TakeBackExOffset(CadCommandContext c, List<ExOffsetMark> marks)
         {
             if (marks.Count == 0)
             {
@@ -246,7 +285,17 @@ namespace OpenCAD2D
                 return;
             }
 
-            TakeBackLast(c, marks);
+            ExOffsetMark last = marks[marks.Count - 1];
+            marks.RemoveAt(marks.Count - 1);
+
+            if (last.Savepoint != null)
+            {
+                c.Document.BackTo(last.Savepoint);
+            }
+            else if (c.Document.FindEntity(last.Copy) is DxfEntity copy)
+            {
+                c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Erased, last.Copy) }, s => copy.Erase());
+            }
         }
 
         private static void WriteExOffsetSettings(CadCommandContext c)

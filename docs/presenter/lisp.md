@@ -1175,7 +1175,10 @@ or Aligned (3) is fitted and turned anew by every `entmake` and `entmod`, as Aut
 whatever `41` or `40` the list gives, "iiii" 10 high in `opencad2d.shx` fitted from (7, 3) to (200, 0) gets a width factor of
 26.4416 and a rotation of 6.2676, and aligned, at a width factor of 0.5, a height of 528.831. An attribute definition is
 fitted by its tag and an attribute by its value. A text written backwards or upside down (`71`) and one with a vertical
-mode (`73`, or `74` of an attribute) are fitted the same way and keep their mode, as in AutoCAD. Where the two points
+mode (`73`, or `74` of an attribute) are fitted the same way and keep their mode, as in AutoCAD. The `10` of a justified
+text written backwards is that of the same text written forwards, mirrored about `11` along the text, and of one upside
+down mirrored across it: "Hello jy" of tahoma.ttf 10 high, right aligned at (200, 0), starts at (154.694, 0) and
+backwards at (245.306, 0). `entmake` places a justified ATTRIB whose list has an `11` in the same way. Where the two points
 coincide the width factor or height is kept as the list gives it; AutoCAD stores 0. A vertical SHX text set to Fit or
 Aligned is left as the list gives it. **An ATTRIB** of a block reference is changed by `entmod` as AutoCAD 2021
 changes it (measured in its console): `(entmod (subst (cons 1 "NEW") (assoc 1 e) e))` on the list of an attribute gives the list
@@ -1347,6 +1350,32 @@ entity of the block, or the ENDBLK of a block with none. A linetype's list has n
 `AutoCAD rejected function: invalid table function argument(s): "FOO" "x"` (with the default `nil` shown for one-argument `tblnext`), whereas `tblobjname` returns `nil` for an unknown table name after checking both arguments are strings. `(tblnext table [rewind])` walks the records in
 the order of the table, from the first when `rewind` is `T`; for `LTYPE` it leaves out `ByBlock` and `ByLayer` (which `tblsearch`
 still finds, and `(tblsearch "LTYPE" "ByLayer" T)` leaves the walk at `nil`), and for `VPORT` it leaves out `*Active` (which `tblsearch` still finds). `(tblobjname table name)` is the record's entity name (including `*Model_Space` and `*Paper_Space` for `BLOCK`, even though `tblsearch` returns `nil` for them), and `entget` of it gives the whole record.
+
+At an annotation scale other than the one an annotative TEXT, ATTRIB, ATTDEF, MTEXT, INSERT or multileader was made at,
+`entget` lists what that scale shows (the points, rotation and justification, and the height and width at that scale) and
+`entmod` changes that scale's alone, as AutoCAD 2021 does: a text 25 high at 1:10 lists `40` as 5 at 1:2, and given 7
+there it is 35 high at 1:10. A list given back unchanged writes nothing.
+
+### Property values
+
+`getpropertyvalue`, `setpropertyvalue`, `ispropertyreadonly` and `dumpallproperties` are there without `(vl-load-com)`;
+`(arxload "AcApp.crx")` answers with the name given. A property is named as AutoCAD names it, in any case:
+
+```text
+Command: (getpropertyvalue (entlast) "radius")
+5.0
+Command: (setpropertyvalue (entlast) "Radius" 7.0)
+Command: (getpropertyvalue (tblobjname "LAYER" "0") "Name")
+"0"
+```
+
+Every failure is `ADS request error`: a name the object has not, a value of the wrong kind, a read-only property, an object
+on a locked layer. One call is one step of U. Of several name and value pairs AutoCAD 2021 takes the first alone, and so
+does the presenter. The tables cover LINE, CIRCLE, ARC, ELLIPSE, SPLINE, POINT, LWPOLYLINE (with `Vertices`), TEXT,
+ATTDEF, ATTRIB, MTEXT, INSERT (with its attributes by tag), dimensions, HATCH, LEADER, multileaders, tables (`Rows`,
+`Columns`, `Cells`), viewports, layers, text styles, linetypes and dimension styles. `dumpallproperties` prints as AutoCAD
+does, but lists only what the presenter has. Text styles, linetypes, dimension styles, leaders, the words of table cells and
+the `Annotative` property are read-only here.
 
 ### Extended data
 

@@ -1,0 +1,1548 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+
+namespace OpenCAD2D.Lisp
+{
+    // The properties of each kind of object. Names, types and local names are those AutoCAD 2021 dumps.
+    internal sealed partial class LispPropertyValues
+    {
+        private Table TableOf(object value)
+        {
+            LispEntityName name = value as LispEntityName ?? throw Fail();
+            string handle = _ax.State.Resolve(name.Handle, Document);
+            DxfItem item = LispDrawing.FindItem(Document, handle) ?? throw Fail();
+            DxfDatabase database = Document.Database;
+            string record = item.Groups.FirstOrDefault(g => g.TypeCode == 2).Value?.Trim();
+
+            switch (item.Type)
+            {
+                case "LAYER":
+                    return database.LayerTable.Has(record) ? LayerTable(database.LayerTable[record]) : throw Fail();
+                case "STYLE":
+                    return database.TextStyleTable.Has(record)
+                        ? StyleTable(database.TextStyleTable[record])
+                        : throw Fail();
+                case "LTYPE":
+                    return database.LinetypeTable.Has(record)
+                        ? LinetypeTable(database.LinetypeTable[record])
+                        : throw Fail();
+                case "DIMSTYLE":
+                    return database.DimStyleTable.Has(record)
+                        ? DimStyleTable(database.DimStyleTable[record])
+                        : throw Fail();
+            }
+
+            if (_ax.Wrap(handle)?.Kind != LispVlaKind.Entity)
+            {
+                throw Fail();
+            }
+
+            return EntityTable(DxfEntity.Of(item) ?? throw Fail());
+        }
+
+        #region Entities
+
+        private void Change<T>(DxfEntity entity, string label, Action<T> change, bool places = false)
+            where T : DxfEntity => _ax.ChangeEntity(_ax.WrapEntity(entity.Item), label, e =>
+            {
+                // At an annotation scale other than the object's default the change is of what that scale shows.
+                bool placed = CadCommands.AtShownScale(Document, e, () =>
+                {
+                    CadCommands.GiveShown(Document, e);
+                    change((T)e);
+                });
+
+                if (places && !placed && e is DxfDBText text)
+                {
+                    LispDrawing.AlignText(Document, text);
+                }
+            });
+
+        private Table EntityTable(DxfEntity entity)
+        {
+            var table = new Table { ClassName = _ax.ObjectNameOf(_ax.WrapEntity(entity.Item)) };
+            General(table, entity);
+
+            switch (entity)
+            {
+                case DxfLine line:
+                    Line(table, line);
+                    break;
+                case DxfCircle circle:
+                    Circle(table, circle);
+                    break;
+                case DxfArc arc:
+                    Arc(table, arc);
+                    break;
+                case DxfEllipse ellipse:
+                    Ellipse(table, ellipse);
+                    break;
+                case DxfSpline spline:
+                    Spline(table, spline);
+                    break;
+                case DxfDBPoint point:
+                    Point(table, point);
+                    break;
+                case DxfPolyline polyline when entity.Item.Type == "LWPOLYLINE":
+                    Polyline(table, polyline);
+                    break;
+                case DxfAttributeDefinition definition:
+                    Words(table, definition);
+                    Definition(table, definition);
+                    break;
+                case DxfAttributeReference attribute:
+                    Words(table, attribute);
+                    Attribute(table, attribute);
+                    break;
+                case DxfDBText text:
+                    Words(table, text);
+                    break;
+                case DxfMText paragraph:
+                    Paragraph(table, paragraph);
+                    break;
+                case DxfBlockReference insert when entity.Item.Type == "INSERT":
+                    Insert(table, insert);
+                    break;
+                case DxfDimension dimension:
+                    Dimension(table, dimension);
+                    break;
+                case DxfHatch hatch:
+                    Hatch(table, hatch);
+                    break;
+                case DxfLeader leader:
+                    Leader(table, leader);
+                    break;
+                case DxfMLeader mleader:
+                    MultiLeader(table, mleader);
+                    break;
+                case DxfTable grid:
+                    Grid(table, grid);
+                    break;
+                case DxfViewport viewport:
+                    Viewport(table, viewport);
+                    break;
+            }
+
+            return table;
+        }
+
+        private void General(Table t, DxfEntity e)
+        {
+            DxfDatabase database = Document.Database;
+            string handle = e.Item.Handle;
+
+            t.Text("ClassName", "AcString", null, () => string.Empty);
+            t.Add(
+                "Color",
+                "AcCmColor",
+                "Color",
+                () => ColorValue(e.Color),
+                v =>
+                {
+                    DxfColor color = ColorFrom(v);
+                    Change<DxfEntity>(e, "Color", x =>
+                    {
+                        x.Color = color;
+
+                        if (color.IsByLayer)
+                        {
+                            x.Item.Colour = null;
+                        }
+                    });
+                }
+            ).Shown = () => ColorShown(e.Color);
+
+            // AutoCAD 2021 answers nil for the handle, and dumps it.
+            t.Add("Handle", "AcDbHandle", null, () => null).Shown = () => handle.ToLowerInvariant();
+            t.Id(
+                "LayerId",
+                "Layer",
+                () => database.LayerTable.Has(e.Layer) ? database.LayerTable[e.Layer].Handle : null,
+                v =>
+                {
+                    string layer = database.LayerTable.FirstOrDefault(r => Same(r.Handle, v))?.Name ?? throw Fail();
+                    Change<DxfEntity>(e, "Layer", x => x.Layer = layer);
+                }
+            );
+            t.Add(
+                "LineWeight",
+                "AcDb::LineWeight",
+                "Lineweight",
+                () => (int)e.LineWeight,
+                v =>
+                {
+                    DxfLineWeight weight = WeightFrom(v);
+                    Change<DxfEntity>(e, "Lineweight", x => x.LineWeight = weight);
+                }
+            );
+            t.Id(
+                "LinetypeId",
+                "Linetype",
+                () => database.LinetypeTable.Has(e.Linetype) ? database.LinetypeTable[e.Linetype].Handle : null,
+                v =>
+                {
+                    string linetype = database.LinetypeTable.FirstOrDefault(r => Same(r.Handle, v))?.Name
+                        ?? throw Fail();
+                    Change<DxfEntity>(e, "Linetype", x => x.Linetype = linetype);
+                }
+            );
+            t.Real(
+                "LinetypeScale",
+                "Linetype scale",
+                () => e.LinetypeScale,
+                v =>
+                {
+                    double scale = v >= 0.0 ? v : throw Fail();
+                    Change<DxfEntity>(e, "Linetype scale", x => x.LinetypeScale = scale);
+                }
+            );
+            t.Text("LocalizedName", "AcString", null, () => LocalizedName(e));
+            t.Id("ObjectId", null, () => handle);
+            t.Id("OwnerId", null, () => e.Item.File.OwnerOf(e.Item));
+            t.Text("PlotStyleName", "AcString", "Plot style", () => "ByColor");
+            t.Add(
+                "Transparency",
+                "AcCmTransparency",
+                "Transparency",
+                () => PercentOf(e.Transparency),
+                v =>
+                {
+                    int percent = Within(Whole(v), -2, 90);
+                    DxfTransparency transparency = CadPropertyEditor.TransparencyFromCode(percent);
+                    Change<DxfEntity>(e, "Transparency", x => x.Transparency = transparency);
+                }
+            ).Shown = () => TransparencyShown(e.Transparency);
+
+            // AcDb::Visibility: 0 is visible.
+            t.Add(
+                "Visible",
+                "AcDb::Visibility",
+                null,
+                () => e.Visible ? 0 : 1,
+                v =>
+                {
+                    bool visible = Within(Whole(v), 0, 1) == 0;
+                    Change<DxfEntity>(e, "Visible", x => x.Visible = visible);
+                }
+            );
+        }
+
+        private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+        private static string LocalizedName(DxfEntity entity)
+        {
+            switch (entity)
+            {
+                case DxfRotatedDimension _:
+                    return "Rotated Dimension";
+                case DxfAlignedDimension _:
+                    return "Aligned Dimension";
+                case DxfAttributeDefinition _:
+                    return "Attribute Definition";
+                case DxfAttributeReference _:
+                    return "Attribute";
+                case DxfBlockReference _:
+                    return "Block Reference";
+                case DxfPolyline _:
+                    return "Polyline";
+                case DxfDBText _:
+                    return "Text";
+                case DxfMText _:
+                    return "MText";
+                case DxfMLeader _:
+                    return "Multileader";
+                case DxfDBPoint _:
+                    return "Point";
+                default:
+                    string type = entity.Item.Type;
+                    return type.Substring(0, 1) + type.Substring(1).ToLowerInvariant();
+            }
+        }
+
+        // Thickness, and the normal of the plane, of the kinds that have them.
+        private void Plane<T>(Table t, T e, Func<GeoVector3> normal, Func<double> thickness, Action<T, double> set)
+            where T : DxfEntity
+        {
+            t.Vector("Normal", null, normal);
+
+            if (thickness != null)
+            {
+                t.Real("Thickness", "Thickness", thickness, v => Change<T>(e, "Thickness", x => set(x, v)));
+            }
+        }
+
+        private void Line(Table t, DxfLine e)
+        {
+            t.Real("Angle", "Angle", () => e.Angle);
+            t.Vector("Delta", "Delta", () => e.EndPoint - e.StartPoint);
+            t.Point("StartPoint", "Start", () => e.StartPoint, p => Change<DxfLine>(e, "Start", x => x.StartPoint = p));
+            t.Point("EndPoint", "End", () => e.EndPoint, p => Change<DxfLine>(e, "End", x => x.EndPoint = p));
+            t.Real("Length", "Length", () => e.Length);
+            t.Real("StartParam", null, () => e.StartParam);
+            t.Real("EndParam", null, () => e.EndParam);
+            Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v);
+        }
+
+        private void Circle(Table t, DxfCircle e)
+        {
+            void Radius(double radius)
+            {
+                Positive(radius);
+                Change<DxfCircle>(e, "Radius", x => x.Radius = radius);
+            }
+
+            t.Point("Center", "Center", () => e.Center, p => Change<DxfCircle>(e, "Center", x => x.Center = p));
+            t.Real("Radius", "Radius", () => e.Radius, Radius);
+            t.Real("Diameter", "Diameter", () => e.Diameter, v => Radius(v / 2.0));
+            t.Real("Circumference", "Circumference", () => e.Circumference, v => Radius(v / (2.0 * Math.PI)));
+            t.Real("Area", "Area", () => e.Area);
+            t.Real("StartParam", null, () => e.StartParam);
+            t.Real("EndParam", null, () => e.EndParam);
+            Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v);
+        }
+
+        private void Arc(Table t, DxfArc e)
+        {
+            t.Point("Center", "Center", () => e.Center, p => Change<DxfArc>(e, "Center", x => x.Center = p));
+            t.Real(
+                "Radius",
+                "Radius",
+                () => e.Radius,
+                v =>
+                {
+                    Positive(v);
+                    Change<DxfArc>(e, "Radius", x => x.Radius = v);
+                }
+            );
+            t.Real(
+                "StartAngle",
+                "Start angle",
+                () => e.StartAngle,
+                v => Change<DxfArc>(e, "Start angle", x => x.StartAngle = v)
+            );
+            t.Real("EndAngle", "End angle", () => e.EndAngle, v => Change<DxfArc>(e, "End angle", x => x.EndAngle = v));
+            t.Real("TotalAngle", "Total angle", () => e.TotalAngle);
+            t.Real("Length", "Arc length", () => e.Length);
+            t.Real("Area", "Area", () => e.Area);
+            t.Point("StartPoint", "Start", () => e.StartPoint);
+            t.Point("EndPoint", "End", () => e.EndPoint);
+            t.Real("StartParam", null, () => e.StartParam);
+            t.Real("EndParam", null, () => e.EndParam);
+            Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v);
+        }
+
+        private void Ellipse(Table t, DxfEllipse e)
+        {
+            GeoPoint3 Open(bool start) =>
+                e.Closed ? throw Fail()
+                : start ? e.StartPoint
+                : e.EndPoint;
+
+            t.Point("Center", "Center", () => e.Center, p => Change<DxfEllipse>(e, "Center", x => x.Center = p));
+            t.Vector("MajorAxis", "Major axis vector", () => e.MajorAxis);
+            t.Vector("MinorAxis", "Minor axis vector", () => e.MinorAxis);
+            t.Real(
+                "MajorRadius",
+                "Major radius",
+                () => e.MajorAxis.Length,
+                v =>
+                {
+                    // The minor radius stays, and the major one may not be the shorter.
+                    double minor = e.MinorAxis.Length;
+
+                    if (!(v >= minor) || !(v > 0.0))
+                    {
+                        throw Fail();
+                    }
+
+                    GeoVector3 axis = e.MajorAxis * (v / e.MajorAxis.Length);
+                    double start = e.StartAngle;
+                    double end = e.EndAngle;
+                    Change<DxfEllipse>(e, "Major radius", x => x.Set(x.Center, x.Normal, axis, minor / v, start, end));
+                }
+            );
+            t.Real(
+                "MinorRadius",
+                "Minor radius",
+                () => e.MinorAxis.Length,
+                v =>
+                {
+                    double ratio = v / e.MajorAxis.Length;
+
+                    if (!(ratio > 0.0) || ratio > 1.0)
+                    {
+                        throw Fail();
+                    }
+
+                    Change<DxfEllipse>(e, "Minor radius", x => x.RadiusRatio = ratio);
+                }
+            );
+            t.Real(
+                "RadiusRatio",
+                "Radius ratio",
+                () => e.RadiusRatio,
+                v =>
+                {
+                    if (!(v > 0.0) || v > 1.0)
+                    {
+                        throw Fail();
+                    }
+
+                    Change<DxfEllipse>(e, "Radius ratio", x => x.RadiusRatio = v);
+                }
+            );
+            t.Real(
+                "StartAngle",
+                "Start angle",
+                () => e.StartAngle,
+                v => Change<DxfEllipse>(e, "Start angle", x => x.StartAngle = v)
+            );
+            t.Real(
+                "EndAngle",
+                "End angle",
+                () => e.EndAngle,
+                v => Change<DxfEllipse>(e, "End angle", x => x.EndAngle = v)
+            );
+            t.Real(
+                "StartParam",
+                null,
+                () => e.StartParam,
+                v => Change<DxfEllipse>(e, "Start angle", x => x.StartParam = v)
+            );
+            t.Real("EndParam", null, () => e.EndParam, v => Change<DxfEllipse>(e, "End angle", x => x.EndParam = v));
+            t.Point("StartPoint", "Start", () => Open(true));
+            t.Point("EndPoint", "End", () => Open(false));
+            t.Real("Area", "Area", () => LispDrawing.AreaOf(e) ?? throw Fail());
+            Plane(t, e, () => e.Normal, null, null);
+        }
+
+        private void Spline(Table t, DxfSpline e)
+        {
+            t.Flag("Closed", "Closed", () => e.Closed);
+            t.Add("Degree", "int", "Degree", () => e.Degree);
+            t.Flag("HasFitData", null, () => e.HasFitData);
+            t.Add("NumFitPoints", "int", "Number of fit points", () => e.NumFitPoints);
+            t.Real("FitTolerance", "Fit tolerance", () => e.FitTolerance);
+            t.Point("StartPoint", "Start", () => e.StartPoint);
+            t.Point("EndPoint", "End", () => e.EndPoint);
+            t.Real("StartParam", null, () => e.StartParam);
+            t.Real("EndParam", null, () => e.EndParam);
+            t.Real("Area", "Area", () => LispDrawing.AreaOf(e) ?? throw Fail());
+        }
+
+        private void Point(Table t, DxfDBPoint e)
+        {
+            t.Point(
+                "Position",
+                "Position",
+                () => e.Position,
+                p => Change<DxfDBPoint>(e, "Position", x => x.Position = p)
+            );
+            t.Real(
+                "EcsRotation",
+                null,
+                () => e.EcsRotation,
+                v => Change<DxfDBPoint>(e, "Rotation", x => x.EcsRotation = v)
+            );
+            Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v);
+        }
+
+        private void Polyline(Table t, DxfPolyline e)
+        {
+            t.Flag("Closed", "Closed", () => e.Closed, v => Change<DxfPolyline>(e, "Closed", x => x.Closed = v));
+            t.Flag(
+                "Plinegen",
+                "Linetype generation",
+                () => e.Plinegen,
+                v => Change<DxfPolyline>(e, "Linetype generation", x => x.Plinegen = v)
+            );
+            t.Real(
+                "ConstantWidth",
+                "Global width",
+                () => e.ConstantWidth,
+                v =>
+                {
+                    double width = v >= 0.0 ? v : throw Fail();
+                    Change<DxfPolyline>(e, "Global width", x => x.ConstantWidth = width);
+                }
+            );
+            t.Real(
+                "Elevation",
+                "Elevation",
+                () => e.Elevation,
+                v => Change<DxfPolyline>(e, "Elevation", x => x.Elevation = v)
+            );
+            t.Flag("HasBulges", null, () => e.HasBulges);
+            t.Flag("HasWidth", null, () => e.HasWidth);
+            t.Real("Length", "Length", () => e.Length);
+            t.Real("Area", "Area", () => LispDrawing.AreaOf(e) ?? throw Fail());
+            t.Real("StartParam", null, () => e.StartParam);
+            t.Real("EndParam", null, () => e.EndParam);
+            Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v);
+            t.Add("Vertices", "AcDbPolylineVertex", null, null).Items = Vertices(e);
+        }
+
+        // (getpropertyvalue pl "Vertices" 1 "Bulge"): the collection, the vertex from 0, the member.
+        private Collection Vertices(DxfPolyline e)
+        {
+            int Index(object[] a) => Within(Whole(a[2]), 0, e.NumberOfVertices - 1);
+
+            Table Vertex(int i)
+            {
+                var t = new Table();
+                t.Real(
+                    "Bulge",
+                    null,
+                    () => e.GetBulgeAt(i),
+                    v => Change<DxfPolyline>(e, "Bulge", x => x.SetBulgeAt(i, v))
+                );
+                t.Real(
+                    "StartWidth",
+                    "Start segment width",
+                    () => e.GetStartWidthAt(i),
+                    v => Change<DxfPolyline>(e, "Start segment width", x => x.SetStartWidthAt(i, Math.Max(v, 0.0)))
+                );
+                t.Real(
+                    "EndWidth",
+                    "End segment width",
+                    () => e.GetEndWidthAt(i),
+                    v => Change<DxfPolyline>(e, "End segment width", x => x.SetEndWidthAt(i, Math.Max(v, 0.0)))
+                );
+                t.Point(
+                    "Position",
+                    "Vertex",
+                    () =>
+                    {
+                        GeoPoint2 at = e.GetPoint2dAt(i);
+                        return new GeoPoint3(at.X, at.Y, e.Elevation);
+                    },
+                    p => Change<DxfPolyline>(e, "Vertex", x => x.SetPointAt(i, new GeoPoint2(p.X, p.Y)))
+                );
+                return t;
+            }
+
+            Property Member(object[] a) => Vertex(Index(a)).Find(a[3]);
+
+            return new Collection
+            {
+                Get = a => a.Length == 4 ? Member(a).Get() : throw Fail(),
+                Set = a => (a.Length >= 5 ? Member(a).Set ?? throw Fail() : throw Fail())(a[4]),
+                // AutoCAD 2021 lists each item's members and gets none of them.
+                Dump = text =>
+                {
+                    for (int i = 0; i < e.NumberOfVertices; i++)
+                    {
+                        text.Append("Item ").Append(i).Append(":\n");
+
+                        foreach (Property p in Vertex(i).Properties)
+                        {
+                            if (p.Type != null && !p.Name.EndsWith("/Z", StringComparison.Ordinal))
+                            {
+                                text.Append("    ").Append(p.Name).Append(" (type: ").Append(p.Type).Append(')');
+
+                                if (p.Local != null)
+                                {
+                                    text.Append("  (LocalName: ").Append(p.Local).Append(')');
+                                }
+
+                                text.Append(" = Failed to get value\n");
+                            }
+                        }
+                    }
+                },
+            };
+        }
+
+        #endregion
+
+        #region Words
+
+        // What the current annotation scale shows of an annotative object, where the record holds another scale's.
+        private IReadOnlyDictionary<int, double> ShownNumbers(DxfEntity e)
+        {
+            IReadOnlyList<DxfTypedValue> groups = CadCommands.ShownGroups(Document, e, e.Item.Groups);
+
+            if (ReferenceEquals(groups, e.Item.Groups))
+            {
+                return null;
+            }
+
+            var numbers = new Dictionary<int, double>();
+
+            foreach (DxfTypedValue group in groups)
+            {
+                if (
+                    group.TypeCode >= 10
+                    && group.TypeCode <= 59
+                    && !numbers.ContainsKey(group.TypeCode)
+                    && double.TryParse(group.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double n)
+                )
+                {
+                    numbers.Add(group.TypeCode, n);
+                }
+            }
+
+            return numbers;
+        }
+
+        private GeoPoint3 ShownPoint(DxfEntity e, int code, GeoPoint3 kept)
+        {
+            IReadOnlyDictionary<int, double> n = ShownNumbers(e);
+            return n != null && n.ContainsKey(code)
+                ? new GeoPoint3(
+                    n[code],
+                    n.TryGetValue(code + 10, out double y) ? y : kept.Y,
+                    n.TryGetValue(code + 20, out double z) ? z : kept.Z
+                )
+                : kept;
+        }
+
+        // Group 50 of the list is in degrees.
+        private double ShownRotation(DxfEntity e, double kept)
+        {
+            IReadOnlyDictionary<int, double> n = ShownNumbers(e);
+            return n != null && n.TryGetValue(50, out double degrees) ? degrees * Math.PI / 180.0 : kept;
+        }
+
+        private static bool IsAnnotative(DxfEntity e) => e.Annotative == DxfAnnotativeStates.True;
+
+        // The paper and model heights an annotative text shows at the current scale; a text of none has neither.
+        private void TextHeights(Table t, DxfEntity e, Action<double> setModel)
+        {
+            double Height(bool paper) =>
+                CadProperties.TryAnnotativeTextHeights(
+                    Document.Database,
+                    e,
+                    out double paperHeight,
+                    out double modelHeight,
+                    out _,
+                    out _
+                )
+                    ? paper
+                        ? paperHeight
+                        : modelHeight
+                    : throw Fail();
+
+            t.Real(
+                "PaperTextHeight",
+                "Paper text height",
+                () => Height(true),
+                v =>
+                {
+                    Positive(v);
+
+                    // A text of no annotation scale takes it and does nothing, as AutoCAD 2021 does.
+                    if (!IsAnnotative(e))
+                    {
+                        return;
+                    }
+
+                    _session.OpenLispStep();
+                    CadEditResult result = CadPropertyEditor.Set(
+                        Document,
+                        new[] { e.Item.Handle },
+                        "Paper text height",
+                        v.ToString("R", CultureInfo.InvariantCulture)
+                    );
+
+                    if (!result.Succeeded)
+                    {
+                        throw Fail();
+                    }
+                }
+            );
+            t.Real(
+                "ModelTextHeight",
+                "Model text height",
+                () => Height(false),
+                v =>
+                {
+                    Positive(v);
+
+                    if (IsAnnotative(e))
+                    {
+                        setModel(v);
+                    }
+                }
+            );
+        }
+
+        private void SetWords<T>(T e, string words)
+            where T : DxfEntity => Change<T>(e, "Contents", x =>
+            {
+                using (new LispActiveX.MeasuringScope(Document))
+                {
+                    CadFields.Set(x, words, CadCommands.FieldContext(_session, CadFieldContexts.Demand));
+                }
+            });
+
+        private string StyleName(string handle) =>
+            Document.Database.TextStyleTable.FirstOrDefault(r => Same(r.Handle, handle))?.Name ?? throw Fail();
+
+        private string StyleHandle(string name) =>
+            Document.Database.TextStyleTable.Has(name) ? Document.Database.TextStyleTable[name].Handle : null;
+
+        // TEXT, ATTDEF and ATTRIB. The justification numbers are AcTextAlignment: 0 left ... 5 fit, then 6 to 8 top,
+        // 9 to 11 middle and 12 to 14 bottom.
+        private void Words(Table t, DxfDBText e)
+        {
+            bool attribute = e.Item.Type != "TEXT";
+            int justify = LispActiveX.AlignmentOf(e);
+
+            void Justify(int alignment)
+            {
+                Within(alignment, 0, 14);
+
+                // An annotative text is never Aligned or Fit.
+                if ((alignment == 3 || alignment == 5) && IsAnnotative(e))
+                {
+                    throw Fail();
+                }
+
+                Change<DxfDBText>(e, "Justify", x =>
+                {
+                    using (new LispActiveX.MeasuringScope(Document))
+                    {
+                        LispActiveX.SetAlignment(x, alignment);
+                    }
+                });
+            }
+
+            void Modes(int across, int up)
+            {
+                Within(across, 0, 5);
+                Within(up, 0, 3);
+
+                if (up != 0 && across > 2)
+                {
+                    throw Fail();
+                }
+
+                // Across alone on the baseline; else the rows from the top down: vertical modes 3, 2, 1.
+                Justify(up == 0 ? across : 6 + ((3 - up) * 3) + across);
+            }
+
+            // A position of an ATTDEF or an ATTRIB is not given by AutoCAD 2021, nor the second point of an ATTRIB.
+            if (!attribute)
+            {
+                t.Point(
+                    "Position",
+                    "Position",
+                    () => ShownPoint(e, 10, e.Position),
+                    justify == 0 || justify == 3 || justify == 5
+                        ? p => Change<DxfDBText>(e, "Position", x => x.Position = p, places: true)
+                        : (Action<GeoPoint3>)null
+                );
+            }
+
+            if (e.Item.Type != "ATTRIB")
+            {
+                t.Point(
+                    "AlignmentPoint",
+                    "Text alignment",
+                    () => ShownPoint(e, 11, e.AlignmentPoint),
+                    justify != 0
+                        ? p => Change<DxfDBText>(e, "Alignment point", x => x.AlignmentPoint = p, places: true)
+                        : (Action<GeoPoint3>)null
+                );
+            }
+
+            t.Real(
+                "Height",
+                "Height",
+                () => IsAnnotative(e) ? throw Fail() : e.Height,
+                v =>
+                {
+                    Positive(v);
+                    Change<DxfDBText>(e, "Height", x => x.Height = v, places: true);
+                }
+            );
+            TextHeights(t, e, v => Change<DxfDBText>(e, "Height", x => x.Height = v, places: true));
+            t.Add(
+                "HorizontalMode",
+                "AcDb::TextHorzMode",
+                null,
+                () => (int)e.HorizontalMode,
+                v => Modes(Whole(v), (int)e.VerticalMode)
+            );
+            t.Add(
+                "VerticalMode",
+                "AcDb::TextVertMode",
+                null,
+                () => (int)e.VerticalMode,
+                v => Modes((int)e.HorizontalMode, Whole(v))
+            );
+            t.Add("Justify", "AcDbText::AcTextAlignment", "Justify", () => justify, v => Justify(Whole(v)));
+            t.Real(
+                "Rotation",
+                "Rotation",
+                () => ShownRotation(e, e.Rotation),
+                v => Change<DxfDBText>(e, "Rotation", x => x.Rotation = v, places: true)
+            );
+            t.Text("TextString", "AcString", attribute ? null : "Contents", () => e.TextString, v => SetWords(e, v));
+            t.Id(
+                "TextStyleId",
+                "Style",
+                () => StyleHandle(e.TextStyleName),
+                v =>
+                {
+                    string style = StyleName(v);
+                    Change<DxfDBText>(e, "Text style", x => x.TextStyleName = style, places: true);
+                }
+            );
+            t.Real(
+                "Oblique",
+                "Obliquing",
+                () => e.Oblique,
+                v =>
+                {
+                    // Up to 85 degrees either way, or as near a whole turn.
+                    double turn = Math.IEEERemainder(v, 2.0 * Math.PI);
+
+                    if (Math.Abs(turn) > (85.0 * Math.PI / 180.0) + 1E-9)
+                    {
+                        throw Fail();
+                    }
+
+                    Change<DxfDBText>(e, "Oblique", x => x.Oblique = v, places: true);
+                }
+            );
+            t.Real(
+                "WidthFactor",
+                "Width factor",
+                () => e.WidthFactor,
+                v =>
+                {
+                    Positive(v);
+                    Change<DxfDBText>(e, "Width factor", x => x.WidthFactor = v, places: true);
+                }
+            );
+            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
+            Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v);
+        }
+
+        private void Definition(Table t, DxfAttributeDefinition e)
+        {
+            t.Text("Value", "AcString", "Value", () => e.TextString, v => SetWords(e, v));
+            t.Text(
+                "Tag",
+                "AcString",
+                "Tag",
+                () => e.Tag,
+                v =>
+                {
+                    string tag = v.Length > 0 && v.IndexOf(' ') < 0 ? v : throw Fail();
+                    Change<DxfAttributeDefinition>(e, "Tag", x => x.Tag = tag);
+                }
+            );
+            t.Text(
+                "Prompt",
+                "AcString",
+                "Prompt",
+                () => e.Prompt,
+                v => Change<DxfAttributeDefinition>(e, "Prompt", x => x.Prompt = v)
+            );
+            t.Flag("Constant", "Constant", () => e.Constant);
+            t.Flag("Invisible", "Invisible", () => e.Invisible);
+            t.Flag("Preset", "Preset", () => e.Preset);
+            t.Flag("Verifiable", "Verify", () => e.Verifiable);
+            t.Flag("LockPositionInBlock", "Lock position", () => e.LockPositionInBlock);
+        }
+
+        private void Attribute(Table t, DxfAttributeReference e)
+        {
+            t.Text("Value", "AcString", "Value", () => e.TextString, v => SetWords(e, v));
+            t.Text("Tag", "AcString", "Tag", () => e.Tag);
+            t.Flag("Invisible", "Invisible", () => e.Invisible);
+            t.Flag("LockPositionInBlock", "Lock position", () => e.LockPositionInBlock);
+        }
+
+        private void Paragraph(Table t, DxfMText e)
+        {
+            void Height(double height)
+            {
+                Positive(height);
+                Change<DxfMText>(e, "Text height", x => x.TextHeight = height);
+            }
+
+            double Shown() => IsAnnotative(e) ? throw Fail() : e.TextHeight;
+
+            t.Point(
+                "Location",
+                "Position",
+                () => ShownPoint(e, 10, e.Location),
+                p => Change<DxfMText>(e, "Position", x => x.Location = p)
+            );
+            t.Add(
+                "Attachment",
+                "AcDbMText::AttachmentPoint",
+                "Justify",
+                () => (int)e.Attachment,
+                v =>
+                {
+                    var attachment = (DxfAttachmentPoint)Within(Whole(v), 1, 9);
+                    Change<DxfMText>(e, "Attachment", x => x.Attachment = attachment);
+                }
+            );
+            t.Text("Contents", "AcString", "Contents", () => e.Contents, v => SetWords(e, v));
+            t.Text("Text", "AcString", null, () => e.Text.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+            t.Real("TextHeight", "Text height", Shown, Height);
+            t.Real("Height", null, Shown, Height);
+            TextHeights(t, e, Height);
+            t.Real(
+                "Width",
+                "Defined width",
+                () => IsAnnotative(e) ? throw Fail() : e.Width,
+                v =>
+                {
+                    double width = v >= 0.0 ? v : throw Fail();
+
+                    // An annotative MTEXT takes it and keeps the widths of its scales.
+                    if (!IsAnnotative(e))
+                    {
+                        Change<DxfMText>(e, "Defined width", x => x.Width = width);
+                    }
+                }
+            );
+            t.Real(
+                "Rotation",
+                "Rotation",
+                () =>
+                {
+                    IReadOnlyDictionary<int, double> n = ShownNumbers(e);
+                    return n != null && n.TryGetValue(11, out double x) && n.TryGetValue(21, out double y)
+                        ? (Math.Atan2(y, x) + (2.0 * Math.PI)) % (2.0 * Math.PI)
+                        : ShownRotation(e, e.Rotation);
+                },
+                v => Change<DxfMText>(e, "Rotation", x => x.Rotation = v)
+            );
+            t.Real(
+                "LineSpacingFactor",
+                "Line space factor",
+                () => e.LineSpacingFactor,
+                v =>
+                {
+                    if (!(v >= 0.25) || v > 4.0)
+                    {
+                        throw Fail();
+                    }
+
+                    Change<DxfMText>(e, "Line space factor", x => x.LineSpacingFactor = v);
+                }
+            );
+            t.Real(
+                "LineSpaceDistance",
+                "Line space distance",
+                () => e.LineSpaceDistance,
+                v =>
+                {
+                    Positive(v);
+                    Change<DxfMText>(e, "Line space distance", x => x.LineSpaceDistance = v);
+                }
+            );
+            t.Add(
+                "LineSpacingStyle",
+                "AcDb::LineSpacingStyle",
+                "Line space style",
+                () => (int)e.LineSpacingStyle,
+                v =>
+                {
+                    var style = (DxfLineSpacingStyle)Within(Whole(v), 1, 2);
+                    Change<DxfMText>(e, "Line space style", x => x.LineSpacingStyle = style);
+                }
+            );
+            t.Id(
+                "TextStyleId",
+                "Style",
+                () => StyleHandle(e.TextStyleName),
+                v =>
+                {
+                    string style = StyleName(v);
+                    Change<DxfMText>(e, "Text style", x => x.TextStyleName = style);
+                }
+            );
+            t.Add("FlowDirection", "AcDbMText::FlowDirection", "Direction", () => (int)e.FlowDirection);
+            t.Real("ActualWidth", null, () => Measured(() => e.ActualWidth));
+            t.Real("ActualHeight", null, () => Measured(() => e.ActualHeight));
+            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
+            Plane(t, e, () => e.Normal, null, null);
+        }
+
+        private double Measured(Func<double> measure)
+        {
+            using (new LispActiveX.MeasuringScope(Document))
+            {
+                return measure();
+            }
+        }
+
+        #endregion
+
+        #region Blocks, dimensions and the rest
+
+        private void Insert(Table t, DxfBlockReference e)
+        {
+            GeoVector3 Scales()
+            {
+                IReadOnlyDictionary<int, double> n = ShownNumbers(e);
+                GeoVector3 kept = e.ScaleFactors;
+                return n == null
+                    ? kept
+                    : new GeoVector3(
+                        n.TryGetValue(41, out double x) ? x : kept.X,
+                        n.TryGetValue(42, out double y) ? y : kept.Y,
+                        n.TryGetValue(43, out double z) ? z : kept.Z
+                    );
+            }
+
+            void Scale(double x, double y, double z)
+            {
+                if (x == 0.0 || y == 0.0 || z == 0.0)
+                {
+                    throw Fail();
+                }
+
+                Change<DxfBlockReference>(e, "Scale", r => r.ScaleFactors = new GeoVector3(x, y, z));
+            }
+
+            t.Point(
+                "Position",
+                "Insertion point",
+                () => ShownPoint(e, 10, e.Position),
+                p => Change<DxfBlockReference>(e, "Position", x => x.Position = p)
+            );
+            t.Real(
+                "Rotation",
+                "Rotation",
+                () => ShownRotation(e, e.Rotation),
+                v => Change<DxfBlockReference>(e, "Rotation", x => x.Rotation = v)
+            );
+            t.Add(
+                "ScaleFactors",
+                null,
+                null,
+                () =>
+                {
+                    GeoVector3 s = Scales();
+                    return List(new GeoPoint3(s.X, s.Y, s.Z));
+                },
+                v =>
+                {
+                    GeoPoint3 s = PointOf(v);
+                    Scale(s.X, s.Y, s.Z);
+                }
+            );
+            t.Real("ScaleFactors/X", "Scale X", () => Scales().X, v => Scale(v, Scales().Y, Scales().Z));
+            t.Real("ScaleFactors/Y", "Scale Y", () => Scales().Y, v => Scale(Scales().X, v, Scales().Z));
+            t.Real("ScaleFactors/Z", "Scale Z", () => Scales().Z, v => Scale(Scales().X, Scales().Y, v));
+            t.Id("BlockTableRecord", null, () => e.BlockTableRecord?.Handle);
+            t.Text("BlockTableRecord/Name", "const ACHAR*", "Name", () => e.BlockTableRecord?.Name);
+            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
+            Plane(t, e, () => e.Normal, null, null);
+
+            // Each attribute by its tag, where the tag is not a property already.
+            foreach (DxfAttributeReference attribute in e.AttributeCollection)
+            {
+                if (!attribute.IsErased && !t.Properties.Exists(p => Same(p.Name, attribute.Tag)))
+                {
+                    t.Text(attribute.Tag, "AcString", null, () => attribute.TextString, v => SetWords(attribute, v));
+                }
+            }
+        }
+
+        private void Dimension(Table t, DxfDimension e)
+        {
+            void Redraw<TDimension>(string label, Action<TDimension> change)
+                where TDimension : DxfDimension => Change<TDimension>(e, label, x =>
+                {
+                    change(x);
+
+                    if (x.DimBlock != null && x.DimBlock.IsAnonymous && !CadCommands.Redraw(x, Document.Database))
+                    {
+                        throw new InvalidOperationException("The dimension cannot be drawn.");
+                    }
+                });
+
+            t.Real("Measurement", "Measurement", () => e.Measurement);
+            t.Text(
+                "DimensionText",
+                "AcString",
+                "Text override",
+                () => e.DimensionText,
+                v => Redraw<DxfDimension>("Text override", x => x.DimensionText = v)
+            );
+            t.Id(
+                "DimensionStyle",
+                "Dim style",
+                () => e.DimensionStyle?.Handle,
+                v =>
+                {
+                    DxfDimStyleTableRecord style = Document.Database.DimStyleTable.FirstOrDefault(r =>
+                        Same(r.Handle, v)
+                    ) ?? throw Fail();
+                    Redraw<DxfDimension>("Dim style", x => x.DimensionStyleName = style.Name);
+                }
+            );
+            t.Point(
+                "TextPosition",
+                "Text position",
+                () => e.TextPosition,
+                p => Redraw<DxfDimension>("Text position", x => x.TextPosition = p)
+            );
+            t.Real(
+                "TextRotation",
+                "Text rotation",
+                () => e.TextRotation,
+                v => Redraw<DxfDimension>("Text rotation", x => x.TextRotation = v)
+            );
+
+            if (e is DxfRotatedDimension rotated)
+            {
+                t.Point(
+                    "XLine1Point",
+                    null,
+                    () => rotated.XLine1Point,
+                    p => Redraw<DxfRotatedDimension>("Dimension", x => x.XLine1Point = p)
+                );
+                t.Point(
+                    "XLine2Point",
+                    null,
+                    () => rotated.XLine2Point,
+                    p => Redraw<DxfRotatedDimension>("Dimension", x => x.XLine2Point = p)
+                );
+                t.Point(
+                    "DimLinePoint",
+                    null,
+                    () => rotated.DimLinePoint,
+                    p => Redraw<DxfRotatedDimension>("Dimension", x => x.DimLinePoint = p)
+                );
+                t.Real(
+                    "Rotation",
+                    null,
+                    () => rotated.Rotation,
+                    v => Redraw<DxfRotatedDimension>("Rotation", x => x.Rotation = v)
+                );
+            }
+
+            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
+
+            // The dimension variables: what the style and the dimension's overrides make, and a write is an override.
+            Variables(t, () => e.GetDimstyleData(), (variable, value) => Redraw<DxfDimension>(variable.Name, x =>
+                    {
+                        DxfDimStyleTableRecord data = x.GetDimstyleData();
+                        data.Keep(variable, value);
+                        x.SetDimstyleData(data);
+                    }));
+        }
+
+        private void Variables(Table t, Func<DxfDimStyleTableRecord> read, Action<DxfDimVariable, object> write)
+        {
+            DxfDimStyleTableRecord data = read();
+
+            foreach (DxfDimVariable variable in DxfDimVariable.All)
+            {
+                DxfDimVariable v = variable;
+                Action<object> Writer(Func<object, object> make) =>
+                    write == null ? (Action<object>)null : given => write(v, make(given));
+
+                switch (v.Kind)
+                {
+                    case DxfDimKind.Real:
+                    case DxfDimKind.Angle:
+                        t.Add(v.Name, "double", null, () => (double)data.Get(v), Writer(o => Number(o)));
+                        break;
+                    case DxfDimKind.Whole:
+                        t.Add(
+                            v.Name,
+                            "int",
+                            null,
+                            () => (int)data.Get(v),
+                            Writer(o =>
+                            {
+                                int whole = Whole(o);
+                                DxfDatabase.CheckDimRange(v, whole, "value");
+                                return whole;
+                            })
+                        );
+                        break;
+                    case DxfDimKind.Flag:
+                        t.Add(v.Name, "bool", null, () => (bool)data.Get(v) ? 1 : 0, Writer(o => Whole(o) == 1));
+                        break;
+                    case DxfDimKind.Colour:
+                        t.Add(
+                            v.Name,
+                            "AcCmColor",
+                            null,
+                            () => ColorValue((DxfColor)data.Get(v)),
+                            Writer(o => ColorFrom(o))
+                        ).Shown = () => ColorShown((DxfColor)data.Get(v));
+                        break;
+                    case DxfDimKind.Weight:
+                        t.Add(
+                            v.Name,
+                            "AcDb::LineWeight",
+                            null,
+                            () => (int)(DxfLineWeight)data.Get(v),
+                            Writer(o => (DxfLineWeight)Within(Whole(o), -3, 211))
+                        );
+                        break;
+                    case DxfDimKind.Letter:
+                        t.Add(
+                            v.Name,
+                            "ACHAR",
+                            null,
+                            () => ((char)data.Get(v)).ToString(),
+                            Writer(o => o is string s && s.Length == 1 ? (object)s[0] : throw Fail())
+                        );
+                        break;
+                    case DxfDimKind.Text:
+                        t.Add(
+                            v.Name,
+                            "const ACHAR*",
+                            null,
+                            () => (string)data.Get(v) ?? string.Empty,
+                            Writer(o => o as string ?? throw Fail())
+                        );
+                        break;
+                    default:
+                        // Arrowheads, linetypes and the text style: read, by the record's name.
+                        t.Add(v.Name, "AcDbObjectId", null, () =>
+                            data.Get(v) is DxfSymbolTableRecord r ? new LispEntityName(r.Handle) : throw Fail()
+                        );
+                        break;
+                }
+            }
+        }
+
+        private void Hatch(Table t, DxfHatch e)
+        {
+            t.Flag("Associative", "Associative", () => e.Associative);
+            t.Real("Area", "Area", () => e.Area);
+            t.Real("Elevation", "Elevation", () => e.Elevation);
+            t.Text("PatternName", "const ACHAR*", "Pattern name", () => e.PatternName);
+            t.Real(
+                "PatternScale",
+                "Scale",
+                () => e.PatternScale,
+                v =>
+                {
+                    Positive(v);
+                    Change<DxfHatch>(e, "Scale", x => x.PatternScale = v);
+                }
+            );
+            t.Real(
+                "PatternAngle",
+                "Angle",
+                () => e.PatternAngle,
+                v => Change<DxfHatch>(e, "Angle", x => x.PatternAngle = v)
+            );
+            t.Flag("PatternDouble", "Double", () => e.PatternDouble);
+            t.Add("PatternType", "AcDbHatch::HatchPatternType", "Type", () => (int)e.PatternType);
+            t.Add("HatchStyle", "AcDbHatch::HatchStyle", "Island detection style", () => (int)e.HatchStyle);
+            t.Add("HatchObjectType", "AcDbHatch::HatchObjectType", null, () => (int)e.HatchObjectType);
+            t.Add("NumberOfLoops", "int", null, () => e.NumberOfLoops);
+            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
+            Plane(t, e, () => e.Normal, null, null);
+        }
+
+        private void Leader(Table t, DxfLeader e)
+        {
+            t.Add("NumVertices", "int", null, () => e.NumVertices);
+            t.Point("FirstVertex", null, () => e.FirstVertex);
+            t.Point("LastVertex", null, () => e.LastVertex);
+            t.Flag("HasArrowHead", null, () => e.HasArrowHead);
+            t.Id("DimensionStyle", "Dim style", () =>
+                Document.Database.DimStyleTable.Has(e.DimensionStyleName)
+                    ? Document.Database.DimStyleTable[e.DimensionStyleName].Handle
+                    : null
+            );
+            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
+        }
+
+        private void MultiLeader(Table t, DxfMLeader e)
+        {
+            void Length(string name, string local, Func<double> get, Action<DxfMLeader, double> set) =>
+                t.Real(name, local, get, v =>
+                {
+                    double length = v >= 0.0 ? v : throw Fail();
+                    Change<DxfMLeader>(e, local, x => set(x, length));
+                });
+
+            Length("ArrowSize", "Arrowhead Size", () => e.ArrowSize, (x, v) => x.ArrowSize = v);
+            Length("DoglegLength", "Landing distance", () => e.DoglegLength, (x, v) => x.DoglegLength = v);
+            Length("LandingGap", "Landing gap", () => e.LandingGap, (x, v) => x.LandingGap = v);
+            t.Flag(
+                "EnableLanding",
+                null,
+                () => e.EnableLanding,
+                v => Change<DxfMLeader>(e, "Landing", x => x.EnableLanding = v)
+            );
+            t.Flag(
+                "EnableDogleg",
+                "Horizontal Landing",
+                () => e.EnableDogleg,
+                v => Change<DxfMLeader>(e, "Horizontal landing", x => x.EnableDogleg = v)
+            );
+            t.Add("ContentType", "AcDbMLeaderStyle::ContentType", null, () => (int)e.ContentType);
+            t.Add("LeaderLineType", "AcDbMLeaderStyle::LeaderType", "Leader type", () => (int)e.LeaderLineType);
+            t.Real("ScaleFactor", "Overall scale", () => e.Scale);
+            t.Point("TextLocation", null, () => e.TextLocation);
+            t.Text("MText/Contents", "AcString", "Contents", () => e.MText?.Contents ?? throw Fail());
+            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
+        }
+
+        private void Grid(Table t, DxfTable e)
+        {
+            t.Add("NumRows", "int", "Rows", () => e.NumRows);
+            t.Add("NumColumns", "int", "Columns", () => e.NumColumns);
+            t.Point("Position", "Insertion point", () => e.Position);
+
+            void Sizes(
+                string name,
+                string type,
+                string member,
+                int count,
+                Func<int, double> get,
+                Action<int, double> set
+            )
+            {
+                int Index(object[] a) =>
+                    a.Length >= 4 && Same(a[3] as string, member) ? Within(Whole(a[2]), 0, count - 1) : throw Fail();
+
+                t.Add(name, type, null, null).Items = new Collection
+                {
+                    Get = a => get(Index(a)),
+                    Set = a =>
+                    {
+                        int i = Index(a);
+                        double size = Positive(a.Length >= 5 ? Number(a[4]) : throw Fail());
+                        set(i, size);
+                    },
+                };
+            }
+
+            void Edit(Func<CadEditResult> edit)
+            {
+                _session.OpenLispStep();
+
+                if (!edit().Succeeded)
+                {
+                    throw Fail();
+                }
+            }
+
+            string handle = e.Item.Handle;
+            Sizes("Rows", "AcRow", "Height", e.NumRows, e.RowHeight, (i, size) =>
+                Edit(() => CadTableEditor.SetRowHeights(Document, handle, i, new[] { size }))
+            );
+            Sizes("Columns", "AcColumn", "Width", e.NumColumns, e.ColumnWidth, (i, size) =>
+                Edit(() => CadTableEditor.SetColumnWidths(Document, handle, i, new[] { size }))
+            );
+
+            // The words of a cell are read; AutoCAD 2021 refused to set them. An empty cell, and one that is not there, is nil.
+            t.Add("Cells", "AcCellRange", null, null).Items = new Collection
+            {
+                Get = a =>
+                {
+                    if (a.Length != 5 || !Same(a[4] as string, "TextString"))
+                    {
+                        throw Fail();
+                    }
+
+                    int row = Whole(a[2]);
+                    int column = Whole(a[3]);
+                    string words =
+                        row >= 0 && row < e.NumRows && column >= 0 && column < e.NumColumns
+                            ? e.TextString(row, column)
+                            : null;
+                    return string.IsNullOrEmpty(words) ? null : words;
+                },
+                Set = a => throw Fail(),
+            };
+        }
+
+        private void Viewport(Table t, DxfViewport e)
+        {
+            void Size(string name, string local, Func<double> get, Action<DxfViewport, double> set) =>
+                t.Real(name, local, get, v =>
+                {
+                    Positive(v);
+                    Change<DxfViewport>(e, local ?? name, x => set(x, v));
+                });
+
+            t.Point(
+                "CenterPoint",
+                "Center",
+                () => e.CenterPoint,
+                p => Change<DxfViewport>(e, "Center", x => x.CenterPoint = p)
+            );
+            Size("Width", "Width", () => e.Width, (x, v) => x.Width = v);
+            Size("Height", "Height", () => e.Height, (x, v) => x.Height = v);
+            Size("ViewHeight", null, () => e.ViewHeight, (x, v) => x.ViewHeight = v);
+            Size("CustomScale", "Custom scale", () => e.CustomScale, (x, v) => x.CustomScale = v);
+            Size("LensLength", null, () => e.LensLength, (x, v) => x.LensLength = v);
+            t.Point(
+                "ViewCenter",
+                null,
+                () => new GeoPoint3(e.ViewCenter.X, e.ViewCenter.Y, 0.0),
+                p => Change<DxfViewport>(e, "View center", x => x.ViewCenter = new GeoPoint2(p.X, p.Y)),
+                flat: true
+            );
+            t.Real("TwistAngle", null, () => e.TwistAngle, v => Change<DxfViewport>(e, "Twist", x => x.TwistAngle = v));
+            t.Flag(
+                "Locked",
+                "Display locked",
+                () => e.Locked,
+                v => Change<DxfViewport>(e, "Locked", x => x.Locked = v)
+            );
+            t.Flag("On", "On", () => e.On, v => Change<DxfViewport>(e, "On", x => x.On = v));
+        }
+
+        #endregion
+
+        #region Layers and styles
+
+        private Table Record(DxfSymbolTableRecord record, string className)
+        {
+            var t = new Table { ClassName = className };
+            t.Text("ClassName", "AcString", null, () => string.Empty);
+            t.Add("Handle", "AcDbHandle", null, () => null).Shown = () => record.Handle.ToLowerInvariant();
+            t.Text("LocalizedName", "AcString", null, () => string.Empty);
+            t.Id("ObjectId", null, () => record.Handle);
+            t.Id("OwnerId", null, () => record.OwnerHandle);
+            return t;
+        }
+
+        private Table LayerTable(DxfLayerTableRecord layer)
+        {
+            Table t = Record(layer, "AcDbLayerTableRecord");
+            string name = layer.Name;
+            DxfDatabase database = Document.Database;
+
+            void Edit(Func<CadEditResult> edit)
+            {
+                _session.OpenLispStep();
+
+                if (!edit().Succeeded)
+                {
+                    throw Fail();
+                }
+            }
+
+            t.Text(
+                "Name",
+                "const ACHAR*",
+                "Name",
+                () => name,
+                v => Edit(() => CadLayerEditor.Rename(Document, name, v))
+            );
+            t.Add(
+                "Color",
+                "AcCmColor",
+                "Color",
+                () => ColorValue(layer.Color),
+                v =>
+                {
+                    DxfColor color = ColorFrom(v);
+
+                    // A layer has a color of its own: AutoCAD 2021 takes BYLAYER and BYBLOCK and changes nothing.
+                    if (!color.IsByLayer && !color.IsByBlock)
+                    {
+                        Edit(() => CadLayerEditor.SetColor(Document, name, color));
+                    }
+                }
+            ).Shown = () => ColorShown(layer.Color);
+            t.Add(
+                "LineWeight",
+                "AcDb::LineWeight",
+                "Lineweight",
+                () => (int)layer.LineWeight,
+                v =>
+                {
+                    DxfLineWeight weight = WeightFrom(v);
+                    Edit(() => CadLayerEditor.SetLineWeight(Document, name, weight));
+                }
+            );
+            t.Id(
+                "LinetypeObjectId",
+                "Linetype",
+                () =>
+                    database.LinetypeTable.Has(layer.LinetypeName)
+                        ? database.LinetypeTable[layer.LinetypeName].Handle
+                        : null,
+                v =>
+                {
+                    string linetype = database.LinetypeTable.FirstOrDefault(r => Same(r.Handle, v))?.Name
+                        ?? throw Fail();
+                    Edit(() => CadLayerEditor.SetLinetype(Document, name, linetype));
+                }
+            );
+            t.Flag("IsOff", "On", () => layer.IsOff, v => Edit(() => CadLayerEditor.SetOn(Document, name, !v)));
+            t.Flag(
+                "IsFrozen",
+                "Freeze",
+                () => layer.IsFrozen,
+                v => Edit(() => CadLayerEditor.SetFrozen(Document, name, v))
+            );
+            t.Flag(
+                "IsLocked",
+                "Lock",
+                () => layer.IsLocked,
+                v => Edit(() => CadLayerEditor.SetLocked(Document, name, v))
+            );
+            t.Flag(
+                "IsPlottable",
+                "Plot",
+                () => layer.IsPlottable,
+                v => Edit(() => CadLayerEditor.SetPlottable(Document, name, v))
+            );
+            t.Text(
+                "Description",
+                "AcString",
+                "Description",
+                () => layer.Description,
+                v => Edit(() => CadLayerEditor.SetDescription(Document, name, v))
+            );
+            t.Text("PlotStyleName", "AcString", "Plot Style", () => layer.PlotStyleName);
+            return t;
+        }
+
+        private Table StyleTable(DxfTextStyleTableRecord style)
+        {
+            Table t = Record(style, "AcDbTextStyleTableRecord");
+            t.Text("Name", "const ACHAR*", "Name", () => style.Name);
+            t.Text("FileName", "const ACHAR*", null, () => style.FileName);
+            t.Add("FlagBits", "unsigned char", null, () => (int)style.FlagBits);
+            t.Real("ObliquingAngle", null, () => style.ObliquingAngle);
+            t.Real("PriorSize", null, () => style.PriorSize);
+            t.Real("TextSize", null, () => style.TextSize);
+            t.Real("XScale", null, () => style.XScale);
+            return t;
+        }
+
+        private Table LinetypeTable(DxfLinetypeTableRecord linetype)
+        {
+            Table t = Record(linetype, "AcDbLinetypeTableRecord");
+            t.Text("Name", "const ACHAR*", "Name", () => linetype.Name);
+            t.Text("Comments", "const ACHAR*", null, () => linetype.Comments);
+            t.Add("NumDashes", "int", null, () => linetype.NumDashes);
+            t.Real("PatternLength", null, () => linetype.PatternLength);
+            return t;
+        }
+
+        private Table DimStyleTable(DxfDimStyleTableRecord style)
+        {
+            Table t = Record(style, "AcDbDimStyleTableRecord");
+            t.Text("Name", "const ACHAR*", "Name", () => style.Name);
+            Variables(t, () => style, null);
+            return t;
+        }
+
+        #endregion
+    }
+}

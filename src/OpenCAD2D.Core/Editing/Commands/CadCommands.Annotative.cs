@@ -1042,7 +1042,7 @@ namespace OpenCAD2D
             return null;
         }
 
-        private static List<KeyValuePair<int, string>> ReadMLeaderContextData(DxfItem context)
+        internal static List<KeyValuePair<int, string>> ReadMLeaderContextData(DxfItem context)
         {
             var groups = new List<KeyValuePair<int, string>>();
             string marker = null;
@@ -1067,7 +1067,7 @@ namespace OpenCAD2D
             return groups;
         }
 
-        private static void ReplaceMLeaderContextData(DxfItem context, List<KeyValuePair<int, string>> groups)
+        internal static void ReplaceMLeaderContextData(DxfItem context, List<KeyValuePair<int, string>> groups)
         {
             List<DxfTypedValue> tail = context.File.TailOf(context, 0);
             string marker = null;

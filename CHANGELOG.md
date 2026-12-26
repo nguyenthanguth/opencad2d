@@ -4,6 +4,23 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** `getpropertyvalue`, `setpropertyvalue`, `ispropertyreadonly` and `dumpallproperties` in AutoLISP, for the
+common kinds of entity, layers and styles, and `(arxload "AcApp.crx")`.
+
+**NEW.** ORTHO, SNAP and ELEV in a session with no window (Core, MCP, Remote): they ask AutoCAD's prompts and write what
+the drawing keeps. HPNAME keeps a leading underscore, `_SOLID` or `_ANSI31`.
+
+**FIXED.** `entget` and `entmod` of an annotative TEXT, ATTRIB, ATTDEF, MTEXT, INSERT, multileader or hatch read and
+write what the current annotation scale shows, as AutoCAD 2021 does.
+
+**FIXED.** `entmake` and `entmod` place a justified TEXT or ATTDEF written backwards or upside down, and `entmake` a
+justified ATTRIB, where AutoCAD 2021 does.
+
+**FIXED.** U of a LINE, ARC or 3DPOLY puts back what Enter at the next LINE or ARC goes on from.
+
+**FIXED.** EXOFFSET of many picks no longer saves the whole drawing at each one: 4,000 picks among 4,000 lines take
+under a second where they took 6 to 13 s.
+
 **NEW.** The variables LASTANGLE and SNAPANG.
 
 **FIXED.** A TEXT letter its TrueType font lacks is drawn from the font Windows links to it, as AutoCAD 2021 does and as

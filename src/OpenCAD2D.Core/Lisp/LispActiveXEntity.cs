@@ -592,7 +592,7 @@ namespace OpenCAD2D.Lisp
             long.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out long value) ? value : 0;
 
         /// <summary>The last subclass marker of the list <c>entget</c> gives (D212): <c>AcDbLine</c>, <c>AcDbAttributeDefinition</c>; of a record <c>AcDbLayerTableRecord</c>.</summary>
-        private string ObjectNameOf(LispVlaObject target)
+        internal string ObjectNameOf(LispVlaObject target)
         {
             if (target.Kind != LispVlaKind.Entity && target.Kind != LispVlaKind.Object)
             {

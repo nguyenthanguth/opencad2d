@@ -24,7 +24,7 @@ namespace OpenCAD2D
 
             var points = new List<GeoPoint3> { InputPoint3(c) };
             string handle = null;
-            Dictionary<string, double> before = KeepLastDrawn(c);
+            Dictionary<string, double> before = KeepLastDrawn(c.Session);
 
             // ARC and the next LINE go on from the last segment, and LASTANGLE reads its way, as after LINE.
             void Remember(GeoPoint3 from, GeoPoint3 to) => RememberLast(c, P2(to), RanAlong(c, from, to), false, to.Z);
@@ -70,7 +70,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        PutBackLastDrawn(c, before);
+                        PutBackLastDrawn(c.Session, before);
                     }
                 }
                 else if (c.Input.Is("Close"))

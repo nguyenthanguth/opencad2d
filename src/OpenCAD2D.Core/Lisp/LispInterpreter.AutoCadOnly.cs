@@ -1,3 +1,5 @@
+using System;
+
 namespace OpenCAD2D.Lisp
 {
     /// <summary>
@@ -42,7 +44,8 @@ namespace OpenCAD2D.Lisp
             // Nothing is loaded: AutoCAD 2021 answers the list of the ObjectARX applications it has (probe g7).
             Define("ARX", 0, 0, a => null);
             Define("ADS", 0, 0, a => null);
-            Define("ARXLOAD", 1, 2, a => Unavailable("ARXLOAD", ArxReason, a));
+            // AcApp.crx holds the property functions, which are here without it: loading it answers its name, as AutoCAD does.
+            Define("ARXLOAD", 1, 2, a => IsAcApp(Str(a[0])) ? a[0] : Unavailable("ARXLOAD", ArxReason, a));
             Define("ARXUNLOAD", 1, 2, a => Unavailable("ARXUNLOAD", ArxReason, a));
 
             foreach (string name in CompilerFunctions)
@@ -72,6 +75,10 @@ namespace OpenCAD2D.Lisp
                 DefineUnavailable("VLAX-USER-PRODUCT-KEY", "AutoCAD's product keys are not kept here.");
             });
         }
+
+        private static bool IsAcApp(string name) =>
+            string.Equals(name, "AcApp", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "AcApp.crx", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Defines a function of AutoCAD alone: any call, with any arguments, is the error <c>NAME is not available: reason</c>.</summary>
         private void DefineUnavailable(string name, string reason) =>
