@@ -2024,12 +2024,13 @@ namespace OpenCAD2D
                 }
 
                 // Nor Nearest or Perpendicular: AutoCAD 2021 gives them on the sides of a frame's rows alone (probe GHTH2).
-                // No Nearest either on the dot of a polyline of no length, which it gives END alone.
+                // No Nearest either on the dot of a polyline of no length, which it gives END alone; the apex of a solid, a
+                // point that is not plotted, has it.
                 if (
                     !inside
                     && !hasAnalytical
                     && Has(CadSnapModes.Nearest)
-                    && !(sampled && (b - a).Length <= Tolerance.EqualPoint)
+                    && !(sampled && !item.IsNotPlotted && (b - a).Length <= Tolerance.EqualPoint)
                 )
                 {
                     nearest.Add(new Candidate(CadSnapKind.Nearest, foot, item.Handle, reach));
