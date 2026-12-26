@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using System.Linq;
 using GeometryHelper;
@@ -49,6 +50,39 @@ namespace OpenCAD2D.UnitTest
             DxfDimension first = All<DxfDimension>(document.ModelSpace)[0];
             Assert.InRange(first.Measurement, 149.999999, 150.000001);
         }
+
+        [Theory]
+        // A line at 70 degrees: turned by 30 its words would read from above, and AutoCAD's dimensions never do.
+        [InlineData("ROTATE", "30")]
+        [InlineData("ROTATE", "150")]
+        [InlineData("SCALE", "2")]
+        [InlineData("MIRROR", "")]
+        public void ADimensionTurnedWithItsLine_IsDrawnAgain(string command, string by)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "LINE", "0,0", "34.2,93.97", Enter);
+            Run(session, "DCALIGNED", "0,0", "34.2,93.97", "40,30", Enter);
+            DxfDimension dimension = All<DxfDimension>(document.ModelSpace)[0];
+            double height = Words(dimension).TextHeight;
+            string[] both = { All<DxfLine>(document.ModelSpace)[0].Handle, dimension.Handle };
+
+            if (command == "MIRROR")
+            {
+                Run(session, command, both, Enter, "0,0", "100,0", "Y");
+            }
+            else
+            {
+                Run(session, command, both, Enter, "0,0", by);
+            }
+
+            DxfMText words = Words(All<DxfDimension>(document.ModelSpace)[0]);
+            Assert.Equal(height, words.TextHeight, 9);
+            Assert.True(Math.Cos(words.Rotation) > -1E-9, "the words stand at " + words.Rotation + " radians");
+        }
+
+        private static DxfMText Words(DxfDimension dimension) => dimension.DimBlock.OfType<DxfMText>().Single();
 
         // The handles of what each dimension is drawn with: a dimension drawn again gets new ones.
         private static string[][] Pictures(CadDocument document) =>

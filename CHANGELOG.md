@@ -29,11 +29,12 @@ pattern added the scale of CANNOSCALE to it.
 picked before it, as AutoCAD 2021 does, with nothing selected too.
 
 **FIXED.** Many constraints are quicker to make and to change: constraints that share no object are solved each by itself,
-and only the dimensions that changed are drawn again. 200 DCANGULAR between 400 lines take 15 s (39 s before), the last of
-them 0.14 s (0.40 s); 200 DCLINEAR take 14 s (27 s).
+and only the dimensions that changed are drawn again. 200 DCANGULAR between 400 lines take 16 s (47 s before), the last of
+them 0.13 s (0.51 s); 200 DCLINEAR take 16 s (38 s).
 
 **FIXED.** A new value of an angle constraint where a fix constraint holds the second line moves the first, as AutoCAD 2021
-does, where it said "Constraints cannot be satisfied."; with one point of the second line fixed, that line turns about it.
+does, where it said "Constraints cannot be satisfied.": the first turns about its own start, and a segment of a polyline
+counts as a line. With one point of the second line fixed, that line turns about it.
 
 **FIXED.** `\T` in a TrueType font is as AutoCAD 2021 sets it: a letter moves the pen by its own advance and the rest of
 the tracking times the font's average width, not by its advance times the tracking, the last letter too, in each half of a
@@ -62,7 +63,8 @@ AutoCAD numbers it, and a three-point angle with the construction line from its 
 inside another level with its centre: circles 8 and 3 beside one of 40 make three hatches (two before), and concentric
 circles 15, 10 and 5 two (one before). Ellipses and splines are asked like circles (an ellipse round a circle level with
 its first point, a circle round an ellipse: two hatches), and a square that touches the circle round it is a hatch of its
-own. Loops are flagged as AutoCAD flags them.
+own. The loops of these hatches are flagged external as AutoCAD flags them in the cases measured, but for slightly tilted
+ellipses and for splines that touch the loop round them elsewhere (AutoCAD does not split those).
 
 **FIXED.** DCANGULAR keeps the lines and ends in the order picked, so that a new value turns the second one, as AutoCAD 2021
 does: with the slanting line picked first the flat one turns to (96.59, 25.88). A new value of an angle of three points

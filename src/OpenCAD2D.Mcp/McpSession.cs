@@ -515,8 +515,8 @@ namespace OpenCAD2D.Mcp
             }
             else
             {
-                CadRemoteDocument document = Current(Live(out _));
-                document.Close(discard);
+                // The drawing looked at and saved above, not the one shown by now: the user may have clicked another tab.
+                ((RemoteBackend)closing).Document.Close(discard);
                 _chosen = null;
                 Snapshots.DropExcept(Live(out _).Select(RemoteBackend.KeyOf));
             }

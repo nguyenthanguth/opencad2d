@@ -127,7 +127,18 @@ namespace OpenCAD2D.Remote.TestServer
 
         public void Type(CadDocument document, string line) => _sessions[document].FeedLine(line);
 
-        public void Save(CadDocument document) => document.Save();
+        /// <summary>Gets or sets whether a save shows another drawing, as a user does who clicks its tab while a large one is written.</summary>
+        public bool SwitchOnSave { get; set; }
+
+        public void Save(CadDocument document)
+        {
+            document.Save();
+
+            if (SwitchOnSave)
+            {
+                ActiveDocument = _documents.FirstOrDefault(d => !ReferenceEquals(d, document));
+            }
+        }
 
         public void SaveAs(CadDocument document, string path, string version) => document.SaveAs(path, version, null);
 

@@ -141,5 +141,32 @@ namespace OpenCAD2D.UnitTest
         [InlineData(90, 50, 98, 58, "1 | 1")]
         public void ASquareTouchingTheCircleRoundIt(double x0, double y0, double x1, double y1, string hatches) =>
             Assert.Equal(hatches, Hatches(Circle(50, 50, 40), Rectangle(x0, y0, x1, y1)));
+
+        // A closed spline through the right, top, left and bottom points of a circle, as SPLINE draws it.
+        private static DxfEntity Round(double x, double y, double r)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = GeometryHelper.Tolerance.Default;
+            Run(session, "SPLINE", P(x + r, y), P(x, y + r), P(x - r, y), P(x, y - r), "C", Enter);
+            return (DxfEntity)Assert.Single(All<DxfSpline>(document.ModelSpace)).Clone();
+        }
+
+        // AutoCAD 2021 flags a spline that starts on the loop round it External alone, 1, and one inside it and level 17.
+        [Fact]
+        public void ASplineStartingOnTheLoopRoundIt_IsNotOutermost()
+        {
+            Assert.Equal("1 | 1", Hatches(Circle(50, 50, 40), Round(75, 50, 15)));
+            Assert.Equal("1 | 1", Hatches(Rectangle(0, 0, 100, 100), Round(85, 50, 15)));
+            Assert.Equal("1 | 17", Hatches(Circle(50, 50, 40), Round(35, 50, 15)));
+        }
+
+        // An ellipse is level with its first point only where its major axis runs to the right, where AutoCAD 2021 flags
+        // the circle inside it; with the axis to the left or turned by 34 degrees it does not.
+        [Fact]
+        public void AnEllipseWithItsStartNotAtItsRight_HoldsALevelCircle()
+        {
+            Assert.Equal("1 16", Hatches(Ellipse(50, 50, -30, 0, 0.6), Circle(55, 50, 4)));
+        }
     }
 }

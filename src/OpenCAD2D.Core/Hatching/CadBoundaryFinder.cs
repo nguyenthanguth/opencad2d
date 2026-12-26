@@ -798,9 +798,10 @@ namespace OpenCAD2D
 
         // AutoCAD 2021 flags some objects selected inside another External as well as Outermost (17), and gives each a hatch of
         // its own where the hatches are separate: an island whose first point lies on the loop round it, or is level with the
-        // first point of the circle or ellipse round it (two concentric circles 8 and 3: 17; the inner one 10 above the centre:
-        // 16; in an ellipse whose major axis stands upright, level with its top). Circles, polylines, ellipses and splines
-        // selected by themselves are known to be so, a loop that touches the one round it too.
+        // first point of the circle round it, or of the ellipse round it whose major axis runs to the right (two concentric
+        // circles 8 and 3: 17; the inner one 10 above the centre: 16; in an ellipse whose major axis runs to the left or is
+        // turned by 34 degrees, 16). Circles, polylines, ellipses and splines selected by themselves are known to be so, a
+        // loop that touches the one round it too; a spline that starts on the loop round it is not.
         private static void FlagExternalIslands(CadDocument document, List<CadBoundaryLoop> loops, double tol)
         {
             // The outer loops of one object each, its kind looked up once: a pick of 300 islands tries each against each.
@@ -888,7 +889,9 @@ namespace OpenCAD2D
                         GeoPoint2 centre = round.Vertices[0] + (round.Vertices[1] - round.Vertices[0]) / 2.0;
                         double from = first.DistanceTo(centre);
                         external =
-                            Math.Abs(from - radius) <= tol || (from < radius && Math.Abs(first.Y - centre.Y) <= tol);
+                            Math.Abs(from - radius) <= tol
+                                ? !(own is DxfSpline)
+                                : from < radius && Math.Abs(first.Y - centre.Y) <= tol;
 
                         // An outer loop counts where part of it lies inside this one.
                         if (island.Depth == 0)
@@ -898,13 +901,13 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        external =
-                            OnOutline(round.Outline, first, tol)
-                            || (
-                                source is DxfEllipse ellipse
+                        external = OnOutline(round.Outline, first, tol)
+                            ? !(own is DxfSpline)
+                            : source is DxfEllipse ellipse
+                                && ellipse.MajorAxis.X > 0.0
+                                && Math.Abs(ellipse.MajorAxis.Y) <= tol
                                 && Math.Abs(first.Y - Start(ellipse).Y) <= tol
-                                && Inside(round.Outline, first)
-                            );
+                                && Inside(round.Outline, first);
 
                         if (island.Depth == 0)
                         {

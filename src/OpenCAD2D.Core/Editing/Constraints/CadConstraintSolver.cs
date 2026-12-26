@@ -674,24 +674,21 @@ namespace OpenCAD2D
         /// the angle, where no other constraint is tied to that line: AutoCAD 2021 keeps the first picked line as it is (of
         /// lines from (0, 0) to (100, 0) and to (70, 70), ang1 = 30 moves the end of the second to (85.73, 49.50)). Parallel
         /// lines cross nowhere and are left to the solve. Where a fix constraint holds one point of the second line and nothing
-        /// else does, it turns about that point; where one holds the whole second line, the first turns about the crossing.
+        /// else does, it turns about that point. Where fix constraints hold the whole second line, or both its ends, and nothing
+        /// is tied to the first, the first turns about its own start: from (10, 0) to (100, 0) against a held line at 45 degrees,
+        /// ang1 = 30 moves its end to (96.93, 23.29).
         /// </summary>
         private static void TurnLoneAngle(Problem problem, CadConstraintSet set, CadDimConstraint angle, double degrees)
         {
             CadRef first = angle.Refs[0];
             CadRef second = angle.Refs[1];
 
-            if (
-                Of(first, second.Handle)
-                || problem.Shapes[second.Handle].Kind != CadShapeKind.Line
-                || !TrySeg(problem, first, out Seg a)
-                || !TrySeg(problem, second, out Seg b)
-            )
+            if (Of(first, second.Handle) || !TrySeg(problem, first, out Seg a) || !TrySeg(problem, second, out Seg b))
             {
                 return;
             }
 
-            // Which line turns: the second, unless something is tied to it that a fix constraint alone does not explain.
+            // Which line turns: the second, unless something is tied to it that fix constraints alone do not explain.
             Pt? pivot = null;
             bool turnFirst = false;
 
@@ -700,26 +697,34 @@ namespace OpenCAD2D
                 List<CadGeoConstraint> held = set.Geometric.Where(c => c.Refs.Any(r => Of(r, second.Handle))).ToList();
 
                 if (
-                    held.Count != 1
-                    || held[0].Kind != CadGeoKind.Fix
+                    held.Count == 0
+                    || held.Any(c => c.Kind != CadGeoKind.Fix || c.Refs[0].Segment != second.Segment)
                     || set.Dimensional.Any(c => c != angle && !c.IsReference && c.Refs.Any(r => Of(r, second.Handle)))
                 )
                 {
                     return;
                 }
 
-                if (held[0].Refs[0].IsPoint)
+                if (held.Count == 1 && held[0].Refs[0].IsPoint)
                 {
-                    if (!TryPoint(problem, held[0].Refs[0], out Pt point))
+                    if (
+                        problem.Shapes[second.Handle].Kind != CadShapeKind.Line
+                        || !TryPoint(problem, held[0].Refs[0], out Pt point)
+                    )
                     {
                         return;
                     }
 
                     pivot = point;
                 }
-                else if (IsLoneLine(problem, set, angle, first.Handle))
+                else if (
+                    (held.Count == 1 || BothEnds(held))
+                    && !set.Geometric.Any(c => c.Refs.Any(r => Of(r, first.Handle)))
+                    && !set.Dimensional.Any(c => c != angle && !c.IsReference && c.Refs.Any(r => Of(r, first.Handle)))
+                )
                 {
                     turnFirst = true;
+                    pivot = a.P;
                 }
                 else
                 {
@@ -779,6 +784,11 @@ namespace OpenCAD2D
             && shape.Kind == CadShapeKind.Line
             && !set.Geometric.Any(c => c.Refs.Any(r => Of(r, handle)))
             && !set.Dimensional.Any(c => c != own && !c.IsReference && c.Refs.Any(r => Of(r, handle)));
+
+        private static bool BothEnds(List<CadGeoConstraint> held) =>
+            held.Count == 2
+            && held.Any(c => c.Refs[0].Part == CadPart.Start)
+            && held.Any(c => c.Refs[0].Part == CadPart.End);
 
         private static bool Of(CadRef r, string handle) =>
             string.Equals(r.Handle, handle, StringComparison.OrdinalIgnoreCase);

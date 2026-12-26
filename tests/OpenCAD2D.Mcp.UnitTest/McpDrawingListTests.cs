@@ -40,5 +40,31 @@ namespace OpenCAD2D.Mcp.UnitTest
             await harness.CallAsync("add_line", ("start", new[] { 0.0, 9.0 }), ("end", new[] { 10.0, 9.0 }));
             Assert.False((bool)(await harness.CallAsync("close_drawing", ("discard", true)))["saved"]);
         }
+
+        [Fact]
+        public async Task Close_AfterSaving_ClosesTheDrawingItSaved_ThoughAnotherWasShownMeanwhile()
+        {
+            string folder = TestFolder.Make("drawings-switched");
+
+            foreach (string name in new[] { "other.dxf", "worked.dxf" })
+            {
+                CadDocument.From(new GeometryHelper.Dxf.DxfDatabase("AC1032"), name).SaveAs(Path.Combine(folder, name));
+            }
+
+            using TestApp app = TestApp.Start();
+            await app.OpenAsync(Path.Combine(folder, "other.dxf"));
+            await app.OpenAsync(Path.Combine(folder, "worked.dxf"));
+            await using McpHarness harness = await McpHarness.StartAsync(
+                new McpOptions { Attach = true, RemoteFolder = app.Folder }
+            );
+            await harness.CallAsync("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 10.0, 0.0 }));
+            Assert.Equal("DONE", app.Tell("switchonsave"));
+
+            JsonNode closed = await harness.CallAsync("close_drawing", ("save", true));
+
+            Assert.Equal("worked.dxf", (string)closed["closed"]);
+            JsonNode left = ((JsonArray)(await harness.CallAsync("list_drawings"))["drawings"]).Single();
+            Assert.Equal("other.dxf", (string)left["name"]);
+        }
     }
 }

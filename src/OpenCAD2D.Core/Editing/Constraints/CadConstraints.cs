@@ -399,9 +399,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Puts a solution into the drawing: the objects it moves written, the dimensions that show constraints drawn again, the
-        /// set written into the network.
+        /// set written into the network, unless <paramref name="write"/> is false: the caller writes it in the same step.
         /// </summary>
-        internal static void Commit(Work work, CadSolveResult result)
+        internal static void Commit(Work work, CadSolveResult result, ISet<string> edited = null, bool write = true)
         {
             if (result != null)
             {
@@ -418,8 +418,12 @@ namespace OpenCAD2D
             }
 
             // Only what the solution changed is drawn again: 200 dimensions drawn anew for each new constraint took 100 ms.
-            RefreshDimensions(work, true);
-            Write(work);
+            RefreshDimensions(work, true, edited);
+
+            if (write)
+            {
+                Write(work);
+            }
         }
 
         /// <summary>Writes the set into the drawing, with the shapes the work holds.</summary>
@@ -432,9 +436,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Draws the dimension of each dimensional constraint again from the numbers the work holds now; with
-        /// <paramref name="onlyChanged"/> only those whose points or words come out otherwise than they are.
+        /// <paramref name="onlyChanged"/> only those whose points or words come out otherwise than they are, and those the
+        /// <paramref name="edited"/> handles name: an edit that turned a dimension with its object left its picture turned.
         /// </summary>
-        internal static void RefreshDimensions(Work work, bool onlyChanged = false)
+        internal static void RefreshDimensions(Work work, bool onlyChanged = false, ISet<string> edited = null)
         {
             foreach (CadDimConstraint constraint in work.Set.Dimensional)
             {
@@ -461,7 +466,12 @@ namespace OpenCAD2D
 
                 if (work.Entity(constraint.DimensionHandle) is DxfDimension dimension)
                 {
-                    CadCommands.RefreshConstraintDimension(work, constraint, dimension, onlyChanged);
+                    CadCommands.RefreshConstraintDimension(
+                        work,
+                        constraint,
+                        dimension,
+                        onlyChanged && edited?.Contains(constraint.DimensionHandle) != true
+                    );
                 }
             }
         }
@@ -1215,7 +1225,7 @@ namespace OpenCAD2D
                 }
             }
 
-            Commit(work, result);
+            Commit(work, result, edited);
         }
 
         /// <summary>Solves the constraints with what an edit placed held; throws <see cref="CannotSatisfy"/> where no place meets them.</summary>
