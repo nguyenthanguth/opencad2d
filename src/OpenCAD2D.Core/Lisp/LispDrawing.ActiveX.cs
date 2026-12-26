@@ -18,6 +18,7 @@ namespace OpenCAD2D.Lisp
         {
             var ax = new LispActiveX(lisp, session, StateOf(lisp));
             lisp.DefineSpecial("VLAX-FOR", forms => VlaxFor(lisp, ax, forms));
+            LispPropertyValues.Register(lisp, session, ax);
             lisp.OnLoadCom(() => DefineActiveX(lisp, ax));
         }
 

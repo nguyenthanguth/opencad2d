@@ -2186,20 +2186,11 @@ namespace OpenCAD2D.Lisp
                         return;
                     }
 
-                    // A dimension is changed at the annotation scale of its space, as entget listed it (AutoCAD 2021).
-                    Action keptScales = null;
-
-                    if (target is DxfDimension shown)
-                    {
-                        keptScales = CadCommands.KeepContexts(shown);
-                        CadCommands.AtShownScale(s.Document, shown, () =>
-                            target.Item.File.ReplaceTail(target.Item, 0, written)
-                        );
-                    }
-                    else
-                    {
-                        target.Item.File.ReplaceTail(target.Item, 0, written);
-                    }
+                    // An annotative object is changed at the annotation scale of its space, as entget listed it (AutoCAD 2021).
+                    Action keptScales = target is DxfDimension shown ? CadCommands.KeepContexts(shown) : null;
+                    bool placed = CadCommands.AtShownScale(s.Document, target, () =>
+                        target.Item.File.ReplaceTail(target.Item, 0, written)
+                    );
 
                     if (solid != null)
                     {
@@ -2211,7 +2202,7 @@ namespace OpenCAD2D.Lisp
                         WriteXdata(target.Item.File, target.Item, xdata);
                     }
 
-                    if (target is DxfDBText text)
+                    if (target is DxfDBText text && !placed)
                     {
                         // A text is placed again only for a group that places it: its letters are measured by the fonts at hand,
                         // and a Fit text whose font is missing came out wider for a new colour alone.
@@ -2920,7 +2911,7 @@ namespace OpenCAD2D.Lisp
         /// so that both give the same shift (AutoCAD 2021, feed undo: two centred texts "ab" changed to "a much longer text" move
         /// back by the same 21.4583 whether the object or <c>entmod</c> changed them).
         /// </summary>
-        private static void AlignText(CadDocument document, DxfDBText text)
+        internal static void AlignText(CadDocument document, DxfDBText text)
         {
             int across = (int)text.HorizontalMode;
             int up = (int)text.VerticalMode;
@@ -2937,6 +2928,51 @@ namespace OpenCAD2D.Lisp
                 return;
             }
 
+            // AutoCAD places a mirrored text as one written forwards and upright, then mirrors the first point about the
+            // second along the text's own axes; the fonts measure no mirrored text. The middle (72 of 4) takes no vertical mode.
+            bool backwards = text.IsMirroredInX;
+            bool upsideDown = text.IsMirroredInY;
+            DxfTextVerticalMode vertical = text.VerticalMode;
+            text.IsMirroredInX = false;
+            text.IsMirroredInY = false;
+
+            if (across == 4)
+            {
+                text.VerticalMode = DxfTextVerticalMode.TextBase;
+                up = 0;
+            }
+
+            try
+            {
+                PlaceForwards(document, text, across, up);
+            }
+            finally
+            {
+                text.VerticalMode = vertical;
+                text.IsMirroredInX = backwards;
+                text.IsMirroredInY = upsideDown;
+            }
+
+            if (backwards || upsideDown)
+            {
+                double turn = text.Rotation;
+                GeoPoint3 about = text.AlignmentPoint;
+                GeoPoint3 placed = text.Position;
+                double x = ((placed.X - about.X) * Math.Cos(turn)) + ((placed.Y - about.Y) * Math.Sin(turn));
+                double y = ((placed.Y - about.Y) * Math.Cos(turn)) - ((placed.X - about.X) * Math.Sin(turn));
+                x = backwards ? -x : x;
+                y = upsideDown ? -y : y;
+                text.Position = new GeoPoint3(
+                    about.X + (x * Math.Cos(turn)) - (y * Math.Sin(turn)),
+                    about.Y + (x * Math.Sin(turn)) + (y * Math.Cos(turn)),
+                    placed.Z
+                );
+            }
+        }
+
+        // The first point of a justified text written forwards and upright, from its second.
+        private static void PlaceForwards(CadDocument document, DxfDBText text, int across, int up)
+        {
             using (new LispActiveX.MeasuringScope(document))
             {
                 if (text.IsMeasured)
@@ -4014,6 +4050,7 @@ namespace OpenCAD2D.Lisp
             // The groups of the look (linetype, colour ...) go where AutoCAD writes them, after the layer and before the subclass.
             List<KeyValuePair<int, object>> look = groups.FindAll(p => LispEntityData.IsHeadCode(p.Key));
             var body = groups.FindAll(p => !LispEntityData.IsHeadCode(p.Key));
+
             List<KeyValuePair<int, object>> placed =
                 type == "ATTDEF" ? AttributeMarked(type, body) : LispEntityData.Marked(type, body);
             var text = new StringBuilder();
@@ -4344,10 +4381,12 @@ namespace OpenCAD2D.Lisp
                         DxfAttributeReference attribute = NewAttribute(s.Document, given);
                         insert.AttributeCollection.AppendAttribute(attribute);
 
-                        // An attribute held by both its ends is fitted as a text is.
+                        // An attribute held by another point is placed as a text is, where its list gives that point.
                         if (
-                            attribute.HorizontalMode == DxfTextHorizontalMode.TextAlign
-                            || attribute.HorizontalMode == DxfTextHorizontalMode.TextFit
+                            (
+                                attribute.HorizontalMode != DxfTextHorizontalMode.TextLeft
+                                || attribute.VerticalMode != DxfTextVerticalMode.TextBase
+                            ) && given.Any(g => g.Key == 11)
                         )
                         {
                             AlignText(s.Document, attribute);

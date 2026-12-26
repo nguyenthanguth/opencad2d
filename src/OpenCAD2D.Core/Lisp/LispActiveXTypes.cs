@@ -941,7 +941,7 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>The value AutoCAD's <c>Alignment</c> gives for a text: 0 left, 1 centre, 2 right, 3 aligned, 4 middle, 5 fit, then the nine of a height: 6 to 8 top, 9 to 11 middle, 12 to 14 bottom.</summary>
-        private static int AlignmentOf(DxfDBText text)
+        internal static int AlignmentOf(DxfDBText text)
         {
             int across = (int)text.HorizontalMode;
 
@@ -958,7 +958,7 @@ namespace OpenCAD2D.Lisp
             }
         }
 
-        private static void SetAlignment(DxfDBText text, int alignment)
+        internal static void SetAlignment(DxfDBText text, int alignment)
         {
             DxfTextHorizontalMode across;
             DxfTextVerticalMode up;

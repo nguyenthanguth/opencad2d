@@ -293,12 +293,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Makes a change of a dimension at the annotation scale of its space, as AutoCAD 2021 does: the record given what the
+        /// <see cref="AtShownScale"/> of a dimension, as AutoCAD 2021 does: the record given what the
         /// context of that scale holds, the change made, and what a scale holds for itself written into that context alone, the
         /// record's part of the other scales put back. The change may draw the dimension; the caller draws it again after. A
         /// dimension of one scale, or shown at its default, is changed as it stands.
         /// </summary>
-        internal static void AtShownScale(CadDocument document, DxfDimension dimension, Action change)
+        private static void AtShownDimensionScale(CadDocument document, DxfDimension dimension, Action change)
         {
             if (
                 !HoldsContexts(dimension)
@@ -384,7 +384,7 @@ namespace OpenCAD2D
         /// space, the words (11), their angle (53) and whether they were put there (128 of 70), the points of its kind and the
         /// picture (2). The groups as they are for a dimension of one scale, or shown at its default.
         /// </summary>
-        internal static IReadOnlyList<DxfTypedValue> ShownGroups(
+        private static IReadOnlyList<DxfTypedValue> ShownDimensionGroups(
             CadDocument document,
             DxfDimension dimension,
             IReadOnlyList<DxfTypedValue> groups

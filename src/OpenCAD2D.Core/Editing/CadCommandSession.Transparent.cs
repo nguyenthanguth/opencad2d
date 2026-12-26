@@ -7,7 +7,7 @@ using OpenCAD2D.Lisp;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// PAN, ZOOM, CAL, SETVAR, the settings ORTHO, POLAR, OSNAP, -OSNAP, GRID and SNAP, DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT,
+    /// PAN, ZOOM, CAL, SETVAR, the settings ORTHO, ELEV, POLAR, OSNAP, -OSNAP, GRID and SNAP, DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT,
     /// UNITS, STYLE, DIMSTYLE, PTYPE, BASE, MATCHPROP, FILTER, QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, INPUTSEARCHOPTIONS,
     /// TEXTSCR, SCRIPT, HELP, FASTSEL, FSMODE and the name of any system variable run inside another command, as AutoCAD 2021
     /// runs 'PAN and 'ZOOM: typed with an apostrophe at any prompt
@@ -35,6 +35,7 @@ namespace OpenCAD2D
             "OSNAP",
             "-OSNAP",
             "ORTHO",
+            "ELEV",
             "POLAR",
             "GRID",
             "SNAP",

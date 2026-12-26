@@ -817,7 +817,7 @@ namespace OpenCAD2D.Lisp
             Optional(40),
             Has(41, 0.0),
             Has(46, 0.0),
-            Optional(71),
+            Has(71, 1),
             Has(72, 5),
             Each(3),
             Optional(1),
