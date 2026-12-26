@@ -1175,7 +1175,7 @@ namespace OpenCAD2D
                 true,
                 false,
                 out bool atPoint,
-                turned: ExplicitTextRotation(dimension).HasValue
+                turned: ExplicitTextRotation(dimension)
             );
 
             if (!atPoint)

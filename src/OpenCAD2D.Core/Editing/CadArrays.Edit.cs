@@ -270,7 +270,7 @@ namespace OpenCAD2D
         {
             Record record = Find(database, original);
             List<CadArrayItem> items = null;
-            CadAssocArray array = record == null ? null : ReadArray(database, record, out items, keepMoved: true);
+            CadAssocArray array = record == null ? null : ReadArray(database, record, out items);
 
             if (array == null)
             {
@@ -749,16 +749,14 @@ namespace OpenCAD2D
         /// them. Null where the INSERT is no array, or its parameters are not ones this reads (a kind it does not know).
         /// When <paramref name="readItems"/> is false, rectangular and polar arrays skip reading individual item records
         /// (O(1) parameter read) and path arrays read only the handful of items needed to place path parameter grips.
-        /// An item moved by itself makes a path array null unless <paramref name="keepMoved"/> is set, as it is to copy the
-        /// array: how AutoCAD draws such an item of one is not measured. One flagged as moved with no matrix to say by how much
-        /// makes any array null.
+        /// An item moved by itself keeps the matrix it stands off its place by, in every kind of array; one flagged as moved
+        /// with no matrix to say by how much makes the array null.
         /// </summary>
         internal static CadAssocArray ReadArray(
             DxfDatabase database,
             Record record,
             out List<CadArrayItem> items,
-            bool readItems = true,
-            bool keepMoved = false
+            bool readItems = true
         )
         {
             items = new List<CadArrayItem>();
@@ -958,7 +956,8 @@ namespace OpenCAD2D
                 }
 
                 int flags = WholeAt(groups, i + 5);
-                int knownFlags = 1 | 2 | 4 | 8 | 16;
+                // AutoCAD 2021 sets 32 with 2 on an item it has just moved (42), and writes it as 10 at the next edit of the array.
+                int knownFlags = 1 | 2 | 4 | 8 | 16 | ((flags & 2) != 0 ? 32 : 0);
 
                 if (readItems && ((flags & 8) == 0 || (flags & ~knownFlags) != 0))
                 {
@@ -1004,8 +1003,8 @@ namespace OpenCAD2D
                         own.Add(RealAt(groups, k++));
                     }
 
-                    // Not read: no matrix to say by how much, or an item of a path array where the array is edited.
-                    if (readItems && (own.Count < 16 || (array.Kind == CadArrayKind.Path && !keepMoved)))
+                    // Not read: no matrix to say by how much.
+                    if (readItems && own.Count < 16)
                     {
                         return null;
                     }

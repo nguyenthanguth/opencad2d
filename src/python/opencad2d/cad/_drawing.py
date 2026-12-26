@@ -227,6 +227,7 @@ class Backend(Protocol):
     def save(self) -> None: ...
     def save_as(self, path: str, version: str | None) -> None: ...
     def close(self, discard: bool) -> None: ...
+    def activate(self) -> None: ...
 
     @property
     def has_window(self) -> bool: ...
@@ -3157,6 +3158,16 @@ class Drawing:
             raise ValueError(f"save_as writes a DXF or a DWG: the name ends in .dxf or .dwg, not {path!r}.")
         self.commit()
         self._backend.save_as(os.path.abspath(path), version)
+
+    def activate(self) -> None:
+        """Show the drawing in the app, so that it is the active one. A drawing of a file is the only one there is and
+        nothing happens.
+
+        Example:
+            drawing.activate()
+            drawing.is_active                             # True
+        """
+        self._backend.activate()
 
     def close(self, discard: bool = False) -> None:
         """Close the drawing; one with changes not saved is refused unless ``discard`` is true. What is queued is dropped.

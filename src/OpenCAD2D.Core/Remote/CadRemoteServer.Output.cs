@@ -153,30 +153,35 @@ namespace OpenCAD2D
 
             string version = TextMember(request, "version");
             string full = OutputTarget(document, request, "." + kind);
-            (IReadOnlyList<string> left, long bytes) = WithOutputFolder(full, () => Output(document, () =>
-                {
-                    // The copy is written from the drawing as it stands; in a group of edits (a plan, a command) the drawing cannot be
-                    // saved as it is, so the copy is made from its text, as a copy of the app's database always was.
-                    CadDocument source = document;
-
-                    if (document.IsInGroup)
+            // A copy the caller asks for is told as a save is; one a tool writes for its own reading ("quiet") is not.
+            (IReadOnlyList<string> left, long bytes) Write() => WithOutputFolder(full, () => Output(document, () =>
                     {
-                        if (kind == "dxf" && version == null)
+                        // The copy is written from the drawing as it stands; in a group of edits (a plan, a command) the drawing cannot be
+                        // saved as it is, so the copy is made from its text, as a copy of the app's database always was.
+                        CadDocument source = document;
+
+                        if (document.IsInGroup)
                         {
-                            using (document.MinimizedForOutput())
+                            if (kind == "dxf" && version == null)
                             {
-                                return (
-                                    CadDrawingFile.WriteDxf(document.Database, full, null, false),
-                                    new FileInfo(full).Length
-                                );
+                                using (document.MinimizedForOutput())
+                                {
+                                    return (
+                                        CadDrawingFile.WriteDxf(document.Database, full, null, false),
+                                        new FileInfo(full).Length
+                                    );
+                                }
                             }
+
+                            source = CadDocument.From(CadDrawingFile.CopyOf(document.Database), document.Title);
                         }
 
-                        source = CadDocument.From(CadDrawingFile.CopyOf(document.Database), document.Title);
-                    }
+                        return (CadCopyWriter.Write(source, full, kind, version), new FileInfo(full).Length);
+                    }));
 
-                    return (CadCopyWriter.Write(source, full, kind, version), new FileInfo(full).Length);
-                }));
+            (IReadOnlyList<string> left, long bytes) = request.GetBool("quiet")
+                ? Write()
+                : document.ToldAsCopy(full, Write);
             var leftOut = new JsonArray();
 
             foreach (string sentence in left)

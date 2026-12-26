@@ -7,6 +7,9 @@ namespace OpenCAD2D.Wpf
     /// <summary>SAVEALL and CLOSEALL: every drawing the window has open saved, or closed with the question about those not saved.</summary>
     public sealed partial class MainViewModel
     {
+        // Set while SAVEALL saves: the commands of the drawings saved are not ended.
+        private bool _savingAll;
+
         private void AddCloseAllWindowCommands(CadCommandRegistry registry)
         {
             registry.Add(new CadCommand("SAVEALL", c => AfterTheCommand(() => SaveAllDocuments())));
@@ -23,7 +26,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Saves every open drawing that has changes not saved, as SAVEALL does: each to its file, one with no file asking its
         /// Save As (the window's dialog), in the order of their files; the drawing shown before stays the one shown. Says how
-        /// many were saved.
+        /// many were saved. A command or form waiting in a drawing goes on waiting, as AutoCAD 2021's SAVEALL leaves it: what it
+        /// has drawn so far is saved, and is one undo step of its own.
         /// </summary>
         /// <returns>Whether every one of them was saved; false where a save was refused or cancelled.</returns>
         public bool SaveAllDocuments()
@@ -34,7 +38,17 @@ namespace OpenCAD2D.Wpf
                 .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(f => f.Path, StringComparer.Ordinal)
                 .ToList();
-            List<CadDocument> failed = SaveEach(changed);
+            List<CadDocument> failed;
+            _savingAll = true;
+
+            try
+            {
+                failed = SaveEach(changed);
+            }
+            finally
+            {
+                _savingAll = false;
+            }
             int saved = changed.Count - failed.Count;
 
             if (shown != null && shown != _current && shown.Document != null)

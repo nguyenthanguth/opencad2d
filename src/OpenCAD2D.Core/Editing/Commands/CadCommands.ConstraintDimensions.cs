@@ -352,16 +352,20 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Draws the dimension of a dimensional constraint again from the numbers the work holds: its points moved to where the
-        /// objects stand, its line kept the way it lay from them, its words the parameter's name and value.
+        /// objects stand, its line kept the way it lay from them, its words the parameter's name and value. With
+        /// <paramref name="onlyChanged"/> a dimension whose points and words come out as they are keeps the picture it has.
         /// </summary>
         internal static void RefreshConstraintDimension(
             CadConstraints.Work work,
             CadDimConstraint constraint,
-            DxfDimension dimension
+            DxfDimension dimension,
+            bool onlyChanged = false
         )
         {
             CadParameter parameter = work.Set.Parameter(constraint.Name);
             double value = parameter?.Value ?? 0.0;
+            double[] points = onlyChanged ? DefinitionOf(dimension) : null;
+            string words = onlyChanged ? dimension.DimensionText : null;
 
             switch (dimension)
             {
@@ -444,7 +448,59 @@ namespace OpenCAD2D
                 parameter?.Expression,
                 constraint.IsReference
             );
+
+            if (
+                onlyChanged
+                && points != null
+                && dimension.DimensionText == words
+                && !CadConstraintShapes.Differ(points, DefinitionOf(dimension))
+                && dimension.DimBlock != null
+            )
+            {
+                return;
+            }
+
             Redraw(dimension);
+        }
+
+        // The points a constraint's dimension is drawn from, as a list of x and y; null for a kind a constraint does not make.
+        private static double[] DefinitionOf(DxfDimension dimension)
+        {
+            GeoPoint3[] points;
+
+            switch (dimension)
+            {
+                case DxfRotatedDimension rotated:
+                    points = new[] { rotated.XLine1Point, rotated.XLine2Point, rotated.DimLinePoint };
+                    break;
+                case DxfAlignedDimension aligned:
+                    points = new[] { aligned.XLine1Point, aligned.XLine2Point, aligned.DimLinePoint };
+                    break;
+                case DxfRadialDimension radial:
+                    points = new[] { radial.Center, radial.ChordPoint };
+                    break;
+                case DxfDiametricDimension diametric:
+                    points = new[] { diametric.ChordPoint, diametric.FarChordPoint };
+                    break;
+                case DxfLineAngularDimension2 angular:
+                    points = new[] { angular.XLine1Start, angular.XLine1End, angular.XLine2Start, angular.XLine2End };
+                    break;
+                case DxfPoint3AngularDimension three:
+                    points = new[] { three.CenterPoint, three.XLine1Point, three.XLine2Point };
+                    break;
+                default:
+                    return null;
+            }
+
+            var values = new double[2 * points.Length];
+
+            for (int i = 0; i < points.Length; i++)
+            {
+                values[2 * i] = points[i].X;
+                values[2 * i + 1] = points[i].Y;
+            }
+
+            return values;
         }
     }
 }

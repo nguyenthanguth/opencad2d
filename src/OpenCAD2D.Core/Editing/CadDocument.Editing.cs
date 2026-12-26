@@ -1999,6 +1999,41 @@ namespace OpenCAD2D
             return result;
         }
 
+        /// <summary>
+        /// Writes a copy that <see cref="SaveCopyAsSave"/> does not write (the one of MCP's save_as and of Remote, made from the
+        /// drawing without stamping it) and tells of it as a save is told: the handlers of <see cref="BeginSave"/> and
+        /// <see cref="SaveComplete"/> (<see cref="AbortSave"/> where it fails) and the reactors of vlr-beginSave and
+        /// vlr-saveComplete, with the path of the copy.
+        /// </summary>
+        /// <param name="path">The full path of the copy.</param>
+        /// <param name="write">Writes the copy and gives what it has to say.</param>
+        internal T ToldAsCopy<T>(string path, Func<T> write)
+        {
+            ThrowIfInSaveHandler(nameof(SaveAs));
+            RunSaveHandlers(BeginSave, nameof(BeginSave), handler =>
+                ((EventHandler<CadSaveEventArgs>)handler)(this, new CadSaveEventArgs(path))
+            );
+            Saving?.Invoke(this, path);
+            T result;
+
+            try
+            {
+                result = write();
+            }
+            catch
+            {
+                RunSaveHandlers(AbortSave, nameof(AbortSave), handler =>
+                    ((EventHandler)handler)(this, EventArgs.Empty)
+                );
+                throw;
+            }
+
+            RunSaveHandlers(SaveComplete, nameof(SaveComplete), handler =>
+                ((EventHandler<CadSaveEventArgs>)handler)(this, new CadSaveEventArgs(path))
+            );
+            return result;
+        }
+
         /// <summary>Calls the handlers of a save event in the order they were added, over a copy of the list; one that throws is written to the log and the next is called, and the save goes on.</summary>
         private void RunSaveHandlers(Delegate handlers, string name, Action<Delegate> call)
         {

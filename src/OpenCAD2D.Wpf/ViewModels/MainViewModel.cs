@@ -2130,7 +2130,7 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                if (!_current.Session.SavingForRun)
+                if (!_current.Session.SavingForRun && !_savingAll)
                 {
                     CancelRunningCommand();
                 }
@@ -2278,7 +2278,15 @@ namespace OpenCAD2D.Wpf
             if (routineFile == null && !file.Session.SavingForRun)
             {
                 KeepOpenTextEditor();
-                EndCommands(file.Session);
+
+                if (_savingAll)
+                {
+                    file.Session.CloseGroup();
+                }
+                else
+                {
+                    EndCommands(file.Session);
+                }
             }
 
             string old = file.Path;
