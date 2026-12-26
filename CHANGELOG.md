@@ -14,18 +14,79 @@ under DIMATFIT 2 keeps its line from the centre.
 of a dimension (new), the MCP server's text position, and a dimension inserted from another drawing through Remote, whose
 scales now have pictures of their own.
 
+**FIXED.** A system variable the app keeps (PICKBOX, AUTOSNAPSIZE, ...) set by a program, through Remote, MCP or a
+plugin's `SetVariable`, is kept in the settings at once, not only when the next command ends.
+
+**FIXED.** A table a block was made of with BLOCK's Retain is turned and scaled again: the block's copy was drawn with the
+same picture, and a table of 190.5 by 22 that stayed, scaled by 2 or rotated by 90 degrees, moved and was still drawn as
+before.
+
+**FIXED.** A plot window corner built by FROM, M2P or a point filter of typed points, or typed in both fields of the
+dynamic input, is a paper point in a layout worked through a viewport (MSPACE), as AutoCAD 2021 takes it: `FROM` 5,5
+`@10,20` is the corner (15, 25) of the sheet. It was taken through the viewport as a picked point is.
+
+**FIXED.** EXTEND and TRIM take a line or 3D polyline that climbs out of its plane to the edge in plan, with Project UCS or
+View, as AutoCAD 2021 does (EXTEND said "Path does not intersect with the bounding edge.", TRIM left the line as it was):
+(0, 30, 0) to (10, 30, 5) extended to the line x = 20 ends at (20, 30, 10). A 3D polyline or a tilted line is such an edge
+too.
+
+**CHANGED.** The rows of the Properties palette are written in the drawing's units, LUNITS, LUPREC, AUNITS and AUPREC, not
+always in decimals to 4 places and degrees, and a value typed is read in them: in an architectural drawing a line 14.5 long
+reads `1'-2 1/2"`, and `2'-3 1/2"` typed into End X is 27.5. Programs keep what they had: the `properties` answers of Remote
+and MCP are still decimals to 4 places and degrees, and a bare number written to an angle row by a program is in degrees.
+
+**FIXED.** A layout made in place of the deleted only sheet is named Layout1, the first LayoutN that no layout has, as
+AutoCAD 2021 names it in a drawing of the acad template (it was Layout2, then Layout3).
+
+**NEW.** Properties shows rows AutoCAD 2021 has that were missing: Start and End X, Y, Z and Normal of an arc and a
+circle's Normal; the Major and Minor axis vectors of an ellipse; the ends, Planar and Periodic of a spline; Block Unit,
+Unit factor and an external reference's Saved Path of a block reference; Verify, Preset, Lock position and Multiple lines
+of an attribute definition; Dim line color and lineweight, Dim scale overall, Text offset and Text pos vert of a leader;
+and Dim scale overall of a tolerance. A whole ellipse's End angle reads 360 (it read 0).
+**NEW.** SPACETRANS converts a distance between model space and paper space by a viewport's scale, typed alone or as
+'SPACETRANS at a command's prompt, and Convert PS to MS of the right-click menu runs it.
+
+**NEW.** COPYHIST puts the command history on the Clipboard as text.
+
+**FIXED.** A path array with Align items off turns its items with the way the path starts when the path is reversed,
+rotated or reshaped, as AutoCAD 2021's does; they kept their first direction.
+
+**FIXED.** A path array along a polyline aligns the item at a corner with the segment it arrives by, in the direction of
+travel, as AutoCAD 2021 does: the item at the corner of an L of 100 by 100 stands at 0 degrees (it stood at 90).
+
+**FIXED.** After `(initdia)` the next command a routine starts shows its dialogs, not the file dialogs alone: HATCH asks
+"Pick internal point", MTEXT opens its editor, and LAYER is not replaced by -LAYER.
+
+**FIXED.** LAYERP takes back freezes, thaws and overrides of layers in viewports too (VPLAYER, LAYFRZ, the Layer manager)
+and the freeze of new viewports (VPLAYER Vpvisdflt); it left them. It takes them back in whichever viewport they were
+made, where AutoCAD 2021 takes back those of the viewport that was current.
+
+**FIXED.** Constraints, as AutoCAD 2021 answers: GCFIX of what the objects fixed before and the relations already hold (the
+second of two parallel lines or of the two lines of an angle, a circle with its own radius dimension, a point a length
+holds) is refused with "Dimensional value or resultant geometry is inconsistent with existing configuration"; a new angle
+turns a first line that is tied to others by coincidences, or has a length, about its start where the second is fixed (it
+could not be satisfied); a second line that stands alone turns about its own start where the lines cross 1000 or more from
+the origin; and a constraint command's pick on a constraint dimension takes the object under it.
 **NEW.** The variables LASTANGLE and SNAPANG.
 
-**FIXED.** A TEXT letter its TrueType font lacks is drawn from the font Windows links to it, as AutoCAD 2021 does and as
-it is measured: the `%%c` of tahoma.ttf is MS UI Gothic's, on the canvas, in PDF, raster and TXTEXP.
+**FIXED.** A symbol or a Chinese or Japanese letter a TEXT's TrueType font lacks is drawn from the font Windows links to
+it, as AutoCAD 2021 does and as it is measured: the `%%c` of tahoma.ttf is MS UI Gothic's, on the canvas, in PDF, raster,
+TXTEXP and the viewer.
 
-**FIXED.** EXPLODE of a mirrored block under MIRRTEXT 1 writes its words backwards, as AutoCAD 2021 does.
+**FIXED.** EXPLODE of a mirrored block under MIRRTEXT 1 writes its words backwards, those held by the right, the middle or
+both ends and its MTEXT among them, as AutoCAD 2021 does.
 
-**FIXED.** A style whose font is a bare name with no file, drawn in the replacement font, is measured in that font too,
-not in a Windows font of the same name, so that justified text is saved at the point it is drawn from.
+**FIXED.** A style of txt or another SHX font of AutoCAD's that is not found, drawn in the replacement font, is measured
+in that font too, not in the TrueType font of the same name AutoCAD installs, so that justified text is saved at the point
+it is drawn from.
+
+**FIXED.** A style whose font is a TrueType family written with no extension (`Tahoma`, `arial`) is drawn in that family,
+as AutoCAD 2021 draws it, and no longer in the replacement font, and the Text Style dialog names it so; `txt`, `romans`
+and AutoCAD's other SHX fonts are not.
 
 **CHANGED.** GeometryHelper's newest text measures: a TrueType line is boxed by its first letter's left ink and its last
-letter's right ink, and a missing font file is measured by the font Windows takes for it, as AutoCAD 2021 does.
+letter's right ink, and a style whose font file is missing and that names a typeface is measured in that typeface, as
+AutoCAD 2021 does.
 
 **FIXED.** 3DPOLY sets the way ARC and the next LINE go on, as LINE does, and a LINE of no length or one that rises or
 falls leaves it along the X axis of the UCS, as AutoCAD 2021 does.
@@ -1168,6 +1229,7 @@ and the plot style (none in a drawing plotted by colour) left out.
 
 - **FIXED.** DIMTEDIT Angle moves words on a level line out again where turned they need more room.
 - **FIXED.** The last segment of the jog symbol is drawn as AutoCAD draws it, and ROTATE of dimensions with level words draws them again.
+- **FIXED.** The view the MCP server keeps for a deleted layout is dropped, not given to the sheet that takes its place.
 - **FIXED.** A text style that names a font file bolder or more slanted than the style asks is drawn by that file: `seguisb.ttf` was drawn as Segoe UI Regular, `arialbd.ttf` as Arial.
 - **FIXED.** A drawing canvas whose window ended without being unloaded is no longer held for good by the cache of image pictures.
 - **FIXED.** ZOOM Object, a new viewport of MVIEW and of a new layout, and the paper of a layout with no page setup take a text by its letters, as ZOOM Extents does, not by a guess of 0.6 of its height a letter.

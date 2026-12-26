@@ -1056,6 +1056,8 @@ namespace OpenCAD2D.Wpf
             ["COMMANDLINEHIDE"] = "Hide the command line",
             ["COPYBASE"] = "Copy objects with a base point",
             ["COPYCLIP"] = "Copy objects to the clipboard",
+            ["COPYHIST"] = "Copy the command history to the clipboard",
+            ["SPACETRANS"] = "Convert a distance between model space and paper space",
             ["COPYTOLAYER"] = "Copy objects onto another layer",
             ["CUTCLIP"] = "Cut objects to the clipboard",
             ["DIM"] = "Dimension by the object picked",

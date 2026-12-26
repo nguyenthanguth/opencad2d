@@ -600,7 +600,6 @@ namespace OpenCAD2D
             }
 
             DxfLayout layout = space.Layout;
-            HashSet<string> deleted = document.CopyOfDeletedLayoutNames();
             Check(
                 document.ApplyEdit(
                     "LAYOUT",
@@ -611,10 +610,9 @@ namespace OpenCAD2D
                             ChangesLayouts = true,
                         },
                     },
-                    s => CadCommands.RemoveLayout(s.Database, layout, deleted)
+                    s => CadCommands.RemoveLayout(s.Database, layout)
                 )
             );
-            document.NoteLayoutDeleted(space.Name);
             return new[] { space.Name };
         }
 

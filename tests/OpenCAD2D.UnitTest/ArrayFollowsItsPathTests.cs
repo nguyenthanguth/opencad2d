@@ -89,6 +89,43 @@ namespace OpenCAD2D.UnitTest
             Assert.All(starts, p => Assert.InRange(path.GetClosestPointTo(p, false).DistanceTo(p), 0.0, 1E-6));
         }
 
+        // AutoCAD 2021: with Align items off every item still turns as the first does, by what the way the path starts has
+        // turned since the array was made.
+        [Theory]
+        [InlineData("ROTATE", 30.0)]
+        [InlineData("REVERSE", -90.0)]
+        public void AlignItemsOff_TheItemsTurnWithTheStartOfThePath(string command, double degrees)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "PLINE", P(0, 0), P(100, 0), P(100, 100), Enter);
+            string path = All<DxfPolyline>(document.ModelSpace).Single().Handle;
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            string line = All<DxfLine>(document.ModelSpace).Single().Handle;
+            Run(session, "ARRAYPATH", new[] { line }, Enter, new[] { path }, "M", "D", "A", "N", "I", "5", "X");
+
+            if (command == "ROTATE")
+            {
+                Run(session, "ROTATE", new[] { path }, Enter, P(0, 0), "30");
+            }
+            else
+            {
+                Run(session, "REVERSE", new[] { path }, Enter);
+            }
+
+            Run(session, "EXPLODE", new[] { All<DxfBlockReference>(document.ModelSpace).Single().Handle }, Enter);
+
+            var items = All<DxfLine>(document.ModelSpace).Where(l => l.Handle != line).ToList();
+            Assert.Equal(5, items.Count);
+            Assert.All(items, l =>
+                Assert.Equal(
+                    degrees,
+                    Math.Atan2(l.EndPoint.Y - l.StartPoint.Y, l.EndPoint.X - l.StartPoint.X) * 180.0 / Math.PI,
+                    6
+                )
+            );
+        }
+
         [Theory]
         [InlineData("MIRROR")]
         [InlineData("ROTATE")]

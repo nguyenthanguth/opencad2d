@@ -76,6 +76,12 @@ namespace OpenCAD2D
         /// <summary>Gets the value after, as text, or null.</summary>
         public string NewValue { get; }
 
+        /// <summary>The layer whose viewport overrides the edit writes, for LAYERP; null for an edit that writes none.</summary>
+        internal string OverrideLayer { get; set; }
+
+        /// <summary>The handle of the viewport <see cref="OverrideLayer"/> is written in; null for every viewport.</summary>
+        internal string OverrideViewport { get; set; }
+
         /// <summary>
         /// Gets the name of the space the entity is in ("Model", or a layout's name), filled in by the document when the edit is
         /// applied; null for an edit of a table or a setting, and for an entity inside a block.
@@ -353,9 +359,6 @@ namespace OpenCAD2D
         /// back and put again together, as AutoCAD's U takes a GROUP. Nought for a step made outside any group.
         /// </summary>
         internal int GroupId { get; set; }
-
-        /// <summary>Gets or sets the names of the layouts the step deleted, which undoing the step takes out of the names deleted in the session and redoing gives again; null for a step that deleted none.</summary>
-        internal List<string> LayoutsDeleted { get; set; }
 
         /// <summary>Gets or sets the ordered layer-previous transitions (kept when true, taken by LAYERP when false) tied to this step; null for a step with none.</summary>
         internal List<KeyValuePair<CadLayerChange, bool>> LayerSets { get; set; }

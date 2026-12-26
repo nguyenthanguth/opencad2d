@@ -7497,7 +7497,8 @@ namespace OpenCAD2D
                 return file.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)
                     || file.EndsWith(".ttc", StringComparison.OrdinalIgnoreCase)
                     || file.EndsWith(".otf", StringComparison.OrdinalIgnoreCase)
-                    || !string.IsNullOrEmpty(record.Font.TypeFace);
+                    || !string.IsNullOrEmpty(record.Font.TypeFace)
+                    || (_document?.Fonts.IsFamilyName(file.Trim()) == true && FaceOf(styleName).Shx == null);
             }
             catch (Exception)
             {

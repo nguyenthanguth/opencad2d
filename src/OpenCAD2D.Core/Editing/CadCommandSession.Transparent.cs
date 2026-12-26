@@ -69,6 +69,7 @@ namespace OpenCAD2D
             "INPUTSEARCHOPTIONS",
             "-INPUTSEARCHOPTIONS",
             "TEXTSCR",
+            "SPACETRANS",
             "SCRIPT",
             "RESUME",
             "HELP",
@@ -108,6 +109,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets the command a transparent one interrupted last, null when none is.</summary>
         internal CadCommand Interrupted => _suspended.Count > 0 ? _suspended.Peek().Command : null;
+
+        /// <summary>Gets the prompt the transparent command running was typed at, null when none is interrupted.</summary>
+        internal CadPrompt InterruptedPrompt => _suspended.Count > 0 ? _suspended.Peek().Prompt : null;
 
         /// <summary>
         /// Gets whether a transparent command typed now (<c>'PAN</c>) would run inside the command waiting: a command waits at a
