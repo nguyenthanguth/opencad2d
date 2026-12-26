@@ -389,6 +389,35 @@ namespace OpenCAD2D.Wpf.UnitTest
             );
         }
 
+        // The switch of Quick Properties is kept at once, as POLAR's: no command need end after it for it to hold at the next start.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void QuickPropertiesSwitched_IsKeptAtOnce(bool byTheKey)
+        {
+            OnModel(
+                (model, folder) =>
+                {
+                    model.NewDrawing();
+
+                    if (byTheKey)
+                    {
+                        Assert.True(model.RunKey("Ctrl+Shift+P"));
+                    }
+                    else
+                    {
+                        Toggle(model, "QP").IsOn = true;
+                    }
+
+                    Assert.Equal(1, model.QuickPropertiesMode);
+                    Assert.Equal(
+                        "1",
+                        GlobalSettings.Load(Path.Combine(folder, "settings.json")).SavedVariables["QPMODE"]
+                    );
+                }
+            );
+        }
+
         [Fact]
         public void TheSixDraftingToggles_HaveATooltipNamingTheSettingAndItsKey()
         {

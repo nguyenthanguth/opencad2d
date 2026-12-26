@@ -30,6 +30,18 @@ width that AutoCAD 2021 adds, the last letter too, in each half of a stack as we
 readable, and writes it and an attribute in the drawing's plane (normal +Z), as AutoCAD 2021 does.
 **FIXED.** In a turned UCS the Delta rows of a line and the Rotation of an MTEXT in Properties are those of the UCS, as
 AutoCAD 2021 holds them; the point rows stay world coordinates.
+**FIXED.** The lengths the prompts offer (the radius of CIRCLE and FILLET, the distance of OFFSET and CHAMFER, the
+settings of RECTANG, DONUT, PLINE, text heights, LIMITS and the others) are written in LUNITS and LUPREC, as AutoCAD 2021
+writes them: `<5.00>` at LUPREC 2, `<5.0000>` before whatever LUPREC was. SETVAR offers its lengths and points the same
+way (`<-5.13>` for an ELEVATION of -5.125 at LUPREC 2, `<-5.1250>` before). The percentage of LENGTHEN and the factors of
+DIMOVERRIDE stay decimals whatever LUNITS is; scales of linetypes and hatches stay at four places.
+
+**FIXED.** Quick Properties switched by its button or Ctrl+Shift+P is kept at once; it was kept when the next command
+ended.
+
+**FIXED.** `IsModified` of a drawing held by the Remote library (and `is_modified` of Python attached to the app) is
+right after every request about it: after `Undo`, a variable or the current layer set on a saved drawing it stayed
+`False`, so that a program that closes what has nothing to save could lose the change.
 
 **FIXED.** With the library after GeometryHelper 15.0.0: EXPLODE of a hatch draws nothing along the edge of a hole or a slit
 and cuts a line that crosses a slit, as AutoCAD 2021 does; backwards and upside-down texts of a mirrored block are turned

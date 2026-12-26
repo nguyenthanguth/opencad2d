@@ -549,7 +549,7 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance("Specify new height", anchor, null, Length(asked));
+                        yield return CadPrompt.ForDistance("Specify new height", anchor, null, Length(c, asked));
 
                         if (c.Input.Kind != CadInputKind.Number)
                         {
@@ -1402,7 +1402,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return first ? "varies" : Length(shared);
+            return first ? "varies" : Length(c, shared);
         }
 
         /// <summary>The shared elevation across selected entities formatted with <see cref="Length(double)"/>, or "varies".</summary>
@@ -1436,7 +1436,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return first ? "varies" : Length(shared);
+            return first ? "varies" : Length(c, shared);
         }
 
         private static bool TryGetElevation(DxfEntity entity, out double z)

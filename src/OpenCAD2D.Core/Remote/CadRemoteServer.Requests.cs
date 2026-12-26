@@ -219,7 +219,31 @@ namespace OpenCAD2D
                 .Set("title", title ?? string.Empty)
                 .Set("features", new JsonArray(RemoteFeatures.All));
 
+        /// <summary>
+        /// Does a request, and tells with its answer whether the drawing it names has changes not saved, where the answer gives
+        /// no drawing: an undo, a variable or a current layer set changes that too.
+        /// </summary>
         private JsonObject Execute(string op, JsonObject request, Connection connection = null)
+        {
+            JsonObject answer = Perform(op, request, connection);
+            long id = request.GetLong("doc", -1);
+
+            if (
+                answer.Get("document") == null
+                && id > 0
+                && id <= int.MaxValue
+                && _known.TryGetValue((int)id, out Known known)
+                && known.Document.TryGetTarget(out CadDocument document)
+                && _host.Documents.Contains(document)
+            )
+            {
+                answer.Set("modified", document.IsModified);
+            }
+
+            return answer;
+        }
+
+        private JsonObject Perform(string op, JsonObject request, Connection connection)
         {
             ForgetClosedSnapshots();
 

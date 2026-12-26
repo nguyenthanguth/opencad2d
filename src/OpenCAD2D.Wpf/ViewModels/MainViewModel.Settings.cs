@@ -466,12 +466,20 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            string value = Autosnap().ToString(CultureInfo.InvariantCulture);
-            _lastAppVariables["AUTOSNAP"] = value;
+            KeepSavedVariable("AUTOSNAP", Autosnap());
+        }
 
-            if (!_settings.SavedVariables.TryGetValue("AUTOSNAP", out string saved) || saved != value)
+        /// <summary>Keeps QPMODE at once when Quick Properties is switched by the button or the key, as <see cref="KeepAutosnap"/> keeps AUTOSNAP.</summary>
+        private void KeepQuickPropertiesMode() => KeepSavedVariable("QPMODE", QuickPropertiesMode);
+
+        private void KeepSavedVariable(string name, int number)
+        {
+            string value = number.ToString(CultureInfo.InvariantCulture);
+            _lastAppVariables[name] = value;
+
+            if (!_settings.SavedVariables.TryGetValue(name, out string saved) || saved != value)
             {
-                ChangeSettings(s => s.SavedVariables["AUTOSNAP"] = value, "AUTOSNAP");
+                ChangeSettings(s => s.SavedVariables[name] = value, name);
             }
         }
 

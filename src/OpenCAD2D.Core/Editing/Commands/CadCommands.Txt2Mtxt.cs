@@ -332,7 +332,7 @@ namespace OpenCAD2D
                     "Specify the width of the MTEXT, 0 for no limit",
                     null,
                     null,
-                    Length(c.Remembered("txt2mtxt.width", 0.0))
+                    Length(c, c.Remembered("txt2mtxt.width", 0.0))
                 )
                 .RefusingNumbers(4)
                 .Refusing("Requires numeric distance or two points.");

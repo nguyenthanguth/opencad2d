@@ -87,11 +87,11 @@ namespace OpenCAD2D
                                 {
                                     c.Write(
                                         "Zero length line created at ("
-                                            + Length(from2.X)
+                                            + Length(c, from2.X)
                                             + ", "
-                                            + Length(from2.Y)
+                                            + Length(c, from2.Y)
                                             + ", "
-                                            + Length(fromZ)
+                                            + Length(c, fromZ)
                                             + ")"
                                     );
                                 }
@@ -268,7 +268,7 @@ namespace OpenCAD2D
                         "Specify radius of circle",
                         null,
                         null,
-                        last > 0.0 ? Length(last) : null
+                        last > 0.0 ? Length(c, last) : null
                     );
                 } while (NotPositive(c, last, "Requires numeric distance or two points."));
 
@@ -438,7 +438,7 @@ namespace OpenCAD2D
                 elevation = PointElevation(c);
                 GeoPoint2 at = center;
                 double last = c.Remembered("circle", 0.0);
-                string offered = last > 0.0 ? Length(last) : null;
+                string offered = last > 0.0 ? Length(c, last) : null;
 
                 // A radius of nought or less (or Enter with none remembered) is refused, as AutoCAD 2021 refuses it, and asked again.
                 do
@@ -464,7 +464,7 @@ namespace OpenCAD2D
                                 "Specify diameter of circle",
                                 center,
                                 null,
-                                last > 0.0 && Guard.IsFinite(2.0 * last) ? Length(2.0 * last) : null
+                                last > 0.0 && Guard.IsFinite(2.0 * last) ? Length(c, 2.0 * last) : null
                             )
                             .Refusing("Requires numeric distance or second point.")
                             .Previewing(
@@ -1010,7 +1010,7 @@ namespace OpenCAD2D
                 "Current point modes:  PDMODE="
                     + c.Database.Pdmode.ToString(CultureInfo.InvariantCulture)
                     + "  PDSIZE="
-                    + Length(c.Database.Pdsize)
+                    + Length(c, c.Database.Pdsize)
             );
             yield return CadPrompt.ForPoint("Specify a point");
 
@@ -1356,7 +1356,7 @@ namespace OpenCAD2D
                                         "Specify fixed landing distance",
                                         null,
                                         null,
-                                        Length(landingDist)
+                                        Length(c, landingDist)
                                     );
 
                                     if (c.Input.IsNone)

@@ -3395,7 +3395,7 @@ namespace OpenCAD2D
                 "Specify displacement",
                 null,
                 null,
-                Length(last.X) + ", " + Length(last.Y) + ", " + Length(last.Z)
+                Length(c, last.X) + ", " + Length(c, last.Y) + ", " + Length(c, last.Z)
             );
             result.Value = c.Input.IsPoint ? AsDisplacement3(c, InputPoint3(c)) : last;
             Remember(c, result.Value.Value);

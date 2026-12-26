@@ -114,6 +114,20 @@ namespace OpenCAD2D.Remote
             };
         }
 
+        internal void UpdateModified(bool modified)
+        {
+            DocumentInfo held = _info;
+            _info = new DocumentInfo
+            {
+                Name = held.Name,
+                Path = held.Path,
+                IsActive = held.IsActive,
+                IsModified = modified,
+                ReadOnlyReason = held.ReadOnlyReason,
+                ReadLosses = held.ReadLosses,
+            };
+        }
+
         /// <summary>Gets the id of the drawing, which holds as long as the app runs and is never given to another drawing.</summary>
         public int Id { get; }
 
@@ -150,6 +164,10 @@ namespace OpenCAD2D.Remote
             if (answer.Get("document") is JsonObject entry)
             {
                 _app.UpdateDocument(this, entry, answer.GetLong("id"));
+            }
+            else if (answer.Get("modified") is bool modified)
+            {
+                _app.UpdateModified(this, modified, answer.GetLong("id"));
             }
 
             return answer;
