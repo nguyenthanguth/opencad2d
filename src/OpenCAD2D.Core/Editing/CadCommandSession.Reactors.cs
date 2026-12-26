@@ -508,6 +508,9 @@ namespace OpenCAD2D
         /// </summary>
         internal event EventHandler VariableSetByProgram;
 
+        /// <summary>Gets or sets whether a program is setting a variable through <see cref="CadEditor.SetVariable"/> now.</summary>
+        internal bool IsSettingByProgram { get; set; }
+
         /// <summary>Raises <see cref="VariableSetByProgram"/>.</summary>
         internal void RaiseVariableSetByProgram() => VariableSetByProgram?.Invoke(this, EventArgs.Empty);
 

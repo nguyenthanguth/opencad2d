@@ -541,6 +541,7 @@ namespace OpenCAD2D.Wpf
         {
             CadDocument document = file.Document;
             Say("Closed " + document.Title + ".");
+            FlushSettings();
             LetGoOfDocument(file);
             if (file == _calcWaitingFile)
             {

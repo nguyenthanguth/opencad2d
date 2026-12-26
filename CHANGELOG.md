@@ -5,7 +5,10 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 **FIXED.** A system variable the app keeps (PICKBOX, AUTOSNAPSIZE, ...) set by a program, through Remote, MCP or a
-plugin's `SetVariable`, is kept in the settings at once, not only when the next command ends.
+plugin's `SetVariable`, is kept in the settings without waiting for the next command to end. The writes of a program that
+sets one after another are merged: one a second after the last change (at the latest five seconds after the first), and at
+once when a drawing closes or the program ends. 1,000 alternating sets of AUTOSNAPSIZE took 16.9 s, one write of the file
+each, and take 0.14 s; a crash can lose the changes of the last seconds.
 
 **FIXED.** A table a block was made of with BLOCK's Retain is turned and scaled again: the block's copy was drawn with the
 same picture, and a table of 190.5 by 22 that stayed, scaled by 2 or rotated by 90 degrees, moved and was still drawn as
