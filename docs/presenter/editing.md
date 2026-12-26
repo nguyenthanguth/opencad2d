@@ -1461,9 +1461,8 @@ layout name for copy <Layout1 (2)>:`, makes a layout of the page settings of the
 its viewports among it, and says `Layout "Layout1" copied to "Layout1 (2)".`. Delete asks `Enter name of layout to delete
 <Layout1>:`, takes the layout with its block and what is drawn in it out, and says `Layout "Plan" deleted.`; where it was the
 sheet shown, the next tab is shown (else the one before it), and where it was the only sheet a new layout is made and shown, as
-AutoCAD 2021 leaves a drawing one, on the tab after the deleted one and named as AutoCAD 2021 names it, the first LayoutN that no layout has and none deleted in the
-session had (deleting Layout1 leaves Layout2 on tab 2, deleting that one Layout3 on tab 3; a Layout1 renamed Plan and deleted leaves Layout1 again;
-the names deleted are kept for the session, not saved in the file, and an Undo of a delete takes its name back out, as AutoCAD does); the tabs left keep their numbers (Layout1 1, C 3, D 4), as AutoCAD keeps them, and the next new
+AutoCAD 2021 leaves a drawing one, on the tab after the deleted one and named as AutoCAD 2021 names it in a drawing of the
+acad template, the first LayoutN that no layout has (deleting the only sheet, Layout1 or Plan, leaves Layout1); the tabs left keep their numbers (Layout1 1, C 3, D 4), as AutoCAD keeps them, and the next new
 layout takes the number after the highest. The sheet whose block is `*Paper_Space`, drawn in the ENTITIES section, cannot just go: a
 DXF without that block is refused by AutoCAD 2021 ("Missing Default entry *Paper_Space in SymbolTable:BLOCK_RECORD"), so the layout
 that follows it (the last one where there is none) takes the block: what was drawn in the deleted sheet goes, what was drawn in its own
@@ -5521,7 +5520,8 @@ of the presenter's set or a custom `.pat` file on the support path (each with an
 current layer, any valid name taken, creating a new default layer when a hatch is made if the drawing does not yet have it), HPASSOC, HPDOUBLE,
 HPGAPTOL 0 to 5000, HPISLANDDETECTION 0 to 2 (the island style, 1 Outer at the start) and HPORIGINMODE 0 to 5 are the settings the next HATCH makes its hatch with, which the hatch dialog and
 -HATCH hold too. DIMLAYER is the layer new dimensions go on (`.` for the current layer), the same DIM's LAyer sets. TEXTLAYER is the layer new text goes on (`.` for the current layer): TEXT and MTEXT put the text on it where the drawing has that layer, whatever layer is current, and the Text Layer box of Annotate sets it. CETRANSPARENCY, the transparency of new objects, takes ByLayer, ByBlock or a whole number from 0, solid, to 90 per cent, one undo step, and says `Requires ByLayer, ByBlock or an integer between 0 and 90.` and asks again for anything else; in a drawing of R2004 or later each new object carries it.
-CIRCLERAD is the radius CIRCLE offers (`Specify radius of circle or [Diameter] <12.5000>:`; CIRCLE Ttr also accepts typed `_TAN`/`TAN` prefixes headless), POLYSIDES the number of sides POLYGON offers, 3 to 1024 (a typed radius places vertex 0 at `+90°` for odd sides and `+90° + step/2` for even sides, matching AutoCAD 2021), DONUTID (default `0.5`, `>= 0`) and DONUTOD (default `1.0`, `> 0`) the inside and outside diameters DONUT offers (automatically swapped when inside exceeds outside), TRIMEXTENDMODE 1 Quick or 0 Standard the mode TRIM and EXTEND start in, EDGEMODE 0 None or 1 Extend their implied edge extension mode, PROJMODE 0 None, 1 UCS or 2 View their projection mode (1 and 2 shift the edge along world Z when both objects lie at constant world Z, and EXTEND of an end that leaves its plane, a climbing line or 3D polyline, reaches the edge in plan along its own direction: (0, 30, 0) to (10, 30, 5) extended to the line x = 20 ends at (20, 30, 10)), and ARRAYASSOCIATIVITY
+CIRCLERAD is the radius CIRCLE offers (`Specify radius of circle or [Diameter] <12.5000>:`; CIRCLE Ttr also accepts typed `_TAN`/`TAN` prefixes headless), POLYSIDES the number of sides POLYGON offers, 3 to 1024 (a typed radius places vertex 0 at `+90°` for odd sides and `+90° + step/2` for even sides, matching AutoCAD 2021), DONUTID (default `0.5`, `>= 0`) and DONUTOD (default `1.0`, `> 0`) the inside and outside diameters DONUT offers (automatically swapped when inside exceeds outside), TRIMEXTENDMODE 1 Quick or 0 Standard the mode TRIM and EXTEND start in, EDGEMODE 0 None or 1 Extend their implied edge extension mode, PROJMODE 0 None, 1 UCS or 2 View their projection mode (1 and 2 shift the edge along world Z when both objects lie at constant world Z, and EXTEND of an end that leaves its plane, a climbing line or 3D polyline, reaches the edge in plan along its own direction: (0, 30, 0) to (10, 30, 5) extended to the line x = 20 ends at (20, 30, 10); TRIM cuts such a line where it crosses an edge in plan, an edge that is a
+3D polyline or a tilted line is met the same way, and a climbing line is picked by the place seen from above), and ARRAYASSOCIATIVITY
 1 associative or 0 separate objects whether ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and ARRAY) make associative arrays by
 default (kept in Global settings as `GlobalSettings.ArrayAssociativity` across open drawings and restarts, undone by U as in AutoCAD 2021;
 `ASsociative` inside those commands updates it; `-ARRAY` is unaffected; drawings older than R2010 still make separate
@@ -6833,8 +6833,10 @@ MCP and Remote) refuses the whole as soon as one object is on a locked layer, as
 **Units.** The rows are written in the drawing's units, as AutoCAD's palette writes them: lengths and coordinates in LUNITS
 and LUPREC (14.5 is `14.50` at LUPREC 2 and `1'-2 1/2"` in architectural units), scales, factors and areas in decimals to
 LUPREC places, angles in AUNITS and AUPREC (`0.5000r` in radians). A value typed is read in the same units, `2'-3 1/2"` as
-27.5, and is kept exactly as typed, however few places the row shows. Quick Select, and the values of `RowValue`, read
-numbers to 4 places in degrees whatever the units are. Areas in architectural units are not written as square feet and
+27.5, and is kept exactly as typed, however few places the row shows. A program is not the palette: a bare number that
+`CadPropertyEditor.Set`, the MCP server or a plugin writes into an angle row is in degrees whatever AUNITS is (a form with a
+unit, `0.5r`, is read as it says), and the `properties` answers of Remote and MCP stay in decimals to 4 places and degrees.
+Quick Select, and the values of `RowValue`, read numbers to 4 places in degrees whatever the units are. Areas in architectural units are not written as square feet and
 inches.
 
 **The selection box.** With objects of several kinds selected the box reads `All (7)` and shows only the General rows, the

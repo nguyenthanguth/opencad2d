@@ -156,42 +156,44 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void MinusLayout_DeleteOfTheOnlySheet_LeavesANewLayoutNamedByTheNextNumberOnTheNextTab()
+        public void MinusLayout_DeleteOfTheOnlySheet_LeavesANewLayout1OnTheNextTab()
         {
             CadDocument document = CadDocument.From(SheetSetTestDrawings.Build("Layout1"), "one.dwg");
             CadCommandSession session = Session(document);
 
             Run(session, "-LAYOUT", "D", "Layout1");
 
-            Assert.Equal(new[] { "Model", "Layout2" }, document.Spaces.Select(s => s.Name));
+            Assert.Equal(new[] { "Model", "Layout1" }, document.Spaces.Select(s => s.Name));
             Assert.Equal(2, document.Spaces[1].Layout.TabOrder);
             Assert.Equal("*Paper_Space", document.Spaces[1].Layout.BlockTableRecord.Name);
 
-            Run(session, "-LAYOUT", "D", "Layout2");
+            Run(session, "-LAYOUT", "D", "Layout1");
 
-            Assert.Equal(new[] { "Model", "Layout3" }, document.Spaces.Select(s => s.Name));
+            Assert.Equal(new[] { "Model", "Layout1" }, document.Spaces.Select(s => s.Name));
             Assert.Equal(3, document.Spaces[1].Layout.TabOrder);
         }
 
         /// <summary>
-        /// Replays what AutoCAD 2021 was probed with in accoreconsole, from a drawing of Layout1 alone: the steps (N name, D name, R
-        /// old new, U to undo, REDO to redo), then the one layout left is named by the first LayoutN that no layout has carried (the
-        /// ones deleted earlier and the one being deleted counted, by the names they had when they went, a delete that is undone
-        /// not counted, and not counted again when it is redone, probe p), on the tab after the highest.
+        /// Replays what AutoCAD 2021 does in accoreconsole in a drawing of the acad template that has Layout1 alone (Layout2
+        /// deleted first): the steps (N name, D name, R old new, U to undo, REDO to redo), then the one layout left is Layout1,
+        /// the first LayoutN that no layout has, whatever was deleted before, on the tab after the highest.
         /// </summary>
         [Theory]
-        [InlineData("D Layout1", "Layout2", 2)]
-        [InlineData("N Layout2;D Layout1;D Layout2", "Layout3", 3)]
-        [InlineData("N B;N C;N D;D B;D D;D Layout1;D C", "Layout2", 4)]
-        [InlineData("N X;N Y;D Y;D Layout1;D X", "Layout2", 3)]
-        [InlineData("N B;D Layout1;D B", "Layout2", 3)]
-        [InlineData("R Layout1 Plan;D Plan", "Layout1", 2)]
-        [InlineData("N Layout2;R Layout2 Foo;D Layout1;D Foo", "Layout2", 3)]
-        [InlineData("R Layout1 Plan;N Layout1;D Layout1;U;R Layout1 Q;D Plan;D Q", "Layout1", 3)]
-        [InlineData("R Layout1 Plan;N Layout1;D Layout1;U;REDO;D Plan", "Layout1", 2)]
-        public void MinusLayout_DeleteOfTheOnlySheet_NamesTheNewLayoutByTheFirstLayoutNNoLayoutCarried(
+        [InlineData("D Layout1", 2)]
+        [InlineData("N Layout2;D Layout1;D Layout2", 3)]
+        [InlineData("N B;N C;N D;D B;D D;D Layout1;D C", 4)]
+        [InlineData("N X;N Y;D Y;D Layout1;D X", 3)]
+        [InlineData("N B;D Layout1;D B", 3)]
+        [InlineData("R Layout1 Plan;D Plan", 2)]
+        [InlineData("N Layout2;R Layout2 Foo;D Layout1;D Foo", 3)]
+        [InlineData("R Layout1 Plan;N Layout1;D Layout1;U;R Layout1 Q;D Plan;D Q", 3)]
+        [InlineData("R Layout1 Plan;N Layout1;D Layout1;U;REDO;D Plan", 2)]
+        [InlineData("R Layout1 Layout01;D Layout01", 2)]
+        [InlineData("R Layout1 layout1;D layout1", 2)]
+        [InlineData("N Layout5;D Layout1;D Layout5", 3)]
+        [InlineData("D Layout1;D Layout1;D Layout1", 4)]
+        public void MinusLayout_DeleteOfTheOnlySheet_NamesTheNewLayoutByTheFirstLayoutNNoLayoutHas(
             string steps,
-            string name,
             int tab
         )
         {
@@ -215,7 +217,7 @@ namespace OpenCAD2D.UnitTest
                 );
             }
 
-            Assert.Equal(new[] { "Model", name }, document.Spaces.Select(s => s.Name));
+            Assert.Equal(new[] { "Model", "Layout1" }, document.Spaces.Select(s => s.Name));
             Assert.Equal(tab, document.Spaces[1].Layout.TabOrder);
             Assert.Equal("*Paper_Space", document.Spaces[1].Layout.BlockTableRecord.Name);
         }
@@ -304,11 +306,7 @@ namespace OpenCAD2D.UnitTest
                 sheets[1].Title = "Second";
             });
             SheetSetTestDrawings.Edit(drawing, database =>
-                CadCommands.RemoveLayout(
-                    database,
-                    database.Layouts.Single(l => l.LayoutName == "Layout1"),
-                    new HashSet<string>()
-                )
+                CadCommands.RemoveLayout(database, database.Layouts.Single(l => l.LayoutName == "Layout1"))
             );
             Assert.Equal(new[] { "Layout2" }, SheetSetTestDrawings.LayoutNames(drawing));
 

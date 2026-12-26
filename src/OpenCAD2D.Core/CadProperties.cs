@@ -772,6 +772,13 @@ namespace OpenCAD2D
             return InUnitsOf(document.Database, () => Described(document, space, handles, view, ucs));
         }
 
+        /// <summary>
+        /// The rows as <see cref="Describe(CadDocument, CadSpace, IReadOnlyCollection{string})"/> gives them, but in decimals
+        /// to 4 places and degrees whatever the drawing's units: what Remote and MCP answer, which programs read as numbers.
+        /// </summary>
+        internal static CadSelectionInfo DescribePlain(CadDocument document, IReadOnlyCollection<string> handles) =>
+            Described(document, null, handles, null, null);
+
         private static CadSelectionInfo Described(
             CadDocument document,
             CadSpace space,
@@ -2483,6 +2490,10 @@ namespace OpenCAD2D
             string end = f.Angle(ellipse.EndAngle);
             return ellipse.Closed && end == f.Plain(0.0) ? f.Degrees(2.0 * Math.PI) : end;
         }
+
+        /// <summary>The End angle row of an ellipse of a drawing, as the palette writes it.</summary>
+        internal static string EllipseEnd(DxfDatabase database, DxfEllipse ellipse) =>
+            EllipseEnd(ellipse, new Formats(database));
 
         private static bool IsAngular(DxfDimension dimension) =>
             dimension is DxfLineAngularDimension2 || dimension is DxfPoint3AngularDimension;

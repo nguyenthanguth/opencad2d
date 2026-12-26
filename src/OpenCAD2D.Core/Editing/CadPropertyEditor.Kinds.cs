@@ -79,7 +79,7 @@ namespace OpenCAD2D
         {
             write = null;
             DxfDatabase db = document.Database;
-            bool number = Number(text, out double v);
+            bool number = Number(label, text, out double v);
             string notNumber = label + " is a number.";
             string notPositive = label + " is a number above nought.";
             string notNegative = label + " is a number, nought or more.";
@@ -559,11 +559,7 @@ namespace OpenCAD2D
                     if (
                         row.Label != "Text rotation"
                         && row.Label != "Dim style"
-                        && string.Equals(
-                            CadProperties.InUnitsOf(db, () => row.Read(d, a => null)),
-                            text,
-                            StringComparison.Ordinal
-                        )
+                        && SaysWhatIsShown(db, () => row.Read(d, a => null), text)
                     )
                     {
                         return;

@@ -9,11 +9,11 @@ namespace OpenCAD2D
     /// <summary>The Properties palette, the selection by where things are drawn, and LIST, asked from outside.</summary>
     public sealed partial class CadRemoteServer
     {
-        /// <summary>Answers a <c>properties</c>: what the Properties palette shows for the entities of the handles, as <see cref="CadProperties.Describe(CadDocument, CadSpace, IReadOnlyCollection{string})"/> gives it.</summary>
+        /// <summary>Answers a <c>properties</c>: the rows of the Properties palette for the entities of the handles, in decimals to 4 places and degrees whatever the drawing's units.</summary>
         private static JsonObject PropertiesOf(CadDocument document, JsonObject request)
         {
             List<string> handles = NamesMember(request, "handles") ?? new List<string>();
-            CadSelectionInfo info = CadProperties.Describe(document, null, handles);
+            CadSelectionInfo info = CadProperties.DescribePlain(document, handles);
             var groups = new JsonArray();
 
             foreach (CadPropertyGroup group in info.Groups)

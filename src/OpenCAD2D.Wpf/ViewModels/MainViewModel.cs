@@ -4631,12 +4631,11 @@ namespace OpenCAD2D.Wpf
             });
         }
 
-        private static bool TryReadCoordinate(CadPropertyGroup group, string label, out double value)
+        private bool TryReadCoordinate(CadPropertyGroup group, string label, out double value)
         {
             CadPropertyRow row = group.Rows.FirstOrDefault(r => r.Label == label);
             value = 0.0;
-            return row != null
-                && double.TryParse(row.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+            return row != null && CadUnits.TryLength(row.Value, _current.Document.Database.Lunits, out value);
         }
 
         /// <summary>

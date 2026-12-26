@@ -31,6 +31,9 @@ namespace OpenCAD2D.UnitTest
                 .Single(r => r.Label == label)
                 .Value;
 
+        private static void Typed(CadDocument document, DxfEntity entity, string label, string value) =>
+            Assert.True(CadPropertyEditor.SetTyped(document, new[] { entity.Handle }, label, value).Succeeded);
+
         private static void Set(CadDocument document, DxfEntity entity, string label, string value)
         {
             CadEditResult result = CadPropertyEditor.Set(document, new[] { entity.Handle }, label, value);
@@ -95,7 +98,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("0.5000r", Shown(document, arc, "Start angle"));
             Assert.Equal("1.5000r", Shown(document, arc, "Total angle"));
 
-            Set(document, arc, "Start angle", "1");
+            Typed(document, arc, "Start angle", "1");
 
             Assert.Equal(1.0, arc.StartAngle, 9);
         }

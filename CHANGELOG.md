@@ -15,13 +15,18 @@ before.
 dynamic input, is a paper point in a layout worked through a viewport (MSPACE), as AutoCAD 2021 takes it: `FROM` 5,5
 `@10,20` is the corner (15, 25) of the sheet. It was taken through the viewport as a picked point is.
 
-**FIXED.** EXTEND carries a line or 3D polyline that climbs out of its plane to the edge in plan, with Project UCS or View,
-as AutoCAD 2021 does (it said "Path does not intersect with the bounding edge."): (0, 30, 0) to (10, 30, 5) extended to
-the line x = 20 ends at (20, 30, 10).
+**FIXED.** EXTEND and TRIM take a line or 3D polyline that climbs out of its plane to the edge in plan, with Project UCS or
+View, as AutoCAD 2021 does (EXTEND said "Path does not intersect with the bounding edge.", TRIM left the line as it was):
+(0, 30, 0) to (10, 30, 5) extended to the line x = 20 ends at (20, 30, 10). A 3D polyline or a tilted line is such an edge
+too.
 
-**CHANGED.** The rows of Properties (and the `properties` answer of Remote) are written in the drawing's units, LUNITS,
-LUPREC, AUNITS and AUPREC, not always in decimals to 4 places and degrees, and a value typed is read in them: in an
-architectural drawing a line 14.5 long reads `1'-2 1/2"`, and `2'-3 1/2"` typed into End X is 27.5.
+**CHANGED.** The rows of the Properties palette are written in the drawing's units, LUNITS, LUPREC, AUNITS and AUPREC, not
+always in decimals to 4 places and degrees, and a value typed is read in them: in an architectural drawing a line 14.5 long
+reads `1'-2 1/2"`, and `2'-3 1/2"` typed into End X is 27.5. Programs keep what they had: the `properties` answers of Remote
+and MCP are still decimals to 4 places and degrees, and a bare number written to an angle row by a program is in degrees.
+
+**FIXED.** A layout made in place of the deleted only sheet is named Layout1, the first LayoutN that no layout has, as
+AutoCAD 2021 names it in a drawing of the acad template (it was Layout2, then Layout3).
 
 **NEW.** Properties shows rows AutoCAD 2021 has that were missing: Start and End X, Y, Z and Normal of an arc and a
 circle's Normal; the Major and Minor axis vectors of an ellipse; the ends, Planar and Periodic of a spline; Block Unit,
@@ -1057,6 +1062,8 @@ and the plot style (none in a drawing plotted by colour) left out.
 
 **FIXED.** In a dynamic block, an associative hatch follows its boundary when a stretch or a move reshapes it, an arc of a polyline stretched by one end keeps its height, and a visibility state that a table of sizes chooses changes with the sizes, all as in AutoCAD 2021. What cannot be worked out is refused with a message, not drawn wrong.
 
+- **FIXED.** The view the MCP server keeps for a deleted layout is dropped, not given to the sheet that takes its
+  place.
 - **FIXED.** A text style that names a font file bolder or more slanted than the style asks is drawn by that file: `seguisb.ttf` was drawn as Segoe UI Regular, `arialbd.ttf` as Arial.
 - **FIXED.** A drawing canvas whose window ended without being unloaded is no longer held for good by the cache of image pictures.
 - **FIXED.** ZOOM Object, a new viewport of MVIEW and of a new layout, and the paper of a layout with no page setup take a text by its letters, as ZOOM Extents does, not by a guess of 0.6 of its height a letter.
