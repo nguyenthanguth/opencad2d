@@ -42,6 +42,10 @@ namespace OpenCAD2D
         /// <exception cref="IOException">Thrown when the file cannot be read.</exception>
         public static bool IsDwg(string path) => ReadDwgHeader(path) != null;
 
+        /// <summary>Whether a drawing is of a version before one (<c>AC1015</c>); a drawing of no version is of AC1032, the current one.</summary>
+        internal static bool IsBefore(DxfDatabase database, string version) =>
+            string.CompareOrdinal(database.Version ?? "AC1032", version) < 0;
+
         /// <summary>
         /// Reads the first six bytes of a file in one open (supporting paths over 260 characters and rejecting Windows
         /// reserved device names) and returns the six-character DWG header (such as <c>"AC1032"</c>) when valid, or null.

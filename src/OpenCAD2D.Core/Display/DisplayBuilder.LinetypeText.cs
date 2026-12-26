@@ -256,7 +256,10 @@ namespace OpenCAD2D
                 return;
             }
 
-            DisplayStyle textStyle = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha);
+            DisplayStyle textStyle = WithPlotStyle(
+                PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha),
+                style.PlotStyle
+            );
             var frame = new Frame(Affine2.Identity);
 
             // A text is laid out once for each turn it has on this item (all along a straight line, each place of an arc) at the

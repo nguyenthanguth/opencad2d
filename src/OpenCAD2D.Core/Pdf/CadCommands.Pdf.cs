@@ -135,8 +135,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether the drawing keeps XCLIPFRAME, as the variable itself says: a drawing before R2004 does not.</summary>
-        private static bool KeepsXclipFrame(DxfDatabase database) =>
-            string.CompareOrdinal(database.Version ?? "AC1032", "AC1018") >= 0;
+        private static bool KeepsXclipFrame(DxfDatabase database) => !CadDrawingFile.IsBefore(database, "AC1018");
 
         /// <summary>The record that puts PDFFRAME and WIPEOUTFRAME's session mode back (false) or forward (true) when FRAME is undone or redone.</summary>
         private static CadEditRecord FrameRecord(CadCommandSession session, int value)
@@ -375,10 +374,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (
-                c.Database.NamedObjectsDictionary == null
-                || string.CompareOrdinal(c.Database.Version ?? "AC1032", "AC1024") < 0
-            )
+            if (c.Database.NamedObjectsDictionary == null || CadDrawingFile.IsBefore(c.Database, "AC1024"))
             {
                 c.Write("A drawing older than AutoCAD 2010 cannot hold a PDF underlay.");
                 yield break;

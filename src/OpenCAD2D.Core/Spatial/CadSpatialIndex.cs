@@ -711,6 +711,8 @@ namespace OpenCAD2D
             {
                 IsBold = text.IsBold,
                 IsItalic = text.IsItalic,
+                IsOfText = text.IsOfText,
+                LinkedFamily = text.LinkedFamily,
                 IsQuick = text.IsQuick,
                 IsField = text.IsField,
             };

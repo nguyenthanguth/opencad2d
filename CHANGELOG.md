@@ -4,6 +4,120 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** The variables LASTANGLE and SNAPANG.
+
+**FIXED.** A symbol or a Chinese or Japanese letter a TEXT's TrueType font lacks is drawn from the font Windows links to
+it, as AutoCAD 2021 does and as it is measured: the `%%c` of tahoma.ttf is MS UI Gothic's, on the canvas, in PDF, raster,
+TXTEXP and the viewer.
+
+**FIXED.** EXPLODE of a mirrored block under MIRRTEXT 1 writes its words backwards, those held by the right, the middle or
+both ends and its MTEXT among them, as AutoCAD 2021 does.
+
+**FIXED.** A style of txt or another SHX font of AutoCAD's that is not found, drawn in the replacement font, is measured
+in that font too, not in the TrueType font of the same name AutoCAD installs, so that justified text is saved at the point
+it is drawn from.
+
+**FIXED.** A style whose font is a TrueType family written with no extension (`Tahoma`, `arial`) is drawn in that family,
+as AutoCAD 2021 draws it, and no longer in the replacement font, and the Text Style dialog names it so; `txt`, `romans`
+and AutoCAD's other SHX fonts are not.
+
+**CHANGED.** GeometryHelper's newest text measures: a TrueType line is boxed by its first letter's left ink and its last
+letter's right ink, and a style whose font file is missing and that names a typeface is measured in that typeface, as
+AutoCAD 2021 does.
+
+**FIXED.** 3DPOLY sets the way ARC and the next LINE go on, as LINE does, and a LINE of no length or one that rises or
+falls leaves it along the X axis of the UCS, as AutoCAD 2021 does.
+
+**FIXED.** After U in LINE took back some of its segments, Enter at the next LINE goes on from the point taken back (after
+0,0 10,0 20,5 U from 20,5), as in AutoCAD 2021; where it took back all of them, from what was drawn before.
+
+**FIXED.** A sheet's layer overrides apply to the shapes drawn while a command runs (rubber shapes, grip stretch, paste,
+a long polyline, the block INSERT drags), and LAYERSTATE's "restore as viewport overrides" on a sheet with no viewport
+active writes to the sheet's viewport, not the layer table.
+
+**FIXED.** PER and TAN at a first point are drawn from LASTPOINT, as AutoCAD 2021 draws them; an arc of no sweep (from
+30 to 30 degrees, or from 390 to 30) is a dot and bounds no hatch, where it was a circle; PER takes nothing on a
+polyline's dot; VIEWCTR stands at ELEVATION; a long LASTPOINT is offered with an exponent; a negative FILLETRAD is
+refused.
+
+**FIXED.** A Remote command that fails after it changed another drawing names that drawing among the others.
+
+**FIXED.** The dialog of a long lookup table opens at once (1,000 rows: from 1.3 to 2.6 s to 0.07 s); a hatch picked in
+open space among 20,000 blocks with dimensions or wipeouts from 1.5 to 2.8 s to 0.2 s; toggling objects in a large
+selection does not walk the selection.
+
+**CHANGED.** The alternate unit formats of a dimension in Properties are spelled as AutoCAD 2021 spells them,
+"Architectural (Stacked)" and "Fractional (Stacked)"; the old spellings are still taken when typed.
+
+**FIXED.** PASTECLIP puts its base point at the insertion point's height, ELEVATION for a 2D point, as PASTEBLOCK does,
+and COPYCLIP's base point is on the construction plane.
+
+**FIXED.** An MTEXT whose width is at most a tenth of its height does not wrap.
+
+**CHANGED.** With GeometryHelper's newest library: an MTEXT of neither group 11 nor 50 has the world x axis for its
+`Direction` whatever its normal (drawn as before), and `entmake` of one with a normal alone writes it; a fitted or aligned
+ATTRIB of a DXF is fitted on opening; "%%c" of a TEXT in Tahoma and the like, set to Fit or Aligned, is fitted on opening,
+and `textbox` gives the letter of the font Windows links (68.77 wide and 60.17 high at 100), which is the one drawn; MTEXT in columns has its width, height and extents.
+
+**NEW.** SUPERHATCH, AutoCAD 2021's Express Tools command: an image, block, xref or wipeout laid over the areas picked,
+in rows and columns spaced by a window, clipped at the boundary and grouped, with a button on the Express Tools tab. A
+block 10 by 10 fills a square 45 by 45 with 25 copies, 9 of them clipped. AutoCAD's dialog is asked on the command line.
+
+**NEW.** BREAKLINE takes `Block`: a block or drawing file with two POINT objects on Defpoints is the break symbol. EXOFFSET
+goes on from the copy at a Shift pick, erases the object offset at a Ctrl pick and deletes copies that lie on one another.
+`(ssx)` asks SSX's filter from AutoLISP, and FASTSEL and FSMODE run inside another command.
+
+**FIXED.** Bold italic of a font with neither face (Impact, Ink Free) is as wide as its regular letters, as AutoCAD 2021
+keeps it, on the canvas and in plots: it was 4% wider.
+
+**FIXED.** In a drawing of named plot styles the objects of a block plot in their own styles, ByBlock in their
+reference's and ByLayer in their layer's, as AutoCAD 2021 does: the reference's style was given to all it drew, and an
+object's own style in a block was not read.
+
+**FIXED.** U and REDO take back and put back the values commands keep for their next run, as AutoCAD 2021 does:
+CIRCLERAD, POLYSIDES, DONUTID, DONUTOD, OFFSETDIST, INSNAME, HPNAME, HPSCALE and HPANG stayed at what the undone command
+left.
+
+**FIXED.** `entmod` of an annotative TEXT or ATTDEF draws it anew where its current scale is its default one: set to Fit
+between two points, it kept the old place and width factor on screen.
+
+**FIXED.** A table and an arc length or large radial dimension are `IAcadTable`, `IAcadDimArcLength` and
+`IAcadDimRadialLarge` in ActiveX, where they were plain entities. Dimensions give `Measurement`, hatches
+`NumberOfLoops` and `Area`, and tables `Rows`, `Columns`, `GetText` and `SetText`.
+
+**FIXED.** MOCORO takes its default `eXit` typed, as `X` or `eXit`: it was an invalid option keyword.
+
+**FIXED.** BLOCKTOXREF gives the layers the xref brings the settings of the layers the block drew on (VISRETAIN 1), and
+removes what only the old block used when the purge is answered Yes.
+**FIXED.** Each annotation scale of an annotative dimension keeps its own words, as AutoCAD 2021's does: DIMTEDIT,
+DIMEDIT Home and Rotate, the grips, a stretch of the line or of the words and Properties change the current scale alone
+(words put at (700, 900) at 1:100 and at (1400, 600) at 1:50 stay apart, where every scale took the last ones); MOVE,
+ROTATE, MIRROR, SCALE, COPY and EXPLODE take every scale along; each scale's picture is drawn from what it holds; and a
+scale added takes the default scale's. A drawing written by WBLOCK, inserted from a file or pasted into another drawing
+brings the pictures of every scale: AutoCAD 2021 refused such a DXF ("Invalid dimension block name."). `entget` gives
+the current scale's words and points and `entmod` writes that scale alone, and DIMSPACE, DIMCONTINUE, DIMBASELINE, LIST
+and the insertion snap read the current scale (DIMSPACE Auto at 1:100 spaces by 36 for words 0.18 high).
+
+**FIXED.** PURGE and WBLOCK * keep the pictures of an annotative dimension's other scales, which only its scales name:
+they were erased, and AutoCAD 2021 refused the DXF. XREF Bind, XBIND, NCOPY and an INSERT of a file give the scales
+pictures of their own (a scale of an inserted file's dimension could name another dimension's picture).
+
+**FIXED.** NCOPY draws a dimension where it puts it, at every annotation scale: it was drawn where the block's
+definition has it.
+
+**FIXED.** DIMUPT ("Place text manually") acts when a linear, aligned, angular or arc length dimension is made, and
+in its preview: the point that places the dimension line places the words too, as AutoCAD 2021's does (the words of a
+line 40 long given at 8 along it stand there, group 11 at the point, 70 with 128). Radius and diameter dimensions did
+so already. The words are written as the dimension's style writes them ("80,0 mm"), and an arc length's arc point goes
+with the words.
+
+**FIXED.** Smaller differences from AutoCAD 2021 in dimensions: under DIMSAH an end that names no arrowhead takes
+DIMBLK's (a tick at the first end, DIMBLK _ARCHTICK and DIMBLK2 _DOT, where a filled head was drawn); DIMTEDIT of an
+arc length takes its arc round with the words; DIMTEDIT Right, and DIMJUST 2, put the arc point of an angle two thirds
+of the way round (30 degrees of an angle of 45, not 15); MIRROR3D
+of a flat dimension across an upright plane keeps the normal +Z; and a new angle or arc length has the four points on
+Defpoints AutoCAD writes (the points measured, not the ends of its arc).
+
 **FIXED.** MTEXT with stacks is as high as AutoCAD 2021 measures it and its halves stand where AutoCAD explodes them: an
 empty half of a fraction (`\S1/;`, `\S#2;`) takes no height ("H\S1/;" 2.5 high is 3.34 high, it was 5.84), a lower
 half alone of a tolerance is a third of the height higher, and under `\A1` and `\A2` the stack goes to the words of its
@@ -15,6 +129,7 @@ level radius; angles past 180 degrees with DIMSD1 or DIMSD2; round, angular and 
 (normal -Z); arrowhead pairs with a Dot small, None, Integral or tick ("45" of a line 45 long stands 1.25 towards the
 dot); the line to words DIMTEDIT puts past an arrowhead; the arrowheads of an angle after DIMTEDIT; and the arc symbol
 of DIMARC under DIMTXTDIRECTION.
+
 **CHANGED.** The descriptions of LAYOUTREGENCTL and MAXACTVP say that the value is kept and not acted on.
 
 **NEW.** MCP: `list_drawings`, `switch_drawing` and `close_drawing`, for a server attached to an app with several drawings
@@ -91,30 +206,45 @@ sheet.
 than 4 096 are kept as the stretches its loops cut and worked out as they are drawn, picked or snapped to, and the
 library keeps the stretches, not the lines. 500 walls of AR-CONC, 37.8 million lines, hold 98 MB where they held 2.3 GB, and a PDF of
 200 of them takes 1.2 GB where it took 2.8 GB. Pixels, PDF and SVG files, picks and snaps are the same.
+
 **FIXED.** PSBSCALE of an annotative block reference scales it at the current annotation scale alone, where it scaled it by
 the factor of the 1:1 scale. REVERT reads the file first, so a damaged one leaves the drawing and its changes as they are.
 LAYOUTMERGE that cannot move the objects deletes no layout. TEXTUNMASK of 1,000 texts takes under 0.6 s (2.7 s).
+
 **FIXED.** The frame TCIRCLE, TEXTMASK and TEXTFIT draw round TrueType words is that of their ink, as AutoCAD 2021 draws it.
+
 **FIXED.** REFCLOSE Save keeps a change of draw order alone, and the layers of the vertices of an R12 polyline reversed or
 edited in the reference.
+
 **FIXED.** An MTEXT tilted out of the plane has its grips where its words are seen and is sized in its own plane; the
 editor in place stands flat over it, turned as the words are seen.
+
 **FIXED.** NCOPY takes a justified TEXT of a mirrored reference anywhere along the words as they are drawn, and copies
 right justified words to the mirrored point.
+
 **FIXED.** `(textbox)` in a style with a big font leans SHX words point by point by their oblique angle, as AutoCAD 2021
 does ("AB" 100 high at 15 degrees ends at 188.9958, not 193.462), and measures words with %%u, %%o and %%k.
+
 **FIXED.** PDFIMPORT of 100 clip paths of 2,000 corners takes 0.07 s where it took 7.6 s.
+
 **FIXED.** `-PURGE All` with no verifying deletes blocks and dimension styles that keep only each other, as AutoCAD 2021
 does, and one UNDO brings them back.
+
 **FIXED.** A drawing that gives one handle to two objects, which AutoCAD 2021 refuses, opens with a handle of its own
 for each, and the command line says so.
+
 **NEW.** BPARAMETER of a linear parameter asks Base, Startpoint or Midpoint, as AutoCAD 2021 does.
+
 **FIXED.** An MTEXT of width 0 takes none of its own tab stops, as AutoCAD 2021: `A`, tab, `B.5` with a stop at 50 is as wide
 as with no code.
+
 **CHANGED.** An ordinate dimension with `\X` in its words has two texts, one each side of the leader, as AutoCAD 2021
 writes them, where it had one text of two lines.
+
 **FIXED.** PURGE's dialog lists blocks and dimension styles that keep only each other and purges them.
+
 **FIXED.** A new drawing from a template that gives one handle to two objects has a handle of its own for each.
+
 **FIXED.** The open Blocks palette draws its pictures again after a text style is changed (the Text Style dialog, -STYLE,
 ActiveX or `entmod`) or a linetype is loaded again: a block with a word in a style of its own, NOTES say, moved from
 txt to Times, kept the picture in txt until the palette was opened anew.
@@ -131,6 +261,7 @@ right edge of its tile.
 is (0, 0) of the group, whatever the drawing holds, and the group is cut to it. A function says which items are drawn, by
 handle or layer, so that some objects can be faded in a group of their own. The guide of the viewer says when a drawing
 made in memory wants `Regen()`.
+
 **FIXED.** `@dx,dy` after a TAN or PER taken deferred counts as AutoCAD 2021 counts it: TAN on a circle of 10 about (0, 0)
 and then `@20,0` draws the line from (0, 10) to (20, 10), where it drew one from the point picked, and CIRCLE 2P and 3P
 count the offset from LASTPOINT, which the pick no longer moves.

@@ -822,14 +822,14 @@ namespace OpenCAD2D
 
             private void FlattenMText(DxfMText words)
             {
-                GeoVector3 along = Down(words.Direction);
+                GeoVector3 along = Down(words.ReadingDirection);
 
                 if (along.Length <= _near)
                 {
                     along = new GeoVector3(1, 0, 0);
                 }
 
-                GeoVector3 up = Down(words.Normal.CrossProduct(words.Direction).Normalize());
+                GeoVector3 up = Down(words.Normal.CrossProduct(words.ReadingDirection).Normalize());
                 GeoVector3 unit = along.Normalize();
                 double tall = Math.Abs(unit.X * up.Y - unit.Y * up.X);
                 double scale = tall <= _near ? 1.0 : tall;

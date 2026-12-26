@@ -599,7 +599,7 @@ namespace OpenCAD2D
                     break;
                 case DxfMText mtext:
                 {
-                    GeoVector3 direction = mtext.Direction;
+                    GeoVector3 direction = mtext.ReadingDirection;
                     double xy = Math.Sqrt(direction.X * direction.X + direction.Y * direction.Y);
                     double len = direction.Length;
                     double rotation =

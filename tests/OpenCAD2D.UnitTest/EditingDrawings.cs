@@ -74,6 +74,14 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>
+        /// Gives the text style Standard a font no machine has, for a test whose words no font is to measure. Its own, txt, is
+        /// no such font where AutoCAD has put its txt.ttf into Windows Fonts: GeometryHelper then measures a txt.shx it does
+        /// not find in that, as AutoCAD 2021 draws a font of no extension it has no SHX for in the family of the name.
+        /// </summary>
+        public static void NoFont(CadDocument document) =>
+            document.Database.TextStyleTable["Standard"].FileName = "nofont.shx";
+
+        /// <summary>
         /// Makes Standard the current dimension style, as AutoCAD's Set Current does: <c>$DIMSTYLE</c> names it and the header
         /// takes its variables, which new dimensions are drawn by. A fixture that changes Standard calls it after each change.
         /// </summary>

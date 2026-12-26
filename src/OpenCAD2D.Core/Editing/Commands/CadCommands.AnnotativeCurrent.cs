@@ -293,13 +293,7 @@ namespace OpenCAD2D
         /// </summary>
         private static List<KeyValuePair<int, double>> ContextPoints(DxfItem context, DxfDimension dimension)
         {
-            int[] records =
-                dimension is DxfRadialDimensionLarge ? new[] { 15, 13, 14 }
-                : dimension is DxfRadialDimension ? new[] { 15 }
-                : dimension is DxfDiametricDimension ? new[] { 15, 10 }
-                : dimension is DxfPoint3AngularDimension || dimension is DxfLineAngularDimension2 ? new[] { 16 }
-                : dimension is DxfOrdinateDimension ? new[] { 10, 14 }
-                : new[] { 10 };
+            int[] records = ContextRecordCodes(dimension);
             var points = new List<KeyValuePair<int, double>>();
             string marker = null;
 

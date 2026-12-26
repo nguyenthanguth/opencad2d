@@ -57,6 +57,7 @@ namespace OpenCAD2D.UnitTest
             DxfTable table = db.ModelSpace.OfType<DxfTable>().First();
             change(table);
             CadDocument document = CadDocument.From(db);
+            EditingDrawings.NoFont(document);
             document.Fonts = new CadFonts(null, CadFonts.BuiltInName, null);
             table = (DxfTable)document.FindEntity(table.Handle);
             CadTableEditor.Redraw(table, document);

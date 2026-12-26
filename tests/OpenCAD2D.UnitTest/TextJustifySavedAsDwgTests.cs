@@ -5,6 +5,7 @@ using System.Linq;
 using GeometryHelper.Dwg;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using GeometryHelper.UnitTest.Dxf;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -59,6 +60,99 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = CadDocument.From(db, "text.dxf");
             document.Fonts = new CadFonts(null, CadFonts.BuiltInName, null);
             return document;
+        }
+
+        // A drawing whose words no font measures.
+        private static CadDocument Unmeasured()
+        {
+            CadDocument document = Blank();
+            NoFont(document);
+            return document;
+        }
+
+        [Fact]
+        public void AFontNameOfNoExtensionThatIsReplacedIsNotMeasuredInTheFamilyOfThatName()
+        {
+            // With a replacement font the display draws a style of "GH Test", of which there is no GH Test.shx, in that
+            // replacement, whatever TrueType family of the name a folder holds (as of "txt" where AutoCAD has put its txt.ttf
+            // into Windows Fonts). The text saved starts where the words drawn start: 6 letters A 10 high, held in the middle.
+            File.WriteAllBytes(Path.Combine(_folder, "gh.ttf"), TrueTypeFile.Font(TrueTypeFile.Letters()));
+
+            double First(string font, string replacement)
+            {
+                CadDocument document = Blank();
+                document.Database.TextStyleTable["Standard"].FileName = font;
+                document.Fonts = new CadFonts(new[] { _folder }, replacement, null);
+                Run(Session(document), "TEXT", "J", "MC", "100,50", "10", "0", "AAAAAA", Enter);
+                return Assert.Single(All<DxfDBText>(document.ModelSpace)).Position.X;
+            }
+
+            double drawn = First("nofont.shx", CadFonts.BuiltInName);
+            Assert.Equal(drawn, First("GH Test", CadFonts.BuiltInName), 9);
+
+            // With no replacement the canvas draws the typeface of the name, and the words are measured in it: each A 8.57 wide.
+            Assert.Equal(100.0 - 25.714286, First("GH Test", null), 1);
+        }
+
+        // AutoCAD 2021, accoreconsole (probes l2/review1/ac/t1 to t3): a style whose font is "Tahoma", with no extension and no
+        // Tahoma.shx, is drawn in the Tahoma of Windows whatever FONTALT names, as are "arial" and "Times New Roman":
+        // "ABCDEFGHIJ" 10 high has the textbox (-0.0672, -0.1948) to (77.2129, 10.1813), and held in the middle at (100, 50)
+        // its first point is (60.95366, 45).
+        [Fact]
+        public void ABareFontNameOfATrueTypeFamilyIsDrawnAndMeasuredInThatFamily()
+        {
+            CadDocument document = Blank();
+            document.Database.TextStyleTable["Standard"].FileName = "Tahoma";
+            document.Fonts = new CadFonts(null, CadFonts.BuiltInName, null, f => f == "Tahoma");
+            CadCommandSession session = Session(document);
+
+            Run(session, "TEXT", "J", "MC", "100,50", "10", "0", "ABCDEFGHIJ", Enter);
+
+            Assert.Empty(document.FindMissingFonts());
+            GeoPoint3 first = Assert.Single(All<DxfDBText>(document.ModelSpace)).Position;
+            Assert.Equal(60.95366, first.X, 2);
+            Assert.Equal(45.0, first.Y, 2);
+            Assert.Equal(
+                "(-0.07 -0.19 77.21 10.18)",
+                LispEntityTests
+                    .Value(
+                        session,
+                        "(setq b (textbox (entget (entlast)))) "
+                            + "(mapcar '(lambda (v) (rtos v 2 2)) (list (caar b) (cadar b) (caadr b) (cadadr b)))"
+                    )
+                    .Replace("\"", "")
+            );
+        }
+
+        // The library measures no words of such a style where a replacement is set; the attribute of an INSERT stands where the
+        // TEXT of the same words stands all the same.
+        [Fact]
+        public void AnAttributeInsertedInAStyleOfABareFamilyNameStartsWhereItsWordsDo()
+        {
+            CadDocument document = Blank();
+            document.Database.TextStyleTable["Standard"].FileName = "Tahoma";
+            document.Fonts = new CadFonts(null, CadFonts.BuiltInName, null, f => f == "Tahoma");
+            CadCommandSession session = Session(document);
+            Run(session, "-ATTDEF", Enter, "TAG", "Prompt", "ABCDEFGHIJ", "Justify", "MC", "0,0", "10", "0");
+            session.Feed("(command \"_.-BLOCK\" \"B\" \"0,0\" (entlast) \"\")");
+            Run(session, "-INSERT", "B", "100,50", "1", "1", "0", Enter);
+
+            DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            DxfAttributeReference attribute = Assert.Single(insert.AttributeCollection);
+            Assert.Equal(60.95366, attribute.Position.X, 2);
+            Assert.Equal(45.0, attribute.Position.Y, 2);
+        }
+
+        // As AutoCAD reads txt and romans as its SHX files, which it always has: neither is drawn in the TrueType family of
+        // the name (txt____.ttf, romans__.ttf), which AutoCAD puts into Windows Fonts and which is another thing.
+        [Theory]
+        [InlineData("txt")]
+        [InlineData("romans")]
+        public void ABareNameOfOneOfAutoCadsShxFontsIsNotDrawnInTheFamilyOfThatName(string name)
+        {
+            var fonts = new CadFonts(null, CadFonts.BuiltInName, null, f => true);
+
+            Assert.NotNull(fonts.FaceOf(name, null, null, null).Shx);
         }
 
         private static IEnumerable<object[]> Documents() => new[] { new object[] { false }, new object[] { true } };
@@ -208,7 +302,7 @@ namespace OpenCAD2D.UnitTest
         [MemberData(nameof(Cases))]
         public void ATextMadeByTheTextCommandIsSavedWithTheStartOfItsBaselineAsItsFirstPoint(bool fonts, string code)
         {
-            CadDocument document = fonts ? WithFonts() : Blank();
+            CadDocument document = fonts ? WithFonts() : Unmeasured();
             CadCommandSession session = Session(document);
 
             // Another text first, so that the display of the space is made before the one under test comes into the drawing.
@@ -230,7 +324,7 @@ namespace OpenCAD2D.UnitTest
             string code
         )
         {
-            CadDocument document = fonts ? WithFonts() : Blank();
+            CadDocument document = fonts ? WithFonts() : Unmeasured();
             CadCommandSession session = Session(document);
             Run(session, "-ATTDEF", Enter, "TAG", "Prompt", "Value", "Justify", code, P(100, 50), "10", "20");
 
@@ -253,7 +347,7 @@ namespace OpenCAD2D.UnitTest
                 return;
             }
 
-            CadDocument document = fonts ? WithFonts() : Blank();
+            CadDocument document = fonts ? WithFonts() : Unmeasured();
             CadCommandSession session = Session(document);
             int[] modes = Mode(code);
             LispEntityTests.Value(
@@ -353,7 +447,9 @@ namespace OpenCAD2D.UnitTest
             block.AppendEntity(definition);
             definition.Justify = DxfAttachmentPoint.MiddleCenter;
             definition.AlignmentPoint = new GeoPoint3(0, 0, 0);
-            return CadDocument.From(db, "bubble.dxf");
+            CadDocument document = CadDocument.From(db, "bubble.dxf");
+            NoFont(document);
+            return document;
         }
 
         private static DxfAttributeReference Inserted(CadDocument document, string value)
@@ -599,7 +695,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData(true)]
         public void ATextThatIsAlreadyRightIsNotMovedByAnotherRealignment(bool fonts)
         {
-            CadDocument document = fonts ? WithFonts() : Blank();
+            CadDocument document = fonts ? WithFonts() : Unmeasured();
             DxfDBText text = OneJustifiedText(document, "MC", 20.0, "Words");
             GeoPoint3 made = text.Position;
 
@@ -614,7 +710,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData(true)]
         public void MatchPropertiesFromALineLeavesAJustifiedTextWhereItStood(bool fonts)
         {
-            CadDocument document = fonts ? WithFonts() : Blank();
+            CadDocument document = fonts ? WithFonts() : Unmeasured();
             DxfDBText text = OneJustifiedText(document, "MC", 20.0, "Words");
             GeoPoint3 made = text.Position;
             var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
@@ -673,7 +769,7 @@ namespace OpenCAD2D.UnitTest
         [MemberData(nameof(MirroredCases))]
         public void AWrittenBackwardsOrUpsideDownTextIsWorkedOutFromItsOwnBox(bool fonts, string code, string how)
         {
-            CadDocument document = fonts ? WithFonts() : Blank();
+            CadDocument document = fonts ? WithFonts() : Unmeasured();
             DxfDBText text = OneJustifiedText(document, code, 0.0, "Words");
             text.IsMirroredInX = how != "upside down";
             text.IsMirroredInY = how != "backward";
@@ -692,7 +788,7 @@ namespace OpenCAD2D.UnitTest
         [MemberData(nameof(TagCases))]
         public void AnAttributeTheBlockDialogConvertsAnAttributeDefinitionIntoStartsWhereItsValueStands(bool fonts)
         {
-            CadDocument document = fonts ? WithFonts() : Blank();
+            CadDocument document = fonts ? WithFonts() : Unmeasured();
             CadCommandSession session = Session(document);
             Run(session, "-ATTDEF", Enter, "DRAWING_NUMBER", "Prompt", "1", "Justify", "MC", P(100, 50), "10", "0");
             DxfAttributeDefinition definition = document.Database.ModelSpace.OfType<DxfAttributeDefinition>().Single();
@@ -757,7 +853,7 @@ namespace OpenCAD2D.UnitTest
         [MemberData(nameof(TagCases))]
         public void AnAttributeDefinitionIsAlignedByItsTagNotByItsDefaultValue(bool fonts)
         {
-            CadDocument document = fonts ? WithFonts() : Blank();
+            CadDocument document = fonts ? WithFonts() : Unmeasured();
             CadCommandSession session = Session(document);
             Run(
                 session,

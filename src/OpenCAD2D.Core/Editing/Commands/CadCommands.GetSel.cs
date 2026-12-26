@@ -13,7 +13,7 @@ namespace OpenCAD2D
     {
         private static readonly int[] SsxCodes = { 0, 2, 6, 7, 8, 39, 62, 66, 210 };
 
-        private static readonly string[] SsxOptions =
+        internal static readonly string[] SsxOptions =
         {
             "Block",
             "Color",
@@ -112,7 +112,7 @@ namespace OpenCAD2D
 
             if (c.Input.Kind == CadInputKind.Selection)
             {
-                filter = SsxFilterOf(c, c.Input.Handles[0]);
+                filter = SsxFilterOf(c.Session, c.Input.Handles[0]);
             }
             else if (!c.Input.IsNone)
             {
@@ -123,13 +123,7 @@ namespace OpenCAD2D
             {
                 if (filter.Count > 0)
                 {
-                    c.Write(
-                        "Current filter: "
-                            + LispInterpreter.Print(
-                                LispInterpreter.ListOf(filter.Select(LispEntityData.ToItem).ToList()),
-                                true
-                            )
-                    );
+                    c.Write("Current filter: " + SsxPrinted(filter));
                 }
 
                 yield return CadPrompt.ForKeyword("Enter filter option", SsxOptions);
@@ -155,21 +149,12 @@ namespace OpenCAD2D
 
                     filter =
                         c.Input.Kind == CadInputKind.Selection
-                            ? SsxFilterOf(c, c.Input.Handles[0])
+                            ? SsxFilterOf(c.Session, c.Input.Handles[0])
                             : new List<KeyValuePair<int, object>>();
                     continue;
                 }
 
-                int code =
-                    SsxOptions[option] == "Block" ? 2
-                    : SsxOptions[option] == "Color" ? 62
-                    : SsxOptions[option] == "Entity" ? 0
-                    : SsxOptions[option] == "Flag" ? 66
-                    : SsxOptions[option] == "LAyer" ? 8
-                    : SsxOptions[option] == "LType" ? 6
-                    : SsxOptions[option] == "Style" ? 7
-                    : SsxOptions[option] == "Thickness" ? 39
-                    : 210;
+                int code = SsxCodeOf(SsxOptions[option]);
                 object value = null;
 
                 if (code == 66)
@@ -188,63 +173,20 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    string what =
-                        code == 2 ? "block name"
-                        : code == 62 ? "color number"
-                        : code == 0 ? "entity type"
-                        : code == 8 ? "layer name"
-                        : code == 6 ? "linetype name"
-                        : code == 7 ? "text style name"
-                        : "thickness";
-                    yield return CadPrompt.ForString("Enter " + what + " to add <RETURN to remove>");
+                    yield return CadPrompt.ForString("Enter " + SsxWhat(code) + " to add <RETURN to remove>");
                     string typed = c.Input.IsNone ? string.Empty : c.Input.Text?.Trim() ?? string.Empty;
 
-                    if (code == 62)
+                    if (!SsxTyped(code, typed, out value))
                     {
-                        value =
-                            int.TryParse(typed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int colour)
-                            && colour >= 0
-                            && colour <= 256
-                                ? colour
-                                : (object)null;
-
-                        if (value == null && typed.Length > 0)
-                        {
-                            c.Write("Color numbers run from 0 (ByBlock) to 256 (ByLayer), 1 red to 7 white.");
-                            continue;
-                        }
-                    }
-                    else if (code == 39)
-                    {
-                        value = double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double t)
-                            ? t
-                            : (object)null;
-                    }
-                    else if (typed.Length > 0)
-                    {
-                        value = typed;
+                        c.Write(SsxColorRange);
+                        continue;
                     }
                 }
 
-                // A value replaces the one there, or is put first; nothing takes the code out.
-                int held = filter.FindIndex(p => p.Key == code);
-
-                if (value == null)
-                {
-                    filter.RemoveAll(p => p.Key == code);
-                }
-                else if (held >= 0)
-                {
-                    filter[held] = LispEntityData.Pair(code, value);
-                }
-                else
-                {
-                    filter.Insert(0, LispEntityData.Pair(code, value));
-                }
+                SsxChange(filter, code, value);
             }
 
-            List<string> found =
-                filter.Count > 0 && SsxFind(c, filter) is List<string> kept ? kept : new List<string>();
+            List<string> found = SsxMatches(c.Session, filter);
 
             if (found.Count > 0)
             {
@@ -254,20 +196,104 @@ namespace OpenCAD2D
             c.Write(found.Count + " found.");
         }
 
-        private static List<string> SsxFind(CadCommandContext c, List<KeyValuePair<int, object>> filter) =>
-            LispSelectionFilter.TryParseForSsget(
+        /// <summary>The number SSX's color option takes is out of range.</summary>
+        internal const string SsxColorRange = "Color numbers run from 0 (ByBlock) to 256 (ByLayer), 1 red to 7 white.";
+
+        /// <summary>The DXF code an option of SSX changes: LAyer is 8, Vector 210.</summary>
+        internal static int SsxCodeOf(string option) =>
+            option == "Block" ? 2
+            : option == "Color" ? 62
+            : option == "Entity" ? 0
+            : option == "Flag" ? 66
+            : option == "LAyer" ? 8
+            : option == "LType" ? 6
+            : option == "Style" ? 7
+            : option == "Thickness" ? 39
+            : 210;
+
+        /// <summary>What the value of a code is called in the question for it.</summary>
+        internal static string SsxWhat(int code) =>
+            code == 2 ? "block name"
+            : code == 62 ? "color number"
+            : code == 0 ? "entity type"
+            : code == 8 ? "layer name"
+            : code == 6 ? "linetype name"
+            : code == 7 ? "text style name"
+            : "thickness";
+
+        /// <summary>The value of a code as typed, null to take the code out; false for a colour number that is none.</summary>
+        internal static bool SsxTyped(int code, string typed, out object value)
+        {
+            value = null;
+
+            if (code == 62)
+            {
+                if (
+                    int.TryParse(typed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int colour)
+                    && colour >= 0
+                    && colour <= 256
+                )
+                {
+                    value = colour;
+                }
+
+                return value != null || typed.Length == 0;
+            }
+
+            if (code == 39)
+            {
+                value = double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double t)
+                    ? t
+                    : (object)null;
+            }
+            else if (typed.Length > 0)
+            {
+                value = typed;
+            }
+
+            return true;
+        }
+
+        /// <summary>A value replaces the one the filter has of its code, or is put first; null takes the code out.</summary>
+        internal static void SsxChange(List<KeyValuePair<int, object>> filter, int code, object value)
+        {
+            int held = filter.FindIndex(p => p.Key == code);
+
+            if (value == null)
+            {
+                filter.RemoveAll(p => p.Key == code);
+            }
+            else if (held >= 0)
+            {
+                filter[held] = LispEntityData.Pair(code, value);
+            }
+            else
+            {
+                filter.Insert(0, LispEntityData.Pair(code, value));
+            }
+        }
+
+        /// <summary>The filter as LISP prints it.</summary>
+        internal static string SsxPrinted(List<KeyValuePair<int, object>> filter) =>
+            LispInterpreter.Print(LispInterpreter.ListOf(filter.Select(LispEntityData.ToItem).ToList()), true);
+
+        /// <summary>The objects of the drawing the filter keeps; none for no filter.</summary>
+        internal static List<string> SsxMatches(CadCommandSession session, List<KeyValuePair<int, object>> filter) =>
+            filter.Count > 0
+            && LispSelectionFilter.TryParseForSsget(
                 LispInterpreter.ListOf(filter.Select(LispEntityData.ToItem).ToList()),
-                c.Session.Tolerance,
+                session.Tolerance,
                 out LispSelectionFilter read
             )
-                ? LispDrawing.Find(c.Session, new LispDrawing.Request { Mode = "X", Filter = read })
-                : null;
+                ? LispDrawing.Find(session, new LispDrawing.Request { Mode = "X", Filter = read })
+                : new List<string>();
 
-        private static List<KeyValuePair<int, object>> SsxFilterOf(CadCommandContext c, string handle)
+        /// <summary>The filter an object gives: its type, block, linetype, style, layer, thickness, colour and extrusion.</summary>
+        internal static List<KeyValuePair<int, object>> SsxFilterOf(CadCommandSession session, string handle)
         {
             List<KeyValuePair<int, object>> groups = LispDrawing.GroupsOf(
-                c.Document,
-                LispDrawing.FindItem(c.Document, handle)
+                session.Document,
+                LispDrawing.FindItem(session.Document, handle)
             );
             return SsxCodes
                 .Where(code => groups.Any(p => p.Key == code))

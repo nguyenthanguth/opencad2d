@@ -126,6 +126,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                             "LAYOUTMERGE",
                             "VPSCALE",
                             "BREAKLINE",
+                            "SUPERHATCH",
                             "QLATTACH",
                             "DIMIM",
                             "DIMEX",
@@ -170,6 +171,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                             "Merge Layouts (LAYOUTMERGE)",
                             "List Viewport Scale (VPSCALE)",
                             "Break-line Symbol (BREAKLINE)",
+                            "Super Hatch (SUPERHATCH)",
                             "Attach Leader to Annotation (QLATTACH)",
                             "Import Dimension Style (DIMIM)",
                             "Export Dimension Style (DIMEX)",
@@ -206,6 +208,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                             "Merge Layouts",
                             "List Viewport Scale",
                             "Break-line\nSymbol",
+                            "Super Hatch",
                             "Attach Leader",
                             "Import Style",
                             "Export Style",
@@ -215,7 +218,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         controls.Select(c => (string)((ContentControl)c).Content)
                     );
 
-                    // Large: Explode Attributes, Replace Block, the split, Break-line Symbol and Command Aliases; the others
+                    // Large: Explode Attributes, Replace Block, the split, Break-line Symbol, Super Hatch and Command Aliases; the others
                     // small.
                     Assert.Equal(
                         new[]
@@ -240,6 +243,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                             22,
                             22,
                             22,
+                            72,
                             72,
                             24,
                             22,
@@ -275,6 +279,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [InlineData("LAYOUTMERGE")]
         [InlineData("VPSCALE")]
         [InlineData("BREAKLINE")]
+        [InlineData("SUPERHATCH")]
         [InlineData("QLATTACH")]
         [InlineData("DIMIM")]
         [InlineData("DIMEX")]
@@ -391,13 +396,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Layout(workspace, 1600);
                     RibbonStrip strip = StripOf(workspace, model.ExpressToolsTab.TabContent);
                     List<System.Windows.FrameworkElement> controls = Panels(strip).SelectMany(BodyControls).ToList();
-                    Assert.Equal(26, controls.Count);
+                    Assert.Equal(27, controls.Count);
                     Assert.Equal(new[] { "ALIASEDIT" }, controls.Where(c => c.IsEnabled).Select(CommandWord));
                     Assert.False(SplitArrowOf((ButtonBase)controls[6]).IsEnabled);
 
                     var asked = new List<string>();
                     model.SettingsRequested += (s, category) => asked.Add(category);
-                    Press((ButtonBase)controls[24]);
+                    Press((ButtonBase)controls[25]);
                     model.Execute("_.aliasedit");
                     model.Settings.SetShortcuts(
                         model.Settings.Aliases,

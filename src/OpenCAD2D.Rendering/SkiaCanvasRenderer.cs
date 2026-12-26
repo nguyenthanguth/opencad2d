@@ -339,11 +339,13 @@ namespace OpenCAD2D.Wpf
             public float Size;
             public float ScaleX;
             public float SkewX;
+            public readonly float Slant;
             public SKFontEdging Edging;
 
             public KeptFont(SKTypeface face)
             {
-                Font = new SKFont(face) { Embolden = IsThickened(face) };
+                Slant = SlantOf(face);
+                Font = new SKFont(face) { Embolden = IsThickened(face), SkewX = Slant };
                 Size = Font.Size;
                 ScaleX = Font.ScaleX;
                 SkewX = Font.SkewX;
@@ -6403,12 +6405,20 @@ namespace OpenCAD2D.Wpf
         /// <summary>Whether a face's letters are made thicker as they are drawn (<see cref="Thicken"/>).</summary>
         internal static bool IsThickened(SKTypeface face) => Thickened.TryGetValue(face, out _);
 
+        // Those of them that are slanted as they are drawn too, for a bold italic look.
+        private static readonly ConditionalWeakTable<SKTypeface, object> Slanted =
+            new ConditionalWeakTable<SKTypeface, object>();
+
+        /// <summary>How far a face's letters are slanted as they are drawn (SKFont.SkewX): the 20 degrees Windows slants by, or 0.</summary>
+        internal static float SlantOf(SKTypeface face) => Slanted.TryGetValue(face, out _) ? -0.3639702f : 0f;
+
         /// <summary>
         /// A bold face the system makes of a regular one, its advances widened by 4 %, given back as the regular face, marked
         /// to have its letters made thicker as they are drawn: AutoCAD 2021 keeps the regular advances under a bold it makes
         /// itself ("Hamburgefonts" of Impact 10 high in MTEXT is 79.52 wide in bold, 79.69 without). A real bold face, a variable
-        /// font's among them (Bahnschrift, Sitka), and a face whose file cannot be read, is given back as it is; so is one whose
-        /// italic the system made too (bold italic Impact), since the face opened from the file would stand upright.
+        /// font's among them (Bahnschrift, Sitka), and a face whose file cannot be read, is given back as it is. One whose italic
+        /// the system made too (bold italic Impact) stands upright when opened from its file and is marked to be slanted as it
+        /// is drawn.
         /// </summary>
         /// <param name="face">The face asked for in bold.</param>
         private static SKTypeface Thicken(SKTypeface face)
@@ -6429,14 +6439,15 @@ namespace OpenCAD2D.Wpf
             // The stream is the typeface's from here; its weight is the file's, not the one made.
             SKTypeface plain = SKTypeface.FromStream(data, index);
 
-            if (
-                plain == null
-                || plain.FontWeight >= (int)SKFontStyleWeight.SemiBold
-                || (face.FontSlant != SKFontStyleSlant.Upright && plain.FontSlant == SKFontStyleSlant.Upright)
-            )
+            if (plain == null || plain.FontWeight >= (int)SKFontStyleWeight.SemiBold)
             {
                 plain?.Dispose();
                 return face;
+            }
+
+            if (face.FontSlant != SKFontStyleSlant.Upright && plain.FontSlant == SKFontStyleSlant.Upright)
+            {
+                Slanted.Add(plain, new object());
             }
 
             Thickened.Add(plain, new object());
@@ -6619,6 +6630,9 @@ namespace OpenCAD2D.Wpf
                 font.ScaleX = scaleX;
                 kept.ScaleX = scaleX;
             }
+
+            // A face slanted as it is drawn leans by that on top of the text's own obliquing.
+            skewX += kept.Slant;
 
             if (kept.SkewX != skewX)
             {
@@ -7035,10 +7049,19 @@ namespace OpenCAD2D.Wpf
 
                 for (int i = 0; i < n; i++)
                 {
-                    string line = CadGlyphFallback.DrawnDot(font, multiLine ? lines[i] : raw);
+                    string line = CadGlyphFallback.DrawnDot(font, multiLine ? lines[i] : raw, text.LinkedFamily);
                     float y = (float)(-shift + i * lineStep);
 
-                    if (CadGlyphFallback.TrySingleFace(font, typeface, line, _fallbackRuns, _fallbackBuffer))
+                    if (
+                        CadGlyphFallback.TrySingleFace(
+                            font,
+                            typeface,
+                            line,
+                            _fallbackRuns,
+                            _fallbackBuffer,
+                            text.LinkedFamily
+                        )
+                    )
                     {
                         float x = 0f;
 
@@ -7140,7 +7163,11 @@ namespace OpenCAD2D.Wpf
             {
                 for (int i = 0; i < n; i++)
                 {
-                    List<KeyValuePair<string, SKTypeface>> runs = CadGlyphFallback.Runs(typeface, lines[i]);
+                    List<KeyValuePair<string, SKTypeface>> runs = CadGlyphFallback.Runs(
+                        typeface,
+                        lines[i],
+                        text.LinkedFamily
+                    );
                     var drawn = new SKFont[runs.Count];
                     float width = 0f;
 
@@ -7152,7 +7179,7 @@ namespace OpenCAD2D.Wpf
                             {
                                 Embolden = IsThickened(runs[r].Value),
                                 ScaleX = (float)text.WidthFactor,
-                                SkewX = skewX,
+                                SkewX = skewX + SlantOf(runs[r].Value),
                             };
                             fonts[runs[r].Value] = drawn[r];
                         }

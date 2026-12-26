@@ -18,7 +18,8 @@ namespace OpenCAD2D
         /// <summary>
         /// EXOFFSET: one distance or through points for every curve selected, one side asked for each; Multiple goes on from
         /// the curve made last, Options sets the distance, the layer of the new curves and OFFSETGAPTYPE. Two lines selected
-        /// at a distance of 5 give one new line each; Undo takes back the last one.
+        /// at a distance of 5 give one new line each; Undo takes back the last one. Shift held as the side is picked goes on
+        /// from the curve just made, Ctrl erases the curve offset, and a copy made where one made before lies is deleted.
         /// </summary>
         private static IEnumerable<CadPrompt> ExOffset(CadCommandContext c)
         {
@@ -35,6 +36,7 @@ namespace OpenCAD2D
             }
 
             var marks = new List<CadGroupMark>();
+            var made = new List<(string Handle, GeoAabb3 Box)>();
 
             while (true)
             {
@@ -76,7 +78,7 @@ namespace OpenCAD2D
 
                 foreach (string picked in sources)
                 {
-                    foreach (CadPrompt prompt in ExOffsetOne(c, picked, marks))
+                    foreach (CadPrompt prompt in ExOffsetOne(c, picked, marks, made))
                     {
                         yield return prompt;
                     }
@@ -86,16 +88,27 @@ namespace OpenCAD2D
             }
         }
 
-        // The sides of one curve: once, or with Multiple again from the curve made, until Enter.
-        private static IEnumerable<CadPrompt> ExOffsetOne(CadCommandContext c, string source, List<CadGroupMark> marks)
+        // The sides of one curve: once, or with Multiple, or Shift at a pick, again from the curve made, until Enter.
+        private static IEnumerable<CadPrompt> ExOffsetOne(
+            CadCommandContext c,
+            string source,
+            List<CadGroupMark> marks,
+            List<(string Handle, GeoAabb3 Box)> made
+        )
         {
             bool multiple = false;
+            bool shifted = false;
             var chain = new Stack<string>();
 
             while (true)
             {
                 double distance = c.Remembered(ExOffsetDistanceKey, -1.0);
                 string ask = distance < 0.0 ? "Specify through point" : "Side to offset";
+                c.Write(
+                    multiple
+                        ? "Enter ends the multiple offsets; a side picked with Ctrl erases the object offset."
+                        : "Hold Shift at the side to offset on from the copy, Ctrl to erase the object offset."
+                );
                 yield return CadPrompt.ForPoint(
                     ask,
                     null,
@@ -105,7 +118,6 @@ namespace OpenCAD2D
                 if (c.Input.Is("Multiple"))
                 {
                     multiple = true;
-                    c.Write("Press <enter> to exit multiple mode.");
                     continue;
                 }
 
@@ -123,8 +135,8 @@ namespace OpenCAD2D
                 {
                     TakeBackExOffset(c, marks);
 
-                    // With Multiple the curve before the one taken back is offset on.
-                    if (!multiple)
+                    // With Multiple, or after Shift, the curve before the one taken back is offset on.
+                    if (!multiple && !shifted)
                     {
                         yield break;
                     }
@@ -141,19 +153,88 @@ namespace OpenCAD2D
                 c.OpenUndoStep();
                 CadGroupMark mark = c.Document.MarkGroup();
                 bool current = c.Remembered(ExOffsetLayerKey, 0.0) != 0.0;
-                string made = OffsetOne(c, source, c.Input.Point, distance, false, current);
+                bool again = c.Input.Shift;
+                bool erase = c.Input.Control;
+                string copy = OffsetOne(c, source, c.Input.Point, distance, false, current);
+                shifted |= again;
 
-                if (made != null)
+                if (copy != null)
                 {
                     marks.Add(mark);
                     chain.Push(source);
-                    source = made;
+
+                    if (erase && c.Document.FindEntity(source) is DxfEntity old)
+                    {
+                        c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Erased, source) }, s => old.Erase());
+                    }
+
+                    source = copy;
+                    RemoveExOffsetDuplicates(c, made, copy);
                 }
 
-                if (!multiple)
+                if (!multiple && !again)
                 {
                     yield break;
                 }
+            }
+        }
+
+        // What EXOFFSET made that lies exactly where the copy just made does, of the same properties, is deleted, as AutoCAD's
+        // EXOFFSET does after every offset: OVERKILL's exact duplicates, nothing combined. Only those of the copy's box can be
+        // such, so that 10 000 offsets compare boxes rather than run OVERKILL over all of them 10 000 times. An XLINE or a ray
+        // has no box and is left, as OVERKILL leaves it.
+        private static void RemoveExOffsetDuplicates(
+            CadCommandContext c,
+            List<(string Handle, GeoAabb3 Box)> made,
+            string copy
+        )
+        {
+            DxfEntity newest = c.Document.FindEntity(copy);
+
+            if (newest == null || newest is DxfXline || newest is DxfRay)
+            {
+                return;
+            }
+
+            GeoAabb3 box = newest.GeometricExtents;
+
+            // Half of it is how far apart two ends may be: AutoCAD's fuzz of 1E-8.
+            const double fuzz = 2E-8;
+            List<string> alike = made.Where(m =>
+                    Math.Abs(m.Box.Min.X - box.Min.X) <= fuzz
+                    && Math.Abs(m.Box.Min.Y - box.Min.Y) <= fuzz
+                    && Math.Abs(m.Box.Max.X - box.Max.X) <= fuzz
+                    && Math.Abs(m.Box.Max.Y - box.Max.Y) <= fuzz
+                    && c.Document.FindEntity(m.Handle) != null
+                )
+                .Select(m => m.Handle)
+                .ToList();
+            made.Add((copy, box));
+
+            if (alike.Count == 0)
+            {
+                return;
+            }
+
+            alike.Add(copy);
+            CadOverkillResult removed = CadOverkill.Run(
+                c,
+                alike,
+                new CadOverkillSettings
+                {
+                    Tolerance = fuzz,
+                    OptimizePolylines = false,
+                    CombinePartialOverlaps = false,
+                    CombineEndToEnd = false,
+                    MaintainAssociativity = false,
+                }
+            );
+            int count = removed.Duplicates + removed.Overlaps;
+
+            if (count > 0)
+            {
+                c.Write(count.ToString(CultureInfo.InvariantCulture) + " duplicate(s) deleted.");
+                made.RemoveAll(m => c.Document.FindEntity(m.Handle) == null);
             }
         }
 

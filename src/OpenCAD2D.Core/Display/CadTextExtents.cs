@@ -103,7 +103,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            CadTextInk ink = CadTextInk.Of(face, text.IsBold, text.IsItalic);
+            CadTextInk ink = CadTextInk.Of(face, text.IsBold, text.IsItalic, text.IsOfText);
 
             if (!CadTextInk.Cell(name, text.IsBold, text.IsItalic, out double ascent, out double descent))
             {

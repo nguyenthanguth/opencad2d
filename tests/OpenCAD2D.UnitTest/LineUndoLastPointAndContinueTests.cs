@@ -13,7 +13,8 @@ namespace OpenCAD2D.UnitTest
     /// an arc, a point typed there a distance from the arc's end (finding CMD-05, accoreconsole probe k_line). Not measured in
     /// AutoCAD: the same U in the Polygonal of VPCLIP and MVIEW, Enter at LINE after a PLINE (its arc segments ask the length
     /// too here), and a negative or nought length. Where U takes every segment back the line or arc drawn before is the one a
-    /// later LINE goes on from.
+    /// later LINE goes on from; where a segment is left, it goes on from the point U took back (accoreconsole: after 0,0 10,0
+    /// 20,5 U the next one starts at 20,5).
     /// </summary>
     public class LineUndoLastPointAndContinueTests
     {
@@ -177,23 +178,34 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void LineWithAFirstSegmentOfNoLength_ThenU_PutsBackWhatWasDrawnBefore()
+        public void LineWithAFirstSegmentOfNoLength_ThenU_GoesOnFromThePointTakenBack()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
 
-            Run(session, "LINE", P(0, 0), P(0, 0), P(10, 5), "U", Enter);
+            Run(session, "LINE", P(1, 2), P(1, 2), P(10, 5), "U", Enter);
+            Run(session, "LINE", Enter, P(30, 40), Enter);
+
+            Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count());
+            Near(new GeoPoint3(10, 5, 0), All<DxfLine>(document.ModelSpace).Last().StartPoint);
+        }
+
+        [Fact]
+        public void LineThatTookBackEverySegment_InADrawingWithNothingDrawn_HasNothingToContinue()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "LINE", P(0, 0), P(10, 0), P(20, 5), "U", "U", Enter);
             Run(session, "LINE", Enter);
 
-            // Nothing was drawn before and the line of no length left nothing to go on from: Enter reports and re-asks.
             Assert.True(session.IsRunning);
             Assert.Equal("No line or arc to continue.", session.History.Last());
-            Assert.Equal("Specify first point:", session.PromptText);
             Run(session, Esc);
         }
 
         [Fact]
-        public void LineWithASecondSegmentOfNoLength_ThenU_GoesOnFromTheLineBeforeIt()
+        public void LineWithASecondSegmentOfNoLength_ThenU_GoesOnFromThePointTakenBack()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -202,12 +214,12 @@ namespace OpenCAD2D.UnitTest
             Run(session, "LINE", Enter, P(30, 30), Enter);
 
             DxfLine added = All<DxfLine>(document.ModelSpace).Last();
-            Near(new GeoPoint3(10, 0, 0), added.StartPoint);
+            Near(new GeoPoint3(20, 5, 0), added.StartPoint);
             Near(new GeoPoint3(30, 30, 0), added.EndPoint);
         }
 
         [Fact]
-        public void LineThatTookBackOnlyItsLastSegment_GoesOnFromTheLineLeft()
+        public void LineThatTookBackOnlyItsLastSegment_GoesOnFromThePointTakenBack()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -217,7 +229,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, P(30, 30), Enter);
             DxfLine added = All<DxfLine>(document.ModelSpace).Last();
-            Near(new GeoPoint3(10, 0, 0), added.StartPoint);
+            Near(new GeoPoint3(10, 20, 0), added.StartPoint);
         }
     }
 }

@@ -17,6 +17,12 @@ namespace OpenCAD2D
                 return;
             }
 
+            // An annotative dimension's grips are where the annotation scale of its space shows it.
+            CadDocument document = CadDocument.Showing(dimension.Item.File.Database);
+            CadCommands.ScaleState shown = document == null ? null : CadCommands.ShownState(document, dimension);
+            GeoPoint2 Shown(int code, GeoPoint3 record) => P2(shown == null ? record : shown.Point(code, record));
+            GeoPoint2 Words() => shown == null ? WordsAt(dimension) : P2(shown.Words);
+
             switch (dimension)
             {
                 case DxfRotatedDimension _:
@@ -30,57 +36,58 @@ namespace OpenCAD2D
                         out GeoVector2 along,
                         out double oblique
                     );
+                    onLine = Shown(10, new GeoPoint3(onLine.X, onLine.Y, 0.0));
                     add(CadGripKind.DefinitionPoint, p1);
                     add(CadGripKind.DefinitionPoint, p2);
                     add(CadGripKind.DimensionLine, CadCommands.Foot(p1, onLine, along, oblique));
                     add(CadGripKind.DimensionLine, CadCommands.Foot(p2, onLine, along, oblique));
-                    add(CadGripKind.Text, WordsAt(dimension));
+                    add(CadGripKind.Text, Words());
                     break;
                 }
 
                 case DxfRadialDimension radial:
-                    add(CadGripKind.DefinitionPoint, P2(radial.ChordPoint));
+                    add(CadGripKind.DefinitionPoint, Shown(15, radial.ChordPoint));
                     add(CadGripKind.DefinitionPoint, P2(radial.Center));
-                    add(CadGripKind.Text, WordsAt(dimension));
+                    add(CadGripKind.Text, Words());
                     break;
                 case DxfDiametricDimension diametric:
-                    add(CadGripKind.DefinitionPoint, P2(diametric.ChordPoint));
-                    add(CadGripKind.DefinitionPoint, P2(diametric.FarChordPoint));
-                    add(CadGripKind.Text, WordsAt(dimension));
+                    add(CadGripKind.DefinitionPoint, Shown(15, diametric.ChordPoint));
+                    add(CadGripKind.DefinitionPoint, Shown(10, diametric.FarChordPoint));
+                    add(CadGripKind.Text, Words());
                     break;
                 case DxfRadialDimensionLarge jogged:
-                    add(CadGripKind.DefinitionPoint, P2(jogged.ChordPoint));
-                    add(CadGripKind.DefinitionPoint, P2(jogged.OverrideCenter));
-                    add(CadGripKind.Jog, P2(jogged.JogPoint));
-                    add(CadGripKind.Text, WordsAt(dimension));
+                    add(CadGripKind.DefinitionPoint, Shown(15, jogged.ChordPoint));
+                    add(CadGripKind.DefinitionPoint, Shown(13, jogged.OverrideCenter));
+                    add(CadGripKind.Jog, Shown(14, jogged.JogPoint));
+                    add(CadGripKind.Text, Words());
                     break;
                 case DxfPoint3AngularDimension three:
                     add(CadGripKind.DefinitionPoint, P2(three.CenterPoint));
                     add(CadGripKind.DefinitionPoint, P2(three.XLine1Point));
                     add(CadGripKind.DefinitionPoint, P2(three.XLine2Point));
-                    add(CadGripKind.DimensionLine, P2(three.ArcPoint));
-                    add(CadGripKind.Text, WordsAt(dimension));
+                    add(CadGripKind.DimensionLine, Shown(10, three.ArcPoint));
+                    add(CadGripKind.Text, Words());
                     break;
                 case DxfLineAngularDimension2 two:
                     add(CadGripKind.DefinitionPoint, P2(two.XLine1Start));
                     add(CadGripKind.DefinitionPoint, P2(two.XLine1End));
                     add(CadGripKind.DefinitionPoint, P2(two.XLine2Start));
                     add(CadGripKind.DefinitionPoint, P2(two.XLine2End));
-                    add(CadGripKind.DimensionLine, P2(two.ArcPoint));
-                    add(CadGripKind.Text, WordsAt(dimension));
+                    add(CadGripKind.DimensionLine, Shown(16, two.ArcPoint));
+                    add(CadGripKind.Text, Words());
                     break;
                 case DxfArcDimension arc:
                     add(CadGripKind.DefinitionPoint, P2(arc.CenterPoint));
                     add(CadGripKind.DefinitionPoint, P2(arc.XLine1Point));
                     add(CadGripKind.DefinitionPoint, P2(arc.XLine2Point));
-                    add(CadGripKind.DimensionLine, P2(arc.ArcPoint));
-                    add(CadGripKind.Text, WordsAt(dimension));
+                    add(CadGripKind.DimensionLine, Shown(10, arc.ArcPoint));
+                    add(CadGripKind.Text, Words());
                     break;
                 case DxfOrdinateDimension ordinate:
                     add(CadGripKind.DefinitionPoint, P2(ordinate.DefiningPoint));
-                    add(CadGripKind.DefinitionPoint, P2(ordinate.LeaderEndPoint));
+                    add(CadGripKind.DefinitionPoint, Shown(14, ordinate.LeaderEndPoint));
                     add(CadGripKind.DefinitionPoint, P2(ordinate.Origin));
-                    add(CadGripKind.Text, WordsAt(dimension));
+                    add(CadGripKind.Text, Words());
                     break;
             }
         }
@@ -169,7 +176,7 @@ namespace OpenCAD2D
 
                 var changed = (DxfDimension)s.Document.FindEntity(handle);
                 CadCommands.OwnPicture(s.Database, changed);
-                MoveDimensionPoint(changed, gripIndex, to);
+                CadCommands.AtShownScale(s.Document, changed, () => MoveDimensionPoint(changed, gripIndex, to));
 
                 if (!CadCommands.Redraw(changed))
                 {

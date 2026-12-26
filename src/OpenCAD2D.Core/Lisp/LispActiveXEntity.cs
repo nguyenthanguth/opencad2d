@@ -164,6 +164,8 @@ namespace OpenCAD2D.Lisp
                 case "HATCH":
                     return "IAcadHatch";
                 case "DIMENSION":
+                case "ARC_DIMENSION":
+                case "LARGE_RADIAL_DIMENSION":
                     return DimensionInterface(DxfEntity.Of(item));
                 case "LEADER":
                     return "IAcadLeader";
@@ -178,6 +180,7 @@ namespace OpenCAD2D.Lisp
                 case "RAY":
                     return "IAcadRay";
                 case "TABLE":
+                case "ACAD_TABLE":
                     return "IAcadTable";
                 case "VIEWPORT":
                     return "IAcadPViewport";

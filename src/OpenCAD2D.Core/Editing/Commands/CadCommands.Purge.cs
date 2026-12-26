@@ -608,11 +608,15 @@ namespace OpenCAD2D
             switch (kind)
             {
                 case "Blocks":
+                    // The library counts no use of a picture that only the scale of a dimension names.
+                    HashSet<string> scales = includeAnonymousBlocks ? ScalePictureNames(db) : null;
+
                     foreach (DxfBlockTableRecord block in db.BlockTable)
                     {
                         if (
                             !block.IsLayout
                             && (includeAnonymousBlocks || !block.Name.StartsWith("*", StringComparison.Ordinal))
+                            && scales?.Contains(block.Name) != true
                             && !string.Equals(block.Name, editedBlock, StringComparison.OrdinalIgnoreCase)
                         )
                         {
@@ -697,6 +701,39 @@ namespace OpenCAD2D
             }
 
             return candidates;
+        }
+
+        /// <summary>
+        /// The names of the blocks the scales of the annotative dimensions draw with: a context holds its picture's name, not
+        /// its handle. A dimension of 1:50, 1:100 and 1:20 names three.
+        /// </summary>
+        private static HashSet<string> ScalePictureNames(DxfDatabase db)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfBlockTableRecord block in db.BlockTable)
+            {
+                foreach (DxfDimension dimension in block.OfType<DxfDimension>())
+                {
+                    if (dimension.Annotative != DxfAnnotativeStates.True)
+                    {
+                        continue;
+                    }
+
+                    foreach (AnnotationScaleContextInfo held in ReadAnnotationScaleContexts(dimension))
+                    {
+                        if (
+                            ReadContextValues(held.Item, "AcDbDimensionObjectContextData", new[] { 2 })
+                                .TryGetValue(2, out string name)
+                        )
+                        {
+                            names.Add(name.Trim());
+                        }
+                    }
+                }
+            }
+
+            return names;
         }
 
         /// <summary>The candidates of a kind that nothing uses (<paramref name="free"/> holds those the drawing found free) and whose names match a pattern, in ordinal order of their names.</summary>

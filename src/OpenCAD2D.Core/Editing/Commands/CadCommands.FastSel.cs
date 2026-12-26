@@ -35,7 +35,7 @@ namespace OpenCAD2D
         /// <summary>
         /// FASTSEL: the objects that touch the one picked, within three quarters of a pixel, gripped with what was selected
         /// before; with FSMODE ON also what touches those, and so on. Three lines end to end picked at the first give two
-        /// objects with FSMODE OFF and three with it ON.
+        /// objects with FSMODE OFF and three with it ON. 'FASTSEL at "Select objects:" adds them to the objects gathered.
         /// </summary>
         private static IEnumerable<CadPrompt> FastSel(CadCommandContext c)
         {
@@ -87,6 +87,14 @@ namespace OpenCAD2D
             }
 
             c.Write(found.Count + " object(s) found.");
+
+            if (c.Session.IsTransparent)
+            {
+                c.TransparentSelection = found;
+                c.Write("Exiting Fastsel");
+                yield break;
+            }
+
             var selected = c.Document.Selection.Handles.ToList();
             selected.AddRange(found.Where(h => !selected.Contains(h, StringComparer.OrdinalIgnoreCase)));
             c.Session.RememberSelection(found);

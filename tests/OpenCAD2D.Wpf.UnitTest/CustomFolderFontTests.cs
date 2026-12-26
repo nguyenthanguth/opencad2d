@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Windows;
 using System.Windows.Media;
@@ -78,6 +79,40 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("Consolas", CadMTextEditBox.FontFamilyOf(Consolas).Source);
             Assert.Equal("Arial", CadMTextEditBox.FontFamilyOf("Arial").Source);
             Assert.Equal("Arial", CadMTextEditBox.FontFamilyOf(null).Source);
+        }
+
+        // A style of a TrueType family written with no extension, as old drawings of other programs write it, is drawn in it, and
+        // the box writes in it too.
+        [Fact]
+        public void TheTextBox_OfAStyleWhoseFontIsABareFamilyName_WritesInThatFamily()
+        {
+            var database = CadTemplate.CreateMetric();
+            database.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "Bare", FileName = "Tahoma" });
+            var model = new MainViewModel();
+            CadDocument document = CadDocument.From(database, "bare.dxf");
+            model.OpenDocument(document);
+            document.Fonts = new CadFonts(null, CadFonts.BuiltInName, null, SkiaCanvasRenderer.HasFamily);
+
+            Assert.Equal("Tahoma", model.TrueTypeFamilyOf("Bare"));
+        }
+
+        [Fact]
+        public void TheTextStyleDialog_ListsABareFamilyNameAsThatFamily_AndKeepsTheNameAsStored()
+        {
+            var database = CadTemplate.CreateMetric();
+            database.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "Bare", FileName = "Tahoma" });
+            CadDocument document = CadDocument.From(database, "bare.dxf");
+            document.Fonts = new CadFonts(null, CadFonts.BuiltInName, null, SkiaCanvasRenderer.HasFamily);
+            var dialog = new TextStyleViewModel(document);
+            dialog.SelectedStyle = dialog.Styles.Single(s => s.Name == "Bare");
+
+            Assert.Equal("Tahoma", dialog.FontName);
+            Assert.True(dialog.IsTrueType);
+            Assert.False(dialog.IsDirty);
+
+            dialog.WidthFactor = "2";
+            Assert.True(dialog.Apply());
+            Assert.Equal("Tahoma", document.Database.TextStyleTable["Bare"].FileName);
         }
 
         [Theory]

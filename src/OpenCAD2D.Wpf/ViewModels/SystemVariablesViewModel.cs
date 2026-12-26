@@ -149,8 +149,8 @@ namespace OpenCAD2D.Wpf
         internal static readonly TimeSpan FlashTime = TimeSpan.FromSeconds(1);
 
         // What the clock, the timer, the view or the command line's own state moves all the time (pan, zoom, a drawing coming into
-        // view, each command that starts and ends), and what each edit of the drawing moves (the last point, the extents, the
-        // changed flag): a row of it is never taken for a change from outside.
+        // view, each command that starts and ends), and what each edit of the drawing moves (the last point and angle, the extents,
+        // the changed flag): a row of it is never taken for a change from outside.
         private static readonly HashSet<string> Moving = new HashSet<string>(StringComparer.Ordinal)
         {
             "DATE",
@@ -168,6 +168,7 @@ namespace OpenCAD2D.Wpf
             "CMDACTIVE",
             "CMDNAMES",
             "LASTPOINT",
+            "LASTANGLE",
             "DBMOD",
             "EXTMIN",
             "EXTMAX",

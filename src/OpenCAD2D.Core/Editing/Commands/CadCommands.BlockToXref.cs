@@ -15,6 +15,9 @@ namespace OpenCAD2D
         /// that exists, attached under the file's name, the old block purged on request. A block DOOR replaced with door.dwg
         /// is renamed DOOR-OLD1 first, so that the xref takes its name; attributes of the references go, an xref having none.
         /// The drawing itself, a name an xref of another file has and a nested name a block of the drawing has are refused.
+        /// Under VISRETAIN 1 a layer the xref brings takes the colour, linetype, lineweight, off, frozen, locked and plot
+        /// settings of the drawing's layer the block drew on: x|WALL is red and off where WALL was. Yes to the purge also
+        /// takes the layers, linetypes, styles and blocks only the block used.
         /// </summary>
         private static IEnumerable<CadPrompt> BlockToXref(CadCommandContext c)
         {
@@ -131,6 +134,8 @@ namespace OpenCAD2D
 
             int replaced = 0;
             bool kept = false;
+            HashSet<string> used = NamesUsed(old.Value);
+            var before = new HashSet<string>(database.LayerTable.Select(l => l.Name), StringComparer.OrdinalIgnoreCase);
             c.Apply(
                 new[]
                 {
@@ -159,6 +164,11 @@ namespace OpenCAD2D
                         c.Document.Xrefs,
                         Path.GetDirectoryName(file)
                     );
+
+                    if (s.Database.Visretain)
+                    {
+                        CarryLayers(s.Database, name, before, used);
+                    }
 
                     List<DxfBlockReference> references = s
                         .Database.BlockTable.Where(b => !b.IsFromExternalReference && !b.IsDependent)
@@ -194,11 +204,179 @@ namespace OpenCAD2D
                     }
                 }
             );
+            if (purge && !kept)
+            {
+                PurgeUsedBy(c, used);
+            }
+
             c.Write(replaced.ToString(CultureInfo.InvariantCulture) + " block inserts replaced with xref: " + file);
 
             if (kept)
             {
                 c.Write("Block " + from + " is still referenced and was not purged.");
+            }
+        }
+
+        // What a block and the blocks in it name: "LAyers|WALL", "Blocks|KNOB", and so on, as PURGE calls the kinds.
+        private static HashSet<string> NamesUsed(DxfBlockTableRecord block)
+        {
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var open = new Stack<DxfBlockTableRecord>();
+            open.Push(block);
+
+            while (open.Count > 0)
+            {
+                foreach (DxfEntity entity in open.Pop())
+                {
+                    Add(entity);
+
+                    if (entity is DxfBlockReference reference)
+                    {
+                        foreach (DxfAttributeReference attribute in reference.AttributeCollection)
+                        {
+                            Add(attribute);
+                        }
+
+                        if (NamedBlock(reference) is DxfBlockTableRecord nested && seen.Add(nested.Name))
+                        {
+                            used.Add("Blocks|" + nested.Name);
+                            open.Push(nested);
+                        }
+                    }
+                }
+            }
+
+            return used;
+
+            void Add(DxfEntity entity)
+            {
+                used.Add("LAyers|" + entity.Layer);
+                used.Add("LTypes|" + entity.Linetype);
+
+                if (entity is DxfDBText text)
+                {
+                    used.Add("textSTyles|" + text.TextStyleName);
+                }
+                else if (entity is DxfMText words)
+                {
+                    used.Add("textSTyles|" + words.TextStyleName);
+                }
+                else if (entity is DxfDimension dimension)
+                {
+                    used.Add("Dimstyles|" + dimension.DimensionStyleName);
+                }
+            }
+        }
+
+        // The layers the attach made, x|WALL, given the drawing's own settings of WALL, or of x$0$WALL where the block's came
+        // bound, and marked as changed by the drawing, so that a reload keeps them.
+        private static void CarryLayers(DxfDatabase database, string xref, HashSet<string> before, HashSet<string> used)
+        {
+            var own = used.Where(u => u.StartsWith("LAyers|", StringComparison.Ordinal))
+                .Select(u => u.Substring("LAyers|".Length))
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            foreach (DxfLayerTableRecord made in database.LayerTable.ToList())
+            {
+                string prefix = xref + "|";
+
+                if (before.Contains(made.Name) || !made.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string layer = made.Name.Substring(prefix.Length);
+                string bound = xref + "$";
+                string name = own.FirstOrDefault(n =>
+                    n.StartsWith(bound, StringComparison.OrdinalIgnoreCase)
+                    && n.EndsWith("$" + layer, StringComparison.OrdinalIgnoreCase)
+                ) ?? own.FirstOrDefault(n => string.Equals(n, layer, StringComparison.OrdinalIgnoreCase));
+
+                if (name == null || !database.LayerTable.Has(name))
+                {
+                    continue;
+                }
+
+                DxfLayerTableRecord local = database.LayerTable[name];
+                int changed = 0;
+                Carry(CadXrefLayers.Off, made.IsOff != local.IsOff, () => made.IsOff = local.IsOff);
+                Carry(CadXrefLayers.Frozen, made.IsFrozen != local.IsFrozen, () => made.IsFrozen = local.IsFrozen);
+                Carry(CadXrefLayers.Locked, made.IsLocked != local.IsLocked, () => made.IsLocked = local.IsLocked);
+                Carry(
+                    CadXrefLayers.Color,
+                    made.ColorIndex != local.ColorIndex || made.TrueColor != local.TrueColor,
+                    () =>
+                    {
+                        made.ColorIndex = local.ColorIndex;
+                        made.TrueColor = local.TrueColor;
+                    }
+                );
+                Carry(
+                    CadXrefLayers.Linetype,
+                    !string.Equals(made.LinetypeName, local.LinetypeName, StringComparison.OrdinalIgnoreCase),
+                    () => made.LinetypeName = local.LinetypeName
+                );
+                Carry(CadXrefLayers.LineWeight, made.LineWeight != local.LineWeight, () =>
+                    made.LineWeight = local.LineWeight
+                );
+                Carry(CadXrefLayers.Plot, made.IsPlottable != local.IsPlottable, () =>
+                    made.IsPlottable = local.IsPlottable
+                );
+                // A drawing that plots by colour keeps no plot style on a layer.
+
+                if (!database.PlotStyleMode)
+                {
+                    made.PlotStyleName = local.PlotStyleName;
+                }
+
+                if (changed != 0)
+                {
+                    CadXrefLayers.Mark(made, changed);
+                }
+
+                void Carry(int bit, bool differs, Action write)
+                {
+                    if (differs)
+                    {
+                        write();
+                        changed |= bit;
+                    }
+                }
+            }
+        }
+
+        // PURGE of the names the replaced block used, pass after pass, so that what only nested blocks used goes too.
+        private static void PurgeUsedBy(CadCommandContext c, HashSet<string> used)
+        {
+            var kinds = new List<string> { "Blocks", "LAyers", "LTypes", "textSTyles", "Dimstyles" };
+
+            while (true)
+            {
+                List<List<KeyValuePair<string, DxfDBObject>>> unused = UnusedOfKinds(
+                    c.Database,
+                    kinds,
+                    "*",
+                    true,
+                    EditedBlockName(c.Document)
+                );
+                var chosen = new List<KeyValuePair<string[], string>>();
+
+                for (int k = 0; k < kinds.Count; k++)
+                {
+                    string[] kind = PurgeKinds.First(p => p[0] == kinds[k]);
+                    chosen.AddRange(
+                        unused[k]
+                            .Where(item => used.Contains(kinds[k] + "|" + item.Key))
+                            .Select(item => new KeyValuePair<string[], string>(kind, item.Key))
+                    );
+                }
+
+                if (chosen.Count == 0 || !ErasePurged(c, chosen))
+                {
+                    return;
+                }
             }
         }
     }
