@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -33,6 +34,9 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         [InlineData("30.0", "30.0")]
         [InlineData("30.0", "30.000000000001")]
+        // A whole turn written backwards is no turn: AutoCAD 2021 gives these arcs a length of 0.
+        [InlineData("390.0", "30.0")]
+        [InlineData("750.0", "30.0")]
         public void AnArcThatStartsWhereItEndsIsAPoint(string start, string end)
         {
             CadDocument document = Arc(start, end, out string handle);
@@ -48,8 +52,47 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
+        [InlineData("MIRROR|0,0|10,0|N")]
+        [InlineData("MIRROR|0,0|10,7|N")]
+        [InlineData("ROTATE|0,0|37")]
+        [InlineData("ROTATE|3,4|330")]
+        [InlineData("SCALE|0,0|3")]
+        [InlineData("MOVE|0,0|100,50")]
+        public void AnArcOfNoSweepTransformedStaysAPoint(string command)
+        {
+            CadDocument document = Arc("30.0", "30.0", out string handle);
+            CadCommandSession session = EditingDrawings.Session(document);
+            string[] inputs = command.Split('|');
+
+            EditingDrawings.Run(session, inputs[0], new[] { handle }, EditingDrawings.Enter);
+
+            foreach (string input in inputs.Skip(1))
+            {
+                EditingDrawings.Run(session, input);
+            }
+
+            Assert.False(session.IsRunning);
+            DisplayBox box = document.GetDisplay(document.ModelSpace).Items.Single(i => i.Handle == handle).Bounds;
+            Assert.Equal(box.MinX, box.MaxX, 6);
+            Assert.Equal(box.MinY, box.MaxY, 6);
+        }
+
+        [Theory]
+        [InlineData("30.0", "30.0")]
+        [InlineData("390.0", "30.0")]
+        public void AnArcOfNoSweepBoundsNoHatch(string start, string end)
+        {
+            CadDocument document = Arc(start, end, out _);
+            document.ModelSpace.Block.AppendEntity(new DxfLine(new GeoPoint3(-20, 0, 0), new GeoPoint3(20, 0, 0)));
+
+            Assert.Null(CadBoundaryFinder.Find(document, document.ModelSpace, new GeoPoint2(1, 3), Tolerance.Default));
+        }
+
+        [Theory]
         [InlineData("0.0", "360.0")]
         [InlineData("90.0", "450.0")]
+        [InlineData("30.0", "390.0")]
+        [InlineData("-30.0", "330.0")]
         public void AnArcOfAWholeTurnStaysTheCircle(string start, string end)
         {
             CadDocument document = Arc(start, end, out string handle);

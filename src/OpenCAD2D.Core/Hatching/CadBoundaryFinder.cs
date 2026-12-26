@@ -4420,6 +4420,9 @@ namespace OpenCAD2D
 
             switch (entity)
             {
+                // An arc of no sweep bounds nothing, where the library takes it for the whole circle.
+                case DxfArc unswept when DisplayBuilder.IsUnswept(unswept):
+                    return null;
                 case DxfLine line:
                     GeoPoint3 start = line.StartPoint;
                     GeoPoint3 end = line.EndPoint;

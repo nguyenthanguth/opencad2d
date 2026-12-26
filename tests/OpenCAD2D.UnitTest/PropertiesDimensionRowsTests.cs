@@ -229,7 +229,7 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [InlineData("linear", "Alt format", "Engineering", 273, "3")]
-        [InlineData("linear", "Alt format", "Architectural stacked", 273, "4")]
+        [InlineData("linear", "Alt format", "Architectural (Stacked)", 273, "4")]
         [InlineData("linear", "Alt format", "Windows desktop", 273, "8")]
         [InlineData("radius", "Alt precision", "0.0000", 171, "4")]
         [InlineData("linear", "Alt round", "0.5", 148, "0.5")]

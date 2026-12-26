@@ -6,13 +6,17 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 **NEW.** The variables LASTANGLE and SNAPANG.
 
-**FIXED.** A sheet's layer overrides apply to the shapes drawn while a command runs (rubber shapes, grip stretch, paste,
-a long polyline), and LAYERSTATE's "restore as viewport overrides" on a sheet with no viewport active writes to the
-sheet's viewport, not the layer table.
+**FIXED.** 3DPOLY sets the way ARC and the next LINE go on, as LINE does, and a LINE of no length or one that rises or
+falls leaves it along the X axis of the UCS, as AutoCAD 2021 does.
 
-**FIXED.** PER and TAN at a first point are drawn from LASTPOINT, as AutoCAD 2021 draws them; an arc that ends at its
-start angle is a dot, not a circle; PER takes nothing on a polyline's dot; VIEWCTR stands at ELEVATION; a long LASTPOINT
-is offered with an exponent; a negative FILLETRAD is refused.
+**FIXED.** A sheet's layer overrides apply to the shapes drawn while a command runs (rubber shapes, grip stretch, paste,
+a long polyline, the block INSERT drags), and LAYERSTATE's "restore as viewport overrides" on a sheet with no viewport
+active writes to the sheet's viewport, not the layer table.
+
+**FIXED.** PER and TAN at a first point are drawn from LASTPOINT, as AutoCAD 2021 draws them; an arc of no sweep (from
+30 to 30 degrees, or from 390 to 30) is a dot and bounds no hatch, where it was a circle; PER takes nothing on a
+polyline's dot; VIEWCTR stands at ELEVATION; a long LASTPOINT is offered with an exponent; a negative FILLETRAD is
+refused.
 
 **FIXED.** A Remote command that fails after it changed another drawing names that drawing among the others.
 
@@ -20,8 +24,8 @@ is offered with an exponent; a negative FILLETRAD is refused.
 open space among 20,000 blocks with dimensions or wipeouts from 1.5 to 2.8 s to 0.2 s; toggling objects in a large
 selection does not walk the selection.
 
-**FIXED.** A dimension style picked for a leader takes its overrides away, as AutoCAD 2021 does; the alternate unit
-formats are spelled "Architectural (Stacked)" and "Fractional (Stacked)".
+**CHANGED.** The alternate unit formats of a dimension in Properties are spelled as AutoCAD 2021 spells them,
+"Architectural (Stacked)" and "Fractional (Stacked)"; the old spellings are still taken when typed.
 
 **FIXED.** PASTECLIP puts its base point at the insertion point's height, ELEVATION for a 2D point, as PASTEBLOCK does,
 and COPYCLIP's base point is on the construction plane.

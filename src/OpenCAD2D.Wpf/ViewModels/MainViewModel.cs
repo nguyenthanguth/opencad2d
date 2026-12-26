@@ -4553,9 +4553,8 @@ namespace OpenCAD2D.Wpf
 
         private bool AnyDimensionOverridden(IReadOnlyCollection<string> handles) =>
             handles.Any(handle =>
-                Document?.FindEntity(handle) is DxfEntity entity
-                && (entity is DxfDimension || entity is DxfLeader)
-                && CadCommands.TryFindDstyleBlock(entity.GetXDataForApplication("ACAD"), out int open, out int close)
+                Document?.FindEntity(handle) is DxfDimension dimension
+                && CadCommands.TryFindDstyleBlock(dimension.GetXDataForApplication("ACAD"), out int open, out int close)
                 && close > open + 1
             );
 

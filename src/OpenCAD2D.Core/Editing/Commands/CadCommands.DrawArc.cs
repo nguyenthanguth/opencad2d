@@ -795,6 +795,22 @@ namespace OpenCAD2D
             c.Remember("draw.last.arc", arc ? 1.0 : 0.0);
         }
 
+        // The way a line from a point to the next leaves it for RememberLast. AutoCAD 2021 takes the X axis of the UCS for one
+        // of no length, and for one that rises or falls: LASTANGLE reads 0 after a LINE from 0,0,0 to 10,10,5.
+        private static GeoVector2 RanAlong(CadCommandContext c, GeoPoint3 from, GeoPoint3 to)
+        {
+            double rise = c.Session.Ucs.ToUcs(to).Z - c.Session.Ucs.ToUcs(from).Z;
+            GeoVector2 way = P2(to) - P2(from);
+
+            if (Math.Abs(rise) <= c.Session.Tolerance.EqualPoint && way.Length > c.Session.Tolerance.EqualPoint)
+            {
+                return way;
+            }
+
+            GeoVector3 across = c.Session.Ucs.XAxis;
+            return new GeoVector2(across.X, across.Y);
+        }
+
         private static readonly string[] LastDrawnKeys =
         {
             "draw.last",

@@ -5712,15 +5712,16 @@ AutoCAD 2021's Express Tools for texts. A command that opens a dialog in AutoCAD
   A drawing never saved, or whose file is gone, has nothing to go back to and keeps its changes; one opened read-only
   is opened read-only again. AutoCAD 2021's SUPERHATCH is not there.
 
-### Points, angles and leaders as AutoCAD 2021 has them
+### Points and angles as AutoCAD 2021 has them
 
 - PER and TAN at a first point (the first corner of RECTANG, the centre of CIRCLE, the start of INSERT, TEXT or a
   dimension) are drawn from LASTPOINT. LINE, the first point of XLINE and the circles that wait for more points defer
   them as before.
-- LASTANGLE is the way the last line, arc or polyline drawn ran at its end, in the UCS; UNDO does not put it back.
+- LASTANGLE is the way the last line, arc, polyline or 3D polyline drawn ran at its end, in the UCS, and 0 after a line
+  of no length or one that rises or falls; UNDO does not put it back.
   SNAPANG is the drawing's snap angle, and VIEWCTR stands at ELEVATION.
-- An arc whose end angle is its start angle is a dot (0 to 360 degrees is a whole circle).
-- A dimension style picked for a leader, the one it has or another, takes the leader's overrides away.
+- An arc whose end angle is its start angle, or a whole number of turns before it (390 to 30 degrees), is a dot and
+  bounds no hatch; 0 to 360 degrees is a whole circle.
 - An MTEXT whose width is at most a tenth of its height does not wrap.
 
 ### Hatches: what bounds them, what moves them, origin and turned axes

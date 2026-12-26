@@ -65,6 +65,19 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void TheBlockInsertDragsOnTheSheetIsDrawnAsTheSheetDrawsIt()
+        {
+            CadCommandSession session = Sheet(out CadDocument document, out _);
+            var block = new DxfBlockTableRecord { Name = "B" };
+            document.Database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)) { Layer = "L" });
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 5, 0), new GeoPoint3(10, 5, 0)) { Layer = "F" });
+            Run(session, "-INSERT", "B");
+
+            Assert.Equal(new[] { Green }, Colours(session.Prompt.Drag.Items));
+        }
+
+        [Fact]
         public void APreviewInModelSpaceKeepsTheColourOfTheLayer()
         {
             CadCommandSession session = Sheet(out CadDocument document, out _);

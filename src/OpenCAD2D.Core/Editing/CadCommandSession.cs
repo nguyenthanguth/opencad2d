@@ -473,6 +473,11 @@ namespace OpenCAD2D
             {
                 _lastPoint2d = value;
                 _beforeDeferred = null;
+
+                if (Prompt?.SnapsFromLastPoint == true)
+                {
+                    Prompt.SnapFromLastPoint(value);
+                }
             }
         }
 
@@ -3585,14 +3590,14 @@ namespace OpenCAD2D
             if (
                 Prompt.Kind == CadPromptKind.Point
                 && !Prompt.BasePoint.HasValue
-                && !Prompt.SnapFrom.HasValue
+                && (!Prompt.SnapFrom.HasValue || Prompt.SnapsFromLastPoint)
                 && !Prompt.SupportsDeferredSnap
                 && Prompt.DeferredFrom == null
                 && !Prompt.TouchesOnly
                 && !Prompt.NoSnapFromLastPoint
             )
             {
-                Prompt.SnappingFrom(LastPoint);
+                Prompt.SnapFromLastPoint(LastPoint);
             }
 
             _repeatAsked = true;
