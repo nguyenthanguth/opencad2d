@@ -148,6 +148,10 @@ namespace OpenCAD2D
         /// <summary>The handles of the layout's other viewports that VPMAX turned off while a viewport is maximized; null when no viewport of the space is maximized.</summary>
         private HashSet<string> _maximizedOff;
 
+        // The layers frozen in the sheet's own viewport (VPLAYER in paper space), which the paper's objects on them leave out;
+        // null where it has none, and for model space.
+        private HashSet<string> _sheetFrozen;
+
         /// <summary>One less than how many entities of a space are drawn between two reports of <see cref="Progress"/>, a power of two.</summary>
         private const int ReportEvery = 4095;
 
@@ -983,6 +987,7 @@ namespace OpenCAD2D
 
             string fontFolder = _document?.FontFolder;
             string annotation = AnnotationScaleOf(space);
+            HashSet<string> sheetFrozen = isModel ? null : FrozenOnSheet(space);
             double msLtFactor = ModelSpaceLinetypeScaleFactor(isModel);
 
             if (
@@ -992,6 +997,7 @@ namespace OpenCAD2D
                     || !string.Equals(older.FontFolder, fontFolder, StringComparison.Ordinal)
                     || !string.Equals(older.AnnotationKey, annotation, StringComparison.Ordinal)
                     || older.ModelSpaceLinetypeScale != msLtFactor
+                    || !SameLayers(older.SheetFrozen, sheetFrozen)
                 )
             )
             {
@@ -1009,7 +1015,10 @@ namespace OpenCAD2D
                 FontFolder = fontFolder,
                 AnnotationKey = annotation,
                 ModelSpaceLinetypeScale = msLtFactor,
+                SheetFrozen = sheetFrozen,
             };
+            HashSet<string> previousSheetFrozen = _sheetFrozen;
+            _sheetFrozen = sheetFrozen;
             var root = new Frame(_rootMatrix, _defaultWeight) { Transform3D = _projection };
             string previousSpace = _spaceName;
             HashSet<string> previousMaximizedOff = _maximizedOff;
@@ -1278,6 +1287,7 @@ namespace OpenCAD2D
             {
                 _spaceName = previousSpace;
                 _maximizedOff = previousMaximizedOff;
+                _sheetFrozen = previousSheetFrozen;
                 _constructionStyle = null;
                 _psltscale = previousPsltscale;
                 _msLtFactor = previousMsLtFactor;
@@ -3695,7 +3705,21 @@ namespace OpenCAD2D
             // switched off or frozen never needs.
             LayerState layerState = slot.State;
 
-            if ((layerState != null && !layerState.Visible && !_drawHiddenLayers) || (!shown && !entity.Visible))
+            // A reference's entities are drawn by a builder of its own, under the sheet of the builder showing it.
+            DisplayBuilder sheet = this;
+
+            while (sheet._host != null)
+            {
+                sheet = sheet._host;
+            }
+
+            bool hidden =
+                (layerState != null && !layerState.Visible && !_drawHiddenLayers)
+                || (sheet._sheetFrozen != null && sheet._sheetFrozen.Contains(layerName));
+            // A viewport of the sheet on such a layer loses its frame only and still shows its model space, as AutoCAD 2021's.
+            bool frameHidden = hidden && frame.Depth == 0 && entity is DxfViewport;
+
+            if ((hidden && !frameHidden) || (!shown && !entity.Visible))
             {
                 return;
             }
@@ -3766,7 +3790,7 @@ namespace OpenCAD2D
             switch (entity)
             {
                 case DxfViewport viewport:
-                    DrawViewport(viewport, frame, list, style, handle, layerName);
+                    DrawViewport(viewport, frame, list, style, handle, layerName, frameHidden);
                     return;
                 case DxfDimension dimension:
                 {
@@ -5596,6 +5620,19 @@ namespace OpenCAD2D
             DrawBlockEntities(block, content, inner, list, _refHidden, slabs, levels);
         }
 
+        private static bool SameLayers(HashSet<string> one, HashSet<string> other) =>
+            one == null ? other == null : other != null && one.SetEquals(other);
+
+        /// <summary>The names of the layers frozen in the sheet viewport of a layout's block; null where there are none.</summary>
+        private HashSet<string> FrozenOnSheet(DxfBlockTableRecord space)
+        {
+            DxfViewport sheet = LayoutOf(space)?.GetViewports().FirstOrDefault(v => v.Number == 1);
+            IReadOnlyList<DxfLayerTableRecord> frozen = sheet?.GetFrozenLayers();
+            return frozen == null || frozen.Count == 0
+                ? null
+                : new HashSet<string>(frozen.Select(l => l.Name), StringComparer.OrdinalIgnoreCase);
+        }
+
         /// <summary>
         /// The handles of the other viewports of <paramref name="space"/> that VPMAX turned off while a viewport of that
         /// layout is maximized; null when no viewport of the space is currently maximized.
@@ -5614,7 +5651,8 @@ namespace OpenCAD2D
             DisplayList2 list,
             DisplayStyle style,
             string handle,
-            string layerName
+            string layerName,
+            bool frameHidden
         )
         {
             if (
@@ -5681,6 +5719,7 @@ namespace OpenCAD2D
             {
                 Clip = outline,
                 PaperSpaceLinetypeScale = _psltscale,
+                IsFrameHidden = frameHidden,
             };
 
             // A viewport drawn under a transform, as a paste or scale/rotate preview makes it, follows CadViewportPreview rules.
@@ -6069,7 +6108,16 @@ namespace OpenCAD2D
                     : read.TextString;
             string value = DecodeDbText(Trimmed(said ?? string.Empty, '\n', '\n'), out byte[] marks);
 
-            if (string.IsNullOrWhiteSpace(value) || !(read.Height > 0.0) || double.IsInfinity(read.Height))
+            // A TEXT of spaces alone draws nothing and, in a TrueType font, takes its room in the extents all the same, as AutoCAD
+            // 2021 has it: "   " of arial.ttf 10 high at (100, 50) puts EXTMAX at (111.64, 62.65). In an SHX font it takes none.
+            bool blank = string.IsNullOrWhiteSpace(value);
+
+            if (
+                string.IsNullOrEmpty(value)
+                || !(read.Height > 0.0)
+                || double.IsInfinity(read.Height)
+                || (blank && (value.IndexOf('\n') >= 0 || !IsFoundTrueType(Style(read.TextStyleName).Face)))
+            )
             {
                 return default;
             }
@@ -6292,6 +6340,17 @@ namespace OpenCAD2D
                 vertical = vertical == 1 && value.IndexOf('\n') >= 0 ? 1 : 0;
             }
 
+            // Words centred or on the right are placed by the sum of their advances where they are drawn (and the canvas, the
+            // plot and the viewer each do): moved to where the box AutoCAD justifies by puts them.
+            if (horizontal != 0 && JustifyShift(face, value, horizontal) is double over && over != 0.0)
+            {
+                double along = over * textHeight * widthFactor * (read.IsMirroredInX ? -1.0 : 1.0);
+                double alongX = Math.Cos(textRotation) * along;
+                double alongY = Math.Sin(textRotation) * along;
+                anchorX += m.A * alongX + m.C * alongY;
+                anchorY += m.B * alongX + m.D * alongY;
+            }
+
             DisplayText2 shown = Text(
                 face,
                 value,
@@ -6319,6 +6378,58 @@ namespace OpenCAD2D
             shown.IsQuick = _quick;
             list.Add(shown);
             return new GeoPoint2(frame.Matrix.X(at.X, at.Y), frame.Matrix.Y(at.X, at.Y));
+        }
+
+        /// <summary>Whether a face is a TrueType font the drawing finds, whose letters are read from its own file.</summary>
+        private static bool IsFoundTrueType(CadFontFace face) =>
+            face.Shx == null
+            && HasOwnLetters(face, face.Bold, face.Italic)
+            && CadTextInk.Of(face, face.Bold, face.Italic).TrueType != null;
+
+        /// <summary>
+        /// How far, in heights at the width factor 1, the words of a TrueType TEXT centred or on the right stand from where
+        /// the sum of their advances alone puts them: AutoCAD 2021 justifies by the box from the start of the baseline to the
+        /// last pen, the ink past either counted, so that "jf" of arial.ttf 10 high on the right has its j 92.53 from a point
+        /// at 100, not 93.02, its f reaching 0.48 past its advance. Of the ink only that left of the first letter and right of
+        /// the last counts, so that "f." of timesi.ttf ends at its dot. Nought where no ink reaches past them, and for an SHX
+        /// font or one whose letters are not read, which are placed as they are.
+        /// </summary>
+        private static double? JustifyShift(CadFontFace face, string words, int horizontal)
+        {
+            if (face.Shx != null || words.IndexOf('\n') >= 0 || !HasOwnLetters(face, face.Bold, face.Italic))
+            {
+                return null;
+            }
+
+            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic);
+
+            if (ink.TrueType == null)
+            {
+                return null;
+            }
+
+            double pen = 0.0;
+            double left = 0.0;
+            double right = 0.0;
+            bool first = true;
+            int at = 0;
+
+            while (at < words.Length)
+            {
+                CadTextInk.Letter letter = ink.Next(words, ref at);
+
+                if (letter.HasInk)
+                {
+                    left = first ? Math.Min(0.0, pen + letter.Left) : left;
+                    right = pen + letter.Right;
+                    first = false;
+                }
+
+                pen += letter.Advance;
+            }
+
+            double past = Math.Max(0.0, right - pen);
+            return horizontal == 1 ? -(left + past) / 2.0 : -past;
         }
 
         private string _fitFontPath;
@@ -6660,7 +6771,7 @@ namespace OpenCAD2D
         {
             string words = shown.Text;
 
-            if (face.Shx != null || !HasFullWidth(words))
+            if (face.Shx != null || !(HasFullWidth(words) || string.IsNullOrWhiteSpace(words)))
             {
                 return;
             }
@@ -7653,10 +7764,20 @@ namespace OpenCAD2D
             GeoVector3 direction = text.Direction;
             double twistOffset = ShouldMatchPaperOrientation(cacheKey ?? text, frame) ? _viewportTwist : 0.0;
             double rotation = Math.Atan2(direction.Y, direction.X) - twistOffset;
+            Affine2 own = frame.Matrix;
+
+            bool projected = TryProjectPlane(text, own, out Affine2 seen);
+
+            if (projected)
+            {
+                frame.Matrix = seen;
+            }
+
             Affine2 m = frame.Matrix;
 
             // Seen from below (MIRROR with MIRRTEXT 1), its up is on the other side of its direction, as CadMTextEdit.Axes has it.
-            bool below = text.Normal.Z < 0.0;
+            // The projection of a tilted plane has the side it is seen from in it already.
+            bool below = text.Normal.Z < 0.0 && !projected;
             double turn = OrientStretched(
                 m,
                 rotation,
@@ -7708,6 +7829,63 @@ namespace OpenCAD2D
             );
             whole.IsQuick = _quick;
             list.Add(whole);
+            frame.Matrix = own;
+        }
+
+        // An MTEXT on a tilted plane is seen as AutoCAD 2021 has it, its plane projected to the plan, as a TEXT's is: "Abc Qj"
+        // of arial.ttf 10 high on the normal (1, 1, 1), its direction (-1, 1, 0), reaches 34.32 up from its point, not 13.12
+        // down. The matrix given places what is laid out turned by the direction's angle in plan, as the parts are.
+        private static bool TryProjectPlane(DxfMText text, Affine2 m, out Affine2 seen)
+        {
+            seen = m;
+            GeoVector3 normal = text.Normal;
+
+            if (!(Math.Abs(normal.X) > 1E-9 || Math.Abs(normal.Y) > 1E-9))
+            {
+                return false;
+            }
+
+            // Seen edge on, the plane keeps a hair of area, as a TEXT's does.
+            double flat = GeometryHelper.Tolerance.Default.EqualVector;
+            var axes = new DxfOcsTransform.Axes(
+                Math.Abs(normal.Z) < flat ? new GeoVector3(normal.X, normal.Y, normal.Z < 0.0 ? -flat : flat) : normal
+            );
+            GeoVector3 n = axes.ToWorld(GeoVector3.ZAxis);
+            GeoVector3 direction = text.Direction;
+            double out1 = (direction.X * n.X) + (direction.Y * n.Y) + (direction.Z * n.Z);
+            var along = new GeoVector3(
+                direction.X - (out1 * n.X),
+                direction.Y - (out1 * n.Y),
+                direction.Z - (out1 * n.Z)
+            );
+            double length = Math.Sqrt((along.X * along.X) + (along.Y * along.Y) + (along.Z * along.Z));
+
+            if (!(length > flat))
+            {
+                return false;
+            }
+
+            along = new GeoVector3(along.X / length, along.Y / length, along.Z / length);
+            GeoVector3 up = n.CrossProduct(along);
+            double angle = Math.Atan2(direction.Y, direction.X);
+            double cos = Math.Cos(angle);
+            double sin = Math.Sin(angle);
+            double a = (along.X * cos) - (up.X * sin);
+            double b = (along.Y * cos) - (up.Y * sin);
+            double c = (along.X * sin) + (up.X * cos);
+            double d = (along.Y * sin) + (up.Y * cos);
+            GeoPoint3 at = text.Location;
+            double e = at.X - ((a * at.X) + (c * at.Y));
+            double f = at.Y - ((b * at.X) + (d * at.Y));
+            seen = new Affine2(
+                (m.A * a) + (m.C * b),
+                (m.B * a) + (m.D * b),
+                (m.A * c) + (m.C * d),
+                (m.B * c) + (m.D * d),
+                m.X(e, f),
+                m.Y(e, f)
+            );
+            return true;
         }
 
         /// <summary>

@@ -25,7 +25,7 @@ namespace OpenCAD2D
                     "Specify lower left corner",
                     null,
                     new[] { "ON", "OFF" },
-                    Length(min.X) + "," + Length(min.Y)
+                    Length(c, min.X) + "," + Length(c, min.Y)
                 );
 
                 if (c.Input.Is("ON") || c.Input.Is("OFF"))
@@ -60,7 +60,7 @@ namespace OpenCAD2D
                     "Specify upper right corner",
                     lower,
                     null,
-                    Length(max.X) + "," + Length(max.Y)
+                    Length(c, max.X) + "," + Length(c, max.Y)
                 );
 
                 GeoPoint2 upper;

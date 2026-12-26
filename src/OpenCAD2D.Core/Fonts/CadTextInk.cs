@@ -63,6 +63,8 @@ namespace OpenCAD2D
         private readonly Func<string, bool, bool, string, double> _measure;
         private readonly DxfTrueTypeFont _file;
         private readonly bool _readFailed;
+        private readonly string _path;
+        private readonly int _index;
         private readonly Dictionary<int, Letter> _letters = new Dictionary<int, Letter>();
         private readonly Dictionary<double, Dictionary<int, double[]>> _leans =
             new Dictionary<double, Dictionary<int, double[]>>();
@@ -77,8 +79,8 @@ namespace OpenCAD2D
 
             if (face.Shx == null)
             {
-                string path = CadTrueTypeFonts.FaceFileOf(face.Name, bold, italic, out int index);
-                _file = FileOf(path, index, out _readFailed);
+                _path = CadTrueTypeFonts.FaceFileOf(face.Name, bold, italic, out _index);
+                _file = FileOf(_path, _index, out _readFailed);
             }
         }
 
@@ -123,6 +125,42 @@ namespace OpenCAD2D
                 }
             }
         }
+
+        /// <summary>
+        /// The advance of a letter, in heights of the text, under the tracking of an MTEXT (<c>\T</c>), as AutoCAD 2021 sets it:
+        /// in an SHX font times the factor, in a TrueType one with the factor's part above 1 of the average character width of
+        /// the font (its OS/2 table) added, the same for every letter, so that "AA" of arial.ttf 10 high is 18.66 wide and
+        /// 30.99 under <c>\T2;</c>. A face whose file is not read takes the factor.
+        /// </summary>
+        /// <param name="advance">The advance of the letter, not tracked.</param>
+        /// <param name="track">The tracking factor, 1 for none.</param>
+        internal double Tracked(double advance, double track)
+        {
+            if (track == 1.0 || _face.Shx != null || _file == null)
+            {
+                return advance * track;
+            }
+
+            double average = AverageWidth;
+            return average > 0.0 ? advance + ((track - 1.0) * average) : advance * track;
+        }
+
+        // The average character width of the font's OS/2 table, in heights of the text; nought where it is not read.
+        private double AverageWidth
+        {
+            get
+            {
+                if (_average < 0.0)
+                {
+                    CadFontMetrics metrics = CadFontMetrics.OfFace(_path, _index);
+                    _average = metrics == null ? 0.0 : metrics.AverageWidth / (double)_file.Above;
+                }
+
+                return _average;
+            }
+        }
+
+        private double _average = -1.0;
 
         /// <summary>The measure of a face in its regular, bold or italic cut, made once for the face and current canvas measure.</summary>
         internal static CadTextInk Of(CadFontFace face, bool bold, bool italic)

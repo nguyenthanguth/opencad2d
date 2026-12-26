@@ -3658,7 +3658,7 @@ namespace OpenCAD2D
 
                 if (request.Action == CadDialogAction.PickHeight)
                 {
-                    yield return CadPrompt.ForDistance("Specify text height", from, null, Length(request.Height));
+                    yield return CadPrompt.ForDistance("Specify text height", from, null, Length(c, request.Height));
 
                     if (c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0)
                     {
@@ -3940,7 +3940,7 @@ namespace OpenCAD2D
                     "Current text style:  \""
                         + (request.TextStyle ?? "Standard")
                         + "\"  Text height:  "
-                        + Length(DisplayedTextHeight(c, styleRecord, request.Height))
+                        + Length(c, DisplayedTextHeight(c, styleRecord, request.Height))
                         + "  Justify:  "
                         + DTextJustifications[justify]
                 );
@@ -4077,7 +4077,7 @@ namespace OpenCAD2D
             else if (request.Justification != DxfAttachmentPoint.BaseAlign)
             {
                 yield return CadPrompt
-                    .ForDistance(TextHeightPrompt(activeStyle), at, null, Length(request.Height))
+                    .ForDistance(TextHeightPrompt(activeStyle), at, null, Length(c, request.Height))
                     .PositiveOnly();
 
                 if (c.Input.Kind == CadInputKind.Number)
@@ -4963,7 +4963,7 @@ namespace OpenCAD2D
                                 "Specify new height",
                                 HeldAt(c, pair.Key, pair.Value),
                                 null,
-                                Length(row.Height)
+                                Length(c, row.Height)
                             )
                             .PositiveOnly();
 
@@ -5665,7 +5665,7 @@ namespace OpenCAD2D
                 "Enter base point",
                 null,
                 null,
-                Length(shown.X) + "," + Length(shown.Y) + "," + Length(shown.Z)
+                Length(c, shown.X) + "," + Length(c, shown.Y) + "," + Length(c, shown.Z)
             );
 
             if (!c.Input.IsPoint)

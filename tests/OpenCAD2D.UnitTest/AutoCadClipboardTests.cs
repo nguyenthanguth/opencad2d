@@ -510,6 +510,32 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain(All<DxfCircle>(target.ModelSpace), c => Math.Abs(c.Radius - 20) < 1E-9);
         }
 
+        /// <summary>
+        /// AutoCAD's temporary drawing holds its objects to the UCS they were copied in, as WBLOCK writes them (its header's UCS
+        /// the world's), and its INSERT of one turns with the current UCS.
+        /// </summary>
+        [Theory]
+        [InlineData("PASTECLIP")]
+        [InlineData("PASTEBLOCK")]
+        public void WhatAutoCadCopied_TurnsWithTheUcsItIsPastedIn(string command)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document, AutoCad(Record(TempDrawing(), "", 100, 200)));
+            Run(session, "UCS", "Z", "90");
+
+            Run(session, command, "0,0");
+
+            if (command == "PASTEBLOCK")
+            {
+                Assert.Equal(Math.PI / 2.0, All<DxfBlockReference>(document.ModelSpace).Single().Rotation, 9);
+                return;
+            }
+
+            DxfLine line = All<DxfLine>(document.ModelSpace).Single();
+            Near(new GeoPoint3(0, 0, 0), line.StartPoint);
+            Near(new GeoPoint3(0, 200, 0), line.EndPoint);
+        }
+
         private static CadClipboardData CopyOf(CadDocument document) =>
             CadCommands.CopyToClipboard(document, new[] { "A1" }, null);
 

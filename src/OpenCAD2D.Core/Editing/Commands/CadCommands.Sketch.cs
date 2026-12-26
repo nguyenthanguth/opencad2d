@@ -72,9 +72,9 @@ namespace OpenCAD2D
                 "Type = "
                     + SketchTypes[SketchType(c.Session)]
                     + "  Increment = "
-                    + Length(c.Database.Sketchinc)
+                    + Length(c, c.Database.Sketchinc)
                     + "  Tolerance = "
-                    + Length(SketchTolerance(c.Session))
+                    + Length(c, SketchTolerance(c.Session))
             );
 
             bool sketched = false;
@@ -117,7 +117,7 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance("Specify sketch increment", null, null, Length(was));
+                        yield return CadPrompt.ForDistance("Specify sketch increment", null, null, Length(c, was));
 
                         if (c.Input.Kind == CadInputKind.Number && !(c.Input.Number > 0.0))
                         {
@@ -143,7 +143,7 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance("Specify spline fit tolerance", null, null, Length(was));
+                        yield return CadPrompt.ForDistance("Specify spline fit tolerance", null, null, Length(c, was));
 
                         if (c.Input.Kind == CadInputKind.Number && !(c.Input.Number >= 0.0 && c.Input.Number <= 1.0))
                         {
@@ -244,7 +244,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForDistance("Record increment", null, null, Length(was));
+                yield return CadPrompt.ForDistance("Record increment", null, null, Length(c, was));
 
                 if (c.Input.Kind == CadInputKind.Number && !(c.Input.Number > 0.0))
                 {

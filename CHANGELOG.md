@@ -8,6 +8,33 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 than 4 096 are kept as the stretches its loops cut and worked out as they are drawn, picked or snapped to, and the
 library keeps none of them. 500 walls of AR-CONC, 37.8 million lines, hold 98 MB where they held 2.3 GB, and a PDF of
 200 of them takes 1.2 GB where it took 2.8 GB. Pixels, PDF and SVG files, picks and snaps are the same.
+**NEW.** OpenCAD2D.Viewer: `CadDrawing.ToWpf` takes the part of the drawing to show, a `DisplayBox`: its upper left corner
+is (0, 0) of the group, whatever the drawing holds, and the group is cut to it. A function says which items are drawn, by
+handle or layer, so that some objects can be faded in a group of their own. The guide of the viewer says when a drawing
+made in memory wants `Regen()`.
+**FIXED.** `@dx,dy` after a TAN or PER taken deferred counts as AutoCAD 2021 counts it: TAN on a circle of 10 about (0, 0)
+and then `@20,0` draws the line from (0, 10) to (20, 10), where it drew one from the point picked, and CIRCLE 2P and 3P
+count the offset from LASTPOINT, which the pick no longer moves.
+
+**FIXED.** Under a plot style that ends lines Butt, the dots of a hatch pattern and the points are plotted as discs as wide
+as the pen, as AutoCAD 2021 fills them, where they disappeared.
+
+**FIXED.** VPLAYER in paper space takes `Current` for the sheet's own viewport, as AutoCAD 2021 does, where it said there
+was no current viewport; and the paper's objects on a layer frozen there (by `Current` or `All`) are no longer shown or
+plotted.
+
+**CHANGED.** PASTECLIP and PASTEBLOCK turn the objects with the UCS, as AutoCAD 2021's WBLOCK and INSERT do: a line along X
+copied under `UCS Z 30` and pasted under `UCS Z 90` comes in turned 60 degrees about the insertion point, where it was
+only moved. Under the same UCS, or the world's, both times, nothing changes. Objects copied in AutoCAD turn by the whole
+angle of the current UCS, and a viewport pasted turned becomes what ROTATE makes of it.
+
+**FIXED.** A viewport on a layer that is off or frozen, or frozen on the sheet with VPLAYER, shows its model space without
+its frame, as AutoCAD 2021 plots it, where the whole viewport disappeared: a viewport 200 by 100 on a layer switched off
+to hide its border was blank.
+
+**FIXED.** The autosave copy holds what a save would write: a UCS set since the last save (the copy had no new
+`$UCSORG`), the tiles of model space, the snap and grid set in a viewport before a waiting command, and the objects
+HIDEOBJECTS or ISOLATEOBJECTS hid are shown in it (they were written invisible, and stayed so when the copy was opened).
 
 **FIXED.** PDFIMPORT and -PDFIMPORT draw forms nested up to 100 deep (12 before: of 30 forms one in another, what lay
 deeper was left out), and a clip path that crosses itself, a pentagram or a bow tie, cuts nothing, as in AutoCAD 2021
@@ -15,6 +42,34 @@ deeper was left out), and a clip path that crosses itself, a pentagram or a bow 
 
 **FIXED.** MATCHPROP of a pattern onto an annotative hatch that was solid or a gradient writes the lines at every
 annotation scale, each at its size, where the other scales were left with none.
+**CHANGED.** `(textbox)` of TrueType words is the box of their ink, as AutoCAD 2021 gives it, where it was the run of the
+pen, from the left of the first letter to the right of the last, and words of spaces alone give a box of nothing. Of 332
+texts measured, 233 now agree to 0.005 (44 before).
+**FIXED.** Centred and right justified TrueType TEXT stands where AutoCAD 2021 stores its first point, and JUSTIFYTEXT to
+Align and Fit gives AutoCAD's points: up to 0.25 and 0.17 off at height 10.
+**FIXED.** MTEXT on a tilted normal is drawn projected onto the drawing plane, as TEXT is.
+**FIXED.** Character tracking (`\T`) of TrueType MTEXT adds to every letter the share of the font's average character
+width that AutoCAD 2021 adds, the last letter too, in each half of a stack as well, and the extents reach the tracked width.
+**FIXED.** A TrueType TEXT of spaces alone takes part in the extents, as in AutoCAD 2021.
+**FIXED.** Words made bold where a font has no bold face keep the letter spacing of the regular face, as in AutoCAD
+2021, on the canvas, in plots and in `OpenCAD2D.Viewer`: Impact bold was 4% wider.
+**FIXED.** NCOPY out of a mirrored INSERT copies a TEXT as it stands there, reading backwards, where it came out
+readable, and writes it and an attribute in the drawing's plane (normal +Z), as AutoCAD 2021 does.
+**FIXED.** In a turned UCS the Delta rows of a line and the Rotation of an MTEXT in Properties are those of the UCS, as
+AutoCAD 2021 holds them; the point rows stay world coordinates.
+**FIXED.** The lengths the prompts offer (the radius of CIRCLE and FILLET, the distance of OFFSET and CHAMFER, the
+settings of RECTANG, DONUT, PLINE, text heights, LIMITS and the others) are written in LUNITS and LUPREC, as AutoCAD 2021
+writes them: `<5.00>` at LUPREC 2, `<5.0000>` before whatever LUPREC was. SETVAR offers its lengths and points the same
+way (`<-5.13>` for an ELEVATION of -5.125 at LUPREC 2, `<-5.1250>` before). The percentage of LENGTHEN and the factors of
+DIMOVERRIDE stay decimals whatever LUNITS is; scales of linetypes and hatches stay at four places.
+
+**FIXED.** Quick Properties switched by its button or Ctrl+Shift+P is kept at once; it was kept when the next command
+ended.
+
+**FIXED.** `IsModified` of a drawing held by the Remote library (and `is_modified` of Python attached to the app) is
+right after every request about it: after `Undo`, a variable or the current layer set on a saved drawing it stayed
+`False`, so that a program that closes what has nothing to save could lose the change.
+
 **FIXED.** With the library after GeometryHelper 15.0.0: EXPLODE of a hatch draws nothing along the edge of a hole or a slit
 and cuts a line that crosses a slit, as AutoCAD 2021 does; backwards and upside-down texts of a mirrored block are turned
 over as AutoCAD turns them; the attributes of a mirrored block on a tilted plane take AutoCAD's angle; U after a change of

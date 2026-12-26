@@ -36,10 +36,30 @@ namespace OpenCAD2D.Viewer
         // unit): the units of a scene are fine enough that no pen it is drawn with comes under that.
         private const double LeastPen = 1.0 / 400.0;
 
-        /// <summary>Makes a scene of the whole list.</summary>
-        public ViewerScene(DisplayList2 list, int background, bool lineWeights, double unit = 0.0)
-            : this(list, background, lineWeights, null, 1.0, null, unit, new Dictionary<DisplayImage2, BitmapSource>())
-        { }
+        /// <summary>
+        /// Makes a scene of the whole list or of the items <paramref name="shows"/> takes, laid out from the upper left corner
+        /// of <paramref name="view"/> where one is given.
+        /// </summary>
+        public ViewerScene(
+            DisplayList2 list,
+            int background,
+            bool lineWeights,
+            double unit = 0.0,
+            DisplayBox? view = null,
+            Func<DisplayItem2, bool> shows = null
+        )
+            : this(
+                list,
+                background,
+                lineWeights,
+                null,
+                1.0,
+                null,
+                unit,
+                new Dictionary<DisplayImage2, BitmapSource>(),
+                view,
+                shows
+            ) { }
 
         /// <summary>
         /// Makes a scene of the window of the list alone, its units the pixels of the window's scale; its images are those
@@ -57,7 +77,9 @@ namespace OpenCAD2D.Viewer
             double dashFactor,
             ViewerWindow window,
             double unit,
-            Dictionary<DisplayImage2, BitmapSource> pictures
+            Dictionary<DisplayImage2, BitmapSource> pictures,
+            DisplayBox? view = null,
+            Func<DisplayItem2, bool> shows = null
         )
         {
             _window = window;
@@ -69,10 +91,12 @@ namespace OpenCAD2D.Viewer
             Extents = extents.IsFinite ? extents : DisplayBox.Empty;
             OriginX =
                 window != null ? 0.5 * (window.Box.MinX + window.Box.MaxX)
+                : view != null ? view.Value.MinX
                 : Extents.IsEmpty ? 0.0
                 : Extents.MinX;
             OriginY =
                 window != null ? 0.5 * (window.Box.MinY + window.Box.MaxY)
+                : view != null ? view.Value.MaxY
                 : Extents.IsEmpty ? 0.0
                 : Extents.MaxY;
             Reach = Extents.IsEmpty ? 0.0 : Math.Max(Extents.Width, Extents.Height);
@@ -87,6 +111,11 @@ namespace OpenCAD2D.Viewer
 
                 // The words of a linetype are set where its pattern was laid out: a viewport that draws it from the start has none.
                 if (window != null && IsOutside(item, window.Box))
+                {
+                    continue;
+                }
+
+                if (shows != null && !shows(item))
                 {
                     continue;
                 }
@@ -134,7 +163,7 @@ namespace OpenCAD2D.Viewer
 
         // A ray has no box. The box of a text is a guess of 0.6 of its height a letter: one outside by it is measured by its
         // letters, as the extents take it, and asked to lie a height of its own further off.
-        private static bool IsOutside(DisplayItem2 item, DisplayBox window)
+        public static bool IsOutside(DisplayItem2 item, DisplayBox window)
         {
             DisplayBox box = item.Bounds;
 

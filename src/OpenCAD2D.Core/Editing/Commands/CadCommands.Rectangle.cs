@@ -42,17 +42,17 @@ namespace OpenCAD2D
 
             if (first != 0.0 || second != 0.0)
             {
-                parts.Add("Chamfer=" + Length(first) + " x " + Length(second));
+                parts.Add("Chamfer=" + Length(c, first) + " x " + Length(c, second));
             }
 
             if (c.Remembered(RectangleElevationKey, 0.0) != 0.0)
             {
-                parts.Add("Elevation=" + Length(c.Remembered(RectangleElevationKey, 0.0)));
+                parts.Add("Elevation=" + Length(c, c.Remembered(RectangleElevationKey, 0.0)));
             }
 
             if (fillet != 0.0)
             {
-                parts.Add("Fillet=" + Length(fillet));
+                parts.Add("Fillet=" + Length(c, fillet));
             }
 
             if (rotation != 0.0)
@@ -62,12 +62,12 @@ namespace OpenCAD2D
 
             if (c.Remembered(RectangleThicknessKey, 0.0) != 0.0)
             {
-                parts.Add("Thickness=" + Length(c.Remembered(RectangleThicknessKey, 0.0)));
+                parts.Add("Thickness=" + Length(c, c.Remembered(RectangleThicknessKey, 0.0)));
             }
 
             if (c.Remembered(RectangleWidthKey, 0.0) != 0.0)
             {
-                parts.Add("Width=" + Length(c.Remembered(RectangleWidthKey, 0.0)));
+                parts.Add("Width=" + Length(c, c.Remembered(RectangleWidthKey, 0.0)));
             }
 
             return parts.Count == 0 ? null : string.Join("  ", parts);
@@ -82,7 +82,7 @@ namespace OpenCAD2D
             string refusal = null
         )
         {
-            CadPrompt prompt = CadPrompt.ForDistance(message, null, null, Length(offered));
+            CadPrompt prompt = CadPrompt.ForDistance(message, null, null, Length(c, offered));
 
             if (refusal != null)
             {

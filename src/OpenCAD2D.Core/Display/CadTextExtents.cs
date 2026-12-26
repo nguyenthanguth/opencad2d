@@ -17,7 +17,7 @@ namespace OpenCAD2D
         /// <param name="item">The item.</param>
         internal static DisplayBox Of(DisplayItem2 item) => Of(item, item.BlockClip);
 
-        private static DisplayBox Of(DisplayItem2 item, DisplayClipRegion clip)
+        private static DisplayBox Of(DisplayItem2 item, DisplayClipRegion clip, bool part = false)
         {
             if (item is DisplayRay2)
             {
@@ -33,15 +33,15 @@ namespace OpenCAD2D
             {
                 DisplayBox all = DisplayBox.Empty;
 
-                foreach (DisplayItem2 part in text.Parts)
+                foreach (DisplayItem2 one in text.Parts)
                 {
-                    all = all.Union(Of(part, part.BlockClip ?? clip));
+                    all = all.Union(Of(one, one.BlockClip ?? clip, part: true));
                 }
 
                 return all;
             }
 
-            if (!(text.Strokes == null ? TryLetters(text, out DisplayBox box) : TryStrokes(text, out box)))
+            if (!(text.Strokes == null ? TryLetters(text, part, out DisplayBox box) : TryStrokes(text, out box)))
             {
                 return text.VisibleBoundsIn(clip);
             }
@@ -81,11 +81,16 @@ namespace OpenCAD2D
 
         // The box of a TrueType text laid out as the canvas lays it out (SkiaCanvasRenderer.DrawLetters): false for a text
         // of no height or no letters, one of a font of strokes, or whose numbers are not finite.
-        private static bool TryLetters(DisplayText2 text, out DisplayBox box)
+        private static bool TryLetters(DisplayText2 text, bool part, out DisplayBox box)
         {
             box = DisplayBox.Empty;
 
-            if (!(text.Height > 0.0) || string.IsNullOrWhiteSpace(text.Text))
+            // Spaces alone take room as a TEXT of them does; a run of an MTEXT of them keeps the display's box.
+            if (
+                !(text.Height > 0.0)
+                || string.IsNullOrEmpty(text.Text)
+                || (part && string.IsNullOrWhiteSpace(text.Text))
+            )
             {
                 return false;
             }
@@ -148,6 +153,15 @@ namespace OpenCAD2D
 
                 at++;
                 right = Math.Max(right, pen);
+
+                // A run the MTEXT layout set by another width than its letters' advances, by tracking, reaches as much further,
+                // or less far, as that width differs.
+                double width = text.MeasuredWidth;
+
+                if (lines == 1 && Math.Abs(width - (pen * across)) > 1E-9 * pen * across)
+                {
+                    right += (width / across) - pen;
+                }
                 double start = text.Horizontal == 0 ? 0.0 : (text.Horizontal == 1 ? -pen / 2.0 : -pen) * across;
                 double baseline = shift - (line * step);
 

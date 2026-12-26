@@ -98,6 +98,10 @@ pictureBox.Image = new System.Drawing.Bitmap(stream);
 `System.Windows.Media.Imaging`, `MemoryStream` of `System.IO`.)
 
 Drag with the left or middle button, turn the wheel to zoom about the cursor, double-click the middle button for the
-extents. `CadDrawing.ToWpf` gives the drawing as a frozen `DrawingGroup` to draw yourself.
+extents. `CadDrawing.ToWpf` gives the drawing as a frozen `DrawingGroup` to draw yourself; given a `DisplayBox` it gives
+that part of the drawing with its upper left corner at (0, 0), and given a function only the items it takes.
+
+Where you change the `DxfDatabase` after `CadDocument.From`, call `document.Regen()` before `GetDisplay`: an object on a
+layer added since is drawn in white without it.
 
 MIT licence. [Guide](https://nguyenthanguth.github.io/opencad2d/guides/presenter/viewer.html)

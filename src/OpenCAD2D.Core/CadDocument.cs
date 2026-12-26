@@ -436,6 +436,9 @@ namespace OpenCAD2D
         /// <summary>The width the display gives the words of a text, as MIRROR measures one it keeps readable.</summary>
         internal double TextWidth(DxfDBText text) => _builder.WidthOf(text);
 
+        /// <summary>The face the display draws a text style's letters in.</summary>
+        internal CadFontFace FaceOfStyle(string style) => _builder.FaceOf(style);
+
         /// <summary>Whether the display lays a text out vertically in an SHX font.</summary>
         internal bool IsVerticalShxText(DxfDBText text) => _builder.IsVerticalShx(text);
 
@@ -892,6 +895,9 @@ namespace OpenCAD2D
         /// copy read anew with a handle for each entity, as AutoCAD gives them on opening it; <see cref="Database"/> is then
         /// that copy. The dimensions of the database shown that carry no picture are drawn into it, as they are into a file
         /// opened: each gets its <c>*D</c> block, and no undo step is made.
+        /// The document reads the layers and styles once: after changing <see cref="Database"/> itself, not by a command or
+        /// an edit of the document, call <see cref="Regen"/> before <see cref="GetDisplay"/>. Without it an object on a layer
+        /// added since is drawn in white, with no error.
         /// </summary>
         /// <param name="database">The database; it is drawn into where a dimension has no picture.</param>
         /// <param name="name">A name to show for it; null for none.</param>
