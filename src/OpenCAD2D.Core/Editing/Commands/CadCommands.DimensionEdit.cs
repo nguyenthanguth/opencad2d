@@ -687,7 +687,7 @@ namespace OpenCAD2D
 
                     var dimension = (DxfDimension)s.Document.FindEntity(record.Handle);
                     OwnPicture(s.Database, dimension, shares: shares);
-                    change(dimension);
+                    AtShownScale(s.Document, dimension, () => change(dimension));
 
                     if (redraw)
                     {
@@ -1125,7 +1125,7 @@ namespace OpenCAD2D
         /// </summary>
         private static void SettleRadial(DxfDimension dimension, GeoPoint2 at)
         {
-            DxfDimStyleTableRecord data = dimension.GetDimstyleData();
+            DxfDimStyleTableRecord data = ShownStyle(dimension);
 
             if (data.Dimtmove != 0)
             {
@@ -1197,7 +1197,7 @@ namespace OpenCAD2D
         /// </summary>
         private static GeoPoint2 LeaderEndUnder(DxfOrdinateDimension ordinate, GeoPoint2 at)
         {
-            DxfDimStyleTableRecord data = ordinate.GetDimstyleData();
+            DxfDimStyleTableRecord data = ShownStyle(ordinate);
             double scale = data.Dimscale > 0.0 ? data.Dimscale : 1.0;
             double turn = -ordinate.HorizontalRotation;
             bool xDatum = ordinate.UsingXAxis;
@@ -1249,7 +1249,7 @@ namespace OpenCAD2D
         /// </summary>
         internal static void DragWords(DxfDimension dimension, GeoPoint2 at)
         {
-            DxfDimStyleTableRecord data = dimension.GetDimstyleData();
+            DxfDimStyleTableRecord data = ShownStyle(dimension);
             bool withLine = dimension.Dimtmove == 0;
 
             switch (dimension)

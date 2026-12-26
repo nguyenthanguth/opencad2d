@@ -4,6 +4,24 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Each annotation scale of an annotative dimension keeps its own words, as AutoCAD 2021's does: DIMTEDIT,
+DIMEDIT Home and Rotate, the grips, a stretch of the line or of the words and Properties change the current scale alone
+(words put at (700, 900) at 1:100 and at (1400, 600) at 1:50 stay apart, where every scale took the last ones); MOVE,
+ROTATE, MIRROR, SCALE, COPY and EXPLODE take every scale along; each scale's picture is drawn from what it holds; and a
+scale added takes the default scale's. A drawing written by WBLOCK, inserted from a file or pasted into another drawing
+brings the pictures of every scale: AutoCAD 2021 refused such a DXF ("Invalid dimension block name.").
+
+**FIXED.** DIMUPT ("Place text manually") acts when a linear, aligned, angular or arc length dimension is made, and
+in its preview: the point that places the dimension line places the words too, as AutoCAD 2021's does (the words of a
+line 40 long given at 8 along it stand there, group 11 at the point, 70 with 128). Radius and diameter dimensions did
+so already.
+
+**FIXED.** Smaller differences from AutoCAD 2021 in dimensions: under DIMSAH an end that names no arrowhead takes
+DIMBLK's (a tick at the first end, DIMBLK _ARCHTICK and DIMBLK2 _DOT, where a filled head was drawn); DIMTEDIT Right,
+and DIMJUST 2, put the arc point of an angle two thirds of the way round (30 degrees of an angle of 45, not 15); MIRROR3D
+of a flat dimension across an upright plane keeps the normal +Z; and a new angle or arc length has the four points on
+Defpoints AutoCAD writes (the points measured, not the ends of its arc).
+
 **FIXED.** MTEXT with stacks is as high as AutoCAD 2021 measures it and its halves stand where AutoCAD explodes them: an
 empty half of a fraction (`\S1/;`, `\S#2;`) takes no height ("H\S1/;" 2.5 high is 3.34 high, it was 5.84), a lower
 half alone of a tolerance is a third of the height higher, and under `\A1` and `\A2` the stack goes to the words of its

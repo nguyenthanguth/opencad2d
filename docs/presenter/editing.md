@@ -5402,6 +5402,18 @@ space-separated `Generation:` flags (`Backwards Upside-down Vertical`), `  No ma
 `Current text style: "<name>"`; invalid style names, shape-file styles, width factors or obliquing angles are refused before
 adding or changing the style.
 
+Each annotation scale of an annotative dimension has its own place for the words, their angle and the dimension line (or
+arc, chord or leader). What moves one of them (DIMTEDIT, DIMEDIT Home and Rotate, a grip, a STRETCH of the line or of
+the words, Text position and Text rotation in Properties) changes the current annotation scale alone: a dimension whose
+words are put at (700, 900) at 1:100 and at (1400, 600) at 1:50 shows each place at its own scale. What moves the
+dimension (MOVE, ROTATE, MIRROR, SCALE, COPY, a block exploded) takes every scale along; a moved origin moves the
+extension lines at every scale, words put by hand staying. A scale added takes the default scale's words and line, and
+ANNORESET gives every scale the current one's.
+
+With DIMUPT on ("Place text manually" in the Fit tab of the Dimension Style Manager), the point that places the
+dimension line of DIMLINEAR, DIMALIGNED, DIMANGULAR or DIMARC places the words too, as DIMTEDIT to that point would;
+DIMJUST is not asked. A line 40 long given at (8, 15) has its words at 8 along it.
+
 A dimension drawn by an annotative dimension style (the Annotative box of the Fit tab in the Dimension Style Manager, which is the
 style's extended data AcadAnnotative, written by Modify and New and copied by Start With) is annotative at the annotation scale of
 its space, as AutoCAD 2021 draws it: its DIMSCALE is that of the scale (50 at 1:50, 1 in a layout), whatever the header says, written

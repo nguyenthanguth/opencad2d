@@ -631,6 +631,8 @@ namespace OpenCAD2D
                 {
                     CadArrays.FollowCopies(c.Document, copies);
                 }
+
+                DrawContextPictures(s.Database);
             });
             c.Session.RaiseDeepCloneEnds(null, pastedObjects.Succeeded ? made : null, pastedObjects.Succeeded);
             c.Session.RaiseInsertEnds(null, null, pastedObjects.Succeeded);
@@ -680,6 +682,7 @@ namespace OpenCAD2D
                 }
 
                 s.Append(c.Space, insert);
+                DrawContextPictures(s.Database);
             });
             c.Session.RaiseDeepCloneEnds(null, null, placed.Succeeded);
             c.Session.RaiseInsertEnds(pasted, null, placed.Succeeded);

@@ -1739,6 +1739,7 @@ namespace OpenCAD2D
                     }
 
                     SyncRasterVariablesUnit(s.Database);
+                    DrawContextPictures(s.Database);
                 }
             );
 
@@ -3453,6 +3454,7 @@ namespace OpenCAD2D
 
                         TakeDrawingStyles(target, c.Database);
                         NameAsBound(target);
+                        DrawContextPictures(target);
                         writtenCount = entities.Count;
                     }
 

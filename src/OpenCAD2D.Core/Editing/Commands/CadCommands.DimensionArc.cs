@@ -468,6 +468,7 @@ namespace OpenCAD2D
                 made.TextRotation = StoredTextRotation(made, textAngle);
             }
 
+            picture = PlacedByHand(style, made, picture, textAt ?? location, textHeight);
             return AddedHandle(Place(c, style, textHeight, made, picture));
         }
 

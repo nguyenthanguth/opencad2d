@@ -709,23 +709,76 @@ namespace OpenCAD2D
             string drawnWords = Words(c, style, made, measured, text, string.Empty);
             words = DimTextDefault(c, style, measured, false);
             double textHeight = TextHeight(c, style);
-            return WithTextAngle(
+            return PlacedByHand(
                 style,
                 made,
-                Linear(
+                WithTextAngle(
                     style,
-                    DrawnScale(c, style),
-                    textHeight,
-                    p1,
-                    p2,
-                    q1,
-                    q2,
-                    drawnWords,
-                    turned: textAngle,
-                    lineAngle: angle
+                    made,
+                    Linear(
+                        style,
+                        DrawnScale(c, style),
+                        textHeight,
+                        p1,
+                        p2,
+                        q1,
+                        q2,
+                        drawnWords,
+                        turned: textAngle,
+                        lineAngle: angle
+                    ),
+                    textAngle
                 ),
-                textAngle
+                location,
+                textHeight
             );
+        }
+
+        /// <summary>
+        /// Under DIMUPT the point that places the dimension line places the words too, as AutoCAD 2021 makes a linear, aligned,
+        /// angular or arc length dimension: what it makes is what DIMTEDIT to that point gives, whatever DIMJUST says. The
+        /// words of a line 40 long given at 8 along it stand there, the record's group 11 at the point and 128 added to its 70.
+        /// An angle's arc point goes two thirds or a third of the way round, as DIMTEDIT writes it.
+        /// </summary>
+        private static List<DxfEntity> PlacedByHand(
+            DxfDimStyleTableRecord style,
+            DxfDimension made,
+            List<DxfEntity> picture,
+            GeoPoint2 at,
+            double textHeight
+        )
+        {
+            if (!style.Dimupt || picture == null)
+            {
+                return picture;
+            }
+
+            switch (made)
+            {
+                case DxfPoint3AngularDimension three:
+                    three.ArcPoint = ArcPointByWords(made, three.ArcPoint, at, true);
+                    break;
+                case DxfLineAngularDimension2 two:
+                    two.ArcPoint = ArcPointByWords(made, two.ArcPoint, at, true);
+                    break;
+                case DxfArcDimension length:
+                {
+                    // Two thirds or a third of the way round from the first end, as for an angle.
+                    GeoPoint2 center = P2(length.CenterPoint);
+                    double from = Math.Atan2(length.XLine1Point.Y - center.Y, length.XLine1Point.X - center.X);
+                    double to = Math.Atan2(length.XLine2Point.Y - center.Y, length.XLine2Point.X - center.X);
+                    double around = Math.Atan2(at.Y - center.Y, at.X - center.X);
+                    double share = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, to) ? 2.0 : 1.0;
+                    double angle = from + CadGrips.Sweep(from, to) * share / 3.0;
+                    double distance = (at - center).Length;
+                    length.ArcPoint = P3(center + Heading(angle) * distance);
+                    break;
+                }
+            }
+
+            made.TextPosition = P3(at);
+            made.UsingDefaultTextPosition = false;
+            return Picture(made, style, textHeight) ?? picture;
         }
 
         /// <summary>
@@ -1646,7 +1699,15 @@ namespace OpenCAD2D
                     };
                 }
 
-                return WithTextAngle(style, made, laid, turned);
+                List<DxfEntity> drawn = PlacedByHand(
+                    style,
+                    made,
+                    WithTextAngle(style, made, laid, turned),
+                    location,
+                    TextHeight(c, style)
+                );
+                AngularDefinitionPoints(made, drawn);
+                return drawn;
             }
 
             while (true)
@@ -4578,7 +4639,7 @@ namespace OpenCAD2D
         {
             try
             {
-                DxfBlockTableRecord block = style.GetArrow(which);
+                DxfBlockTableRecord block = NamedArrow(style, which);
                 return
                     CadArrowheads.IsUser(block)
                     || (
@@ -4600,13 +4661,18 @@ namespace OpenCAD2D
         {
             try
             {
-                return (style.GetArrow(which)?.Name ?? string.Empty).ToUpperInvariant();
+                return (NamedArrow(style, which)?.Name ?? string.Empty).ToUpperInvariant();
             }
             catch (Exception)
             {
                 return string.Empty;
             }
         }
+
+        // The arrowhead block of one end. Under DIMSAH an end that names none takes DIMBLK's, as AutoCAD 2021 draws it: DIMBLK
+        // _ARCHTICK, DIMBLK1 "." and DIMBLK2 _DOT give a tick at the first end and a dot at the second.
+        private static DxfBlockTableRecord NamedArrow(DxfDimStyleTableRecord style, DxfDimArrowFlag which) =>
+            style.GetArrow(which) ?? (style.Dimsah ? style.Dimblk : null);
 
         // Whether words stand between the two extension lines: where they do over the line, AutoCAD 2021 keeps the line of a
         // dimension that has one of its two halves suppressed and its arrowheads outside, as far as the words reach.
@@ -5396,6 +5462,7 @@ namespace OpenCAD2D
                     always
                 );
                 Recorded(dimension, picture);
+                RenewDefinitionPoints(dimension, block, picture);
                 TurnWithUcs(c, s.Database, dimension);
                 MakeAnnotativeAsStyled(c, dimension, named);
 
@@ -5406,6 +5473,44 @@ namespace OpenCAD2D
 
                 s.Added(space, dimension);
             });
+        }
+
+        /// <summary>
+        /// Gives the block of an angle or an arc length just made the points on Defpoints that <see cref="Recorded"/> wrote,
+        /// those AutoCAD 2021 writes: a 3-point angle of (80, 0) and (56.569, 56.569) about (0, 0) with its arc 60 out has
+        /// the vertex, the two points and the arc point (57.956, 15.529), not the ends of its arc.
+        /// </summary>
+        private static void RenewDefinitionPoints(
+            DxfDimension dimension,
+            DxfBlockTableRecord block,
+            List<DxfEntity> picture
+        )
+        {
+            if (
+                !(
+                    dimension is DxfPoint3AngularDimension
+                    || dimension is DxfLineAngularDimension2
+                    || dimension is DxfArcDimension
+                )
+            )
+            {
+                return;
+            }
+
+            foreach (DxfDBPoint old in block.OfType<DxfDBPoint>().ToList())
+            {
+                old.Erase();
+            }
+
+            foreach (DxfDBPoint point in picture.OfType<DxfDBPoint>())
+            {
+                if (string.IsNullOrEmpty(point.Layer))
+                {
+                    point.Layer = "0";
+                }
+
+                block.AppendEntity(point);
+            }
         }
 
         /// <summary>Whether a new dimension is drawn along the axes of a UCS turned about Z (see <see cref="TurnWithUcs"/>).</summary>
