@@ -18,6 +18,10 @@ namespace OpenCAD2D.Wpf
     {
         private const double CellWidth = 110.0;
         private const double LookupWidth = 168.0;
+        private const double RowHeight = 24.0;
+
+        // The rows below the last one in view whose cells are made too, so that Tab and Enter find the next one.
+        private const int RowsAhead = 20;
 
         /// <summary>Makes the dialog over its view model.</summary>
         /// <param name="model">The view model.</param>
@@ -65,6 +69,10 @@ namespace OpenCAD2D.Wpf
         private readonly List<Control[]> _footers = new List<Control[]>();
         private bool _filling;
 
+        // The rows whose cells are made: those down to the lowest one scrolled to, and some beyond. A row of two cells takes
+        // over a millisecond to make and lay out, so a table of 1000 rows made whole took 1.5 s to open, 0.1 s as it is.
+        private int _reach = RowsAhead;
+
         private void Build()
         {
             (int Row, int Column)? had = (Keyboard.FocusedElement as Control)?.Tag as ValueTuple<int, int>?;
@@ -75,18 +83,13 @@ namespace OpenCAD2D.Wpf
                 Head();
             }
 
-            IReadOnlyList<IReadOnlyList<string>> values = Model.Rows;
-            int rows = values.Count;
-            _filling = true;
-            _cells.Sync(
-                values,
-                _built.Count,
-                (r, c, text) => Cell(r, c, _built[c], text),
-                (cell, r, c, text) => Fill(cell, c, text),
-                (cell, r, c) => TableCells.Place(_built[c].IsLookup ? Lookups : Inputs, cell, r + 1, ColumnOf(c))
-            );
+            if (anew && had.HasValue)
+            {
+                _reach = Math.Max(_reach, had.Value.Row + RowsAhead);
+            }
 
-            _filling = false;
+            int rows = Model.Rows.Count;
+            Sync((cell, r, c, text) => Fill(cell, c, text));
 
             foreach (Grid grid in new[] { Inputs, Lookups })
             {
@@ -97,7 +100,7 @@ namespace OpenCAD2D.Wpf
 
                 while (grid.RowDefinitions.Count < rows + 3)
                 {
-                    grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24) });
+                    grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
                 }
             }
 
@@ -110,6 +113,30 @@ namespace OpenCAD2D.Wpf
             if (anew && had.HasValue)
             {
                 _cells.Focus(had.Value.Row, had.Value.Column);
+            }
+        }
+
+        // Brings the cells in step with the rows as far down as they are made.
+        private void Sync(Action<Control, int, int, string> fill)
+        {
+            _filling = true;
+            _cells.Sync(
+                Model.Rows.Take(_reach).ToList(),
+                _built.Count,
+                (r, c, text) => Cell(r, c, _built[c], text),
+                fill,
+                (cell, r, c) => TableCells.Place(_built[c].IsLookup ? Lookups : Inputs, cell, r + 1, ColumnOf(c))
+            );
+            _filling = false;
+        }
+
+        // Makes the cells down to a row and some beyond. Those there are left as they are: one may hold what is being typed.
+        private void Reach(int row)
+        {
+            if (row + RowsAhead > _reach)
+            {
+                _reach = row + RowsAhead;
+                Sync((cell, r, c, text) => { });
             }
         }
 
@@ -128,7 +155,7 @@ namespace OpenCAD2D.Wpf
                 grid.Children.Clear();
                 grid.RowDefinitions.Clear();
                 grid.ColumnDefinitions.Clear();
-                grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24) });
+                grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowHeight) });
             }
 
             _built.AddRange(Model.Columns);
@@ -262,9 +289,11 @@ namespace OpenCAD2D.Wpf
             return box;
         }
 
-        // The two sides scroll their rows together.
+        // The two sides scroll their rows together, and the rows scrolled to get their cells.
         private void OnScroll(object sender, ScrollChangedEventArgs e)
         {
+            Reach((int)Math.Ceiling((e.VerticalOffset + e.ViewportHeight) / RowHeight));
+
             if (e.VerticalChange != 0.0)
             {
                 (ReferenceEquals(sender, InputScroll) ? LookupScroll : InputScroll).ScrollToVerticalOffset(
@@ -279,6 +308,8 @@ namespace OpenCAD2D.Wpf
 
             if (row >= 0)
             {
+                Reach(row);
+                UpdateLayout();
                 _cells.Focus(row, column);
             }
         }

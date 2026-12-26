@@ -122,6 +122,8 @@ namespace OpenCAD2D
             ["DISTANCE"] = "The distance DIST measured last, in drawing units.",
             ["AREA"] = "The area AREA measured last, in square drawing units.",
             ["PERIMETER"] = "The perimeter, or length, AREA or LIST measured last, in drawing units.",
+            ["LASTANGLE"] =
+                "The angle the last line or arc drawn ran at, at its end, in the angle units of the drawing.",
             ["LASTPOINT"] =
                 "The last point given, in the current coordinate system. A relative point such as @10,0 is measured from it.",
 

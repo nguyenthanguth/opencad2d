@@ -232,7 +232,7 @@ namespace OpenCAD2D
             double x = at.X(placed.X, placed.Y);
             double y = at.Y(placed.X, placed.Y);
 
-            if (entity is DxfCircle || entity is DxfArc)
+            if (entity is DxfCircle || (entity is DxfArc swept && !IsUnswept(swept)))
             {
                 double radius = (entity is DxfCircle circle ? circle.Radius : ((DxfArc)entity).Radius) * at.Scale;
                 list.Add(new DisplayArc2(x, y, radius, 0.0, 2.0 * Math.PI, style, handle, layer));
@@ -241,6 +241,32 @@ namespace OpenCAD2D
 
             list.Add(new DisplayPolyline2(x, y, x, y, style, handle, layer) { IsSampled = entity is DxfPolyline });
         }
+
+        /// <summary>
+        /// Whether an arc's record gives it the same start and end angle, which AutoCAD 2021 draws as the one point at that
+        /// angle: of radius 10 about the origin from 30 to 30 degrees it is the point (8.66, 5). An arc from 0 to 360
+        /// degrees is the whole circle, so the two groups are compared as written and not turned into one turn.
+        /// </summary>
+        private static bool IsUnswept(DxfArc arc)
+        {
+            // Angles more than that apart once turned into one turn are apart as written too.
+            double turned = Math.Abs(arc.EndAngle - arc.StartAngle);
+
+            if (turned > 1E-6 && turned < 2.0 * Math.PI - 1E-6)
+            {
+                return false;
+            }
+
+            return Math.Abs(Written(51, 360.0) - Written(50, 0.0)) <= UnsweptDegrees;
+
+            double Written(int code, double fallback) =>
+                GeometryHelper.Export.Numbers.TryRead(arc.Item.File.ValueOf(arc.Item, code), out double value)
+                    ? value
+                    : fallback;
+        }
+
+        // Two angles of an arc no further apart than this are one, in degrees.
+        private const double UnsweptDegrees = 1E-9;
 
         /// <summary>Where the dot of an entity of no size is, in the coordinates of its shapes; null where it is none.</summary>
         private static GeoPoint3? DotOf(DxfEntity entity)
@@ -255,6 +281,8 @@ namespace OpenCAD2D
                     return circle.Center;
                 case DxfArc arc when arc.Radius >= 0.0 && arc.Radius <= slack:
                     return arc.Center;
+                case DxfArc arc when IsUnswept(arc):
+                    return arc.StartPoint;
                 case DxfPolyline polyline when polyline.NumberOfVertices > 0:
                     GeoPoint3 first = polyline.GetPoint3dAt(0);
 

@@ -109,6 +109,19 @@ namespace OpenCAD2D
         /// </summary>
         internal bool SupportsDeferredSnap { get; private set; }
 
+        /// <summary>
+        /// Whether PER and TAN here are not drawn from the last point: XLINE's first point, which AutoCAD 2021 works out once
+        /// the through point is given, and REVCLOUD's first point.
+        /// </summary>
+        internal bool NoSnapFromLastPoint { get; private set; }
+
+        /// <summary>Marks a point prompt whose PER and TAN are not drawn from the last point (<see cref="NoSnapFromLastPoint"/>).</summary>
+        internal CadPrompt WithoutSnapFromLastPoint()
+        {
+            NoSnapFromLastPoint = true;
+            return this;
+        }
+
         /// <summary>The deferred Perpendicular/Tangent target picked at the preceding point prompt, if any.</summary>
         internal CadDeferredSnap DeferredFrom { get; private set; }
 

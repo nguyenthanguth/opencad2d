@@ -208,7 +208,13 @@ namespace OpenCAD2D
                 case "Dim style":
                 {
                     string name = text.Length > 0 && db.DimStyleTable.Has(text) ? db.DimStyleTable[text].Name : null;
-                    write = e => ((DxfLeader)e).DimensionStyleName = name;
+                    // The style picked, the one the leader has too, takes its overrides away, as it does a dimension's.
+                    write = e =>
+                    {
+                        var leader = (DxfLeader)e;
+                        leader.DimensionStyleName = name;
+                        leader.SetFromStyle();
+                    };
                     error = name != null ? null : "Dimension style \"" + text + "\" not found.";
                     return true;
                 }

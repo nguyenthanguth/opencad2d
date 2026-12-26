@@ -3580,6 +3580,21 @@ namespace OpenCAD2D
                 Prompt.FromZ(LastPointZ);
             }
 
+            // PER and TAN at a point prompt with nothing to draw them from are drawn from the last point, as AutoCAD 2021 draws
+            // them at RECTANG's first corner; not where the prompt takes the object to work the point out later.
+            if (
+                Prompt.Kind == CadPromptKind.Point
+                && !Prompt.BasePoint.HasValue
+                && !Prompt.SnapFrom.HasValue
+                && !Prompt.SupportsDeferredSnap
+                && Prompt.DeferredFrom == null
+                && !Prompt.TouchesOnly
+                && !Prompt.NoSnapFromLastPoint
+            )
+            {
+                Prompt.SnappingFrom(LastPoint);
+            }
+
             _repeatAsked = true;
 
             // A transparent command's prompts are written after ">>", as AutoCAD's; a form of AutoLISP typed at a prompt asks without them.

@@ -548,7 +548,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            GeoVector3 along = text.Direction;
+            GeoVector3 along = text.ReadingDirection;
             along = new GeoVector3(along.X, along.Y, 0.0);
 
             if (!(along.Length > tolerance.EqualVector))

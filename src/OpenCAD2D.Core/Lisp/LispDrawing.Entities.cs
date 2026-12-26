@@ -3135,6 +3135,14 @@ namespace OpenCAD2D.Lisp
             CompletePoints(type, groups);
             LeaveOutEmbedded(type, groups);
             LispEntityData.TurnMText(type, new List<KeyValuePair<int, object>>(), groups);
+
+            // AutoCAD 2021 gives an MTEXT of a normal and of neither 11 nor 50 the world x axis, whatever the normal: without
+            // it the drawing would take the x axis of the normal's own system.
+            if (type == "MTEXT" && groups.Exists(p => p.Key == 210) && !groups.Exists(p => p.Key == 11 || p.Key == 50))
+            {
+                groups.Add(new KeyValuePair<int, object>(11, new[] { 1.0, 0.0, 0.0 }));
+            }
+
             TakeLinetypeAndColour(session.Document.Database, groups);
 
             DefaultRadius(lisp, type, groups);

@@ -663,7 +663,7 @@ namespace OpenCAD2D
             int first = groups.FindIndex(g => g.Key == 302);
             int until = first < 0 ? groups.Count : first;
             GeoPoint3 at = PointAt(groups, 0, until, 12, words.Location);
-            Put(groups, 0, until, 12, at + words.Direction.Normalize() * (((int)alignment - was) * width / 2.0));
+            Put(groups, 0, until, 12, at + words.ReadingDirection.Normalize() * (((int)alignment - was) * width / 2.0));
             mleader.SetContextData(groups);
         }
 
@@ -714,7 +714,7 @@ namespace OpenCAD2D
             double width = layout.ActualWidth;
             double height = layout.ActualHeight;
             double line = Math.Min(words.TextHeight, height);
-            GeoVector3 along = words.Direction.Normalize();
+            GeoVector3 along = words.ReadingDirection.Normalize();
             GeoVector3 up = words.Normal.CrossProduct(along);
             double gap = mleader.LandingGap * mleader.Scale;
             int column = ((int)words.Attachment - 1) % 3;

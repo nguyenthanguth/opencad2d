@@ -197,7 +197,7 @@ namespace OpenCAD2D
             if (entity is DxfMText mtext)
             {
                 CadMTextLayout layout = document.LayoutOf(mtext);
-                GeoVector3 direction = mtext.Direction;
+                GeoVector3 direction = mtext.ReadingDirection;
                 double length = Math.Sqrt(direction.X * direction.X + direction.Y * direction.Y);
                 double ax = length > 1E-12 ? direction.X / length : 1.0;
                 double ay = length > 1E-12 ? direction.Y / length : 0.0;

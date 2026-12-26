@@ -999,7 +999,7 @@ namespace OpenCAD2D
             string annotation = AnnotationScaleOf(space);
             DxfViewport sheet = isModel ? null : SheetViewportOf(space);
             HashSet<string> sheetFrozen = FrozenOnSheet(sheet);
-            List<DxfLayerViewportProperties> sheetLooks = LooksIn(sheet);
+            List<DxfLayerViewportProperties> sheetLooks = LooksIn(_database, sheet);
             string sheetLooksKey = sheetLooks == null ? null : ModelOverrideKey(null, "sheet", sheetLooks);
             double msLtFactor = ModelSpaceLinetypeScaleFactor(isModel);
 
@@ -4234,6 +4234,23 @@ namespace OpenCAD2D
             }
 
             Shapes:
+            // An arc that starts where it ends has no shape of its own: GeometryHelper takes it for the whole circle.
+            if (entity is DxfArc unswept && IsUnswept(unswept))
+            {
+                AddDot(
+                    entity,
+                    frame,
+                    lifting: frame.Depth > 0 ? frame.Transform3D : null,
+                    frame.Depth == 0 ? _projection : null,
+                    frame.Depth == 0 && _projection != null ? Affine2.Identity : frame.Matrix,
+                    list,
+                    style,
+                    handle,
+                    layerName
+                );
+                return;
+            }
+
             IReadOnlyList<object> shapes = entity.GeometryOrOne(out object one);
             bool mask = entity is DxfWipeout;
             bool fill = entity is DxfSolid && _fill;
@@ -5660,7 +5677,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>How the layers a viewport overrides look in it, in the order of the layer table; null where it overrides none.</summary>
-        private List<DxfLayerViewportProperties> LooksIn(DxfViewport viewport)
+        private static List<DxfLayerViewportProperties> LooksIn(DxfDatabase database, DxfViewport viewport)
         {
             if (viewport == null)
             {
@@ -5669,7 +5686,7 @@ namespace OpenCAD2D
 
             List<DxfLayerViewportProperties> looks = null;
 
-            foreach (DxfLayerTableRecord layer in _database.LayerTable)
+            foreach (DxfLayerTableRecord layer in database.LayerTable)
             {
                 if (layer.HasViewportOverrides(viewport))
                 {
@@ -5697,6 +5714,22 @@ namespace OpenCAD2D
             }
 
             return states;
+        }
+
+        /// <summary>
+        /// Has what is drawn loose from here on drawn as the paper of the drawing's current layout draws it, for a preview:
+        /// left out on a layer the sheet's own viewport freezes, and in that viewport's overrides of the layer, so that a
+        /// rectangle dragged on a layer VPLAYER made green on the sheet is green. Model space, a floating viewport worked
+        /// through and the Block Editor draw it as it is.
+        /// </summary>
+        /// <param name="document">The drawing previewed in, whose layers are read; this builder may draw a copy of its objects.</param>
+        /// <returns>This builder.</returns>
+        internal DisplayBuilder AsOnSheetOf(CadDocument document)
+        {
+            DxfViewport sheet = CadViewportLayerEditor.SheetViewport(document.WorkingSpace);
+            _sheetFrozen = FrozenOnSheet(sheet);
+            DrawLayersAs(StatesOf(LooksIn(document.Database, sheet)));
+            return this;
         }
 
         /// <summary>Has the layers of the sheet's overrides drawn so from here on, null for the layers as they are.</summary>
@@ -5833,7 +5866,7 @@ namespace OpenCAD2D
         /// </summary>
         private DisplayList2 ModelSeenThrough(DxfViewport viewport, GeoTransform3 projection)
         {
-            List<DxfLayerViewportProperties> looks = LooksIn(viewport);
+            List<DxfLayerViewportProperties> looks = LooksIn(_database, viewport);
             string scaleName = ViewportScale(viewport);
             bool visibilityDiffers =
                 _modelCache != null && _modelCache.AnnotativeSeen && _allVisible != _database.AnnoAllVisible;
@@ -6589,12 +6622,12 @@ namespace OpenCAD2D
         // False for a DWG, which AutoCAD opens as stored, and where there is nothing to fit: a definition, a mirrored or a
         // vertical text, two points at one place, and words the drawing's fonts do not measure.
         /// <summary>
-        /// Writes into the fitted and aligned TEXT of a drawing opened from a DXF the width factor or the height that fills
-        /// its two points, where they are not so already, as AutoCAD 2021 does on opening: "Steel column" in txt.shx, 5 high
-        /// from (0, 0) to (100, 0) set to Fit with a width factor of 1 is saved with 1.875. Only a text whose letters are
-        /// read is measured; one in a font that is not found keeps what the file says, and so does one with %%c in a TrueType
-        /// font, whose diameter sign the library does not measure as AutoCAD does ("%%c25" of tahoma.ttf aligned over 100 is
-        /// saved 45.67 high by AutoCAD and measured 40.41).
+        /// Writes into the fitted and aligned TEXT and ATTRIB of a drawing opened from a DXF the width factor or the height
+        /// that fills its two points, where they are not so already, as AutoCAD 2021 does on opening: "Steel column" in
+        /// txt.shx, 5 high from (0, 0) to (100, 0) set to Fit with a width factor of 1 is saved with 1.875. Only a text whose
+        /// letters are read is measured; one in a font that is not found keeps what the file says, and so does one with %%c in
+        /// Ebrima, Gadugi, Leelawadee UI, Segoe UI Light or Segoe UI Semibold, whose diameter sign AutoCAD draws from a linked
+        /// font at a size the library does not measure ("%%c" of ebrima.ttf 100 high is 143.17 wide).
         /// </summary>
         /// <param name="document">The document opened.</param>
         /// <param name="cancellationToken">What stops the opening.</param>
@@ -6612,34 +6645,66 @@ namespace OpenCAD2D
                         cancellationToken.ThrowIfCancellationRequested();
                     }
 
-                    if (
-                        !(entity is DxfDBText text)
-                        || (
-                            text.HorizontalMode != DxfTextHorizontalMode.TextAlign
-                            && text.HorizontalMode != DxfTextHorizontalMode.TextFit
-                        )
-                        || text.VerticalMode != DxfTextVerticalMode.TextBase
-                        || (
-                            text.TextString.IndexOf("%%c", StringComparison.OrdinalIgnoreCase) >= 0
-                            && document.IsTrueTypeText(text)
-                        )
-                        || !builder.TryFitToPoints(text, out double fit, out _)
-                        || Math.Abs(fit - 1.0) <= 1E-9
-                    )
+                    if (entity is DxfDBText own)
                     {
-                        continue;
+                        builder.FitTextAsRead(own);
                     }
-
-                    if (text.HorizontalMode == DxfTextHorizontalMode.TextAlign)
+                    else if (entity is DxfBlockReference reference)
                     {
-                        text.Height *= fit;
-                    }
-                    else
-                    {
-                        text.WidthFactor *= fit;
+                        foreach (DxfAttributeReference attribute in reference.AttributeCollection)
+                        {
+                            builder.FitTextAsRead(attribute);
+                        }
                     }
                 }
             }
+        }
+
+        // The families whose list of linked fonts opens with a scaled entry: the library measures their %%c by the face's own
+        // U+00D8, where AutoCAD 2021 draws a linked letter.
+        private static readonly string[] ScaledLinks =
+        {
+            "Ebrima",
+            "Gadugi",
+            "Leelawadee UI",
+            "Segoe UI Light",
+            "Segoe UI Semibold",
+        };
+
+        private void FitTextAsRead(DxfDBText text)
+        {
+            if (
+                (
+                    text.HorizontalMode != DxfTextHorizontalMode.TextAlign
+                    && text.HorizontalMode != DxfTextHorizontalMode.TextFit
+                )
+                || text.VerticalMode != DxfTextVerticalMode.TextBase
+                || (
+                    text.TextString.IndexOf("%%c", StringComparison.OrdinalIgnoreCase) >= 0
+                    && _document.IsTrueTypeText(text)
+                    && HasScaledLinks(Style(text.TextStyleName).Face)
+                )
+                || !TryFitToPoints(text, out double fit, out _)
+                || Math.Abs(fit - 1.0) <= 1E-9
+            )
+            {
+                return;
+            }
+
+            if (text.HorizontalMode == DxfTextHorizontalMode.TextAlign)
+            {
+                text.Height *= fit;
+            }
+            else
+            {
+                text.WidthFactor *= fit;
+            }
+        }
+
+        private static bool HasScaledLinks(CadFontFace face)
+        {
+            string family = CadTextInk.Of(face, face.Bold, face.Italic).TrueType?.TypeFace;
+            return ScaledLinks.Contains(family, StringComparer.OrdinalIgnoreCase);
         }
 
         private bool TryFitToPoints(DxfDBText text, out double factor, out double direction)
@@ -7827,7 +7892,7 @@ namespace OpenCAD2D
                 attach <= 3 ? 3
                 : attach <= 6 ? 2
                 : 1;
-            GeoVector3 direction = text.Direction;
+            GeoVector3 direction = text.ReadingDirection;
             double twistOffset = ShouldMatchPaperOrientation(cacheKey ?? text, frame) ? _viewportTwist : 0.0;
             double rotation = Math.Atan2(direction.Y, direction.X) - twistOffset;
             Affine2 own = frame.Matrix;
@@ -7917,7 +7982,7 @@ namespace OpenCAD2D
                 Math.Abs(normal.Z) < flat ? new GeoVector3(normal.X, normal.Y, normal.Z < 0.0 ? -flat : flat) : normal
             );
             GeoVector3 n = axes.ToWorld(GeoVector3.ZAxis);
-            GeoVector3 direction = text.Direction;
+            GeoVector3 direction = text.ReadingDirection;
             double out1 = (direction.X * n.X) + (direction.Y * n.Y) + (direction.Z * n.Z);
             var along = new GeoVector3(
                 direction.X - (out1 * n.X),

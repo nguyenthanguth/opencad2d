@@ -4,6 +4,36 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** The variables LASTANGLE and SNAPANG.
+
+**FIXED.** A sheet's layer overrides apply to the shapes drawn while a command runs (rubber shapes, grip stretch, paste,
+a long polyline), and LAYERSTATE's "restore as viewport overrides" on a sheet with no viewport active writes to the
+sheet's viewport, not the layer table.
+
+**FIXED.** PER and TAN at a first point are drawn from LASTPOINT, as AutoCAD 2021 draws them; an arc that ends at its
+start angle is a dot, not a circle; PER takes nothing on a polyline's dot; VIEWCTR stands at ELEVATION; a long LASTPOINT
+is offered with an exponent; a negative FILLETRAD is refused.
+
+**FIXED.** A Remote command that fails after it changed another drawing names that drawing among the others.
+
+**FIXED.** The dialog of a long lookup table opens at once (1,000 rows: from 1.3 to 2.6 s to 0.07 s); a hatch picked in
+open space among 20,000 blocks with dimensions or wipeouts from 1.5 to 2.8 s to 0.2 s; toggling objects in a large
+selection does not walk the selection.
+
+**FIXED.** A dimension style picked for a leader takes its overrides away, as AutoCAD 2021 does; the alternate unit
+formats are spelled "Architectural (Stacked)" and "Fractional (Stacked)".
+
+**FIXED.** PASTECLIP puts its base point at the insertion point's height, ELEVATION for a 2D point, as PASTEBLOCK does,
+and COPYCLIP's base point is on the construction plane.
+
+**FIXED.** An MTEXT whose width is at most a tenth of its height does not wrap.
+
+**CHANGED.** With GeometryHelper's newest library: an MTEXT of neither group 11 nor 50 has the world x axis for its
+`Direction` whatever its normal (drawn as before), and `entmake` of one with a normal alone writes it; a fitted or aligned
+ATTRIB of a DXF is fitted on opening; "%%c" of a TEXT in Tahoma and the like, set to Fit or Aligned, is fitted on opening,
+and `textbox` gives the letter of the font Windows links (68.77 wide and 60.17 high at 100; it is still drawn as the
+face's own U+00D8); MTEXT in columns has its width, height and extents.
+
 **FIXED.** `\T` in a TrueType font is as AutoCAD 2021 sets it: a letter moves the pen by its own advance and the rest of
 the tracking times the font's average width, not by its advance times the tracking, the last letter too, in each half of a
 stack as well, and the extents reach the tracked width ("BBBB" of Arial 9 high at `\T0.75;` is 26.40 wide, where it was

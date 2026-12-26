@@ -249,7 +249,7 @@ namespace OpenCAD2D.Lisp
                             code == '%' ? '%'
                             : code == 'd' ? (unicode ? 0xB0 : 127)
                             : code == 'p' ? (unicode ? 0xB1 : 128)
-                            : !strokes && font.GlyphOf(0x2205) == null ? 0xD8
+                            : !strokes && ((DxfTrueTypeFont)font).TextGlyphOf(0x2205) == null ? 0xD8
                             : unicode ? 0x2205
                             : 129;
                         i += 3;
@@ -313,6 +313,16 @@ namespace OpenCAD2D.Lisp
                     }
 
                     line.Add(font, glyph, number, widthFactor, height);
+                }
+                else if (
+                    !strokes
+                    && font.GlyphOf(number) == null
+                    && ((DxfTrueTypeFont)font).TextGlyphOf(number) is DxfFont.Glyph linked
+                )
+                {
+                    // A letter of a font linked to the face is boxed as one the face lacks, from the pen to the pen past it:
+                    // "%%c" of tahoma.ttf 100 high is (0, 0) to (68.771, 60.175).
+                    glyph = new DxfFont.Glyph(linked.Advance, new[] { 0.0, linked.Advance }, linked.Ys);
                 }
 
                 // The sides of a TrueType box are those of the first and the last letter with ink, not of one that reaches
@@ -516,7 +526,7 @@ namespace OpenCAD2D.Lisp
                 else
                 {
                     var mtext = (DxfMText)entity;
-                    turn = Math.Atan2(mtext.Direction.Y, mtext.Direction.X);
+                    turn = Math.Atan2(mtext.ReadingDirection.Y, mtext.ReadingDirection.X);
                     var level = (DxfMText)upright;
                     level.Normal = GeoVector3.ZAxis;
                     level.Location = mtext.Location;

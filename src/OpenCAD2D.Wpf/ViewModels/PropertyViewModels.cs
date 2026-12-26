@@ -107,8 +107,8 @@ namespace OpenCAD2D.Wpf
         internal Func<bool> PickAgainChanges { private get; set; }
 
         /// <summary>
-        /// Gets whether picking the value the row already has changes something: a Dim style, which takes a dimension's
-        /// overrides off, as AutoCAD 2021 does.
+        /// Gets whether picking the value the row already has changes something: a Dim style, which takes a dimension's or a
+        /// leader's overrides off, as AutoCAD 2021 does.
         /// </summary>
         internal bool TakesPickAgain =>
             !IsReadOnly && !Varies && Label == "Dim style" && PickAgainChanges?.Invoke() == true;

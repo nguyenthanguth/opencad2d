@@ -516,7 +516,13 @@ namespace OpenCAD2D
                 _styleOblique = text.StyleOblique;
                 _h = text.TextHeight;
                 _columns = text.HasColumns;
-                _width = _columns ? text.ColumnWidth : Math.Max(0.0, text.Width);
+
+                // AutoCAD 2021 wraps nothing at a width of at most a tenth of the height, as at none (a width of 1 at a height
+                // of 10; 1.0000001 wraps).
+                _width =
+                    _columns ? text.ColumnWidth
+                    : text.Width > _h / 10.0 * (1.0 + 1E-9) ? text.Width
+                    : 0.0;
             }
 
             public void Build()

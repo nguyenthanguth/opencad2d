@@ -368,7 +368,7 @@ namespace OpenCAD2D
         {
             if (text is DxfMText words)
             {
-                return Math.Atan2(words.Direction.Y, words.Direction.X);
+                return Math.Atan2(words.ReadingDirection.Y, words.ReadingDirection.X);
             }
 
             var line = (DxfDBText)text;

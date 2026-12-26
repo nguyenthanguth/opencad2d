@@ -945,8 +945,9 @@ objects are scaled by the temporary drawing's INSUNITS as objects copied here ar
 
 The base point has a height as well as a place. PASTECLIP and PASTEBLOCK put it at the insertion point in all three
 coordinates: a line at Z 50 copied with COPYCLIP (whose base point is on the plane of the UCS) and pasted at `1000,500,30` is at Z 80,
-and the same line copied with COPYBASE by the base point `0,0,50` and pasted at `1000,500,80` is at Z 80. After
-COPYCLIP, PASTECLIP at a point typed with no Z and not snapped leaves the objects at their own heights above the UCS.
+and the same line copied with COPYBASE by the base point `0,0,50` and pasted at `1000,500,80` is at Z 80. A point typed
+with no Z and not snapped is at ELEVATION, and COPYCLIP's and CUTCLIP's base point is on the construction plane (the UCS
+raised by ELEVATION), so that a copy and a paste at one ELEVATION leave the objects at their own heights.
 
 The objects turn with the UCS: their coordinates to the UCS they were copied in are their coordinates to the UCS they are
 pasted in, as AutoCAD 2021's WBLOCK and INSERT place them (measured in accoreconsole; its clipboard cannot be asked there).
@@ -5704,6 +5705,17 @@ AutoCAD 2021's Express Tools for texts. A command that opens a dialog in AutoCAD
 - **REVERT** opens the drawing's file again and drops the changes, after `Abandon changes to plan.dwg? [Yes/No] <No>:`.
   A drawing never saved, or whose file is gone, has nothing to go back to and keeps its changes; one opened read-only
   is opened read-only again. AutoCAD 2021's SUPERHATCH is not there.
+
+### Points, angles and leaders as AutoCAD 2021 has them
+
+- PER and TAN at a first point (the first corner of RECTANG, the centre of CIRCLE, the start of INSERT, TEXT or a
+  dimension) are drawn from LASTPOINT. LINE, the first point of XLINE and the circles that wait for more points defer
+  them as before.
+- LASTANGLE is the way the last line, arc or polyline drawn ran at its end, in the UCS; UNDO does not put it back.
+  SNAPANG is the drawing's snap angle, and VIEWCTR stands at ELEVATION.
+- An arc whose end angle is its start angle is a dot (0 to 360 degrees is a whole circle).
+- A dimension style picked for a leader, the one it has or another, takes the leader's overrides away.
+- An MTEXT whose width is at most a tenth of its height does not wrap.
 
 ### Hatches: what bounds them, what moves them, origin and turned axes
 

@@ -179,7 +179,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> ConvertPstyles(CadCommandContext c)
         {
-            if (string.CompareOrdinal(c.Database.Version ?? "AC1032", "AC1015") < 0)
+            if (CadDrawingFile.IsBefore(c.Database, "AC1015"))
             {
                 c.Write("CONVERTPSTYLES requires a drawing of R2000 (AC1015) or later.");
                 yield break;

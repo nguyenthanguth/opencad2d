@@ -2024,18 +2024,15 @@ namespace OpenCAD2D
                 }
 
                 // Nor Nearest or Perpendicular: AutoCAD 2021 gives them on the sides of a frame's rows alone (probe GHTH2).
-                // No Nearest either on the dot of a polyline of no length, which it gives END alone.
-                if (
-                    !inside
-                    && !hasAnalytical
-                    && Has(CadSnapModes.Nearest)
-                    && !(sampled && (b - a).Length <= Tolerance.EqualPoint)
-                )
+                // Nor Nearest or Perpendicular on the dot of a polyline of no length, which it gives END alone.
+                bool dot = sampled && (b - a).Length <= Tolerance.EqualPoint;
+
+                if (!inside && !hasAnalytical && !dot && Has(CadSnapModes.Nearest))
                 {
                     nearest.Add(new Candidate(CadSnapKind.Nearest, foot, item.Handle, reach));
                 }
 
-                if (!inside && !hasAnalytical && basePoint.HasValue && Has(CadSnapModes.Perpendicular))
+                if (!inside && !hasAnalytical && !dot && basePoint.HasValue && Has(CadSnapModes.Perpendicular))
                 {
                     GeoPoint2 perpendicular = Foot(basePoint.Value, a, b, out double t);
                     double slack = Tolerance.EqualPoint / Math.Max((b - a).Length, Tolerance.EqualPoint);

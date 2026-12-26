@@ -834,7 +834,7 @@ namespace OpenCAD2D
 
             foreach (DxfMText words in picture.OfType<DxfMText>())
             {
-                GeoVector3 direction = words.Direction;
+                GeoVector3 direction = words.ReadingDirection;
 
                 if (dimension.TextRotation != 0.0)
                 {

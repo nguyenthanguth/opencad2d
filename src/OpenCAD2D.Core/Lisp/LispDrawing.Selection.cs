@@ -968,7 +968,7 @@ namespace OpenCAD2D.Lisp
 
                 if (!pairs.Exists(p => p.Key == 11))
                 {
-                    GeoVector3 direction = text.Direction;
+                    GeoVector3 direction = text.ReadingDirection;
                     pairs.Add(LispEntityData.Pair(11, new[] { direction.X, direction.Y, direction.Z }));
                 }
 
