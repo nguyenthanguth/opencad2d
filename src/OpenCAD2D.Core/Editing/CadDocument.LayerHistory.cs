@@ -70,7 +70,9 @@ namespace OpenCAD2D
                 !LayerPreviousMode
                 || _layerRestoring
                 || !planned.Any(r =>
-                    r.Kind == CadEditRecordKind.TableChanged || r.Kind == CadEditRecordKind.SettingChanged
+                    r.Kind == CadEditRecordKind.TableChanged
+                    || r.Kind == CadEditRecordKind.SettingChanged
+                    || CadLayerSnapshot.IsViewportFreeze(r)
                 )
             )
             {
@@ -84,10 +86,13 @@ namespace OpenCAD2D
                     _layerBefore = CadLayerSnapshot.Take(Database);
                 }
 
+                _layerBefore.Watch(this, planned);
                 return null;
             }
 
-            return CadLayerSnapshot.Take(Database);
+            CadLayerSnapshot taken = CadLayerSnapshot.Take(Database);
+            taken.Watch(this, planned);
+            return taken;
         }
 
         /// <summary>Keeps what an edit changed in the layers' settings as a set of its own, where it was not part of a group or a set.</summary>
@@ -113,7 +118,7 @@ namespace OpenCAD2D
 
         private void KeepLayers(CadLayerSnapshot before, bool joinsStep)
         {
-            CadLayerChange change = before.ChangeTo(Database, ++_layerSequence);
+            CadLayerChange change = before.ChangeTo(this, ++_layerSequence);
 
             if (change == null)
             {
@@ -155,7 +160,7 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("*No previous layer status*");
             }
 
-            List<CadEditRecord> planned = change.Plan(Database, notes);
+            List<CadEditRecord> planned = change.Plan(this, notes);
             _layerChanges.Remove(change);
 
             if (planned.Count == 0)
@@ -169,7 +174,7 @@ namespace OpenCAD2D
 
             try
             {
-                CadEditResult result = ApplyEdit("LAYERP", planned, s => change.Apply(s.Database));
+                CadEditResult result = ApplyEdit("LAYERP", planned, change.Apply);
 
                 if (!result.Succeeded)
                 {
@@ -352,11 +357,172 @@ namespace OpenCAD2D
             || layer.Transparency.ToString() != Transparency.ToString();
     }
 
-    /// <summary>The settings of every layer and the current layer at one moment.</summary>
+    /// <summary>The layers a viewport had frozen.</summary>
+    internal sealed class CadViewportFreezes
+    {
+        public CadViewportFreezes(DxfViewport viewport)
+        {
+            Viewport = viewport.Handle;
+            Layers = Frozen(viewport);
+        }
+
+        public string Viewport { get; }
+
+        /// <summary>The names, in ordinal order.</summary>
+        public List<string> Layers { get; }
+
+        public static List<string> Frozen(DxfViewport viewport) =>
+            viewport.GetFrozenLayers().Select(l => l.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>The viewport overrides a layer had in one viewport; a value that is null was not overridden.</summary>
+    internal sealed class CadOverrideLook
+    {
+        private DxfColor _color;
+        private string _linetype;
+        private DxfLineWeight? _lineWeight;
+        private DxfTransparency? _transparency;
+        private string _plotStyle;
+
+        public string Viewport { get; private set; }
+
+        public string Layer { get; private set; }
+
+        public static CadOverrideLook Of(DxfLayerTableRecord layer, DxfViewport viewport)
+        {
+            DxfLayerViewportProperties set = layer.GetViewportOverrides(viewport);
+            return new CadOverrideLook
+            {
+                Viewport = viewport.Handle,
+                Layer = layer.Name,
+                _color = set.IsColorOverridden ? set.Color : null,
+                _linetype = set.IsLinetypeOverridden ? set.Linetype : null,
+                _lineWeight = set.IsLineWeightOverridden ? set.LineWeight : (DxfLineWeight?)null,
+                _transparency = set.IsTransparencyOverridden ? set.Transparency : (DxfTransparency?)null,
+                _plotStyle = set.IsPlotStyleOverridden ? set.PlotStyleName : null,
+            };
+        }
+
+        public bool Differs(CadOverrideLook now) =>
+            now._color?.ToString() != _color?.ToString()
+            || !string.Equals(now._linetype, _linetype, StringComparison.OrdinalIgnoreCase)
+            || now._lineWeight != _lineWeight
+            || now._transparency?.ToString() != _transparency?.ToString()
+            || !string.Equals(now._plotStyle, _plotStyle, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Writes the overrides back, taking out those the layer had not.</summary>
+        public void Apply(DxfLayerTableRecord layer, DxfViewport viewport)
+        {
+            DxfLayerViewportProperties set = layer.GetViewportOverrides(viewport);
+
+            if (_color != null)
+            {
+                set.Color = _color;
+            }
+            else if (set.IsColorOverridden)
+            {
+                set.RemoveColorOverride();
+            }
+
+            if (_linetype != null)
+            {
+                set.Linetype = _linetype;
+            }
+            else if (set.IsLinetypeOverridden)
+            {
+                set.RemoveLinetypeOverride();
+            }
+
+            if (_lineWeight.HasValue)
+            {
+                set.LineWeight = _lineWeight.Value;
+            }
+            else if (set.IsLineWeightOverridden)
+            {
+                set.RemoveLineWeightOverride();
+            }
+
+            if (_transparency.HasValue)
+            {
+                set.Transparency = _transparency.Value;
+            }
+            else if (set.IsTransparencyOverridden)
+            {
+                set.RemoveTransparencyOverride();
+            }
+
+            if (_plotStyle != null)
+            {
+                set.PlotStyleName = _plotStyle;
+            }
+            else if (set.IsPlotStyleOverridden)
+            {
+                set.RemovePlotStyleOverride();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The settings of every layer and the current layer at one moment, and of the viewports an edit is about to write in:
+    /// their frozen layers and the layers' overrides in them.
+    /// </summary>
     internal sealed class CadLayerSnapshot
     {
         private readonly List<CadLayerLook> _looks = new List<CadLayerLook>();
+        private readonly List<CadViewportFreezes> _freezes = new List<CadViewportFreezes>();
+        private readonly List<CadOverrideLook> _overrides = new List<CadOverrideLook>();
+        private readonly HashSet<string> _watched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private string _current;
+
+        public static bool IsViewportFreeze(CadEditRecord record) =>
+            record.Kind == CadEditRecordKind.PropertyChanged && record.Property == "VP Freeze";
+
+        /// <summary>Keeps what the viewports and overrides the records name have now, where not kept already.</summary>
+        public void Watch(CadDocument document, IReadOnlyList<CadEditRecord> planned)
+        {
+            IReadOnlyList<DxfViewport> all = null;
+
+            foreach (CadEditRecord record in planned)
+            {
+                if (
+                    IsViewportFreeze(record)
+                    && _watched.Add(record.Handle)
+                    && document.FindEntity(record.Handle) is DxfViewport frozen
+                )
+                {
+                    _freezes.Add(new CadViewportFreezes(frozen));
+                }
+
+                if (record.OverrideLayer == null || !document.Database.LayerTable.Has(record.OverrideLayer))
+                {
+                    continue;
+                }
+
+                DxfLayerTableRecord layer = document.Database.LayerTable[record.OverrideLayer];
+                IEnumerable<DxfViewport> viewports;
+
+                if (record.OverrideViewport != null)
+                {
+                    viewports = document.FindEntity(record.OverrideViewport) is DxfViewport one
+                        ? new[] { one }
+                        : Array.Empty<DxfViewport>();
+                }
+                else
+                {
+                    viewports = (all ?? (all = CadViewportLayerEditor.AllLayoutViewports(document))).Where(
+                        layer.HasViewportOverrides
+                    );
+                }
+
+                foreach (DxfViewport viewport in viewports)
+                {
+                    if (_watched.Add(viewport.Handle + "|" + layer.Name))
+                    {
+                        _overrides.Add(CadOverrideLook.Of(layer, viewport));
+                    }
+                }
+            }
+        }
 
         public static CadLayerSnapshot Take(DxfDatabase database)
         {
@@ -371,8 +537,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>What the layers of the drawing have changed since this snapshot: the looks of those that differ, and the current layer if it moved; null where nothing did.</summary>
-        public CadLayerChange ChangeTo(DxfDatabase database, int sequence)
+        public CadLayerChange ChangeTo(CadDocument document, int sequence)
         {
+            DxfDatabase database = document.Database;
             var looks = new List<CadLayerLook>();
 
             // The layers are found by one walk of the table: a name looked up in it each time walks it each time, which took
@@ -392,7 +559,23 @@ namespace OpenCAD2D
             }
 
             bool moved = !string.Equals(_current, database.Clayer, StringComparison.OrdinalIgnoreCase);
-            return looks.Count == 0 && !moved ? null : new CadLayerChange(sequence, looks, moved ? _current : null);
+            List<CadViewportFreezes> freezes = _freezes
+                .Where(f =>
+                    document.FindEntity(f.Viewport) is DxfViewport viewport
+                    && !CadViewportFreezes.Frozen(viewport).SequenceEqual(f.Layers)
+                )
+                .ToList();
+            List<CadOverrideLook> overrides = _overrides
+                .Where(o =>
+                    database.LayerTable.Has(o.Layer)
+                    && document.FindEntity(o.Viewport) is DxfViewport viewport
+                    && o.Differs(CadOverrideLook.Of(database.LayerTable[o.Layer], viewport))
+                )
+                .ToList();
+
+            return looks.Count == 0 && !moved && freezes.Count == 0 && overrides.Count == 0
+                ? null
+                : new CadLayerChange(sequence, looks, moved ? _current : null, freezes, overrides);
         }
     }
 
@@ -401,9 +584,19 @@ namespace OpenCAD2D
     {
         private readonly List<CadLayerLook> _looks;
         private readonly string _current;
+        private readonly List<CadViewportFreezes> _freezes;
+        private readonly List<CadOverrideLook> _overrides;
 
-        public CadLayerChange(int sequence, List<CadLayerLook> looks, string current)
+        public CadLayerChange(
+            int sequence,
+            List<CadLayerLook> looks,
+            string current,
+            List<CadViewportFreezes> freezes,
+            List<CadOverrideLook> overrides
+        )
         {
+            _freezes = freezes;
+            _overrides = overrides;
             Sequence = sequence;
             _looks = looks;
             _current = current;
@@ -416,9 +609,42 @@ namespace OpenCAD2D
         /// The records of putting the set back into the drawing as it stands: one for each layer that still differs, the layer
         /// told by its name as the set kept it, and one for the current layer where it can be set. Says what is left out.
         /// </summary>
-        public List<CadEditRecord> Plan(DxfDatabase database, List<string> notes)
+        public List<CadEditRecord> Plan(CadDocument document, List<string> notes)
         {
+            DxfDatabase database = document.Database;
             var records = new List<CadEditRecord>();
+
+            foreach (CadViewportFreezes freeze in _freezes)
+            {
+                if (document.FindEntity(freeze.Viewport) is DxfViewport viewport)
+                {
+                    records.Add(
+                        new CadEditRecord(
+                            CadEditRecordKind.PropertyChanged,
+                            freeze.Viewport,
+                            "VP Freeze",
+                            string.Join(",", CadViewportFreezes.Frozen(viewport)),
+                            string.Join(",", freeze.Layers)
+                        )
+                    );
+                }
+            }
+
+            foreach (CadOverrideLook look in _overrides)
+            {
+                if (database.LayerTable.Has(look.Layer) && document.FindEntity(look.Viewport) is DxfViewport)
+                {
+                    records.Add(
+                        new CadEditRecord(
+                            CadEditRecordKind.TableChanged,
+                            null,
+                            "Viewport overrides of " + look.Layer + " in " + look.Viewport,
+                            "changed",
+                            "restored"
+                        )
+                    );
+                }
+            }
 
             if (_current != null)
             {
@@ -517,9 +743,47 @@ namespace OpenCAD2D
         }
 
         /// <summary>Writes the set into the drawing: thawing the target current layer first when needed, then setting current layer before freezing others.</summary>
-        public void Apply(DxfDatabase database)
+        public void Apply(CadEditScope scope)
         {
+            DxfDatabase database = scope.Database;
             CadLayerLook thawedCurrent = null;
+
+            foreach (CadViewportFreezes freeze in _freezes)
+            {
+                if (scope.Document.FindEntity(freeze.Viewport) is DxfViewport viewport)
+                {
+                    List<DxfLayerTableRecord> thaw = viewport
+                        .GetFrozenLayers()
+                        .Where(l => !freeze.Layers.Contains(l.Name))
+                        .ToList();
+
+                    if (thaw.Count > 0)
+                    {
+                        viewport.ThawLayersInViewport(thaw);
+                    }
+
+                    List<DxfLayerTableRecord> again = freeze
+                        .Layers.Where(database.LayerTable.Has)
+                        .Select(n => database.LayerTable[n])
+                        .ToList();
+
+                    if (again.Count > 0)
+                    {
+                        viewport.FreezeLayersInViewport(again);
+                    }
+                }
+            }
+
+            foreach (CadOverrideLook look in _overrides)
+            {
+                if (
+                    database.LayerTable.Has(look.Layer)
+                    && scope.Document.FindEntity(look.Viewport) is DxfViewport viewport
+                )
+                {
+                    look.Apply(database.LayerTable[look.Layer], viewport);
+                }
+            }
 
             if (_current != null && database.LayerTable.Has(_current))
             {

@@ -1122,6 +1122,18 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>The objects an entity prompt's pick passes over for another under the same point; null where none.</summary>
+        internal Func<DxfEntity, bool> PicksPast { get; private set; }
+
+        /// <summary>Makes a pick take an object under the point that is not one of <paramref name="passed"/>, where there is one.</summary>
+        /// <param name="passed">Whether an object is passed over.</param>
+        /// <returns>The prompt.</returns>
+        internal CadPrompt PickingPast(Func<DxfEntity, bool> passed)
+        {
+            PicksPast = passed;
+            return this;
+        }
+
         /// <summary>Asks for one object: "Select arc or circle:".</summary>
         /// <param name="message">The message.</param>
         /// <param name="keywords">The keywords offered; null for none.</param>

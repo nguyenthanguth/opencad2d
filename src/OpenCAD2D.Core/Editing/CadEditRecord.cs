@@ -76,6 +76,12 @@ namespace OpenCAD2D
         /// <summary>Gets the value after, as text, or null.</summary>
         public string NewValue { get; }
 
+        /// <summary>The layer whose viewport overrides the edit writes, for LAYERP; null for an edit that writes none.</summary>
+        internal string OverrideLayer { get; set; }
+
+        /// <summary>The handle of the viewport <see cref="OverrideLayer"/> is written in; null for every viewport.</summary>
+        internal string OverrideViewport { get; set; }
+
         /// <summary>
         /// Gets the name of the space the entity is in ("Model", or a layout's name), filled in by the document when the edit is
         /// applied; null for an edit of a table or a setting, and for an entity inside a block.

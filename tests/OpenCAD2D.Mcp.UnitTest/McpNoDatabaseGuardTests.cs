@@ -349,10 +349,10 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["reset"] = 901,
                 ["release_snapshot"] = 902,
                 ["save"] = 903,
-                ["switch_drawing"] = 904,
+                ["switch_drawing"] = 905,
                 ["new_drawing"] = 904,
-                ["open_drawing"] = 905,
-                ["close_drawing"] = 906,
+                ["open_drawing"] = 906,
+                ["close_drawing"] = 907,
             };
 
             return listed

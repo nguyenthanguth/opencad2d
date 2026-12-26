@@ -4,6 +4,23 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** COPYHIST puts the command history on the Clipboard as text.
+
+**FIXED.** A path array along a polyline aligns the item at a corner with the segment it arrives by, in the direction of
+travel, as AutoCAD 2021 does: the item at the corner of an L of 100 by 100 stands at 0 degrees (it stood at 90).
+
+**FIXED.** After `(initdia)` the next command a routine starts shows its dialogs, not the file dialogs alone: HATCH asks
+"Pick internal point", MTEXT opens its editor, and LAYER is not replaced by -LAYER.
+
+**FIXED.** LAYERP takes back freezes, thaws and overrides of layers in viewports too (VPLAYER, LAYFRZ, the Layer manager),
+as AutoCAD 2021 does; it left them.
+
+**FIXED.** Constraints, as AutoCAD 2021 answers: GCFIX of a second object that the first and a relation already hold (the
+second of two parallel lines or of the two lines of an angle) is refused with "Dimensional value or resultant geometry is
+inconsistent with existing configuration"; a new angle turns a first line that is tied to others by coincidences, or has a
+length, about its start where the second is fixed (it could not be satisfied); and a constraint command's pick on a
+constraint dimension takes the object under it.
+
 **FIXED.** MTEXT with stacks is as high as AutoCAD 2021 measures it and its halves stand where AutoCAD explodes them: an
 empty half of a fraction (`\S1/;`, `\S#2;`) takes no height ("H\S1/;" 2.5 high is 3.34 high, it was 5.84), a lower
 half alone of a tolerance is a third of the height higher, and under `\A1` and `\A2` the stack goes to the words of its

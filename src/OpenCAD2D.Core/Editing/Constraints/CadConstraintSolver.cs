@@ -691,6 +691,7 @@ namespace OpenCAD2D
             // Which line turns: the second, unless something is tied to it that fix constraints alone do not explain.
             Pt? pivot = null;
             bool turnFirst = false;
+            List<string> chain = null;
 
             if (!IsLoneLine(problem, set, angle, second.Handle))
             {
@@ -719,8 +720,7 @@ namespace OpenCAD2D
                 }
                 else if (
                     (held.Count == 1 || BothEnds(held))
-                    && !set.Geometric.Any(c => c.Refs.Any(r => Of(r, first.Handle)))
-                    && !set.Dimensional.Any(c => c != angle && !c.IsReference && c.Refs.Any(r => Of(r, first.Handle)))
+                    && (chain = Chain(problem, set, angle, first.Handle, second.Handle)) != null
                 )
                 {
                     turnFirst = true;
@@ -769,14 +769,87 @@ namespace OpenCAD2D
             double cos = Math.Cos(turn);
             double sin = Math.Sin(turn);
 
-            foreach (Pt point in new[] { turned.P, turned.Q })
+            // Of a polyline the segment of the angle turns and the other vertices stay; the lines tied to it turn whole.
+            var points = new List<int> { turned.P.A, turned.Q.A };
+
+            if (turnFirst)
             {
-                double x = point.X(v) - cx;
-                double y = point.Y(v) - cy;
-                problem.X[point.A] = cx + x * cos - y * sin;
-                problem.X[point.A + 1] = cy + x * sin + y * cos;
+                points.AddRange(PointsOf(problem, chain.Skip(1)));
+            }
+
+            foreach (int at in points)
+            {
+                double x = v[at] - cx;
+                double y = v[at + 1] - cy;
+                problem.X[at] = cx + x * cos - y * sin;
+                problem.X[at + 1] = cy + x * sin + y * cos;
             }
         }
+
+        // The lines that turn with the first where the second is held: the first and what is tied to it by coincidences, in the
+        // order found. Null where the second is one of them, one is no line, or something else holds one: another relation, or a
+        // dimension that is an angle or reaches outside them. AutoCAD 2021 turns a chain of coincident lines, and a line with a
+        // length, as one about the first line's start.
+        private static List<string> Chain(
+            Problem problem,
+            CadConstraintSet set,
+            CadDimConstraint angle,
+            string first,
+            string second
+        )
+        {
+            var chain = new List<string> { first };
+
+            for (int i = 0; i < chain.Count; i++)
+            {
+                if (
+                    !problem.Shapes.TryGetValue(chain[i], out CadShape shape)
+                    || (shape.Kind != CadShapeKind.Line && (i > 0 || shape.Kind != CadShapeKind.Polyline))
+                )
+                {
+                    return null;
+                }
+
+                foreach (CadGeoConstraint c in set.Geometric.Where(c => c.Refs.Any(r => Of(r, chain[i]))))
+                {
+                    if (c.Kind != CadGeoKind.Coincident)
+                    {
+                        return null;
+                    }
+
+                    foreach (CadRef r in c.Refs)
+                    {
+                        if (Of(r, second))
+                        {
+                            return null;
+                        }
+
+                        if (!chain.Contains(r.Handle, StringComparer.OrdinalIgnoreCase))
+                        {
+                            chain.Add(r.Handle);
+                        }
+                    }
+                }
+            }
+
+            bool other = set.Dimensional.Any(c =>
+                c != angle
+                && !c.IsReference
+                && c.Refs.Any(r => chain.Contains(r.Handle, StringComparer.OrdinalIgnoreCase))
+                && (
+                    c.Kind == CadDimKind.Angular
+                    || !c.Refs.All(r => chain.Contains(r.Handle, StringComparer.OrdinalIgnoreCase))
+                )
+            );
+
+            return other ? null : chain;
+        }
+
+        // Where in the numbers each point of the lines begins.
+        private static IEnumerable<int> PointsOf(Problem problem, IEnumerable<string> lines) =>
+            lines.SelectMany(h =>
+                Enumerable.Range(0, problem.Shapes[h].Values.Length / 2).Select(i => problem.At[h] + 2 * i)
+            );
 
         // Whether no constraint but this one is tied to the object, a line.
         private static bool IsLoneLine(Problem problem, CadConstraintSet set, CadDimConstraint own, string handle) =>

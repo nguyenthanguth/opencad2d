@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using GeometryHelper;
@@ -1255,6 +1256,13 @@ namespace OpenCAD2D
                     {
                         picked = new[] { modelPicked };
                         pickedViewport = throughViewport.Handle;
+                    }
+
+                    if (Prompt.PicksPast != null && picked.Count > 1)
+                    {
+                        picked = picked
+                            .OrderBy(h => Document.FindEntity(h) is DxfEntity e && Prompt.PicksPast(e) ? 1 : 0)
+                            .ToList();
                     }
 
                     // In the Block Editor a parameter or an action is picked by its glyph, as an object is.

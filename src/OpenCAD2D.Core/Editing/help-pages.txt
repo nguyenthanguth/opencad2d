@@ -162,6 +162,7 @@ CONVERTPSTYLES editing.html#the-commands
 COPY editing.html#copys-options-selectsimilar-addselected-and-the-text-window
 COPYBASE editing.html#the-commands
 COPYCLIP editing.html#the-commands
+COPYHIST editing.html#the-commands
 COPYM editing.html#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount
 COPYTOLAYER editing.html#the-commands
 CUI editing.html#the-commands

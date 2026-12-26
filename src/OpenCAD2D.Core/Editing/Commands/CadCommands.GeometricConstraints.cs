@@ -66,6 +66,15 @@ namespace OpenCAD2D
             return work;
         }
 
+        // An object asked for by a constraint command: a pick on a constraint dimension takes what lies under it, as AutoCAD
+        // 2021, whose constraint dimensions these commands do not see.
+        private static CadPrompt Asking(CadConstraints.Work work, CadPrompt prompt) =>
+            prompt.PickingPast(entity =>
+                work.Set.Dimensional.Any(d =>
+                    string.Equals(d.DimensionHandle, entity.Handle, StringComparison.OrdinalIgnoreCase)
+                )
+            );
+
         /// <summary>
         /// The reference the object picked gives: the object whole, or the point of it nearest where it was picked; false, with
         /// the reason written, for an object constraints cannot be tied to.
@@ -302,6 +311,13 @@ namespace OpenCAD2D
                 return false;
             }
 
+            if (RepeatsAFixedObject(work, constraint, held, anchor, pivotVars))
+            {
+                work.Set.Geometric.Remove(constraint);
+                c.Write(CadConstraints.Inconsistent);
+                return false;
+            }
+
             // Preserve original line segment length(s) when orienting/aligning lines (AutoCAD 2021 rotates rigidly
             // rather than projecting endpoints), falling back cleanly if another constraint forces a length change.
             result = PreserveLineLengths(work, constraint, held, anchor, pivotVars, result);
@@ -334,6 +350,37 @@ namespace OpenCAD2D
 
             c.Document.ConstraintBars.Added(constraint);
             return true;
+        }
+
+        // Whether fixing an object whole only repeats what the objects already fixed whole and the relations hold, as GCFIX of
+        // the second of two parallel lines does: AutoCAD 2021 refuses it. A redundancy with HORIZONTAL, VERTICAL or a fixed
+        // point it takes, so those are left out of the count.
+        private static bool RepeatsAFixedObject(
+            CadConstraints.Work work,
+            CadGeoConstraint constraint,
+            ISet<string> held,
+            string anchor,
+            IReadOnlyDictionary<string, HashSet<int>> pivotVars
+        )
+        {
+            if (constraint.Kind != CadGeoKind.Fix || constraint.Refs[0].IsPoint)
+            {
+                return false;
+            }
+
+            var all = work.Set.Geometric.ToList();
+            work.Set.Geometric.RemoveAll(g =>
+                g.Kind == CadGeoKind.Horizontal
+                || g.Kind == CadGeoKind.Vertical
+                || (g.Kind == CadGeoKind.Fix && g.Refs[0].IsPoint)
+            );
+            CadSolveResult with = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars);
+            work.Set.Geometric.Remove(constraint);
+            CadSolveResult without = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars);
+            work.Set.Geometric.Clear();
+            work.Set.Geometric.AddRange(all);
+
+            return with.Equations - with.Rank > without.Equations - without.Rank;
         }
 
         // In a block with parameters the library writes the constraint, once the objects are moved to meet it.
@@ -583,7 +630,10 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForEntity("Select first point", new[] { "Object", "Autoconstrain" }, "Object");
+            yield return Asking(
+                work,
+                CadPrompt.ForEntity("Select first point", new[] { "Object", "Autoconstrain" }, "Object")
+            );
 
             if (c.Input.Is("Autoconstrain"))
             {
@@ -601,7 +651,7 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForEntity("Select object");
+                    yield return Asking(work, CadPrompt.ForEntity("Select object"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -619,8 +669,8 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return multiple
-                        ? CadPrompt.ForEntity("Select Point")
-                        : CadPrompt.ForEntity("Select point", new[] { "Multiple" });
+                        ? Asking(work, CadPrompt.ForEntity("Select Point"))
+                        : Asking(work, CadPrompt.ForEntity("Select point", new[] { "Multiple" }));
 
                     if (!multiple && c.Input.Is("Multiple"))
                     {
@@ -666,13 +716,13 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select second point", new[] { "Object" }, "Object");
+                yield return Asking(work, CadPrompt.ForEntity("Select second point", new[] { "Object" }, "Object"));
 
                 if (c.Input.Is("Object") || c.Input.IsNone)
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForEntity("Select object");
+                        yield return Asking(work, CadPrompt.ForEntity("Select object"));
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -732,7 +782,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select first object");
+                yield return Asking(work, CadPrompt.ForEntity("Select first object"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -754,7 +804,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select second object");
+                yield return Asking(work, CadPrompt.ForEntity("Select second object"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -843,7 +893,7 @@ namespace OpenCAD2D
 
             while (first == null)
             {
-                yield return CadPrompt.ForEntity("Select first spline curve");
+                yield return Asking(work, CadPrompt.ForEntity("Select first spline curve"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -868,7 +918,7 @@ namespace OpenCAD2D
 
             while (second == null)
             {
-                yield return CadPrompt.ForEntity("Select second curve");
+                yield return Asking(work, CadPrompt.ForEntity("Select second curve"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -1005,7 +1055,10 @@ namespace OpenCAD2D
 
             while (first == null)
             {
-                yield return CadPrompt.ForEntity("Select first object", multiple ? null : new[] { "Multiple" });
+                yield return Asking(
+                    work,
+                    CadPrompt.ForEntity("Select first object", multiple ? null : new[] { "Multiple" })
+                );
 
                 if (c.Input.Is("Multiple"))
                 {
@@ -1040,7 +1093,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity(multiple ? multiPrompt : "Select second object");
+                yield return Asking(work, CadPrompt.ForEntity(multiple ? multiPrompt : "Select second object"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -1113,13 +1166,13 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForEntity("Select point", new[] { "Object" }, "Object");
+            yield return Asking(work, CadPrompt.ForEntity("Select point", new[] { "Object" }, "Object"));
 
             if (c.Input.IsNone || c.Input.Is("Object"))
             {
                 while (true)
                 {
-                    yield return CadPrompt.ForEntity("Select object");
+                    yield return Asking(work, CadPrompt.ForEntity("Select object"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -1163,7 +1216,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select an object", new[] { "2Points" }, "2Points");
+                yield return Asking(work, CadPrompt.ForEntity("Select an object", new[] { "2Points" }, "2Points"));
 
                 if (c.Input.Kind == CadInputKind.Selection)
                 {
@@ -1202,7 +1255,7 @@ namespace OpenCAD2D
 
             while (first == null)
             {
-                yield return CadPrompt.ForEntity("Select first point");
+                yield return Asking(work, CadPrompt.ForEntity("Select first point"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -1214,7 +1267,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select second point");
+                yield return Asking(work, CadPrompt.ForEntity("Select second point"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -1244,7 +1297,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForEntity("Select first object", new[] { "2Points" }, "2Points");
+            yield return Asking(work, CadPrompt.ForEntity("Select first object", new[] { "2Points" }, "2Points"));
 
             CadRef first = null;
             CadRef second = null;
@@ -1258,7 +1311,7 @@ namespace OpenCAD2D
 
                 while (second == null)
                 {
-                    yield return CadPrompt.ForEntity("Select second object");
+                    yield return Asking(work, CadPrompt.ForEntity("Select second object"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -1283,7 +1336,7 @@ namespace OpenCAD2D
             {
                 while (first == null)
                 {
-                    yield return CadPrompt.ForEntity("Select first point");
+                    yield return Asking(work, CadPrompt.ForEntity("Select first point"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -1295,7 +1348,7 @@ namespace OpenCAD2D
 
                 while (second == null)
                 {
-                    yield return CadPrompt.ForEntity("Select second point");
+                    yield return Asking(work, CadPrompt.ForEntity("Select second point"));
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
@@ -1315,7 +1368,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select symmetry line");
+                yield return Asking(work, CadPrompt.ForEntity("Select symmetry line"));
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
