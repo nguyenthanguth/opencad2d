@@ -1252,7 +1252,7 @@ namespace OpenCAD2D
                         return Invalid(Refused(Prompt));
                     }
 
-                    return AnswerPoint(point, Prompt.Text, control, null, shift);
+                    return AnswerPoint(point, Prompt.Text, control, shift: shift);
                 case CadPromptKind.Selection:
                 case CadPromptKind.Entity:
                     // A pick is a point given, whatever it hits: a window's corners are offered at the next point prompt.
