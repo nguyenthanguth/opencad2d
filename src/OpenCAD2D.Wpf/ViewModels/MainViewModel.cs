@@ -2869,6 +2869,7 @@ namespace OpenCAD2D.Wpf
             file.Session.ViewOfSpace = space => file.Views.TryGetValue(space, out ViewState state) ? state.View : null;
             document.FieldVariable = CadCommands.VariableLookup(file.Session);
             file.Session.PromptChanged += OnPromptChanged;
+            file.Session.VariableSetByProgram += (s, e) => KeepAppVariables(file.Session);
             file.Session.ScriptStepped = () => ShownAfterScriptStep(file.Session);
             file.Session.TypedWordTaker = word =>
                 ReferenceEquals(_current?.Session, file.Session) && TakeSnapOverride(file.Session, word);

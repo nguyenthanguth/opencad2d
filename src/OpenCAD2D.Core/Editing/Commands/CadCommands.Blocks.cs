@@ -570,13 +570,21 @@ namespace OpenCAD2D
         /// <summary>
         /// Gives the copy of a dimension, or of a table that is to be turned, that a block is made of a picture block of its own.
         /// It is drawn with the original's anonymous picture (<c>*D</c>, <c>*T</c>), which a move or a turn of the original, or of
-        /// the copy, would carry along or leave behind: as COPY gives a dimension one, its picture is copied. A table's copy that
-        /// is only moved keeps the picture as it is (the library moves a shared one with the table's point); one the block turns
+        /// the copy, would carry along or leave behind: as COPY gives a dimension one, its picture is copied. So is a table's
+        /// where the original stays (<paramref name="stays"/>, Retain): the library turns and scales the picture of a table
+        /// only where no other names it, and a table of 190.5 by 22 that stayed, scaled by 2, was drawn at its old size. A
+        /// table's copy that is only moved, its original erased, keeps the picture as it is; one the block turns
         /// back is drawn anew with the document's fonts at hand, its rows as they are (<see cref="CadTableEditor.RedrawKeepingRows"/>),
         /// in a picture of its own that the turn then carries. A dimension the library gave a picture of its own, one not in
         /// <paramref name="drawn"/> as it gives the dimension of a constraint, keeps it: a second one would be left unused.
         /// </summary>
-        private static void GiveOwnPicture(CadDocument document, DxfEntity copy, bool turns, ICollection<string> drawn)
+        private static void GiveOwnPicture(
+            CadDocument document,
+            DxfEntity copy,
+            bool turns,
+            bool stays,
+            ICollection<string> drawn
+        )
         {
             if (
                 copy is DxfDimension dimension
@@ -588,13 +596,20 @@ namespace OpenCAD2D
                 CopyPicture(document.Database, dimension, dimension.DimBlock);
             }
             else if (
-                turns
+                (turns || stays)
                 && copy is DxfTable table
                 && table.BlockTableRecord != null
                 && table.BlockTableRecord.IsAnonymous
             )
             {
-                CadTableEditor.RedrawKeepingRows(table, document);
+                if (turns)
+                {
+                    CadTableEditor.RedrawKeepingRows(table, document);
+                }
+                else
+                {
+                    CadTableEditor.GiveOwnPicture(table, document);
+                }
             }
         }
 
@@ -869,7 +884,13 @@ namespace OpenCAD2D
 
                     foreach (DxfEntity copy in copies.Concat(brought))
                     {
-                        GiveOwnPicture(s.Document, copy, turns, drawn);
+                        GiveOwnPicture(
+                            s.Document,
+                            copy,
+                            turns,
+                            request.ObjectAction == CadBlockObjectAction.Retain,
+                            drawn
+                        );
 
                         if (into != null)
                         {

@@ -466,6 +466,31 @@ namespace OpenCAD2D
             CadPictureShares shares = null
         )
         {
+            _lunits = document.Database.Lunits;
+            _aunits = document.Database.Aunits;
+
+            try
+            {
+                return Plan(document, label, value, vertex, entity, out write, out normal, shares);
+            }
+            finally
+            {
+                _lunits = 0;
+                _aunits = 0;
+            }
+        }
+
+        private static string Plan(
+            CadDocument document,
+            string label,
+            string value,
+            int vertex,
+            DxfEntity entity,
+            out Action<DxfEntity> write,
+            out string normal,
+            CadPictureShares shares
+        )
+        {
             DxfDatabase db = document.Database;
             write = null;
 
@@ -663,7 +688,7 @@ namespace OpenCAD2D
         )
         {
             DxfDatabase db = document.Database;
-            bool number = Number(text, out double v);
+            bool number = Number(label, text, out double v);
             string notNumber = label + " is a number.";
             string notPositive = label + " is a number above nought.";
 
@@ -1409,10 +1434,55 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool Number(string text, out double value) =>
-            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
-            && !double.IsNaN(value)
-            && !double.IsInfinity(value);
+        /// <summary>LUNITS and AUNITS of the drawing whose row is being read on this thread; 0 outside <see cref="Writer"/>.</summary>
+        [ThreadStatic]
+        private static int _lunits;
+
+        [ThreadStatic]
+        private static int _aunits;
+
+        /// <summary>
+        /// A number typed into a row: in the invariant culture, or else a length as the drawing's LUNITS writes one, so that
+        /// what an architectural drawing shows, 1'-2", is read back as 14.
+        /// </summary>
+        internal static bool Number(string text, out double value)
+        {
+            if (
+                double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                && !double.IsNaN(value)
+                && !double.IsInfinity(value)
+            )
+            {
+                return true;
+            }
+
+            return _lunits != 0 && _lunits != 2 && CadUnits.TryLength(text, _lunits, out value);
+        }
+
+        /// <summary>
+        /// The number of a row's text: for a row of an angle in a drawing whose AUNITS is not decimal degrees, the angle as
+        /// those units write one, given in degrees as the rows take it; else <see cref="Number(string, out double)"/>.
+        /// </summary>
+        internal static bool Number(string label, string text, out double value)
+        {
+            if (_aunits == 0 || !IsAngleRow(label))
+            {
+                return Number(text, out value);
+            }
+
+            bool read = CadUnits.TryAngle(text, _aunits, out double radians);
+            value = radians * 180.0 / Math.PI;
+            return read;
+        }
+
+        private static bool IsAngleRow(string label) =>
+            label == "Angle"
+            || label == "Start angle"
+            || label == "End angle"
+            || label == "Rotation"
+            || label == "Block rotation"
+            || label == "Obliquing"
+            || label == "Text rotation";
 
         /// <summary>A colour as the palette writes it: ByLayer, ByBlock, Red to White, an index 1 to 255, or red, green and blue.</summary>
         internal static string ParseColor(string text, out DxfColor color)

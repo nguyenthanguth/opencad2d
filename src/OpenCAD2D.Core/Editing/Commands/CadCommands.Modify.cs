@@ -5209,6 +5209,15 @@ namespace OpenCAD2D
             {
                 double? curveZ = knownCurveZ ?? ConstantZOf(curve, cache);
 
+                if (
+                    !curveZ.HasValue
+                    && curve is DxfRay tilted
+                    && MeetInPlan(tilted, other, extendOther) is IReadOnlyList<GeoPoint3> lifted
+                )
+                {
+                    return lifted;
+                }
+
                 if (curveZ.HasValue)
                 {
                     double? otherZ = ConstantZOf(other, cache);
@@ -5244,6 +5253,57 @@ namespace OpenCAD2D
             {
                 return Array.Empty<GeoPoint3>();
             }
+        }
+
+        /// <summary>
+        /// Where the run-on of an end that leaves its plane meets an edge in plan, each point back on the run-on: a 3D
+        /// polyline from (0, 30, 0) to (10, 30, 5) meets the line x = 20 at (20, 30, 10), as AutoCAD 2021 extends it with
+        /// Project UCS. Null where the run-on stands upright or the edge is neither flat nor a line.
+        /// </summary>
+        private static IReadOnlyList<GeoPoint3> MeetInPlan(DxfRay run, DxfEntity edge, bool extendOther)
+        {
+            GeoPoint3 from = run.BasePoint;
+            GeoVector3 way = run.UnitDir;
+            double plan = (way.X * way.X) + (way.Y * way.Y);
+
+            if (!(Math.Sqrt(plan) > Tolerance.Default.EqualPoint))
+            {
+                return null;
+            }
+
+            DxfEntity flat;
+
+            if (TryConstantZ(edge, out double z))
+            {
+                flat = (DxfEntity)edge.Clone();
+                flat.TransformBy(GeoTransform3.Translation(new GeoVector3(0.0, 0.0, -z)));
+            }
+            else if (edge is DxfLine line)
+            {
+                flat = new DxfLine(
+                    new GeoPoint3(line.StartPoint.X, line.StartPoint.Y, 0.0),
+                    new GeoPoint3(line.EndPoint.X, line.EndPoint.Y, 0.0)
+                );
+            }
+            else
+            {
+                return null;
+            }
+
+            var shadow = new DxfRay
+            {
+                BasePoint = new GeoPoint3(from.X, from.Y, 0.0),
+                UnitDir = new GeoVector3(way.X, way.Y, 0.0).Normalize(),
+            };
+            var lifted = new List<GeoPoint3>();
+
+            foreach (GeoPoint3 point in Meet(shadow, flat, extendOther))
+            {
+                double along = (((point.X - from.X) * way.X) + ((point.Y - from.Y) * way.Y)) / plan;
+                lifted.Add(from + (way * along));
+            }
+
+            return lifted;
         }
 
         /// <summary>The box a curve is drawn in, a little larger; for one without end, the box of all the space draws and its base point.</summary>

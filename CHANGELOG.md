@@ -4,6 +4,31 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A system variable the app keeps (PICKBOX, AUTOSNAPSIZE, ...) set by a program, through Remote, MCP or a
+plugin's `SetVariable`, is kept in the settings at once, not only when the next command ends.
+
+**FIXED.** A table a block was made of with BLOCK's Retain is turned and scaled again: the block's copy was drawn with the
+same picture, and a table of 190.5 by 22 that stayed, scaled by 2 or rotated by 90 degrees, moved and was still drawn as
+before.
+
+**FIXED.** A plot window corner built by FROM, M2P or a point filter of typed points, or typed in both fields of the
+dynamic input, is a paper point in a layout worked through a viewport (MSPACE), as AutoCAD 2021 takes it: `FROM` 5,5
+`@10,20` is the corner (15, 25) of the sheet. It was taken through the viewport as a picked point is.
+
+**FIXED.** EXTEND carries a line or 3D polyline that climbs out of its plane to the edge in plan, with Project UCS or View,
+as AutoCAD 2021 does (it said "Path does not intersect with the bounding edge."): (0, 30, 0) to (10, 30, 5) extended to
+the line x = 20 ends at (20, 30, 10).
+
+**CHANGED.** The rows of Properties (and the `properties` answer of Remote) are written in the drawing's units, LUNITS,
+LUPREC, AUNITS and AUPREC, not always in decimals to 4 places and degrees, and a value typed is read in them: in an
+architectural drawing a line 14.5 long reads `1'-2 1/2"`, and `2'-3 1/2"` typed into End X is 27.5.
+
+**NEW.** Properties shows rows AutoCAD 2021 has that were missing: Start and End X, Y, Z and Normal of an arc and a
+circle's Normal; the Major and Minor axis vectors of an ellipse; the ends, Planar and Periodic of a spline; Block Unit,
+Unit factor and an external reference's Saved Path of a block reference; Verify, Preset, Lock position and Multiple lines
+of an attribute definition; Dim line color and lineweight, Dim scale overall, Text offset and Text pos vert of a leader;
+and Dim scale overall of a tolerance. A whole ellipse's End angle reads 360 (it read 0).
+
 **FIXED.** `\T` in a TrueType font is as AutoCAD 2021 sets it: a letter moves the pen by its own advance and the rest of
 the tracking times the font's average width, not by its advance times the tracking, the last letter too, in each half of a
 stack as well, and the extents reach the tracked width ("BBBB" of Arial 9 high at `\T0.75;` is 26.40 wide, where it was

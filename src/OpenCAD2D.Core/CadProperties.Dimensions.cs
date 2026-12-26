@@ -12,7 +12,11 @@ namespace OpenCAD2D
     public static partial class CadProperties
     {
         private static readonly string[] OnOffChoices = { "On", "Off" };
-        private static readonly string[] VerticalChoices = { "Centered", "Above", "Outside", "JIS", "Below" };
+        internal static readonly string[] VerticalChoices = { "Centered", "Above", "Outside", "JIS", "Below" };
+
+        /// <summary>DIMTAD as the Text pos vert row words it.</summary>
+        private static string VerticalText(int tad) => VerticalChoices[Math.Max(0, Math.Min(tad, 4))];
+
         private static readonly string[] HorizontalChoices =
         {
             "Centered",
@@ -228,7 +232,13 @@ namespace OpenCAD2D
                 ),
                 Switch("Fit", "Dim line forced", d => d.Dimtofl, (d, v) => d.Dimtofl = v),
                 Switch("Fit", "Dim line inside", d => d.Dimsoxd, (d, v) => d.Dimsoxd = v),
-                Distance("Fit", "Dim scale overall", d => d.Dimscale, (d, v) => d.Dimscale = v),
+                new DimensionRow(
+                    "Fit",
+                    "Dim scale overall",
+                    (d, a) => Factor(d.Dimscale),
+                    (DxfDatabase db, string t, out Action<DxfDimension> w) =>
+                        Real(t, false, true, (d, v) => d.Dimscale = v, out w, "Dim scale overall")
+                ),
                 Choice("Fit", "Fit", FitChoices, 0, d => d.Dimatfit, (d, v) => d.Dimatfit = v),
                 Switch("Fit", "Text inside", d => d.Dimtix, (d, v) => d.Dimtix = v),
                 Choice("Fit", "Text movement", MovementChoices, 0, d => d.Dimtmove, (d, v) => d.Dimtmove = v),
@@ -254,7 +264,7 @@ namespace OpenCAD2D
                     (DxfDatabase db, string t, out Action<DxfDimension> w) => Post(t, false, out w)
                 ),
                 Distance("Primary Units", "Dim roundoff", d => d.Dimrnd, (d, v) => d.Dimrnd = v),
-                new DimensionRow("Primary Units", "Dim scale linear", (d, a) => Length(d.Dimlfac), ParseLinearScale),
+                new DimensionRow("Primary Units", "Dim scale linear", (d, a) => Factor(d.Dimlfac), ParseLinearScale),
                 Choice("Primary Units", "Dim units", UnitChoices, 1, d => d.Dimlunit, (d, v) => d.Dimlunit = v)
                     .On(IsLength),
                 Choice("Primary Units", "Angle format", AngleChoices, 0, d => d.Dimaunit, (d, v) => d.Dimaunit = v)
@@ -582,10 +592,7 @@ namespace OpenCAD2D
             string label
         )
         {
-            bool number =
-                double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
-                && !double.IsNaN(value)
-                && !double.IsInfinity(value);
+            bool number = CadPropertyEditor.Number(label, text, out double value);
             write = d => set(d, value);
 
             if (!number)

@@ -1161,6 +1161,27 @@ namespace OpenCAD2D
         /// <returns>Whether the prompt took it.</returns>
         public bool Feed(GeoPoint2 point) => Feed(point, false);
 
+        // While the point of the tooltip's two fields is fed: whether it was typed relative to the point before it.
+        private bool? _fieldsRelative;
+
+        /// <summary>
+        /// Feeds the point of the dynamic input's two fields where both were typed: a point as <see cref="Feed(GeoPoint2)"/>
+        /// takes it, known to be typed, so that a plot window's corner is not mapped through a viewport as a pick is.
+        /// </summary>
+        internal bool FeedFields(GeoPoint2 point, bool relative)
+        {
+            _fieldsRelative = relative;
+
+            try
+            {
+                return Feed(point);
+            }
+            finally
+            {
+                _fieldsRelative = null;
+            }
+        }
+
         /// <summary>
         /// Answers the prompt with a point picked on the canvas, as <see cref="Feed(GeoPoint2)"/> does, saying whether Shift was
         /// held: at a prompt for one object the answer carries it (<see cref="CadInput.Shift"/>), as TRIM extends an object
@@ -3090,7 +3111,13 @@ namespace OpenCAD2D
         /// Answers a prompt for a point, a distance or an angle with a point: a distance or an angle measured from the prompt's
         /// base point, or with none the first of two points (<see cref="StartSecondPoint"/>). With no echo the history is left as it is, as for the point a modifier (FROM, M2P) gives.
         /// </summary>
-        private bool AnswerPoint(GeoPoint2 point, string echo, bool control = false, double? typedZ = null)
+        private bool AnswerPoint(
+            GeoPoint2 point,
+            string echo,
+            bool control = false,
+            double? typedZ = null,
+            bool typed = false
+        )
         {
             switch (Prompt.Kind)
             {
@@ -3101,6 +3128,7 @@ namespace OpenCAD2D
                             Control = control,
                             Snap = _snapFed,
                             TypedZ = typedZ,
+                            IsTypedPoint = typed,
                         },
                         echo,
                         point
@@ -3213,6 +3241,12 @@ namespace OpenCAD2D
 
         private bool Answer(CadInput input, string echo, GeoPoint2? point)
         {
+            if (_fieldsRelative.HasValue && input.IsPoint)
+            {
+                input.IsTypedPoint = true;
+                input.IsTypedRelative = _fieldsRelative.Value;
+            }
+
             // A second point so far from the first that the distance between them is no number (-1e308,0 to 1e308,0) gives what
             // asks nothing to measure: refused as a distance that is none, and the pair restarted.
             if (
