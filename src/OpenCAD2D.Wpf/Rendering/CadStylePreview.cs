@@ -168,6 +168,7 @@ namespace OpenCAD2D.Wpf
             );
             scratch.ModelSpace.AppendEntity(carrier);
             var database = new DxfDatabase("AC1027");
+            CadCommands.TakeRecordsForPicture(database, scratch);
             scratch.WblockCloneObjects(new[] { carrier }, database.ModelSpace);
             return Draw(database, fonts, width, height, new DisplayBox(0.0, 0.0, 0.0, 0.0));
         }
@@ -388,6 +389,24 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // The display's box of a TrueType text is a guess of 0.6 of its height a letter, past which "UNIT" in Times reaches: the
+        // box grown by the letters of each text, so that a picture holds the whole of a word. Items of layers that are off,
+        // which DisplayList2.ExtentsBounds takes, stay out.
+        private static DisplayBox InkBounds(DisplayList2 display)
+        {
+            DisplayBox bounds = display.Bounds;
+
+            foreach (DisplayItem2 item in display.Items)
+            {
+                if (item is DisplayText2)
+                {
+                    bounds = bounds.Union(CadTextExtents.Of(item));
+                }
+            }
+
+            return bounds;
+        }
+
         /// <summary>Draws model space of a drawing, zoomed to what it draws and a box given, white on the black ground of the canvas.</summary>
         private static BitmapSource Draw(
             DxfDatabase database,
@@ -415,7 +434,11 @@ namespace OpenCAD2D.Wpf
                     : document.Spaces.FirstOrDefault(s =>
                         !s.IsModel && string.Equals(s.Name, layoutName, StringComparison.OrdinalIgnoreCase)
                     ) ?? document.ModelSpace;
-            DisplayBox bounds = space.IsModel ? document.GetDisplay(space).Bounds : space.PaperBounds;
+            // A whole drawing shown as a reference's preview (no box given) is fitted by the display's box, as before.
+            DisplayBox bounds =
+                !space.IsModel ? space.PaperBounds
+                : fit.IsEmpty ? document.GetDisplay(space).Bounds
+                : InkBounds(document.GetDisplay(space));
             bounds = bounds.IsEmpty ? fit : bounds.Union(fit);
 
             if (!bounds.IsEmpty)

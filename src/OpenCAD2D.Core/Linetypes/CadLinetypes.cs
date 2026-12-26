@@ -216,12 +216,14 @@ namespace OpenCAD2D
                             DxfLinetypeTableRecord existing = s.Database.LinetypeTable[linetype.Name];
                             PopulateRecord(s.Database, existing, linetype);
                             reloaded.Add(existing.Name);
+
+                            // A value before: a record with none reads as one added, which nothing drawn before reads.
                             s.Record(
                                 new CadEditRecord(
                                     CadEditRecordKind.TableChanged,
                                     null,
                                     "Reload linetype",
-                                    null,
+                                    existing.Name,
                                     existing.Name
                                 )
                                 {

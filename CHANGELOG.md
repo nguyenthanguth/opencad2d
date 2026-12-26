@@ -5,8 +5,16 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 **FIXED.** The open Blocks palette draws its pictures again after a text style is changed (the Text Style dialog, -STYLE,
-ActiveX or `entmod`): a block with a word in a style of its own, NOTES say, moved from txt to Times, kept the picture
-in txt until the palette was opened anew.
+ActiveX or `entmod`) or a linetype is loaded again: a block with a word in a style of its own, NOTES say, moved from
+txt to Times, kept the picture in txt until the palette was opened anew.
+
+**FIXED.** The pictures of blocks (the Blocks palette, the Insert gallery, DesignCenter, Tool Palettes and the block
+dialogs) show the drawing's own layer 0, text style Standard and dimension styles: with Standard set to Times, layer 0
+red and larger arrows in ISO-25, the pictures kept txt, white and the small arrows, even when opened anew. Layer 0 off or
+frozen still shows its objects.
+
+**FIXED.** A picture of a block or of a style holds the whole of a word: "UNIT" in Times lost the end of its T at the
+right edge of its tile.
 
 **NEW.** OpenCAD2D.Viewer: `CadDrawing.ToWpf` takes the part of the drawing to show, a `DisplayBox`: its upper left corner
 is (0, 0) of the group, whatever the drawing holds, and the group is cut to it. A function says which items are drawn, by
