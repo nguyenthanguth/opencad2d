@@ -391,16 +391,18 @@ namespace OpenCAD2D
 
                         var changed = (DxfDimension)s.Document.FindEntity(handle);
                         CadCommands.OwnPicture(s.Database, changed);
-
-                        foreach (int idx in unique)
+                        CadCommands.AtShownScale(s.Document, changed, () =>
                         {
-                            CadGrip dg = FindByIndex(grips, idx);
-
-                            if (dg != null)
+                            foreach (int idx in unique)
                             {
-                                MoveDimensionPoint(changed, idx, dg.Point + offset);
+                                CadGrip dg = FindByIndex(grips, idx);
+
+                                if (dg != null)
+                                {
+                                    MoveDimensionPoint(changed, idx, dg.Point + offset);
+                                }
                             }
-                        }
+                        });
 
                         if (!CadCommands.Redraw(changed))
                         {

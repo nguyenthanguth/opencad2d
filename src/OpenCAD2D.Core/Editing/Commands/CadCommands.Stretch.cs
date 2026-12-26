@@ -77,7 +77,23 @@ namespace OpenCAD2D
                     return its == null || (its.Length > 0 && Array.TrueForAll(its, h => h)) ? null : new bool[0];
                 }
 
-                return single.Contains(handle) ? null : Held(entity, inside);
+                if (single.Contains(handle))
+                {
+                    return null;
+                }
+
+                bool[] held = Held(entity, inside);
+
+                // A linear dimension's line stands where the scale shown has it.
+                if (
+                    (entity is DxfRotatedDimension || entity is DxfAlignedDimension)
+                    && ShownState(c.Document, (DxfDimension)entity) is ScaleState shown
+                )
+                {
+                    held[2] = inside(shown.Point(10, default(GeoPoint3)));
+                }
+
+                return held;
             }
 
             // Which objects the displacement moves whole and which it stretches does not change with the cursor: told once. Those
@@ -229,7 +245,8 @@ namespace OpenCAD2D
                         if (entity is DxfDimension dimension)
                         {
                             OwnPicture(s.Database, dimension, shares: shares);
-                            StretchPoints(entity, one.Value, by);
+                            bool[] points = one.Value;
+                            AtShownScale(s.Document, dimension, () => StretchPoints(dimension, points, by));
                             Redraw(dimension);
                             continue;
                         }

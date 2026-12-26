@@ -530,6 +530,8 @@ namespace OpenCAD2D
             {
                 throw new ArgumentException("The value " + Shown(value) + " is refused for " + variable.Name + ".");
             }
+
+            _session.RaiseVariableSetByProgram();
         }
 
         private CadSystemVariable Variable(string name)

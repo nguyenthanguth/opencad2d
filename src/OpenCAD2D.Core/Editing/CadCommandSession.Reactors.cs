@@ -502,6 +502,15 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Raised when a program sets a variable through <see cref="CadEditor.SetVariable"/>, as Remote, MCP and plugins do,
+        /// where no command ends after it: the window keeps its own variables then, as at a command's end.
+        /// </summary>
+        internal event EventHandler VariableSetByProgram;
+
+        /// <summary>Raises <see cref="VariableSetByProgram"/>.</summary>
+        internal void RaiseVariableSetByProgram() => VariableSetByProgram?.Invoke(this, EventArgs.Empty);
+
         /// <summary>Raises <see cref="SystemVariableChanged"/> and <c>vlr-sysVarChanged</c> for a variable that was set.</summary>
         /// <param name="name">The variable's name.</param>
         internal void RaiseSysVarChanged(string name)

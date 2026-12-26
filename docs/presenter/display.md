@@ -1132,11 +1132,12 @@ of Aligned), and the next save keeps it, as AutoCAD 2021 does: "Steel column" in
 goes from a width factor of 1 to 1.875. A font that is not found leaves the numbers of the file, and a DWG is drawn as
 stored. The drawing is not marked as changed, and there is nothing to undo.
 
-A TEXT takes a letter its TrueType font lacks from the font Windows links to it, as AutoCAD 2021 does: the diameter sign
-of `%%c` in tahoma.ttf is MS UI Gothic's, so that `%%c%%c%%c40` 10 high ends its ink 35.09 past its point, on the canvas,
-in a PDF and in a picture, and `%%c25` aligned over 100 opens 45.67 high. The families whose list of linked fonts opens
-with a scaled entry (Ebrima, Gadugi, Leelawadee UI, Segoe UI Light and Semibold) are not measured: a fitted or aligned
-text with `%%c` in one keeps the numbers of the file.
+A TEXT takes a symbol, or a letter of Chinese or Japanese, that its TrueType font lacks from the font Windows links to
+it, as AutoCAD 2021 does (other letters, Thai, Hebrew and Korean among them, come from a font that has them, and an
+MTEXT keeps to its own rules): the diameter sign of `%%c` in tahoma.ttf is MS UI Gothic's, so that `%%c%%c%%c40` 10 high
+ends its ink 35.09 past its point, on the canvas, in a PDF and in a picture, and `%%c25` aligned over 100 opens 45.67
+high. The families whose list of linked fonts opens with a scaled entry (Ebrima, Gadugi, Leelawadee UI, Segoe UI Light
+and Semibold) are not measured: a fitted or aligned text with `%%c` in one keeps the numbers of the file.
 
 A text typed decomposed (a letter followed by its combining marks) in the presenter's own font `opencad2d.shx` is drawn as
 the composed letter the font has: an e followed by U+0323 and U+0302 is drawn as ệ, not as an e with a

@@ -322,15 +322,18 @@ namespace OpenCAD2D
             new DimensionRow(
                 group,
                 label,
-                (d, a) => Length(get(d)),
+                (d, a) => Factor(get(d)),
                 (DxfDatabase db, string t, out Action<DxfDimension> w) =>
                 {
                     string error = Real(t, false, false, set, out w, label);
-                    return error
-                        ?? CadCommands.DimRealRefusal(
-                            variable,
-                            double.Parse(t, NumberStyles.Float, CultureInfo.InvariantCulture)
-                        );
+
+                    if (error != null)
+                    {
+                        return error;
+                    }
+
+                    CadPropertyEditor.Number(t, out double value);
+                    return CadCommands.DimRealRefusal(variable, value);
                 }
             );
 

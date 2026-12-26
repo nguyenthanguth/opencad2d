@@ -720,7 +720,9 @@ namespace OpenCAD2D
         /// as 255,128,0) and those of its kind: a line from (0, 0) to (300, 400) has Length 500.0000 and, at an <c>$AUPREC</c> of 0, Angle 53. With
         /// several, the box reads "Line (3)" where they are all of one kind and "All (3)" where not, and the rows are those they
         /// share, a value that differs shown as <see cref="CadPropertyRow.VariesText"/>. Numbers are written in the invariant
-        /// culture, lengths and coordinates to 4 places, angles in degrees to the places the header's <c>$AUPREC</c> gives.
+        /// culture, lengths and coordinates in the drawing's <c>$LUNITS</c> and <c>$LUPREC</c>, factors and areas in decimals
+        /// to <c>$LUPREC</c>, angles in its <c>$AUNITS</c> and <c>$AUPREC</c>: at <c>$LUPREC</c> 2 that line's Length is
+        /// 500.00, and in architectural units 41'-8".
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="space">The space shown; null for the document's current space.</param>
@@ -767,6 +769,24 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(document));
             }
 
+            return InUnitsOf(document.Database, () => Described(document, space, handles, view, ucs));
+        }
+
+        /// <summary>
+        /// The rows as <see cref="Describe(CadDocument, CadSpace, IReadOnlyCollection{string})"/> gives them, but in decimals
+        /// to 4 places and degrees whatever the drawing's units: what Remote and MCP answer, which programs read as numbers.
+        /// </summary>
+        internal static CadSelectionInfo DescribePlain(CadDocument document, IReadOnlyCollection<string> handles) =>
+            Described(document, null, handles, null, null);
+
+        private static CadSelectionInfo Described(
+            CadDocument document,
+            CadSpace space,
+            IReadOnlyCollection<string> handles,
+            CadView view,
+            CadUcs ucs
+        )
+        {
             space = space ?? document.CurrentSpace;
             List<DxfEntity> entities = Selected(document, handles);
 
@@ -955,7 +975,7 @@ namespace OpenCAD2D
                 new CadPropertyRow("Color", Read(() => ColorText(db.Cecolor), "ByLayer"), false),
                 new CadPropertyRow("Layer", Read(() => db.Clayer, "0"), false),
                 new CadPropertyRow("Linetype", Read(() => LinetypeText(db.Celtype), "ByLayer"), false),
-                new CadPropertyRow("Linetype scale", Read(() => Length(db.Celtscale), Length(1.0)), false),
+                new CadPropertyRow("Linetype scale", Read(() => Factor(db.Celtscale), Factor(1.0)), false),
                 new CadPropertyRow("Lineweight", Read(() => LineWeightText(db.Celweight), "ByLayer"), false),
                 new CadPropertyRow("Transparency", Read(() => TransparencyText(db.Cetransparency), "ByLayer"), false),
             };
@@ -1137,7 +1157,7 @@ namespace OpenCAD2D
                 ),
                 new CadPropertyRow(
                     "Linetype scale",
-                    RowText("Linetype scale", () => Length(entity.LinetypeScale), Length(1.0)),
+                    RowText("Linetype scale", () => Factor(entity.LinetypeScale), Factor(1.0)),
                     false
                 ),
                 colorDependent
@@ -1514,22 +1534,35 @@ namespace OpenCAD2D
                         Row("Radius", () => Length(circle.Radius)),
                         Row("Diameter", () => Length(circle.Diameter)),
                         Row("Circumference", () => Length(circle.Circumference)),
-                        Row("Area", () => Length(circle.Area), true)
+                        Row("Area", () => Factor(circle.Area), true),
+                        Row("Normal X", () => Factor(circle.Normal.X), true),
+                        Row("Normal Y", () => Factor(circle.Normal.Y), true),
+                        Row("Normal Z", () => Factor(circle.Normal.Z), true)
                     );
                     break;
                 case DxfArc arc:
+                    // In the order of AutoCAD 2021's palette: the two ends, read-only, about the centre.
                     Group(
                         "Geometry",
+                        Row("Start X", () => Length(arc.StartPoint.X), true),
+                        Row("Start Y", () => Length(arc.StartPoint.Y), true),
+                        Row("Start Z", () => Length(arc.StartPoint.Z), true),
                         Row("Center X", () => Length(arc.Center.X)),
                         Row("Center Y", () => Length(arc.Center.Y)),
                         Row("Center Z", () => Length(arc.Center.Z)),
+                        Row("End X", () => Length(arc.EndPoint.X), true),
+                        Row("End Y", () => Length(arc.EndPoint.Y), true),
+                        Row("End Z", () => Length(arc.EndPoint.Z), true),
                         Row("Radius", () => Length(arc.Radius)),
                         Row("Start angle", () => f.Angle(arc.StartAngle)),
                         Row("End angle", () => f.Angle(arc.EndAngle)),
                         Row("Total angle", () => f.Degrees(arc.TotalAngle), true),
                         Row("Arc length", () => Length(arc.Length), true),
                         // The area between the arc and its chord, as AutoCAD closes an open curve.
-                        Row("Area", () => Length(arc.Area), true)
+                        Row("Area", () => Factor(arc.Area), true),
+                        Row("Normal X", () => Factor(arc.Normal.X), true),
+                        Row("Normal Y", () => Factor(arc.Normal.Y), true),
+                        Row("Normal Z", () => Factor(arc.Normal.Z), true)
                     );
                     break;
                 case DxfEllipse ellipse:
@@ -1540,19 +1573,25 @@ namespace OpenCAD2D
                         Row("Center Z", () => Length(ellipse.Center.Z)),
                         Row("Major radius", () => Length(ellipse.MajorRadius)),
                         Row("Minor radius", () => Length(ellipse.MinorRadius)),
-                        Row("Radius ratio", () => Length(ellipse.RadiusRatio)),
+                        Row("Radius ratio", () => Factor(ellipse.RadiusRatio)),
                         // From the major axis, written as AutoCAD 2021's LIST writes them: as directions counted by
                         // ANGBASE and ANGDIR, 30 and 120 as 60 and 330 with angles counted from north, clockwise.
                         Row("Start angle", () => f.Angle(ellipse.StartAngle)),
-                        Row("End angle", () => f.Angle(ellipse.EndAngle)),
-                        Row("Area", () => Length(ellipse.Area), true)
+                        Row("End angle", () => EllipseEnd(ellipse, f)),
+                        Row("Major axis vector X", () => Length(ellipse.MajorAxis.X), true),
+                        Row("Major axis vector Y", () => Length(ellipse.MajorAxis.Y), true),
+                        Row("Major axis vector Z", () => Length(ellipse.MajorAxis.Z), true),
+                        Row("Minor axis vector X", () => Length(ellipse.MinorAxis.X), true),
+                        Row("Minor axis vector Y", () => Length(ellipse.MinorAxis.Y), true),
+                        Row("Minor axis vector Z", () => Length(ellipse.MinorAxis.Z), true),
+                        Row("Area", () => Factor(ellipse.Area), true)
                     );
                     break;
                 case DxfUnknownEntity region
                     when region.DxfName == "REGION" && region.GetRegionShape() is DxfRegionShape shape:
                     Group(
                         "Geometry",
-                        Row("Area", () => Length(shape.Area), true),
+                        Row("Area", () => Factor(shape.Area), true),
                         Row("Perimeter", () => Length(shape.Perimeter), true)
                     );
                     break;
@@ -1596,7 +1635,7 @@ namespace OpenCAD2D
                         Row("Elevation", () => Length(polyline.Elevation)),
                         Row("Vertices", () => polyline.NumberOfVertices.ToString(CultureInfo.InvariantCulture), true),
                         Row("Length", () => Length(polyline.Length), true),
-                        Row("Area", () => Length(polyline.Area), true)
+                        Row("Area", () => Factor(polyline.Area), true)
                     );
                     Group(
                         "Misc",
@@ -1641,7 +1680,7 @@ namespace OpenCAD2D
                     }
 
                     words.Add(Row("Rotation", () => f.Angle(stands.Rotation)));
-                    words.Add(Row("Width factor", () => Length(text.WidthFactor)));
+                    words.Add(Row("Width factor", () => Factor(text.WidthFactor)));
                     words.Add(Row("Obliquing", () => f.Degrees(text.Oblique)));
                     words.AddRange(TextAlignmentRows(stands, f));
                     groups.Add(new CadPropertyGroup("Text", words));
@@ -1658,6 +1697,10 @@ namespace OpenCAD2D
                     {
                         misc.Add(Pick("Invisible", () => YesNo(mode.Invisible), YesNoChoices));
                         misc.Add(Pick("Constant", () => YesNo(mode.Constant), YesNoChoices));
+                        misc.Add(Pick("Verify", () => YesNo(mode.Verifiable), YesNoChoices));
+                        misc.Add(Pick("Preset", () => YesNo(mode.Preset), YesNoChoices));
+                        misc.Add(Pick("Lock position", () => YesNo(mode.LockPositionInBlock), YesNoChoices));
+                        misc.Add(Row("Multiple lines", () => YesNo(mode.IsMTextAttributeDefinition), true));
                     }
 
                     misc.Add(Pick("Upside down", () => YesNo(text.IsMirroredInY), YesNoChoices));
@@ -1696,7 +1739,7 @@ namespace OpenCAD2D
                     }
 
                     words.Add(Row("Rotation", () => f.Angle(f.TurnedToUcs(mtext.Rotation))));
-                    words.Add(Row("Line space factor", () => Length(mtext.LineSpacingFactor)));
+                    words.Add(Row("Line space factor", () => Factor(mtext.LineSpacingFactor)));
                     words.Add(Row("Line space distance", () => Length(mtext.LineSpaceDistance)));
                     words.Add(
                         Pick(
@@ -1725,9 +1768,9 @@ namespace OpenCAD2D
                         Row("Position X", () => Length(f.Point(insert.Position).X)),
                         Row("Position Y", () => Length(f.Point(insert.Position).Y)),
                         Row("Position Z", () => Length(f.Point(insert.Position).Z)),
-                        Row("Scale X", () => Length(insert.ScaleFactors.X)),
-                        Row("Scale Y", () => Length(insert.ScaleFactors.Y)),
-                        Row("Scale Z", () => Length(insert.ScaleFactors.Z))
+                        Row("Scale X", () => Factor(insert.ScaleFactors.X)),
+                        Row("Scale Y", () => Factor(insert.ScaleFactors.Y)),
+                        Row("Scale Z", () => Factor(insert.ScaleFactors.Z))
                     );
 
                     // A dynamic block's properties, as AutoCAD's Custom group lists them; its anonymous copy named by the block.
@@ -1741,11 +1784,21 @@ namespace OpenCAD2D
                         groups.Add(new CadPropertyGroup(CustomGroup, custom));
                     }
 
-                    Group(
-                        "Misc",
+                    var about = new List<CadPropertyRow>
+                    {
                         Row("Name", () => CadDynamicBlocks.NameOf(insert), true),
-                        Row("Rotation", () => f.Angle(insert.Rotation))
-                    );
+                        Row("Rotation", () => f.Angle(insert.Rotation)),
+                        Row("Block Unit", () => CadCommands.UnitName(insert.BlockUnit), true),
+                        Row("Unit factor", () => Factor(insert.UnitFactor), true),
+                    };
+
+                    // An external reference alone has a path saved with it.
+                    if (Read(() => insert.BlockTableRecord.IsFromExternalReference, false))
+                    {
+                        about.Add(Row("Saved Path", () => insert.BlockTableRecord.PathName, true));
+                    }
+
+                    groups.Add(new CadPropertyGroup("Misc", about));
                     AttributesOf(insert, groups);
                     break;
                 case DxfMLeader mleader:
@@ -1757,7 +1810,7 @@ namespace OpenCAD2D
                         Pick("Multileader style", () => mleader.MLeaderStyle, MLeaderStyles(f.Database)),
                         Row(
                             "Overall scale",
-                            () => Length(mleader.Scale),
+                            () => Factor(mleader.Scale),
                             Read(() => mleader.Annotative == DxfAnnotativeStates.True, false)
                         ),
                         Pick(
@@ -1888,7 +1941,7 @@ namespace OpenCAD2D
                                 MLeaderBlockAttachmentChoices
                             ),
                             Row("Block color", () => ColorText(mleader.BlockColor)),
-                            Row("Block scale", () => Length(mleader.BlockScale.X)),
+                            Row("Block scale", () => Factor(mleader.BlockScale.X)),
                             Row("Block rotation", () => f.Angle(mleader.BlockRotation))
                         );
                     }
@@ -1906,6 +1959,7 @@ namespace OpenCAD2D
                         Pick("Dim style", () => tolerance.DimensionStyleName, f.DimStyles(tolerance.DimensionStyleName))
                     );
                     Group("Lines & Arrows", Row("Dim line color", () => ColorText(data.Dimclrd)));
+                    Group("Fit", Row("Dim scale overall", () => Factor(data.Dimscale)));
                     Group(
                         "Text",
                         Row("Text color", () => ColorText(data.Dimclrt)),
@@ -1928,7 +1982,7 @@ namespace OpenCAD2D
                         Pick("Type", () => HatchTypeText(hatch.PatternType), HatchTypeChoices, gradient),
                         Row("Pattern name", () => gradient ? hatch.GradientName : hatch.PatternName, gradient),
                         Row("Angle", () => f.Angle(hatch.PatternAngle), solid),
-                        Row("Scale", () => Length(hatch.PatternScale), solid || user),
+                        Row("Scale", () => Factor(hatch.PatternScale), solid || user),
                         Row("Spacing", () => Length(hatch.PatternSpace), !user),
                         Pick("Double", () => YesNo(hatch.PatternDouble), YesNoChoices, !user),
                         Row(
@@ -1951,7 +2005,7 @@ namespace OpenCAD2D
                     Group(
                         "Geometry",
                         Row("Elevation", () => Length(hatch.Elevation)),
-                        Row("Area", () => Length(CadHatchBoundaries.MeasureArea(hatch)), true)
+                        Row("Area", () => Factor(CadHatchBoundaries.MeasureArea(hatch)), true)
                     );
                     Group(
                         "Misc",
@@ -2429,6 +2483,17 @@ namespace OpenCAD2D
                     return "Surface";
             }
         }
+
+        /// <summary>The End angle of an ellipse or an elliptical arc; 360 for a whole ellipse, as AutoCAD 2021 gives it.</summary>
+        private static string EllipseEnd(DxfEllipse ellipse, Formats f)
+        {
+            string end = f.Angle(ellipse.EndAngle);
+            return ellipse.Closed && end == f.Plain(0.0) ? f.Degrees(2.0 * Math.PI) : end;
+        }
+
+        /// <summary>The End angle row of an ellipse of a drawing, as the palette writes it.</summary>
+        internal static string EllipseEnd(DxfDatabase database, DxfEllipse ellipse) =>
+            EllipseEnd(ellipse, new Formats(database));
 
         private static bool IsAngular(DxfDimension dimension) =>
             dimension is DxfLineAngularDimension2 || dimension is DxfPoint3AngularDimension;
@@ -2911,7 +2976,6 @@ namespace OpenCAD2D
 
         private static string YesNo(bool value) => value ? "Yes" : "No";
 
-        /// <summary>A length or coordinate to 4 places, as AutoCAD's palette writes one at <c>$LUPREC</c> 4.</summary>
         /// <summary>The words of the Plot quality row of an OLE object, by group 73: 0, 1 and 2 as AutoCAD 2021 names them, 3 (automatic) as high graphics, which is what a picture is plotted at.</summary>
         internal static readonly string[] OleQualityChoices =
         {
@@ -2931,8 +2995,80 @@ namespace OpenCAD2D
         private static string Percent(double value) =>
             (Math.Abs(value) < 5E-5 ? 0.0 : value).ToString("0.####", CultureInfo.InvariantCulture) + "%";
 
+        /// <summary>
+        /// The units the rows are written in while the palette is described, on this thread: LUNITS, LUPREC, AUNITS and
+        /// AUPREC of the drawing; null otherwise, as for Quick Select, which reads numbers to 4 places in degrees.
+        /// </summary>
+        [ThreadStatic]
+        private static Units _units;
+
+        private sealed class Units
+        {
+            public Units(DxfDatabase database)
+            {
+                Linear = Read(() => database.Lunits, (short)2);
+                Places = Math.Max(0, Math.Min(8, Read(() => database.Luprec, (short)4)));
+                Angular = Read(() => database.Aunits, (short)0);
+                AnglePlaces = Read(() => database.Auprec, (short)0);
+            }
+
+            public int Linear { get; }
+
+            public int Places { get; }
+
+            public int Angular { get; }
+
+            public int AnglePlaces { get; }
+        }
+
+        /// <summary>Runs <paramref name="read"/> with rows written in the drawing's units, as the palette writes them.</summary>
+        internal static T InUnitsOf<T>(DxfDatabase database, Func<T> read)
+        {
+            Units outer = _units;
+            _units = new Units(database);
+
+            try
+            {
+                return read();
+            }
+            finally
+            {
+                _units = outer;
+            }
+        }
+
+        /// <summary>
+        /// A length or coordinate as the palette writes it, in the drawing's LUNITS and LUPREC: 14 is "14.0000" in decimal
+        /// units to 4 places and 1'-2" in architectural ones.
+        /// </summary>
         private static string Length(double value) =>
-            (Math.Abs(value) < 5E-5 ? 0.0 : value).ToString("0.0000", CultureInfo.InvariantCulture);
+            _units != null && _units.Linear != 2 ? CadUnits.Length(value, _units.Linear, _units.Places) : Factor(value);
+
+        // By the number of places, 0 to 8: the format, and the half of the last place below which a number is written as 0.
+        private static readonly string[] PlaceFormats =
+        {
+            "0",
+            "0.0",
+            "0.00",
+            "0.000",
+            "0.0000",
+            "0.00000",
+            "0.000000",
+            "0.0000000",
+            "0.00000000",
+        };
+
+        private static readonly double[] HalfPlaces = { 0.5, 0.05, 5E-3, 5E-4, 5E-5, 5E-6, 5E-7, 5E-8, 5E-9 };
+
+        /// <summary>A number with no unit of length (a scale, a factor, an area), in decimals to LUPREC places.</summary>
+        private static string Factor(double value)
+        {
+            int places = _units?.Places ?? 4;
+            return (Math.Abs(value) < HalfPlaces[places] ? 0.0 : value).ToString(
+                PlaceFormats[places],
+                CultureInfo.InvariantCulture
+            );
+        }
 
         private static T Read<T>(Func<T> read, T fallback)
         {
@@ -3130,15 +3266,25 @@ namespace OpenCAD2D
             /// <summary>An angle that is no direction, in radians, written in degrees to the places of AUPREC with its sign: -15 for a text leaning 15 degrees the other way.</summary>
             public string Degrees(double radians)
             {
+                if (_units != null && _units.Angular != 0)
+                {
+                    return CadUnits.SignedAngle(radians, _units.Angular, _units.AnglePlaces);
+                }
+
                 double degrees = Math.Abs(radians) < 5E-12 ? 0.0 : radians * 180.0 / Math.PI;
                 string text = degrees.ToString(_angle, CultureInfo.InvariantCulture);
                 string zero = 0.0.ToString(_angle, CultureInfo.InvariantCulture);
                 return text == "-" + zero ? zero : text;
             }
 
-            /// <summary>An angle in radians written in degrees from 0 up to 360.</summary>
+            /// <summary>An angle in radians from 0 up to a full turn: in degrees, or for the palette in the drawing's AUNITS.</summary>
             public string Plain(double radians)
             {
+                if (_units != null && _units.Angular != 0)
+                {
+                    return CadUnits.Angle(radians, _units.Angular, _units.AnglePlaces);
+                }
+
                 double degrees = radians * 180.0 / Math.PI;
                 degrees -= Math.Floor(degrees / 360.0) * 360.0;
                 string text = degrees.ToString(_angle, CultureInfo.InvariantCulture);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -691,7 +692,16 @@ namespace OpenCAD2D.Viewer
             {
                 for (int i = 0; i < lines.Length; i++)
                 {
-                    double width = text.Horizontal == 0 ? 0.0 : face.Width(lines[i]) * unit * text.WidthFactor;
+                    // A letter a TEXT takes from a linked font is drawn in that font, so that it is as wide as measured.
+                    List<(ViewerFace Face, string Letters)> runs = ViewerFonts.Runs(
+                        face,
+                        lines[i],
+                        text.LinkedFamily,
+                        text.IsBold,
+                        text.IsItalic
+                    );
+                    double width =
+                        text.Horizontal == 0 ? 0.0 : runs.Sum(r => r.Face.Width(r.Letters)) * unit * text.WidthFactor;
                     double x =
                         text.Horizontal == 0 ? 0.0
                         : text.Horizontal == 1 ? -width / 2.0
@@ -699,7 +709,16 @@ namespace OpenCAD2D.Viewer
                     context.PushTransform(
                         new MatrixTransform(unit * text.WidthFactor, 0.0, unit * skew, unit, x, -shift + i * step)
                     );
-                    face.Draw(context, lines[i], brush);
+                    double pen = 0.0;
+
+                    foreach ((ViewerFace runFace, string letters) in runs)
+                    {
+                        context.PushTransform(new TranslateTransform(pen, 0.0));
+                        runFace.Draw(context, letters, brush);
+                        context.Pop();
+                        pen += runs.Count > 1 ? runFace.Width(letters) : 0.0;
+                    }
+
                     context.Pop();
                 }
             }

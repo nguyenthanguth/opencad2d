@@ -899,6 +899,8 @@ namespace OpenCAD2D
                 return;
             }
 
+            FollowExplodedContexts(dimension, insert);
+
             if (dimension.HasFlatNormal)
             {
                 NormalizeDimensionAngles(dimension, reflectOblique: false);
@@ -1038,12 +1040,12 @@ namespace OpenCAD2D
             }
 
             // A DIMLWD or DIMLWE that is no lineweight, which a file can hold, draws by layer, as AutoCAD 2021 draws it.
-            if (!dimension.Item.File.Database.IsValidLineWeight((int)style.Dimlwd))
+            if (dimension.Item.File.Database?.IsValidLineWeight((int)style.Dimlwd) == false)
             {
                 style.Dimlwd = DxfLineWeight.ByLayer;
             }
 
-            if (!dimension.Item.File.Database.IsValidLineWeight((int)style.Dimlwe))
+            if (dimension.Item.File.Database?.IsValidLineWeight((int)style.Dimlwe) == false)
             {
                 style.Dimlwe = DxfLineWeight.ByLayer;
             }
@@ -1608,6 +1610,16 @@ namespace OpenCAD2D
             {
                 double oneThirdAngle = from + sweep / 3.0;
                 double twoThirdsAngle = from + sweep * 2.0 / 3.0;
+                bool twoThirds = outside;
+
+                // Words justified to an extension line (DIMJUST 1 and 2) take the arc point to the other side of the angle,
+                // whether they fit or not, as AutoCAD 2021 writes it: two thirds round for words by the first ray.
+                if (style.Dimjust == 1 || style.Dimjust == 2)
+                {
+                    double around = Math.Atan2(words.Location.Y - vertex.Y, words.Location.X - vertex.X);
+                    twoThirds = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, from + sweep);
+                }
+
                 ArcFits.Remove(words);
                 ArcFits.Add(
                     words,
@@ -1620,7 +1632,7 @@ namespace OpenCAD2D
                             vertex.X + Math.Cos(twoThirdsAngle) * radius,
                             vertex.Y + Math.Sin(twoThirdsAngle) * radius
                         ),
-                        outside,
+                        twoThirds,
                         Math.Max(1E-6, radius * sweep * 1E-6)
                     )
                 );

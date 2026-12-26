@@ -175,6 +175,25 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> CopyBase(CadCommandContext c) => Copying(c, false, true);
 
+        /// <summary>
+        /// COPYHIST: puts the lines of the command history on the Clipboard as text, the oldest first, as AutoCAD's does. The
+        /// history keeps 400 lines unless the settings say otherwise.
+        /// </summary>
+        private static IEnumerable<CadPrompt> CopyHistory(CadCommandContext c)
+        {
+            try
+            {
+                c.Session.Clipboard.SetData(new CadClipboardData(null, string.Join("\r\n", c.Session.History)));
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                GeometryHelperLog.Warn("CadCommands: COPYHIST could not put the history on the Clipboard.", exception);
+                c.Write("The history could not be copied to the Clipboard: " + exception.Message);
+            }
+
+            yield break;
+        }
+
         /// <summary>COPYCLIP, CUTCLIP and COPYBASE: the base point first for COPYBASE, then the objects, as AutoCAD asks them.</summary>
         private static IEnumerable<CadPrompt> Copying(CadCommandContext c, bool cut, bool askBase)
         {
@@ -523,6 +542,7 @@ namespace OpenCAD2D
             {
                 // The write may run more than once: what it made is that of the last run.
                 made?.Clear();
+                HashSet<string> had = DimensionsHeld(s.Database);
 
                 // A layout never shown has no viewport 1 for its sheet yet; AutoCAD gives it one before the first viewport it gets
                 // (the file of a layout without one made AUDIT say "Invalid linetype eNullObjectId changed to ByLayer").
@@ -628,6 +648,8 @@ namespace OpenCAD2D
                 {
                     CadArrays.FollowCopies(c.Document, copies);
                 }
+
+                DrawContextPictures(s.Database, had);
             });
             c.Session.RaiseDeepCloneEnds(null, pastedObjects.Succeeded ? made : null, pastedObjects.Succeeded);
             c.Session.RaiseInsertEnds(null, null, pastedObjects.Succeeded);
@@ -654,6 +676,7 @@ namespace OpenCAD2D
             IReadOnlyList<string> leftOut = Array.Empty<string>();
             CadEditResult placed = c.Apply(null, s =>
             {
+                HashSet<string> had = DimensionsHeld(s.Database);
                 string name = FreeBlockName(s.Database, drawing);
                 pasted = name;
                 DxfBlockTableRecord block;
@@ -677,6 +700,7 @@ namespace OpenCAD2D
                 }
 
                 s.Append(c.Space, insert);
+                DrawContextPictures(s.Database, had);
             });
             c.Session.RaiseDeepCloneEnds(null, null, placed.Succeeded);
             c.Session.RaiseInsertEnds(pasted, null, placed.Succeeded);

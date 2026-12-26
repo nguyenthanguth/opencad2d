@@ -870,19 +870,11 @@ namespace OpenCAD2D
             // The drawing after the last step merged is kept whole where that step is of settings alone, which share the state
             // before them and put their settings on it again.
             bool keepWhole = SharesState(_steps[_position - 1]) && HasSettings(records);
-            var deleted = new List<string>();
-
-            for (int i = from; i < _position; i++)
-            {
-                deleted.AddRange(_steps[i].LayoutsDeleted ?? new List<string>());
-            }
-
             _steps.RemoveRange(from, count);
             var mergedStep = new CadUndoStep(name, records.ToArray())
             {
                 // Of the group open where the group was begun before the first step merged.
                 GroupId = _groupBegunAt <= from ? _undoGroup : 0,
-                LayoutsDeleted = deleted.Count == 0 ? null : deleted,
             };
             MergeLayerSets(mergedStep, mergedFrom);
             _steps.Add(mergedStep);
@@ -1020,7 +1012,6 @@ namespace OpenCAD2D
             foreach (CadUndoStep step in discarded)
             {
                 MoveLayerSets(step, true);
-                MoveLayoutNames(step, true);
                 MoveUcs(step.Records, true);
                 MoveSpaceAndViewport(step.Records, true);
                 MoveViews(step.Records, true);

@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
-    /// <summary>MSPACE and PSPACE: model space worked in through a viewport of the layout shown, and the paper again; VPSCALE, a viewport's scale.</summary>
+    /// <summary>MSPACE and PSPACE: model space worked in through a viewport of the layout shown, and the paper again; VPSCALE, a viewport's scale; SPACETRANS, a distance from one space to the other.</summary>
     internal static partial class CadCommands
     {
         /// <summary>
@@ -43,6 +46,112 @@ namespace OpenCAD2D
             }
 
             c.Document.WorkThrough(viewport?.Handle, "MSPACE");
+        }
+
+        /// <summary>
+        /// SPACETRANS: says how long a distance of one space is in the other, by the scale of a viewport, as AutoCAD 2021's. On the
+        /// paper it asks "Specify model space distance &lt;1.0000&gt;:" and gives the paper distance: 10 through a viewport of
+        /// scale 10 is 100. Worked through a viewport it asks the paper space distance and gives the model's. On the paper of a
+        /// layout with other than one viewport "Select a viewport:" is asked first. Typed as <c>'SPACETRANS</c> the answer goes
+        /// to the prompt of the command it was typed in; typed at a point prompt it takes a distance above nought only, elsewhere 0
+        /// and -5 as they are. Refused on the Model tab.
+        /// </summary>
+        private static IEnumerable<CadPrompt> SpaceTranslate(CadCommandContext c)
+        {
+            if (c.Document.CurrentSpace.IsModel)
+            {
+                c.Write("** Command not allowed in Model Tab **");
+                yield break;
+            }
+
+            DxfViewport viewport = c.Document.ActiveViewport;
+            bool throughModel = viewport != null;
+
+            if (viewport == null)
+            {
+                List<DxfViewport> held = c
+                    .Document.CurrentSpace.Block.OfType<DxfViewport>()
+                    .Where(v => !v.IsErased && v.Number != 1)
+                    .ToList();
+                viewport = held.Count == 1 ? held[0] : null;
+
+                while (viewport == null)
+                {
+                    yield return CadPrompt.ForEntity("Select a viewport");
+
+                    if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
+                    {
+                        yield break;
+                    }
+
+                    viewport = CadViewportClips.ViewportOf(c.Document, c.Input.Handles[0]);
+                }
+            }
+
+            double scale = viewport.CustomScale;
+
+            if (!(scale > 0.0) || !Guard.IsFinite(scale))
+            {
+                yield break;
+            }
+
+            double last = c.Remembered("spacetrans", 1.0);
+            // At a point prompt the answer is a length along the cursor, which AutoCAD 2021 takes above nought only; typed alone,
+            // or at a prompt for a distance, it converts 0 and -5 too.
+            bool alongCursor = c.Session.InterruptedPrompt?.Kind == CadPromptKind.Point;
+
+            do
+            {
+                yield return CadPrompt.ForDistance(
+                    throughModel ? "Specify paper space distance" : "Specify model space distance",
+                    defaultValue: CadCommandContext.Length(last)
+                );
+            } while (alongCursor && NotPositive(c));
+
+            double distance = c.Input.Kind == CadInputKind.Number ? c.Input.Number : last;
+
+            if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Number)
+            {
+                yield break;
+            }
+
+            c.Remember("spacetrans", distance);
+            double result = throughModel ? distance / scale : distance * scale;
+
+            if (c.Session.IsTransparent && !c.Session.IsNested)
+            {
+                c.TransparentResult = CadCalcValue.Real(result).ToTyped();
+                yield break;
+            }
+
+            c.Write(SixteenDigits(result));
+        }
+
+        // Sixteen digits, as AutoCAD 2021 writes them: 100.0000000000000, 0.010000000000000, 1.234567890123456E+16. They are
+        // taken from the E format, as .NET Framework keeps only fifteen in the others.
+        private static string SixteenDigits(double value)
+        {
+            string[] parts = value.ToString("E15", CultureInfo.InvariantCulture).Split('E');
+            int power = int.Parse(parts[1], CultureInfo.InvariantCulture);
+
+            if (power > 15)
+            {
+                return parts[0] + "E" + power.ToString("+00;-00", CultureInfo.InvariantCulture);
+            }
+
+            decimal digits = decimal.Parse(parts[0], CultureInfo.InvariantCulture);
+
+            for (int i = 0; i < power; i++)
+            {
+                digits *= 10m;
+            }
+
+            for (int i = power; i < 0; i++)
+            {
+                digits /= 10m;
+            }
+
+            return digits.ToString("F" + (15 - Math.Max(0, power)), CultureInfo.InvariantCulture);
         }
 
         /// <summary>

@@ -817,6 +817,11 @@ namespace OpenCAD2D
                 Write(layer, CadXrefLayers.Plot, l => l.IsPlottable = look.IsPlottable);
             }
 
+            if (layer.ViewportVisibilityDefault != look.FrozenInNewViewports)
+            {
+                layer.ViewportVisibilityDefault = look.FrozenInNewViewports;
+            }
+
             if (
                 !string.Equals(layer.LinetypeName, look.LinetypeName, StringComparison.OrdinalIgnoreCase)
                 && database.LinetypeTable.Has(look.LinetypeName ?? string.Empty)

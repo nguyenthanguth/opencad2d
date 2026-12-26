@@ -29,6 +29,11 @@ namespace OpenCAD2D.Lisp
         private static IReadOnlyList<DxfTypedValue> ListedGroups(CadDocument document, DxfItem item)
         {
             // An annotative object is listed as the annotation scale of its space shows it.
+            if (item.Type == "DIMENSION" && DxfEntity.Of(item) is DxfDimension dimension)
+            {
+                return CadCommands.ShownGroups(document, dimension, item.Groups);
+            }
+
             if (
                 item.Type is "TEXT" or "ATTRIB" or "ATTDEF" or "MTEXT" or "INSERT" or "MULTILEADER" or "HATCH"
                 && DxfEntity.Of(item) is DxfEntity annotative

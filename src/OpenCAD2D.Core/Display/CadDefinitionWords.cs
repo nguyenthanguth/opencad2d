@@ -61,10 +61,22 @@ namespace OpenCAD2D
                 }
             }
 
-            if (
-                !(entity is DxfBlockReference insert && insert.Owner is DxfBlockTableRecord { IsLayout: true })
-                || !pieces.Any(p => p is DxfAttributeDefinition)
-            )
+            return entity is DxfBlockReference insert && insert.Owner is DxfBlockTableRecord { IsLayout: true }
+                ? PlacedByTags(document, insert, pieces)
+                : pieces;
+        }
+
+        /// <summary>
+        /// The pieces an INSERT explodes into, its attribute definitions placed by their tags before they are moved, where the
+        /// library placed them by their default values.
+        /// </summary>
+        internal static IReadOnlyList<DxfEntity> PlacedByTags(
+            CadDocument document,
+            DxfBlockReference insert,
+            IReadOnlyList<DxfEntity> pieces
+        )
+        {
+            if (!pieces.Any(p => p is DxfAttributeDefinition))
             {
                 return pieces;
             }

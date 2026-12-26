@@ -375,15 +375,6 @@ namespace OpenCAD2D
         private readonly Dictionary<CadSpace, StaleDisplay> _stale = new Dictionary<CadSpace, StaleDisplay>();
         private readonly List<CadSpace> _spaces = new List<CadSpace>();
 
-        // The names of the layouts deleted in this session, letter case ignored, with how many deletes of the steps held name each, as
-        // AutoCAD 2021 keeps them to name the layout that replaces the last sheet deleted; an undo takes the name of its step back out
-        // and a redo does not give it again (probed, see NoteLayoutDeleted). Not saved in the file; looked up and copied, never enumerated into a result.
-        private readonly Dictionary<string, int> _layoutsDeleted = new Dictionary<string, int>(
-            StringComparer.OrdinalIgnoreCase
-        );
-
-        // The names of the deletes made in the group open, tied to the step it makes.
-        private List<string> _groupLayoutsDeleted;
         private DisplayBuilder _builder;
 
         // The records of the entities by handle: an entity is made of its record where one is asked for, as a drawing read ahead
@@ -472,7 +463,8 @@ namespace OpenCAD2D
             string file = Database.TextStyleTable[text.TextStyleName].FileName.Trim();
             return file.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)
                 || file.EndsWith(".ttc", StringComparison.OrdinalIgnoreCase)
-                || file.EndsWith(".otf", StringComparison.OrdinalIgnoreCase);
+                || file.EndsWith(".otf", StringComparison.OrdinalIgnoreCase)
+                || Fonts.IsFamilyName(file);
         }
 
         /// <summary>How far below and above its baseline the ink of a text runs, as MIRROR measures it; false where the font's letters are not read.</summary>

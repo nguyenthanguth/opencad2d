@@ -74,7 +74,7 @@ namespace OpenCAD2D
         /// LAYOUT and -LAYOUT, which AutoCAD 2021 asks alike: "Enter layout option
         /// [Copy/Delete/New/Template/Rename/SAveas/Set/?] &lt;set&gt;:", each option one undo step: Copy makes a layout of
         /// another, named as the layout and (2) where the answer is Enter, with its sheet and its entities; Delete takes one out,
-        /// the last leaving a new layout on the next tab (Layout2 after Layout1, see <see cref="NewLayoutName"/>), and shows the next tab where it was the one shown; New adds one of the first name
+        /// the last leaving a new layout on the next tab (see <see cref="NewLayoutName"/>), and shows the next tab where it was the one shown; New adds one of the first name
         /// LayoutN not taken; Rename, Set and ? as AutoCAD asks them, the layout shown offered, the first tab where Model is
         /// shown. Template brings layouts in from a template file, SAveas saves one to a template (see
         /// <see cref="LayoutTemplate"/> and <see cref="LayoutSaveAs"/>).
@@ -282,7 +282,6 @@ namespace OpenCAD2D
                 }
 
                 DxfLayout layout = space.Layout;
-                HashSet<string> names = c.Document.CopyOfDeletedLayoutNames();
                 CadEditResult deleted = c.Apply(
                     new[]
                     {
@@ -291,12 +290,11 @@ namespace OpenCAD2D
                             ChangesLayouts = true,
                         },
                     },
-                    s => RemoveLayout(s.Database, layout, names)
+                    s => RemoveLayout(s.Database, layout)
                 );
 
                 if (deleted.Succeeded)
                 {
-                    c.Document.NoteLayoutDeleted(space.Name);
                     c.Write("Layout \"" + typed + "\" deleted.");
                 }
             }
@@ -376,18 +374,15 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="database">The drawing.</param>
         /// <param name="layout">The layout to take out, not Model.</param>
-        /// <param name="deleted">The names of the layouts deleted in the session, which the layout's own is added to.</param>
-        internal static void RemoveLayout(DxfDatabase database, DxfLayout layout, ISet<string> deleted)
+        internal static void RemoveLayout(DxfDatabase database, DxfLayout layout)
         {
             DxfBlockTableRecord block = layout.BlockTableRecord;
-            deleted.Add(layout.LayoutName);
-
             if (
                 block != null
                 && string.Equals(block.Name, DxfBlockTableRecord.PaperSpace, StringComparison.OrdinalIgnoreCase)
             )
             {
-                RemoveHolderOfPaperSpace(database, layout, deleted);
+                RemoveHolderOfPaperSpace(database, layout);
                 return;
             }
 
@@ -402,26 +397,22 @@ namespace OpenCAD2D
 
             if (!database.Layouts.Any(l => !string.Equals(l.LayoutName, "Model", StringComparison.OrdinalIgnoreCase)))
             {
-                AddLayout(database, NewLayoutName(database, deleted));
+                AddLayout(database, NewLayoutName(database));
             }
         }
 
         /// <summary>
         /// The name AutoCAD 2021 gives the layout that replaces the last sheet deleted: the first LayoutN that no layout of the
-        /// drawing has and none deleted in the session had (probed in accoreconsole: a drawing of Layout1 alone, Layout1 deleted,
-        /// leaves Layout2; Layout2 deleted then, Layout3; a Layout1 renamed Plan and deleted, Layout1 again; Layout1 deleted while
-        /// B existed and B deleted then, Layout2). The names deleted are kept by the document, not saved in the file; an Undo of a delete takes its name back out.
+        /// drawing has, whatever was deleted before (probed in accoreconsole in drawings of the acad template: Layout2 deleted
+        /// and then Layout1 leaves Layout1; Layout2 renamed Foo, Layout1 and Foo deleted, Layout1 too).
         /// </summary>
-        private static string NewLayoutName(DxfDatabase database, ISet<string> deleted)
+        private static string NewLayoutName(DxfDatabase database)
         {
             for (int n = 1; ; n++)
             {
                 string name = "Layout" + n.ToString(CultureInfo.InvariantCulture);
 
-                if (
-                    !deleted.Contains(name)
-                    && !database.Layouts.Any(l => string.Equals(l.LayoutName, name, StringComparison.OrdinalIgnoreCase))
-                )
+                if (!database.Layouts.Any(l => string.Equals(l.LayoutName, name, StringComparison.OrdinalIgnoreCase)))
                 {
                     return name;
                 }
@@ -460,12 +451,12 @@ namespace OpenCAD2D
         /// none, takes the block (<c>DxfLayout.TakeBlockOf</c>); what the block held is erased, its viewport 1 too, and what the
         /// layout drew in its old block is moved into it with its handles; the old block and the deleted layout are taken out.
         /// A drawing left with no sheet gets a new layout the same way, on the tab after the deleted one and named as
-        /// <see cref="NewLayoutName"/> names it (deleting Layout1 leaves Layout2 on tab 2, as AutoCAD 2021 does). The next
+        /// <see cref="NewLayoutName"/> names it (deleting Layout1 alone leaves Layout1 on tab 2, as AutoCAD 2021 does). The next
         /// layout keeps its draw order, and the deleted layout's goes with it. The views saved in the deleted layout are
         /// left in no layout, as AutoCAD 2021 leaves them (probed: they stay in the VIEW table), and those of the next layout
         /// stay in it.
         /// </summary>
-        private static void RemoveHolderOfPaperSpace(DxfDatabase database, DxfLayout layout, ISet<string> deleted)
+        private static void RemoveHolderOfPaperSpace(DxfDatabase database, DxfLayout layout)
         {
             DxfBlockTableRecord block = layout.BlockTableRecord;
             string removed = layout.LayoutName;
@@ -547,7 +538,7 @@ namespace OpenCAD2D
 
             if (made)
             {
-                next.LayoutName = NewLayoutName(database, deleted);
+                next.LayoutName = NewLayoutName(database);
             }
         }
 
@@ -729,6 +720,8 @@ namespace OpenCAD2D
                 },
                 s =>
                 {
+                    HashSet<string> held = DimensionsHeld(s.Database);
+
                     foreach (Tuple<string, DxfBlockTableRecord, DxfDatabase> step in plan)
                     {
                         string name = null;
@@ -763,6 +756,8 @@ namespace OpenCAD2D
                         );
                         bound++;
                     }
+
+                    DrawContextPictures(s.Database, held);
                 }
             );
             XbindEnds(c, plan.Select(p => p.Item1).ToList(), result.Succeeded);

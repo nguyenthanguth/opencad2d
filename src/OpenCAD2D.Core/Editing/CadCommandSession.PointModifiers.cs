@@ -360,6 +360,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 point = tracked ? modifier.First.Value : input.Point;
+            modifier.Picked |= input.IsPoint && input.Text == null && !input.IsTypedPoint;
 
             if (modifier.Kind == ModifierKind.Intersect)
             {
@@ -435,11 +436,15 @@ namespace OpenCAD2D
                     LastPoint = finished;
                     LastPointZ = finishedZ;
                     return TakeModifierInput(
-                        new CadInput(CadInputKind.Point, finished, 0.0, null, null) { TypedZ = finishedZ }
+                        new CadInput(CadInputKind.Point, finished, 0.0, null, null)
+                        {
+                            TypedZ = finishedZ,
+                            IsTypedPoint = !modifier.Picked,
+                        }
                     );
                 }
 
-                return GivePoint(finished, finishedZ);
+                return GivePoint(finished, finishedZ, !modifier.Picked);
             }
 
             if (!modifier.First.HasValue)
@@ -479,17 +484,23 @@ namespace OpenCAD2D
                     LastPointZ = givenZ ?? CadCommands.DrawingElevation(this);
                 }
 
-                return TakeModifierInput(new CadInput(CadInputKind.Point, given, 0.0, null, null) { TypedZ = givenZ });
+                return TakeModifierInput(
+                    new CadInput(CadInputKind.Point, given, 0.0, null, null)
+                    {
+                        TypedZ = givenZ,
+                        IsTypedPoint = !modifier.Picked,
+                    }
+                );
             }
 
-            return GivePoint(given, givenZ);
+            return GivePoint(given, givenZ, !modifier.Picked);
         }
 
         /// <summary>
         /// The point a modifier gave, to the prompt it was typed at: an option's own prompt for a point (a corner of a window),
         /// objects picked at it, or the command's prompt for a point.
         /// </summary>
-        private bool GivePoint(GeoPoint2 point, double? typedZ = null)
+        private bool GivePoint(GeoPoint2 point, double? typedZ = null, bool typed = false)
         {
             if (_option != null)
             {
@@ -498,7 +509,7 @@ namespace OpenCAD2D
 
             if (Prompt.Kind != CadPromptKind.Selection && Prompt.Kind != CadPromptKind.Entity)
             {
-                return AnswerPoint(point, null, typedZ: typedZ);
+                return AnswerPoint(point, null, typedZ: typedZ, typed: typed);
             }
 
             // The point on no object is the first corner of the window, as AutoCAD 2021 takes it; on one it picks it, "1 found",
@@ -654,6 +665,9 @@ namespace OpenCAD2D
             public CadPrompt Outer { get; }
 
             public GeoPoint2? First { get; set; }
+
+            /// <summary>Whether any point the modifier was fed was picked rather than typed.</summary>
+            public bool Picked { get; set; }
 
             public double FirstZ { get; set; }
 

@@ -2026,9 +2026,22 @@ namespace OpenCAD2D.Lisp
                     }
 
                     // An annotative object is changed at the annotation scale of its space, as entget listed it (AutoCAD 2021).
-                    bool placed = CadCommands.AtShownScale(s.Document, target, () =>
-                        target.Item.File.ReplaceTail(target.Item, 0, written)
-                    );
+                    Action keptScales = null;
+                    bool placed = false;
+
+                    if (target is DxfDimension shown)
+                    {
+                        keptScales = CadCommands.KeepContexts(shown);
+                        CadCommands.AtShownScale(s.Document, shown, () =>
+                            target.Item.File.ReplaceTail(target.Item, 0, written)
+                        );
+                    }
+                    else
+                    {
+                        placed = CadCommands.AtShownScale(s.Document, target, () =>
+                            target.Item.File.ReplaceTail(target.Item, 0, written)
+                        );
+                    }
 
                     if (solid != null)
                     {
@@ -2066,6 +2079,7 @@ namespace OpenCAD2D.Lisp
                         // with no anonymous picture block has nothing to draw and keeps the change.
                         target.Item.File.ReplaceTail(target.Item, 0, was);
                         target.Item.File.SetXData(target.Item, wasData);
+                        keptScales?.Invoke();
                         failure = "The dimension cannot be drawn with the groups it was given.";
                         return;
                     }

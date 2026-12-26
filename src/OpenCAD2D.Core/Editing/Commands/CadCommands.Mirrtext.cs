@@ -63,7 +63,7 @@ namespace OpenCAD2D
 
             if (session.Document.Database.Mirrtext)
             {
-                MirrorExplodedWords(insert, pieces);
+                MirrorExplodedWords(session, insert, pieces);
                 return;
             }
 
@@ -107,15 +107,23 @@ namespace OpenCAD2D
         /// Gives each word of a mirrored INSERT exploded the place MIRROR with MIRRTEXT 1 gives the word of the INSERT
         /// scaled alike along both of its axes, mirrored across the insert's own upright: "AB g" held by its right at (10, 30)
         /// in a block placed at (100, 500) scaled -1 by 1 stands held at (90, 530), written backwards from there, its first
-        /// point at (99.17, 530) in txt.shx 2.5 high.
+        /// point at (99.17, 530) in txt.shx 2.5 high. An MTEXT is mirrored the same way, its normal turned down the Z axis, and an
+        /// attribute definition is placed by its tag.
         /// </summary>
-        private static void MirrorExplodedWords(DxfBlockReference insert, IReadOnlyList<DxfEntity> pieces)
+        private static void MirrorExplodedWords(
+            CadCommandSession session,
+            DxfBlockReference insert,
+            IReadOnlyList<DxfEntity> pieces
+        )
         {
             var upright = (DxfBlockReference)insert.Clone();
             GeoVector3 scale = insert.ScaleFactors;
             upright.ScaleFactors = new GeoVector3(-scale.X, scale.Y, scale.Z);
-            List<DxfDBText> plain = upright.Explode().OfType<DxfDBText>().ToList();
-            List<DxfDBText> words = pieces.OfType<DxfDBText>().ToList();
+            List<DxfEntity> plain = CadDefinitionWords
+                .PlacedByTags(session.Document, upright, upright.Explode())
+                .Where(e => e is DxfDBText || e is DxfMText)
+                .ToList();
+            List<DxfEntity> words = pieces.Where(e => e is DxfDBText || e is DxfMText).ToList();
 
             if (plain.Count != words.Count)
             {
@@ -125,11 +133,29 @@ namespace OpenCAD2D
             var across = new GeoVector3(Math.Cos(insert.Rotation), Math.Sin(insert.Rotation), 0.0);
             var mirror = GeoTransform3.Mirror(new GeoPlane3(insert.Position, across));
 
+            Func<DxfEntity, ReadableMirror> mirrored = MirrorReadable(session, mirror);
+
             for (int i = 0; i < words.Count; i++)
             {
-                TextState was = TextState.Of(plain[i]);
-                words[i].Normal = was.Normal;
-                was.Mirrored(words[i], mirror);
+                if (words[i] is DxfDBText text && plain[i] is DxfDBText held)
+                {
+                    TextState was = TextState.Of(held);
+                    text.Normal = was.Normal;
+                    was.Mirrored(text, mirror);
+                }
+                else if (
+                    words[i] is DxfMText lines
+                    && plain[i] is DxfMText kept
+                    && mirrored(kept) is ReadableMirror how
+                )
+                {
+                    kept.TransformBy(how.Transform);
+                    how.Finish(kept);
+                    lines.Normal = kept.Normal;
+                    lines.Location = kept.Location;
+                    lines.Direction = kept.Direction;
+                    lines.Attachment = kept.Attachment;
+                }
             }
         }
 

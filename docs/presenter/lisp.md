@@ -1701,12 +1701,12 @@ tested against its colours).
 
 `(layoutlist)` gives the names of the layouts of the drawing but Model, in the order of their tabs: `("Layout1" "Second")` in a
 drawing with those two tabs (the order is the documented one; the console has no `layoutlist` to measure it). `(initdia)` makes
-the next command the routine starts show its file dialog as one typed at the prompt does: a command a
-routine starts with `command` asks for its file on the command line even with FILEDIA 1 (see
-[Commands: command and vl-cmdf](#commands-command-and-vl-cmdf)), so `(initdia) (command "_.SAVEAS")` is the way to the Save
-As dialog; FILEDIA 0 still keeps it on the command line, `(initdia 0)` takes the request back, it lasts for one command only,
-and a routine that ends without running a command takes it back. Only the file dialogs follow it: the dialogs of HATCH, TEXT, MTEXT
-and the like stay on the command line for a routine, which is open. It gives `nil`. `(acad_colordlg colour [flag])` shows the window's Select Color dialog on an index colour, 0 (ByBlock) to 256
+the next command the routine starts run as one typed at the prompt: `(initdia) (command "_.SAVEAS")` shows the Save As dialog, which
+a command a routine starts asks on the command line otherwise (see [Commands: command and
+vl-cmdf](#commands-command-and-vl-cmdf)), and after it HATCH asks "Pick internal point", MTEXT writes in its editor and a
+command that has a form for the command line, as LAYER has -LAYER, keeps its dialog. TEXT has no dialog and takes one line as
+before. FILEDIA 0 still keeps a file on the command line, `(initdia 0)` takes the request back, it lasts for one command only,
+and a routine that ends without running a command takes it back. It gives `nil`. `(acad_colordlg colour [flag])` shows the window's Select Color dialog on an index colour, 0 (ByBlock) to 256
 (ByLayer), without the ByLayer and ByBlock buttons when the flag is `nil`, and gives the index chosen, or `nil` when the user
 gives up, when no window shows the dialog (as AutoCAD's console, which has no dialogs) and for a colour outside 0 to 256; a true
 colour picked in the dialog is not an index and gives `nil`. `(acad_truecolordlg colour [allowbylayer [layercolour]])` opens

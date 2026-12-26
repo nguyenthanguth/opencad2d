@@ -3990,7 +3990,14 @@ namespace OpenCAD2D
                     // AutoCAD 2021: INS snaps to the dimension's single text position (DXF group 11).
                     if (frame.RootHandle == null && forcedHandle == null)
                     {
-                        GeoPoint3 tp = dimension.TextPosition;
+                        // At a scale other than the default's the words are where that scale holds them.
+                        GeoPoint3 tp = string.Equals(
+                            picture.Name,
+                            dimension.DimBlock?.Name,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                            ? dimension.TextPosition
+                            : CadCommands.WordsAtScale(dimension, _annotationScale);
 
                         if (frame.Depth == 0 && _projection != null)
                         {
@@ -7490,7 +7497,8 @@ namespace OpenCAD2D
                 return file.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)
                     || file.EndsWith(".ttc", StringComparison.OrdinalIgnoreCase)
                     || file.EndsWith(".otf", StringComparison.OrdinalIgnoreCase)
-                    || !string.IsNullOrEmpty(record.Font.TypeFace);
+                    || !string.IsNullOrEmpty(record.Font.TypeFace)
+                    || (_document?.Fonts.IsFamilyName(file.Trim()) == true && FaceOf(styleName).Shx == null);
             }
             catch (Exception)
             {

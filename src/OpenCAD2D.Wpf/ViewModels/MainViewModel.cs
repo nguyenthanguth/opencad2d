@@ -2877,6 +2877,7 @@ namespace OpenCAD2D.Wpf
             file.Session.ViewOfSpace = space => file.Views.TryGetValue(space, out ViewState state) ? state.View : null;
             document.FieldVariable = CadCommands.VariableLookup(file.Session);
             file.Session.PromptChanged += OnPromptChanged;
+            file.Session.VariableSetByProgram += (s, e) => KeepAppVariables(file.Session);
             file.Session.ScriptStepped = () => ShownAfterScriptStep(file.Session);
             file.Session.TypedWordTaker = word =>
                 ReferenceEquals(_current?.Session, file.Session) && TakeSnapOverride(file.Session, word);
@@ -4630,12 +4631,11 @@ namespace OpenCAD2D.Wpf
             });
         }
 
-        private static bool TryReadCoordinate(CadPropertyGroup group, string label, out double value)
+        private bool TryReadCoordinate(CadPropertyGroup group, string label, out double value)
         {
             CadPropertyRow row = group.Rows.FirstOrDefault(r => r.Label == label);
             value = 0.0;
-            return row != null
-                && double.TryParse(row.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+            return row != null && CadUnits.TryLength(row.Value, _current.Document.Database.Lunits, out value);
         }
 
         /// <summary>

@@ -92,7 +92,7 @@ namespace OpenCAD2D
                     // A layout's plot window is in paper coordinates. A corner picked on the canvas through a viewport is a model
                     // point, taken to where it stands on the paper as soon as it is given; one typed is a paper point already.
                     GeoPoint2 first = c.Input.Point;
-                    GeoPoint2? firstPicked = c.Input.Text == null ? first : (GeoPoint2?)null;
+                    GeoPoint2? firstPicked = c.Input.Text == null && !c.Input.IsTypedPoint ? first : (GeoPoint2?)null;
                     GeoPoint2 a = OnPaper(c.Document, c.Input, null, default);
                     yield return CadPrompt.ForPoint("Specify opposite corner", first);
 
@@ -117,7 +117,8 @@ namespace OpenCAD2D
         /// A point answered at a prompt as a point of the paper: one picked on the canvas through the viewport worked in (a layout
         /// after MSPACE) is a model point, taken to where the plot shows it, that is, the viewport as it stands with VPMAX taken
         /// back (the plot is laid as before VPMAX); one typed (its answer keeps its text), or picked where no viewport is worked
-        /// through, is as it is. A point typed relative to the corner given before it (@300,100) is the app's choice: that many
+        /// through, is as it is, as is one of the tooltip's fields or built by FROM, M2P or a filter from typed points alone
+        /// (AutoCAD 2021 takes a corner of 15,25 built by FROM and one of 110,120 built by M2P as paper points). A point typed relative to the corner given before it (@300,100) is the app's choice: that many
         /// paper units from where that corner stands on the paper, whatever the viewport's scale, its axes the typed ones, that is
         /// the UCS's, as the viewport shows them (a viewport twisted by 30 degrees shows the UCS's X axis turned 30 degrees on
         /// the paper). AutoCAD takes typed corners as they are; a relative corner after a picked one is not something its
@@ -133,12 +134,15 @@ namespace OpenCAD2D
         private static GeoPoint2 OnPaper(CadDocument document, CadInput input, GeoPoint2? first, GeoPoint2 firstOnPaper)
         {
             DxfViewport active = document.ActiveViewport;
+            bool typed = input.Text != null || input.IsTypedPoint;
             bool relative =
-                input.Text != null
-                && first.HasValue
-                && input.Text.TrimStart().StartsWith("@", StringComparison.Ordinal);
+                first.HasValue
+                && (
+                    input.IsTypedRelative
+                    || input.Text != null && input.Text.TrimStart().StartsWith("@", StringComparison.Ordinal)
+                );
 
-            if (active == null || (input.Text != null && !relative))
+            if (active == null || (typed && !relative))
             {
                 return input.Point;
             }
@@ -812,7 +816,8 @@ namespace OpenCAD2D
                 GeoPoint2 second = window.IsEmpty ? default(GeoPoint2) : new GeoPoint2(window.MaxX, window.MaxY);
                 yield return CadPrompt.ForPoint("Enter lower left corner of window", null, null, Corner(first));
                 GeoPoint2? given = c.Input.IsPoint ? c.Input.Point : (GeoPoint2?)null;
-                GeoPoint2? givenPicked = c.Input.IsPoint && c.Input.Text == null ? given : null;
+                GeoPoint2? givenPicked =
+                    c.Input.IsPoint && c.Input.Text == null && !c.Input.IsTypedPoint ? given : null;
 
                 // Picks are model points only where the plotted space is the one worked in; of another space they are its own.
                 bool through = ReferenceEquals(space, c.Document.CurrentSpace);

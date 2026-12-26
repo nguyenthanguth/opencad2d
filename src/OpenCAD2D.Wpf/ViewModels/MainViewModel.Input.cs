@@ -855,7 +855,15 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            Session.Feed(point);
+            if (first != null && second != null)
+            {
+                Session.FeedFields(point, basePoint.HasValue && !absolute);
+            }
+            else
+            {
+                Session.Feed(point);
+            }
+
             SyncHistory();
             RunAfterCommand();
             return true;

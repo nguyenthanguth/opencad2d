@@ -28,9 +28,9 @@ namespace OpenCAD2D.UnitTest
             Assert.True(array.TotalItems > CadAssocArray.MostItems);
         }
 
-        // #32: Path Array Align=false must not rotate items when path rotates
+        // #32: with Align=false the items turn with the start of the path when the path alone is rotated (AutoCAD 2021, measured).
         [Fact]
-        public void PathArray_AlignFalse_DoesNotRotateItemsWhenPathRotates()
+        public void PathArray_AlignFalse_ItemsTurnWithThePathRotated()
         {
             CadDocument doc = Blank();
             CadCommandSession session = Session(doc);
@@ -44,16 +44,16 @@ namespace OpenCAD2D.UnitTest
             // Rotate path 90 degrees about origin.
             Run(session, "ROTATE", new[] { path }, Enter, "0,0", "90");
 
-            // Explode items via CadArrays.Explode or inspect item transforms: none should be rotated 90 deg.
+            // AutoCAD 2021: every item stands upright after the turn.
             CadArrays.Record rec = CadArrays.Find(doc.Database, insert);
             List<DxfEntity> exploded = CadArrays.Explode(doc, rec, insert);
             Assert.NotEmpty(exploded);
             foreach (DxfLine piece in exploded.OfType<DxfLine>())
             {
-                // Original source line is horizontal (dy == 0), so with Align=false every item must remain horizontal.
+                // The source line lies along the path, so every item runs up as the path now does.
                 Assert.True(
-                    Math.Abs(piece.EndPoint.Y - piece.StartPoint.Y) < 1e-6,
-                    "Expected horizontal item with Align=false, got dy=" + (piece.EndPoint.Y - piece.StartPoint.Y)
+                    Math.Abs(piece.EndPoint.X - piece.StartPoint.X) < 1e-6,
+                    "Expected an upright item, got dx=" + (piece.EndPoint.X - piece.StartPoint.X)
                 );
             }
         }

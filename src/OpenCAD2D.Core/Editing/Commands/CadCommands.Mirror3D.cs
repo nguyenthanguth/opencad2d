@@ -239,7 +239,14 @@ namespace OpenCAD2D
                 !c.Input.Is("Yes"),
                 "Mirror3D",
                 Values(origin.X, origin.Y, origin.Z, normal.X, normal.Y, normal.Z),
-                entity => entity is DxfHatch ? ReadableHatch(mirror, mirrhatch) : null
+                // A flat dimension mirrored across an upright plane keeps the normal +Z, as AutoCAD 2021's does.
+                entity =>
+                    entity is DxfHatch ? ReadableHatch(mirror, mirrhatch)
+                    : entity is DxfDimension dimension
+                    && dimension.HasFlatNormal
+                    && Math.Abs(normal.Z) <= tolerance.EqualVector
+                        ? new ReadableMirror(mirror, null, null, upright: true, tolerance: tolerance)
+                    : null
             );
         }
 

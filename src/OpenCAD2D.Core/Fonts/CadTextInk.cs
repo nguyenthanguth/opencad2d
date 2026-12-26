@@ -536,7 +536,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>The family of the linked font a letter of a TEXT of this face is taken from; null for one that is not.</summary>
-        internal string LinkedFamilyOf(int c) => _ofText ? _file?.LinkedTextFaceOf(c, out _)?.TypeFace : null;
+        internal string LinkedFamilyOf(int c) =>
+            _ofText && _file != null
+                ? _linked.GetOrAdd(c, number => _file.LinkedTextFaceOf(number, out _)?.TypeFace)
+                : null;
+
+        // Asked for by the canvas at every frame; the library looks the letter up in the lists of linked fonts each time.
+        private readonly ConcurrentDictionary<int, string> _linked = new ConcurrentDictionary<int, string>();
 
         // The letter of the face's file, and for a TEXT that of a font linked to it where the file has none.
         private DxfFont.Glyph OwnGlyph(int c) => _ofText ? _file?.TextGlyphOf(c) : _file?.GlyphOf(c);
