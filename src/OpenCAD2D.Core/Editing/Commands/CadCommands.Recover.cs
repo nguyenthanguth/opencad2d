@@ -146,31 +146,31 @@ namespace OpenCAD2D
             c.Write("Auditing Blocks");
 
             // The blocks that insert themselves are told under "Auditing Blocks", before the count of blocks, as AutoCAD 2021 tells
-            // them; every other repair after "Auditing AcDsRecords". The first Shown of the report are told.
-            for (int i = 0; i < report.Count && i < CadRecovery.Shown; i++)
+            // them; every other repair after "Auditing AcDsRecords". The first Shown of the report are told, and what was lost.
+            List<DxfRepair> told = CadRecovery.Told(report);
+
+            foreach (DxfRepair repair in told)
             {
-                if (report.Repairs[i].Kind == DxfRepairKind.SelfReferencingBlock)
+                if (repair.Kind == DxfRepairKind.SelfReferencingBlock)
                 {
-                    WriteSelfReferencing(c, report.Repairs[i]);
+                    WriteSelfReferencing(c, repair);
                 }
             }
 
             c.Write(" " + blocks.ToString(CultureInfo.InvariantCulture).PadRight(8) + "Blocks audited");
             c.Write("Auditing AcDsRecords");
 
-            for (int i = 0; i < report.Count && i < CadRecovery.Shown; i++)
+            foreach (DxfRepair repair in told)
             {
-                if (report.Repairs[i].Kind != DxfRepairKind.SelfReferencingBlock)
+                if (repair.Kind != DxfRepairKind.SelfReferencingBlock)
                 {
-                    c.Write(report.Repairs[i].Message);
+                    c.Write(repair.Message);
                 }
             }
 
-            if (report.Count > CadRecovery.Shown)
+            if (report.Count > told.Count)
             {
-                c.Write(
-                    (report.Count - CadRecovery.Shown).ToString(CultureInfo.InvariantCulture) + " more in the log."
-                );
+                c.Write((report.Count - told.Count).ToString(CultureInfo.InvariantCulture) + " more in the log.");
             }
 
             c.Write(
@@ -179,8 +179,8 @@ namespace OpenCAD2D
                     + " fixed "
                     + report.FixedCount.ToString(CultureInfo.InvariantCulture)
             );
-            int erased = report.Repairs.Count(r => r.Kind == DxfRepairKind.NonFiniteNumber && r.IsFixed);
-            c.Write("Erased " + erased.ToString(CultureInfo.InvariantCulture) + " objects");
+            // The entities erased for a number that is not finite, and the objects a damaged DWG could not give.
+            c.Write("Erased " + report.ErasedCount.ToString(CultureInfo.InvariantCulture) + " objects");
         }
 
         /// <summary>

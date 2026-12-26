@@ -248,11 +248,11 @@ def documents() -> Documents:
     return Documents(lambda: [current.drawing_of(document) for document in current.app.Documents])
 
 
-def open_drawing(path: str) -> Drawing:
-    """Opens a drawing file in the app and gives it."""
+def open_drawing(path: str, recover: bool = False) -> Drawing:
+    """Opens a drawing file in the app and gives it, a damaged one as what can be read of it with ``recover``."""
     _run("open_drawing")
     assert runtime is not None
-    return runtime.drawing_of(_call(runtime.app.Open, path))
+    return runtime.drawing_of(_call(runtime.app.Open, path, recover))
 
 
 def new_drawing(template: str | None) -> Drawing:

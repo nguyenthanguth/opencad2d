@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows.Input;
+using System.Windows.Threading;
 using GeometryHelper;
 using OpenCAD2D.Plugins;
 
@@ -386,6 +388,65 @@ namespace OpenCAD2D.Wpf
         internal void ChangeSettings(Action<GlobalSettings> change, string what)
         {
             change(_settings);
+            SaveSettings(what);
+        }
+
+        // Writes of a program setting variables one after another are merged: one a second after the last change, and at the
+        // latest five seconds after the first one not written, so that a crash loses only the last moments.
+        private static readonly TimeSpan SettingsDelay = TimeSpan.FromSeconds(1);
+        private static readonly TimeSpan SettingsDelayLimit = TimeSpan.FromSeconds(5);
+        private DispatcherTimer _settingsTimer;
+        private Stopwatch _settingsWaiting;
+        private string _settingsWaitingFor;
+
+        /// <summary>
+        /// Writes what changed in the settings to <see cref="SettingsPath"/>: at once, except while a program sets a variable
+        /// (<see cref="CadEditor.SetVariable"/>), where the write waits for <see cref="FlushSettings"/> or a short while.
+        /// </summary>
+        /// <param name="what">What changed, for the log.</param>
+        internal void SaveSettings(string what)
+        {
+            if (
+                !_files.Values.Any(f => f.Session?.IsSettingByProgram == true)
+                || _settingsWaiting?.Elapsed >= SettingsDelayLimit
+            )
+            {
+                WriteSettings(what);
+                return;
+            }
+
+            _settingsWaiting = _settingsWaiting ?? Stopwatch.StartNew();
+            _settingsWaitingFor = what;
+
+            if (_settingsTimer == null)
+            {
+                _settingsTimer = new DispatcherTimer(
+                    DispatcherPriority.Background,
+                    System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher
+                )
+                {
+                    Interval = SettingsDelay,
+                };
+                _settingsTimer.Tick += (s, e) => FlushSettings();
+            }
+
+            _settingsTimer.Stop();
+            _settingsTimer.Start();
+        }
+
+        /// <summary>Writes at once the settings a program's changes left waiting; does nothing where none are.</summary>
+        internal void FlushSettings()
+        {
+            if (_settingsWaiting != null)
+            {
+                WriteSettings(_settingsWaitingFor);
+            }
+        }
+
+        private void WriteSettings(string what)
+        {
+            _settingsTimer?.Stop();
+            _settingsWaiting = null;
 
             try
             {

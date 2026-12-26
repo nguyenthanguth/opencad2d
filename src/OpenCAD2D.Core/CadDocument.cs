@@ -872,6 +872,9 @@ namespace OpenCAD2D
         /// </summary>
         internal IReadOnlyList<string> ReadLosses { get; set; } = Array.Empty<string>();
 
+        /// <summary>The full path of the damaged file a recovered drawing was read from; null for every other drawing.</summary>
+        internal string RecoveredFrom { get; set; }
+
         /// <summary>Opens a DXF from a stream, reading the header values it leaves out as <see cref="Open(string)"/> does.</summary>
         /// <param name="stream">The stream of the bytes of the file.</param>
         /// <param name="name">A name to show for it; null for none.</param>

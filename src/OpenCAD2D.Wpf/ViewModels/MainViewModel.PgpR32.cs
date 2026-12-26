@@ -621,7 +621,20 @@ namespace OpenCAD2D.Wpf
                 yield break;
             }
 
-            _afterCommand = () => Open(found);
+            // Asked for on the command line, as a script or LISP does: a damaged DWG puts no question.
+            _afterCommand = () =>
+            {
+                _openUnasked = true;
+
+                try
+                {
+                    Open(found);
+                }
+                finally
+                {
+                    _openUnasked = false;
+                }
+            };
         }
 
         /// <summary>The file a name typed names: as it is, then with .dwg and with .dxf where it has no extension; null where there is none.</summary>

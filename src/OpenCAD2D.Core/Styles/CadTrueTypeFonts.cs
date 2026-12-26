@@ -39,6 +39,13 @@ namespace OpenCAD2D
             set => Volatile.Write(ref _measureWidth, value);
         }
 
+        /// <summary>
+        /// The family the canvas draws a letter from that the face of a font name lacks, given the name, bold, italic and the
+        /// letter's code point; null where the canvas has none. Set with <see cref="MeasureWidth"/>, so that outlines of words
+        /// (TXTEXP, the vector files) take the letter the words are measured with.
+        /// </summary>
+        internal static Func<string, bool, bool, int, string> FallbackFamily { get; set; }
+
         private static readonly Lazy<Task> Warming = new Lazy<Task>(() =>
             CadWarmUp.Run("the TrueType fonts", () => _ = Catalog.Value)
         );

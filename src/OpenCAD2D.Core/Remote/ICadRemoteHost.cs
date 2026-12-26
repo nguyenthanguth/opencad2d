@@ -71,6 +71,16 @@ namespace OpenCAD2D
         void Close(CadDocument document);
     }
 
+    /// <summary>A host that opens a damaged drawing as what can be read of it, where a program asks for that.</summary>
+    internal interface ICadRemoteRecoveringHost
+    {
+        /// <summary>
+        /// <see cref="ICadRemoteHost.Open"/>, a damaged file recovered as RECOVER does; the report is null where the file
+        /// was opened as it is.
+        /// </summary>
+        CadDocument OpenRecovering(string path, out GeometryHelper.Dxf.DxfRepairReport report);
+    }
+
     /// <summary>
     /// Runs work on the thread the app's drawings belong to. The server reads its pipe on threads of its own and hands every
     /// request to the dispatcher, so that a drawing is only touched by the thread that owns it.

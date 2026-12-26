@@ -1679,7 +1679,8 @@ namespace OpenCAD2D
                         words.Add(Row("Height", () => Length(text.Height)));
                     }
 
-                    words.Add(Row("Rotation", () => f.Angle(stands.Rotation)));
+                    // The two points of an aligned or fitted text turn it: AutoCAD's Properties shows its angle to be read only.
+                    words.Add(Row("Rotation", () => f.Angle(stands.Rotation), CadCommands.IsSpanned(stands)));
                     words.Add(Row("Width factor", () => Factor(text.WidthFactor)));
                     words.Add(Row("Obliquing", () => f.Degrees(text.Oblique)));
                     words.AddRange(TextAlignmentRows(stands, f));

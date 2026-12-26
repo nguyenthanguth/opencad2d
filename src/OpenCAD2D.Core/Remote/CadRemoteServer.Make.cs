@@ -34,8 +34,19 @@ namespace OpenCAD2D
 
             try
             {
-                IReadOnlyList<string> results = CadMake.Run(document, what, args);
-                return new JsonObject().Set("results", new JsonArray(results.Cast<object>()));
+                using (var heard = new CadReadLoss())
+                {
+                    IReadOnlyList<string> results = CadMake.Run(document, what, args);
+                    var answer = new JsonObject().Set("results", new JsonArray(results.Cast<object>()));
+
+                    // Left out where nothing is to be said, so that the answer is as it was.
+                    if (heard.Reshaped.Count > 0)
+                    {
+                        answer.Set("notices", new JsonArray(heard.Reshaped.Cast<object>()));
+                    }
+
+                    return answer;
+                }
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
