@@ -25,19 +25,43 @@ namespace OpenCAD2D.Viewer
         private readonly double _dashFactor;
         private StrokeOp _open;
 
-        public ViewerScene(DisplayList2 list, int background, bool lineWeights)
-            : this(list, background, lineWeights, null, 1.0) { }
+        /// <summary>
+        /// Makes a scene of the whole list or of the items <paramref name="shows"/> takes, laid out from the upper left corner
+        /// of <paramref name="view"/> where one is given.
+        /// </summary>
+        public ViewerScene(
+            DisplayList2 list,
+            int background,
+            bool lineWeights,
+            DisplayBox? view = null,
+            Func<DisplayItem2, bool> shows = null
+        )
+            : this(list, background, lineWeights, null, 1.0, view, shows) { }
 
         // The model space a viewport shows is a scene of its own, without its frozen layers, its patterns at the viewport's factor.
-        private ViewerScene(DisplayList2 list, int background, bool lineWeights, ISet<string> frozen, double dashFactor)
+        private ViewerScene(
+            DisplayList2 list,
+            int background,
+            bool lineWeights,
+            ISet<string> frozen,
+            double dashFactor,
+            DisplayBox? view = null,
+            Func<DisplayItem2, bool> shows = null
+        )
         {
             _background = background;
             _lineWeights = lineWeights;
             _dashFactor = dashFactor;
             DisplayBox extents = list.ExtentsBounds;
             Extents = extents.IsFinite ? extents : DisplayBox.Empty;
-            OriginX = Extents.IsEmpty ? 0.0 : Extents.MinX;
-            OriginY = Extents.IsEmpty ? 0.0 : Extents.MaxY;
+            OriginX =
+                view != null ? view.Value.MinX
+                : Extents.IsEmpty ? 0.0
+                : Extents.MinX;
+            OriginY =
+                view != null ? view.Value.MaxY
+                : Extents.IsEmpty ? 0.0
+                : Extents.MaxY;
             IReadOnlyList<DisplayItem2> items = list.Items;
 
             for (int i = 0; i < items.Count; i++)
@@ -45,6 +69,11 @@ namespace OpenCAD2D.Viewer
                 DisplayItem2 item = items[i];
 
                 // The words of a linetype are set where its pattern was laid out: a viewport that draws it from the start has none.
+                if (shows != null && !shows(item))
+                {
+                    continue;
+                }
+
                 if (
                     !item.IsHiddenBy(frozen)
                     && !(item is DisplayText2 { IsLinetypeText: true } && !ViewportDashes.IsLaidOut(dashFactor))
@@ -62,6 +91,21 @@ namespace OpenCAD2D.Viewer
         public double OriginX { get; }
 
         public double OriginY { get; }
+
+        // A ray has no box. The box of a text is a guess of 0.6 of its height a letter: one outside by it is measured by its
+        // letters, as the extents take it, and asked to lie a height of its own further off.
+        public static bool IsOutside(DisplayItem2 item, DisplayBox window)
+        {
+            DisplayBox box = item.Bounds;
+
+            if (item is DisplayRay2 || box.IsEmpty || box.Intersects(window))
+            {
+                return false;
+            }
+
+            return !(item is DisplayText2 text)
+                || !CadTextExtents.Of(text).Union(box).Inflate(2.0 * Math.Abs(text.Height)).Intersects(window);
+        }
 
         public static int RgbOf(Color color) => (color.R << 16) | (color.G << 8) | color.B;
 
