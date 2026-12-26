@@ -6518,7 +6518,7 @@ a [`DisplayClipRegion`](xref:OpenCAD2D.DisplayClipRegion)), within the region of
 in, and the canvas clips to it. Of a clipped reference a pick, a window and a crossing meet only what is shown: a click on a
 line of the block outside the boundary picks nothing, and a window round the boundary alone takes the reference. Each cell of
 a MINSERT is clipped by its own place, and the attributes of the reference are clipped too. The frame of the boundary is drawn
-over the reference in its colour while XCLIPFRAME (kept in the drawing, 0 to 2: AutoCAD's drawings write 2, a header that gives none reads 1) is not 0; at 2 it
+over the reference in its colour while XCLIPFRAME (kept in the drawing, 0 to 2: AutoCAD's drawings write 2, a header that gives none reads 2 too) is not 0; at 2 it
 is not plotted. It is picked as the reference. [`CadXClips`](xref:OpenCAD2D.CadXClips) gives `WorldToClip`, `AsRectangle`, `Inverted` and `TryUninvert`. The
 boundary of a clip made in a system tilted out of the plan (the presenter makes none, AutoCAD does) is drawn as its projection
 on the plan, where it stands in AutoCAD's own plan view, while the block is shown where the boundary's prism, its lines along
