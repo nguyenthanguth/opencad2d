@@ -203,6 +203,72 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The dot of a LINE of no length, a polyline of equal vertices or of one, or a circle of no size, which the library
+        /// reads no shape of: AutoCAD 2021 shows one pixel for each, plots it as wide as its lineweight, takes it by a window
+        /// and counts it in the extents. A LINE is a chain of its two ends, snapped by END, MID and NEA; a polyline one
+        /// taken as samples, by its ends; a circle stays one, by CEN, NEA and QUA. Nothing for any other entity.
+        /// </summary>
+        private void AddDot(
+            DxfEntity entity,
+            Frame frame,
+            GeoTransform3 lifting,
+            GeoTransform3 projection,
+            Affine2 under,
+            DisplayList2 list,
+            DisplayStyle style,
+            string handle,
+            string layer
+        )
+        {
+            if (!(DotOf(entity) is GeoPoint3 point))
+            {
+                return;
+            }
+
+            NotePointZ(point, frame);
+            Affine2 at = under;
+            var placed = (GeoPoint3)(lifting == null ? Projected(point, projection) : Lifted(point, lifting, ref at));
+            double x = at.X(placed.X, placed.Y);
+            double y = at.Y(placed.X, placed.Y);
+
+            if (entity is DxfCircle circle)
+            {
+                list.Add(new DisplayArc2(x, y, circle.Radius * at.Scale, 0.0, 2.0 * Math.PI, style, handle, layer));
+                return;
+            }
+
+            list.Add(new DisplayPolyline2(x, y, x, y, style, handle, layer) { IsSampled = entity is DxfPolyline });
+        }
+
+        /// <summary>Where the dot of an entity of no size is, in the coordinates of its shapes; null where it is none.</summary>
+        private static GeoPoint3? DotOf(DxfEntity entity)
+        {
+            double slack = GeometryHelper.Tolerance.Default.EqualPoint;
+
+            switch (entity)
+            {
+                case DxfLine line when line.StartPoint.GetVectorTo(line.EndPoint).Length <= slack:
+                    return line.StartPoint;
+                case DxfCircle circle when circle.Radius >= 0.0 && circle.Radius <= slack:
+                    return circle.Center;
+                case DxfPolyline polyline when polyline.NumberOfVertices > 0:
+                    GeoPoint3 first = polyline.GetPoint3dAt(0);
+
+                    for (int i = 1; i < polyline.NumberOfVertices; i++)
+                    {
+                        if (first.GetVectorTo(polyline.GetPoint3dAt(i)).Length > slack)
+                        {
+                            return null;
+                        }
+                    }
+
+                    return first;
+                default:
+                    return null;
+            }
+        }
+
         private void AddShape(
             object shape,
             Affine2 m,

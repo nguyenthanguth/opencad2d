@@ -140,14 +140,81 @@ namespace OpenCAD2D
             }
             catch (Refusal refusal)
             {
-                return Failure(id, refusal.Message, refusal.Cancelled);
+                return WithModified(Failure(id, refusal.Message, refusal.Cancelled), request, token);
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
                 GeometryHelperLog.Warn("CadRemoteServer: the request " + op + " failed.", ex);
                 NoteFailure(op, ex);
-                return Failure(id, "OpenCAD2D could not do the request " + op + ": " + ex.Message);
+                return WithModified(
+                    Failure(id, "OpenCAD2D could not do the request " + op + ": " + ex.Message),
+                    request,
+                    token
+                );
             }
+        }
+
+        /// <summary>
+        /// Tells with the answer of a request that failed what the other answers tell: whether the drawing it names, or the
+        /// drawing of its run, has changes not saved, which what was done before it failed may have changed.
+        /// </summary>
+        private JsonObject WithModified(JsonObject failure, JsonObject request, string token)
+        {
+            if (request.Get("doc") == null && request.Get("run") == null)
+            {
+                return failure;
+            }
+
+            try
+            {
+                Dispatch(() =>
+                {
+                    if (request.Get("doc") != null)
+                    {
+                        TellModified(failure, request);
+                    }
+                    else
+                    {
+                        TellRunDrawing(failure, LiveRun(request, token).Document);
+                    }
+
+                    return 0;
+                });
+            }
+            catch (Exception ex) when (!(ex is OutOfMemoryException))
+            {
+                // A run that has ended, or an app that is closing: the failure is told as it is.
+            }
+
+            return failure;
+        }
+
+        /// <summary>Adds to an answer whether the drawing the request names has changes not saved, where it is still open.</summary>
+        private void TellModified(JsonObject answer, JsonObject request)
+        {
+            long id = request.GetLong("doc", -1);
+
+            if (
+                id > 0
+                && id <= int.MaxValue
+                && _known.TryGetValue((int)id, out Known known)
+                && known.Document.TryGetTarget(out CadDocument document)
+                && _host.Documents.Contains(document)
+            )
+            {
+                answer.Set("modified", document.IsModified);
+            }
+        }
+
+        /// <summary>Adds to an answer of a run the id of the run's drawing, which its request did not name, and whether it has changes not saved.</summary>
+        private JsonObject TellRunDrawing(JsonObject answer, CadDocument document)
+        {
+            if (_host.Documents.Contains(document))
+            {
+                answer.Set("doc", (long)IdOf(document)).Set("modified", document.IsModified);
+            }
+
+            return answer;
         }
 
         private static JsonObject Failure(long id, string message, bool cancelled = false)
@@ -226,18 +293,10 @@ namespace OpenCAD2D
         private JsonObject Execute(string op, JsonObject request, Connection connection = null)
         {
             JsonObject answer = Perform(op, request, connection);
-            long id = request.GetLong("doc", -1);
 
-            if (
-                answer.Get("document") == null
-                && id > 0
-                && id <= int.MaxValue
-                && _known.TryGetValue((int)id, out Known known)
-                && known.Document.TryGetTarget(out CadDocument document)
-                && _host.Documents.Contains(document)
-            )
+            if (answer.Get("document") == null)
             {
-                answer.Set("modified", document.IsModified);
+                TellModified(answer, request);
             }
 
             return answer;
@@ -647,6 +706,9 @@ namespace OpenCAD2D
             CadCommandSession follows = null;
             var lengths = new Dictionary<CadDocument, int>();
 
+            // Which drawings had changes not saved before the text, so that the answer tells of another it changes.
+            var changes = new Dictionary<CadDocument, bool>();
+
             // A client that has the command's whole script (the MCP server) asks for no line to be typed once the command has ended:
             // a word typed with no command running starts one.
             bool strict = request.GetBool("strict");
@@ -694,6 +756,7 @@ namespace OpenCAD2D
                 foreach (CadDocument open in _host.Documents)
                 {
                     lengths[open] = _host.SessionOf(open).History.Count;
+                    changes[open] = open.IsModified;
                 }
 
                 int index = 0;
@@ -767,6 +830,7 @@ namespace OpenCAD2D
             JsonArray output = null;
             bool running = false;
             JsonObject documentEntry = null;
+            var others = new JsonArray();
             Dispatch(() =>
             {
                 if (target != null && target.IsDryRun && target.LastDryRunRefusal != null)
@@ -819,6 +883,18 @@ namespace OpenCAD2D
                     documentEntry = Info(target);
                 }
 
+                foreach (CadDocument open in _host.Documents)
+                {
+                    if (
+                        !ReferenceEquals(open, target)
+                        && changes.TryGetValue(open, out bool was)
+                        && was != open.IsModified
+                    )
+                    {
+                        others.Add(new JsonObject().Set("id", (long)IdOf(open)).Set("modified", open.IsModified));
+                    }
+                }
+
                 return 0;
             });
             JsonObject answer = new JsonObject().Set("completed", !running).Set("output", output);
@@ -826,6 +902,11 @@ namespace OpenCAD2D
             if (documentEntry != null)
             {
                 answer.Set("document", documentEntry);
+            }
+
+            if (others.Count > 0)
+            {
+                answer.Set("others", others);
             }
 
             return skipped == 0 ? answer : answer.Set("skipped", (long)skipped);

@@ -15,6 +15,30 @@ count the offset from LASTPOINT, which the pick no longer moves.
 **FIXED.** Under a plot style that ends lines Butt, the dots of a hatch pattern and the points are plotted as discs as wide
 as the pen, as AutoCAD 2021 fills them, where they disappeared.
 
+**FIXED.** The layer overrides of a sheet's own viewport (VPLAYER Color, Ltype, LWeight, TRansparency and PStyle in paper
+space, `Current` or `All`) are written and drawn as AutoCAD 2021 draws them: the paper's objects, the parts of blocks on
+the layer too, are shown and plotted so, where `Current` said there was no viewport and `All` left the sheet out. The Layer
+Properties Manager's VP columns act on the sheet on a layout with no viewport active.
+
+**FIXED.** A LINE of zero length, a polyline whose vertices are one point and a circle of no radius to speak of are shown
+and plotted as a dot, as wide as the lineweight, as AutoCAD 2021 does; a window selects them, END, MID and NEA snap to the
+line, and EXTMIN and EXTMAX include them.
+
+**FIXED.** CIRCLE 2P with PER takes the foot of LASTPOINT on the object at once, as AutoCAD 2021 does, and no longer the
+foot of the other end: LASTPOINT (50, 200), PER on the line y = -40 and (70, 30) give the circle about (60, -5) of radius
+36.40, where the centre was (70, -5) and the radius 35.
+
+**FIXED.** SETVAR writes the read-only lengths and points, and SETVAR ? every length and point, in LUNITS and LUPREC, as
+AutoCAD 2021 does: `VIEWSIZE = 57.43 (read only)` at LUPREC 2, where it wrote four places.
+
+**FIXED.** Remote: `IsModified` follows a request that failed, the `Write`, `RunCommand`, `End` and `Fail` of a tool's
+run, and a command that changed another drawing than the one it was sent to, where it kept its old value until the next
+answer about the drawing or a walk of `Documents`. An older client or app is not affected.
+
+**FIXED.** LAYOUT Copy keeps the layers frozen on the sheet and the sheet's layer overrides of colour, linetype,
+lineweight and plot style (transparency not, as AutoCAD 2021), and a layout of a template keeps the frozen layers, where
+both dropped them.
+
 **FIXED.** VPLAYER in paper space takes `Current` for the sheet's own viewport, as AutoCAD 2021 does, where it said there
 was no current viewport; and the paper's objects on a layer frozen there (by `Current` or `All`) are no longer shown or
 plotted.

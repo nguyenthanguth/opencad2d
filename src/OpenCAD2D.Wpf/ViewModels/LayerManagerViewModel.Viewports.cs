@@ -261,7 +261,7 @@ namespace OpenCAD2D.Wpf
             }
 
             HasViewportColumns = Document.CurrentSpace != null && !Document.CurrentSpace.IsModel;
-            _target = CadViewportLayerEditor.TargetViewport(Document);
+            _target = CadViewportLayerEditor.LayerViewport(Document);
             Raise(nameof(WindowWidth));
             Raise(nameof(WindowHeight));
             Raise(nameof(TableMinWidth));
@@ -281,8 +281,8 @@ namespace OpenCAD2D.Wpf
             }
 
             string layout = Document.CurrentSpace.Name;
-            return _target == null
-                ? " · " + layout + ", no viewport current"
+            return _target == null ? " · " + layout + ", no viewport current"
+                : _target.Number == 1 ? " · " + layout + ", paper space"
                 : " · "
                     + layout
                     + ", viewport "
@@ -455,10 +455,19 @@ namespace OpenCAD2D.Wpf
                                     _owner.Document,
                                     new[] { target.Handle },
                                     new[] { name },
-                                    value
+                                    value,
+                                    "LAYER",
+                                    allowPaperViewport: true
                                 ),
                             names =>
-                                CadViewportLayerEditor.SetFrozen(_owner.Document, new[] { target.Handle }, names, value)
+                                CadViewportLayerEditor.SetFrozen(
+                                    _owner.Document,
+                                    new[] { target.Handle },
+                                    names,
+                                    value,
+                                    "LAYER",
+                                    allowPaperViewport: true
+                                )
                         ),
                     nameof(IsVpFrozen)
                 );

@@ -506,6 +506,7 @@ namespace OpenCAD2D
                     document,
                     options.PlotStyle ?? plot.EffectiveStyleSheet
                 );
+                canvas.PlotPreview.Viewport = CadViewportLayerEditor.SheetViewport(space)?.Handle;
             }
 
             return space;

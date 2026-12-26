@@ -561,8 +561,10 @@ namespace OpenCAD2D.Wpf
             float x1 = (float)sheetToCanvas.X(clip.MaxX, clip.MaxY);
             float y1 = (float)sheetToCanvas.Y(clip.MaxX, clip.MaxY);
             double perMillimetre = lineweightScale > 0.0 ? lineweightScale : sheetToCanvas.Scale;
+            CadPlotStyleResolver resolver = CadPlotStyleResolver.Create(document, settings);
+            resolver.Viewport = CadViewportLayerEditor.SheetViewport(space)?.Handle;
             _plot = new PlotRules(
-                CadPlotStyleResolver.Create(document, settings),
+                resolver,
                 settings.PlotLineweights
                     ? perMillimetre * (settings.ScaleLineweights ? page.Scale / settings.PaperUnitMillimetres : 1.0)
                     : 0.0,
@@ -7304,6 +7306,7 @@ namespace OpenCAD2D.Wpf
                 Affine2 inner = viewport.ModelToPaper.Then(m);
                 double previousDashZoomFactor = _dashZoomFactor;
                 CadPlotStyleResolver styles = _plot?.Resolver ?? options.PlotPreview;
+                string paperViewport = styles?.Viewport;
                 _viewportDepth++;
                 canvas.Save();
 
@@ -7366,7 +7369,7 @@ namespace OpenCAD2D.Wpf
 
                     if (styles != null)
                     {
-                        styles.Viewport = null;
+                        styles.Viewport = paperViewport;
                     }
 
                     _viewportDepth--;

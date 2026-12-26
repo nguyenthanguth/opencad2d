@@ -36,5 +36,8 @@ namespace OpenCAD2D.Remote
         /// something having gone wrong; false for every other failure, a pick that ran out of time included.
         /// </summary>
         public bool IsCancelled { get; }
+
+        // What the app answered where it refused, which may say whether a drawing has changes not saved.
+        internal JsonObject Answer { get; set; }
     }
 }
