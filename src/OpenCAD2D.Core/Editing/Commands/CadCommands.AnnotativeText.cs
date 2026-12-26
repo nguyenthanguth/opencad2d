@@ -42,6 +42,9 @@ namespace OpenCAD2D
             /// <summary>The width factor of the text.</summary>
             internal double WidthFactor { get; }
 
+            /// <summary>Whether the words are left on their first point across.</summary>
+            internal bool IsLeft => _mode == DxfTextHorizontalMode.TextLeft;
+
             /// <summary>The place a text has as it is.</summary>
             internal static TextStand Of(DxfDBText text) =>
                 new TextStand(

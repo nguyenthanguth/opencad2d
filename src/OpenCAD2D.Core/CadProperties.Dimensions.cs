@@ -511,7 +511,8 @@ namespace OpenCAD2D
         /// <see cref="CadCommands.MoveWords"/>): under 0 a linear dimension's line moves to run through the point, as AutoCAD 2021
         /// moves it, and an angular one's arc. With ISO-25's sizes, words of DIMTAD 1 at 50, 21.875, above a line at 20, set
         /// to X 30 keep their Y, so the line moves up to 21.875 and the words stand above it again; under 1 and 2 the line
-        /// stays. A radius's or a diameter's words keep the point typed.
+        /// stays. A radius's or a diameter's words keep the point typed. Words typed on or just past an extension line are
+        /// pushed off it as DIMTEDIT pushes them: "40.00" set to X -1 on a line 40 long stands at -7.5.
         /// </summary>
         private static DimensionRow Position(string label, bool x) =>
             new DimensionRow(
@@ -534,7 +535,14 @@ namespace OpenCAD2D
                             }
                             else
                             {
-                                CadCommands.MoveWords(d, x ? new GeoPoint2(v, at.Y) : new GeoPoint2(at.X, v));
+                                // Words typed onto an extension line are pushed off it, as AutoCAD 2021's palette pushes them.
+                                CadCommands.MoveWords(
+                                    d,
+                                    CadCommands.OffExtensionLines(
+                                        d,
+                                        x ? new GeoPoint2(v, at.Y) : new GeoPoint2(at.X, v)
+                                    )
+                                );
                             }
                         },
                         out w,

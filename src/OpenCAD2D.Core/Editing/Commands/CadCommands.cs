@@ -105,6 +105,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("DIM", Dim));
             AddDimensionAssociationTo(registry);
 
+            AddToggleCommands(registry);
             registry.Add(new CadCommand("ELLIPSE", Ellipse));
             registry.Add(new CadCommand("SPLINE", Spline));
             registry.Add(new CadCommand("BLEND", Blend));
