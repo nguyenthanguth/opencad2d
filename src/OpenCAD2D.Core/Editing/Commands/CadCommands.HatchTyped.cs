@@ -625,6 +625,16 @@ namespace OpenCAD2D
                     }
                 }
 
+                // A hatch flags its loops by their depth within it. Of three concentric circles 15, 10 and 5, the middle
+                // one is a hatch of its own, and AutoCAD 2021 flags the inner one Outermost (16) in both hatches.
+                foreach (CadBoundaryLoop loop in area)
+                {
+                    if (loop.Depth > 1 && !area.Exists(o => o != root && Nested(loop, o, tolerance)))
+                    {
+                        loop.Depth = 1;
+                    }
+                }
+
                 yield return area.AsReadOnly();
             }
 

@@ -72,7 +72,7 @@ namespace OpenCAD2D.UnitTest
         {
             Assert.Equal("1 | 1 | 17", Hatches(Circle(10, 10, 8), Circle(10, 10, 3), Circle(40, 10, 5)));
             Assert.Equal("1 | 17 | 17", Hatches(Circle(20, 20, 15), Circle(15, 20, 3), Circle(25, 20, 3)));
-            Assert.Equal("1 0 | 17 0", Hatches(Circle(20, 20, 15), Circle(20, 20, 10), Circle(20, 20, 5)));
+            Assert.Equal("1 16 | 17 16", Hatches(Circle(20, 20, 15), Circle(20, 20, 10), Circle(20, 20, 5)));
         }
 
         [Fact]

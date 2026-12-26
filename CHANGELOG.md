@@ -4,9 +4,10 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-**FIXED.** `\T` in a TrueType font is as AutoCAD 2021 sets it: a letter moves the pen by its own advance and the rest of the
-tracking times the font's average width, not by its advance times the tracking ("BBBB" of Arial 9 high at `\T0.75;` is
-26.40 wide, where it was 27.79). SHX fonts, which AutoCAD scales by the tracking, are unchanged.
+**FIXED.** `\T` in a TrueType font is as AutoCAD 2021 sets it: a letter moves the pen by its own advance and the rest of
+the tracking times the font's average width, not by its advance times the tracking, the last letter too, in each half of a
+stack as well, and the extents reach the tracked width ("BBBB" of Arial 9 high at `\T0.75;` is 26.40 wide, where it was
+27.79). SHX fonts, which AutoCAD scales by the tracking, are unchanged.
 
 **FIXED.** A drawing opened again shows the lines the command line said while no drawing was open, and a command that a
 `will-start` reactor changes the drawing before is one step of UNDO under the command's name.
@@ -22,6 +23,10 @@ DIMTAD 1, 3 or 4 stood on the other side of it: 2198.9 for AutoCAD's 2195.1).
 ("30" on a line at 60 degrees, 2.1 off it, left the line whole), and under DIMTAD 2 words on a landing stand on the side away
 from the points (27.09 for AutoCAD's, where they were at 30.89).
 
+**FIXED.** A DWG holding an angle constraint between lines picked in another sector than the first, or an angle of three
+points, passes AutoCAD 2021's AUDIT, which erased the constraint's dimension and its variable: the sector is written as
+AutoCAD numbers it, and a three-point angle with the construction line from its vertex.
+
 **FIXED.** Separate hatches of objects selected (HPSEPARATE 1) come out as AutoCAD 2021 makes them where one circle stands
 inside another level with its centre: circles 8 and 3 beside one of 40 make three hatches (two before), and concentric
 circles 15, 10 and 5 two (one before). Loops that AutoCAD flags external are flagged so.
@@ -35,10 +40,12 @@ across as AutoCAD does.
 2021 does: on A4 with an origin of (10, 15) the line from (10, 20) to (60, 30) lies from 25.8 to 75.8 mm across, where it
 was centred at 0.88 of its size. A sheet or a fit given to `CadPlot.WritePdf` alone still takes the whole layout onto the
 sheet.
+
 **NEW.** OpenCAD2D.Viewer: `CadDrawing.ToWpf` takes the part of the drawing to show, a `DisplayBox`: its upper left corner
 is (0, 0) of the group, whatever the drawing holds, and the group is cut to it. A function says which items are drawn, by
 handle or layer, so that some objects can be faded in a group of their own. The guide of the viewer says when a drawing
 made in memory wants `Regen()`.
+
 **FIXED.** `@dx,dy` after a TAN or PER taken deferred counts as AutoCAD 2021 counts it: TAN on a circle of 10 about (0, 0)
 and then `@20,0` draws the line from (0, 10) to (20, 10), where it drew one from the point picked, and CIRCLE 2P and 3P
 count the offset from LASTPOINT, which the pick no longer moves.
@@ -69,21 +76,27 @@ deeper was left out), and a clip path that crosses itself, a pentagram or a bow 
 
 **FIXED.** MATCHPROP of a pattern onto an annotative hatch that was solid or a gradient writes the lines at every
 annotation scale, each at its size, where the other scales were left with none.
+
 **CHANGED.** `(textbox)` of TrueType words is the box of their ink, as AutoCAD 2021 gives it, where it was the run of the
 pen, from the left of the first letter to the right of the last, and words of spaces alone give a box of nothing. Of 332
 texts measured, 233 now agree to 0.005 (44 before).
+
 **FIXED.** Centred and right justified TrueType TEXT stands where AutoCAD 2021 stores its first point, and JUSTIFYTEXT to
 Align and Fit gives AutoCAD's points: up to 0.25 and 0.17 off at height 10.
+
 **FIXED.** MTEXT on a tilted normal is drawn projected onto the drawing plane, as TEXT is.
-**FIXED.** Character tracking (`\T`) of TrueType MTEXT adds to every letter the share of the font's average character
-width that AutoCAD 2021 adds, the last letter too, in each half of a stack as well, and the extents reach the tracked width.
+
 **FIXED.** A TrueType TEXT of spaces alone takes part in the extents, as in AutoCAD 2021.
+
 **FIXED.** Words made bold where a font has no bold face keep the letter spacing of the regular face, as in AutoCAD
 2021, on the canvas, in plots and in `OpenCAD2D.Viewer`: Impact bold was 4% wider.
+
 **FIXED.** NCOPY out of a mirrored INSERT copies a TEXT as it stands there, reading backwards, where it came out
 readable, and writes it and an attribute in the drawing's plane (normal +Z), as AutoCAD 2021 does.
+
 **FIXED.** In a turned UCS the Delta rows of a line and the Rotation of an MTEXT in Properties are those of the UCS, as
 AutoCAD 2021 holds them; the point rows stay world coordinates.
+
 **FIXED.** The lengths the prompts offer (the radius of CIRCLE and FILLET, the distance of OFFSET and CHAMFER, the
 settings of RECTANG, DONUT, PLINE, text heights, LIMITS and the others) are written in LUNITS and LUPREC, as AutoCAD 2021
 writes them: `<5.00>` at LUPREC 2, `<5.0000>` before whatever LUPREC was. SETVAR offers its lengths and points the same
@@ -141,6 +154,7 @@ It was one step of the routine's own.
 control `CadViewer` (WPF, usable in Windows Forms through `ElementHost`) with pan, zoom and zoom to extents, and
 `CadDrawing.ToWpf`, a display list as a frozen `DrawingGroup`. It needs `OpenCAD2D.Core` alone, no SkiaSharp. 100,000
 lines: the `DrawingGroup` is made in 0.2 s.
+
 **NEW.** The objects selected are moved by dragging one of them, as AutoCAD 2021: the left button moves them, Ctrl held as
 it is let go copies them, Esc cancels, and the right button dragged opens Move Here, Copy Here, Paste as Block and Cancel.
 MOVE's, COPY's and PASTEBLOCK's own code runs, one undo step, with the preview of MOVE and no object snap.
@@ -171,6 +185,7 @@ with 100,000 objects, and undoing it 0.2 ms for 33. `UNDO 10` reads the drawing 
 once, as of a U of a group. A DXF saved with options is copied once less (25 ms for 39), and a layer's description,
 plot style or plot setting no longer builds the display again (17 ms for 80). A selection over PROPOBJLIMIT is no longer
 sorted for the Properties palette (100,000 lines selected: 47 ms for 129).
+
 **CHANGED.** Remote and MCP: a command typed for a drawing that is not shown and has a command of the user waiting is refused,
 and the drawing is not shown; it typed into that command. A command the program left waiting itself is answered as before.
 
@@ -266,6 +281,7 @@ objects from the Model tab.
 **FIXED.** A LEADER tied to an object follows it through STRETCH and SCALE too, and where the tie is a crossing or lies
 through a viewport; the object erased unties the leader (`Dimension disassociated.`), and COPY, MIRROR, ROTATE with Copy
 and ARRAY tie the copy to the copy of the object.
+
 **FIXED.** A click on a button of the quick access bar, the Drawings list, the head of Properties or a layout tab no
 longer takes the keyboard: Space or Enter after it pressed the button again (Save saved again) and repeated no command.
 A value being typed in Properties, or a layout tab being renamed, is set as such a button is pressed, before it acts.
@@ -314,17 +330,23 @@ as the canvas draws it; they fell back to another font.
 OSNAP, UNION, PLOT, OPTIONS, SHEETSET, APPLOAD and others open the chapter that tells about them. The Help buttons of Grip
 Colors, Drawing Window Colors, Field Update Settings, Hidden Messages, Plot Style Table Settings and Right-Click
 Customization reach their own heading, and the UCS Manager's opens the chapter on user coordinate systems.
+
 **FIXED.** `OpenCAD2D.Viewer`: a drawing zoomed deep lies where its coordinates say. With the extents 1,000,000 wide at
 100 pixels a unit, lines were 8 pixels off; 10,000,000 wide at 1,000, 200 pixels (one stray object is enough).
+
 **FIXED.** `OpenCAD2D.Viewer`: the dashes of a hatch under half a pixel long are dots, as on the app's canvas, where
 they faded away, and the dots of a hatch are as large as the canvas's, where they were a third of that.
+
 **FIXED.** `OpenCAD2D.Viewer`: dashed lines keep their dashes where a drawing unit is many pixels. Past some 400 pixels
 a unit, as in a drawing in metres or inches zoomed in, a dash of 20 pixels was 50 at 1,000 and the line solid further
 in, in the control and in a group of `CadDrawing.ToWpf`.
+
 **FIXED.** `OpenCAD2D.Viewer`: a text style in bold or italic of a font file or family with no such face (Calibri Light
 by `calibril.ttf`, Arial Black italic) is drawn made bold or slanted, as AutoCAD 2021 draws it, where it was drawn plain.
+
 **FIXED.** Words in a named instance of a variable font (Sitka Small) are on the canvas and in plots as large as
 AutoCAD 2021 draws them: "Hamburgefonts" 10 high is 117.24 wide, where it was 121.27.
+
 **FIXED.** Dimensions drawn as AutoCAD 2021 draws them: oblique ticks (DIMTSZ, a tick arrowhead) too close for their
 words have the line outside them, an arrowhead long, with no DIMDLE; words over an extension line (DIMJUST 3 and 4) of
 a dimension run other than left to right, or in a plane seen from below, stand on AutoCAD's side of it, and under
@@ -359,6 +381,7 @@ says: its diameter sign is not measured as AutoCAD measures it).
 **CHANGED.** Fitted and aligned texts of a DXF keep the factor they were measured by until the text, its style or the
 fonts change: 20,000 are drawn again in about 110 ms where each build took about 420 ms; the first build takes as long as
 before.
+
 **NEW.** The Express Tools AutoCAD 2021 has and the app had not: TCASE, TCIRCLE, TEXTFIT, TEXTMASK, TEXTUNMASK,
 PSTSCALE, EXTRIM, MOCORO, BSCALE, PSBSCALE, ALIGNSPACE, CLIPIT, GETSEL, SSX, FASTSEL (FS), FSMODE, QLATTACH,
 QLATTACHSET, QLDETACHSET, BREAKLINE, EXOFFSET, XLIST, DIMEX, DIMIM, BLOCKTOXREF, LAYOUTMERGE and REVERT, with their

@@ -13,8 +13,6 @@ namespace OpenCAD2D.UnitTest
     /// A lone angle constraint between two lines. The expected values are those of AutoCAD 2021's accoreconsole (DIMANGULAR,
     /// DIMCONSTRAINT Convert, then -PARAMETERS Edit): the first picked line stays, the second turns about the point where they cross
     /// and keeps its length. A drawing of AutoCAD's may keep the angle at another sector (135 for 45): it is read at that sector.
-    /// Parked: OpenCAD2D's own DCANGULAR puts the lines in the order the angle runs, so with the second line picked first it
-    /// turns the line the angle runs to.
     /// </summary>
     public sealed class AngleConstraintTurnTests
     {

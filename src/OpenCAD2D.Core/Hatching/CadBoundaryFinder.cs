@@ -802,6 +802,17 @@ namespace OpenCAD2D
         // circle and a polyline selected by itself are known to be so.
         private static void FlagExternalIslands(CadDocument document, List<CadBoundaryLoop> loops, double tol)
         {
+            // The outer loops of one object each, its kind looked up once: a pick of 300 islands tries each against each.
+            var rounds = new List<(CadBoundaryLoop Loop, bool Circle)>();
+
+            foreach (CadBoundaryLoop loop in loops)
+            {
+                if (loop.Depth == 0 && loop.Sources.Count == 1 && loop.Vertices.Count >= 2)
+                {
+                    rounds.Add((loop, document.FindEntity(loop.Sources[0]) is DxfCircle));
+                }
+            }
+
             foreach (CadBoundaryLoop island in loops)
             {
                 if (
@@ -825,16 +836,11 @@ namespace OpenCAD2D
                 // A circle starts at 0 degrees, the second corner of its loop.
                 GeoPoint2 first = island.Vertices[own is DxfCircle ? 1 : 0];
 
-                foreach (CadBoundaryLoop round in loops)
+                foreach ((CadBoundaryLoop round, bool circle) in rounds)
                 {
-                    if (round.Depth != 0 || round.Sources.Count != 1 || round.Vertices.Count < 2)
-                    {
-                        continue;
-                    }
-
                     bool external;
 
-                    if (document.FindEntity(round.Sources[0]) is DxfCircle)
+                    if (circle)
                     {
                         double radius = round.Vertices[0].DistanceTo(round.Vertices[1]) / 2.0;
                         GeoPoint2 centre = round.Vertices[0] + (round.Vertices[1] - round.Vertices[0]) / 2.0;

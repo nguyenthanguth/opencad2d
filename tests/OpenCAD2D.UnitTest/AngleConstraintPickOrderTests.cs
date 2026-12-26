@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using Xunit;
@@ -69,6 +71,54 @@ namespace OpenCAD2D.UnitTest
 
             Same(session, a, b, c, d, e, f, g, h);
         }
+
+        // The sector of an angle between two lines and of three points as AutoCAD 2021 writes it in the constraint's node
+        // (group 280): 0 and 1 with the line at 0 degrees picked first, 2 and 3 with the one at 45. Its AUDIT erased the
+        // dimension of a constraint that wrote 0 for another sector.
+        [Theory]
+        [InlineData(50, 0, 35, 35, 90, 20, 0)]
+        [InlineData(50, 0, 35, 35, -20, 90, 1)]
+        [InlineData(35, 35, 50, 0, 90, 20, 2)]
+        [InlineData(35, 35, 50, 0, -20, 90, 3)]
+        public void TheSectorIsWrittenAsAutoCadWritesIt(
+            double firstX,
+            double firstY,
+            double nextX,
+            double nextY,
+            double x,
+            double y,
+            int sector
+        )
+        {
+            CadCommandSession session = Lines("0,0", "100,0", "0,0", "70,70");
+
+            Run(session, "DCANGULAR", P(firstX, firstY), P(nextX, nextY), P(x, y), Enter);
+
+            // The node ends with its two dependencies (groups 340) and the sector.
+            Match node = Regex.Match(Written(session), @" 340 \w+ 340 \w+ 280 (\d) ");
+            Assert.True(node.Success);
+            Assert.Equal(sector.ToString(CultureInfo.InvariantCulture), node.Groups[1].Value);
+        }
+
+        // AutoCAD 2021 writes a line from the vertex with an angle of three points, to the end on the other line; its AUDIT
+        // erased the dimension without it.
+        [Fact]
+        public void AnAngleOfThreePointsIsWrittenWithTheLineFromItsVertex()
+        {
+            CadCommandSession session = Lines("200,0", "300,0", "210,20", "280,90");
+
+            Run(session, "DCANGULAR", "3Point", P(200, 0), P(300, 0), P(280, 90), P(290, 30), Enter);
+
+            // The construction line: a point, the vertex (200, 0), and (80, 90) from it to the end on the other line.
+            Assert.Matches(
+                @" 330 0 90 0 10 200(\.0)? 20 0(\.0)? 30 0(\.0)? 10 (80\.0000\d*|80(\.0)?|79\.9999\d*) 20 (90(\.0\d*)?|89\.9999\d*) 30 ",
+                Written(session)
+            );
+        }
+
+        // The drawing as DXF, a space for each end of a line.
+        private static string Written(CadCommandSession session) =>
+            string.Join(" ", session.Document.Database.ToText().Split('\n').Select(line => line.Trim()));
 
         // The vertex and the two ends picked; the end picked second turns about the vertex and keeps its length.
         [Theory]

@@ -17,7 +17,9 @@ namespace OpenCAD2D
         /// Plots a space to a PDF file of one page, replacing a file of the name, with the page setup of the layout as it is, or
         /// with the changes asked for, none of which is written into the drawing. A layout plotted at 1:50 on A3 with nothing
         /// asked for is written at 1:50 on A3; a space never set up (no sheet in its plot settings) is fitted to ISO A3; a sheet
-        /// given with no scale is fitted to it.
+        /// given with no scale is fitted to it. A sheet or a fit asked for here takes a layout's whole paper into the printable
+        /// area (an A3 layout asked onto A4 is scaled down), while a page setup's own Fit to paper of the Layout area plots at
+        /// 1:1, as in AutoCAD 2021.
         /// </summary>
         /// <param name="path">The file.</param>
         /// <param name="document">The drawing.</param>

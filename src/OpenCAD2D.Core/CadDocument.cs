@@ -897,7 +897,8 @@ namespace OpenCAD2D
         /// opened: each gets its <c>*D</c> block, and no undo step is made.
         /// The document reads the layers and styles once: after changing <see cref="Database"/> itself, not by a command or
         /// an edit of the document, call <see cref="Regen"/> before <see cref="GetDisplay"/>. Without it an object on a layer
-        /// added since is drawn in white, with no error.
+        /// added since is drawn in white, with no error. A dimension added since has no picture until
+        /// <see cref="CadDimensionPicture.Redraw"/> draws it, and a layout added since is not among <see cref="Spaces"/>.
         /// </summary>
         /// <param name="database">The database; it is drawn into where a dimension has no picture.</param>
         /// <param name="name">A name to show for it; null for none.</param>

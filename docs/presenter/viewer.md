@@ -130,7 +130,9 @@ have on a screen, so the group is made for one scale: 2 for a drawing 400 wide s
 
 To lay the picture where you know its coordinates, under buttons of your own for example, say which part of the drawing
 you want. The upper left corner of that box is (0, 0) then, whatever the drawing holds; the group is cut to the box and
-its bounds are the box's. A point (x, y) of the drawing lies at (x - `view.MinX`, `view.MaxY` - y):
+its bounds are the box's. A point (x, y) of the drawing lies at (x - `view.MinX`, `view.MaxY` - y). Where the drawing
+reaches past some two million pixels, its lines and areas are cut to the box in double precision, so that they lie where
+they are at any zoom (a line 200 000 long shown at 1 000 pixels a unit, say):
 
 ```csharp
 // 300 by 200 pixels at 20 mm a pixel, the point (-1000, 5000) of the drawing in the upper left corner.
@@ -153,15 +155,26 @@ picture.Transform = new ScaleTransform(1 / unit, 1 / unit);   // drawing units t
 
 ## A drawing made in memory
 
-A document reads the layers and styles of its database once. Where you add layers, styles or objects to the
+A document reads the layers and styles of its database once. Where you add layers, styles, blocks or objects to the
 `DxfDatabase` after `CadDocument.From`, call `Regen()` before `GetDisplay`: without it an object on a layer added since
-is drawn in white, and nothing says so. `Prepare` may come first, while the drawing is empty, so that dimensions are
+is drawn in white, and nothing says so. Two things `Regen()` does not do:
+
+- A dimension added since has no picture yet and is not shown. Give it a block of its own before you add it
+  (`var block = new DxfBlockTableRecord { Name = "*D" };`, added to `database.BlockTable`, then
+  `dimension.DimBlock = block`), and draw it with `CadDimensionPicture.Redraw(dimension)` before `Regen()`.
+- A layout added since is not among `document.Spaces`: make the layouts first, then the document.
+ `Prepare` may come first, while the drawing is empty, so that dimensions are
 measured with the fonts of Windows as they are made:
 
 ```csharp
 CadDocument document = CadDocument.From(database);
 CadDrawing.Prepare(document);
 // ... add layers, styles, lines and dimensions to the database ...
+foreach (DxfDimension dimension in dimensions) // those added above, each with its own block
+{
+    CadDimensionPicture.Redraw(dimension);
+}
+
 document.Regen();
 DisplayList2 list = document.GetDisplay(document.ModelSpace);
 ```
@@ -184,8 +197,8 @@ WPF draws in single precision, which the control makes up for: where the extents
 pixels (a drawing 10 000 units wide at 200 pixels a unit, or one stray object 10 000 000 units away at 0.2), it draws
 what lies round the view from the view's own place, in double precision. Lines stay within half a pixel of their
 coordinates at every zoom. That part is made again as the view leaves it or the scale doubles or halves, and at every
-zoom where it holds dots or dashes of about a pixel; images are read once. A `DrawingGroup` of `ToWpf` has no view to go
-by: in it a line may be off by about the drawing's size in units times `pixelsPerUnit`, divided by ten million, pixels.
+zoom where it holds dots or dashes of about a pixel; images are read once. A `DrawingGroup` of `ToWpf` given no box has
+no view to go by: in it a line may be off by about the drawing's size in units times `pixelsPerUnit`, divided by ten million, pixels.
 Past some 400 pixels a unit the group is drawn in finer units and cut to the drawing's extents, 16 pixels round them,
 since WPF finds the bounds of thin lines through such a scale too large.
 
