@@ -368,13 +368,15 @@ namespace OpenCAD2D.Wpf.UnitTest
             string first = RoomDwg("first.dwg");
             string second = RoomDwg("second.dwg");
             MainViewModel model = Opened();
-            int before = model.History.Count;
+            long before = model.HistoryAdded;
 
             model.DropFiles(new[] { first, second }, onDrawingList: true);
 
             Assert.Equal(Path.GetFullPath(second), Path.GetFullPath(model.Document.FileName));
-            Assert.Contains(Since(model, before), l => l.StartsWith("Opened first.dwg", StringComparison.Ordinal));
-            Assert.Contains(Since(model, before), l => l.StartsWith("Opened second.dwg", StringComparison.Ordinal));
+            // Each drawing has a command history of its own: the lines of both are read.
+            string[] written = model.HistorySince(before).ToArray();
+            Assert.Contains(written, l => l.StartsWith("Opened first.dwg", StringComparison.Ordinal));
+            Assert.Contains(written, l => l.StartsWith("Opened second.dwg", StringComparison.Ordinal));
         }
 
         [Fact]

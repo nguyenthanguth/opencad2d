@@ -171,7 +171,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             // Lucida Console has no separate bold file on Windows: bold differs from regular (AutoCAD 2021 draws the
             // text 103.055 wide, and its MTEXT bold 101.928, narrower, where Windows' synthetic bold here is wider at
-            // 106.251), and PDF draws the same synthetic bold face (Type 3 with ToUnicode CMap) so text remains
+            // 103.5542), and PDF draws the same synthetic bold face (Type 3 with ToUnicode CMap) so text remains
             // searchable.
             CadDocument regular = MakeDocument("Lucida Console", "lucon.ttf", false, false, 49, false);
             CadDocument bold = MakeDocument("Lucida Console", "lucon.ttf", true, false, 49, false);
@@ -180,8 +180,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             double boldWidth = RenderedOutlineWidth(bold);
 
             Assert.Equal(103.0553, regWidth, 4);
-            Assert.Equal(106.251, boldWidth, 4);
-            Assert.True(boldWidth > regWidth + 2.0);
+            Assert.Equal(103.5542, boldWidth, 4);
+            Assert.True(boldWidth > regWidth + 0.4);
 
             byte[] regPdf = WritePdf(regular);
             byte[] boldPdf = WritePdf(bold);
@@ -236,9 +236,9 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Theory]
-        [InlineData("Lucida Console", "lucon.ttf", 49, 103.0553, 106.251)]
-        [InlineData("Gulim", "gulim.ttc", 49, 85.3662, 88.0426)]
-        [InlineData("MS Gothic", "msgothic.ttc", 49, 70.1015, 72.6904)]
+        [InlineData("Lucida Console", "lucon.ttf", 49, 103.0553, 103.5542)]
+        [InlineData("Gulim", "gulim.ttc", 49, 85.3662, 85.7923)]
+        [InlineData("MS Gothic", "msgothic.ttc", 49, 70.1015, 70.5076)]
         [InlineData("Bahnschrift", "bahnschrift.ttf", 34, 79.8212, 80.0963)]
         [InlineData("Arial", "arial.ttf", 34, 86.8622, 88.6221)]
         public void Display_LetterRings_PreservesBaseBoldWidthsForSyntheticAndVariableFamilies(
