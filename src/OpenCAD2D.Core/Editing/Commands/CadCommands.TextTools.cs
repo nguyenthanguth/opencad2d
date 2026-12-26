@@ -520,8 +520,10 @@ namespace OpenCAD2D
 
                 if (letter.HasInk)
                 {
-                    left = Math.Min(left, pen + letter.Left);
-                    right = Math.Max(right, pen + letter.Right);
+                    // TrueType: from the left of the first letter to the right of the last, as AutoCAD 2021 boxes it.
+                    bool all = face.Shx != null;
+                    left = all || right < left ? Math.Min(left, pen + letter.Left) : left;
+                    right = all ? Math.Max(right, pen + letter.Right) : pen + letter.Right;
                     bottom = Math.Min(bottom, letter.Bottom);
                     top = Math.Max(top, letter.Top);
 
@@ -543,7 +545,11 @@ namespace OpenCAD2D
             }
 
             double across = dbText.Height * dbText.WidthFactor;
-            advance = face.Shx == null ? (before + pen) * across : dbText.Position.DistanceTo(dbText.AlignmentPoint);
+            // A letter reaching past the last pen counts, as it does in the box AutoCAD justifies by.
+            advance =
+                face.Shx == null
+                    ? (before + Math.Max(pen, right)) * across
+                    : dbText.Position.DistanceTo(dbText.AlignmentPoint);
             left *= across;
             right *= across;
             bottom *= dbText.Height;

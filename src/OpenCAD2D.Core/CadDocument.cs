@@ -436,6 +436,9 @@ namespace OpenCAD2D
         /// <summary>The width the display gives the words of a text, as MIRROR measures one it keeps readable.</summary>
         internal double TextWidth(DxfDBText text) => _builder.WidthOf(text);
 
+        /// <summary>The face the display draws a text style's letters in.</summary>
+        internal CadFontFace FaceOfStyle(string style) => _builder.FaceOf(style);
+
         /// <summary>Whether the display lays a text out vertically in an SHX font.</summary>
         internal bool IsVerticalShxText(DxfDBText text) => _builder.IsVerticalShx(text);
 

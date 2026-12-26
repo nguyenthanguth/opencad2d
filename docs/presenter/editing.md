@@ -5573,7 +5573,8 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
   its margins left as they are, a row its words no longer fit raised (out of an insert at 1 by 3 a title of 6 is 18; at a
   fifth, a title row of margins 1.5 comes to 4.6). Out of a sheared insert it comes square, along the image of its
   direction, its columns and rows as long as the images of the ways along and across them. A PDF underlay is copied out of an external reference and not out of a block
-  (`No valid objects selected for NCOPY.`), as AutoCAD 2021 does. `Settings` chooses Insert or Bind, kept for the session: from a reference `ref`, the
+  (`No valid objects selected for NCOPY.`), as AutoCAD 2021 does. An attribute, or a text, taken out of a mirrored
+  INSERT comes as it stands there, reading backwards, written in the drawing's plane as turned by 180 degrees and upside down. `Settings` chooses Insert or Bind, kept for the session: from a reference `ref`, the
   layer `XL` is `XL` with Insert and `ref$0$XL` with Bind, the dimension style `DS` then `ref$0$DS` and its arrowhead
   block `NB` `$0$NB`; a multileader style keeps its name. NCOPY takes no object of the space itself and no selection made
   before, and it copies from a block on a locked layer.
@@ -6778,7 +6779,9 @@ CadPropertyEditor.Set(document, new[] { handle }, "Radius", "12.5");     // Done
 The rows that can be set are Color (ByLayer, ByBlock, Red to White, an index 1 to 255, or `255,128,0`), Layer, Linetype,
 Linetype scale, Plot style (in named-plot-style drawings; read-only `ByColor` in color-dependent drawings), Lineweight, Transparency (ByLayer, ByBlock, or 0 to 90 per cent), Hyperlink, and Thickness (for lines, circles, arcs, texts, points, 2D solids and 2D/light polylines) of every entity; the ends of a line; the centre, radius, diameter and circumference of a
 circle; the centre, radius and start and end angles of an arc; the contents, style, annotative flag, justify (AutoCAD 2021's 15 justifications, the text held by the point it was held by and its words moved about it), height (or, when annotative, `Paper text height` and `Model text height`, where `Model text height` is paper height divided by the active annotation scale — the current space's scale when supported by the text, else its default scale, and 1:1 in paper space — and editing either updates every scale representation in one undo step), rotation, width factor, obliquing
-(degrees, -85 to 85), Text alignment X, Y and Z, Upside down, Backward and position of a text (Position is read only for a justified text). A line also reads Delta X, Y and Z, Length and Angle, a circle its Area and an arc its Total angle, Arc length and
+(degrees, -85 to 85), Text alignment X, Y and Z, Upside down, Backward and position of a text (Position is read only for a justified text). A line also reads Delta X, Y and Z, Length and Angle (in a turned UCS the Delta rows
+and the Rotation of an MTEXT are those of the UCS, and the point rows stay world coordinates, as AutoCAD 2021 holds
+them: the line from (1, 1) to (11, 4) has Delta X 10.1603 and Delta Y -2.4019 in a UCS turned 30 degrees), a circle its Area and an arc its Total angle, Arc length and
 Area (between the arc and its chord: 28.5398 for radius 10 over 90 degrees), each read only. A value
 that cannot be taken, a row that cannot be set and an entity on a locked layer are refused with the reason: with Steel
 locked, setting the radius gives `Refused: The circle 105 is on a locked layer.` With nothing selected the first six rows, and Plot style in a drawing of named plot styles (ByLayer, ByBlock, Normal and the

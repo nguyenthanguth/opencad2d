@@ -975,7 +975,7 @@ namespace OpenCAD2D
                         inked = true;
                     }
 
-                    advance += letter.Advance * across * track;
+                    advance += ink.Tracked(letter.Advance, track) * across;
                 }
             }
 
@@ -1036,8 +1036,12 @@ namespace OpenCAD2D
                     out bool lInked,
                     out _
                 );
-                double uw = uInked ? ur - ul : 0.0;
-                double lw = lInked ? lr - ll : 0.0;
+                // Under tracking a TrueType half takes its last letter's added room too, as every letter does ("\T2;\S1/2;B" of
+                // arial.ttf 10 high moves B 6.17 further than tracking B alone, and a diagonal stack's halves 6.17 each). Nought
+                // for an SHX font, whose room is in StackGap.
+                double added = atom.Ink.Tracked(0.0, atom.Track) * h * atom.Wf;
+                double uw = uInked ? ur - ul + added : 0.0;
+                double lw = lInked ? lr - ll + added : 0.0;
                 double wide = Math.Max(uw, lw);
 
                 // Each part is as high as its ink from bottom to top: Arial's 0 a fiftieth over its height, a y as high as a capital, a hyphen an eighth.
@@ -1060,9 +1064,9 @@ namespace OpenCAD2D
                 }
                 else if (sign == '/')
                 {
-                    atom.UpperX = (wide / 2.0) - ((ul + ur) / 2.0);
+                    atom.UpperX = ((wide - uw) / 2.0) - ul;
                     atom.UpperY = lowerTop + (h / 3.0);
-                    atom.LowerX = (wide / 2.0) - ((ll + lr) / 2.0);
+                    atom.LowerX = ((wide - lw) / 2.0) - ll;
                     atom.Bar = new[] { 0.0, lowerTop + (h / 6.0), wide, lowerTop + (h / 6.0) };
                     atom.StackHigh = lowerTop + (h / 3.0) + upperTop;
                     end = wide;
@@ -1934,7 +1938,7 @@ namespace OpenCAD2D
                     {
                         int from = i;
                         CadTextInk.Letter letter = a.Ink.Next(a.Text, ref i);
-                        double step = letter.Advance * a.H * a.Wf * a.Track;
+                        double step = a.Ink.Tracked(letter.Advance, a.Track) * a.H * a.Wf;
                         double trail = isLastDistributed && i >= a.Text.Length ? 0.0 : a.Spread;
 
                         for (int k = from; k < i && a.Place + k < map.Line.Length; k++)
@@ -2143,7 +2147,7 @@ namespace OpenCAD2D
                         {
                             int from = i;
                             CadTextInk.Letter letter = a.Ink.Next(a.Text, ref i);
-                            double step = letter.Advance * a.H * a.Wf * a.Track;
+                            double step = a.Ink.Tracked(letter.Advance, a.Track) * a.H * a.Wf;
 
                             if (
                                 a.Kind == Kind.Word
@@ -2202,7 +2206,7 @@ namespace OpenCAD2D
                     if (text[i] == '\u00A0')
                     {
                         CadTextInk.Letter space = a.Ink.Next(text, ref i);
-                        pen += space.Advance * a.H * a.Wf * a.Track;
+                        pen += a.Ink.Tracked(space.Advance, a.Track) * a.H * a.Wf;
                         continue;
                     }
 
@@ -2212,7 +2216,7 @@ namespace OpenCAD2D
                     while (i < text.Length && text[i] != '\u00A0')
                     {
                         CadTextInk.Letter letter = a.Ink.Next(text, ref i);
-                        segAdvance += letter.Advance * a.H * a.Wf * a.Track;
+                        segAdvance += a.Ink.Tracked(letter.Advance, a.Track) * a.H * a.Wf;
                     }
 
                     Add(a, text.Substring(from, i - from), pen, y, number, column).Advance = segAdvance;

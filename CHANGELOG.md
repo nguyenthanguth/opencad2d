@@ -10,6 +10,22 @@ deeper was left out), and a clip path that crosses itself, a pentagram or a bow 
 
 **FIXED.** MATCHPROP of a pattern onto an annotative hatch that was solid or a gradient writes the lines at every
 annotation scale, each at its size, where the other scales were left with none.
+**CHANGED.** `(textbox)` of TrueType words is the box of their ink, as AutoCAD 2021 gives it, where it was the run of the
+pen, from the left of the first letter to the right of the last, and words of spaces alone give a box of nothing. Of 332
+texts measured, 233 now agree to 0.005 (44 before).
+**FIXED.** Centred and right justified TrueType TEXT stands where AutoCAD 2021 stores its first point, and JUSTIFYTEXT to
+Align and Fit gives AutoCAD's points: up to 0.25 and 0.17 off at height 10.
+**FIXED.** MTEXT on a tilted normal is drawn projected onto the drawing plane, as TEXT is.
+**FIXED.** Character tracking (`\T`) of TrueType MTEXT adds to every letter the share of the font's average character
+width that AutoCAD 2021 adds, the last letter too, in each half of a stack as well, and the extents reach the tracked width.
+**FIXED.** A TrueType TEXT of spaces alone takes part in the extents, as in AutoCAD 2021.
+**FIXED.** Words made bold where a font has no bold face keep the letter spacing of the regular face, as in AutoCAD
+2021, on the canvas, in plots and in `OpenCAD2D.Viewer`: Impact bold was 4% wider.
+**FIXED.** NCOPY out of a mirrored INSERT copies a TEXT as it stands there, reading backwards, where it came out
+readable, and writes it and an attribute in the drawing's plane (normal +Z), as AutoCAD 2021 does.
+**FIXED.** In a turned UCS the Delta rows of a line and the Rotation of an MTEXT in Properties are those of the UCS, as
+AutoCAD 2021 holds them; the point rows stay world coordinates.
+
 **FIXED.** With the library after GeometryHelper 15.0.0: EXPLODE of a hatch draws nothing along the edge of a hole or a slit
 and cuts a line that crosses a slit, as AutoCAD 2021 does; backwards and upside-down texts of a mirrored block are turned
 over as AutoCAD turns them; the attributes of a mirrored block on a tilted plane take AutoCAD's angle; U after a change of
