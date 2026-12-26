@@ -35,9 +35,13 @@ namespace OpenCAD2D.Lisp
             internal Dictionary<string, KeyValuePair<CadClipboardData, string>> Erased { get; } =
                 new Dictionary<string, KeyValuePair<CadClipboardData, string>>(StringComparer.OrdinalIgnoreCase);
 
-            /// <summary>The entity <c>entnext</c> gave after each entity <c>entdel</c> erased, by its handle: AutoCAD 2021 walks on from an erased one.</summary>
-            internal Dictionary<string, string> Following { get; } =
-                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            /// <summary>Where each entity <c>entdel</c> erased stood in the walk of <c>entnext</c>, by the handle it had.</summary>
+            internal Dictionary<string, ErasedPlace> Gone { get; } =
+                new Dictionary<string, ErasedPlace>(StringComparer.OrdinalIgnoreCase);
+
+            /// <summary>The place each entity a second <c>entdel</c> brought back had before, by its new handle.</summary>
+            internal Dictionary<string, ErasedPlace> BroughtBack { get; } =
+                new Dictionary<string, ErasedPlace>(StringComparer.OrdinalIgnoreCase);
 
             /// <summary>The extension dictionary (its handle) of each object <c>entdel</c> erased, by the handle the object had: it stays in the drawing, readable, and a second <c>entdel</c> gives it to the entity brought back.</summary>
             internal Dictionary<string, string> Extensions { get; } =
@@ -1486,7 +1490,9 @@ namespace OpenCAD2D.Lisp
 
             CadSpace space = document.FindSpace(handle);
             string note = (entity as DxfLeader)?.AnnotationHandle;
-            string following = Following(session, state, entity);
+            ErasedPlace place = state.BroughtBack.TryGetValue(handle, out ErasedPlace before)
+                ? before
+                : new ErasedPlace(entity.Owner as DxfBlockTableRecord, entity.Item.First, HandleNumber(handle));
             CadClipboardData keptData = null;
             string keptExtension = null;
 
@@ -1538,7 +1544,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            state.Following[handle] = following;
+            state.Gone[handle] = place;
 
             if (keptData != null)
             {
@@ -1566,37 +1572,143 @@ namespace OpenCAD2D.Lisp
             return name;
         }
 
-        /// <summary>The entity <c>entnext</c> gives after an entity and the records that follow it; null at the last.</summary>
-        private static string Following(CadCommandSession session, DrawingState state, DxfEntity entity)
+        /// <summary>
+        /// Where an entity stands in the walk of <c>entnext</c>: its block, the place of its first record in the file it was
+        /// read from (-1 for one added since) and its handle.
+        /// </summary>
+        internal readonly struct ErasedPlace
         {
-            var next = EntNext(session, state, new LispEntityName(entity.Handle)) as LispEntityName;
-
-            while (next != null && FindItem(session.Document, next.Handle)?.Parent == entity.Item)
+            internal ErasedPlace(DxfBlockTableRecord block, int first, ulong handle)
             {
-                next = EntNext(session, state, next) as LispEntityName;
+                Block = block;
+                First = first;
+                Handle = handle;
             }
 
-            return next?.Handle;
+            internal DxfBlockTableRecord Block { get; }
+
+            internal int First { get; }
+
+            internal ulong Handle { get; }
         }
 
-        // What entnext gives of an erased entity: the one that followed it, or where that is erased too the one after that.
+        // What entnext gives of an erased entity: the first that stands after where it stood, as AutoCAD 2021 walks on from
+        // it, whether it was there then or was made since. Looked for when it is asked, so that erasing costs no walk. One
+        // brought back stands at its old place here too, though the walk of the live ones has it last.
         private static object NextOfErased(CadDocument document, DrawingState state, string handle)
         {
-            for (int i = 0; i < state.Following.Count; i++)
+            if (!state.Gone.TryGetValue(handle, out ErasedPlace gone) || gone.Block == null)
             {
-                if (!state.Following.TryGetValue(handle, out string next) || next == null)
+                return null;
+            }
+
+            DxfBlockTableRecord model = document.ModelSpace.Block;
+            DxfBlockTableRecord paper = document.ActivePaperSpace()?.Block;
+            bool spaces = gone.Block == model || gone.Block == paper;
+            BlockIndex own = IndexOf(gone.Block);
+            BlockIndex second =
+                !spaces ? null
+                : gone.Block == model ? (paper == null ? null : IndexOf(paper))
+                : own;
+            BlockIndex first =
+                !spaces ? own
+                : gone.Block == model ? own
+                : IndexOf(model);
+            DxfItem next = null;
+
+            if (gone.First >= 0)
+            {
+                next = LoadedAfter(own, gone.First);
+
+                if (next == null && spaces && gone.Block != model)
                 {
-                    return null;
+                    next = FirstLoaded(first);
+                }
+            }
+
+            ulong threshold = gone.First >= 0 ? 0UL : gone.Handle;
+
+            // Those added, by their handle, after all that were read.
+            while (next == null || state.BroughtBack.ContainsKey(next.Handle))
+            {
+                if (next != null && next.First < 0)
+                {
+                    threshold = HandleNumber(next.Handle);
                 }
 
-                string now = state.Resolve(next, document);
+                DxfItem added = FirstAddedWithHandleFrom(first, threshold, allowEqual: false);
+                DxfItem other = FirstAddedWithHandleFrom(second, threshold, allowEqual: false);
 
-                if (FindItem(document, now) != null)
+                if (other != null && (added == null || HandleNumber(other.Handle) < HandleNumber(added.Handle)))
                 {
-                    return new LispEntityName(now);
+                    added = other;
                 }
 
-                handle = next;
+                next = added;
+
+                if (next == null)
+                {
+                    break;
+                }
+            }
+
+            // One brought back whose old place lies between the erased one and what was found.
+            (int, ulong) at = WalkPlace(gone, paper);
+            (int, ulong) best =
+                next == null
+                    ? (int.MaxValue, ulong.MaxValue)
+                    : WalkPlace(new ErasedPlace(Of(next, paper), next.First, HandleNumber(next.Handle)), paper);
+            string found = next?.Handle;
+
+            foreach (KeyValuePair<string, ErasedPlace> back in state.BroughtBack)
+            {
+                (int, ulong) place = WalkPlace(back.Value, paper);
+                bool inWalk = spaces
+                    ? back.Value.Block == model || back.Value.Block == paper
+                    : back.Value.Block == gone.Block;
+
+                // The places of two differ, so the order of the dictionary decides nothing.
+                if (
+                    inWalk
+                    && place.CompareTo(at) > 0
+                    && place.CompareTo(best) < 0
+                    && FindItem(document, back.Key) != null
+                )
+                {
+                    best = place;
+                    found = back.Key;
+                }
+            }
+
+            return found == null ? null : new LispEntityName(found);
+
+            DxfBlockTableRecord Of(DxfItem item, DxfBlockTableRecord layout) =>
+                !spaces ? gone.Block
+                : layout != null && IndexOf(layout).Map.ContainsKey(item.Handle) ? layout
+                : model;
+        }
+
+        // The order of a place in the walk: those read from the file of the layout, then of model space, then those added by
+        // their handle.
+        private static (int, ulong) WalkPlace(ErasedPlace place, DxfBlockTableRecord paper) =>
+            place.First < 0 ? (2, place.Handle) : (place.Block == paper ? 0 : 1, (ulong)place.First);
+
+        // The first live record read from the file after a place in it.
+        private static DxfItem LoadedAfter(BlockIndex index, int place)
+        {
+            if (index.LastLoadedIndex < 0)
+            {
+                return null;
+            }
+
+            for (int i = index.FirstLoadedIndex; i <= index.LastLoadedIndex; i++)
+            {
+                DxfItem item = index.Items[i];
+
+                if (item.First > place && IsLive(item))
+                {
+                    return item;
+                }
             }
 
             return null;
@@ -1693,6 +1805,12 @@ namespace OpenCAD2D.Lisp
             state.Extensions.Remove(handle);
             state.Notes.Remove(handle);
             state.Rename(handle, made);
+
+            if (state.Gone.TryGetValue(handle, out ErasedPlace place))
+            {
+                state.BroughtBack[made] = place;
+            }
+
             return true;
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
@@ -32,6 +33,12 @@ namespace OpenCAD2D
             .Select(name => new CadFontFace(name, null, null, null))
             .ToArray();
 
+        // The faces the canvas names, kept: what is read of a font's file is kept by the face it was read for.
+        private static readonly ConcurrentDictionary<string, CadFontFace> Named = new ConcurrentDictionary<
+            string,
+            CadFontFace
+        >(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>
         /// The font the canvas draws a letter a face lacks from, where it has it (<see cref="CadTrueTypeFonts.FallbackFamily"/>),
         /// so that the outlines are those of the letters shown and measured; else the first of the fallback fonts, in the
@@ -43,25 +50,37 @@ namespace OpenCAD2D
         {
             em = 1.0;
             string shown = CadTrueTypeFonts.FallbackFamily?.Invoke(fontName, bold, italic, number);
-            IEnumerable<CadFontFace> faces =
-                shown == null ? Fallbacks : new[] { new CadFontFace(shown, null, null, null) }.Concat(Fallbacks);
 
-            foreach (CadFontFace face in faces)
+            if (shown != null)
             {
-                DxfTrueTypeFont file = CadTextInk.Of(face, bold, italic).TrueType;
+                CadFontFace face = Named.GetOrAdd(shown, name => new CadFontFace(name, null, null, null));
 
-                if (file != null && file.Above > 0.0 && file.GlyphOf(number) != null)
+                if (Having(face, number, bold, italic) is DxfTrueTypeFont drawn)
                 {
-                    if (shown != null && face.Name == shown && CadTextInk.CanvasEm != null)
+                    if (CadTextInk.CanvasEm != null)
                     {
                         em = CadTextInk.CanvasEm(fontName, bold, italic) / CadTextInk.CanvasEm(shown, bold, italic);
                     }
 
+                    return drawn;
+                }
+            }
+
+            foreach (CadFontFace face in Fallbacks)
+            {
+                if (Having(face, number, bold, italic) is DxfTrueTypeFont file)
+                {
                     return file;
                 }
             }
 
             return null;
+        }
+
+        private static DxfTrueTypeFont Having(CadFontFace face, int number, bool bold, bool italic)
+        {
+            DxfTrueTypeFont file = CadTextInk.Of(face, bold, italic).TrueType;
+            return file != null && file.Above > 0.0 && file.GlyphOf(number) != null ? file : null;
         }
 
         /// <summary>The contours of a letter taken from a font of another size, as high as the font's own capitals; the contours themselves where the factor is 1.</summary>

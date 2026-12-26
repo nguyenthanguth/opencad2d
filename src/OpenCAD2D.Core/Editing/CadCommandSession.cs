@@ -670,12 +670,14 @@ namespace OpenCAD2D
             return true;
         }
 
-        // The lines about reshaped blocks the running command has written: each once for a command.
+        // The lines about reshaped blocks the running command, or the routine or typed form going on, has written: each once
+        // for it.
         private readonly HashSet<string> _reshapeTold = new HashSet<string>(StringComparer.Ordinal);
 
         private void TellReshaped(string line)
         {
-            if (!IsRunning)
+            // A form typed runs no command: what it wrote is forgotten where it ends (CloseLispStep).
+            if (!IsRunning && !(_lisp?.IsEvaluating ?? false))
             {
                 _reshapeTold.Clear();
             }

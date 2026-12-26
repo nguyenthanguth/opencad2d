@@ -9,13 +9,14 @@ Python take `recover` (false by default; `app.Open(path, true)`, `open_drawing(p
 never written over.
 
 **FIXED.** A dynamic block reshaped without entities of its definition that are not read (a MESH of a DWG) says so: once
-for a command on the command line, and in the answers of Remote and MCP.
+for a command, a routine or a typed form on the command line, and in the answers of Remote and MCP.
 
 **FIXED.** The `%%c` of tahoma.ttf is the linked font's in SVG, EPS and WMF too, and a letter a face lacks is taken by
 the outlines from the font, and at the size, the canvas draws it: the outlines of `%%c`, a Chinese letter and `A` 100
 high in Segoe UI end at 304.74 as the words' box does, not at 294.14.
 
-**FIXED.** `(entnext)` of an erased entity gives the entity after it, as AutoCAD 2021 does, not nil.
+**FIXED.** `(entnext)` of an entity `entdel` erased gives the entity after it, or one made since where it was the last,
+as AutoCAD 2021 does, not nil.
 
 **FIXED.** The Rotation of an aligned or fitted TEXT is read only in Properties and MATCHPROP leaves it, its two points
 turning it.
@@ -23,11 +24,11 @@ turning it.
 **CHANGED.** A multileader's words turned from above and below or from the sides are placed by GeometryHelper, which also
 lines them up on the side of their first leader, as AutoCAD 2021 does.
 
-**FIXED.** Kept variables a program sets one after another no longer write the settings file at each: after ten within
-two seconds the rest are written together when the two seconds are over (1,000 sets took 16.9 s).
-
 **FIXED.** A system variable the app keeps (PICKBOX, AUTOSNAPSIZE, ...) set by a program, through Remote, MCP or a
-plugin's `SetVariable`, is kept in the settings at once, not only when the next command ends.
+plugin's `SetVariable`, is kept in the settings without waiting for the next command to end. The writes of a program that
+sets one after another are merged: one a second after the last change (at the latest five seconds after the first), and at
+once when a drawing closes or the program ends. 1,000 alternating sets of AUTOSNAPSIZE took 16.9 s, one write of the file
+each, and take 0.14 s; a crash can lose the changes of the last seconds.
 
 **FIXED.** A table a block was made of with BLOCK's Retain is turned and scaled again: the block's copy was drawn with the
 same picture, and a table of 190.5 by 22 that stayed, scaled by 2 or rotated by 90 degrees, moved and was still drawn as

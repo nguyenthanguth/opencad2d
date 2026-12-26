@@ -256,7 +256,6 @@ namespace OpenCAD2D.Wpf
             }
 
             _sheetSetManager?.ReleaseLocks();
-            WriteKeptVariables();
             SaveCommandUse();
             CloseAutosaveSessionMarker();
             return true;
@@ -542,6 +541,7 @@ namespace OpenCAD2D.Wpf
         {
             CadDocument document = file.Document;
             Say("Closed " + document.Title + ".");
+            FlushSettings();
             LetGoOfDocument(file);
             if (file == _calcWaitingFile)
             {

@@ -521,7 +521,8 @@ Remote test server and the tests of the app), `ZoomExtents()` makes `CurrentView
 (the `view` answer's `window`): false there, true in the app, where the canvas has its own shape and so a view of its own.
 
 - **Variables kept by the app.** One the app keeps in its settings and not in the drawing (PICKBOX, AUTOSNAPSIZE) is
-  written to the settings as it is set.
+  written to the settings a second after the last change a program made, at once when a drawing closes or the app ends;
+  a program that sets 1,000 in a row writes the file once or twice, not 1,000 times.
 - **Undo.** Each view call is a step of the app named `ZOOM`, `PAN` or `VIEW`, a variable the drawing keeps `SETVAR`; inside a
   [run](#the-channel-of-the-tools-and-runs) they join the run's step, which U takes back whole.
 - **Selection** gives copies as `GetObjects` does, with `HandleOf` and `Modify` working on them, in the order the space lists its
