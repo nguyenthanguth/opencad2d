@@ -81,10 +81,11 @@ namespace OpenCAD2D
             ["CVPORT"] =
                 "The identification number of the current viewport: 1 on paper space, or 2 and above for an active model-space or floating viewport.",
             ["LAYOUTREGENCTL"] =
-                "How the display list is cached when switching tabs: 0 regenerates each switch, 1 caches Model and the last layout, 2 caches Model and all layouts.",
+                "How the display list is cached when switching tabs: 0 regenerates each switch, 1 caches Model and the last layout, 2 caches Model and all layouts. OpenCAD2D keeps the value but does not act on it: a tab is shown from what is already drawn.",
             ["LAYOUTTAB"] = "1 shows the Model and layout tabs at the foot of the drawing area, 0 hides them.",
             ["FILETABSTATE"] = "1 while the list of open drawings (FILETAB) is shown, 0 while it is hidden; read only.",
-            ["MAXACTVP"] = "The maximum number of viewports that can be active at one time in a layout, 2 to 64.",
+            ["MAXACTVP"] =
+                "The maximum number of viewports that can be active at one time in a layout, 2 to 64. OpenCAD2D keeps the value but does not act on it: every viewport that is on is drawn.",
             ["TILEMODE"] = "1 shows model space, 0 shows a layout.",
             ["REFEDITNAME"] = "The name of the reference being edited in place with REFEDIT; empty when none is.",
             ["SSFOUND"] = "The sheet set file the drawing belongs to; empty when it belongs to none.",

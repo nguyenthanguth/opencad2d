@@ -405,6 +405,145 @@ namespace OpenCAD2D.Mcp
             Replace(made, discard);
         }
 
+        /// <summary>Gives the open drawings, the one the tools work on marked current.</summary>
+        public DrawingListResult Drawings()
+        {
+            var result = new DrawingListResult();
+
+            if (!Options.Attach)
+            {
+                if (_file != null)
+                {
+                    result.Drawings.Add(new ListedDrawing(_file.Name, _file.Path, _file.IsModified, true));
+                }
+
+                return result;
+            }
+
+            List<CadRemoteDocument> open = Live(out _);
+            CadRemoteDocument current = Current(open);
+
+            foreach (CadRemoteDocument document in open)
+            {
+                var drawing = new RemoteBackend(document);
+                result.Drawings.Add(
+                    new ListedDrawing(drawing.Name, drawing.Path, drawing.IsModified, document.Id == current?.Id)
+                );
+            }
+
+            return result;
+        }
+
+        /// <summary>Makes an open drawing, named by its name or its full path, the one the tools work on.</summary>
+        /// <param name="drawing">The name or path.</param>
+        /// <returns>The drawing.</returns>
+        /// <exception cref="ArgumentException">Thrown when no open drawing, or more than one, has the name.</exception>
+        public IDrawingBackend Switch(string drawing)
+        {
+            RefuseReadOnly("switch_drawing");
+
+            if (string.IsNullOrWhiteSpace(drawing))
+            {
+                throw new ArgumentException("switch_drawing needs the name or the path of an open drawing.");
+            }
+
+            string wanted = drawing.Trim();
+
+            if (!Options.Attach)
+            {
+                return _file != null && Names(wanted, _file.Name, _file.Path)
+                    ? _file
+                    : throw new ArgumentException(
+                        "No open drawing is " + wanted + ": a server that works on a file holds one; call open_drawing."
+                    );
+            }
+
+            List<CadRemoteDocument> found = Live(out _).Where(d => Names(wanted, d.Name, d.Path)).ToList();
+
+            if (found.Count != 1)
+            {
+                throw new ArgumentException(
+                    found.Count == 0
+                        ? "No open drawing is " + wanted + ": list_drawings gives the names."
+                        : "More than one open drawing is " + wanted + ": give its full path."
+                );
+            }
+
+            found[0].Activate();
+            _chosen = found[0];
+            return new RemoteBackend(found[0]);
+        }
+
+        /// <summary>Closes the drawing the tools work on.</summary>
+        /// <param name="save">Whether it is saved to its own file first.</param>
+        /// <param name="discard">Whether its changes not saved may be thrown away.</param>
+        /// <returns>What was closed.</returns>
+        /// <exception cref="ArgumentException">Thrown when none is open, or it has changes and neither is asked.</exception>
+        public ClosedDrawingResult Close(bool save, bool discard)
+        {
+            RefuseReadOnly("close_drawing");
+
+            if (save && discard)
+            {
+                throw new ArgumentException("close_drawing saves or discards, not both.");
+            }
+
+            IDrawingBackend closing = Backend;
+            string name = closing.Name;
+            bool saved = save && closing.IsModified;
+
+            if (closing.IsModified && !save && !discard)
+            {
+                throw new ArgumentException(
+                    "The drawing "
+                        + name
+                        + " has changes that are not saved: pass save true to save them, or discard true to throw them away."
+                );
+            }
+
+            if (saved)
+            {
+                DrawingTools.RequireEditorClosed(closing);
+                closing.Save(null);
+            }
+
+            if (!Options.Attach)
+            {
+                Snapshots.ReleaseAll();
+                _file.Dispose();
+                _file = null;
+            }
+            else
+            {
+                CadRemoteDocument document = Current(Live(out _));
+                document.Close(discard);
+                _chosen = null;
+                Snapshots.DropExcept(Live(out _).Select(RemoteBackend.KeyOf));
+            }
+
+            return new ClosedDrawingResult { Closed = name, Saved = saved };
+        }
+
+        private void RefuseReadOnly(string tool)
+        {
+            if (Options.ReadOnly)
+            {
+                throw new McpException(tool + " is refused: this server was started with --read-only.");
+            }
+        }
+
+        // The app's drawing the tools work on: the one chosen, else the one shown.
+        private CadRemoteDocument Current(IReadOnlyList<CadRemoteDocument> open) =>
+            _chosen != null ? open.FirstOrDefault(d => d.Id == _chosen.Id) : open.FirstOrDefault(d => d.IsActive);
+
+        private static bool Names(string wanted, string name, string path) =>
+            string.Equals(wanted, name, StringComparison.OrdinalIgnoreCase)
+            || (
+                !string.IsNullOrEmpty(path)
+                && System.IO.Path.IsPathRooted(wanted)
+                && CadPaths.CompareFiles(McpKit.FullPath(wanted), path) == CadFileComparison.Same
+            );
+
         private void EnsureCanReplace(bool discard)
         {
             if (_file != null && _file.IsModified && !discard)

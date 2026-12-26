@@ -52,6 +52,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             "help",
             "info",
             "list_dimension_styles",
+            "list_drawings",
             "list_layouts",
             "list_linetypes",
             "list_multileader_styles",
@@ -348,8 +349,10 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["reset"] = 901,
                 ["release_snapshot"] = 902,
                 ["save"] = 903,
+                ["switch_drawing"] = 904,
                 ["new_drawing"] = 904,
                 ["open_drawing"] = 905,
+                ["close_drawing"] = 906,
             };
 
             return listed
@@ -818,6 +821,8 @@ namespace OpenCAD2D.Mcp.UnitTest
                     },
                 ["new_drawing"] = () => new (string, object)[] { ("discard", true) },
                 ["open_drawing"] = () => new (string, object)[] { ("path", drawingPath), ("discard", true) },
+                ["switch_drawing"] = () => new (string, object)[] { ("drawing", drawingPath) },
+                ["close_drawing"] = () => new (string, object)[] { ("discard", true) },
             };
 
             // Every listed tool must appear explicitly either in the arguments table or in NoArgumentTools.

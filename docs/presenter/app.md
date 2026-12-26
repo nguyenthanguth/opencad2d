@@ -96,7 +96,7 @@ shows that drawing's value and is set in it by Apply, not before, and is grey wi
 |---|---|
 | Window Elements | **Color theme** (Dark), **Show ToolTips** (TOOLTIPS; off, no tool tip opens), **Show shortcut keys in ToolTips** (off, the tip of a status bar button reads "Display grid (GRIDMODE)", not "Display grid (GRIDMODE, F7)"), **Colors…** |
 | Layout elements | Display Layout and Model tabs (LAYOUTTAB), **Display printable area** (a dashed line inside the paper), **Display paper background**, **Display paper shadow**, Show Page Setup Manager for new layouts, **Create viewport in new layouts** (LAYOUTCREATEVIEWPORT: `LAYOUT New` also makes a viewport over the layout's printable area; on by default, as AutoCAD's) |
-| Display resolution | Arc and circle smoothness (VIEWRES's circle zoom percent, 1 to 20 000, 100 here), Segments in a polyline curve (SPLINESEGS) |
+| Display resolution | Arc and circle smoothness (VIEWRES's circle zoom percent, 1 to 20 000, 100 here; kept, but arcs and circles are always drawn smooth), Segments in a polyline curve (SPLINESEGS) |
 | Display performance | Highlight raster image frame only (IMAGEHLT), Apply solid fill (FILLMODE), Show text boundary frame only (QTEXTMODE), and OpenCAD2D's draw text too small to read as bars |
 | Crosshair size | 1 to 100 per cent, a box and a slider (CURSORSIZE) |
 | Fade control | **Xref display** (XDWGFADECTL, 0 to 90; an external reference is drawn that far towards the background, all of its content, the layer 0 content that takes the INSERT's layer included; it starts at 50, AutoCAD 2021's value, and a negative value keeps the fade off) and In-place edit and annotative representations (XFADECTL) |
@@ -164,7 +164,7 @@ screenshot `--dialog plot-style-table` draws it.
 | Group | Controls |
 |---|---|
 | Hardware Acceleration, Current Pointing Device, Touch Experience | grey: Graphics Performance, the certification update, the pointing device and where it is taken from, the touch mode ribbon panel |
-| Layout Regen Options | **Regen when switching layouts**, **Cache model tab and last layout** and **Cache model tab and all layouts**: LAYOUTREGENCTL 0, 1 and 2 of the drawing shown (2 by default); held until Apply, and grey with no drawing open |
+| Layout Regen Options | **Regen when switching layouts**, **Cache model tab and last layout** and **Cache model tab and all layouts**: LAYOUTREGENCTL 0, 1 and 2 of the drawing shown (2 by default); held until Apply, and grey with no drawing open. The value is kept and changes nothing here: a tab is shown from what is already drawn (MAXACTVP is kept the same way: every viewport that is on is drawn) |
 | General Options | **Hidden Messages Settings** (below), **Beep on error in user input** (off by default: the window plays the system beep when the command line refuses an answer, "Invalid point." or "Requires numeric value." among them); Display OLE Text Size Dialog and Allow long symbol names (EXTNAMES, always on here) are grey |
 | Help | **Access online content when available** (on by default; see [Help, online or on this machine](#help-online-or-on-this-machine)) |
 | InfoCenter, dbConnect Options | grey |
@@ -871,7 +871,9 @@ Each drawing keeps its own command, as in AutoCAD 2021. A command under way, or 
 stays as it is while another drawing is shown, and goes on when its drawing is shown again: `LINE` begun in `a.dxf` and left
 after its first point asks for the next point again when `a.dxf` comes back, and one `U` takes the whole line out. An object
 snap typed for that point (`END`) is still on when it comes back. The other drawing is worked in meanwhile. Closing a drawing
-ends its command, shown or not; `SAVEALL` ends the commands of the drawings it saves, as a save does.
+ends its command, shown or not. `SAVEALL` ends none, as AutoCAD 2021's: what a waiting command has drawn so far is saved, as one
+undo step of its own, and the command goes on; a drawing whose routine of AutoLISP waits inside an edit of its own is
+said not saved.
 
 A variable that a drawing keeps (`ORTHOMODE`, `SNAPMODE`, `GRIDMODE`, `SNAPUNIT`, `GRIDUNIT`, `GRIDDISPLAY`, `SNAPBASE`,
 `SNAPANG`, `GRIDMAJOR`, `SNAPSTYL`, `SNAPISOPAIR`, `LWDISPLAY`) got or set through [Remote](remote.md) or MCP on a drawing

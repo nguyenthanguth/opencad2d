@@ -4,6 +4,37 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** The descriptions of LAYOUTREGENCTL and MAXACTVP say that the value is kept and not acted on.
+
+**NEW.** MCP: `list_drawings`, `switch_drawing` and `close_drawing`, for a server attached to an app with several drawings
+open (a close of a modified drawing refuses unless told to save or discard). Python: `drawing.activate()` shows a drawing
+of the app.
+
+**FIXED.** A copy written by MCP's `save_as` or by Remote's `SaveCopy` is told to the drawing's save events, the LISP
+reactors `:vlr-beginSave` and `:vlr-saveComplete` among them, with the path of the copy, as SAVE to another name is.
+
+**CHANGED.** SAVEALL no longer ends the commands waiting in the drawings it saves (a LINE left after its first segments in
+another drawing is still asking for its next point), as AutoCAD 2021's SAVEALL does; what they have drawn is saved.
+
+**FIXED.** ARRAYEDIT takes a path array with an item moved on its own, and keeps the item off its new place by the same
+amount, as AutoCAD 2021 does; an array of any kind that AutoCAD saved right after moving an item is read (it was refused).
+
+**FIXED.** An annotative hatch edited (-HATCHEDIT, Hatch Editor) keeps its scales and its lines, as AutoCAD 2021 does:
+-HATCHEDIT ANnotative Yes on one that was annotative laid its lines unscaled (2.25 apart for 112.25 at 1:50), and a new
+pattern added the scale of CANNOSCALE to it.
+
+**FIXED.** A custom hatch pattern carried by Match Properties, or a hatch of one made annotative, under a turned UCS was turned by it twice: lines made with the UCS at 45 degrees and carried under it ran at 90.
+
+**FIXED.** -HATCH and HATCH: Select objects, answered after points picked, takes the islands round texts out of the areas
+picked before it, as AutoCAD 2021 does, with nothing selected too.
+
+**FIXED.** Many constraints are quicker to make and to change: constraints that share no object are solved each by itself,
+and only the dimensions that changed are drawn again. 200 DCANGULAR between 400 lines take 15 s (39 s before), the last of
+them 0.14 s (0.40 s); 200 DCLINEAR take 14 s (27 s).
+
+**FIXED.** A new value of an angle constraint where a fix constraint holds the second line moves the first, as AutoCAD 2021
+does, where it said "Constraints cannot be satisfied."; with one point of the second line fixed, that line turns about it.
+
 **FIXED.** `\T` in a TrueType font is as AutoCAD 2021 sets it: a letter moves the pen by its own advance and the rest of
 the tracking times the font's average width, not by its advance times the tracking, the last letter too, in each half of a
 stack as well, and the extents reach the tracked width ("BBBB" of Arial 9 high at `\T0.75;` is 26.40 wide, where it was
@@ -29,7 +60,9 @@ AutoCAD numbers it, and a three-point angle with the construction line from its 
 
 **FIXED.** Separate hatches of objects selected (HPSEPARATE 1) come out as AutoCAD 2021 makes them where one circle stands
 inside another level with its centre: circles 8 and 3 beside one of 40 make three hatches (two before), and concentric
-circles 15, 10 and 5 two (one before). Loops that AutoCAD flags external are flagged so.
+circles 15, 10 and 5 two (one before). Ellipses and splines are asked like circles (an ellipse round a circle level with
+its first point, a circle round an ellipse: two hatches), and a square that touches the circle round it is a hatch of its
+own. Loops are flagged as AutoCAD flags them.
 
 **FIXED.** DCANGULAR keeps the lines and ends in the order picked, so that a new value turns the second one, as AutoCAD 2021
 does: with the slanting line picked first the flat one turns to (96.59, 25.88). A new value of an angle of three points

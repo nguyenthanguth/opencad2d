@@ -417,7 +417,8 @@ namespace OpenCAD2D
                 }
             }
 
-            RefreshDimensions(work);
+            // Only what the solution changed is drawn again: 200 dimensions drawn anew for each new constraint took 100 ms.
+            RefreshDimensions(work, true);
             Write(work);
         }
 
@@ -429,8 +430,11 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>Draws the dimension of each dimensional constraint again from the numbers the work holds now.</summary>
-        internal static void RefreshDimensions(Work work)
+        /// <summary>
+        /// Draws the dimension of each dimensional constraint again from the numbers the work holds now; with
+        /// <paramref name="onlyChanged"/> only those whose points or words come out otherwise than they are.
+        /// </summary>
+        internal static void RefreshDimensions(Work work, bool onlyChanged = false)
         {
             foreach (CadDimConstraint constraint in work.Set.Dimensional)
             {
@@ -457,7 +461,7 @@ namespace OpenCAD2D
 
                 if (work.Entity(constraint.DimensionHandle) is DxfDimension dimension)
                 {
-                    CadCommands.RefreshConstraintDimension(work, constraint, dimension);
+                    CadCommands.RefreshConstraintDimension(work, constraint, dimension, onlyChanged);
                 }
             }
         }
