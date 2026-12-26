@@ -505,7 +505,7 @@ namespace OpenCAD2D.Wpf
         {
             if (handles == null || handles.Count == 0)
             {
-                return CadPropertyEditor.Set(_current.Document, handles, label, value);
+                return CadPropertyEditor.SetTyped(_current.Document, handles, label, value);
             }
 
             var distinct = handles.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -513,10 +513,10 @@ namespace OpenCAD2D.Wpf
 
             if (locked == 0 || kept.Count == 0)
             {
-                return CadPropertyEditor.Set(_current.Document, handles, label, value);
+                return CadPropertyEditor.SetTyped(_current.Document, handles, label, value);
             }
 
-            CadEditResult result = CadPropertyEditor.Set(_current.Document, kept, label, value);
+            CadEditResult result = CadPropertyEditor.SetTyped(_current.Document, kept, label, value);
 
             if (result.Succeeded)
             {

@@ -42,6 +42,25 @@ namespace OpenCAD2D.Remote.UnitTest
             document.ModelSpace.Block.Where(e => !e.IsErased).Select(e => e.Handle).ToArray();
 
         [Fact]
+        public void TheProperties_AreInDecimalsToFourPlacesAndDegrees_WhateverTheDrawingsUnits()
+        {
+            var (harness, document, remote) = Start();
+
+            using (harness)
+            {
+                document.Database.Lunits = 4;
+                document.Database.Luprec = 2;
+                document.Database.Aunits = 3;
+
+                CadRemoteProperties diagonal = remote.GetProperties(new[] { Handles(document)[1] });
+
+                IReadOnlyList<CadRemotePropertyRow> rows = diagonal.Groups.Single(g => g.Title == "Geometry").Rows;
+                Assert.Equal("500.0000", rows.Single(r => r.Label == "Length").Value);
+                Assert.Equal("53", rows.Single(r => r.Label == "Angle").Value);
+            }
+        }
+
+        [Fact]
         public void TheProperties_AreWhatThePaletteShows_ForOneEntityAndForSeveralOfAKind()
         {
             var (harness, document, remote) = Start();

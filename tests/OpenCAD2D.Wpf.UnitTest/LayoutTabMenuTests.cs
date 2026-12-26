@@ -171,7 +171,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             using (var folder = new TestFolder())
             {
-                // Single layout: Delete confirms, deletes Layout1, leaves Layout2 (as LAYOUT Delete does), and one U restores Layout1.
+                // Single layout: Delete confirms, deletes Layout1, leaves a new Layout1 (as LAYOUT Delete does), and one U restores the old one.
                 MainViewModel single = OpenWithLayouts(folder.FullPath, 1);
                 IReadOnlyList<string> singleAsked = null;
                 bool singleAnswer = false;
@@ -186,12 +186,12 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 singleAnswer = true;
                 Assert.True(single.DeleteLayoutTabs(single.SpaceTabs[1]));
-                Assert.Equal(new[] { "Model", "Layout2" }, single.SpaceTabs.Select(t => t.Name).ToArray());
+                Assert.Equal(new[] { "Model", "Layout1" }, single.SpaceTabs.Select(t => t.Name).ToArray());
                 Assert.Contains(single.History, h => h.Contains("Layout \"Layout1\" deleted."));
                 Assert.True(single.Undo());
                 Assert.Equal(new[] { "Model", "Layout1" }, single.SpaceTabs.Select(t => t.Name).ToArray());
 
-                // Three layouts: Select All > Delete confirms all three, leaves Layout4, and one U restores all three.
+                // Three layouts: Select All > Delete confirms all three, leaves a new Layout1 (the first name no layout has, as AutoCAD 2021), and one U restores all three.
                 MainViewModel three = OpenWithLayouts(folder.FullPath, 3);
                 IReadOnlyList<string> askedNames = null;
                 bool answer = true;
@@ -209,7 +209,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 Assert.True(three.DeleteLayoutTabs(three.SpaceTabs[1]));
                 Assert.Equal(new[] { "Layout1", "Layout2", "Layout3" }, askedNames);
-                Assert.Equal(new[] { "Model", "Layout4" }, three.SpaceTabs.Select(t => t.Name).ToArray());
+                Assert.Equal(new[] { "Model", "Layout1" }, three.SpaceTabs.Select(t => t.Name).ToArray());
                 Assert.Contains(three.History, h => h.Contains("Layout \"Layout1\" deleted."));
                 Assert.Contains(three.History, h => h.Contains("Layout \"Layout2\" deleted."));
                 Assert.Contains(three.History, h => h.Contains("Layout \"Layout3\" deleted."));

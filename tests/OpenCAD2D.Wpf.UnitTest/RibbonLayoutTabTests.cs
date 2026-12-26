@@ -94,7 +94,14 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 ToLayout(model);
                 model.SelectedTab = model.LayoutTab;
-                string name = model.Document.CurrentSpace.Name;
+                const string name = "Sheet";
+
+                // Renamed first: the layout that replaces the only one deleted takes the name Layout1 again.
+                model.Execute("-LAYOUT");
+                model.Execute("Rename");
+                model.Execute(model.Document.CurrentSpace.Name);
+                model.Execute(name);
+                Assert.Equal(name, model.Document.CurrentSpace.Name);
 
                 model.Execute("-LAYOUT");
                 model.Execute("Delete");

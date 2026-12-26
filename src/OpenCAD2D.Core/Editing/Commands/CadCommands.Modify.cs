@@ -947,7 +947,7 @@ namespace OpenCAD2D
 
             try
             {
-                GeoPoint3 closest = curve.GetClosestPointTo(P3(at), false);
+                GeoPoint3 closest = NearestToPick(curve, P3(at));
                 return (new GeoPoint2(closest.X, closest.Y) - at).Length <= limit;
             }
             catch (Exception exception)
@@ -1114,7 +1114,7 @@ namespace OpenCAD2D
             gone = null;
 
             double eps = Slack(c);
-            GeoPoint3 near = curve.GetClosestPointTo(pick, false);
+            GeoPoint3 near = NearestToPick(curve, pick);
             double at = DistanceOf(curve, near) ?? double.NaN;
             Span(curve, out double start, out double length);
             var distances = new List<double>();
@@ -1864,8 +1864,7 @@ namespace OpenCAD2D
             }
 
             Span(curve, out _, out double length);
-            atStart =
-                curve is DxfRay || (DistanceOf(curve, curve.GetClosestPointTo(P3(at), false)) ?? length) < length / 2.0;
+            atStart = curve is DxfRay || (DistanceOf(curve, NearestToPick(curve, P3(at))) ?? length) < length / 2.0;
             GeoPoint3 end = atStart ? curve.StartPoint : curve.EndPoint;
             bool found;
 
@@ -5209,6 +5208,15 @@ namespace OpenCAD2D
             {
                 double? curveZ = knownCurveZ ?? ConstantZOf(curve, cache);
 
+                if (
+                    curve is DxfCurve run
+                    && (!curveZ.HasValue || !ConstantZOf(other, cache).HasValue)
+                    && MeetInPlan(run, curveZ, other, extendOther) is IReadOnlyList<GeoPoint3> lifted
+                )
+                {
+                    return lifted;
+                }
+
                 if (curveZ.HasValue)
                 {
                     double? otherZ = ConstantZOf(other, cache);
@@ -5244,6 +5252,147 @@ namespace OpenCAD2D
             {
                 return Array.Empty<GeoPoint3>();
             }
+        }
+
+        /// <summary>
+        /// Where a curve and an edge of which one leaves its plane meet in plan, each point on the curve, as AutoCAD 2021
+        /// trims and extends with Project UCS: a 3D polyline from (0, 30, 0) to (10, 30, 5) meets the line x = 20 at
+        /// (20, 30, 10). Null where either is neither flat nor a line, ray or 3D polyline with a length in plan.
+        /// </summary>
+        private static IReadOnlyList<GeoPoint3> MeetInPlan(
+            DxfCurve curve,
+            double? curveZ,
+            DxfEntity edge,
+            bool extendOther
+        )
+        {
+            DxfEntity one = curveZ.HasValue ? Dropped(curve, curveZ.Value) : Shadow(curve);
+
+            if (one == null)
+            {
+                return null;
+            }
+
+            DxfEntity other = TryConstantZ(edge, out double z) ? Dropped(edge, z) : Shadow(edge);
+
+            if (other == null)
+            {
+                return null;
+            }
+
+            var lifted = new List<GeoPoint3>();
+
+            foreach (GeoPoint3 point in Meet(one, other, extendOther))
+            {
+                lifted.Add(curveZ.HasValue ? new GeoPoint3(point.X, point.Y, curveZ.Value) : Above(curve, point));
+            }
+
+            return lifted;
+        }
+
+        /// <summary>A copy of a flat entity moved down to the plane z = 0.</summary>
+        private static DxfEntity Dropped(DxfEntity entity, double z)
+        {
+            var copy = (DxfEntity)entity.Clone();
+            copy.TransformBy(GeoTransform3.Translation(new GeoVector3(0.0, 0.0, -z)));
+            return copy;
+        }
+
+        /// <summary>
+        /// A line, ray or unsmoothed 3D polyline as it lies in plan, at z = 0; null for any other entity, and for a line or
+        /// ray that stands upright.
+        /// </summary>
+        private static DxfCurve Shadow(DxfEntity entity)
+        {
+            switch (entity)
+            {
+                case DxfLine line:
+                    GeoPoint3 start = Down(line.StartPoint);
+                    GeoPoint3 end = Down(line.EndPoint);
+                    return start.DistanceTo(end) > Tolerance.Default.EqualPoint ? new DxfLine(start, end) : null;
+                case DxfRay ray:
+                    GeoVector3 way = new GeoVector3(ray.UnitDir.X, ray.UnitDir.Y, 0.0);
+                    return way.Length > Tolerance.Default.EqualPoint
+                        ? new DxfRay { BasePoint = Down(ray.BasePoint), UnitDir = way.Normalize() }
+                        : null;
+                case DxfPolyline3d polyline when polyline.PolyType == DxfPoly3dType.SimplePoly:
+                    return new DxfPolyline3d(
+                        DxfPoly3dType.SimplePoly,
+                        polyline.Select(v => Down(v.Position)),
+                        polyline.Closed
+                    );
+                default:
+                    return null;
+            }
+        }
+
+        private static GeoPoint3 Down(GeoPoint3 point) => new GeoPoint3(point.X, point.Y, 0.0);
+
+        /// <summary>
+        /// The point of a line, ray or 3D polyline that stands above a point of its <see cref="Shadow"/>: (20, 30, 0) of the
+        /// line from (0, 30, 0) to (10, 30, 5), run on, is (20, 30, 10).
+        /// </summary>
+        private static GeoPoint3 Above(DxfCurve curve, GeoPoint3 point)
+        {
+            if (curve is DxfPolyline3d polyline)
+            {
+                List<GeoPoint3> corners = polyline.Select(v => v.Position).ToList();
+
+                if (polyline.Closed)
+                {
+                    corners.Add(corners[0]);
+                }
+
+                GeoPoint3 best = corners[0];
+                double nearest = double.PositiveInfinity;
+
+                for (int i = 0; i + 1 < corners.Count; i++)
+                {
+                    GeoVector3 side = corners[i + 1] - corners[i];
+                    GeoPoint3 at =
+                        corners[i] + (side * Math.Max(0.0, Math.Min(1.0, AlongInPlan(corners[i], side, point))));
+                    double away = Down(at).DistanceTo(Down(point));
+
+                    if (away < nearest)
+                    {
+                        nearest = away;
+                        best = at;
+                    }
+                }
+
+                return best;
+            }
+
+            GeoPoint3 from = curve is DxfRay ray ? ray.BasePoint : ((DxfLine)curve).StartPoint;
+            GeoVector3 to = curve is DxfRay run ? run.UnitDir : ((DxfLine)curve).EndPoint - from;
+            return from + (to * AlongInPlan(from, to, point));
+        }
+
+        // How far along a side, in sides, the foot of a point stands, both seen in plan; 0 for an upright side.
+        private static double AlongInPlan(GeoPoint3 from, GeoVector3 side, GeoPoint3 point)
+        {
+            double plan = (side.X * side.X) + (side.Y * side.Y);
+            return plan > 0.0 ? (((point.X - from.X) * side.X) + ((point.Y - from.Y) * side.Y)) / plan : 0.0;
+        }
+
+        /// <summary>
+        /// The point of a curve nearest a point picked: for a line or 3D polyline that leaves its plane, the one nearest in
+        /// plan, as the pick is seen from above; a line from (0, 0, 0) to (10, 0, -20) picked at (9, 0) is picked at
+        /// (9, 0, -18), not by its start.
+        /// </summary>
+        private static GeoPoint3 NearestToPick(DxfCurve curve, GeoPoint3 pick)
+        {
+            if ((curve is DxfLine || curve is DxfPolyline3d) && !TryConstantZ(curve, out _))
+            {
+                DxfCurve shadow = Shadow(curve);
+
+                if (shadow != null)
+                {
+                    return Above(curve, shadow.GetClosestPointTo(Down(pick), false));
+                }
+            }
+
+            return curve.GetClosestPointTo(pick, false);
         }
 
         /// <summary>The box a curve is drawn in, a little larger; for one without end, the box of all the space draws and its base point.</summary>

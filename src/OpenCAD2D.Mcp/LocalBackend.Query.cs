@@ -23,7 +23,7 @@ namespace OpenCAD2D.Mcp
 
         public PaletteView Properties(IReadOnlyList<string> handles)
         {
-            CadSelectionInfo info = CadProperties.Describe(Document, null, handles.ToList());
+            CadSelectionInfo info = CadProperties.DescribePlain(Document, handles.ToList());
             return new PaletteView
             {
                 Label = info.Label,

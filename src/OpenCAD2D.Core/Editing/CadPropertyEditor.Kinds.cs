@@ -79,7 +79,7 @@ namespace OpenCAD2D
         {
             write = null;
             DxfDatabase db = document.Database;
-            bool number = Number(text, out double v);
+            bool number = Number(label, text, out double v);
             string notNumber = label + " is a number.";
             string notPositive = label + " is a number above nought.";
             string notNegative = label + " is a number, nought or more.";
@@ -559,7 +559,7 @@ namespace OpenCAD2D
                     if (
                         row.Label != "Text rotation"
                         && row.Label != "Dim style"
-                        && string.Equals(row.Read(d, a => null), text, StringComparison.Ordinal)
+                        && SaysWhatIsShown(db, () => row.Read(d, a => null), text)
                     )
                     {
                         return;
@@ -614,6 +614,11 @@ namespace OpenCAD2D
                     write = e => OverrideFrame((DxfTolerance)e, variable, color);
                     return true;
                 }
+
+                case "Dim scale overall":
+                    write = e => OverrideFrame((DxfTolerance)e, "Dimscale", v);
+                    error = number && v > 0.0 ? null : "Dim scale overall is a number above nought.";
+                    return true;
 
                 case "Text height":
                     write = e => OverrideFrame((DxfTolerance)e, "Dimtxt", v);

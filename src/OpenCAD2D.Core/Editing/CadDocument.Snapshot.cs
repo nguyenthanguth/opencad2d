@@ -207,7 +207,6 @@ namespace OpenCAD2D
         {
             _steps.Clear();
             _states.Clear();
-            _layoutsDeleted.Clear();
             _position = 0;
             _undoMarks.Clear();
             _savedPosition = -1;
