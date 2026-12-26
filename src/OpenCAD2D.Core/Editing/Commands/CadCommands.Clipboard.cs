@@ -147,6 +147,14 @@ namespace OpenCAD2D
             // COPYCLIP's base point is on the plane of the UCS, which a paste at no height takes to that of its own.
             fragment.Insbase = basePoint
                 ?? (box.IsEmpty ? GeoPoint3.Origin : new GeoPoint3(box.Min.X, box.Min.Y, baseElevation));
+            // The UCS copied in, where it is turned: a paste turns the objects from it to its own, as AutoCAD's WBLOCK and INSERT do.
+            CadUcs ucs = document.Ucs.Working;
+
+            if (!ucs.XAxis.IsEqualTo(GeoVector3.XAxis, Tolerance.Default))
+            {
+                fragment.Ucs = new GeoCoordinateSystem3(GeoPoint3.Origin, ucs.XAxis, ucs.YAxis);
+            }
+
             string plain = words.Count == 0 ? null : string.Join("\r\n", words);
             return new CadClipboardData(
                 fragment.ToText(),
@@ -343,6 +351,8 @@ namespace OpenCAD2D
             // Objects copied in AutoCAD come as a record naming its temporary drawing: read, they are pasted like any other objects.
             // Where the drawing is gone or unreadable, PASTECLIP says so and pastes what else the clipboard holds (its words, else
             // its picture), as it did before; PASTEBLOCK and PASTEORIG only say so.
+            bool fromAutoCad = false;
+
             if (!data.HasObjects && data.AutoCad != null)
             {
                 CadClipboardData objects = CadAutoCadClipboard.ReadObjects(data.AutoCad, out string problem);
@@ -361,6 +371,7 @@ namespace OpenCAD2D
                 else
                 {
                     data = objects;
+                    fromAutoCad = true;
                 }
             }
 
@@ -419,6 +430,15 @@ namespace OpenCAD2D
             double elevation = DrawingElevation(c);
             bool heightGiven = false;
 
+            // From the UCS the objects were copied in to the one they are pasted in. What AutoCAD copied keeps its own axes.
+            double turn =
+                mode == PasteMode.Original || fromAutoCad
+                    ? 0.0
+                    : c.Session.Ucs.Angle - Math.Atan2(fragment.Ucsxdir.Y, fragment.Ucsxdir.X);
+            bool turned = Math.Abs(Math.Sin(turn / 2.0)) > 1E-9;
+            double cos = turned ? Math.Cos(turn) : 1.0;
+            double sin = turned ? Math.Sin(turn) : 0.0;
+
             if (mode == PasteMode.Original)
             {
                 if (CameFrom(data, c.Document))
@@ -437,12 +457,12 @@ namespace OpenCAD2D
                             c,
                             fragment,
                             input => new Affine2(
-                                unitScale,
-                                0.0,
-                                0.0,
-                                unitScale,
-                                input.Point.X - basePoint.X * unitScale,
-                                input.Point.Y - basePoint.Y * unitScale
+                                unitScale * cos,
+                                unitScale * sin,
+                                -unitScale * sin,
+                                unitScale * cos,
+                                input.Point.X - (basePoint.X * cos - basePoint.Y * sin) * unitScale,
+                                input.Point.Y - (basePoint.X * sin + basePoint.Y * cos) * unitScale
                             ),
                             Held(fragment)
                         )
@@ -506,6 +526,11 @@ namespace OpenCAD2D
                         insert.ScaleFactors = new GeoVector3(unitScale, unitScale, unitScale);
                     }
 
+                    if (turned)
+                    {
+                        insert.Rotation = turn;
+                    }
+
                     s.Append(c.Space, insert);
                 });
                 c.Session.RaiseDeepCloneEnds(null, null, placed.Succeeded);
@@ -566,6 +591,13 @@ namespace OpenCAD2D
                 else if (moved)
                 {
                     transform = GeoTransform3.Translation(move);
+                }
+
+                if (turned)
+                {
+                    // About the insertion point, where the base point has been put.
+                    GeoTransform3 about = GeoTransform3.RotationAxis(P3(at, height), GeoVector3.ZAxis, turn);
+                    transform = transform == null ? about : about * transform;
                 }
 
                 IReadOnlyList<DxfEntity> copies;

@@ -454,7 +454,9 @@ Each copy is written to a temporary file and put in the place of the last one wh
 The user's file itself is never written. A command may wait for hours in a drawing that is not shown: that drawing's copy
 is written as the drawing stood before the command, which goes on as it was. With `LINE` begun in `a.dxf`, one segment drawn
 and `b.dxf` shown, `a.autosave.dxf` holds `a.dxf` without the segment; it is written again at each interval until the command
-ends. A drawing with a command running in the drawing shown, with a reference edited in
+ends. A copy holds what a save writes from beside the
+drawing too: the UCS and the tiles of model space changed since the last save, the snap and grid set in a viewport, and the
+objects HIDEOBJECTS and ISOLATEOBJECTS hid, shown. A drawing with a command running in the drawing shown, with a reference edited in
 place (REFEDIT: its file would hold the working set's copies, as Save refuses), or with the Block Editor open (BEDIT: its copy
 would hold uncommitted block edits, as Save refuses; logged when skipped, and a crash during BEDIT likewise leaves any earlier
 pre-BEDIT copy untouched rather than writing uncommitted block edits) is left for the next time, without restarting the autosave

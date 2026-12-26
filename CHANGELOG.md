@@ -4,6 +4,25 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** `@dx,dy` after a TAN or PER taken deferred counts as AutoCAD 2021 counts it: TAN on a circle of 10 about (0, 0)
+and then `@20,0` draws the line from (0, 10) to (20, 10), where it drew one from the point picked, and CIRCLE 2P and 3P
+count the offset from LASTPOINT, which the pick no longer moves.
+
+**FIXED.** Under a plot style that ends lines Butt, the dots of a hatch pattern and the points are plotted as discs as wide
+as the pen, as AutoCAD 2021 fills them, where they disappeared.
+
+**FIXED.** VPLAYER in paper space takes `Current` for the sheet's own viewport, as AutoCAD 2021 does, where it said there
+was no current viewport; and the paper's objects on a layer frozen there (by `Current` or `All`) are no longer shown or
+plotted.
+
+**CHANGED.** PASTECLIP and PASTEBLOCK turn the objects with the UCS, as AutoCAD 2021's WBLOCK and INSERT do: a line along X
+copied under `UCS Z 30` and pasted under `UCS Z 90` comes in turned 60 degrees about the insertion point, where it was
+only moved. Under the same UCS, or the world's, both times, nothing changes.
+
+**FIXED.** The autosave copy holds what a save would write: a UCS set since the last save (the copy had no new
+`$UCSORG`), the tiles of model space, the snap and grid set in a viewport before a waiting command, and the objects
+HIDEOBJECTS or ISOLATEOBJECTS hid are shown in it (they were written invisible, and stayed so when the copy was opened).
+
 **FIXED.** With the library after GeometryHelper 15.0.0: EXPLODE of a hatch draws nothing along the edge of a hole or a slit
 and cuts a line that crosses a slit, as AutoCAD 2021 does; backwards and upside-down texts of a mirrored block are turned
 over as AutoCAD turns them; the attributes of a mirrored block on a tilted plane take AutoCAD's angle; U after a change of

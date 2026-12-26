@@ -108,6 +108,8 @@ namespace OpenCAD2D
 
                 GeoPoint3 last = points[points.Count - 1];
                 string[] keywords = made.Count >= 2 ? new[] { "Close", "Undo" } : new[] { "Undo" };
+                // LASTPOINT as it is before this answer: TAN or PER deferred has left it, and @dx,dy counts from it.
+                GeoPoint2 lastBefore = c.Session.CurveFrom;
                 yield return CadPrompt
                     .ForPoint("Specify next point", P2(last), keywords)
                     .FromZ(last.Z)
@@ -134,8 +136,12 @@ namespace OpenCAD2D
                                     c.Input.Snap?.Kind == CadSnapKind.Tangent
                                     || c.Input.Snap?.Kind == CadSnapKind.Perpendicular
                                 );
-                            GeoPoint2? resolved = unpaired
-                                ? null
+                            // @dx,dy gives the line's direction and length, not its end: AutoCAD 2021 takes the object where
+                            // a line of that direction touches it or leaves it square, and has no such line off a straight one.
+                            GeoVector2? typed = TypedOffset(c, lastBefore);
+                            GeoPoint2? resolved =
+                                typed.HasValue ? CadCalcSnap.DeferredAlong(c.Session, deferred, typed.Value)
+                                : unpaired ? null
                                 : CadCalcSnap.SnapDeferred(
                                     c.Session,
                                     deferred.Kind,
@@ -149,8 +155,14 @@ namespace OpenCAD2D
                             {
                                 last = P3(resolved.Value, last.Z);
                                 points[points.Count - 1] = last;
+
+                                if (typed.HasValue)
+                                {
+                                    next = P3(resolved.Value + typed.Value, next.Z);
+                                    c.Session.SetLastPoint(next);
+                                }
                             }
-                            else if (unpaired || deferred.Kind == CadSnapKind.Tangent)
+                            else if (typed.HasValue || unpaired || deferred.Kind == CadSnapKind.Tangent)
                             {
                                 // As AutoCAD 2021 answers a point inside the circle: asked again, the object still held.
                                 c.Write(
@@ -205,6 +217,18 @@ namespace OpenCAD2D
                     yield break;
                 }
             }
+        }
+
+        /// <summary>The offset of a point typed as @dx,dy or @distance&lt;angle from <paramref name="from"/>; null for any other.</summary>
+        private static GeoVector2? TypedOffset(CadCommandContext c, GeoPoint2 from)
+        {
+            if (c.Input.Snap != null || c.Input.Text?.TrimStart().StartsWith("@", StringComparison.Ordinal) != true)
+            {
+                return null;
+            }
+
+            GeoVector2 offset = c.Input.Point - from;
+            return offset.Length > c.Session.Tolerance.EqualPoint ? offset : (GeoVector2?)null;
         }
 
         private static IEnumerable<CadPrompt> Circle(CadCommandContext c)
