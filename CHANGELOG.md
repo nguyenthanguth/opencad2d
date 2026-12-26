@@ -4,6 +4,11 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** OpenCAD2D.Viewer: `CadDrawing.ToWpf` takes the part of the drawing to show, a `DisplayBox`: its upper left corner
+is (0, 0) of the group, whatever the drawing holds, and the group is cut to it. A function says which items are drawn, by
+handle or layer, so that some objects can be faded in a group of their own. The guide of the viewer says when a drawing
+made in memory wants `Regen()`.
+
 **FIXED.** PDFIMPORT and -PDFIMPORT draw forms nested up to 100 deep (12 before: of 30 forms one in another, what lay
 deeper was left out), and a clip path that crosses itself, a pentagram or a bow tie, cuts nothing, as in AutoCAD 2021
 (a pentagram cut to a pentagon).
