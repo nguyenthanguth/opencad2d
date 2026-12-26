@@ -932,7 +932,7 @@ namespace OpenCAD2D
             }
 
             bool hasPath = !string.IsNullOrEmpty(path);
-            return new CadDocument(WithHandles(database), hasPath ? Path.GetFullPath(path) : name, hasPath);
+            return new CadDocument(Settled(database), hasPath ? Path.GetFullPath(path) : name, hasPath);
         }
 
         /// <summary>
@@ -953,7 +953,20 @@ namespace OpenCAD2D
             }
 
             bool withPath = hasFile && !string.IsNullOrEmpty(path);
-            return new CadDocument(WithHandles(database), withPath ? Path.GetFullPath(path) : path, withPath);
+            return new CadDocument(Settled(database), withPath ? Path.GetFullPath(path) : path, withPath);
+        }
+
+        /// <summary>
+        /// A database made in memory, with its handles and the extents of its header brought up to date. An INSERT appended
+        /// to it is placed for the extents at their next reading: left to the first edit, which saves the drawing to have
+        /// something to undo to, 10 INSERTs of a block of 1 000 lines over 300 000 lines made that edit take 0.34 s in
+        /// place of 0.18 s. A drawing read from a file has none waiting.
+        /// </summary>
+        private static DxfDatabase Settled(DxfDatabase database)
+        {
+            DxfDatabase handled = WithHandles(database);
+            handled.GetHeader("$EXTMIN");
+            return handled;
         }
 
         /// <summary>Gets the drawing.</summary>

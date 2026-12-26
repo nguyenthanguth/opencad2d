@@ -446,7 +446,10 @@ namespace OpenCAD2D
                 return;
             }
 
-            GeoVector2 along = Unit(new GeoVector2(mtext.Direction.X, mtext.Direction.Y), new GeoVector2(1.0, 0.0));
+            GeoVector2 along = Unit(
+                new GeoVector2(mtext.ReadingDirection.X, mtext.ReadingDirection.Y),
+                new GeoVector2(1.0, 0.0)
+            );
             int col = ((int)mtext.Attachment - 1) % 3;
             double sign = col == 2 ? -1.0 : 1.0;
             double width = mtext.Width;

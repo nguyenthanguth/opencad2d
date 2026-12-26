@@ -249,14 +249,23 @@ namespace OpenCAD2D
                         continue;
                     }
 
+                    // A TEXT takes a letter its face lacks from the font Windows links to the face, where the library measures it.
+                    double size = 1.0;
+                    DxfTrueTypeFont linked = text.IsOfText ? file.LinkedTextFaceOf(number, out size) : null;
+
                     // The diameter sign a font lacks is its own U+00D8, as it is drawn (CadTextInk.DrawnDot).
-                    if (number == 0x2205 && file.GlyphOf(number) == null && file.GlyphOf(0x00D8) != null)
+                    if (
+                        linked == null
+                        && number == 0x2205
+                        && file.GlyphOf(number) == null
+                        && file.GlyphOf(0x00D8) != null
+                    )
                     {
                         number = 0x00D8;
                     }
 
-                    DxfTrueTypeFont from = file;
-                    DxfFont.Glyph glyph = file.GlyphOf(number);
+                    DxfTrueTypeFont from = linked ?? file;
+                    DxfFont.Glyph glyph = from.GlyphOf(number);
 
                     // A letter the font lacks is taken from the font that has it, its capitals as high as the font's own.
                     if (glyph == null && number >= 0x80 && !(number <= 0xFFFF && char.IsWhiteSpace((char)number)))
@@ -265,7 +274,10 @@ namespace OpenCAD2D
                         glyph = from.GlyphOf(number);
                     }
 
-                    double unit = ReferenceEquals(from, file) ? 1.0 : file.Above / from.Above;
+                    double unit =
+                        linked != null ? size
+                        : ReferenceEquals(from, file) ? 1.0
+                        : file.Above / from.Above;
                     IReadOnlyList<double[]> outline = from.OutlineOf(number);
 
                     if (outline != null && outline.Count > 0)

@@ -687,6 +687,7 @@ namespace OpenCAD2D.UnitTest
         public void TheBoundingBoxOfAText_StartsAtItsInsertionPoint()
         {
             CadCommandSession session = Loaded();
+            EditingDrawings.NoFont(session.Document);
             Object(session, "t", "A6");
 
             // AutoCAD 2021 (GUI g2): a TEXT box is its textbox box moved to the insertion point (abc, height 2.5, font txt: (0 20 0) to

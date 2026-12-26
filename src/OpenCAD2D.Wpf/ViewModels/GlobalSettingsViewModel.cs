@@ -1323,6 +1323,7 @@ namespace OpenCAD2D.Wpf
             ["CONVERTCTB"] = "Convert a colour-dependent plot style table to a named one",
             ["CONVERTPSTYLES"] = "Switch between colour-dependent and named plot styles",
             ["SUBTRACT"] = "Take regions away from regions",
+            ["SUPERHATCH"] = "Hatch with a block, xref, image or wipeout",
             ["TABLE"] = "Insert a table",
             ["TABLEDIT"] = "Edit a table cell",
             ["TABLEEXPORT"] = "Export a table to a CSV file",

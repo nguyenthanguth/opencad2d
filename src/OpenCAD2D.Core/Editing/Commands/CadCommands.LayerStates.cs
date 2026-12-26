@@ -63,7 +63,7 @@ namespace OpenCAD2D
             if (request.Action == CadDialogAction.Ok && CadLayerStates.Find(c.Database, request.Selected) != null)
             {
                 DxfViewport viewport = request.AsViewportOverrides
-                    ? CadViewportLayerEditor.TargetViewport(c.Document)
+                    ? CadViewportLayerEditor.LayerViewport(c.Document)
                     : null;
 
                 if (viewport != null && string.CompareOrdinal(c.Database.Version, "AC1015") >= 0)

@@ -28,6 +28,11 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static IReadOnlyList<DxfTypedValue> ListedGroups(CadDocument document, DxfItem item)
         {
+            if (item.Type == "DIMENSION" && DxfEntity.Of(item) is DxfDimension dimension)
+            {
+                return CadCommands.ShownGroups(document, dimension, item.Groups);
+            }
+
             if (item.Type != "ACAD_TABLE" || !HoldsOldTables(document))
             {
                 return item.Groups;

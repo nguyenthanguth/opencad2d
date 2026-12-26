@@ -1157,6 +1157,7 @@ namespace OpenCAD2D
                 ? new DisplayStyle(style.Rgb, style.LineWeight, style.Dashes, phase)
                 {
                     ColorIndex = style.ColorIndex,
+                    PlotStyle = style.PlotStyle,
                     Alpha = style.Alpha,
                 }
                 : style;

@@ -114,7 +114,11 @@ namespace GeometryHelper.UnitTest.Dxf
                 { "hhea", Join(U32(0x00010000), U16(800), U16(-250), U16(0), U16(1000), new byte[20], U16(0), U16(n)) },
                 { "maxp", Join(U32(0x00005000), U16(n)) },
                 { "OS/2", Join(new byte[74], U16(900), U16(210)) },
-                { "hmtx", Join(letters.Select(l => Join(U16(l.Advance), U16(0))).ToArray()) },
+                {
+                    // Each letter's left side bearing is the left of its box, which AutoCAD and the library box a line by.
+                    "hmtx",
+                    Join(letters.Select(l => Join(U16(l.Advance), U16(l.Box == null ? 0 : l.Box[0]))).ToArray())
+                },
                 {
                     "glyf",
                     Join(

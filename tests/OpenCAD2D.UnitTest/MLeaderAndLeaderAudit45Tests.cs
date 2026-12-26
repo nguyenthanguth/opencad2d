@@ -341,6 +341,7 @@ namespace OpenCAD2D.UnitTest
         public void Row10_MLeaderAlign_SpacingAndParallelWorkWithContentNone()
         {
             CadDocument document = WithStandardMLeaderStyle();
+            NoFont(document);
             Run(Session(document), "MLD", P(0, 300), P(10, 310), "S1");
             string sm1 = All<DxfMLeader>(document.ModelSpace).Last().Handle;
             Run(Session(document), "MLD", "O", "C", "N", "X", P(0, 320), P(25, 330));

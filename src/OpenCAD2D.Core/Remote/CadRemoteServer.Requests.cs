@@ -59,6 +59,10 @@ namespace OpenCAD2D
             long id = request.GetLong("id");
             string op = request.GetString("op");
 
+            // Which drawings had changes not saved before a command's text was typed, so that its answer, a failure's too,
+            // tells of another it changes.
+            var changes = new Dictionary<CadDocument, bool>();
+
             try
             {
                 JsonObject answer;
@@ -126,7 +130,7 @@ namespace OpenCAD2D
                     {
                         RefuseWhileDialogIsUp();
                         answer =
-                            op == RemoteOps.Command ? RunCommand(request)
+                            op == RemoteOps.Command ? RunCommand(request, changes)
                             : op == RemoteOps.Pick ? RunPick(request)
                             : Dispatch(() => Execute(op, request, connection));
                     }
@@ -140,7 +144,7 @@ namespace OpenCAD2D
             }
             catch (Refusal refusal)
             {
-                return WithModified(Failure(id, refusal.Message, refusal.Cancelled), request, token);
+                return WithModified(Failure(id, refusal.Message, refusal.Cancelled), request, token, changes);
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
@@ -149,18 +153,25 @@ namespace OpenCAD2D
                 return WithModified(
                     Failure(id, "OpenCAD2D could not do the request " + op + ": " + ex.Message),
                     request,
-                    token
+                    token,
+                    changes
                 );
             }
         }
 
         /// <summary>
         /// Tells with the answer of a request that failed what the other answers tell: whether the drawing it names, or the
-        /// drawing of its run, has changes not saved, which what was done before it failed may have changed.
+        /// drawing of its run, has changes not saved, which what was done before it failed may have changed, and which other
+        /// drawings a command's text changed.
         /// </summary>
-        private JsonObject WithModified(JsonObject failure, JsonObject request, string token)
+        private JsonObject WithModified(
+            JsonObject failure,
+            JsonObject request,
+            string token,
+            Dictionary<CadDocument, bool> changes
+        )
         {
-            if (request.Get("doc") == null && request.Get("run") == null)
+            if (request.Get("doc") == null && request.Get("run") == null && changes.Count == 0)
             {
                 return failure;
             }
@@ -184,6 +195,15 @@ namespace OpenCAD2D
                     )
                     {
                         TellModified(failure.Set("doc", (long)entry.DocumentId), entry.DocumentId);
+                    }
+
+                    // The drawing the request names is told above.
+                    long named = request.GetLong("doc", -1);
+                    JsonArray others = ChangedSince(changes, open => IdOf(open) != named);
+
+                    if (others.Count > 0)
+                    {
+                        failure.Set("others", others);
                     }
 
                     return 0;
@@ -699,7 +719,7 @@ namespace OpenCAD2D
         /// each its own dispatch, so that the thread of the drawings is free for the user, who may be the one to answer the
         /// command's prompt.
         /// </summary>
-        private JsonObject RunCommand(JsonObject request)
+        private JsonObject RunCommand(JsonObject request, Dictionary<CadDocument, bool> changes)
         {
             string text = request.GetString("text") ?? string.Empty;
             long timeout = Math.Max(0, request.GetLong("timeout", 30000));
@@ -711,9 +731,6 @@ namespace OpenCAD2D
             CadDocument followed = null;
             CadCommandSession follows = null;
             var lengths = new Dictionary<CadDocument, int>();
-
-            // Which drawings had changes not saved before the text, so that the answer tells of another it changes.
-            var changes = new Dictionary<CadDocument, bool>();
 
             // A client that has the command's whole script (the MCP server) asks for no line to be typed once the command has ended:
             // a word typed with no command running starts one.
@@ -836,7 +853,7 @@ namespace OpenCAD2D
             JsonArray output = null;
             bool running = false;
             JsonObject documentEntry = null;
-            var others = new JsonArray();
+            JsonArray others = null;
             Dispatch(() =>
             {
                 if (target != null && target.IsDryRun && target.LastDryRunRefusal != null)
@@ -889,17 +906,7 @@ namespace OpenCAD2D
                     documentEntry = Info(target);
                 }
 
-                foreach (CadDocument open in _host.Documents)
-                {
-                    if (
-                        !ReferenceEquals(open, target)
-                        && changes.TryGetValue(open, out bool was)
-                        && was != open.IsModified
-                    )
-                    {
-                        others.Add(new JsonObject().Set("id", (long)IdOf(open)).Set("modified", open.IsModified));
-                    }
-                }
+                others = ChangedSince(changes, open => !ReferenceEquals(open, target));
 
                 return 0;
             });
@@ -916,6 +923,22 @@ namespace OpenCAD2D
             }
 
             return skipped == 0 ? answer : answer.Set("skipped", (long)skipped);
+        }
+
+        // The open drawings wanted whose changes not saved are not as noted before a command's text, in the app's order.
+        private JsonArray ChangedSince(Dictionary<CadDocument, bool> before, Func<CadDocument, bool> wanted)
+        {
+            var others = new JsonArray();
+
+            foreach (CadDocument open in _host.Documents)
+            {
+                if (before.TryGetValue(open, out bool was) && was != open.IsModified && wanted(open))
+                {
+                    others.Add(new JsonObject().Set("id", (long)IdOf(open)).Set("modified", open.IsModified));
+                }
+            }
+
+            return others;
         }
 
         /// <summary>Notes on a drawing still open whether a program's text has left a command waiting in it.</summary>

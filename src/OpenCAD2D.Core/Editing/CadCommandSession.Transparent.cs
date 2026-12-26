@@ -9,14 +9,15 @@ namespace OpenCAD2D
     /// <summary>
     /// PAN, ZOOM, CAL, SETVAR, the settings ORTHO, POLAR, OSNAP, -OSNAP, GRID and SNAP, DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT,
     /// UNITS, STYLE, DIMSTYLE, PTYPE, BASE, MATCHPROP, FILTER, QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, INPUTSEARCHOPTIONS,
-    /// TEXTSCR, SCRIPT, HELP and the name of any system variable run inside another command, as AutoCAD 2021
+    /// TEXTSCR, SCRIPT, HELP, FASTSEL, FSMODE and the name of any system variable run inside another command, as AutoCAD 2021
     /// runs 'PAN and 'ZOOM: typed with an apostrophe at any prompt
     /// but one for text, they ask their own prompts after "&gt;&gt;", and once they end the command they interrupted writes
     /// "Resuming LINE command." and asks its prompt again, the objects "Select objects:" gathered still gathered. One nests
     /// in the other, 'ZOOM in a transparent PAN, as AutoCAD's does; 'ZOOM at ZOOM's own prompt is refused with ZOOM's words.
     /// A transparent CAL ends by typing its value at the prompt the command interrupted waits at, a point as 11,21,0 or a
     /// distance as 7 (<see cref="CadCommandContext.TransparentResult"/>), and a transparent FILTER joins its filtered handles
-    /// to an interrupted "Select objects:" prompt (<see cref="CadCommandContext.TransparentSelection"/>), as AutoCAD 2021 does.
+    /// to an interrupted "Select objects:" prompt (<see cref="CadCommandContext.TransparentSelection"/>), as AutoCAD 2021 does;
+    /// 'FASTSEL gives it what touches the object picked in the same way.
     /// </summary>
     public sealed partial class CadCommandSession
     {
@@ -71,6 +72,8 @@ namespace OpenCAD2D
             "SCRIPT",
             "RESUME",
             "HELP",
+            "FASTSEL",
+            "FSMODE",
         };
 
         // Dialog commands whose transparent form runs on the command line: COLOR, LINETYPE and LWEIGHT always map to

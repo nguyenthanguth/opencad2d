@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -77,38 +78,6 @@ namespace OpenCAD2D
             return words != null && ArcFits.TryGetValue(words, out ArcFit fit) ? fit.Fit(arc) : null;
         }
 
-        /// <summary>
-        /// Gives the context of an angular dimension at a scale its arc point as AutoCAD 2021 writes it: where the record's stands
-        /// a third of the way round the angle (its words between the extension lines) or two thirds (outside), the context's
-        /// stands a third where the words of its picture fit and two thirds where they do not (probe GHAQ: an angle of 45 degrees
-        /// with its arc 80 out has the arc point at 15 degrees at 1:50 and 30 at 1:100, where the words go outside). An arc put
-        /// elsewhere, by a grip, is left as the record has it.
-        /// </summary>
-        private static void SetContextArc(DxfDimension dimension, string key, List<DxfEntity> picture)
-        {
-            GeoPoint3 arc;
-
-            if (dimension is DxfLineAngularDimension2 two)
-            {
-                arc = two.ArcPoint;
-            }
-            else if (dimension is DxfPoint3AngularDimension three)
-            {
-                arc = three.ArcPoint;
-            }
-            else
-            {
-                return;
-            }
-
-            GeoPoint3? fitted = FittedArcPoint(arc, picture);
-
-            if (fitted.HasValue)
-            {
-                dimension.SetDimensionArc(key, fitted.Value);
-            }
-        }
-
         /// <summary>Gets one over an annotation scale's ratio when it is a finite number above nought.</summary>
         private static bool TryScaleRatio(DxfAnnotationScale scale, out double ratio)
         {
@@ -167,6 +136,7 @@ namespace OpenCAD2D
                 }
 
                 dimension.MakeDimensionAnnotative(scale);
+                WriteDefaultArc(dimension, scale);
             }
         }
 
@@ -208,7 +178,25 @@ namespace OpenCAD2D
             zero.Keep(DxfDimVariable.Named("Dimscale"), 0.0);
             dimension.SetDimstyleData(zero);
             dimension.MakeDimensionAnnotative(scale);
+            WriteDefaultArc(dimension, scale);
             return null;
+        }
+
+        /// <summary>The arc point of a 3-point angle in the context a dimension made annotative is given, which the library leaves at nought.</summary>
+        private static void WriteDefaultArc(DxfDimension dimension, DxfAnnotationScale scale)
+        {
+            if (!(dimension is DxfPoint3AngularDimension three))
+            {
+                return;
+            }
+
+            foreach (DxfDBObject.DimensionPicture held in dimension.DimensionPictures())
+            {
+                if (held.Scale.Handle == scale.Handle)
+                {
+                    dimension.SetDimensionArc(held.Key, three.ArcPoint);
+                }
+            }
         }
 
         /// <summary>
@@ -233,6 +221,8 @@ namespace OpenCAD2D
                 );
             }
 
+            // What the new scale takes of the default's is read from the record, which is put back as it was.
+            ScaleState record = StateOfRecord(dimension);
             List<DxfEntity> picture = PictureAtScale(dimension, scale);
 
             if (picture == null)
@@ -246,7 +236,40 @@ namespace OpenCAD2D
             database.BlockTable.Add(block);
 
             // Read before the parts are turned into a plane seen from below, which the context's words are not.
-            GeoPoint3? words = RecordedPoint(picture);
+            GeoPoint3? words = ContextWordsOf(dimension, picture);
+
+            // Words the default holds put somewhere are the new scale's where they are (AutoCAD 2021 copies them), but for a
+            // radius or a diameter whose words the new size takes elsewhere: the context holds where they are then, at their
+            // default place where that is where they are.
+            bool placed = !dimension.UsingDefaultTextPosition;
+            bool verbatim = placed;
+
+            if (
+                placed
+                && (dimension is DxfRadialDimension || dimension is DxfDiametricDimension)
+                && RecordedPoint(picture) is GeoPoint3 by
+                && (P2(by) - P2(dimension.TextPosition)).Length > Tolerance.Default.EqualPoint
+            )
+            {
+                dimension.UsingDefaultTextPosition = true;
+                List<DxfEntity> usual = PictureAtScale(dimension, scale);
+                placed = !(
+                    usual != null
+                    && ContextWordsOf(dimension, usual) is GeoPoint3 there
+                    && words.HasValue
+                    && (P2(there) - P2(words.Value)).Length <= Tolerance.Default.EqualPoint
+                );
+                dimension.UsingDefaultTextPosition = !placed;
+                verbatim = false;
+                words = placed ? by : words;
+            }
+
+            if (!placed)
+            {
+                UpdateFittedArcPoint(dimension, picture);
+            }
+
+            AngularDefinitionPoints(dimension, picture);
 
             if (dimension.Normal.Z < 0.0)
             {
@@ -261,21 +284,39 @@ namespace OpenCAD2D
                 BreakAgain(dimension, block, ratio);
             }
 
-            dimension.AddDimensionContext(scale, block, words ?? dimension.TextPosition);
+            dimension.AddDimensionContext(
+                scale,
+                block,
+                verbatim ? WordsInPlane(dimension) : words ?? dimension.TextPosition
+            );
 
             foreach (DxfDBObject.DimensionPicture held in dimension.DimensionPictures())
             {
                 if (held.Block == block)
                 {
-                    SetContextArc(dimension, held.Key, picture);
+                    WritePoints(dimension, held.Key);
                 }
             }
+
+            LoadState(dimension, record);
         }
 
         /// <summary>
+        /// The point a context records for words at their default place in a picture: the middle of the words of a radius or a
+        /// diameter, as its record holds it (AutoCAD 2021 writes (3619.74, 1825.04) for "R10.00" above its line at 1:2), else
+        /// what <c>RecordedPoint</c> says.
+        /// </summary>
+        private static GeoPoint3? ContextWordsOf(DxfDimension dimension, List<DxfEntity> picture) =>
+            (dimension is DxfRadialDimension || dimension is DxfDiametricDimension)
+            && picture.FindAll(e => e is DxfMText).Count == 1
+                ? ((DxfMText)picture.Find(e => e is DxfMText)).Location
+                : RecordedPoint(picture);
+
+        /// <summary>
         /// Draws every picture of an annotative dimension anew, each block at the scale of its context, as <see cref="Redraw(DxfDimension, DxfDatabase, HashSet{string}, Action)"/>
-        /// draws a dimension of one: the middle of the words of each context written, and the record's words and measurement
-        /// those of the default.
+        /// draws a dimension of one, from what that context holds for itself (the record for the default): words put somewhere
+        /// stay there at their scale alone, the middle of words at their default place is written into their context, and the
+        /// record's words and measurement are those of the default.
         /// </summary>
         private static bool RedrawAnnotative(
             DxfDimension dimension,
@@ -284,22 +325,53 @@ namespace OpenCAD2D
         )
         {
             var drawn = new List<KeyValuePair<DxfDBObject.DimensionPicture, List<DxfEntity>>>();
+            var states = new List<ScaleState>();
+            Dictionary<string, DxfItem> items = ContextItems(dimension);
+            ScaleState record = StateOfRecord(dimension);
+            double radius = RadiusOf(dimension);
+            DxfBlockTableRecord own = dimension.DimBlock;
 
-            foreach (DxfDBObject.DimensionPicture held in dimension.DimensionPictures())
+            try
             {
-                if (held.Block == null || !held.Block.IsAnonymous)
+                foreach (DxfDBObject.DimensionPicture held in dimension.DimensionPictures())
                 {
-                    return false;
+                    if (held.Block == null || !held.Block.IsAnonymous)
+                    {
+                        return false;
+                    }
+
+                    ScaleState state = record;
+
+                    if (!held.IsDefault && items.TryGetValue(held.Scale.Handle, out DxfItem context))
+                    {
+                        LoadState(dimension, record);
+                        state = StateOfContext(dimension, context);
+                        Follow(dimension, state, radius);
+                    }
+
+                    LoadState(dimension, state);
+
+                    // What a builder reads of the old picture (the landing of a radius's words) is this scale's.
+                    dimension.DimBlock = held.Block;
+                    List<DxfEntity> picture = PictureAtScale(dimension, held.Scale);
+
+                    if (picture == null)
+                    {
+                        return false;
+                    }
+
+                    states.Add(state);
+                    drawn.Add(new KeyValuePair<DxfDBObject.DimensionPicture, List<DxfEntity>>(held, picture));
+                }
+            }
+            finally
+            {
+                if (own != null)
+                {
+                    dimension.DimBlock = own;
                 }
 
-                List<DxfEntity> picture = PictureAtScale(dimension, held.Scale);
-
-                if (picture == null)
-                {
-                    return false;
-                }
-
-                drawn.Add(new KeyValuePair<DxfDBObject.DimensionPicture, List<DxfEntity>>(held, picture));
+                LoadState(dimension, record);
             }
 
             if (
@@ -324,18 +396,32 @@ namespace OpenCAD2D
 
             dimension.ClearDimBlockPosition();
 
-            foreach (KeyValuePair<DxfDBObject.DimensionPicture, List<DxfEntity>> pair in drawn)
+            // The default last, so that the record is left as it holds it.
+            foreach (int index in Enumerable.Range(0, drawn.Count).OrderBy(i => drawn[i].Key.IsDefault).ThenBy(i => i))
             {
+                KeyValuePair<DxfDBObject.DimensionPicture, List<DxfEntity>> pair = drawn[index];
+                LoadState(dimension, states[index]);
+
                 foreach (DxfEntity old in pair.Key.Block.ToList())
                 {
                     old.Erase();
                 }
 
-                GeoPoint3? words = RecordedPoint(pair.Value);
+                GeoPoint3? words = ContextWordsOf(dimension, pair.Value);
 
                 if (pair.Key.IsDefault)
                 {
                     Recorded(dimension, pair.Value);
+                }
+                else
+                {
+                    // Each scale's arc point where its own words fit, and its DEFPOINTS points, as the default's are written.
+                    if (dimension.UsingDefaultTextPosition)
+                    {
+                        UpdateFittedArcPoint(dimension, pair.Value);
+                    }
+
+                    AngularDefinitionPoints(dimension, pair.Value);
                 }
 
                 if (dimension.Normal.Z < 0.0)
@@ -345,17 +431,16 @@ namespace OpenCAD2D
 
                 Fill(pair.Key.Block, pair.Value);
 
-                if (words.HasValue)
+                if (!dimension.UsingDefaultTextPosition)
+                {
+                    dimension.SetDimensionWords(pair.Key.Key, WordsInPlane(dimension));
+                }
+                else if (words.HasValue)
                 {
                     dimension.SetDimensionWords(pair.Key.Key, words.Value);
                 }
 
-                dimension.SetDimensionPoints(pair.Key.Key);
-
-                if (!pair.Key.IsDefault)
-                {
-                    SetContextArc(dimension, pair.Key.Key, pair.Value);
-                }
+                WritePoints(dimension, pair.Key.Key);
 
                 if (TryScaleRatio(pair.Key.Scale, out double ratio))
                 {

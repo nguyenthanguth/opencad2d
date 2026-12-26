@@ -1626,10 +1626,26 @@ namespace OpenCAD2D
             plain || Array.IndexOf(Factors, Name) >= 0 ? Show(value, plain) : c.FormatLength(value);
 
         private static string Offered(CadCommandContext c, GeoPoint3 point, bool withZ) =>
-            c.FormatLength(point.X)
+            Coordinate(c, point.X)
             + ","
-            + c.FormatLength(point.Y)
-            + (withZ ? "," + c.FormatLength(point.Z) : string.Empty);
+            + Coordinate(c, point.Y)
+            + (withZ ? "," + Coordinate(c, point.Z) : string.Empty);
+
+        // A coordinate of a point offered. In decimal units AutoCAD 2021 writes one longer than 16 characters with an
+        // exponent: -1234567.89100000 as -1.23456789E+06 at LUPREC 8, and 1234567.89100000 in full.
+        private static string Coordinate(CadCommandContext c, double value)
+        {
+            string text = c.FormatLength(value);
+
+            if (text.Length <= 16 || c.Database.Lunits != 2)
+            {
+                return text;
+            }
+
+            int places = Math.Max(0, Math.Min(c.Database.Luprec, 8));
+            string digits = places == 0 ? "0" : "0." + new string('0', places);
+            return value.ToString(digits + "E+00", CultureInfo.InvariantCulture);
+        }
 
         /// <summary>Writes a refusal line, splitting on newlines when AutoCAD prints multiple lines (such as <c>*Invalid*</c>).</summary>
         private static void WriteRefusal(CadCommandContext c, string refused)
@@ -1789,8 +1805,10 @@ namespace OpenCAD2D
 
                 if (bound == RealBound.NonNegative && value < 0.0)
                 {
-                    c.Write("Value must be positive or zero.");
-                    continue;
+                    // AutoCAD 2021 refuses FILLETRAD -5 so, and asks no more.
+                    c.Write("Cannot set " + variable.Name + " to that value.");
+                    c.Write("*Invalid*");
+                    yield break;
                 }
 
                 if (value > most)

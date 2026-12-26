@@ -534,7 +534,7 @@ namespace OpenCAD2D
                         {
                             if (scale != null && entity.HasContext(scale) && entity.GetContexts().Count > 1)
                             {
-                                entity.RemoveContext(scale);
+                                RemoveScaleFrom(entity, scale);
                             }
                         }
                     }
@@ -736,7 +736,7 @@ namespace OpenCAD2D
                         }
                         else if (entity.HasContext(own) && entity.GetContexts().Count > 1)
                         {
-                            entity.RemoveContext(own);
+                            RemoveScaleFrom(entity, own);
                             done++;
                         }
                         else
@@ -909,7 +909,7 @@ namespace OpenCAD2D
         {
             if (entity is DxfDimension dimension)
             {
-                RedrawAnnotative(dimension, database);
+                ResetDimensionScales(dimension, database, current);
                 return;
             }
 

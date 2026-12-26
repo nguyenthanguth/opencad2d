@@ -525,7 +525,7 @@ A centred or right justified TrueType TEXT starts where AutoCAD 2021 stores its 
 of its first and last letters: "jf" 10 high in arial.ttf centred at x = 100 starts at 96.59 and right justified at 92.53. A
 TrueType TEXT of spaces alone takes part in the extents; one in an SHX font does not. Where a style is bold and its font
 has no bold face, the letters are made bold and keep the spacing of the regular face, as in AutoCAD 2021; bold italic of
-a family with neither a bold nor an italic face (Impact) is left as Windows makes it, 4% wider.
+a family with neither a bold nor an italic face (Impact) keeps that spacing too, slanted by 20 degrees.
 
 A TCVN font (`.VnTimeH`, `.VnArialH`, Hatien) holds its letters at the TCVN codes, so a Vietnamese word typed in it is
 stored as other letters: "Mã" is M and the middle dot U+00B7. These fonts have no U+00B7 and keep the glyph of that code
@@ -1130,9 +1130,13 @@ out by the drawing's fonts, whatever numbers the file gives, as AutoCAD 2021 com
 letters of its font are read, opening the DXF writes what was computed into the entity (the width factor of Fit, the height
 of Aligned), and the next save keeps it, as AutoCAD 2021 does: "Steel column" in txt.shx, 5 high from (0, 0) to (100, 0),
 goes from a width factor of 1 to 1.875. A font that is not found leaves the numbers of the file, and a DWG is drawn as
-stored. A text with `%%c` in a TrueType font keeps the numbers of the file too: its diameter sign is not measured as
-AutoCAD measures it (`%%c25` of tahoma.ttf aligned over 100, which AutoCAD saves 45.67 high, is drawn 40.41 high). The
-drawing is not marked as changed, and there is nothing to undo.
+stored. The drawing is not marked as changed, and there is nothing to undo.
+
+A TEXT takes a letter its TrueType font lacks from the font Windows links to it, as AutoCAD 2021 does: the diameter sign
+of `%%c` in tahoma.ttf is MS UI Gothic's, so that `%%c%%c%%c40` 10 high ends its ink 35.09 past its point, on the canvas,
+in a PDF and in a picture, and `%%c25` aligned over 100 opens 45.67 high. The families whose list of linked fonts opens
+with a scaled entry (Ebrima, Gadugi, Leelawadee UI, Segoe UI Light and Semibold) are not measured: a fitted or aligned
+text with `%%c` in one keeps the numbers of the file.
 
 A text typed decomposed (a letter followed by its combining marks) in the presenter's own font `opencad2d.shx` is drawn as
 the composed letter the font has: an e followed by U+0323 and U+0302 is drawn as ệ, not as an e with a

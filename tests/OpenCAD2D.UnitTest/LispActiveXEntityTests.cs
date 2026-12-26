@@ -624,7 +624,8 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void AlignmentCentre_SetsTheModeAndTakesTheAlignmentPointAsItIs()
         {
-            CadCommandSession session = Scene();
+            CadCommandSession session = Scene(out CadDocument document);
+            EditingDrawings.NoFont(document);
 
             // AutoCAD 2021 (GUI g3): (vla-put-Alignment t 1) gives 72 1 and 11 (0 0 0), the point the text was never given; in
             // the fonts of the drawing the first point goes back by half the width of the words (without a font it stays).
@@ -1347,7 +1348,8 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void TheBoundingBoxOfATextWhoseFontIsNotFound_IsItsInsertionPoint()
         {
-            CadCommandSession session = Scene();
+            CadCommandSession session = Scene(out CadDocument document);
+            EditingDrawings.NoFont(document);
 
             // ours: D237 (a text of a font that is not found is not measured: the box is the insertion point alone).
             Value(session, "(vla-GetBoundingBox text 'lo 'hi)");
@@ -1462,7 +1464,8 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void TextBoxOfWordsNoFontMeasures_IsNil()
         {
-            CadCommandSession session = Scene();
+            CadCommandSession session = Scene(out CadDocument document);
+            EditingDrawings.NoFont(document);
 
             // ours: nil where the words are not measured; of something that is no text, nil; of no list, a type error.
             Assert.Equal("nil", Value(session, "(textbox (entget etext))"));

@@ -304,6 +304,7 @@ namespace OpenCAD2D.UnitTest
             }
 
             CadDocument document = CadDocument.From(db);
+            EditingDrawings.NoFont(document);
             document.Fonts = new CadFonts(null, CadFonts.BuiltInName, null);
             table = (DxfTable)document.FindEntity(table.Handle);
             CadTableEditor.Redraw(table, document);

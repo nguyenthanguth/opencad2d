@@ -927,7 +927,7 @@ namespace OpenCAD2D
                         (c, v) => SetXclipFrame(c.Database, v),
                         "XCLIPFRAME",
                         (c, v) =>
-                            string.CompareOrdinal(c.Database.Version ?? "AC1032", "AC1018") < 0
+                            CadDrawingFile.IsBefore(c.Database, "AC1018")
                                 ? "Cannot set XCLIPFRAME to that value."
                                 : null
                     )
@@ -937,7 +937,7 @@ namespace OpenCAD2D
                     // A header that gives none reads 2, as in AutoCAD 2021: 2 set there is written all the same.
                     .WrittenWhileAbsent(s =>
                         s.Document.Database.GetHeader("$XCLIPFRAME") == null
-                        && string.CompareOrdinal(s.Document.Database.Version ?? "AC1032", "AC1018") >= 0
+                        && !CadDrawingFile.IsBefore(s.Document.Database, "AC1018")
                     )
             );
             registry.AddVariable(

@@ -369,6 +369,7 @@ namespace OpenCAD2D.UnitTest
         {
             DxfAttributeDefinition definition = Definition("WWWWWWWW", "i");
             CadDocument document = With(definition);
+            EditingDrawings.NoFont(document);
             definition.Justify = justify;
             definition.Position = new GeoPoint3(0, 0, 0);
             definition.AlignmentPoint = new GeoPoint3(200, 0, 0);

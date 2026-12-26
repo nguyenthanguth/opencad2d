@@ -70,9 +70,10 @@ namespace OpenCAD2D
     /// </para>
     /// <para>
     /// A named style is found for an item by its entity's group 380 and 390 (0 or none: ByLayer, 1: ByBlock, taken as
-    /// Normal, 2: Normal, 3: the entry of the drawing's ACAD_PLOTSTYLENAME the handle names) and then the layer's group 390;
-    /// the items of a block reference share its entity, so a reference given a style gives it to all it draws, and one
-    /// that is ByLayer lets each item take its own layer's. A drawing with no entry of that name, or no dictionary, plots
+    /// Normal, 2: Normal, 3: the entry of the drawing's ACAD_PLOTSTYLENAME the handle names) and then the layer's group 390.
+    /// The objects of a block are found each by its own, as AutoCAD 2021 plots them: ByBlock takes the style of the reference
+    /// it is in, ByLayer that of the layer it is drawn on; a reference that is ByLayer has its own layer's style, layer 0's on
+    /// layer 0, which its ByBlock objects take. A drawing with no entry of that name, or no dictionary, plots
     /// Normal. Where no table is named, or its file is not found and is none of the built-in ones, the plot is as before
     /// tables were files: <see cref="CadPlotStyles.Map"/> of the legacy table the name stands for.
     /// </para>
@@ -80,6 +81,13 @@ namespace OpenCAD2D
     /// </remarks>
     public sealed class CadPlotStyleResolver
     {
+        // What DisplayStyle.PlotStyle holds of an item a block draws: the layer whose style it takes (empty for the layer the
+        // item is on), the handle of a style of the drawing's dictionary, the name of one of a referenced drawing, or Normal.
+        internal const string LayerToken = "L";
+        internal const string HandleToken = "H";
+        internal const string NameToken = "S";
+        internal const string NormalToken = "N";
+
         private readonly CadDocument _document;
         private readonly CadPlotStyleSheet _sheet;
         private readonly CadPlotStyleTable _legacy;
@@ -178,7 +186,25 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(item));
             }
 
-            return PenFor(item.Style.Rgb, item.Style.ColorIndex, item.Layer, item.Handle);
+            string token = item.Style.PlotStyle;
+
+            if (token == null || _sheet == null || !_sheet.IsNamed)
+            {
+                return PenFor(item.Style.Rgb, item.Style.ColorIndex, item.Layer, item.Handle);
+            }
+
+            // An item a block draws: the entity's handle is that of the outermost reference, which names nothing here.
+            string name =
+                token.Length == 0 ? OfLayer(item.Layer)
+                : token[0] == LayerToken[0] ? OfLayer(token.Substring(1))
+                : token[0] == HandleToken[0] ? NameOfHandle(token.Substring(1))
+                : token[0] == NameToken[0] ? token.Substring(1)
+                : null;
+            return PenFor(
+                item.Style.Rgb,
+                item.Style.ColorIndex,
+                _sheet.StyleNamed(name ?? CadPlotStyleSheet.NormalName)
+            );
         }
 
         /// <summary>Gets the pen of an object of a colour, a layer and an entity.</summary>
@@ -193,7 +219,14 @@ namespace OpenCAD2D
         /// colour which bypasses a colour-dependent table and keeps white uninverted, or -1 for RGB-only callers that look
         /// up the nearest ACI colour), a layer and an entity.
         /// </summary>
-        private CadPlotPen PenFor(int rgb, int colorIndex, string layer, string handle)
+        private CadPlotPen PenFor(int rgb, int colorIndex, string layer, string handle) =>
+            PenFor(
+                rgb,
+                colorIndex,
+                _sheet != null && _sheet.IsNamed ? _sheet.StyleNamed(StyleNameOf(layer, handle)) : null
+            );
+
+        private CadPlotPen PenFor(int rgb, int colorIndex, CadPlotStyle style)
         {
             rgb &= 0xFFFFFF;
 
@@ -241,8 +274,6 @@ namespace OpenCAD2D
 
                 return legacy;
             }
-
-            CadPlotStyle style = _sheet.IsNamed ? _sheet.StyleNamed(StyleNameOf(layer, handle)) : null;
 
             if (style == null)
             {

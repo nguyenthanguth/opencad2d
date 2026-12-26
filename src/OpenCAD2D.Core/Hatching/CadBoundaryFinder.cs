@@ -317,6 +317,12 @@ namespace OpenCAD2D
                 }
             }
 
+            // A point with a straight way out, clear of every edge, is on no area: the whole drawing is not traced to say so.
+            if (outer == null && hasDeferred && !scene.Reused && gap <= tol && HasWayOut(scene, point))
+            {
+                return null;
+            }
+
             if (hasDeferred && !outerFromCurve)
             {
                 if (outer != null)
@@ -4483,6 +4489,9 @@ namespace OpenCAD2D
 
             switch (entity)
             {
+                // An arc of no sweep bounds nothing, where the library takes it for the whole circle.
+                case DxfArc unswept when DisplayBuilder.IsUnswept(unswept):
+                    return null;
                 case DxfLine line:
                     GeoPoint3 start = line.StartPoint;
                     GeoPoint3 end = line.EndPoint;
@@ -4978,6 +4987,78 @@ namespace OpenCAD2D
                     raws.Add(new Raw(prevPt, curve.PointAt(1.0), 0.0, curve.Handle, curve, prevU, 1.0));
                 }
             }
+        }
+
+        /// <summary>
+        /// Whether a strip from the point to far off along +X, -X, +Y or -Y meets the box of no edge, curve or INSERT, so that
+        /// no face is round the point: the boundary of one would cross every way out. (A point in the aisle between two rows of
+        /// 20 000 blocks has one, and is told so in a sixth of the time.) The INSERTs whose boxes are in a strip are expanded
+        /// and their edges looked at, as the box of a block of dimensions reaches far past what it draws, where they are few
+        /// beside all of them. Only for a search that closes no gaps.
+        /// </summary>
+        private static bool HasWayOut(Scene scene, GeoPoint2 point)
+        {
+            const double Far = 1E300;
+            double tol = scene.Tol;
+
+            // Corners within the tolerance of one another become one, so an edge may move that far.
+            double half = 4.0 * tol;
+            var strips = new[]
+            {
+                new DisplayBox(point.X - half, point.Y - half, Far, point.Y + half),
+                new DisplayBox(-Far, point.Y - half, point.X + half, point.Y + half),
+                new DisplayBox(point.X - half, point.Y - half, point.X + half, Far),
+                new DisplayBox(point.X - half, -Far, point.X + half, point.Y + half),
+            };
+
+            foreach (DisplayBox strip in strips)
+            {
+                if (
+                    scene.PlainRaws.Exists(r => Meets(r.MinX, r.MinY, r.MaxX, r.MaxY, strip))
+                    || scene.Curves.Exists(c => Meets(c.MinX, c.MinY, c.MaxX, c.MaxY, strip))
+                )
+                {
+                    continue;
+                }
+
+                List<DxfBlockReference> inWay = scene
+                    .DeferredInserts.Where(i => InsertMayOverlapBox(i, strip, tol, scene.BlockBoxCache))
+                    .ToList();
+
+                if (inWay.Count > Math.Max(NearInserts, scene.DeferredInserts.Count / 16))
+                {
+                    continue;
+                }
+
+                var raws = new List<Raw>();
+                var curves = new List<CurveSource>();
+                AppendInserts(
+                    inWay,
+                    scene.Hidden,
+                    scene.Within,
+                    scene.Tolerance,
+                    tol,
+                    raws,
+                    curves,
+                    null,
+                    strip,
+                    scene.BlockBoxCache,
+                    scene.TextEntities != null
+                );
+
+                if (
+                    !raws.Exists(r => Meets(r.MinX, r.MinY, r.MaxX, r.MaxY, strip))
+                    && !curves.Exists(c => Meets(c.MinX, c.MinY, c.MaxX, c.MaxY, strip))
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
+
+            bool Meets(double minX, double minY, double maxX, double maxY, DisplayBox strip) =>
+                maxX >= strip.MinX && minX <= strip.MaxX && maxY >= strip.MinY && minY <= strip.MaxY;
         }
 
         /// <summary>

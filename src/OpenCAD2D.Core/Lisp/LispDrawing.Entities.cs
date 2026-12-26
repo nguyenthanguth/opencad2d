@@ -2025,7 +2025,20 @@ namespace OpenCAD2D.Lisp
                         return;
                     }
 
-                    target.Item.File.ReplaceTail(target.Item, 0, written);
+                    // A dimension is changed at the annotation scale of its space, as entget listed it (AutoCAD 2021).
+                    Action keptScales = null;
+
+                    if (target is DxfDimension shown)
+                    {
+                        keptScales = CadCommands.KeepContexts(shown);
+                        CadCommands.AtShownScale(s.Document, shown, () =>
+                            target.Item.File.ReplaceTail(target.Item, 0, written)
+                        );
+                    }
+                    else
+                    {
+                        target.Item.File.ReplaceTail(target.Item, 0, written);
+                    }
 
                     if (solid != null)
                     {
@@ -2047,6 +2060,7 @@ namespace OpenCAD2D.Lisp
                             && PlacingCodes.Any(code => !LispEntityData.SameGroups(record, recordBefore, code))
                         )
                         {
+                            PlaceDefaultContext(s.Document, text, written);
                             AlignText(s.Document, text);
                         }
                     }
@@ -2062,6 +2076,7 @@ namespace OpenCAD2D.Lisp
                         // with no anonymous picture block has nothing to draw and keeps the change.
                         target.Item.File.ReplaceTail(target.Item, 0, was);
                         target.Item.File.SetXData(target.Item, wasData);
+                        keptScales?.Invoke();
                         failure = "The dimension cannot be drawn with the groups it was given.";
                         return;
                     }
@@ -2694,6 +2709,44 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
+        /// Where the current annotation scale of a text is its default one, whose place <c>entget</c> lists and the record
+        /// holds, gives that scale's context the points, justification and turn of the list <c>entmod</c> was given, as
+        /// AutoCAD 2021 does: a text set to Fit between (0, 0) and (300, 0) at 1:10 is drawn and fitted there, its other
+        /// scales staying.
+        /// </summary>
+        private static void PlaceDefaultContext(
+            CadDocument document,
+            DxfDBText text,
+            List<KeyValuePair<int, string>> written
+        )
+        {
+            if (
+                !(
+                    CadCommands.CurrentContext(document, text) is CadCommands.AnnotationScaleContextInfo current
+                    && current.IsDefault
+                )
+            )
+            {
+                return;
+            }
+
+            string Held(int code) => written.LastOrDefault(p => p.Key == code).Value ?? "0";
+            CadCommands.WriteContextValues(
+                current.Item,
+                "AcDbAnnotScaleObjectContextData",
+                new Dictionary<int, string>
+                {
+                    [70] = Held(72),
+                    [50] = Held(50),
+                    [10] = Held(10),
+                    [20] = Held(20),
+                    [11] = Held(11),
+                    [21] = Held(21),
+                }
+            );
+        }
+
+        /// <summary>
         /// Works out where the words of a text that is not left on its baseline start (its group 10) from the point it is held by
         /// (group 11), as AutoCAD does when an entity list gives a text a new alignment: the first point is the held point moved
         /// back by the width of the words for the centre (half) and the right (all) and the middle, and down by the height for
@@ -3130,6 +3183,14 @@ namespace OpenCAD2D.Lisp
             CompletePoints(type, groups);
             LeaveOutEmbedded(type, groups);
             LispEntityData.TurnMText(type, new List<KeyValuePair<int, object>>(), groups);
+
+            // AutoCAD 2021 gives an MTEXT of a normal and of neither 11 nor 50 the world x axis, whatever the normal: without
+            // it the drawing would take the x axis of the normal's own system.
+            if (type == "MTEXT" && groups.Exists(p => p.Key == 210) && !groups.Exists(p => p.Key == 11 || p.Key == 50))
+            {
+                groups.Add(new KeyValuePair<int, object>(11, new[] { 1.0, 0.0, 0.0 }));
+            }
+
             TakeLinetypeAndColour(session.Document.Database, groups);
 
             DefaultRadius(lisp, type, groups);

@@ -3032,6 +3032,10 @@ points, point of the words), `AddDim3PointAngular`, `AddDimOrdinate` (point, end
 datum) and `AddDimArc`. The picture of an ordinate dimension made here has its words on the leader, where `DIMORDINATE`
 puts them beside it. `Alignment` and `TextAlignmentPoint` are those of attributes and attribute definitions too.
 
+What is added is read and filled: a dimension gives its `Measurement` (an angle in radians: 1.5708 for a right angle), a
+hatch its `NumberOfLoops` and `Area`, and a table its `Rows` and `Columns`, with `GetText` and `SetText` of a cell, counted from
+nought: `(vla-SetText table 1 2 "Parts")`.
+
 ```text
 Command: (setq h (vla-AddHatch ms 1 "ANSI31" :vlax-true))
 Command: (vla-AppendOuterLoop h (vlax-safearray-fill (vlax-make-safearray vlax-vbObject '(0 . 0)) (list circle)))

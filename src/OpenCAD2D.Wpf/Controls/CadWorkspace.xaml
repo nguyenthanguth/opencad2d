@@ -5841,6 +5841,16 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 AutomationProperties.Name="Break-line Symbol (BREAKLINE)"
                                 ToolTip="Break-line Symbol (BREAKLINE)"
                             />
+                            <Button
+                                Style="{StaticResource BigButton}"
+                                Tag="{StaticResource GhIconSuperHatch.Color}"
+                                Content="Super Hatch"
+                                IsEnabled="{Binding Model.HasDocument}"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="SUPERHATCH"
+                                AutomationProperties.Name="Super Hatch (SUPERHATCH)"
+                                ToolTip="Super Hatch (SUPERHATCH)"
+                            />
                         </StackPanel>
                     </local:RibbonPanel>
                     <local:RibbonPanel Title="Dimension" RibbonIcon="{StaticResource GhIconLeaderAttach.Color}">

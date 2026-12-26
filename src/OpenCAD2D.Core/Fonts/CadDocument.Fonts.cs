@@ -92,6 +92,10 @@ namespace OpenCAD2D
         /// so the path is given a trailing semicolon (no folder, as the library passes it over) for each time <see cref="Fonts"/>
         /// has been set, as Apply in Global settings sets it: a font added to a folder is read from then on, as it was when
         /// every measure read the files anew, and no sooner. A path of no folder borrows none.
+        /// <para>Where <see cref="Fonts"/> has a replacement, a font name of no extension is measured as an SHX font's alone:
+        /// a style of txt with no txt.shx found is drawn in the replacement, so the library must not measure it in the
+        /// txt.ttf AutoCAD puts into the Fonts folder of Windows ("ABCDEFGHIJ" 10 high is 96.7 wide there, 61.5 in OpenCAD2D
+        /// ISO).</para>
         /// </summary>
         /// <param name="path">The folders of the fonts, separated by semicolons, in the order they are looked in.</param>
         /// <returns>The scope; dispose it to put back what the drawing measured in before.</returns>
@@ -113,7 +117,10 @@ namespace OpenCAD2D
                 reads = _fontReads;
             }
 
-            return database.BorrowFonts(path.Trim().Length == 0 ? path : path + new string(';', reads));
+            return database.BorrowFonts(
+                path.Trim().Length == 0 ? path : path + new string(';', reads),
+                bareNamesAreShx: Fonts.Replacement.Length > 0
+            );
         }
 
         /// <summary>The folder of the drawing's file, looked in first for its fonts; null for a drawing of no file.</summary>

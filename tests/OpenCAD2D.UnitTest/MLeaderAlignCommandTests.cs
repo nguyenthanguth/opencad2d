@@ -20,6 +20,7 @@ namespace OpenCAD2D.UnitTest
         private static CadDocument Leaders(out string[] handles)
         {
             CadDocument document = BlankWithMLeaderStyle();
+            NoFont(document);
             CadCommandSession session = Session(document);
             Run(session, "MLD", P(0, 0), P(10, 10), "ONE");
             Run(session, "MLD", P(30, 0), P(40, 25), "TWO");

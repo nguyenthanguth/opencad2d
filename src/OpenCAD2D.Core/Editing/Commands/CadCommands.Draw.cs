@@ -23,7 +23,6 @@ namespace OpenCAD2D
             // What was drawn last before this LINE and after each line of it, put back where U takes a line back: a line of no length
             // leaves what it found, so that it is not read from the lines.
             Dictionary<string, double> before = KeepLastDrawn(c);
-            var after = new List<Dictionary<string, double>>();
 
             // The line from a point to the next, added and remembered for ARC and the next LINE to go on from; false where none was.
             bool Draw(GeoPoint3 last, GeoPoint3 next)
@@ -37,8 +36,7 @@ namespace OpenCAD2D
 
                 made.Add(handle);
                 points.Add(next);
-                RememberLast(c, P2(next), P2(next) - P2(last), false, next.Z);
-                after.Add(KeepLastDrawn(c));
+                RememberLast(c, P2(next), RanAlong(c, last, next), false, next.Z);
                 return true;
             }
 
@@ -191,13 +189,16 @@ namespace OpenCAD2D
 
                     EraseAll(c, new[] { made[made.Count - 1] });
                     made.RemoveAt(made.Count - 1);
-                    after.RemoveAt(after.Count - 1);
                     points.RemoveAt(points.Count - 1);
 
-                    // The vertex left last is the last point again, as AutoCAD 2021 measures @5,0 from it, and the line left last the
-                    // one the next LINE goes on from.
+                    // The vertex left last is the last point again, as AutoCAD 2021 measures @5,0 from it. The next LINE goes on
+                    // from what was drawn before only where no segment is left: after 0,0 10,0 20,5 U it goes on from 20,5.
                     c.Session.SetLastPoint(points[points.Count - 1]);
-                    PutBackLastDrawn(c, made.Count >= 1 ? after[after.Count - 1] : before);
+
+                    if (made.Count == 0)
+                    {
+                        PutBackLastDrawn(c, before);
+                    }
                 }
                 else if (c.Input.Is("Close"))
                 {
@@ -207,7 +208,7 @@ namespace OpenCAD2D
                         AddedHandle(c.Apply(null, s => s.Append(c.Space, Current(c, new DxfLine(last, first))))) != null
                     )
                     {
-                        RememberLast(c, P2(first), P2(first) - P2(last), false, first.Z);
+                        RememberLast(c, P2(first), RanAlong(c, last, first), false, first.Z);
                     }
 
                     yield break;

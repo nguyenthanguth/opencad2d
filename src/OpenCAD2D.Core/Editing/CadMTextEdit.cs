@@ -85,7 +85,7 @@ namespace OpenCAD2D
         /// <summary>The way an MTEXT's lines run and the way up from them, in the plan, each of length one.</summary>
         internal static void Axes(DxfMText text, out GeoVector2 along, out GeoVector2 up)
         {
-            GeoVector3 direction = text.Direction;
+            GeoVector3 direction = text.ReadingDirection;
             double length = Math.Sqrt((direction.X * direction.X) + (direction.Y * direction.Y));
             along =
                 length > 0.0 ? new GeoVector2(direction.X / length, direction.Y / length) : new GeoVector2(1.0, 0.0);
@@ -146,7 +146,7 @@ namespace OpenCAD2D
             }
 
             GeoVector3 normal = text.Normal;
-            GeoVector3 along = text.Direction;
+            GeoVector3 along = text.ReadingDirection;
             GeoVector3 up = normal.CrossProduct(along);
             double upLength = Math.Sqrt((up.X * up.X) + (up.Y * up.Y) + (up.Z * up.Z));
             double alongLength = Math.Sqrt((along.X * along.X) + (along.Y * along.Y) + (along.Z * along.Z));

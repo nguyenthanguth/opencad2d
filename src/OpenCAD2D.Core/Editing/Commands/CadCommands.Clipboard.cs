@@ -144,7 +144,7 @@ namespace OpenCAD2D
             }
 
             document.Database.CloneWithConstraints(entities, into, null, out _);
-            // COPYCLIP's base point is on the plane of the UCS, which a paste at no height takes to that of its own.
+            // COPYCLIP's base point is on the construction plane, which a paste takes to that of its own.
             fragment.Insbase = basePoint
                 ?? (box.IsEmpty ? GeoPoint3.Origin : new GeoPoint3(box.Min.X, box.Min.Y, baseElevation));
             // The UCS copied in, where it is turned: a paste turns the objects from it to its own, as AutoCAD's WBLOCK and INSERT do.
@@ -232,8 +232,8 @@ namespace OpenCAD2D
 
             try
             {
-                // The base point is on the plane of the UCS, which a paste takes to that of its own.
-                data = CopyToClipboard(c.Document, copied, basePoint, c.Session.Ucs.Origin.Z);
+                // The base point is on the construction plane (the UCS's, ELEVATION above it), which a paste takes to that of its own.
+                data = CopyToClipboard(c.Document, copied, basePoint, DrawingElevation(c));
 
                 if (data != null)
                 {
@@ -444,7 +444,6 @@ namespace OpenCAD2D
             bool scaled = Math.Abs(unitScale - 1.0) > 1E-9;
             GeoPoint2 at = new GeoPoint2(basePoint.X * unitScale, basePoint.Y * unitScale);
             double elevation = DrawingElevation(c);
-            bool heightGiven = false;
 
             // From the UCS the objects were copied in to the one they are pasted in. What AutoCAD copied holds them to its UCS
             // already, as WBLOCK writes them, with the world's in its header.
@@ -492,7 +491,6 @@ namespace OpenCAD2D
 
                 at = c.Input.Point;
                 elevation = PointElevation(c);
-                heightGiven = c.Input.TypedZ != null || c.Input.Snap != null;
             }
 
             List<DxfEntity> held = Held(fragment);
@@ -526,16 +524,15 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            // A base point with a height (COPYBASE, AutoCAD's clipboard) is put at the insertion point, at the elevation if that
-            // has no height. One at Z 0 is put on the plane of the UCS there, so that the objects stay at their heights above it.
-            double height = heightGiven || Math.Abs(basePoint.Z) > 1E-12 ? elevation : c.Session.Ucs.Origin.Z;
+            // The base point goes to the insertion point, its height too: ELEVATION above the UCS where the point has none of its
+            // own, as PASTEBLOCK and INSERT put a block. The objects stay at their heights above the base point.
             var move =
                 mode == PasteMode.Original
                     ? new GeoVector3(0.0, 0.0, 0.0)
                     : new GeoVector3(
                         at.X - basePoint.X * unitScale,
                         at.Y - basePoint.Y * unitScale,
-                        height - basePoint.Z * unitScale
+                        elevation - basePoint.Z * unitScale
                     );
             bool told = c.Session.HearsDeepClone;
             var made = told ? new List<string>() : null;
@@ -545,6 +542,7 @@ namespace OpenCAD2D
             {
                 // The write may run more than once: what it made is that of the last run.
                 made?.Clear();
+                HashSet<string> had = DimensionsHeld(s.Database);
 
                 // A layout never shown has no viewport 1 for its sheet yet; AutoCAD gives it one before the first viewport it gets
                 // (the file of a layout without one made AUDIT say "Invalid linetype eNullObjectId changed to ByLayer").
@@ -583,7 +581,7 @@ namespace OpenCAD2D
                 if (turned)
                 {
                     // About the insertion point, where the base point has been put.
-                    about = GeoTransform3.RotationAxis(P3(at, height), GeoVector3.ZAxis, turn);
+                    about = GeoTransform3.RotationAxis(P3(at, elevation), GeoVector3.ZAxis, turn);
                     transform = transform == null ? about : about * transform;
                 }
 
@@ -650,6 +648,8 @@ namespace OpenCAD2D
                 {
                     CadArrays.FollowCopies(c.Document, copies);
                 }
+
+                DrawContextPictures(s.Database, had);
             });
             c.Session.RaiseDeepCloneEnds(null, pastedObjects.Succeeded ? made : null, pastedObjects.Succeeded);
             c.Session.RaiseInsertEnds(null, null, pastedObjects.Succeeded);
@@ -676,6 +676,7 @@ namespace OpenCAD2D
             IReadOnlyList<string> leftOut = Array.Empty<string>();
             CadEditResult placed = c.Apply(null, s =>
             {
+                HashSet<string> had = DimensionsHeld(s.Database);
                 string name = FreeBlockName(s.Database, drawing);
                 pasted = name;
                 DxfBlockTableRecord block;
@@ -699,6 +700,7 @@ namespace OpenCAD2D
                 }
 
                 s.Append(c.Space, insert);
+                DrawContextPictures(s.Database, had);
             });
             c.Session.RaiseDeepCloneEnds(null, null, placed.Succeeded);
             c.Session.RaiseInsertEnds(pasted, null, placed.Succeeded);

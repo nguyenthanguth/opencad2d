@@ -466,6 +466,7 @@ STRETCH editing.html#the-commands
 STYLE editing.html#the-commands
 STYLESMANAGER plot.html#plot-style-tables
 SUBTRACT editing.html#solids-surfaces-and-regions
+SUPERHATCH editing.html#superhatch
 SVGOUT plot.html#wmfout-psout-stlout-and-svgout
 SYSVDLG editing.html#the-commands
 TABLE editing.html#the-commands

@@ -109,6 +109,32 @@ namespace OpenCAD2D
         /// </summary>
         internal bool SupportsDeferredSnap { get; private set; }
 
+        /// <summary>
+        /// Whether PER and TAN here are not drawn from the last point: XLINE's first point, which AutoCAD 2021 works out once
+        /// the through point is given, and REVCLOUD's first point.
+        /// </summary>
+        internal bool NoSnapFromLastPoint { get; private set; }
+
+        /// <summary>Marks a point prompt whose PER and TAN are not drawn from the last point (<see cref="NoSnapFromLastPoint"/>).</summary>
+        internal CadPrompt WithoutSnapFromLastPoint()
+        {
+            NoSnapFromLastPoint = true;
+            return this;
+        }
+
+        /// <summary>
+        /// Whether <see cref="SnapFrom"/> is the last point, which it follows while the prompt waits: AutoCAD 2021 draws PER
+        /// from where LASTPOINT stands when the point is given.
+        /// </summary>
+        internal bool SnapsFromLastPoint { get; private set; }
+
+        /// <summary>Has PER and TAN here drawn from the last point (<see cref="SnapsFromLastPoint"/>).</summary>
+        internal void SnapFromLastPoint(GeoPoint2 last)
+        {
+            SnapsFromLastPoint = true;
+            SnapFrom = last;
+        }
+
         /// <summary>The deferred Perpendicular/Tangent target picked at the preceding point prompt, if any.</summary>
         internal CadDeferredSnap DeferredFrom { get; private set; }
 
@@ -1785,8 +1811,8 @@ namespace OpenCAD2D
         public IReadOnlyList<string> Handles { get; }
 
         /// <summary>
-        /// Gets whether Shift was held as the one object was picked on the canvas, as TRIM takes a Shift-pick to extend; false
-        /// for every other answer.
+        /// Gets whether Shift was held as the one object was picked on the canvas, as TRIM takes a Shift-pick to extend, or
+        /// as a point was, as EXOFFSET goes on from the copy at a side so picked; false for every other answer.
         /// </summary>
         public bool Shift { get; internal set; }
 

@@ -166,12 +166,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The words of an annotative dimension of several scales moved or turned at the current one alone: the record is given
-        /// what that scale's context holds, its words and its line, the row written and every picture drawn, and then the other
-        /// scales' contexts and pictures are put back, the record too where the current scale is not the default. The scale
-        /// keeps the place given to the words, not their middle as drawn: a line above which the words stand, moved through
-        /// their point by X, stays there however often X is written. A rotation goes to the record as well, as AutoCAD writes
-        /// it (53), its place left.
+        /// The words of an annotative dimension of several scales moved or turned at the current one alone (see
+        /// <c>AtShownScale</c>): the scale keeps the place given to the words, not their middle as drawn: a
+        /// line above which the words stand, moved through their point by X, stays there however often X is written.
         /// </summary>
         private static bool WriteDimensionWords(
             CadDocument document,
@@ -180,76 +177,27 @@ namespace OpenCAD2D
             Action<DxfEntity> each
         )
         {
-            List<CadCommands.AnnotationScaleContextInfo> contexts = CadCommands.ReadAnnotationScaleContexts(dimension);
-
-            if (
-                !(
-                    CadCommands.CurrentContext(document, dimension, contexts)
-                    is CadCommands.AnnotationScaleContextInfo current
-                )
-            )
+            if (!(CadCommands.CurrentContext(document, dimension) is CadCommands.AnnotationScaleContextInfo))
             {
                 return false;
             }
 
-            List<Kept> others = Keep(contexts, current);
-            var pictures = dimension
-                .DimensionPictures()
-                .Where(p => !string.Equals(p.Scale.Handle, current.ScaleHandle, StringComparison.OrdinalIgnoreCase))
-                .Select(p => new
+            CadCommands.AtShownScale(document, dimension, () =>
+            {
+                // An ordinate's leader ends as far from its words after they move as before, as AutoCAD 2021 keeps it.
+                var ordinate = dimension as DxfOrdinateDimension;
+                GeoPoint3 leader = ordinate?.LeaderEndPoint ?? default(GeoPoint3);
+                GeoPoint3 stood = dimension.TextPosition;
+
+                each(dimension);
+
+                if (ordinate != null && !dimension.UsingDefaultTextPosition)
                 {
-                    p.Block,
-                    Parts = p.Block.Where(e => !e.IsErased).Select(e => (DxfEntity)e.Clone()).ToList(),
-                })
-                .ToList();
-            Kept? record = current.IsDefault ? (Kept?)null : new Kept(dimension.Item);
-
-            if (record != null)
-            {
-                CadCommands.TakeShownDimension(document, dimension, label != "Text rotation")?.Invoke();
-            }
-
-            // An ordinate's leader ends as far from its words after they move as before, as AutoCAD 2021 keeps it.
-            var ordinate = dimension as DxfOrdinateDimension;
-            GeoPoint3 leader = ordinate?.LeaderEndPoint ?? default(GeoPoint3);
-            GeoPoint3 stood = CadCommands.ShownWords(document, dimension)?.At ?? dimension.TextPosition;
-
-            each(dimension);
-            double rotation = dimension.TextRotation;
-
-            if (ordinate != null && !dimension.UsingDefaultTextPosition)
-            {
-                ordinate.LeaderEndPoint = leader + (dimension.TextPosition - stood);
-                CadCommands.Redraw(dimension);
-            }
-
-            if (!dimension.UsingDefaultTextPosition)
-            {
-                CadCommands.WriteContextWords(current.Item, dimension);
-            }
-
-            others.ForEach(o => o.Restore());
-
-            foreach (var picture in pictures)
-            {
-                foreach (DxfEntity drawn in picture.Block.ToList())
-                {
-                    drawn.Erase();
+                    ordinate.LeaderEndPoint = leader + (dimension.TextPosition - stood);
                 }
+            });
 
-                picture.Parts.ForEach(part => picture.Block.AppendEntity(part));
-            }
-
-            if (record != null)
-            {
-                record.Value.Restore();
-
-                if (label == "Text rotation")
-                {
-                    dimension.TextRotation = rotation;
-                }
-            }
-
+            CadCommands.Redraw(dimension);
             return true;
         }
 
@@ -663,7 +611,7 @@ namespace OpenCAD2D
             int first = groups.FindIndex(g => g.Key == 302);
             int until = first < 0 ? groups.Count : first;
             GeoPoint3 at = PointAt(groups, 0, until, 12, words.Location);
-            Put(groups, 0, until, 12, at + words.Direction.Normalize() * (((int)alignment - was) * width / 2.0));
+            Put(groups, 0, until, 12, at + words.ReadingDirection.Normalize() * (((int)alignment - was) * width / 2.0));
             mleader.SetContextData(groups);
         }
 
@@ -714,7 +662,7 @@ namespace OpenCAD2D
             double width = layout.ActualWidth;
             double height = layout.ActualHeight;
             double line = Math.Min(words.TextHeight, height);
-            GeoVector3 along = words.Direction.Normalize();
+            GeoVector3 along = words.ReadingDirection.Normalize();
             GeoVector3 up = words.Normal.CrossProduct(along);
             double gap = mleader.LandingGap * mleader.Scale;
             int column = ((int)words.Attachment - 1) % 3;

@@ -17,7 +17,9 @@ namespace OpenCAD2D
         /// <summary>XLINE through points, horizontal, vertical, at an angle (or from a line object, Reference) or bisecting one, or offset from a line object, each through-point a line, until Enter.</summary>
         private static IEnumerable<CadPrompt> XLine(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Specify a point", null, new[] { "Hor", "Ver", "Ang", "Bisect", "Offset" });
+            yield return CadPrompt
+                .ForPoint("Specify a point", null, new[] { "Hor", "Ver", "Ang", "Bisect", "Offset" })
+                .WithoutSnapFromLastPoint();
             GeoPoint3? from = null;
             GeoVector2 way = new GeoVector2(1.0, 0.0);
             bool inWorld = false;

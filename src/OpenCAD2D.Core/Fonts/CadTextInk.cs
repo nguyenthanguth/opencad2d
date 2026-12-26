@@ -60,6 +60,7 @@ namespace OpenCAD2D
         private readonly CadFontFace _face;
         private readonly bool _bold;
         private readonly bool _italic;
+        private readonly bool _ofText;
         private readonly Func<string, bool, bool, string, double> _measure;
         private readonly DxfTrueTypeFont _file;
         private readonly bool _readFailed;
@@ -70,9 +71,16 @@ namespace OpenCAD2D
             new Dictionary<double, Dictionary<int, double[]>>();
         private double _drawFactor = double.NaN;
 
-        private CadTextInk(CadFontFace face, bool bold, bool italic, Func<string, bool, bool, string, double> measure)
+        private CadTextInk(
+            CadFontFace face,
+            bool bold,
+            bool italic,
+            bool ofText,
+            Func<string, bool, bool, string, double> measure
+        )
         {
             _face = face;
+            _ofText = ofText;
             _bold = bold;
             _italic = italic;
             _measure = face.Shx == null ? measure : null;
@@ -162,12 +170,20 @@ namespace OpenCAD2D
 
         private double _average = -1.0;
 
-        /// <summary>The measure of a face in its regular, bold or italic cut, made once for the face and current canvas measure.</summary>
-        internal static CadTextInk Of(CadFontFace face, bool bold, bool italic)
+        /// <summary>
+        /// The measure of a face in its regular, bold or italic cut, made once for the face and current canvas measure. A TEXT
+        /// takes a letter its face has not from the font Windows links to the face, where the library measures it as AutoCAD
+        /// 2021 does: "%%c" of tahoma.ttf 100 high is MS UI Gothic's, 68.77 wide, where an MTEXT's stays Tahoma's U+00D8.
+        /// </summary>
+        /// <param name="face">The face.</param>
+        /// <param name="bold">Whether the bold cut.</param>
+        /// <param name="italic">Whether the italic cut.</param>
+        /// <param name="ofText">Whether the letters are a TEXT's.</param>
+        internal static CadTextInk Of(CadFontFace face, bool bold, bool italic, bool ofText = false)
         {
             Func<string, bool, bool, string, double> measure = face.Shx != null ? null : CadTrueTypeFonts.MeasureWidth;
-            CadTextInk[] cuts = Kept.GetValue(face, f => new CadTextInk[4]);
-            int cut = face.Shx != null ? 0 : (bold ? 1 : 0) + (italic ? 2 : 0);
+            CadTextInk[] cuts = Kept.GetValue(face, f => new CadTextInk[8]);
+            int cut = face.Shx != null ? 0 : (bold ? 1 : 0) + (italic ? 2 : 0) + (ofText ? 4 : 0);
 
             lock (cuts)
             {
@@ -175,7 +191,7 @@ namespace OpenCAD2D
 
                 if (ink == null || (face.Shx == null && !Equals(ink._measure, measure)))
                 {
-                    ink = new CadTextInk(face, cut % 2 == 1, cut >= 2, measure);
+                    ink = new CadTextInk(face, (cut & 1) != 0, (cut & 2) != 0, (cut & 4) != 0, measure);
 
                     // A file that could not be read for a reason that may pass (it is held open, the disk is slow) is read again by the next
                     // call, not left unread for as long as the face lives.
@@ -441,7 +457,7 @@ namespace OpenCAD2D
             }
             else
             {
-                DxfFont.Glyph glyph = _file?.GlyphOf(c) ?? (c == 0x2205 ? _file?.GlyphOf(0x00D8) : null);
+                DxfFont.Glyph glyph = OwnGlyph(c) ?? (c == 0x2205 ? _file?.GlyphOf(0x00D8) : null);
 
                 if (glyph == null || !glyph.HasInk)
                 {
@@ -519,13 +535,19 @@ namespace OpenCAD2D
             return han || c == 0x2205;
         }
 
+        /// <summary>The family of the linked font a letter of a TEXT of this face is taken from; null for one that is not.</summary>
+        internal string LinkedFamilyOf(int c) => _ofText ? _file?.LinkedTextFaceOf(c, out _)?.TypeFace : null;
+
+        // The letter of the face's file, and for a TEXT that of a font linked to it where the file has none.
+        private DxfFont.Glyph OwnGlyph(int c) => _ofText ? _file?.TextGlyphOf(c) : _file?.GlyphOf(c);
+
         private Letter OfOutline(string text, ref int i, int c)
         {
             int from = i;
             i += c > 0xFFFF ? 2 : 1;
             bool blank = c == ' ' || c == 0xA0 || c == '\t';
             // AutoCAD 2021 substitutes U+00D8 (Ø) from the same TrueType font when U+2205 (∅) is absent (arial.ttf: ∅40, %%c40, Ø40 all measure 6.292633 x 2.692701 at height 2.5).
-            DxfFont.Glyph glyph = _file?.GlyphOf(c == '\t' ? ' ' : c) ?? (c == 0x2205 ? _file?.GlyphOf(0x00D8) : null);
+            DxfFont.Glyph glyph = OwnGlyph(c == '\t' ? ' ' : c) ?? (c == 0x2205 ? _file?.GlyphOf(0x00D8) : null);
 
             if (glyph == null)
             {

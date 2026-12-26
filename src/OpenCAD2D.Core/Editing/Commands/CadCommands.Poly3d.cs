@@ -24,6 +24,10 @@ namespace OpenCAD2D
 
             var points = new List<GeoPoint3> { InputPoint3(c) };
             string handle = null;
+            Dictionary<string, double> before = KeepLastDrawn(c);
+
+            // ARC and the next LINE go on from the last segment, and LASTANGLE reads its way, as after LINE.
+            void Remember(GeoPoint3 from, GeoPoint3 to) => RememberLast(c, P2(to), RanAlong(c, from, to), false, to.Z);
 
             while (true)
             {
@@ -59,6 +63,15 @@ namespace OpenCAD2D
 
                     points.RemoveAt(points.Count - 1);
                     c.Session.SetLastPoint(points[points.Count - 1]);
+
+                    if (points.Count >= 2)
+                    {
+                        Remember(points[points.Count - 2], points[points.Count - 1]);
+                    }
+                    else
+                    {
+                        PutBackLastDrawn(c, before);
+                    }
                 }
                 else if (c.Input.Is("Close"))
                 {
@@ -66,6 +79,7 @@ namespace OpenCAD2D
                     c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, growing) }, s =>
                         ((DxfPolyline3d)s.Document.FindEntity(growing)).Closed = true
                     );
+                    Remember(last, points[0]);
                     yield break;
                 }
                 else if (c.Input.IsPoint)
@@ -101,6 +115,7 @@ namespace OpenCAD2D
                     }
 
                     points.Add(next);
+                    Remember(last, next);
                 }
                 else
                 {

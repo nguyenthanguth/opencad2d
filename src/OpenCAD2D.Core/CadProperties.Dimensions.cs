@@ -441,7 +441,11 @@ namespace OpenCAD2D
                 },
                 (DxfDatabase db, string t, out Action<DxfDimension> w) =>
                 {
-                    int index = Array.FindIndex(words, x => string.Equals(x, t, StringComparison.OrdinalIgnoreCase));
+                    // A word in brackets is taken without them too: "Architectural stacked" is "Architectural (Stacked)".
+                    int index = Array.FindIndex(words, x =>
+                        string.Equals(x, t, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(x.Replace("(", "").Replace(")", ""), t, StringComparison.OrdinalIgnoreCase)
+                    );
                     w = d => set(d, index + first);
                     return index >= 0 ? null : label + " is one of " + string.Join(", ", words) + ".";
                 },
