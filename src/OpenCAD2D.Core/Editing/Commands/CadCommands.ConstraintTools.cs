@@ -276,7 +276,10 @@ namespace OpenCAD2D
                 {
                     for (int i = 0; i < shape.Segments; i++)
                     {
-                        units.Add(new CadRef(handle, i, CadPart.Whole));
+                        if (!shape.IsArc(i))
+                        {
+                            units.Add(new CadRef(handle, i, CadPart.Whole));
+                        }
                     }
                 }
                 else

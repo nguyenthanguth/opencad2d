@@ -1200,6 +1200,19 @@ namespace OpenCAD2D
                 return;
             }
 
+            // A constraint on an arc segment of a polyline cannot be worked out nor written again: the network stays as it
+            // was read, unless what is erased takes every such constraint with it.
+            bool OnArc(CadRef r) => r.Segment < 0 && work.Set.ArcSegments.Contains(r.Handle);
+            bool Stays(IReadOnlyList<CadRef> refs) => refs.Any(OnArc) && !refs.Any(r => erased.Contains(r.Handle));
+
+            if (
+                work.Set.ArcSegments.Count > 0
+                && (work.Set.Geometric.Any(g => Stays(g.Refs)) || work.Set.Dimensional.Any(d => Stays(d.Refs)))
+            )
+            {
+                return;
+            }
+
             // An object erased takes its constraints with it, and the dimensions of the dimensional ones.
             bool taken = false;
 

@@ -616,7 +616,14 @@ namespace OpenCAD2D
             DxfXrecord isolation = CadLayerStates.Find(c.Database, CadLayerStates.IsolationName);
             (string Viewport, List<DxfTypedValue> State)? held = c.Document.IsolationHeld;
 
-            if (isolation == null && held == null)
+            // AutoCAD 2021 goes back to the layout LAYISO was given in, and has nothing to restore once that is deleted.
+            string layout = isolation != null ? CadLayerStates.IsolationLayout(c.Database) : "0";
+            string given =
+                layout == "0"
+                    ? null
+                    : c.Database.Layouts.FirstOrDefault(l => DxfDatabase.SameHandle(l.Handle, layout))?.LayoutName;
+
+            if ((isolation == null && held == null) || (layout != "0" && given == null))
             {
                 c.Write("No layers to restore from LAYISO command.");
                 yield break;
@@ -743,6 +750,15 @@ namespace OpenCAD2D
             if (freeze.Count > 0)
             {
                 CadLayerEditor.SetFrozen(c.Document, freeze, true);
+            }
+
+            CadSpace back = c.Document.Spaces.FirstOrDefault(s =>
+                string.Equals(s.Name, given, StringComparison.OrdinalIgnoreCase)
+            );
+
+            if (back != null)
+            {
+                c.Document.ShowSpace(back, "LAYUNISO");
             }
 
             c.Write("Layers isolated by LAYISO command have been restored.");

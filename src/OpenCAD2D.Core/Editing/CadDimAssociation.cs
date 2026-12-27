@@ -174,6 +174,11 @@ namespace OpenCAD2D
                     : null;
             }
 
+            if (entity is DxfPolyline3d path)
+            {
+                return OnPolyline3d(pointIndex, snap, path, from, fromTied);
+            }
+
             if (entity is DxfBlockReference insert && snap.Kind != CadSnapKind.Insertion)
             {
                 return FromBlock(document, pointIndex, snap, insert, from, fromTied);
@@ -1117,6 +1122,9 @@ namespace OpenCAD2D
             if (path.Count > 0)
             {
                 path = new[] { to.Handle }.Concat(path.Skip(1)).ToArray();
+
+                // A vertex of a 3D polyline is copied with it; an object of a block stays the definition's.
+                handle = copies.TryGetValue(handle, out DxfEntity vertex) ? vertex.Handle : handle;
             }
             else
             {
@@ -2406,6 +2414,7 @@ namespace OpenCAD2D
         {
             var originals = new List<string>(copies.Keys);
             originals.Sort(StringComparer.Ordinal);
+            copies = WithVertices(copies, originalOf);
 
             foreach (string original in originals)
             {

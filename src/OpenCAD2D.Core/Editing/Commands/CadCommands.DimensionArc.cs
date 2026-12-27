@@ -74,6 +74,7 @@ namespace OpenCAD2D
                 }
 
                 picked = c.Document.FindEntity(c.Input.Handles[0]);
+                KeepObjectHeights(c, picked);
                 DxfViewport vp =
                     c.Input.ViewportHandle != null
                         ? c.Document.FindEntity(c.Input.ViewportHandle) as DxfViewport
@@ -584,7 +585,8 @@ namespace OpenCAD2D
             bool leader,
             out bool led,
             out bool wordsFirst,
-            GeoPoint2? textAt = null
+            GeoPoint2? textAt = null,
+            GeoPoint2[] origins = null
         )
         {
             led = false;
@@ -604,7 +606,26 @@ namespace OpenCAD2D
             GeoVector2 bisector = Heading(start + sweep / 2.0);
             GeoPoint2 middle = radial || distance >= radius ? center : center + bisector * (distance - radius);
             double size = radial || distance >= radius ? distance : radius;
+            // The second origin may stand nearer the centre or further out than the first, after STRETCH or a grip of one end:
+            // AutoCAD 2021 draws its extension line from where it is, while the length stays the first end's radius times the
+            // sweep. Ends at 27.67 and 23.21 from the centre, 0.774 apart, read 21.43.
             var ends = new[] { center + Heading(start) * radius, center + Heading(start + sweep) * radius };
+
+            // Each is the origin that lies that way from the centre, whichever of the two it is after a MIRROR.
+            for (int i = 0; i < 2 && origins != null; i++)
+            {
+                GeoVector2 way = Heading(i == 0 ? start : start + sweep);
+
+                foreach (GeoPoint2 origin in origins)
+                {
+                    GeoVector2 to = origin - center;
+
+                    if (Dot(to, way) > 0.0 && Math.Abs(to.X * way.Y - to.Y * way.X) <= 1E-6 * to.Length)
+                    {
+                        ends[i] = origin;
+                    }
+                }
+            }
             var tips = new GeoPoint2[2];
 
             for (int i = 0; i < 2; i++)
@@ -619,7 +640,7 @@ namespace OpenCAD2D
             turn = turn <= 1E-12 ? sweep : turn;
             WordsWidth(style, words, height, out double tall);
             double before = symbol == 0 ? 1.8 * tall : 0.0;
-            double[] near = { radial ? radius : size, radial ? radius : size };
+            double[] near = { radial ? radius : size, radial ? (ends[1] - center).Length : size };
             // Below 90 degrees the extension lines run along the bisector, drawn below; the angle's own are left out.
             double[] far = radial ? (double[])near.Clone() : new[] { double.PositiveInfinity, double.PositiveInfinity };
             List<DxfEntity> picture = AngularLaidOut(
@@ -972,7 +993,8 @@ namespace OpenCAD2D
                 dimension.HasLeader,
                 out _,
                 out wordsFirst,
-                placed
+                placed,
+                new[] { P2(dimension.XLine1Point), P2(dimension.XLine2Point) }
             );
 
             DxfMText words = picture?.OfType<DxfMText>().FirstOrDefault();

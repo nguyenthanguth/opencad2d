@@ -291,7 +291,8 @@ namespace OpenCAD2D
                 jog,
                 at,
                 words,
-                textAngle
+                textAngle,
+                true
             );
 
             if (picture == null)
@@ -482,7 +483,8 @@ namespace OpenCAD2D
             GeoPoint2 jog,
             GeoPoint2 at,
             string words,
-            double? turned = null
+            double? turned = null,
+            bool free = false
         )
         {
             if (
@@ -577,7 +579,13 @@ namespace OpenCAD2D
             {
                 new KeyValuePair<GeoPoint2, GeoPoint2>(back, arrowBack),
             };
-            bool onLine = style.Dimtad == 0 || (across && (style.Dimtad == 1 || style.Dimtad == 4));
+            // Words put by hand under DIMTMOVE 2 stand at their point, as AutoCAD 2021 draws them: on the line, which breaks
+            // about them, where the point is on it, else free of it with the line whole.
+            bool loose = free && style.Dimtmove == 2;
+            bool onLine =
+                style.Dimtad == 0
+                || (across && (style.Dimtad == 1 || style.Dimtad == 4))
+                || (loose && Math.Abs(u.X * (at - center).Y - u.Y * (at - center).X) <= 1E-6);
             GeoPoint2 wordsAt = at;
             GeoPoint2 tick2 = back;
 
@@ -666,7 +674,7 @@ namespace OpenCAD2D
                     KeepStub(run, back, arrowBack, arrow);
                 }
             }
-            else
+            else if (!loose)
             {
                 var reads = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
                 var above = new GeoVector2(-reads.Y, reads.X);
@@ -786,7 +794,8 @@ namespace OpenCAD2D
                 P2(dimension.JogPoint),
                 at,
                 Formatted(dimension, radius, "R"),
-                ExplicitTextRotation(dimension)
+                ExplicitTextRotation(dimension),
+                !dimension.UsingDefaultTextPosition
             );
         }
 

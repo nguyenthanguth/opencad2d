@@ -121,6 +121,12 @@ namespace OpenCAD2D
 
             if (!point)
             {
+                if (shape.IsArc(segment))
+                {
+                    c.Write("Invalid selection. Select a line, circle, arc or straight polyline segment.");
+                    return false;
+                }
+
                 reference = new CadRef(entity.Handle, segment, CadPart.Whole);
                 pickedEnd = NearestEnd(shape, segment, at);
                 return true;
@@ -131,6 +137,37 @@ namespace OpenCAD2D
                 ? CadConstraintShapes.NearestPart(parts, at.Value)
                 : parts[0];
             reference = new CadRef(entity.Handle, segment, best.Key);
+
+            // A vertex picked on an arc segment is taken as the end of the straight segment beside it, which is worked out.
+            // A pick out on the arc itself, further from the vertex than a quarter of its chord, is of the arc.
+            double chord = shape.IsArc(segment) ? (parts[1].Value - parts[0].Value).Length : 0.0;
+
+            if (
+                shape.IsArc(segment)
+                && (!at.HasValue || (at.Value - best.Value).Length > chord / 4.0 || !StraightAt(shape, ref reference))
+            )
+            {
+                c.Write("Invalid selection. Select a line, circle, arc or straight polyline segment.");
+                return false;
+            }
+
+            return true;
+        }
+
+        // The same vertex of a polyline as an end of a straight segment, where the one named is an arc; false where both sides
+        // of it are arcs, or it has no other side.
+        private static bool StraightAt(CadShape shape, ref CadRef reference)
+        {
+            bool atStart = reference.Part == CadPart.Start;
+            int beside = reference.Segment + (atStart ? -1 : 1);
+            beside = shape.Closed ? (beside + shape.Segments) % shape.Segments : beside;
+
+            if (beside < 0 || beside >= shape.Segments || shape.IsArc(beside))
+            {
+                return false;
+            }
+
+            reference = new CadRef(reference.Handle, beside, atStart ? CadPart.End : CadPart.Start);
             return true;
         }
 

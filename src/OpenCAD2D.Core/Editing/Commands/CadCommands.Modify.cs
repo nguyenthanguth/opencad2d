@@ -4490,6 +4490,7 @@ namespace OpenCAD2D
             GeoVector3 way = (atStart ? span.Negate() : span).Normalize();
             bool quick = c.Remembered(ModeKey, 1.0) != 0.0 && edges == null;
             bool extendEdges = !quick && c.Remembered(EdgeKey, 0.0) != 0.0;
+            edges = WithoutBlocks(c, edges);
 
             if (!NearestRayHit(c, end, way, handle, edges, extendEdges, eps, out GeoPoint3 to))
             {
@@ -4505,6 +4506,11 @@ namespace OpenCAD2D
 
             return ApplyDimensionOriginMove(c, handle, atStart, to, extend: true);
         }
+
+        // The edges a dimension is trimmed or extended to: AutoCAD 2021 takes nothing a block reference holds, neither its
+        // lines nor its words, though a line of a block cuts a multiline and breaks a dimension (DIMBREAK).
+        private static IReadOnlyList<string> WithoutBlocks(CadCommandContext c, IReadOnlyList<string> edges) =>
+            edges?.Where(h => !(c.Document.FindEntity(h) is DxfBlockReference)).ToList();
 
         /// <summary>
         /// Trims a linear, rotated or aligned dimension as AutoCAD 2021 does (measured in accoreconsole): intersects
@@ -4541,7 +4547,7 @@ namespace OpenCAD2D
                     box = box.Add(extents.Min.X, extents.Min.Y).Add(extents.Max.X, extents.Max.Y).Inflate(eps);
                 }
 
-                foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges, asEdges: true))
+                foreach (DxfEntity edge in Near(c, box, handle, WithoutBlocks(c, edges), extendEdges, asEdges: true))
                 {
                     foreach (GeoPoint3 point in Meet(chord, edge, extendEdges))
                     {

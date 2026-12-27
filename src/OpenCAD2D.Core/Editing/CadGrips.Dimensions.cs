@@ -312,7 +312,7 @@ namespace OpenCAD2D
                             three.ArcPoint = At(to, three.ArcPoint);
                             break;
                         default:
-                            CadCommands.DragWords(dimension, to);
+                            CadCommands.GripAngleWords(dimension, to);
                             break;
                     }
 
@@ -336,7 +336,7 @@ namespace OpenCAD2D
                             two.ArcPoint = At(to, two.ArcPoint);
                             break;
                         default:
-                            CadCommands.DragWords(dimension, to);
+                            CadCommands.GripAngleWords(dimension, to);
                             break;
                     }
 
@@ -357,7 +357,7 @@ namespace OpenCAD2D
                             arc.ArcPoint = At(to, arc.ArcPoint);
                             break;
                         default:
-                            CadCommands.DragWords(dimension, to);
+                            CadCommands.GripAngleWords(dimension, to);
                             break;
                     }
 

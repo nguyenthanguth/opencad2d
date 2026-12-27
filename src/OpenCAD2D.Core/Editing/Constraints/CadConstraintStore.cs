@@ -554,6 +554,20 @@ namespace OpenCAD2D
                 }
             }
 
+            // An arc segment of a polyline is not worked out: the objects beside it are.
+            if (shape.IsArc(segment))
+            {
+                if (!allowUnsupported)
+                {
+                    Refuse(set, "an arc segment of a polyline");
+                    return false;
+                }
+
+                set.ArcSegments.Add(handle);
+                node.Ref = new CadRef(handle, -1, CadPart.Whole);
+                return true;
+            }
+
             node.Ref = new CadRef(handle, segment, CadPart.Whole);
 
             // The helper line AutoCAD ties a constraint of direction to in an ellipse's place: it stands for the ellipse, and

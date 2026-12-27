@@ -1868,7 +1868,14 @@ radial, diametric or ordinate dimension by the definition points its window hold
 and its words go back to their place, a radius keeps its radius, a diameter keeps its middle, and either is associative no
 more. ROTATE draws a dimension anew where its words would not read as AutoCAD 2021 draws them, and an ordinate dimension goes
 on measuring along the axes it was made on. DIMTEDIT of a jogged radius under DIMTMOVE 0 turns it to the point given, its
-words no nearer the arc than DIMASZ, DIMGAP and half their width. DIMTEDIT Angle moves words on a level line out again
+words stay there, past the arc too: words along the line go back inside, DIMASZ, DIMGAP and half their width short of
+the arc, only where none of them would be left over the line (on a radius of 27.5, words put 33.89 out come back to
+19.3); level words (DIMTIH) stay that far inside. Under DIMTMOVE 2 a jogged radius's words stand at their point, the
+line breaking about them where they are on it. Under DIMTMOVE 1 words of a radius or a diameter put just past the
+circle go out to two arrowheads, the gap and half their width beyond it. Dragged by their grip under DIMTMOVE 0, the
+words of an angle or an arc length go as DIMTEDIT puts them: the arc through the point, the words above it there. An
+arc length whose ends stand at different distances from the centre, after STRETCH or a grip, draws each extension
+line from its end. DIMTEDIT Angle moves words on a level line out again
 where turned they need more room: "100" 18 high put past a line of 100 stands at 146.01, turned 30 at 150.34.
 DIMTEDIT Left, Right and Center set the dimension's horizontal justification (`DIMJUST` override 1, 2 or 0, chosen on linear dimensions from the world X span between extension-line origins so mirrored and `-Z`-normal dimensions match AutoCAD 2021, while walking `ACAD` `DSTYLE` overrides in code/value pairs so a `1070` value of `280` such as `DIMDSEP` is kept intact) with default text placement restored (without setting a manual text position) on linear, angular, arc length, radial and diametric dimensions — and refuse ordinate dimensions with `Cannot justify text.` — while Center preserves any explicit text angle and Home resets explicit text rotation back to 0 (and resets radial/diametric leader length to 0) without clearing `DIMJUST`, matching AutoCAD 2021. Under
 DIMTIH they stand level, centred on the line, which is broken about them: 6.895 in on that line. Under DIMTMOVE 1 words
@@ -2658,6 +2665,18 @@ reference is taken, as there). Where a reference already tied is later scaled un
 stay where they are; AutoCAD 2021 moves them to the block's own coordinates. A drawing copied into another one (COPYCLIP,
 WBLOCK, INSERT of a file) does not take ties into blocks with it yet. XREF Bind lets go the ties into the external
 reference, where AutoCAD 2021 keeps them.
+
+A dimension is tied to the vertices of a 3D polyline too, as AutoCAD 2021 ties it: by an end or a middle snap, the
+nearest point or a perpendicular, or `Select object` of one of its segments. It follows a moved vertex (the second
+vertex of a polyline from (0, 0, 0) through (100, 0, 10), stretched 15 down, takes a dimension of 100 to 101.12), a
+copy takes its dimension's tie with it, and erasing the polyline unties it.
+
+A dimension of an object picked at a height keeps the object's heights in its points, as AutoCAD 2021: under
+ELEVATION 5 a line from (0, 0, 7) to (50, 0, 9) has its origins at 7 and 9 and its line and words at 5; a circle, an
+arc and an angle of an arc likewise.
+
+For TRIM and EXTEND of a dimension nothing inside a block reference is an edge, neither its lines nor its words, as
+AutoCAD 2021; DIMBREAK and TRIM of a multiline take the lines of a block, not its words.
 
 PEDIT (PE) asks AutoCAD 2021's prompts and stores what AutoCAD stores, checked against AutoCAD's own console. A line or an
 arc picked is made a LWPOLYLINE after `Do you want to turn it into one? <Y>`, an arc's from its start counter-clockwise:
@@ -4733,6 +4752,11 @@ stay in the first space. They still hold it where it went, as there: of two line
 turns the one on the layout.
 
 A drawing of AutoCAD 2010 is read and written with the constraint groups of that version.
+
+**Polylines with arcs.** The straight segments and the vertices of a polyline with arcs are constrained as any other,
+and keep their constraints through ERASE, STRETCH and the grips; a pick of an arc segment is refused. A drawing from
+AutoCAD with a constraint on an arc segment (a tangent circle, say) keeps its constraints as they were read through
+MOVE, STRETCH and the grips, without solving them, where AutoCAD 2021 solves them.
 
 **What is written.** The constraints of a space live in the associative network of its block record, as AutoCAD 2021 keeps them
 (`ACAD_ASSOCNETWORK` of the block record's extension dictionary): an `ACDBASSOC2DCONSTRAINTGROUP` listing the nodes (the geometry,
@@ -7401,6 +7425,9 @@ Layer manager and the LAYER command make, each one undo step, refused where Auto
 
 LAYERP (alias `2`, the Previous button of Home › Layers) puts back the last change or set of changes made to the settings of
 layers, and nothing else: on or off, frozen, locked, plot, colour, linetype, lineweight, transparency and the current layer.
+LAYUNISO shows the layout its LAYISO was given in again, as AutoCAD 2021: LAYISO on Layout1 and LAYUNISO in model
+space go back to Layout1, and U returns to model space. With that layout deleted there is nothing to restore.
+
 Repeated, it goes back one set at a time. A set is what one command does (LAYISO turning off nine layers and moving the
 current one is one set), one edit made in the modeless Layer Properties Manager palette (or one change applied to several
 selected rows at once), or one change made on its own, as the layer box makes one. A layer added, renamed or deleted is not a setting: it stays, and a layer renamed or

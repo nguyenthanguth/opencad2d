@@ -4,6 +4,20 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Dimensions as AutoCAD 2021 draws them: the grip of an angle's or an arc length's words puts the arc through
+the point and the words above it (DIMTMOVE 0); an arc length with one end off the circle draws that extension line from
+the end; jogged words under DIMTMOVE 2 stand at their point, and DIMTEDIT keeps the point given past the rim; radius
+and diameter words put just past the circle under DIMTMOVE 1 go out clear of the arrowhead; a dimension of a picked
+object stands at the object's heights; TRIM and EXTEND of a dimension no longer take edges inside blocks.
+
+**NEW.** Associative dimensions on the vertices and segments of 3D polylines.
+
+**FIXED.** Constraints on the straight segments of polylines with arcs are solved and kept through ERASE, STRETCH and
+grips, which used to drop them; those segments can be constrained.
+
+**FIXED.** LAYUNISO shows the layout its LAYISO was given in. `CadBoundaryFinder.FromObjects` joins open objects by
+their plan, at any heights, as a pattern hatch does.
+
 **FIXED.** What AutoLISP writes that AutoCAD 2021 takes is taken: `entmod` and `entmake` to a layer named with a `|`
 (`x|y` is made, and saved as `x_y`; `entmod` did nothing and said nothing); `entmake` of a TEXT, MTEXT or ATTDEF of height 0 or below takes
 TEXTSIZE; `setpropertyvalue` takes a layer's `Color` -1 to -255 (the layer is off), a `LineWeight` of nil, T or a point,
