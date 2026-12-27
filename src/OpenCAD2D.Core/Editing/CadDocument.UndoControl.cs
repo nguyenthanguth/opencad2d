@@ -154,6 +154,51 @@ namespace OpenCAD2D
         /// </summary>
         internal bool LastUndoTookBaseOnly { get; set; }
 
+        /// <summary>
+        /// Gets or sets the step of the undo group a typed form left open, as one whose <c>(command)</c> changed nothing (REGEN,
+        /// DIST, an ERASE of nothing) does in AutoCAD 2021 until the next command; null where none was left.
+        /// </summary>
+        internal CadUndoStep GroupLeftOpen { get; set; }
+
+        /// <summary>
+        /// Gets whether <see cref="GroupLeftOpen"/> is open still: its step done, and nothing after it but what forms of
+        /// AutoLISP changed. UNDOCTL then has its 8, 13 in all.
+        /// </summary>
+        internal bool IsGroupLeftOpen
+        {
+            get
+            {
+                if (GroupLeftOpen == null || _undoControl != CadUndoControl.All)
+                {
+                    return false;
+                }
+
+                int i = _position - 1;
+
+                while (i >= 0 && _steps[i].OfLisp)
+                {
+                    i--;
+                }
+
+                return i >= 0 && ReferenceEquals(_steps[i], GroupLeftOpen);
+            }
+        }
+
+        /// <summary>Gets whether the step U takes next is that of the group left open.</summary>
+        internal bool IsAtGroupLeftOpen => IsGroupLeftOpen && ReferenceEquals(_steps[_position - 1], GroupLeftOpen);
+
+        /// <summary>
+        /// Takes the command's word off the step of the group left open and gives it: the step stays, worded "GROUP", as AutoCAD
+        /// 2021's U writes "(Lisp Expression)" and then "GROUP" and takes nothing visible with either.
+        /// </summary>
+        internal string TakeGroupLeftOpen()
+        {
+            // What forms change next joins the "GROUP" left, and one U takes both.
+            GroupLeftOpen.WordedAsGroup = true;
+            GroupLeftOpen.KeepsApart = false;
+            return GroupLeftOpen.Routine;
+        }
+
         /// <summary>Gets whether the top active undo mark stands at the current undo position.</summary>
         internal bool HasUndoMarkAtPosition => _undoMarks.Count > 0 && _undoMarks[_undoMarks.Count - 1] == _position;
 
@@ -650,6 +695,7 @@ namespace OpenCAD2D
         private static string RoutineLabel(CadUndoStep step, bool redo) =>
             step.Routine == null ? step.Name
             : step.WordedAsGroup ? "GROUP"
+            : step.StandsAlone ? step.Routine
             : redo || step.IsEmpty ? "GROUP " + step.Routine
             : step.Routine + " GROUP";
 

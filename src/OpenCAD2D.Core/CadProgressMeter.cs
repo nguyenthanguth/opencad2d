@@ -22,6 +22,7 @@ namespace OpenCAD2D
         private int _percent = -1;
         private int _stopped;
         private int _polled;
+        private readonly Func<bool> _stopAsked;
         private readonly CancellationTokenSource _cancel = new CancellationTokenSource();
         private CadProgressMeter _outer;
 
@@ -37,6 +38,7 @@ namespace OpenCAD2D
             Label = label;
             Unit = unit;
             CanCancel = canCancel;
+            _stopAsked = CadProgress.StopAsked;
             StartedAt = owner.Clock();
             _polled = StartedAt;
         }
@@ -100,7 +102,7 @@ namespace OpenCAD2D
 
             _polled = now;
 
-            if (CanCancel && _owner.CancelPoll?.Invoke() == true)
+            if (CanCancel && (_owner.CancelPoll?.Invoke() == true || _stopAsked?.Invoke() == true))
             {
                 Cancel();
             }

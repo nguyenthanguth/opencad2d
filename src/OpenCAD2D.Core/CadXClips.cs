@@ -150,7 +150,9 @@ namespace OpenCAD2D
 
             for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
             {
-                area += polygon[j].X * polygon[i].Y - polygon[i].X * polygon[j].Y;
+                GeoVector2 from = polygon[j] - polygon[0];
+                GeoVector2 to = polygon[i] - polygon[0];
+                area += from.X * to.Y - to.X * from.Y;
 
                 // A polygon that reaches out of the box is held by a larger one.
                 minX = Math.Min(minX, polygon[i].X - Room);

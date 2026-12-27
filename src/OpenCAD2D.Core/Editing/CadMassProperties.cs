@@ -262,6 +262,34 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The centroid of a region in a UCS, as AutoCAD 2021 gives it to ActiveX and fields: (15, 25) for the square from
+        /// (10, 20) to (20, 30) in the world, (10, 20) with the UCS moved to (5, 5). Null where the region does not lie in the
+        /// UCS's XY plane, as where the UCS is raised 5 ("Region is not on the UCS plane"), and for one of no area.
+        /// </summary>
+        /// <param name="shape">The region's shape.</param>
+        /// <param name="ucs">The UCS.</param>
+        /// <param name="tolerance">The tolerance: how far off the plane the region may lie.</param>
+        internal static GeoPoint2? CentroidInUcs(DxfRegionShape shape, CadUcs ucs, Tolerance tolerance)
+        {
+            GeoVector3 normal = shape.Normal;
+
+            if (!(Math.Abs(normal.DotProduct(ucs.ZAxis)) >= (1.0 - 1E-9) * normal.Length))
+            {
+                return null;
+            }
+
+            if (!(Of(new[] { shape }, tolerance) is CadMassProperties found))
+            {
+                return null;
+            }
+
+            GeoPoint3 centroid = ucs.ToUcs(found.Centroid3);
+            return Math.Abs(centroid.Z) <= tolerance.EqualPoint
+                ? new GeoPoint2(centroid.X, centroid.Y)
+                : (GeoPoint2?)null;
+        }
+
+        /// <summary>
         /// The report as MASSPROP writes it on the screen, one string to a line: the heading, the area and perimeter, the box, the
         /// centroid, the moments and product of inertia, the radii of gyration, and the principal moments with their directions.
         /// Numbers follow LUPREC (fixed decimal); Engineering and Architectural units (LUNITS 3 and 4) append inch suffixes.
@@ -399,16 +427,37 @@ namespace OpenCAD2D
                 at = forward ? end : start;
             }
 
+            GeoPoint3 first = forward ? curves[0].StartPoint : curves[0].EndPoint;
             Integrate(curves[0], forward, origin, uAxis, vAxis, sums);
 
+            // A gap between a curve and the next, or the last and the first, is closed by its chord, as the region's own
+            // area closes it: without it the sums would differ by the gap times the distance from the point they are about.
             for (int i = 1; i < curves.Count; i++)
             {
                 forward = at.DistanceTo(curves[i].StartPoint) <= at.DistanceTo(curves[i].EndPoint);
+                Chord(at, forward ? curves[i].StartPoint : curves[i].EndPoint, origin, uAxis, vAxis, sums);
                 at = forward ? curves[i].EndPoint : curves[i].StartPoint;
                 Integrate(curves[i], forward, origin, uAxis, vAxis, sums);
             }
 
+            Chord(at, first, origin, uAxis, vAxis, sums);
             return sums;
+        }
+
+        // Adds the boundary integrals of a straight piece between two points that do not meet.
+        private static void Chord(
+            GeoPoint3 from,
+            GeoPoint3 to,
+            GeoPoint3 origin,
+            GeoVector3 uAxis,
+            GeoVector3 vAxis,
+            double[] sums
+        )
+        {
+            if (from.DistanceTo(to) > 1E-12)
+            {
+                Integrate(new DxfLine(from, to), true, origin, uAxis, vAxis, sums);
+            }
         }
 
         /// <summary>Adds the boundary integrals of one curve to the sums, projected onto the local plane frame (<paramref name="origin"/>, <paramref name="uAxis"/>, <paramref name="vAxis"/>).</summary>

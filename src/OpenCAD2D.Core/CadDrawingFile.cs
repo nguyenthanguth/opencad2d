@@ -629,17 +629,23 @@ namespace OpenCAD2D
         private static DxfDatabase ForWriting(DxfDatabase database, bool dxf) =>
             HoldsRefusedNames(database, dxf) ? WithoutRefusedNames(CopyOf(database), dxf) : database;
 
-        // AutoCAD 2021 takes a record xr|NAME only where its flags say it is a reference's (16), and in a DXF no dimension
-        // style of such a name at all.
+        // AutoCAD 2021 keeps a record xr|NAME of the drawing's own in a DWG, and opens no DXF that has one: there it takes such a
+        // name only where the record's flags say it is a reference's (16), and no dimension style of such a name at all.
         private static List<string> Refused(DxfSymbolTable table, bool dxf) =>
-            table
-                .Cast<DxfSymbolTableRecord>()
-                .Where(r =>
-                    CadCommands.IsOfReference(r.Name)
-                    && ((FlagsOf(r) & 16) == 0 || (dxf && r is DxfDimStyleTableRecord))
-                )
-                .Select(r => r.Name)
-                .ToList();
+            dxf
+                ? table
+                    .Cast<DxfSymbolTableRecord>()
+                    .Where(r =>
+                        CadCommands.IsOfReference(r.Name) && ((FlagsOf(r) & 16) == 0 || r is DxfDimStyleTableRecord)
+                    )
+                    .Select(r => r.Name)
+                    .ToList()
+                : new List<string>();
+
+        // Whether a name with a | that an object or a current setting holds cannot be written as it is: any in a DXF, and in a
+        // DWG one that is not a record of the drawing's own.
+        private static bool IsRefused(DxfSymbolTable table, string name, bool dxf) =>
+            name != null && CadCommands.IsOfReference(name) && (dxf || !table.Has(name) || table[name].IsDependent);
 
         private static int FlagsOf(DxfSymbolTableRecord record) =>
             int.TryParse(record.Item?.File.ValueOf(record.Item, 70)?.Trim(), out int flags) ? flags : 0;
@@ -654,14 +660,16 @@ namespace OpenCAD2D
             };
 
         private static bool HoldsRefusedNames(DxfDatabase database, bool dxf) =>
-            new[] { database.Celtype, database.Clayer, database.Dimstyle, database.Textstyle }.Any(n =>
-                n != null && CadCommands.IsOfReference(n)
-            )
+            IsRefused(database.LinetypeTable, database.Celtype, dxf)
+            || IsRefused(database.LayerTable, database.Clayer, dxf)
+            || IsRefused(database.DimStyleTable, database.Dimstyle, dxf)
+            || IsRefused(database.TextStyleTable, database.Textstyle, dxf)
             || NamedTables(database).Any(t => Refused(t, dxf).Count > 0)
             || database.LayerTable.Any(l =>
-                !CadCommands.IsOfReference(l.Name) && CadCommands.IsOfReference(l.LinetypeName)
+                (dxf ? !CadCommands.IsOfReference(l.Name) : !l.IsDependent)
+                && IsRefused(database.LinetypeTable, l.LinetypeName, dxf)
             )
-            || NamingObjects(database).Any(e => NamesRefused(database, e));
+            || NamingObjects(database).Any(e => NamesRefused(database, e, dxf));
 
         // The objects written that may name such a record. An object can name one the drawing has no record of, so no table
         // tells: the bytes of each are searched for the |, and only an object that has one is read.
@@ -711,10 +719,10 @@ namespace OpenCAD2D
         private static bool Lost(DxfSymbolTable table, string name) =>
             name != null && CadCommands.IsOfReference(name) && !table.Has(name);
 
-        private static bool NamesRefused(DxfDatabase database, DxfEntity entity)
+        private static bool NamesRefused(DxfDatabase database, DxfEntity entity, bool dxf)
         {
             // A linetype of a reference is on no object AutoCAD reads, whether the drawing has its record or not.
-            if (CadCommands.IsOfReference(entity.Linetype) || Lost(database.LayerTable, entity.Layer))
+            if (IsRefused(database.LinetypeTable, entity.Linetype, dxf) || Lost(database.LayerTable, entity.Layer))
             {
                 return true;
             }
@@ -735,7 +743,7 @@ namespace OpenCAD2D
                     return reference
                         .AttributeCollection.Cast<DxfAttributeReference>()
                         .Any(a =>
-                            CadCommands.IsOfReference(a.Linetype)
+                            IsRefused(database.LinetypeTable, a.Linetype, dxf)
                             || Lost(database.LayerTable, a.Layer)
                             || Lost(database.TextStyleTable, a.TextStyleName)
                         );
@@ -766,7 +774,7 @@ namespace OpenCAD2D
                 database.BindDependentSymbols(kind, Refused(table, dxf));
             }
 
-            if (CadCommands.IsOfReference(database.Celtype))
+            if (IsRefused(database.LinetypeTable, database.Celtype, dxf))
             {
                 database.Celtype = "ByLayer";
             }
@@ -780,7 +788,7 @@ namespace OpenCAD2D
 
             var legal = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-            if (current != null && CadCommands.IsOfReference(current))
+            if (IsRefused(database.LayerTable, current, dxf))
             {
                 database.Clayer =
                     ownOfReference ? "0"
@@ -790,32 +798,35 @@ namespace OpenCAD2D
 
             foreach (DxfLayerTableRecord layer in database.LayerTable)
             {
-                if (!CadCommands.IsOfReference(layer.Name) && CadCommands.IsOfReference(layer.LinetypeName))
+                if (
+                    (dxf ? !CadCommands.IsOfReference(layer.Name) : !layer.IsDependent)
+                    && IsRefused(database.LinetypeTable, layer.LinetypeName, dxf)
+                )
                 {
                     AddContinuous(database);
                     layer.LinetypeName = "Continuous";
                 }
             }
 
-            if (CadCommands.IsOfReference(database.Dimstyle))
+            if (IsRefused(database.DimStyleTable, database.Dimstyle, dxf))
             {
                 database.Dimstyle = DimensionFallback(database);
             }
 
-            if (CadCommands.IsOfReference(database.Textstyle))
+            if (IsRefused(database.TextStyleTable, database.Textstyle, dxf))
             {
                 database.Textstyle = TextFallback(database);
             }
 
             foreach (DxfEntity entity in NamingObjects(database).ToList())
             {
-                LetGo(database, entity, legal);
+                LetGo(database, entity, legal, dxf);
 
                 if (entity is DxfBlockReference reference)
                 {
                     foreach (DxfAttributeReference attribute in reference.AttributeCollection)
                     {
-                        LetGo(database, attribute, legal);
+                        LetGo(database, attribute, legal, dxf);
                     }
                 }
             }
@@ -851,9 +862,9 @@ namespace OpenCAD2D
             return name;
         }
 
-        private static void LetGo(DxfDatabase database, DxfEntity entity, Dictionary<string, string> legal)
+        private static void LetGo(DxfDatabase database, DxfEntity entity, Dictionary<string, string> legal, bool dxf)
         {
-            if (CadCommands.IsOfReference(entity.Linetype))
+            if (IsRefused(database.LinetypeTable, entity.Linetype, dxf))
             {
                 entity.Linetype = "ByLayer";
             }

@@ -190,9 +190,23 @@ namespace OpenCAD2D.Lisp
                 case DxfUnknownEntity solid when solid.DxfName == "3DSOLID":
                     Solid(table, solid);
                     break;
+                case DxfUnknownEntity region when region.DxfName == "REGION":
+                    Region(table, region);
+                    break;
             }
 
             return table;
+        }
+
+        // A region's own, named as AutoCAD 2021 dumps AcDbRegion: none of them is written, and there is no Centroid.
+        private void Region(Table t, DxfUnknownEntity e)
+        {
+            DxfRegionShape Shape() => e.GetRegionShape() ?? throw Fail();
+
+            t.Real("Area", "Area", () => Shape().Area);
+            t.Vector("Normal", "Normal", () => Shape().Normal);
+            t.Real("Perimeter", "Perimeter", () => Shape().Perimeter);
+            t.Real("TrimmedArea", null, () => 0.0);
         }
 
         // The four edges of a 3DFACE, 1 visible.
@@ -1558,7 +1572,12 @@ namespace OpenCAD2D.Lisp
                     DxfDimStyleTableRecord style = Document.Database.DimStyleTable.FirstOrDefault(r =>
                         Same(r.Handle, v)
                     ) ?? throw Fail();
-                    Redraw<DxfDimension>("Dim style", x => x.DimensionStyleName = style.Name);
+                    // AutoCAD 2021 drops the overrides, given the style the dimension has too.
+                    Redraw<DxfDimension>("Dim style", x =>
+                    {
+                        x.DimensionStyleName = style.Name;
+                        x.SetFromStyle();
+                    });
                 }
             );
             t.Point(
@@ -1828,7 +1847,7 @@ namespace OpenCAD2D.Lisp
                     ? Document.Database.DimStyleTable[e.DimensionStyleName].Handle
                     : null
             );
-            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
+            Annotative(t, e);
         }
 
         private void MultiLeader(Table t, DxfMLeader e)

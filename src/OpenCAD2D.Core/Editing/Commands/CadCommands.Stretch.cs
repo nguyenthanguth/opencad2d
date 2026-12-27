@@ -474,6 +474,23 @@ namespace OpenCAD2D
                 case DxfPolyline3d solid:
                     // Every vertex, of a spline-fitted one those of its frame, as AutoCAD 2021 stretches them.
                     return CadGrips.FrameOf(solid).Select(v => inside(v.Position)).ToArray();
+                case DxfLeader leader when Math.Abs(Math.Abs(leader.Normal.Z) - 1.0) <= Tolerance.Default.EqualVector:
+                {
+                    // The vertices of the scale shown; the hook line goes with the last of them.
+                    DxfLeader shown = CadAnnotativeLeaders.Shown(leader);
+                    bool[] corners = Enumerable
+                        .Range(0, shown.NumVertices)
+                        .Select(i => inside(shown.VertexAt(i)))
+                        .ToArray();
+
+                    if (leader.HasHookLine && corners.Length > 2 && corners[corners.Length - 1])
+                    {
+                        corners[corners.Length - 2] = true;
+                    }
+
+                    return corners;
+                }
+
                 case DxfFace face:
                     return Enumerable.Range(0, 4).Select(i => inside(face.GetVertexAt((short)i))).ToArray();
                 case DxfPolygonMesh mesh when mesh.PolyMeshType == DxfPolyMeshType.SimpleMesh:
@@ -744,6 +761,21 @@ namespace OpenCAD2D
                     StretchSpline(spline, held, by);
                     break;
 
+                case DxfLeader leader:
+                    CadAnnotativeLeaders.Edit(leader, l =>
+                    {
+                        for (int i = 0; i < held.Length && i < l.NumVertices; i++)
+                        {
+                            if (held[i])
+                            {
+                                l.SetVertexAt(i, l.VertexAt(i) + by);
+                            }
+                        }
+
+                        return true;
+                    });
+                    break;
+
                 case DxfHelix helix:
                     helix.MoveStretchPointsAt(Enumerable.Range(0, held.Length).Where(i => held[i]).ToArray(), by);
                     break;
@@ -952,9 +984,10 @@ namespace OpenCAD2D
                 return held[0] ? null : new[] { false, held[1], false, false };
             }
 
-            if (dimension is DxfArcDimension)
+            if (dimension is DxfArcDimension arc)
             {
-                return held[0] && held[1] && held[2] ? null : new[] { false, held[1], held[2], false, false };
+                // The centre has no grip: with it and both ends held the dimension moves whole.
+                return held[0] && held[1] && inside(arc.CenterPoint) ? null : new[] { held[0], held[1], false, false };
             }
 
             if (taken == points || round && held.Count(h => h) > 1)

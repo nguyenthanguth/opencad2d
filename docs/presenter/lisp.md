@@ -972,9 +972,14 @@ An option is also taken by any start of its name that fits it alone (`B` for BOX
 fits two, so it asks `ALL or AUto?`: an option typed there is taken (`ALL`, but `L` too), `A` or Enter asks again (Enter
 with `Invalid option keyword.`), and anything else, a typed point included, is `*Invalid selection*` and back to `Select objects:`.
 
+With PICKSTYLE 1 or 3 an `ssget` with a point, a window, a crossing, a polygon, a fence or `"L"`, and one that asks, gives
+the whole group of what it finds, and with 2 or 3 the boundary of an associative hatch with the hatch, as AutoCAD 2021
+does. The filter is asked after: `(ssget '(5 0) '((62 . 1)))` at a white line gives the red line of its group. `ssnamex`
+numbers the objects added so 9. `"X"`, `"A"`, `"P"` and `"I"` take what they name, and a `"+."` mode what is picked alone.
+
 `"+."` is the mode of the common single-pick idiom `(ssget "_+.:E:S" '((0 . "LINE")))`. It asks `Select objects:` and takes a pick,
 as the same letters after a colon do (`"+.:E:S"` asks as `":E:S"`, `"+.:S:L"` as `":S:L"`), with two differences that AutoCAD 2021's
-console shows. A point that lies on no object is not the first corner of a window: with `:S` the answer is `nil` at once (the
+console shows, besides taking no group. A point that lies on no object is not the first corner of a window: with `:S` the answer is `nil` at once (the
 `Select objects: -3,-3` line, then nothing), and without it `0 found` is written and the prompt is asked again. `W`, `C`, `ALL`,
 `L`, `P`, `F`, `WP` and `CP` are `*Invalid selection*` with `Expects a single object.` (`:S`) or `Expects a point or
 Add/Remove/Undo/SIngle`; those four options (Add, Remove, Undo and SIngle) are the ones it keeps without `:S`, and with `:S` none is kept (`A`, `R`, `U` and `SI` are `Expects a single object.` too). `"+."` alone, with no letters,
@@ -1321,7 +1326,9 @@ its bulge `42` and widths `40` and `41` too, and an `ATTRIB` of an `INSERT` insi
 
 `(entdel e)` gives the name and erases; a second `entdel` of the same entity restores it, as AutoCAD's does. An entity a
 command erased (ERASE, BLOCK, WBLOCK, EXPLODE, JOIN) comes back too, under its own handle and where it stood, and `OOPS`
-then brings the rest of the last erase. On a locked layer it is left, and `entdel` gives nil. An entity name or a handle of
+then brings the rest of the last erase. An object U took back does not come back: `entdel` gives nil. (AutoCAD 2021 gives
+the name, which `entget` reads, and puts nothing in the drawing: not selected, not drawn, not saved.) Where an evaluation brings back a hatch a command erased and not its
+boundary, or the boundary and not the hatch, the two are no longer associative, as in AutoCAD 2021. On a locked layer it is left, and `entdel` gives nil. An entity name or a handle of
 an object U took back never names another object: `entget` and `handent` give nil. The ATTRIB of a
 block reference is not erased that way: `(entdel att)` gives `nil` and leaves it, as many times as it is asked, which is what
 AutoCAD 2021 does. The extension dictionary of an entity erased stays in the drawing and can be read (`(entget d)`), and a second `entdel`
@@ -1392,7 +1399,7 @@ held by (one left, aligned or fitted by its first point), as AutoCAD 2021's prop
 not. Typed at the Command prompt, one U takes back the calls made since the last command
 together with it, as after `entmod`. Of several name and value pairs AutoCAD 2021 takes the first alone, and so
 does the presenter. The tables cover LINE, CIRCLE, ARC, ELLIPSE, SPLINE, POINT, LWPOLYLINE (with `Vertices`), TEXT,
-ATTDEF, ATTRIB, MTEXT, INSERT (with its attributes by tag), dimensions, HATCH, LEADER, multileaders, tables (`Rows`,
+ATTDEF, ATTRIB, MTEXT, INSERT (with its attributes by tag), dimensions, HATCH, LEADER, multileaders, REGION (`Area`, `Normal`, `Perimeter`, `TrimmedArea`, all read only), tables (`Rows`,
 `Columns`, `Cells` and the breaks), 3D solids, viewports, layers, text styles, linetypes and dimension styles. `dumpallproperties` prints as AutoCAD
 does, but lists only what the presenter has.
 
@@ -2607,12 +2614,14 @@ older `vlax-get-property`, `vlax-put-property` and `vlax-invoke-method`, and the
 | a point | `Coordinates` (writable) | |
 | an ellipse | `Center`, `MajorAxis`, `MajorRadius`, `MinorRadius`, `RadiusRatio`, `StartAngle`, `EndAngle` (writable), `MinorAxis`, `StartPoint`, `EndPoint`, `Area` | |
 | a spline | `ControlPoints`, `FitPoints` (writable), `Degree`, `Closed`, `Area`, `IsPeriodic`, `IsPlanar` | |
+| a region | `Area`, `Perimeter`, `Centroid` (two numbers in the UCS; `Region is not on the UCS plane` where it is off that plane), `Normal`, none writable | |
 | a text | `TextString`, `Height`, `Rotation`, `StyleName`, `InsertionPoint`, `TextAlignmentPoint`, `Alignment`, `ScaleFactor`, `ObliqueAngle` (all writable; `Rotation` read only on aligned and fitted words, as in `setpropertyvalue`) | `FieldCode` |
 | an MText | `TextString`, `Height`, `Rotation`, `StyleName`, `InsertionPoint`, `Width`, `AttachmentPoint` (all writable) | `FieldCode` |
 | a block reference | `Name`, `InsertionPoint`, `Rotation`, `XScaleFactor`, `YScaleFactor`, `ZScaleFactor` (all writable), `EffectiveName`, `HasAttributes`, `IsDynamicBlock` | `GetAttributes`, `GetConstantAttributes`, `GetDynamicBlockProperties`, `ResetBlock`, `ConvertToStaticBlock` |
 | a property of a dynamic block reference | `PropertyName`, `Description`, `ReadOnly`, `Show`, `UnitsType`, `AllowedValues`, `Value` (writable) | |
 | an attribute of a reference | `TagString`, `TextString`, `Height`, `Rotation`, `InsertionPoint`, `StyleName`, `Invisible` (all writable), `Constant` | |
 | an attribute definition | the same, and `PromptString` (writable) | |
+| a dimension, a leader, a tolerance, a multileader, a table | `StyleName` (writable): a dimension is drawn in the style given with its overrides gone, even the style it has; a leader and a tolerance keep their overrides, and a multileader its own values while it takes the rest from the new style; a table is drawn anew, its rows grown to the words; a style the drawing has not is `Key not found` | |
 
 An ellipse given a `MajorRadius` below its minor radius, or a `MinorRadius` above its major one, is refused with `Automation Error. General modeling failure` and left as it was (AutoCAD 2021, measured in acad.exe: a 10 by 5 ellipse given `MajorRadius` 3 or `MinorRadius` 12, whole or an arc, stays 10 by 5); a radius equal to the other makes a circle, and one over it by no more than 1E-7 of it is taken as equal (`MajorRadius` 4.9999999 gives 4.9999999 by 4.9999999, 4.999999 is refused). A radius of 0 or less is `Automation Error. Description was not provided.`; a `RadiusRatio` over 1 + 1E-7 or under 0 is `Automation Error. Invalid input`, 0 is `Automation Error. Degenerate geometry`, one up to 1 + 1E-7 is 1. `MajorRadius` and `MinorRadius` keep the angles (`StartAngle`, `EndAngle`) of an arc and move its parameters (`MinorRadius` 2 on the arc of parameters 0.5 to 2 of a 10 by 5 ellipse along (8, 6) keeps the angles 0.266647 and 2.312009 and gives the parameters 0.938788 and 1.751855), where `RadiusRatio` keeps the parameters and moves the angles.
 
@@ -3275,6 +3284,10 @@ one of them is not defined, or where its name is defined for another object, it 
 
 Where the presenter differs from the full AutoCAD 2021 that measured it:
 
+- A typed form, or a routine, whose `(command ...)` changed nothing leaves its undo group open until the next command, as
+  AutoCAD 2021 (see the editing guide). Not as there: in a script the group closes at the next command of the script,
+  where AutoCAD keeps it until the script ends, and a command a form ran that did change something is worded as that
+  command (`SETVAR`), where AutoCAD writes `(Lisp Expression) GROUP`.
 - `vla-put-Length` and its like are defined for the writable members of the objects listed above only; AutoCAD defines a
   `vla-put-` name once any object has a writable member of it, so `(type vla-put-Length)` is `SUBR` there and `nil` here.
 - `Item` of a model space or a block takes an integer; AutoCAD also takes a handle in a string.

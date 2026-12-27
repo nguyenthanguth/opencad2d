@@ -61,12 +61,7 @@ namespace OpenCAD2D
                     double sweep = CadGrips.Sweep(arc.StartAngle, arc.EndAngle);
                     flat = PlanEllipse(arc.Center, au * arc.Radius, av * arc.Radius, arc.StartAngle, sweep, floor);
                     return true;
-                // The reader takes an ellipse on the Z axis to the bit alone: one a hair off it, as AutoCAD 2021 writes some
-                // (0.9999999999999998), is laid on it here.
-                case DxfEllipse ellipse
-                    when Math.Abs(ellipse.Normal.X) > 0.0
-                        || Math.Abs(ellipse.Normal.Y) > 0.0
-                        || Math.Abs(Math.Abs(ellipse.Normal.Z) - 1.0) > 0.0:
+                case DxfEllipse ellipse when Tilts(ellipse.Normal):
                     GeoVector3 across =
                         ellipse.Normal.Normalize().CrossProduct(ellipse.MajorAxis) * ellipse.RadiusRatio;
                     double swept = ellipse.Closed ? 2.0 * Math.PI : ellipse.EndParam - ellipse.StartParam;

@@ -195,12 +195,13 @@ namespace OpenCAD2D
             return result;
         }
 
-        /// <summary>Whether the presenter makes an entity annotative: a TEXT, an MTEXT, an attribute definition, a hatch, a multileader or a dimension.</summary>
+        /// <summary>Whether the presenter makes an entity annotative: a TEXT, an MTEXT, an attribute definition, a hatch, a multileader, a leader or a dimension.</summary>
         internal static bool CanMakeAnnotative(DxfEntity entity) =>
             entity is DxfDBText && !(entity is DxfAttributeReference)
             || entity is DxfMText
             || entity is DxfHatch
             || entity is DxfMLeader
+            || entity is DxfLeader
             || entity is DxfDimension;
 
         /// <summary>
@@ -237,6 +238,13 @@ namespace OpenCAD2D
                     return MakeDimensionAnnotative(database, dimension, isModel);
                 }
 
+                // A leader of DIMSCALE 0 has its sizes on the sheet already, as those of an annotative style: the library would
+                // take them for sizes in the model and make them the scale's share.
+                if (entity is DxfLeader sheet && sheet.Dimscale == 0.0)
+                {
+                    sheet.Dimscale = DisplayBuilder.ScaleRatioOf(CurrentScale(database, isModel));
+                }
+
                 entity.Annotative = DxfAnnotativeStates.True;
                 ApplyStylePaperOrientation(database, entity);
                 return null;
@@ -268,6 +276,42 @@ namespace OpenCAD2D
             }
         }
 
+        // A leader given a style or another leader's properties is made annotative or not as they are, as AutoCAD 2021 makes it:
+        // taken out before the new sizes are written, so that they stand over the DIMSCALE of the scale, made so after them.
+        internal static void GiveLeader(DxfDatabase database, DxfLeader leader, bool annotative, Action give)
+        {
+            if (!annotative)
+            {
+                SetAnnotative(database, leader, false);
+                give();
+                return;
+            }
+
+            give();
+            SetAnnotative(database, leader, true);
+        }
+
+        // AutoCAD 2021 gives a LEADER taken out of annotation at 1:100 the points it shows there and a DIMSCALE of 100, its
+        // sizes on the sheet kept.
+        private static void PrepareLeaderAnnotativeOff(DxfLeader leader)
+        {
+            DxfAnnotationScale scale = CadAnnotativeLeaders.ShownScale(leader);
+
+            if (scale == null || leader.Dimscale != 0.0 || !leader.HasContext(scale))
+            {
+                return;
+            }
+
+            DxfLeader shown = CadAnnotativeLeaders.At(leader, scale, allVisible: true);
+
+            for (int i = 0; i < leader.NumVertices && i < shown.NumVertices; i++)
+            {
+                leader.SetVertexAt(i, shown.VertexAt(i));
+            }
+
+            leader.Dimscale = shown.Dimscale;
+        }
+
         /// <summary>
         /// Sets or clears whether an entity is annotative, as the Properties palette and CHPROP/CHANGE Annotative do: null on
         /// success, else the refusal. Turning Annotative off keeps AcadAnnotative xdata with its flag at 0 (for non-MLEADER
@@ -293,6 +337,10 @@ namespace OpenCAD2D
                 if (entity is DxfDimension dimensionBefore)
                 {
                     dimscale = PrepareDimensionAnnotativeOff(database, dimensionBefore);
+                }
+                else if (entity is DxfLeader leader)
+                {
+                    PrepareLeaderAnnotativeOff(leader);
                 }
 
                 entity.Annotative = DxfAnnotativeStates.False;

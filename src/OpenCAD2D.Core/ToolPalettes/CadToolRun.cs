@@ -148,7 +148,12 @@ namespace OpenCAD2D
                 // The drawing may be another object by now (an undo makes a new one): what is put back is read from this one.
                 DxfDatabase database = c.Database;
 
-                if (tool.Layer != null && database.LayerTable.Has(layer) && !string.Equals(database.Clayer, layer))
+                if (
+                    tool.Layer != null
+                    && database.LayerTable.Has(layer)
+                    && !CadCommands.IsOfReference(layer)
+                    && !string.Equals(database.Clayer, layer)
+                )
                 {
                     database.Clayer = layer;
                 }
@@ -279,7 +284,7 @@ namespace OpenCAD2D
 
             DxfLayerTableRecord layer = c.Database.LayerTable[trimmed];
 
-            if (layer.IsFrozen || layer.IsDependent)
+            if (layer.IsFrozen || layer.IsDependent || CadCommands.IsOfReference(layer.Name))
             {
                 c.Write("The layer " + layer.Name + " of the tool cannot be current: the current layer is used.");
                 return;

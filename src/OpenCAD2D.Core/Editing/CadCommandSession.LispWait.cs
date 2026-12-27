@@ -35,6 +35,9 @@ namespace OpenCAD2D
         // The step that was the last when the command running now started: the command made a step of its own where it is another now.
         private CadUndoStep _stepBeforeCommand;
 
+        // The Previous selection when the command running now started.
+        private IReadOnlyList<string> _previousBeforeCommand;
+
         // The name of the c: routine running, and how many commands it has started; and the words U writes for the step of the
         // command it started last, which the command's end gives that step (AutoCAD 2021, L9 rows M1-b u3 and u8: the routine's
         // first command is "GH9A GROUP", the ones after it "(Lisp Expression) GROUP").
@@ -213,6 +216,27 @@ namespace OpenCAD2D
             }
         }
 
+        // The objects entdel brought back after a command erased them, since the step began.
+        private readonly HashSet<string> _revived = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Notes an object <c>entdel</c> brought back after a command erased it. Where the evaluation brings back one of a
+        /// hatch and its boundary and not the other, they are untied as it ends, as AutoCAD 2021 unties them.
+        /// </summary>
+        internal void NoteRevived(string handle) => _revived.Add(handle);
+
+        private void UntieRevived()
+        {
+            if (_revived.Count == 0)
+            {
+                return;
+            }
+
+            var revived = new HashSet<string>(_revived, _revived.Comparer);
+            _revived.Clear();
+            CadHatchAssociation.UntieRevived(this, revived);
+        }
+
         /// <summary>
         /// Closes the undo step <see cref="OpenLispStep"/> opened, joined to the step before it: AutoCAD 2021 takes what
         /// AutoLISP changes outside a command back with the command before it, whether a routine or a typed form changed it
@@ -224,6 +248,8 @@ namespace OpenCAD2D
         /// </summary>
         internal void CloseLispStep()
         {
+            UntieRevived();
+
             if (_lispStep && _grouped)
             {
                 bool marked = Document.NextStepTakesMark;
@@ -273,7 +299,7 @@ namespace OpenCAD2D
         /// changes made after them join it (feed undo, sections B to G: the third U of G took five entities at once). The carrier
         /// of a routine's question is no command of the user's and leaves the chain as it was.
         /// </summary>
-        private void JoinTypedFormsToCommand()
+        private void JoinTypedFormsToCommand(CadCommandOutcome outcome)
         {
             if (Current == null || ReferenceEquals(Current, _lispCommand))
             {
@@ -302,6 +328,30 @@ namespace OpenCAD2D
             }
 
             _commandStepRoutine = null;
+
+            // A form whose (command) changed nothing leaves its undo group open, and the next command closes it, such a command
+            // of the next form too, which opens none (AutoCAD 2021: UNDOCTL 13 after one (command "_.REGEN"), 5 after two, 13
+            // after three). A command cancelled is one too; AUDIT is none, nor one that selected objects, which changed the
+            // Previous set. In a group UNDO BEgin opened none is left. A selection made by a window at the Command prompt is no
+            // command.
+            if (!ReferenceEquals(Current, _windowCommand))
+            {
+                bool leaves =
+                    empty
+                    && !undoes
+                    && ranByLisp
+                    && outcome != CadCommandOutcome.Failed
+                    && ReferenceEquals(_previous, _previousBeforeCommand)
+                    && !string.Equals(Current.Name, "AUDIT", StringComparison.OrdinalIgnoreCase);
+                bool alone = Document.GroupLeftOpen != null || Document.IsUndoGroupOpen;
+
+                if (leaves && (alone || Document.UndoControl == CadUndoControl.One))
+                {
+                    last.StandsAlone = true;
+                }
+
+                Document.GroupLeftOpen = leaves && !alone ? last : null;
+            }
 
             _lispJoinStep = undoes || made || ranByLisp ? last : null;
         }

@@ -39,6 +39,43 @@ namespace OpenCAD2D.Remote.UnitTest
         }
 
         [Fact]
+        public void AServerStoppedAsAClientsThreadLeaves_HasItsPipeNameFree()
+        {
+            using (var harness = new Harness())
+            using (var left = new ManualResetEventSlim(false))
+            using (var go = new ManualResetEventSlim(false))
+            {
+                var host = new TestHost();
+                var server = new CadRemoteServer(host, new InlineDispatcher(host.Gate), harness.Folder, "again4");
+
+                // The thread held where Stop no longer finds it: it has nothing left that may keep the name.
+                server.ConnectionLeft = () =>
+                {
+                    left.Set();
+                    go.Wait(RemoteChannelTests.WaitTimeoutMs);
+                };
+                server.Start();
+
+                try
+                {
+                    using (var app = new CadApplication(harness.Folder))
+                    {
+                        Assert.NotNull(app.Documents);
+                    }
+
+                    Assert.True(left.Wait(RemoteChannelTests.WaitTimeoutMs), "The client's thread did not leave.");
+                    server.Stop();
+                    CadRemotePipe.Create(server.PipeName, true).Dispose();
+                }
+                finally
+                {
+                    server.ConnectionLeft = null;
+                    go.Set();
+                }
+            }
+        }
+
+        [Fact]
         public void AServerStoppedWhileItsClientsThreadIsSurelyInARead_HasItsPipeNameFreeAtOnce_AndLogsNoFailure()
         {
             using (var harness = new Harness())

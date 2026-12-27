@@ -1742,7 +1742,7 @@ namespace OpenCAD2D.Lisp
             }
 
             session.OpenLispStep();
-            return session
+            bool back = session
                 .Apply("ERASE", null, s =>
                 {
                     // As OOPS: nothing held back while it comes back, or a layout made this session saves it twice.
@@ -1751,6 +1751,13 @@ namespace OpenCAD2D.Lisp
                     s.Unerased(space, gone);
                 })
                 .Succeeded;
+
+            if (back)
+            {
+                session.NoteRevived(handle);
+            }
+
+            return back;
         }
 
         /// <summary>

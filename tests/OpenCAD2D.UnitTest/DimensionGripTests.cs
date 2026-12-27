@@ -196,8 +196,11 @@ namespace OpenCAD2D.UnitTest
             angular = Entity<DxfPoint3AngularDimension>(document, angular.Handle);
             Assert.Equal(Math.PI / 2.0, angular.Measurement, 9);
 
+            // The arc runs through the point dragged to; AutoCAD 2021 writes its arc point a third round from the first ray.
             Assert.True(document.GripDrag(angular.Handle, 3, P(60, 10)).Succeeded);
-            Near(new GeoPoint3(60, 10, 0), Entity<DxfPoint3AngularDimension>(document, angular.Handle).ArcPoint);
+            GeoPoint3 arc = Entity<DxfPoint3AngularDimension>(document, angular.Handle).ArcPoint;
+            Assert.Equal(52.6783, arc.X, 4);
+            Assert.Equal(30.4138, arc.Y, 4);
             AssertReopens(document);
         }
 

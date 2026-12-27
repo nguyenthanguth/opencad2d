@@ -333,7 +333,11 @@ namespace OpenCAD2D
                 case DxfLeader _:
                     return Reshape(document, handle, property, was, went, () =>
                     {
-                        ApplyLeaderMany((DxfLeader)document.FindEntity(handle), unique, offset);
+                        CadAnnotativeLeaders.Edit((DxfLeader)document.FindEntity(handle), l =>
+                        {
+                            ApplyLeaderMany(l, unique, offset);
+                            return true;
+                        });
                         return true;
                     });
 
@@ -422,7 +426,8 @@ namespace OpenCAD2D
 
                                 if (dg != null)
                                 {
-                                    MoveDimensionPoint(changed, idx, dg.Point + offset);
+                                    MoveDimensionPoint(changed, idx, dg.Point + offset, grip: true);
+                                    CadCommands.LeadOrdinate(changed, idx);
                                 }
                             }
                         });
@@ -430,6 +435,12 @@ namespace OpenCAD2D
                         if (!CadCommands.Redraw(changed))
                         {
                             throw new InvalidOperationException("The dimension cannot be drawn with its grip there.");
+                        }
+
+                        // What a single grip leaves written, several leave too: an angle's arc point a third round.
+                        foreach (int idx in unique)
+                        {
+                            CadCommands.SettleDragged(changed, idx);
                         }
                     });
 

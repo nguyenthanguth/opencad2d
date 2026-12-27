@@ -594,7 +594,7 @@ namespace OpenCAD2D.Wpf
 
             fromChosen = choices.Count - own;
 
-            foreach (string path in CadSupportFiles.List(document, ".pat"))
+            foreach (string path in CadSupportFiles.List(document, ".pat", CadShareProbe.Shared.Answers))
             {
                 string name = Path.GetFileNameWithoutExtension(path);
 

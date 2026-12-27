@@ -349,7 +349,10 @@ namespace OpenCAD2D
             return written;
         }
 
-        /// <summary>Whether a record is one an external reference brought: a | in its name.</summary>
+        /// <summary>
+        /// Whether a name is one with a |, which AutoCAD 2021 takes from no one typing it. A record of such a name is a
+        /// reference's only where it says it is (<see cref="DxfSymbolTableRecord.IsDependent"/>): a drawing can have its own.
+        /// </summary>
         internal static bool IsOfReference(string name) => name.IndexOf('|') >= 0;
 
         /// <summary>
@@ -370,8 +373,9 @@ namespace OpenCAD2D
                     name,
                     table
                         .Cast<DxfSymbolTableRecord>()
+                        .Where(r => r.IsDependent && IsOfReference(r.Name))
                         .Select(r => r.Name)
-                        .Where(n => IsOfReference(n) && (name == "DIMSTYLE" || !IsAttached(n)))
+                        .Where(n => name == "DIMSTYLE" || !IsAttached(n))
                         .ToList()
                 );
 
@@ -392,6 +396,7 @@ namespace OpenCAD2D
 
             // A style of an external reference goes in no file of objects, not as the current one either: the file's name
             // for it would be refused, by AutoCAD in a DXF.
+            // Nor one of the drawing's own with a | as the current one: the library makes no such name current.
             if (current != null && IsOfReference(current))
             {
                 current = source.DimStyleTable.Has("Standard")
@@ -415,7 +420,7 @@ namespace OpenCAD2D
                 var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 records = source
                     .DimStyleTable.Cast<DxfDimStyleTableRecord>()
-                    .Where(r => written.Contains(r.Name) && !IsOfReference(r.Name) && taken.Add(r.Name))
+                    .Where(r => written.Contains(r.Name) && !r.IsDependent && taken.Add(r.Name))
                     .ToList();
 
                 foreach (DxfDimStyleTableRecord style in target.DimStyleTable.Cast<DxfDimStyleTableRecord>().ToList())

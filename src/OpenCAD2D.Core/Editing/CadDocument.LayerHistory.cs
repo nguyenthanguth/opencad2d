@@ -880,7 +880,10 @@ namespace OpenCAD2D
                     target.IsFrozen = false;
                 }
 
-                database.Clayer = target.Name;
+                if (!CadCommands.IsOfReference(target.Name))
+                {
+                    database.Clayer = target.Name;
+                }
             }
 
             foreach (CadLayerLook look in _looks)

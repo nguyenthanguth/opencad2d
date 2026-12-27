@@ -975,7 +975,7 @@ namespace OpenCAD2D.Remote.UnitTest
 
                 try
                 {
-                    Task starting = Task.Run(() => tools.Start());
+                    Task starting = OwnThread.Run(() => tools.Start());
                     Assert.True(host.Entered.Wait(RemoteChannelTests.WaitTimeoutMs));
 
                     // While Start is still inside reading Title, the listener must not be running or accepting clients yet.
@@ -1025,7 +1025,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.True(host.OnAppThread(() => session.Begin(cmd1)));
                 CadApplication client1 = harness.ConnectTool(tools, token);
                 CadRemoteRun joined1 = client1.JoinRun(run1.Id);
-                Task ask1 = Task.Run(() =>
+                Task ask1 = OwnThread.Run(() =>
                 {
                     try
                     {
@@ -1057,7 +1057,7 @@ namespace OpenCAD2D.Remote.UnitTest
                     Assert.True(host.OnAppThread(() => session.Begin(cmd2)));
                     CadApplication client2 = harness.ConnectTool(tools, token);
                     CadRemoteRun joined2 = client2.JoinRun(run2.Id);
-                    ask2 = Task.Run(() =>
+                    ask2 = OwnThread.Run(() =>
                     {
                         try
                         {

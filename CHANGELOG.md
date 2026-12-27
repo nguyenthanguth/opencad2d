@@ -4,6 +4,72 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
+of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,
+arc or polyline arc that a tilted or unevenly scaled reference shows as an ellipse has CEN; an ellipse in an unevenly scaled
+reference has no QUA; a polyline arc in a tilted reference has QUA.
+
+**FIXED.** In a block reference scaled (2, 1, 1) an arc had no MID and, to `(osnap)`, END only near its ends, and a polyline
+with an arc had neither on its straight segments: each arc and segment has its END and MID, as AutoCAD 2021. A circle or an
+arc of a reference not uniformly scaled that still stands as one, as in a reference scaled (1, 1, 3), has no QUA, NEA, PER
+or TAN.
+
+**CHANGED.** `ssget` with a point, a window, a polygon, a fence or `"L"` takes the whole group of what it finds where
+PICKSTYLE is 1 or 3, and the boundary of an associative hatch where it is 2 or 3, before its filter is asked, as AutoCAD
+2021 does; `ssnamex` numbers the objects so added 9. A `"+."` mode takes what is picked alone.
+
+**FIXED.** A command whose long work Esc stopped (AUDIT, PURGE, OVERKILL, HATCH and the rest) left an empty undo step and
+forgot what REDO would have brought back.
+
+**FIXED.** PDFIMPORT stopped in the app's window while it read the page made an empty undo step and forgot the REDO.
+
+**NEW.** A Remote program that goes away stops the long work the app does for it, and `Audit()` shows its progress in the
+app. MCP on a drawing file tells the progress of a recovery and of `audit`, and a cancelled request stops them.
+
+**FIXED.** `entdel` of one of a hatch and its boundary that a command erased drops their associativity; a paper space object given at Select objects by a form (`(ssadd q)`, `!s`) is left out, as
+`command` leaves it.
+
+**FIXED.** A layout with no sheet in an imperial drawing, the imperial template's Layout1 among them, read as ISO A3 in
+millimetres until it was first shown; it reads as Letter (ANSI A) on its side in inches, which its first visit gives it.
+**FIXED.** A template, plot style, font or other support folder on a share that is gone no longer holds the window. The ▾
+beside New on the Start tab opens at once, says `Reading the template folder…` and fills in when the folder answers (it
+opened after 21 s, and a second click did nothing meanwhile). Select Template, the plot style lists, STYLE, the hatch
+patterns, DesignCenter, the tool palettes and the file dialogs wait half a second for a server and leave its folders out
+while it is silent (half a second longer than it took the last time, 3 s at most, for one that has answered before); Select
+Template and the Plot Styles folder say that it has not answered. The Sheet Set Manager, which read its set again each time
+its window came to the front, keeps its tree as it is while the share of the set is silent.
+
+**FIXED.** Turning "Allow other programs to connect" off and on again could fail with `Windows error 5` where a program left
+just as the server stopped: its pipe was closed only after the server had stopped looking for it.
+
+**FIXED.** A PNG or SVG preview with plot styles displayed and Plot transparency on, TRANSPARENCYDISPLAY off, makes its
+display list once for previews that follow one another: 300,000 lines took about 400 ms a picture and take about 210 from the
+second on. The list is let go at the next change of the drawing and at the next picture that is no such preview.
+**FIXED.** A grip of a definition point or of the arc of an angle or an arc length leaves the dimension's arc point a
+third of the way round its arc (two thirds where the words go outside), as AutoCAD 2021 writes it, and words placed by
+hand go back to their place: the angle of (40, 0) and (20, 30) about (0, 0), its first origin dragged to (33, 4), has
+its arc point at (20.525, 8.872). Words of a radius or a diameter dragged inside the circle are recorded where they are
+drawn. An ordinate dimension's leader runs toward words placed by hand, whichever side of the point they are on. The
+centre drawn of a jogged radius dragged puts the jog half way to the rim. Several hot grips leave the arc point as one
+does, and the leader end of an ordinate dragged under DIMTMOVE 2 leaves its words.
+
+**FIXED.** DIMJUST 3 and 4 put an angle's words over an extension line, as AutoCAD 2021 does; they stood in the middle
+of the arc. Words by a ray (DIMJUST 1 and 2) stand where AutoCAD puts them, on the arc or level, and read as words in
+the middle of the arc would.
+
+**CHANGED.** An arc length has no grip at the centre of its arc, as AutoCAD 2021 has none.
+
+**FIXED.** DIMLINEAR and DIMALIGNED of a picked line, arc or polyline segment start at the end nearer the pick, as
+AutoCAD 2021 does; a pick at the middle keeps the object's start. They always started at the object's start.
+
+**FIXED.** A dimension with one half of its line suppressed (DIMSD1, DIMSD2), its arrowheads outside and its words put
+free under DIMTMOVE 2 keeps the piece of line AutoCAD 2021 draws past the arrowhead left; some short ones still differ.
+
+**FIXED.** Ties of dimensions to 3D polylines are kept through BREAK, BLOCK with EXPLODE, WBLOCK and the Clipboard's
+paste, and a vertex of a
+3D polyline inside a block at a height is tied, as AutoCAD 2021 keeps them. BREAK ties a point still on a vertex to the
+piece that holds it, takes an end that was cut off to the break point, and unties a vertex cut out.
+
 **BREAKING.** BACTION and BACTIONTOOL ask no action location and no option of an action, as AutoCAD 2021: the command ends
 at the objects. The prompts `Specify action location or [Multiplier/Offset/Base type/XY]:`, `Enter base point type
 [Dependent/Independent]:` and `Enter XY distance to apply to action [X/Y/XY]:` are gone. A script, routine or program that
@@ -85,6 +151,54 @@ drawings, 73 equal AutoCAD's after STRETCH (47 did).
 
 **FIXED.** GCFIX holds an ellipse; GCCONCENTRIC moves an ellipse bodily, where it moved its centre and left the end of
 its axis behind; three circles made tangent in a ring close as AutoCAD 2021 closes them.
+**CHANGED.** A typed AutoLISP form, or a routine, whose `(command ...)` changed nothing (REGEN, DIST, ID, an ERASE of
+nothing, a command cancelled) leaves its undo group open until the next command, as AutoCAD 2021 does: `UNDO 2` and more
+and UNDO Back stop there with "Start of Group encountered.", U writes "(Lisp Expression)" and then "GROUP" and takes
+nothing visible with either, and UNDOCTL reads 13. After LINE, LINE and `(command "_.REGEN")`, `UNDO 3` took both lines.
+
+**CHANGED.** BCLOSE with Discard takes back the block's definition alone, as AutoCAD 2021 does: layers, styles and
+variables made or changed in the Block Editor stay, as one step that U takes back. It took back the whole drawing.
+What the block as opened needs and was purged in the editor comes back with it, and what was renamed there keeps its new
+name. BSAVEAS keeps the rest the same way.
+
+**NEW.** `vla-get-StyleName` and `vla-put-StyleName` of a dimension, a leader, a tolerance, a multileader and a table. A
+dimension is drawn in the style with its overrides gone, even given the style it has; a leader and a tolerance keep their
+overrides, and a multileader the values it has of its own while it takes the rest from the new style.
+
+**CHANGED.** `setpropertyvalue` of a dimension's `DimensionStyle` drops its overrides, as AutoCAD 2021 does.
+
+**FIXED.** MIRROR's preview keeps words readable with MIRRTEXT 0, as the result does; it showed them mirrored. A
+selection too large to draw so under the cursor (above 200 texts, or 20 dimensions) is previewed mirrored as before.
+**NEW.** A LEADER can be annotative: Properties, CHPROP, CHANGE and `setpropertyvalue` make and unmake it, and LEADER and
+QLEADER of an annotative dimension style draw one. It is drawn, plotted, exploded and dragged by grips at the scale shown.
+
+**NEW.** STRETCH moves the vertices of a LEADER in the crossing window; it moved a leader only where the whole of it was
+inside. An annotative leader is stretched at the scale shown alone.
+
+**NEW.** A dimension style given to a LEADER in Properties or by -DIMSTYLE Apply makes it annotative or not as the style is,
+and MATCHPROP passes Annotative from one leader to another, as AutoCAD 2021 does.
+
+**FIXED.** An annotative leader of a drawing AutoCAD made was drawn with an arrow of DIMASZ alone, 2.5 where 125 belongs at
+1:50.
+
+**CHANGED.** OFFSET Multiple offsets the object picked, at one distance more for each pick on that side, as AutoCAD 2021
+does, not the copy made last: after a pick outside a circle, a pick inside gives the circle inside it, not the circle again. A
+pick that makes nothing ends the object, and with Erase on the object is erased when the next one is asked for.
+
+**FIXED.** A layer, linetype, text style or dimension style with a | of the drawing's own is kept in a DWG and by WBLOCK,
+purged by PURGE, taken by SETVAR CELTYPE, and left alone by an xref of the same name; it was renamed `x$0$z`. Such a layer
+is not made current yet: LAYMCUR says `Cannot set CLAYER to that value.`, and LAYISO of it turns the other layers off.
+
+**FIXED.** A layer or linetype of an attached reference that a DXF of another program holds without the flag of a reference
+is the reference's again, and goes with it when it is detached. In a DWG it stays the drawing's own, as in AutoCAD 2021.
+
+**FIXED.** MASSPROP closes a gap between the curves of a region by its chord, and the quick area of MEASUREGEOM of a room ten
+kilometres from the origin is that of the room at the origin, as is what `vlax-curve-getArea` says of a spline there.
+
+**NEW.** A scale action follows a polar parameter (BACTION and dynamic blocks made by a program).
+
+**FIXED.** RESETBLOCK puts back a block reference scaled unlike along its axes. No grip is offered of a polar parameter measured
+from its middle, which could not be dragged.
 
 **NEW.** AUDIT and RECOVER show how far they are, a percent and a bar on the panel of the long work, and Esc stops them
 inside the reading: a stopped AUDIT leaves drawing, undo and redo as they were, a stopped RECOVER, OPEN of a damaged
@@ -160,9 +274,27 @@ their plan, at any heights, as a pattern hatch does.
 **NEW.** Regions edged by splines. REGION takes closed and open splines, BOUNDARY and `HPBOUNDRETAIN` make regions of
 spline loops, and UNION, SUBTRACT, INTERSECT, MASSPROP, AREA, LIST, HATCH, EXPLODE, viewport clipping, WBLOCK and
 REFEDIT take such a region. MASSPROP integrates a spline knot span by knot span and gives the box of its control
-points, as AutoCAD 2021 does. A spline that crosses itself or has a cusp is refused. BOUNDARY
-makes no region of an area where other objects cut a spline and the cut cannot be taken back to the curve, as before;
-AutoCAD 2021 makes one there.
+points, as AutoCAD 2021 does. A spline that crosses itself or has a cusp is refused by REGION.
+
+**FIXED.** BOUNDARY and HATCH at a picked point take an area that other objects cut out of a spline, or that a spline
+makes by crossing itself, by the pieces of the curve itself, as AutoCAD 2021 does: the crossings are those of the curve
+and not of the 64 points it is drawn through. Of 704 picks among splines, lines, arcs and circles BOUNDARY refused 198;
+it now refuses 6, four of them refused by AutoCAD too. A hatch there has spline edges and was off by up to some parts in
+100 on the chords.
+
+**FIXED.** A point picked near the edge of a spline of many spans was taken by 64 points of it: in a wheel of 100 teeth
+a point inside a tooth found nothing and one between two teeth found the wheel. A spline of more than 16 spans is now
+followed with four chords a span; HATCH at a point in a wheel of 1,000 teeth takes about 0.08 s where it took 0.02 s, and
+BOUNDARY there takes 2 s where it took 3.6 s. A circle
+inside such a tooth selected with the wheel (Select objects) is an island and not a second outer loop, and so is a small
+circle just inside the rim of an ellipse.
+
+**FIXED.** A small loop of a spline that crosses itself, 0.2 high on a span 40 long, is found; an area beside two
+splines that lie on each other in part is kept as a region; and a loop that closes beside one of the curve's sample
+points no longer leaves a region that could not be read back.
+
+**NEW.** A region's `Area`, `Perimeter` and `Centroid` in LISP (`vla-get-Area`, `vlax-property-available-p`,
+`dumpallproperties`) and its `Centroid` field, the centroid two numbers in the UCS as AutoCAD 2021 gives it.
 
 **CHANGED.** MASSPROP of regions with many arcs is faster: twenty runs on the union of 100 discs (360 arcs) take 0.36 s where they took 1.5 s on .NET Framework 4.8, and 0.24 s where they took 0.6 s on .NET 10.
 

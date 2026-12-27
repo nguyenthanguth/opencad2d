@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Windows.Media;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -94,9 +93,7 @@ namespace OpenCAD2D.Wpf
         private string _favoriteFolder;
 
         // What each server of the favorites answered when last asked.
-        private readonly Dictionary<string, Task<bool>> _servers = new Dictionary<string, Task<bool>>(
-            StringComparer.OrdinalIgnoreCase
-        );
+        private readonly CadShareProbe _servers = new CadShareProbe(TimeSpan.MaxValue);
 
         // The drawings the favorite blocks are read from, each once while its file is as it was.
         private readonly Dictionary<string, FavoriteSource> _favoriteSources = new Dictionary<string, FavoriteSource>(
@@ -334,7 +331,7 @@ namespace OpenCAD2D.Wpf
 
                 foreach (string folder in Favorites.FavoriteFolders)
                 {
-                    bool there = Answers(folder) && Directory.Exists(folder);
+                    bool there = _servers.Answers(folder) && Directory.Exists(folder);
                     string name = System.IO.Path.GetFileName(folder.TrimEnd('\\', '/'));
                     _favoriteTiles.Add(
                         new BlockTileViewModel(name.Length == 0 ? folder : name, folder, n => FolderPicture)
@@ -369,7 +366,7 @@ namespace OpenCAD2D.Wpf
                     ? _currentPictures
                     : new BlockPictures(database, Request.Document.Fonts, 72, 56);
             }
-            else if (!Answers(favorite.Path) || !File.Exists(favorite.Path))
+            else if (!_servers.Answers(favorite.Path) || !File.Exists(favorite.Path))
             {
                 problem = "File not found";
             }
@@ -420,41 +417,6 @@ namespace OpenCAD2D.Wpf
                 IsFavorite = true,
                 CanStar = true,
             };
-        }
-
-        // A server that does not answer is given up by Windows after some 20 s. It is asked off the window's thread, which
-        // waits half a second for it, once: until it answers, its favorites are not found.
-        private bool Answers(string path)
-        {
-            string root;
-
-            try
-            {
-                root = System.IO.Path.GetPathRoot(path);
-
-                if (
-                    string.IsNullOrEmpty(root)
-                    || (
-                        !root.StartsWith(@"\\", StringComparison.Ordinal)
-                        && new DriveInfo(root).DriveType != DriveType.Network
-                    )
-                )
-                {
-                    return true;
-                }
-            }
-            catch (ArgumentException)
-            {
-                return true;
-            }
-
-            if (_servers.TryGetValue(root, out Task<bool> asked) && !(asked.IsCompleted && !asked.Result))
-            {
-                return asked.IsCompleted;
-            }
-
-            _servers[root] = asked = Task.Run(() => Directory.Exists(root));
-            return asked.Wait(500) && asked.Result;
         }
 
         // The drawing of a file, read again only where the file was written since; null where it cannot be read.

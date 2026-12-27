@@ -43,6 +43,7 @@ namespace OpenCAD2D
             }
 
             _inBlock = frame.Depth > 0;
+            _turnFrame = _inBlock ? frame : null;
             AddWires(wires.EdgeShapes, null, frame, under, projection, list, style, handle, layerName);
 
             // An apex has no line of its own, and is not plotted: END and NEA take it, as AutoCAD's do at ISOLINES 0 too, and MID
@@ -69,6 +70,7 @@ namespace OpenCAD2D
                 layerName
             );
             _inBlock = false;
+            _turnFrame = null;
 
             // The extents are those of the faces, which the wires may not reach: a sphere at ISOLINES 0 draws nothing.
             if ((frame.Depth > 0 || projection == null) && wires.Read.Extents is GeoAabb3 box)
@@ -177,6 +179,7 @@ namespace OpenCAD2D
                 else if (wire.Key is DxfEllipse ellipse && list.Count > before)
                 {
                     var meta = new DisplaySnapMeta { Ellipse = BuildSnapEllipse(ellipse, under, projection) };
+                    meta.Ellipse.HasNoQuadrants = !IsUniform(_turnFrame);
 
                     for (int k = before; k < list.Count; k++)
                     {

@@ -582,7 +582,7 @@ namespace OpenCAD2D
 
                     break;
                 case DxfLeader leader when IsPlan(leader.Normal):
-                    LeaderGrips(leader, Add);
+                    LeaderGrips(CadAnnotativeLeaders.Shown(leader), Add);
                     break;
                 case DxfWipeout wipeout
                     when IsPlan(wipeout.PixelToModelTransform.Transform(new GeoVector3(0.0, 0.0, 1.0))):

@@ -892,9 +892,24 @@ namespace OpenCAD2D
                 return set;
             }
 
+            // A leader of an annotative style is as large as the current annotation scale asks.
+            if (IsAnnotativeLeader(c))
+            {
+                DxfAnnotationScale scale = CurrentScale(c.Database, c.Space.IsModel);
+
+                if (scale != null)
+                {
+                    return DisplayBuilder.ScaleRatioOf(scale);
+                }
+            }
+
             double paper = c.Document.ActiveViewport?.CustomScale ?? 0.0;
             return paper > 0.0 && !double.IsInfinity(1.0 / paper) ? 1.0 / paper : 1.0;
         }
+
+        // Whether LEADER and QLEADER draw an annotative leader: the current dimension style is annotative.
+        private static bool IsAnnotativeLeader(CadCommandContext c) =>
+            NamedDimStyle(c)?.Annotative == DxfAnnotativeStates.True;
 
         /// <summary>
         /// Adds the leader and what it points to, one undo step. An MTEXT stands DIMGAP from the last vertex, to the right of it
@@ -1175,6 +1190,17 @@ namespace OpenCAD2D
                     across,
                     annotated ? new GeoVector3(xAxis.X, xAxis.Y, 0.0) : new GeoVector3(1.0, 0.0, 0.0)
                 );
+
+                // Last, so that the context of the scale holds the leader as it was made: the words first, then the leader.
+                if (IsAnnotativeLeader(c))
+                {
+                    if (text != null && !keepTextProperties)
+                    {
+                        MakeAnnotative(s.Database, text);
+                    }
+
+                    MakeAnnotative(s.Database, leader);
+                }
             });
         }
 

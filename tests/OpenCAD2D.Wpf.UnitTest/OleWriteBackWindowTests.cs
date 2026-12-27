@@ -117,7 +117,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         private static bool WaitFor(Func<bool> condition)
         {
-            DateTime end = DateTime.UtcNow.AddSeconds(10);
+            // The watcher's timer runs on the thread pool, which a loaded run holds busy: a minute, not ten seconds.
+            DateTime end = DateTime.UtcNow.AddSeconds(60);
 
             while (!condition())
             {

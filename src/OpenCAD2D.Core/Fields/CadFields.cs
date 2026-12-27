@@ -2732,7 +2732,7 @@ namespace OpenCAD2D
 
             try
             {
-                value = found.ReadValue(entity, database);
+                value = found.ReadValue(entity, context.Document);
             }
             catch (Exception exception)
                 when (exception is InvalidOperationException
@@ -2773,8 +2773,12 @@ namespace OpenCAD2D
                     );
                     break;
                 case CadFieldKind.Point:
-                    var point = (GeoPoint3)value;
-                    FormatPoint(field, format, parsed, new[] { point.X, point.Y, point.Z }, database);
+                    // A region's centroid is two numbers.
+                    double[] at =
+                        value is GeoPoint2 flat ? new[] { flat.X, flat.Y }
+                        : value is GeoPoint3 point ? new[] { point.X, point.Y, point.Z }
+                        : throw new InvalidOperationException("Not a point.");
+                    FormatPoint(field, format, parsed, at, database);
                     break;
                 default:
                     double real = Convert.ToDouble(value, CultureInfo.InvariantCulture);

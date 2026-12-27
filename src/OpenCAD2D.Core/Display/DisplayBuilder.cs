@@ -631,7 +631,7 @@ namespace OpenCAD2D
         // INSERT, which is turned back as a whole, has not.
         private bool _attributeMatchesPaper;
 
-        private static double ScaleRatioOf(DxfAnnotationScale scale)
+        internal static double ScaleRatioOf(DxfAnnotationScale scale)
         {
             if (scale == null || !(scale.PaperUnits > 0.0) || !(scale.DrawingUnits > 0.0))
             {
@@ -2896,6 +2896,9 @@ namespace OpenCAD2D
 
             public Affine2 Matrix { get; set; }
 
+            /// <summary>How the frame's reference stands, for the quadrants of its circles; read when the first one asks.</summary>
+            public FrameTurn? Turn { get; set; }
+
             public string RootHandle { get; set; }
 
             public string BlockLayer { get; set; }
@@ -4446,7 +4449,7 @@ namespace OpenCAD2D
                 case DxfLeader leader when !AnnotativeVisible(leader, frame):
                     return;
                 case DxfLeader leader
-                    when ReadAnnotation(leader) && TryExplode(leader, out IReadOnlyList<DxfEntity> parts):
+                    when ReadAnnotation(leader) && TryExplode(Sized(leader, frame), out IReadOnlyList<DxfEntity> parts):
                     // A leader is drawn as AutoCAD breaks it: its arrowhead, then its line or spline.
                     foreach (DxfEntity part in parts)
                     {
@@ -4514,6 +4517,7 @@ namespace OpenCAD2D
             bool fill = entity is DxfSolid && _fill;
 
             _inBlock = frame.Depth > 0;
+            _turnFrame = _inBlock ? frame : null;
 
             // Through a viewport with a 3D view, the shapes of the space itself, which have their heights, are taken into the
             // display coordinates whole and drawn by their first two: the frame's matrix would take only the plan of the world.
@@ -4544,6 +4548,7 @@ namespace OpenCAD2D
                 NoteShapeZ(one, frame);
                 AddPlacedLine(placedLine, under, list, style, handle, layerName);
                 _inBlock = false;
+                _turnFrame = null;
                 return;
             }
 
@@ -4602,6 +4607,7 @@ namespace OpenCAD2D
                 {
                     Ellipse = BuildSnapEllipse(ellipseEntity, under, projection),
                 };
+                meta.Ellipse.HasNoQuadrants = !IsUniform(_turnFrame);
 
                 for (int i = beforeShapes; i < list.Count; i++)
                 {
@@ -4635,13 +4641,20 @@ namespace OpenCAD2D
                     {
                         double half = helix.GetDistanceAtParameter(helix.EndParam) / 2.0;
                         poly.SnapMeta.Spline.Middle = Seen(helix.GetPointAtDist(half));
-                        poly.SnapMeta.HelixCenter = Seen(helix.AxisBasePoint);
+                        poly.SnapMeta.CurveCenter = Seen(helix.AxisBasePoint);
                     }
                 }
             }
 
             _inBlock = false;
+            _turnFrame = null;
         }
+
+        // An annotative leader is drawn by its points at the scale of the space, its arrow and hook as large as that scale asks.
+        private DxfLeader Sized(DxfLeader leader, Frame frame) =>
+            _annotationScale != null && AtSpaceLevel(frame)
+                ? CadAnnotativeLeaders.At(leader, ScaleForEntity(leader), allVisible: true)
+                : leader;
 
         /// <summary>Notes the words a leader points to, whose place and width its hook runs on by; always true.</summary>
         private bool ReadAnnotation(DxfLeader leader)

@@ -208,7 +208,13 @@ namespace OpenCAD2D
                 case "Dim style":
                 {
                     string name = text.Length > 0 && db.DimStyleTable.Has(text) ? db.DimStyleTable[text].Name : null;
-                    write = e => ((DxfLeader)e).DimensionStyleName = name;
+                    write = e =>
+                        CadCommands.GiveLeader(
+                            db,
+                            (DxfLeader)e,
+                            db.DimStyleTable[name].Annotative == DxfAnnotativeStates.True,
+                            () => ((DxfLeader)e).DimensionStyleName = name
+                        );
                     error = name != null ? null : "Dimension style \"" + text + "\" not found.";
                     return true;
                 }
