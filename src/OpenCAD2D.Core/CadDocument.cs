@@ -1548,6 +1548,30 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// <see cref="FindEntity"/>, and an attribute of a block reference besides, which is no entity of a space: found as
+        /// (entget) finds it, so that the rows of one are read and written by its handle, as of an attribute picked with Ctrl
+        /// in AutoCAD.
+        /// </summary>
+        internal DxfEntity FindSelectable(string handle)
+        {
+            if (FindEntity(handle) is DxfEntity found)
+            {
+                return found;
+            }
+
+            DxfItem item = Lisp.LispDrawing.FindItem(this, handle);
+            return
+                item != null
+                && item.Type == "ATTRIB"
+                && DxfEntity.Of(item) is DxfAttributeReference attribute
+                && !attribute.IsErased
+                && attribute.Owner is DxfBlockReference owner
+                && FindEntity(owner.Handle) != null
+                ? attribute
+                : null;
+        }
+
+        /// <summary>
         /// The entity of a handle as the index of handles holds it, erased or not: an entity an edit just erased is read still,
         /// its reactors among it, until the index is next made again.
         /// </summary>

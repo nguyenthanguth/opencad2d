@@ -44,7 +44,7 @@ namespace OpenCAD2D
             c.OpenUndoStep();
             var edges = new Ref<IReadOnlyList<string>>();
             var undo = new List<CadGroupMark>();
-            var meetCache = new EdgeMeetCache();
+            var meetCache = new EdgeMeetCache { Document = c.Document };
 
             if (!startQuick)
             {
@@ -1073,7 +1073,17 @@ namespace OpenCAD2D
             GeoVector3? along = ProjectionOf(c);
             double? curveZ = along.HasValue ? ConstantZOf(curve, meetCache) : null;
 
-            foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges || IsTilted(along), meetCache?.Infinite))
+            foreach (
+                DxfEntity edge in Near(
+                    c,
+                    box,
+                    handle,
+                    edges,
+                    extendEdges || IsTilted(along),
+                    meetCache?.Infinite,
+                    asEdges: true
+                )
+            )
             {
                 meetings.AddRange(Meet(curve, edge, extendEdges, along, meetCache, curveZ));
             }
@@ -1918,7 +1928,7 @@ namespace OpenCAD2D
                 double? runZ = along.HasValue ? ConstantZOf(run, null) : null;
                 bool all = extendEdges || IsTilted(along);
 
-                foreach (DxfEntity edge in Near(c, box, curve.Handle, edges, all, meetCache?.Infinite))
+                foreach (DxfEntity edge in Near(c, box, curve.Handle, edges, all, meetCache?.Infinite, asEdges: true))
                 {
                     foreach (GeoPoint3 point in Meet(run, edge, extendEdges, along, meetCache, runZ))
                     {
@@ -2011,7 +2021,9 @@ namespace OpenCAD2D
                 DisplayBox box = BoxOf(c, curved);
                 double? curvedZ = along.HasValue ? ConstantZOf(curved, null) : null;
 
-                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges || IsTilted(along)))
+                foreach (
+                    DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges || IsTilted(along), asEdges: true)
+                )
                 {
                     foreach (GeoPoint3 point in Meet(curved, edge, extendEdges, along, meetCache, curvedZ))
                     {
@@ -2041,7 +2053,20 @@ namespace OpenCAD2D
                 DisplayBox box = BoxOf(c, straight);
                 double? straightZ = along.HasValue ? ConstantZOf(straight, null) : null;
 
-                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges || IsTilted(along)))
+                // A spline picked among the edges is met by its own extension too, as AutoCAD 2021 runs one on to where it has
+                // passed already.
+                bool own = edges != null && edges.Contains(spline.Handle, StringComparer.OrdinalIgnoreCase);
+
+                foreach (
+                    DxfEntity edge in Near(
+                        c,
+                        box,
+                        own ? null : spline.Handle,
+                        edges,
+                        extendEdges || IsTilted(along),
+                        asEdges: true
+                    )
+                )
                 {
                     foreach (GeoPoint3 point in Meet(straight, edge, extendEdges, along, meetCache, straightZ))
                     {
@@ -4409,7 +4434,7 @@ namespace OpenCAD2D
                     box = box.Add(extents.Min.X, extents.Min.Y).Add(extents.Max.X, extents.Max.Y).Inflate(eps);
                 }
 
-                foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges))
+                foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges, asEdges: true))
                 {
                     foreach (GeoPoint3 point in Meet(chord, edge, extendEdges))
                     {
@@ -4657,7 +4682,7 @@ namespace OpenCAD2D
             hit = default;
             bool found = false;
 
-            foreach (DxfEntity edge in Near(c, BoxOf(c, ray), except, edges, extendEdges))
+            foreach (DxfEntity edge in Near(c, BoxOf(c, ray), except, edges, extendEdges, asEdges: true))
             {
                 foreach (GeoPoint3 point in Meet(ray, edge, extendEdges))
                 {
@@ -4917,7 +4942,8 @@ namespace OpenCAD2D
             string except,
             IReadOnlyList<string> only,
             bool extendEdges = false,
-            IReadOnlyList<string> infinite = null
+            IReadOnlyList<string> infinite = null,
+            bool asEdges = false
         )
         {
             var handles = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -4955,13 +4981,82 @@ namespace OpenCAD2D
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
 
-                if (entity != null && !entity.IsErased)
+                if (entity == null || entity.IsErased)
+                {
+                    continue;
+                }
+
+                // Words cut by their frame; asked for what a fence or a box picks, they are themselves.
+                if (!asEdges || !IsWords(entity))
                 {
                     found.Add(entity);
+                }
+                else
+                {
+                    found.AddRange(EdgeFrameOfWords(c.Document, entity));
                 }
             }
 
             return found;
+        }
+
+        private static bool IsWords(DxfEntity entity) =>
+            entity is DxfMText || entity is DxfDBText && !(entity is DxfAttributeDefinition);
+
+        // A TEXT or an MTEXT cuts by the frame round its words, as AutoCAD 2021: of a TEXT the box textbox gives, widened on
+        // every side by a quarter of that box's height (2.5 of one 10 high, 3.333 with letters below the line); of an MTEXT
+        // its width, the one it wraps at where it has one, and its height, widened by a third of the letters' height. The frame
+        // is four lines, which EDGEMODE 1 runs on past its corners, as AutoCAD does.
+        private static IEnumerable<DxfEntity> EdgeFrameOfWords(CadDocument document, DxfEntity entity)
+        {
+            if (!TryWordBox(document, entity, out WordBox box))
+            {
+                return Array.Empty<DxfEntity>();
+            }
+
+            GeoPoint2[] corners;
+
+            if (entity is DxfMText mtext)
+            {
+                double pad = box.Height / 3.0;
+                double wider = mtext.Width - box.Width;
+                // Where the width it wraps at is past the words', it lies on the side its attachment leaves free.
+                int column = ((int)mtext.Attachment - 1) % 3;
+                double left =
+                    wider > 0.0
+                        ? wider
+                            * (
+                                column == 0 ? 0.0
+                                : column == 1 ? 0.5
+                                : 1.0
+                            )
+                        : 0.0;
+                double right = wider > 0.0 ? wider - left : 0.0;
+                var wide = new GeoAabb3(
+                    new GeoPoint3(box.MinX - left, box.MinY, 0.0),
+                    new GeoPoint3(box.MaxX + right, box.MaxY, 0.0)
+                );
+                corners = new WordBox(box.Pivot, box.Angle, wide, box.Height, box.Elevation).Corners(pad, pad);
+            }
+            else
+            {
+                double pad = 0.25 * box.Tall;
+                corners = box.Corners(pad, pad);
+            }
+
+            var sides = new DxfEntity[corners.Length];
+
+            for (int i = 0; i < corners.Length; i++)
+            {
+                GeoPoint2 from = corners[i];
+                GeoPoint2 to = corners[(i + 1) % corners.Length];
+                sides[i] = new DxfLine(
+                    new GeoPoint3(from.X, from.Y, box.Elevation),
+                    new GeoPoint3(to.X, to.Y, box.Elevation)
+                );
+            }
+
+            return sides;
         }
 
         /// <summary>
@@ -4971,6 +5066,9 @@ namespace OpenCAD2D
         /// </summary>
         private sealed class EdgeMeetCache
         {
+            /// <summary>The drawing whose fonts measure the words of a block's text.</summary>
+            internal CadDocument Document { get; set; }
+
             private readonly Dictionary<string, double?> _constantZ = new Dictionary<string, double?>(
                 StringComparer.OrdinalIgnoreCase
             );
@@ -5266,6 +5364,26 @@ namespace OpenCAD2D
                 foreach (DxfEntity part in parts)
                 {
                     points.AddRange(Meet(curve, part, false, along, null, knownCurveZ));
+                }
+
+                return points;
+            }
+
+            // The words of a block reference, which the library meets nothing of, by their frames.
+            if (
+                cache?.Document is CadDocument drawing
+                && IsBlockEdge(other)
+                && ExplodedEdgeParts(other, cache).Any(IsWords)
+            )
+            {
+                var points = new List<GeoPoint3>();
+
+                foreach (DxfEntity part in ExplodedEdgeParts(other, cache))
+                {
+                    foreach (DxfEntity edge in IsWords(part) ? EdgeFrameOfWords(drawing, part) : new[] { part })
+                    {
+                        points.AddRange(Meet(curve, edge, extendOther, along, null, knownCurveZ));
+                    }
                 }
 
                 return points;

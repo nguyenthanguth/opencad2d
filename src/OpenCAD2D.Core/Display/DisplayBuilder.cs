@@ -4318,6 +4318,14 @@ namespace OpenCAD2D
                     return;
                 }
 
+                case DxfPolygonMesh grid when TryExplode(grid, out IReadOnlyList<DxfEntity> cells):
+                    // A polygon mesh is drawn by the edges of its cells, of a smoothed one those of its surface.
+                    foreach (DxfEntity part in cells)
+                    {
+                        Draw(part, frame, list, handle, shown);
+                    }
+
+                    return;
                 case DxfLeader leader when !AnnotativeVisible(leader, frame):
                     return;
                 case DxfLeader leader

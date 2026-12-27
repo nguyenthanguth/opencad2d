@@ -4,6 +4,34 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** STRETCH moves the vertices inside its window of 3D polylines, 3D faces and 3D meshes, as AutoCAD 2021 does (a
+spline-fitted one by its frame); they stayed where they were. A polygon mesh is drawn by the edges of its cells; only a dot
+showed. A 3D mesh has a grip at each point.
+
+**FIXED.** A TEXT or an MTEXT cuts TRIM and EXTEND by the frame round its words, and a spline selected among the edges is
+extended to where it meets itself, as AutoCAD 2021 does. Of 200 random crossings and fences, 33 differ from AutoCAD now
+instead of 40.
+
+**FIXED.** ARRAYPATH turns the items on a climbing leg of a 3D polyline as AutoCAD 2021 does, and by 180 degrees where the
+path starts straight up; they were turned by the leg's heading in plan, up to 180 degrees off. ARRAYEDIT leaves the items of
+eight such arrays made by AutoCAD as they are, within 0.02 degrees.
+
+**FIXED.** GCTANGENT keeps the radius and moves the free circle, arc or line, also where the second object is the fixed one,
+which said `Constraints cannot be satisfied.`; GCEQUAL of polyline segments fixed whole slides one free vertex, both as
+AutoCAD 2021 does.
+
+**FIXED.** A drawing with constraints saved after a solve could fail AutoCAD's AUDIT in DWG (2 errors), and lose constraints
+read from DXF: a number moved by too little to be written was still counted on by the others, leaving two equal lines unlike
+by 3.6E-9.
+
+**FIXED.** An attribute of a block reference asked for by its handle (Properties, Remote, MCP) shows its rows and takes a
+typed value; it answered `No selection`.
+
+**CHANGED.** LAYUNISO puts every layer back as it was on, frozen and locked before the last LAYISO, as AutoCAD 2021 does; it
+turned on or unlocked only what LAYISO had changed, those of every LAYISO since the last LAYUNISO.
+
+**FIXED.** A hatch pick in a room beside 20,000 blocks that each hold a RAY takes 0.39 s instead of 0.86 s.
+
 **FIXED.** A constraint asked again on the same objects is answered `The constraint already exists on the selected objects.`,
 as AutoCAD 2021 answers it; it was refused as over-constraining, or added twice. Between objects held by fixes GCHORIZONTAL,
 GCVERTICAL, GCPARALLEL, GCPERPENDICULAR, GCCOLLINEAR, GCCONCENTRIC, GCTANGENT and GCEQUAL (of lines fixed whole GCEQUAL is

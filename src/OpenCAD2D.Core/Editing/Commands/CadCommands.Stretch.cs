@@ -469,6 +469,16 @@ namespace OpenCAD2D
 
                     return held;
                 }
+                case DxfPolyline3d solid:
+                    // Every vertex, of a spline-fitted one those of its frame, as AutoCAD 2021 stretches them.
+                    return CadGrips.FrameOf(solid).Select(v => inside(v.Position)).ToArray();
+                case DxfFace face:
+                    return Enumerable.Range(0, 4).Select(i => inside(face.GetVertexAt((short)i))).ToArray();
+                case DxfPolygonMesh mesh when mesh.PolyMeshType == DxfPolyMeshType.SimpleMesh:
+                    // A smoothed mesh is left to its box: AutoCAD 2021 moves no point of it, and takes it whole only.
+                    return mesh.Select(v => inside(v.Position)).ToArray();
+                case DxfPolyFaceMesh mesh:
+                    return mesh.OfType<DxfPolyFaceMeshVertex>().Select(v => inside(v.Position)).ToArray();
                 case DxfSpline spline when !spline.IsNull:
                 {
                     int count = CadGrips.SplineGripCount(spline);
@@ -729,6 +739,75 @@ namespace OpenCAD2D
                 case DxfSpline spline:
                     StretchSpline(spline, held, by);
                     break;
+
+                case DxfPolyline3d solid:
+                {
+                    // Its z moves too, and a spline-fitted one is fitted again about its frame (AutoCAD 2021).
+                    DxfPoly3dType type = solid.PolyType;
+
+                    if (type != DxfPoly3dType.SimplePoly)
+                    {
+                        solid.Straighten();
+                    }
+
+                    List<DxfPolylineVertex3d> frame = CadGrips.FrameOf(solid);
+
+                    for (int i = 0; i < held.Length && i < frame.Count; i++)
+                    {
+                        if (held[i])
+                        {
+                            frame[i].Position = frame[i].Position + by;
+                        }
+                    }
+
+                    if (type != DxfPoly3dType.SimplePoly)
+                    {
+                        solid.ConvertToPolyType(type);
+                    }
+
+                    break;
+                }
+
+                case DxfFace face:
+                    for (short i = 0; i < 4 && i < held.Length; i++)
+                    {
+                        if (held[i])
+                        {
+                            face.SetVertexAt(i, face.GetVertexAt(i) + by);
+                        }
+                    }
+
+                    break;
+
+                case DxfPolygonMesh mesh:
+                {
+                    List<DxfPolygonMeshVertex> points = mesh.ToList();
+
+                    for (int i = 0; i < held.Length && i < points.Count; i++)
+                    {
+                        if (held[i])
+                        {
+                            points[i].Position = points[i].Position + by;
+                        }
+                    }
+
+                    break;
+                }
+
+                case DxfPolyFaceMesh mesh:
+                {
+                    List<DxfPolyFaceMeshVertex> points = mesh.OfType<DxfPolyFaceMeshVertex>().ToList();
+
+                    for (int i = 0; i < held.Length && i < points.Count; i++)
+                    {
+                        if (held[i])
+                        {
+                            points[i].Position = points[i].Position + by;
+                        }
+                    }
+
+                    break;
+                }
 
                 case DxfDimension measured when HeldByPoints(measured):
                     StretchMeasured(measured, held, new GeoVector2(by.X, by.Y));

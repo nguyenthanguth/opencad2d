@@ -301,6 +301,18 @@ namespace OpenCAD2D
                 constraint.Kind == CadGeoKind.Symmetric
                     ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) { constraint.Refs[2].Handle }
                     : null;
+            // GCTANGENT keeps the radii, as AutoCAD 2021: a circle of radius 30 touching a fixed one of 20 moves its centre to 50
+            // from the other's. GCEQUAL of fixed polyline segments moves one free vertex of the second along its line.
+            HashSet<string> radii =
+                constraint.Kind == CadGeoKind.Tangent
+                    ? new HashSet<string>(
+                        constraint.Refs.Where(r => IsRound(work, r)).Select(r => r.Handle),
+                        StringComparer.OrdinalIgnoreCase
+                    )
+                    : null;
+            IReadOnlyDictionary<string, HashSet<int>> freed =
+                pivotVars == null ? FreeVertexOfEqual(c, work, constraint) : null;
+            pivotVars = pivotVars ?? freed;
             CadSolveResult before = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars);
 
             if (!before.Succeeded)
@@ -323,7 +335,25 @@ namespace OpenCAD2D
                     work.Shapes[moved.Key] = moved.Value;
                 }
 
-                result = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars);
+                result = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars, keepRadii: radii);
+
+                // Where that vertex cannot move, a dimension on its segment holding it, the first object gives way.
+                if (!result.Succeeded && freed != null)
+                {
+                    pivotVars = null;
+                    result = CadConstraints.Solve(work, held, anchor, keepRadii: radii);
+                }
+
+                // Of GCTANGENT the free object moves, the first picked too where the second is fixed: a line then moves by
+                // both its ends alike.
+                if (!result.Succeeded && constraint.Kind == CadGeoKind.Tangent)
+                {
+                    var level = constraint
+                        .Refs.Where(r => IsLine(work, r))
+                        .ToDictionary(r => r.Handle, r => new HashSet<int>(), StringComparer.OrdinalIgnoreCase);
+                    result = CadConstraints.Solve(work, held, null, pivotVars: level, keepRadii: radii);
+                    anchor = result.Succeeded ? null : anchor;
+                }
             }
             finally
             {
@@ -453,6 +483,50 @@ namespace OpenCAD2D
                 > AddedRedundancy(work, constraint, held, anchor, pivotVars, g =>
                     Uncounted(g) || g.Kind == CadGeoKind.Fix
                 );
+        }
+
+        // For GCEQUAL of two segments fixed whole, one of them a polyline's: every number held heavy but those of the one
+        // vertex AutoCAD 2021 slides along the second's line, its end where no other segment joins it there, else its start.
+        private static IReadOnlyDictionary<string, HashSet<int>> FreeVertexOfEqual(
+            CadCommandContext c,
+            CadConstraints.Work work,
+            CadGeoConstraint constraint
+        )
+        {
+            if (
+                constraint.Kind != CadGeoKind.EqualLength
+                || constraint.Refs.Count != 2
+                || !constraint.Refs.Any(r => work.Shapes[r.Handle].Kind == CadShapeKind.Polyline)
+                || !constraint.Refs.All(r => IsLine(work, r) && IsHeldByFixes(c, work, r, false))
+            )
+            {
+                return null;
+            }
+
+            CadRef second = constraint.Refs[1];
+            CadShape shape = work.Shapes[second.Handle];
+            int start = 0;
+            int end = 1;
+            bool moveStart = false;
+
+            if (shape.Kind == CadShapeKind.Polyline)
+            {
+                start = second.Segment;
+                end = (second.Segment + 1) % shape.Vertices;
+                moveStart = !shape.Closed && start == 0 && end < shape.Vertices - 1;
+            }
+
+            var held = new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadRef r in constraint.Refs)
+            {
+                held[r.Handle] = new HashSet<int>(Enumerable.Range(0, work.Shapes[r.Handle].Values.Length));
+            }
+
+            int moving = moveStart ? start : end;
+            held[second.Handle].Remove(2 * moving);
+            held[second.Handle].Remove(2 * moving + 1);
+            return held;
         }
 
         private static bool IsPointFix(CadGeoConstraint g) => g.Kind == CadGeoKind.Fix && g.Refs[0].IsPoint;

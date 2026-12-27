@@ -407,6 +407,8 @@ namespace OpenCAD2D
                             EmitCurveRaws(overlappingCurves, localRaws, tolerance, tol);
                         }
 
+                        DropIdleEndless(localRaws, searchBox, tol);
+
                         var localGraph = new Graph(tol);
                         localGraph.Build(localRaws, gap, pixel);
                         List<Cycle> localCycles = localGraph.Trace();
@@ -3422,6 +3424,37 @@ namespace OpenCAD2D
             /// <summary>Gets the boxes of the blocks as an INSERT placed alike along its axes holds them.</summary>
             internal Dictionary<DxfBlockTableRecord, BlockBoxEntry> Similar { get; } =
                 new Dictionary<DxfBlockTableRecord, BlockBoxEntry>();
+        }
+
+        // Takes out the RAYs and XLINEs where not one of them comes near the search box or any finite edge traced with it:
+        // they can cut none of those, so no point of a boundary moves with them gone. Among 20 000 blocks that each hold a RAY,
+        // a pick in a room of four lines beside them cut them all with one another, 0.8 s.
+        private static void DropIdleEndless(List<Raw> raws, DisplayBox searchBox, double tol)
+        {
+            double minX = searchBox.MinX,
+                minY = searchBox.MinY,
+                maxX = searchBox.MaxX,
+                maxY = searchBox.MaxY;
+
+            foreach (Raw raw in raws)
+            {
+                if (!raw.FarStart && !raw.FarEnd)
+                {
+                    minX = Math.Min(minX, raw.MinX);
+                    minY = Math.Min(minY, raw.MinY);
+                    maxX = Math.Max(maxX, raw.MaxX);
+                    maxY = Math.Max(maxY, raw.MaxY);
+                }
+            }
+
+            bool Idle(Raw raw) =>
+                raw.MaxX < minX - tol || raw.MinX > maxX + tol || raw.MaxY < minY - tol || raw.MinY > maxY + tol;
+
+            // All or none: one that comes near is cut by the others far off, which moves its pieces in the last digits.
+            if (raws.TrueForAll(raw => !raw.FarStart && !raw.FarEnd || Idle(raw)))
+            {
+                raws.RemoveAll(raw => raw.FarStart || raw.FarEnd);
+            }
         }
 
         private static bool InsertMayOverlapBox(
