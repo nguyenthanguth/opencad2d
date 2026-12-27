@@ -2800,7 +2800,15 @@ namespace OpenCAD2D
             // centred on it and at a jog; and outside, the short lines the arrowheads stand on and the line run on to words there.
             var segments = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
 
-            if (layout.SuppressedSpanLine.HasValue)
+            // With its arrowheads left out by DIMSOXD and one half suppressed, the line stays whole, the words on it or not
+            // (AutoCAD 2021: "8" on a line of 8 under DIMTIX and DIMSD1).
+            bool wholeLine = layout.ArrowsSuppressed && style.Dimsd1 != style.Dimsd2;
+
+            if (wholeLine)
+            {
+                segments.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(q1, q2));
+            }
+            else if (layout.SuppressedSpanLine.HasValue)
             {
                 segments.Add(layout.SuppressedSpanLine.Value);
             }
@@ -2871,7 +2879,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (!suppressedWords && layout.Break > 0.0)
+            if (!wholeLine && !suppressedWords && layout.Break > 0.0)
             {
                 segments = Broken(segments, layout.Middle, along, layout.Break);
             }
@@ -2879,9 +2887,12 @@ namespace OpenCAD2D
             int jogFrom = segments.Count;
             int jogTo = segments.Count;
 
-            if (jog.HasValue && jogHeight > 0.0)
+            double? jogged =
+                jog.HasValue && jogHeight > 0.0 ? JogPlace(layout, jog.Value, q1, q2, along, arrow, jogHeight) : null;
+
+            if (jogged.HasValue)
             {
-                GeoPoint2 at = Foot(jog.Value, q1, along, 0.0);
+                GeoPoint2 at = q1 + along * jogged.Value;
                 segments = Broken(segments, at, along, jogHeight / 2.0);
                 jogFrom = segments.Count;
                 var square = new GeoVector2(-along.Y, along.X);
@@ -2973,7 +2984,8 @@ namespace OpenCAD2D
             {
                 GeoPoint2 tip = end == 0 ? q1 : q2;
                 GeoVector2 outward = end == 0 ? -along : along;
-                GeoPoint2 back = tip + outward * arrow;
+                // The short line of a head that takes no room starts at the extension line itself.
+                GeoPoint2 back = CadArrowheads.TakesNoRoom(ArrowOf(style, ends[end])) ? tip : tip + outward * arrow;
                 int tail = segments.FindIndex(s =>
                     (s.Key - back).Length <= 1E-9 && (s.Value - (back + outward * arrow)).Length <= 1E-9
                 );
@@ -2986,7 +2998,9 @@ namespace OpenCAD2D
                     }
                 }
 
-                int run = segments.FindIndex(s => (s.Key - tip).Length <= 1E-9 && Dot(s.Value - back, outward) > arrow);
+                int run = segments.FindIndex(s =>
+                    (s.Key - tip).Length <= 1E-9 && Dot(s.Value - back, outward) > arrow + 1E-9
+                );
 
                 // One that reaches no further than the short line is that line: words just past a dimension too short for its
                 // arrowheads stand 2 of them, the gap and half their width out.
@@ -3114,6 +3128,54 @@ namespace OpenCAD2D
             picture.Add(Definition(p2));
             picture.Add(Definition(q2));
             return picture;
+        }
+
+        /// <summary>
+        /// Where along the line from its first end the jog of DIMJOGLINE is drawn, as AutoCAD 2021 places it: at the foot of
+        /// its point, kept clear of the arrowheads and of words that break the line, moved past the words to the side of the
+        /// first end; null for none where there is no room. On an unbroken line a point nearer the second end than an
+        /// arrowhead and half the jog draws none. A line 40 long with a jog 3.75 high has it from 4.375 to 35.625.
+        /// </summary>
+        private static double? JogPlace(
+            LinearLayout layout,
+            GeoPoint2 point,
+            GeoPoint2 q1,
+            GeoPoint2 q2,
+            GeoVector2 along,
+            double arrow,
+            double height
+        )
+        {
+            double length = Dot(q2 - q1, along);
+            double clear = arrow + height / 2.0;
+            double at = Dot(point - q1, along);
+            bool broken = layout.Break > 0.0;
+
+            if (!broken && length - at < clear - NearZero)
+            {
+                return null;
+            }
+
+            double low = clear;
+            double high = length - clear;
+
+            if (high < low - NearZero)
+            {
+                return null;
+            }
+
+            at = Math.Max(low, Math.Min(at, high));
+            double words = Dot(layout.Middle - q1, along);
+            double reach = layout.Break + height / 2.0;
+
+            if (!broken || at <= words - reach || at >= words + reach)
+            {
+                return at;
+            }
+
+            return words - reach >= low - NearZero ? words - reach
+                : words + reach <= high + NearZero ? words + reach
+                : (double?)null;
         }
 
         /// <summary>The landing of level words put past an extension line of a linear dimension (see <see cref="TryLanding"/>).</summary>
@@ -3346,11 +3408,9 @@ namespace OpenCAD2D
             // Turned words alone fit between the extension lines by the reach of their box (grown by the gap) along the line, not by
             // the chord the line takes through it: "100" 5.28 wide and 2.55 high, DIMGAP 0.625, turned 30 needs 7.55, turned 60 6.56.
             double needAlone = wordsAngle.HasValue || !level ? Reach(width, height, gap, inside - angle) : needText;
-            // Ticks want the gap either side of words on the line: "3" 1.64 wide under DIMGAP 0.625 keeps them in from 4.14.
-            double needArrows =
-                hasTicks ? (centred ? 2.0 * gap : 0.0)
-                : ticks ? 0.0
-                : 2.0 * (arrow + gap);
+            // Ticks, and the arrowheads that take no room, want the gap either side of words on the line: "3" 1.64 wide under
+            // DIMGAP 0.625 keeps them in from 4.14.
+            double needArrows = ticks ? (centred ? 2.0 * gap : 0.0) : 2.0 * (arrow + gap);
             double needBoth = centred ? needText + needArrows : Math.Max(needText, needArrows);
 
             // Turned words and the arrowheads both fit where the words fit alone and the line through them leaves room for the arrowheads:
@@ -3374,7 +3434,7 @@ namespace OpenCAD2D
                     && style.Dimtmove == 0
                     && style.Dimatfit < 2
                     && !style.Dimtix
-                    && !ticks
+                    && !HasTicks(style)
                     && (Dot(placed.Value - q1, along) < -NearZero || Dot(placed.Value - q1, along) > length + NearZero);
                 arrowsInside = needArrows <= length && !past;
             }
@@ -3407,12 +3467,37 @@ namespace OpenCAD2D
             }
 
             layout.ArrowsInside = arrowsInside;
-            // DIMSOXD leaves out the arrowheads that would stand outside while the words stay inside, DIMTIX or not.
-            // Words put past an extension line keep them.
+            // Words put between the lines by hand, on a line shorter than two arrowheads and two gaps, and hanging past one
+            // of them, turn arrowheads that take no room out as well: tails both sides, the line left whole.
+            bool hanging = false;
+
+            if (
+                placed.HasValue
+                && ticks
+                && !HasTicks(style)
+                && centred
+                && style.Dimtmove == 0
+                && length < 2.0 * (arrow + gap)
+            )
+            {
+                double stands = Dot(placed.Value - q1, along);
+                double hang = width / 2.0 + gap;
+                hanging =
+                    stands >= -NearZero
+                    && stands <= length + NearZero
+                    && (stands < hang || stands > length - hang)
+                    && 2.0 * hang < length;
+                arrowsInside &= !hanging;
+                layout.ArrowsInside = arrowsInside;
+            }
+
+            // DIMSOXD leaves out the arrowheads that would stand outside while the words stay between the extension lines,
+            // DIMTIX or not. Words put past an extension line under DIMTMOVE 0 keep them.
             bool between =
                 !placed.HasValue
+                || style.Dimtmove != 0
                 || (Dot(placed.Value - q1, along) >= -NearZero && Dot(placed.Value - q1, along) <= length + NearZero);
-            layout.ArrowsSuppressed = !arrowsInside && style.Dimsoxd && (style.Dimtix || (textInside && between));
+            layout.ArrowsSuppressed = !arrowsInside && style.Dimsoxd && between && (style.Dimtix || textInside);
             bool arrowsOut = !arrowsInside && !layout.ArrowsSuppressed && !ticks;
             var readable = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
             var above = new GeoVector2(-readable.Y, readable.X);
@@ -3445,7 +3530,7 @@ namespace OpenCAD2D
             bool over = !textInside && !placed.HasValue && style.Dimtmove != 0;
 
             // A tick takes none of its line, which runs an arrowhead out from the extension line itself.
-            bool tailed = arrowsOut || (hasTicks && !arrowsInside && !layout.ArrowsSuppressed);
+            bool tailed = arrowsOut || (ticks && !arrowsInside && !layout.ArrowsSuppressed);
             double tailFrom = hasTicks ? 0.0 : arrow;
 
             for (int end = 1; end <= 2 && tailed; end++)
@@ -3506,14 +3591,24 @@ namespace OpenCAD2D
                 // Words between the lines of a dimension too short for its arrowheads that would break all of it away leave it
                 // whole: "2" on a line of 2.
                 bool whole =
-                    !ticks && needArrows > length && 2.0 * half >= length && put > NearZero && put < length - NearZero;
+                    !HasTicks(style)
+                    && (ticks || needArrows > length)
+                    && 2.0 * half >= length
+                    && put > NearZero
+                    && put < length - NearZero;
+                // Arrowheads DIMSOXD left out leave the line whole too under words hanging past one of its ends.
+                whole |=
+                    layout.ArrowsSuppressed
+                    && put > NearZero
+                    && put < length - NearZero
+                    && (put < width / 2.0 + gap || put > length - width / 2.0 - gap);
 
                 if (style.Dimtmove == 0 && !level && !wordsAngle.HasValue && put >= -1E-9 && put <= length + 1E-9)
                 {
                     layout.Angle = inside;
                     layout.At = q1 + along * put;
                     layout.Middle = layout.At;
-                    layout.Break = breaks && !whole ? half : 0.0;
+                    layout.Break = breaks && !whole && !hanging ? half : 0.0;
 
                     // Under DIMTAD 2 and 3 one line stands off the line, on the side DIMTAD says, by half the reach of its level box
                     // across it, which leaves it whole: "30" on a line at 30 degrees 2.85 out from the point given, at 60
@@ -3596,7 +3691,8 @@ namespace OpenCAD2D
                     style.Dimsd1 || style.Dimsd2
                 );
 
-                if (whole)
+                // Words moved free of their line leave it whole where the arrowheads stand outside.
+                if (whole || hanging || style.Dimtmove != 0 && !layout.ArrowsInside && !(style.Dimsd1 || style.Dimsd2))
                 {
                     layout.Break = 0.0;
                 }
@@ -5198,7 +5294,7 @@ namespace OpenCAD2D
         /// </summary>
         internal static string BlockWords(DxfDimStyleTableRecord style, string words)
         {
-            if (string.IsNullOrEmpty(words) || style.Dimtol || style.Dimlim)
+            if (words == null || style.Dimtol || style.Dimlim)
             {
                 return words;
             }

@@ -1772,6 +1772,11 @@ inside and the arrowheads go out: "12" of opencad2d widened 1.8 times, 5.188 wid
 apart. DIMTVP lifts the words of DIMTAD 0 by that many times their height, the line
 broken about them below 0.7; a DIMGAP below nought draws a box round the words, the gap clear of them.
 
+Arrowheads that take no room never count as ones that do not fit. DIMJOGLINE's jog stands between the
+arrowheads and clear of the words, and none is drawn where there is no room: on a line 40 long it can be from 4.375 to
+35.625 along. STRETCH takes an arc length by the ends of its arc and a jogged radius by the centre it is drawn from. DIMTEDIT
+of a radius with level words under DIMTMOVE 1 takes the leader to where the landing through the point meets the radius.
+
 DIMTMOVE says where words go that the fit moves out or DIMTEDIT puts by hand. Under 0 they stand beside the line, which
 DIMTEDIT moves to run through the point given, the words above it there (on it for DIMTAD 0, the line broken a gap
 clear of them, and run on to a gap short of them past an end); kept level by DIMTOH past an end, they stand on a level

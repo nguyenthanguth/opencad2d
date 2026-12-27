@@ -1101,13 +1101,22 @@ namespace OpenCAD2D
 
                     break;
                 case DxfRadialDimension radial:
-                    at = dimension.Dimtmove == 2 ? at : OnLine(P2(radial.Center), P2(radial.ChordPoint), at);
-                    break;
-                case DxfDiametricDimension diametric:
                     at =
                         dimension.Dimtmove == 2
                             ? at
-                            : OnLine(P2(diametric.FarChordPoint), P2(diametric.ChordPoint), at);
+                            : LevelLeaderPoint(dimension, P2(radial.Center), P2(radial.ChordPoint), at)
+                                ?? OnLine(P2(radial.Center), P2(radial.ChordPoint), at);
+                    break;
+                case DxfDiametricDimension diametric:
+                    var middle = new GeoPoint2(
+                        (diametric.ChordPoint.X + diametric.FarChordPoint.X) / 2.0,
+                        (diametric.ChordPoint.Y + diametric.FarChordPoint.Y) / 2.0
+                    );
+                    at =
+                        dimension.Dimtmove == 2
+                            ? at
+                            : LevelLeaderPoint(dimension, middle, P2(diametric.ChordPoint), at)
+                                ?? OnLine(P2(diametric.FarChordPoint), P2(diametric.ChordPoint), at);
                     break;
                 case DxfPoint3AngularDimension three:
                     three.ArcPoint = ArcPointByWords(dimension, three.ArcPoint, at, false);
@@ -1124,6 +1133,46 @@ namespace OpenCAD2D
 
             dimension.TextPosition = P3(at);
             SettleRadial(dimension, at);
+        }
+
+        /// <summary>
+        /// Under DIMTMOVE 1 with the words level (DIMTIH and DIMTOH) AutoCAD 2021's DIMTEDIT runs the leader of a radius or a
+        /// diameter to where the level landing through the point given meets the radius's line, no nearer the circle than two
+        /// arrowheads: a radius of 33.7 at 17 degrees with the point 10.5 above its centre has it 35.3 along, taken out to 38.7.
+        /// Null for any other style and for a line within 15 degrees of level, where the point is taken to the line as it is.
+        /// </summary>
+        private static GeoPoint2? LevelLeaderPoint(
+            DxfDimension dimension,
+            GeoPoint2 center,
+            GeoPoint2 chord,
+            GeoPoint2 at
+        )
+        {
+            DxfDimStyleTableRecord data = ShownStyle(dimension);
+            double radius = (chord - center).Length;
+
+            if (data.Dimtmove != 1 || !data.Dimtih || !data.Dimtoh || radius <= 1E-12)
+            {
+                return null;
+            }
+
+            GeoVector2 way = (chord - center) / radius;
+
+            // A line within 15 degrees of level takes the landing another way.
+            if (Math.Abs(way.Y) <= Math.Sin(Math.PI / 12.0))
+            {
+                return null;
+            }
+
+            double along = (at.Y - center.Y) / way.Y;
+            double clear = 2.0 * ArrowSize(data, data.Dimscale > 0.0 ? data.Dimscale : 1.0);
+
+            if (Math.Abs(along - radius) < clear)
+            {
+                along = along < radius ? radius - clear : radius + clear;
+            }
+
+            return center + way * along;
         }
 
         /// <summary>
@@ -1251,8 +1300,11 @@ namespace OpenCAD2D
             double gap = Math.Abs(data.Dimgap) * scale;
             double head = ArrowSize(data, scale);
             // Arrowheads that do not fit between the extension lines, a line shorter than two of them and two gaps, stand
-            // outside and take their tails too: words put between the lines go to the middle.
-            bool outside = !HasTicks(data) && high - low < 2.0 * (head + gap) - NearZero;
+            // outside and take their tails too. Ticks and the arrowheads that take no room never count so.
+            bool sizeless =
+                CadArrowheads.TakesNoRoom(ArrowOf(data, DxfDimArrowFlag.FirstArrow))
+                && CadArrowheads.TakesNoRoom(ArrowOf(data, DxfDimArrowFlag.SecondArrow));
+            bool outside = !HasTicks(data) && !sizeless && high - low < 2.0 * (head + gap) - NearZero;
             double arrow = head * (outside || data.Dimatfit < 2 ? 2.0 : 1.0);
             double half = width / 2.0 + gap;
             double room;
@@ -1286,7 +1338,11 @@ namespace OpenCAD2D
                 return at;
             }
 
-            if (outside && low < -NearZero && high > NearZero)
+            // Words put between the lines of such a dimension go to the middle; not under DIMTIX or DIMSOXD, which keep them.
+            // Words that take such a sizeless dimension's whole line go to the middle too.
+            bool filling = !HasTicks(data) && sizeless && 2.0 * half >= high - low;
+
+            if ((outside && !data.Dimtix && !data.Dimsoxd || filling) && low < -NearZero && high > NearZero)
             {
                 return at + along * ((low + high) / 2.0);
             }
@@ -1347,7 +1403,7 @@ namespace OpenCAD2D
         {
             DxfDimStyleTableRecord data = ShownStyle(dimension);
 
-            if (data.Dimtmove != 0)
+            if (data.Dimtmove == 2)
             {
                 return;
             }

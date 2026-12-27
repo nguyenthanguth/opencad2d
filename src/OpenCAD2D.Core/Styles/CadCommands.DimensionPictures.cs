@@ -352,34 +352,11 @@ namespace OpenCAD2D
             }
 
             DropLineweights(dimension.Item.File, picture);
-            FillTogether(block, picture);
+            Fill(block, picture);
 
             dimension.ClearDimBlockPosition();
             BreakAgain(dimension);
             return true;
-        }
-
-        /// <summary>
-        /// <see cref="Fill(DxfBlockTableRecord, List{DxfEntity})"/> with the picture's records put into the file at once: the
-        /// blocks a session makes share one list of records, and each entity appended alone moved every record after it, so that
-        /// ROTATE of 2,000 dimensions spent 0.27 s of 1.9 s in moving them.
-        /// </summary>
-        private static void FillTogether(DxfBlockTableRecord block, List<DxfEntity> picture)
-        {
-            var file = block.Item?.File;
-            bool held = file != null && file.BeginBulkPlace(block.EntitySpace?.Block);
-
-            try
-            {
-                Fill(block, picture);
-            }
-            finally
-            {
-                if (held)
-                {
-                    file.EndBulkPlace();
-                }
-            }
         }
 
         /// <summary>Whether the record of a dimension that has no block names none, or an anonymous one (group 2).</summary>
@@ -985,6 +962,61 @@ namespace OpenCAD2D
             {
                 dimensions.Add(dimension);
             }
+        }
+
+        /// <summary>
+        /// Erases the picture of a linear or aligned dimension about to be turned whose level words (DIMTIH, DIMTOH) at their
+        /// default place are sure to have it drawn anew, so that the move does not turn what is then thrown away: ROTATE of
+        /// 2,000 spent a fifth of its time on that. True where it did, and the dimension is to be redrawn; false, and nothing
+        /// changed, for every other, which <see cref="CollectTurnedDimension"/> decides after the move as before.
+        /// </summary>
+        internal static bool EmptyToDrawAnew(
+            DxfEntity entity,
+            GeoTransform3 transform,
+            Tolerance tolerance,
+            Lazy<HashSet<string>> shared
+        )
+        {
+            if (
+                !(entity is DxfRotatedDimension || entity is DxfAlignedDimension)
+                || !(entity is DxfDimension dimension)
+                || !dimension.HasFlatNormal
+                || !Turns(transform, tolerance)
+                || transform.GetDeterminant() < 0.0
+                || dimension.Annotative == DxfAnnotativeStates.True
+                || !dimension.UsingDefaultTextPosition
+                || dimension.TextRotation != 0.0
+            )
+            {
+                return false;
+            }
+
+            DxfBlockTableRecord block = dimension.DimBlock;
+
+            // Only a picture of its own drawn as this draws one: R12's words are TEXT, and such a picture is carried.
+            if (
+                block == null
+                || !block.IsAnonymous
+                || !block.OfType<DxfMText>().Any()
+                || shared.Value.Contains(block.Name)
+            )
+            {
+                return false;
+            }
+
+            DxfDimStyleTableRecord data = dimension.GetDimstyleData();
+
+            if (!(data.Dimtih || data.Dimtoh))
+            {
+                return false;
+            }
+
+            foreach (DxfEntity old in block.ToList())
+            {
+                old.Erase();
+            }
+
+            return true;
         }
 
         /// <summary>Whether the picture of a dimension just turned differs from the one drawn anew (see the caller).</summary>

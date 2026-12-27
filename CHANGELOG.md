@@ -4,6 +4,23 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Arrowheads that take no room (`_NONE`, `_SMALL`, `_ARCHTICK` and the like) no longer count as arrowheads that
+do not fit: DIMTEDIT on a line of 4 leaves the words where AutoCAD 2021 does (7.99 past the line, not 10.49), and both short
+lines are drawn under words that hang past an end. DIMSOXD keeps words where they are put between the lines and leaves the
+line whole under one suppressed half.
+
+**CHANGED.** ROTATE of 2,000 dimensions with level words takes a fifth to a third less time: the old picture is no longer turned
+before it is drawn anew.
+
+**FIXED.** DIMJOGLINE's jog keeps clear of the arrowheads and the words, and is not drawn on a line with no room for it; Enter
+puts it where AutoCAD 2021 does (24.76 from the first extension line of a line 105.43 long).
+
+**FIXED.** STRETCH takes an arc length by an end of its arc and a jogged radius by its drawn centre, and writes the arc point
+of a 2-line angle a third of the way round from the second line, as AutoCAD 2021 does.
+
+**FIXED.** DIMTEDIT of a radius with level words under DIMTMOVE 1 runs the leader to where the landing through the point
+given meets the radius, as AutoCAD 2021 does. An empty line above `\X` is written `\A1;`.
+
 **FIXED.** DIMTEDIT on a dimension too short for its arrowheads puts the words as AutoCAD 2021 does: between the lines in
 the middle, past a line two arrowheads further out ("5" on a line of 5.25 at 11.70, not 9.20). Words put past a line under
 DIMATFIT 0 and 1 turn the arrowheads out, and DIMSD1 and DIMSD2 keep the line AutoCAD keeps.

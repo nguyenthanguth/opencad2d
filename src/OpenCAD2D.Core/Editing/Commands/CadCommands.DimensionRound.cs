@@ -2720,12 +2720,22 @@ namespace OpenCAD2D
 
             if (arrowsLeftOut)
             {
-                // DIMSOXD leaves out the arrowheads that do not fit and the arcs they stand on; without DIMTIX the arc between
-                // the rays stays, as AutoCAD 2021 draws an angle of 17 degrees 10 out, broken about words on it. An arc length
-                // keeps none.
-                if (!arcLength && !style.Dimtix && !(style.Dimsd1 || style.Dimsd2))
+                // DIMSOXD leaves out the arrowheads that do not fit and the arcs they stand on; the arc between the rays stays
+                // (under DIMTIX only with the words on the arc, along it, and neither half suppressed), as AutoCAD 2021 draws an angle of 17 degrees 10 out, broken about words on it and whole
+                // where DIMSD1 or DIMSD2 suppresses one half. An arc length keeps none.
+                if (
+                    !arcLength
+                    && !(style.Dimsd1 && style.Dimsd2)
+                    && (!style.Dimtix || style.Dimtad == 0 && !(style.Dimsd1 || style.Dimsd2 || style.Dimtih))
+                )
                 {
-                    if (breakTo > breakFrom && breakTo > from && breakFrom < to && (breakFrom > from || breakTo < to))
+                    if (
+                        !(style.Dimsd1 || style.Dimsd2)
+                        && breakTo > breakFrom
+                        && breakTo > from
+                        && breakFrom < to
+                        && (breakFrom > from || breakTo < to)
+                    )
                     {
                         if (breakFrom > from + 1E-12)
                         {

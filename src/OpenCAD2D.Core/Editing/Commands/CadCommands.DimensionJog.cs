@@ -154,8 +154,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Where AutoCAD puts a jog when Enter is pressed: halfway between the first extension line and the near end of the
-        /// words, on the line; halfway along it where the words stand elsewhere.
+        /// Where AutoCAD puts a jog when Enter is pressed: halfway between the back of the first arrowhead and the near end of
+        /// the gap in the line about the words, or their middle where they stand off the line; halfway along it where the words
+        /// stand elsewhere. On a line 105.43 long with "105.43" on it that is 24.76 from the first extension line.
         /// </summary>
         private static GeoPoint2 DefaultJog(DxfDimension dimension)
         {
@@ -178,17 +179,22 @@ namespace OpenCAD2D
             }
 
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();
-            double height = WordsHeight(data, data.Dimtxt, data.Dimscale > 0.0 ? data.Dimscale : 1.0);
+            double scale = data.Dimscale > 0.0 ? data.Dimscale : 1.0;
+            double height = WordsHeight(data, data.Dimtxt, scale);
             GeoPoint2 middle = P2(dimension.PicturePlacing(block).Transform(words.Location));
             double t = (middle - q1).X * along.X + (middle - q1).Y * along.Y;
-            double near = Math.Abs(t) - WordsWidth(data, words.Contents, height, out _) / 2.0;
+            double half =
+                data.Dimtad == 0
+                    ? WordsWidth(data, words.Contents, height, out _) / 2.0 + Math.Abs(data.Dimgap) * scale
+                    : 0.0;
+            double near = Math.Abs(t) - half;
 
             if (t <= 0.0 || t >= length || near <= 0.0)
             {
                 return q1 + along * (length / 2.0);
             }
 
-            return q1 + along * (Math.Sign(t) * near / 2.0);
+            return q1 + along * (Math.Sign(t) * (ArrowSize(data, scale) + near) / 2.0);
         }
 
         /// <summary>The point of a dimension's active jog, from its extended data (ACAD_DSTYLE_DIMJAG_POSITION); null where it has none or its jog is hidden (bit 0 clear).</summary>
