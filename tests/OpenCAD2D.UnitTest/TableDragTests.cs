@@ -68,7 +68,14 @@ namespace OpenCAD2D.UnitTest
             Near(P(0, -56), grips[6].Point);
             Near(P(317.5, -56), grips[7].Point);
             Near(P(158.75, -56), grips[8].Point);
-            Assert.True(CadGrips.Drag(document, handle, 8, P(158.75, -90)).Refused);
+
+            // AutoCAD 2021 breaks a whole table by this grip, breaking enabled or not: dragged below the table it enables
+            // breaking and the table stays whole.
+            Assert.True(CadGrips.Drag(document, handle, 8, P(158.75, -90)).Succeeded);
+            DxfTable table = Entity<DxfTable>(document, handle);
+            Assert.True(table.BreakEnabled);
+            Assert.Equal(56.0, table.TableBreakHeight, 9);
+            Assert.Equal(9, CadGrips.Of(table).Count);
         }
 
         [Fact]

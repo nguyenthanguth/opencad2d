@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -10,7 +11,9 @@ namespace OpenCAD2D
         /// <summary>
         /// A table's grips: the move grip at its top left corner, a column grip on its top edge at each line between two
         /// columns, the stretch grips at its top right (width), bottom left (height) and bottom right (both) corners, and the
-        /// table breaking grip at the middle of its bottom edge. A table of five columns has nine.
+        /// table breaking grip at the middle of its bottom edge. A table of five columns has nine. A table broken into pieces
+        /// has these on its first piece, then a grip at the top left of each later piece, and with Manual heights one at the
+        /// middle of that piece's bottom: three pieces of five columns have eleven, or thirteen.
         /// </summary>
         private static void TableGrips(DxfTable table, Action<CadGripKind, GeoPoint2, GeoVector2> add)
         {
@@ -19,9 +22,10 @@ namespace OpenCAD2D
                 return;
             }
 
+            var broken = table.BreakPieces();
             GeoPoint2[] corners = CadTableEditor.Corners(
                 table,
-                new DxfCellRange(0, 0, table.NumRows - 1, table.NumColumns - 1)
+                new DxfCellRange(0, 0, broken[0].Last, table.NumColumns - 1)
             );
             GeoVector2 across = Unit(corners[1] - corners[0], new GeoVector2(1.0, 0.0));
             GeoVector2 down = Unit(corners[3] - corners[0], new GeoVector2(0.0, -1.0));
@@ -42,6 +46,24 @@ namespace OpenCAD2D
                 new GeoPoint2((corners[2].X + corners[3].X) / 2.0, (corners[2].Y + corners[3].Y) / 2.0),
                 down
             );
+
+            if (broken.Count == 1)
+            {
+                return;
+            }
+
+            List<CadTableEditor.TablePiece> pieces = CadTableEditor.Pieces(table, broken);
+
+            for (int k = 1; k < pieces.Count; k++)
+            {
+                add(CadGripKind.TablePiece, pieces[k].TopLeft, default);
+
+                if (table.AllowManualHeights)
+                {
+                    GeoVector2 way = across * (table.Width / 2.0) + down * pieces[k].Height;
+                    add(CadGripKind.TablePieceHeight, pieces[k].TopLeft + way, down);
+                }
+            }
         }
 
         /// <summary>A vector of length one along a way, or the normalized fallback where the way has none.</summary>

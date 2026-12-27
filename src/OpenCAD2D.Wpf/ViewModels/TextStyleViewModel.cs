@@ -651,7 +651,7 @@ namespace OpenCAD2D.Wpf
             _preview
             ?? (
                 _preview = Read(out CadTextStyleSettings settings, out _)
-                    ? CadStylePreview.Text(settings, _document.Fonts, 516, 92)
+                    ? CadStylePreview.Text(settings, _document.Fonts, 516, 92, _document.FontFolder)
                     : null
             );
 
@@ -971,8 +971,12 @@ namespace OpenCAD2D.Wpf
 
             string path = _document.Fonts.Locate(name, _document.FontFolder);
 
-            // A TrueType file named by its file is drawn only where Windows has installed it, not from beside the drawing.
-            if (path != null && (!IsFontFile(name) || CadFonts.IsInstalled(path)))
+            // With a replacement font, a TrueType file named by its file is drawn only where Windows has installed it, not from
+            // beside the drawing; with none (FONTALT ".") it is drawn from the file.
+            if (
+                path != null
+                && (!IsFontFile(name) || _document.Fonts.Replacement.Length == 0 || CadFonts.IsInstalled(path))
+            )
             {
                 return true;
             }
