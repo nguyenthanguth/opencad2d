@@ -140,8 +140,7 @@ namespace OpenCAD2D
                 if (words[i] is DxfDBText text && plain[i] is DxfDBText held)
                 {
                     TextState was = TextState.Of(held);
-                    text.Normal = was.Normal;
-                    was.Mirrored(text, mirror);
+                    was.Mirrored(text, mirror, was.Normal);
                 }
                 else if (
                     words[i] is DxfMText lines
@@ -330,7 +329,7 @@ namespace OpenCAD2D
                     // Copied as it is, then put in place, so that its normal is never written turned over.
                     TextState was = TextState.Of(text);
                     return new ReadableMirror(GeoTransform3.Identity, null, then: moved =>
-                        was.Mirrored((DxfDBText)moved, mirror)
+                        was.Mirrored((DxfDBText)moved, mirror, ((DxfDBText)moved).Normal)
                     );
                 case DxfBlockReference insert:
                     var states = new List<TextState>();
@@ -363,9 +362,8 @@ namespace OpenCAD2D
                         {
                             if (i < states.Count && states[i] != null)
                             {
-                                // Mirrored with its INSERT, its normal turned over: put back, then in place.
-                                attribute.Normal = states[i].Normal;
-                                states[i].Mirrored(attribute, mirror);
+                                // Mirrored with its INSERT, its normal turned over: put back as it goes in place.
+                                states[i].Mirrored(attribute, mirror, states[i].Normal);
                             }
 
                             i++;
@@ -836,59 +834,69 @@ namespace OpenCAD2D
             /// Puts a copy of the text, still as it was, where a turn in the drawing's plane takes it, as MIRROR with MIRRTEXT 0
             /// leaves it: its points and its baseline turned with it.
             /// </summary>
-            public void Moved(DxfDBText text, GeoTransform3 turn)
-            {
-                double flip = Normal.Z > 0.0 ? 1.0 : -1.0;
-                GeoVector3 along = turn.Transform(new GeoVector3(flip * Math.Cos(_rotation), Math.Sin(_rotation), 0.0));
-                Place(text, turn, Math.Atan2(along.Y, flip * along.X));
-            }
+            public void Moved(DxfDBText text, GeoTransform3 turn) =>
+                Place(text, turn, TurnOf(turn), text.Normal, text.Oblique, text.IsMirroredInX, text.IsMirroredInY);
 
             /// <summary>
             /// Puts an attribute its INSERT has moved where <see cref="Moved"/> puts a copy still as it was: its normal, lean
             /// and flags as they were too.
             /// </summary>
-            public void Turned(DxfDBText text, GeoTransform3 turn)
-            {
-                text.Normal = Normal;
-                text.Oblique = _oblique;
-                text.IsMirroredInX = _backward;
-                text.IsMirroredInY = _upsideDown;
-                Moved(text, turn);
-            }
+            public void Turned(DxfDBText text, GeoTransform3 turn) =>
+                Place(text, turn, TurnOf(turn), Normal, _oblique, _backward, _upsideDown);
 
             /// <summary>
             /// Puts a copy of the text, still as it was, where MIRROR with MIRRTEXT 1 leaves it (<see cref="InPlane"/>): its
             /// points the mirrored ones, turned to its mirrored upright less a quarter turn, its lean as it was, written backwards
             /// or forwards again.
             /// </summary>
-            public void Mirrored(DxfDBText text, GeoTransform3 mirror)
+            /// <param name="text">The text put in place.</param>
+            /// <param name="mirror">The mirror.</param>
+            /// <param name="normal">The normal it is written with.</param>
+            public void Mirrored(DxfDBText text, GeoTransform3 mirror, GeoVector3 normal)
             {
                 GeoVector3 up = new GeoVector3(-Math.Sin(_rotation), Math.Cos(_rotation), 0.0);
 
                 // One down the Z axis is turned in the system of its plane, whose x axis runs against the world's.
                 double flip = Normal.Z > 0.0 ? 1.0 : -1.0;
                 up = mirror.Transform(new GeoVector3(flip * up.X, up.Y, 0.0));
-                Place(text, mirror, Math.Atan2(up.Y, flip * up.X) - (Math.PI / 2.0));
-                text.Oblique = _oblique;
-                text.IsMirroredInX = !_backward;
-                text.IsMirroredInY = _upsideDown;
+                double turn = Math.Atan2(up.Y, flip * up.X) - (Math.PI / 2.0);
+                Place(text, mirror, turn, normal, _oblique, !_backward, _upsideDown);
+            }
+
+            // Its turn after a turn in the drawing's plane: that of its baseline, turned with it.
+            private double TurnOf(GeoTransform3 turn)
+            {
+                double flip = Normal.Z > 0.0 ? 1.0 : -1.0;
+                GeoVector3 along = turn.Transform(new GeoVector3(flip * Math.Cos(_rotation), Math.Sin(_rotation), 0.0));
+                return Math.Atan2(along.Y, flip * along.X);
             }
 
             /// <summary>
-            /// Its points carried by a transformation, and its turn, written from nought to a whole turn; one within a hair of
-            /// nought or a whole turn written nought, as AutoCAD 2021 leaves it out.
+            /// Its plane, lean and flags, its points carried by a transformation and its turn, written from nought to a whole
+            /// turn (one within a hair of nought or a whole turn written nought, as AutoCAD 2021 leaves it out), all in one
+            /// call, which measures the words once.
             /// </summary>
-            private void Place(DxfDBText text, GeoTransform3 transform, double turn)
+            private void Place(
+                DxfDBText text,
+                GeoTransform3 transform,
+                double turn,
+                GeoVector3 normal,
+                double oblique,
+                bool backward,
+                bool upsideDown
+            )
             {
                 turn %= 2.0 * Math.PI;
                 turn = turn < 0.0 ? turn + (2.0 * Math.PI) : turn;
-                text.Rotation = turn <= 1E-12 || turn >= (2.0 * Math.PI) - 1E-12 ? 0.0 : turn;
-                text.Position = transform.Transform(_position);
-
-                if (_aligned)
-                {
-                    text.AlignmentPoint = transform.Transform(_alignment);
-                }
+                text.SetPlacement(
+                    normal,
+                    turn <= 1E-12 || turn >= (2.0 * Math.PI) - 1E-12 ? 0.0 : turn,
+                    oblique,
+                    backward,
+                    upsideDown,
+                    transform.Transform(_position),
+                    _aligned ? transform.Transform(_alignment) : (GeoPoint3?)null
+                );
             }
         }
     }

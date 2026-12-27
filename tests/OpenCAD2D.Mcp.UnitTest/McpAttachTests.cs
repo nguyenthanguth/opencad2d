@@ -150,6 +150,26 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
+        public async Task With_the_apps_start_tab_in_front_a_tool_says_so_and_not_that_no_drawing_is_open()
+        {
+            using TestApp app = TestApp.Start();
+            string path = Drawings.Plate(TestFolder.Make("starttab"));
+            await app.OpenAsync(path);
+            Assert.Equal("DONE", app.Tell("start"));
+            await using McpHarness harness = await Attach(app);
+
+            string message = await harness.FailAsync(
+                "add_line",
+                ("start", new[] { 0.0, 0.0 }),
+                ("end", new[] { 100.0, 100.0 })
+            );
+
+            Assert.Contains("Start tab", message);
+            Assert.Contains("plate.dxf", message);
+            Assert.DoesNotContain("no drawing open", message);
+        }
+
+        [Fact]
         public async Task An_agent_attached_to_an_app_opens_a_drawing_reads_it_and_draws_in_it()
         {
             using TestApp app = TestApp.Start();

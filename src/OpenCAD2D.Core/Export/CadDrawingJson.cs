@@ -566,6 +566,16 @@ namespace OpenCAD2D
                     json.EndArray();
                     json.Name("closed").Value(poly3d.Closed);
                     break;
+                case DxfHelix helix:
+                    json.Name("axisBase").Point(helix.AxisBasePoint, s);
+                    json.Name("start").Point(helix.StartPoint, s);
+                    json.Name("end").Point(helix.EndPoint, s);
+                    json.Name("baseRadius").Value(helix.BaseRadius * s);
+                    json.Name("topRadius").Value(helix.TopRadius * s);
+                    json.Name("turns").Value(helix.Turns);
+                    json.Name("turnHeight").Value(helix.TurnHeight * s);
+                    json.Name("counterclockwise").Value(helix.CounterClockwise);
+                    break;
                 case DxfSpline spline:
                     json.Name("degree").Value(spline.Degree);
                     json.Name("closed").Value(spline.Closed);

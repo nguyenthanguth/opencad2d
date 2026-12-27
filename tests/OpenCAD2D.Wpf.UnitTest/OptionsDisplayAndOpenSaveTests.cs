@@ -72,7 +72,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                 "Show extended ToolTips",
                 "Number of seconds to delay",
                 "Show rollover ToolTips",
-                "Display File Tabs",
                 "Rendered object smoothness",
                 "Contour lines per surface",
                 "Pan and zoom with raster & OLE",
@@ -85,6 +84,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.False(row.IsEnabled, label);
                 Assert.Equal("Not available in OpenCAD2D yet.", row.ToolTip);
             }
+
+            Assert.True(Row(dialog, "Display", "Display File Tabs").IsEnabled);
+            Assert.True(Row(dialog, "Display", "Show transparency (TRANSPARENCYDISPLAY)").IsEnabled);
 
             GlobalSettingButton fonts = dialog
                 .SelectedTab.Rows.SelectMany(r => r.Buttons)

@@ -198,10 +198,10 @@ namespace OpenCAD2D.Wpf
             }
 
             own.Opacity = 0.4;
-            List<Rect> others = OtherPlaces(tab);
+            List<Rect> others = OtherPlaces(tab).Shown;
             int at = DropIndex(x, others);
             double bar =
-                others.Count == 0 ? 0.0
+                others.Count == 0 ? own.TranslatePoint(new Point(), Tabs).X
                 : at < others.Count ? others[at].Left - 1.0
                 : others[others.Count - 1].Right + 1.0;
             var mark = new Rectangle
@@ -230,14 +230,38 @@ namespace OpenCAD2D.Wpf
             Overlay.Children.Add(lifted);
         }
 
-        private List<Rect> OtherPlaces(FileTabViewModel dragged) =>
-            Tabs
-                .Items.Cast<FileTabViewModel>()
-                .Where(t => !t.IsStart && t != dragged)
-                .Select(t => Tabs.ItemContainerGenerator.ContainerFromItem(t) as FrameworkElement)
-                .Where(c => c != null)
-                .Select(c => new Rect(c.TranslatePoint(new Point(), Tabs), c.RenderSize))
-                .ToList();
+        // The places of the other drawings' tabs that are shown, and how many of the others are scrolled out before them; a
+        // tab not shown is arranged far to the left, whichever side of those shown it is on.
+        private (int Before, List<Rect> Shown) OtherPlaces(FileTabViewModel dragged)
+        {
+            int before = 0;
+            var shown = new List<Rect>();
+
+            foreach (FileTabViewModel tab in Tabs.Items.Cast<FileTabViewModel>())
+            {
+                if (
+                    tab.IsStart
+                    || tab == dragged
+                    || !(Tabs.ItemContainerGenerator.ContainerFromItem(tab) is FrameworkElement own)
+                )
+                {
+                    continue;
+                }
+
+                var place = new Rect(own.TranslatePoint(new Point(), Tabs), own.RenderSize);
+
+                if (place.Left >= -1000.0)
+                {
+                    shown.Add(place);
+                }
+                else if (shown.Count == 0)
+                {
+                    before++;
+                }
+            }
+
+            return (before, shown);
+        }
 
         private void OnUp(object sender, MouseButtonEventArgs e)
         {
@@ -248,12 +272,7 @@ namespace OpenCAD2D.Wpf
 
             if (dropped)
             {
-                // Among the drawings shown; those scrolled out before them stay before.
-                List<Rect> others = OtherPlaces(tab);
-                List<FileTabViewModel> drawings = Model.FileTabs.Where(t => !t.IsStart && t != tab).ToList();
-                int before = others.Count(r => r.Left < -1000.0);
-                index = before + DropIndex(x, others.Where(r => r.Left >= -1000.0).ToList());
-                index = Math.Min(index, drawings.Count);
+                index = DropPlace(tab, x);
             }
 
             EndDrag();
@@ -262,6 +281,16 @@ namespace OpenCAD2D.Wpf
             {
                 Model?.MoveTab(tab, index);
             }
+        }
+
+        /// <summary>The place among the drawings a tab dropped at <paramref name="x"/> takes.</summary>
+        internal int DropPlace(FileTabViewModel tab, double x)
+        {
+            // Among the drawings shown; those scrolled out before them stay before. With no other shown it keeps its place.
+            (int before, List<Rect> shown) = OtherPlaces(tab);
+            return shown.Count == 0
+                ? Model.FileTabs.Where(t => !t.IsStart).ToList().IndexOf(tab)
+                : before + DropIndex(x, shown);
         }
 
         private void OnDragKey(object sender, KeyEventArgs e)

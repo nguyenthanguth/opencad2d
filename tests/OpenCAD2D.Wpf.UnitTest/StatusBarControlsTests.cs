@@ -47,6 +47,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                                 "OTRACK",
                                 "OSNAP",
                                 "LWT",
+                                "TPY",
                                 "SC",
                                 "QP",
                             },
@@ -61,6 +62,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         Assert.True(model.Toggles.Single(t => t.Name == "LWT").IsShown);
                         Assert.False(model.Toggles.Single(t => t.Name == "QP").IsShown);
                         Assert.False(model.Toggles.Single(t => t.Name == "SC").IsShown);
+                        Assert.False(model.Toggles.Single(t => t.Name == "TPY").IsShown);
 
                         Assert.NotNull(workspace.FindName("AnnotationVisibilityButton"));
                         Assert.NotNull(workspace.FindName("AutoScaleButton"));
@@ -180,7 +182,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         ContextMenu menu = workspace.BuildStatusCustomizationMenu();
                         Assert.NotNull(menu);
                         List<MenuItem> items = menu.Items.OfType<MenuItem>().ToList();
-                        Assert.Equal(20, items.Count);
+                        Assert.Equal(21, items.Count);
                         Assert.Equal(MainViewModel.StatusBarCustomizationItems, items.Select(i => (string)i.Header));
                         Assert.All(items, i => Assert.True(i.StaysOpenOnClick));
 
@@ -189,6 +191,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         Assert.True(items.Single(i => (string)i.Header == "Clean Screen").IsChecked);
                         Assert.False(items.Single(i => (string)i.Header == "Quick Properties").IsChecked);
                         Assert.False(items.Single(i => (string)i.Header == "Selection Cycling").IsChecked);
+                        Assert.False(items.Single(i => (string)i.Header == "Transparency").IsChecked);
 
                         // Unticking Clean Screen hides it and saves sorted StatusBarItems.
                         items.Single(i => (string)i.Header == "Clean Screen").Command.Execute(null);
@@ -214,6 +217,43 @@ namespace OpenCAD2D.Wpf.UnitTest
                     {
                         workspace.DrawingCanvas.Dispose();
                     }
+                }
+            });
+        }
+
+        [Fact]
+        public void Transparency_IsHiddenForAListSavedBeforeItWas_UntilItIsAskedFor()
+        {
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    string settingsPath = Path.Combine(folder.FullPath, "settings.json");
+                    var old = new GlobalSettings { StatusBarItems = new[] { "Clean Screen", "Selection Cycling" } };
+                    old.Save(settingsPath);
+                    var model = new MainViewModel { SettingsPath = settingsPath };
+                    model.ApplySettings(GlobalSettings.Load(settingsPath));
+                    StatusToggleViewModel tpy = model.Toggles.Single(t => t.Name == "TPY");
+
+                    Assert.False(tpy.IsShown);
+                    CadMenuItemViewModel row = model
+                        .StatusBarCustomizationMenu()
+                        .Single(i => i.Header == "Transparency");
+                    Assert.False(row.IsChecked);
+
+                    row.Command.Execute(null);
+                    Assert.True(tpy.IsShown);
+
+                    var again = new MainViewModel { SettingsPath = settingsPath };
+                    again.ApplySettings(GlobalSettings.Load(settingsPath));
+                    Assert.True(again.Toggles.Single(t => t.Name == "TPY").IsShown);
+
+                    again.StatusBarCustomizationMenu().Single(i => i.Header == "Transparency").Command.Execute(null);
+                    Assert.False(again.Toggles.Single(t => t.Name == "TPY").IsShown);
+                    Assert.Equal(
+                        new[] { "Clean Screen", "Selection Cycling" },
+                        GlobalSettings.Load(settingsPath).StatusBarItems
+                    );
                 }
             });
         }
@@ -370,7 +410,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                         }
 
                         IReadOnlyList<CadMenuItemViewModel> customMenu = model.StatusBarCustomizationMenu();
-                        foreach (string hiddenName in MainViewModel.StatusBarAutoHideOrder)
+                        // What the user hides is not marked: Transparency is not shown until asked for.
+                        Assert.Equal(string.Empty, customMenu.Single(i => i.Header == "Transparency").Shortcut);
+
+                        foreach (
+                            string hiddenName in MainViewModel.StatusBarAutoHideOrder.Where(n => n != "Transparency")
+                        )
                         {
                             CadMenuItemViewModel item = customMenu.Single(i => i.Header == hiddenName);
                             Assert.Equal("no room", item.Shortcut);

@@ -474,7 +474,12 @@ namespace OpenCAD2D.Wpf
             {
                 font = CadTrueTypeFonts.FamilyOf(file) ?? System.IO.Path.GetFileNameWithoutExtension(file);
             }
-            else if (Document.Fonts.IsFamilyName(file) && Document.FaceOfStyle(name).Shx == null)
+            else if (
+                CadTrueTypeFonts.SafeExtension(file).Length == 0
+                && Document.FaceOfStyle(name) is CadFontFace face
+                && face.Shx == null
+                && (Document.Fonts.IsFamilyName(file) || CadMTextEditBox.IsFileOfAFolder(face.Name))
+            )
             {
                 font = file;
             }

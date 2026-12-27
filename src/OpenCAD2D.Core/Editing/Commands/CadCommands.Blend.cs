@@ -145,6 +145,7 @@ namespace OpenCAD2D
                     || entity is DxfPolyline2d
                     || entity is DxfPolyline3d
                     || entity is DxfSpline
+                    || entity is DxfHelix
                 ) || !(entity is DxfCurve curve)
             )
             {

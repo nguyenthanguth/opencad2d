@@ -115,10 +115,15 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("Tahoma", document.Database.TextStyleTable["Bare"].FileName);
         }
 
+        // A file named by its file, which Windows has not installed, is drawn from the folder only with no replacement font.
         [Theory]
-        [InlineData("ghonsola.ttf", "")]
-        [InlineData("", "Ghonsola")]
-        public void TheTextBox_OfAStyleWhoseFontIsInAFolder_WritesInThatFile(string fileName, string typeface)
+        [InlineData("ghonsola.ttf", "", "")]
+        [InlineData("", "Ghonsola", CadFonts.BuiltInName)]
+        public void TheTextBox_OfAStyleWhoseFontIsInAFolder_WritesInThatFile(
+            string fileName,
+            string typeface,
+            string replacement
+        )
         {
             string path = OwnFont();
             var database = CadTemplate.CreateMetric();
@@ -136,7 +141,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.OpenDocument(document);
             document.Fonts = new CadFonts(
                 new[] { Path.GetDirectoryName(path) },
-                CadFonts.BuiltInName,
+                replacement,
                 null,
                 SkiaCanvasRenderer.HasFamily
             );
