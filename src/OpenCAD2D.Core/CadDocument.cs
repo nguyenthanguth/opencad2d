@@ -801,17 +801,11 @@ namespace OpenCAD2D
             bool asStored = false
         )
         {
-            DxfDatabase database;
             bool isDwg;
-            IReadOnlyList<string> lost;
-
-            using (var loss = new CadReadLoss())
-            {
-                database = asStored
-                    ? CadDrawingFile.OpenAsStored(path, progress, cancellationToken, out isDwg)
-                    : CadDrawingFile.Open(path, progress, cancellationToken, out isDwg);
-                lost = loss.Sentences();
-            }
+            DxfDatabase database = asStored
+                ? CadDrawingFile.OpenAsStored(path, progress, cancellationToken, out isDwg)
+                : CadDrawingFile.Open(path, progress, cancellationToken, out isDwg);
+            IReadOnlyList<string> lost = CadReadLoss.Sentences(database);
 
             // A DXF's header values left out read as AutoCAD's own drawing has them; a DWG's header is whole.
             if (!isDwg)
@@ -836,24 +830,29 @@ namespace OpenCAD2D
                 database.File.ReadDrawingAhead(cancellationToken);
             }
 
-            // What the conversion of a drawing of R12 said is told with what could not be read.
-            lost = lost.Concat(CadR12.Sentences(database)).ToArray();
-            var document = new CadDocument(WithHandles(database), fileName, hasPath);
-            document.ReadLosses = lost.Concat(CadSolids.Opened(document.Database, cancellationToken)).ToArray();
+            return StoppedAtOnce(Make, cancellationToken);
 
-            // AutoCAD 2021 measures a fitted or aligned TEXT of a DXF anew on opening it, and saves what it measured.
-            if (!isDwg && !asStored)
+            CadDocument Make()
             {
-                DisplayBuilder.FitTextsAsRead(document, cancellationToken);
-            }
+                // What the conversion of a drawing of R12 said is told with what could not be read.
+                lost = lost.Concat(CadR12.Sentences(database)).ToArray();
+                var document = new CadDocument(WithHandles(database, cancellationToken), fileName, hasPath);
+                document.ReadLosses = lost.Concat(CadSolids.Opened(document.Database, cancellationToken)).ToArray();
 
-            // A template opened to be edited keeps its description: QSAVE writes it again, and Save As shows it.
-            if (isDwg && CadDrawingFile.IsTemplateName(fileName))
-            {
-                document.TemplateDescription = CadTemplate.DescriptionOf(path);
-            }
+                // AutoCAD 2021 measures a fitted or aligned TEXT of a DXF anew on opening it, and saves what it measured.
+                if (!isDwg && !asStored)
+                {
+                    DisplayBuilder.FitTextsAsRead(document, cancellationToken);
+                }
 
-            return document;
+                // A template opened to be edited keeps its description: QSAVE writes it again, and Save As shows it.
+                if (isDwg && CadDrawingFile.IsTemplateName(fileName))
+                {
+                    document.TemplateDescription = CadTemplate.DescriptionOf(path);
+                }
+
+                return document;
+            }
         }
 
         // AutoCAD 2021 refuses a drawing that gives one handle to two objects, and the two would be drawn as one here: the

@@ -1038,11 +1038,14 @@ namespace OpenCAD2D.Lisp
                 v => Modes(horizontal, Whole(v))
             );
             t.Add("Justify", "AcDbText::AcTextAlignment", "Justify", () => justify, v => Justify(Whole(v)));
+            // Read only on aligned and fitted words, whose two points say the angle, as AutoCAD 2021 has it.
             t.Real(
                 "Rotation",
                 "Rotation",
                 () => ShownRotation(e, e.Rotation),
-                v => Change<DxfDBText>(e, "Rotation", x => x.Rotation = CadUnits.NormalizeAngle(v), places: true)
+                e.HorizontalMode == DxfTextHorizontalMode.TextAlign || e.HorizontalMode == DxfTextHorizontalMode.TextFit
+                    ? (Action<double>)null
+                    : v => Change<DxfDBText>(e, "Rotation", x => x.Rotation = CadUnits.NormalizeAngle(v), places: true)
             );
             t.Text("TextString", "AcString", attribute ? null : "Contents", () => e.TextString, v => SetWords(e, v));
             t.Id(

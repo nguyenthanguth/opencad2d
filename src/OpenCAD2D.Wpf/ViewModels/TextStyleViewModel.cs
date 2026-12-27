@@ -969,7 +969,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (_document.Fonts.Locate(name, null) != null)
+            if (_document.Fonts.Locate(name, _document.FontFolder) != null)
             {
                 return true;
             }
@@ -980,7 +980,7 @@ namespace OpenCAD2D.Wpf
             return trueType
                 && (
                     SkiaCanvasRenderer.MatchedFamily(bare) != null
-                    || CadFontFiles.Find(_document.Fonts.FontFolders, bare) != null
+                    || CadFontFiles.Find(_document.Fonts.FoldersFor(_document.FontFolder), bare) != null
                 );
         }
 
@@ -1131,7 +1131,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>A font written with no extension that is an installed TrueType family, as the drawing is drawn: Tahoma, not txt.</summary>
         private bool IsBareFamily(string file) =>
-            _document.Fonts.IsFamilyName(file) && _document.Fonts.Locate(file + ".shx", null) == null;
+            _document.Fonts.IsFamilyName(file) && _document.Fonts.Locate(file + ".shx", _document.FontFolder) == null;
 
         /// <summary>The name New offers: style1, else the first styleN the drawing has not.</summary>
         private string NextName()

@@ -519,7 +519,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void LimitsVariables_InLayout_AgreeWithLimitsAndRefuseWrite()
         {
-            var db = new DxfDatabase("AC1027");
+            var db = Inches();
             db.Limmin = new GeoPoint2(1, 2);
             db.Limmax = new GeoPoint2(500, 400);
             db.Limcheck = false;

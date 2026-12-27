@@ -25,7 +25,7 @@ namespace OpenCAD2D.UnitTest
 
         private CadDocument WithDimension(out CadCommandSession session)
         {
-            CadDocument document = Blank();
+            CadDocument document = InchBlank();
             document.Database.DimStyleTable["Standard"].Dimtad = 1;
             _folder.Write("test.shx", ShxFiles.Unifont());
             document.Fonts = new CadFonts(new[] { _folder.FullPath }, null, null);

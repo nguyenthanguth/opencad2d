@@ -353,6 +353,7 @@ namespace OpenCAD2D
             ["MIRRHATCH"] = "1 mirrors the pattern of a hatch with MIRROR, 0 keeps the pattern as it was.",
             ["FILLMODE"] =
                 "1 fills solids, wide polylines and hatches; 0 draws solids and wide polylines as outlines and hides hatches.",
+            ["FACETRES"] = "How finely STLOUT cuts curved faces into triangles, 0.01 to 10.",
             ["ISOLINES"] =
                 "How many lines a curved face of a solid is drawn with, 0 to 2047; REGEN redraws the solids with them.",
             ["DISPSILH"] =

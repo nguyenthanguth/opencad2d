@@ -1706,6 +1706,12 @@ namespace OpenCAD2D
 
             DxfDatabase previewReferenced =
                 request.FileName == null ? null : c.Document.Xrefs.Read(request.FileName).Database;
+
+            if (previewReferenced != null)
+            {
+                SayUnread(c, previewReferenced, request.FileName);
+            }
+
             string nestedConflict =
                 previewReferenced == null
                     ? null

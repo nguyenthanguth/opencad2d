@@ -410,6 +410,7 @@ namespace OpenCAD2D.UnitTest
                     "EXPORTPAPERSPACE",
                     "EXTMAX",
                     "EXTMIN",
+                    "FACETRES",
                     "FIELDDISPLAY",
                     "FIELDEVAL",
                     "FILEDIA",

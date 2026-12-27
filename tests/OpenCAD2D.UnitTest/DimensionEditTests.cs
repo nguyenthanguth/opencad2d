@@ -23,7 +23,7 @@ namespace OpenCAD2D.UnitTest
         /// <summary>A blank drawing with a level dimension of 100 from (0, 0) to (100, 0), its line 30 below.</summary>
         private static CadDocument WithDimension(out CadCommandSession session)
         {
-            CadDocument document = Blank();
+            CadDocument document = CadDocument.From(NoMeasurement(Blank().Database), "blank.dxf");
             document.Database.DimStyleTable["Standard"].Dimtad = 1;
             session = Session(document);
             Run(session, "DLI", P(0, 0), P(100, 0), P(50, -30));

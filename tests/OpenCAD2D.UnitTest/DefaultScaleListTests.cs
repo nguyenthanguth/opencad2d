@@ -124,7 +124,9 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void ADxfWithNoScaleList_AndNoMeasurement_HasTheImperialScales_AsAutoCadReadsIt()
         {
-            var database = new DxfDatabase("AC1027") { Insunits = DxfUnits.Undefined };
+            DxfDatabase database = EditingDrawings.NoMeasurement(
+                new DxfDatabase("AC1027") { Insunits = DxfUnits.Undefined }
+            );
             string path = Path.Combine(_root, "bare.dxf");
             database.Save(path);
 
@@ -188,6 +190,10 @@ namespace OpenCAD2D.UnitTest
             if (measurement)
             {
                 database.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "0"));
+            }
+            else
+            {
+                database = EditingDrawings.NoMeasurement(database);
             }
 
             string path = Path.Combine(_root, name);
