@@ -63,7 +63,7 @@
                         x:Name="FixButton"
                         Style="{StaticResource StylePrimaryButton}"
                         Padding="14,5"
-                        MinWidth="88"
+                        MinWidth="75"
                         Content="Fix…"
                         Click="OnOk"
                         IsDefault="True"
@@ -71,7 +71,8 @@
                     <Button
                         x:Name="LeaveButton"
                         Style="{StaticResource StandardsFooterButton}"
-                        MinWidth="88"
+                        Padding="14,5"
+                        MinWidth="75"
                         Content="Don't Fix"
                         Click="OnClose"
                         IsCancel="True"

@@ -74,7 +74,7 @@
                             x:Name="OkButton"
                             Style="{StaticResource StylePrimaryButton}"
                             Padding="14,5"
-                            MinWidth="80"
+                            MinWidth="75"
                             Margin="8,0,0,0"
                             Content="OK"
                             Command="{Binding OkCommand}"
@@ -83,6 +83,8 @@
                         <Button
                             x:Name="CancelButton"
                             Style="{StaticResource StandardsFooterButton}"
+                            Padding="14,5"
+                            MinWidth="75"
                             Content="Cancel"
                             Command="{Binding CancelCommand}"
                             IsCancel="True"
@@ -90,6 +92,8 @@
                         <Button
                             x:Name="HelpButton"
                             Style="{StaticResource StandardsFooterButton}"
+                            Padding="14,5"
+                            MinWidth="75"
                             Content="Help"
                             Click="OnHelp"
                         />
@@ -98,6 +102,8 @@
                         <Button
                             x:Name="CheckButton"
                             Style="{StaticResource StandardsFooterButton}"
+                            Padding="14,5"
+                            MinWidth="75"
                             Margin="0"
                             Content="Check Standards…"
                             Command="{Binding CheckCommand}"
@@ -105,6 +111,8 @@
                         <Button
                             x:Name="SettingsButton"
                             Style="{StaticResource StandardsFooterButton}"
+                            Padding="14,5"
+                            MinWidth="75"
                             Content="Settings…"
                             Command="{Binding SettingsCommand}"
                         />
@@ -181,7 +189,11 @@
                                         </StackPanel>
                                         <DataTemplate.Triggers>
                                             <DataTrigger Binding="{Binding Found}" Value="False">
-                                                <Setter TargetName="Words" Property="Foreground" Value="#F26B3A" />
+                                                <Setter
+                                                    TargetName="Words"
+                                                    Property="Foreground"
+                                                    Value="{StaticResource GhProblem}"
+                                                />
                                             </DataTrigger>
                                         </DataTemplate.Triggers>
                                     </DataTemplate>
@@ -213,7 +225,7 @@
                                 <local:IconView
                                     Size="14"
                                     StrokeThickness="1.8"
-                                    Stroke="#F26B3A"
+                                    Stroke="{StaticResource GhCloseCross}"
                                     Data="M6 6l12 12M18 6 6 18"
                                 />
                             </Button>
@@ -262,7 +274,11 @@
                                             ItemsSource="{Binding FileFacts}"
                                             ItemTemplate="{StaticResource Fact}"
                                         />
-                                        <TextBlock Text="{Binding Message}" Foreground="#F26B3A" TextWrapping="Wrap" />
+                                        <TextBlock
+                                            Text="{Binding Message}"
+                                            Foreground="{StaticResource GhProblem}"
+                                            TextWrapping="Wrap"
+                                        />
                                     </StackPanel>
                                 </ScrollViewer>
                             </Border>

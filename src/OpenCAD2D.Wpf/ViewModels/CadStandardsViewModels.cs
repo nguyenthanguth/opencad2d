@@ -385,10 +385,10 @@ namespace OpenCAD2D.Wpf
 
         private void Commands()
         {
-            foreach (ICommand command in new[] { RemoveCommand, UpCommand, DownCommand, CheckCommand })
-            {
-                (command as DelegateCommand)?.RaiseCanExecuteChanged();
-            }
+            (RemoveCommand as DelegateCommand)?.RaiseCanExecuteChanged();
+            (UpCommand as DelegateCommand)?.RaiseCanExecuteChanged();
+            (DownCommand as DelegateCommand)?.RaiseCanExecuteChanged();
+            (CheckCommand as DelegateCommand)?.RaiseCanExecuteChanged();
         }
 
         private IReadOnlyList<StandardsFactViewModel> Facts()

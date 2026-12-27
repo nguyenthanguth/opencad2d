@@ -62,16 +62,17 @@
                     <Button
                         x:Name="AgainButton"
                         Style="{StaticResource StandardsFooterButton}"
+                        Padding="14,5"
+                        MinWidth="75"
                         Content="Check Again"
                         Click="OnAgain"
                     />
                     <Button
                         x:Name="CloseButton"
-                        Style="{StaticResource StandardsFooterButton}"
-                        Background="{StaticResource GhClose}"
-                        Foreground="White"
-                        FontWeight="SemiBold"
-                        BorderThickness="0"
+                        Style="{StaticResource GhCloseButton}"
+                        Padding="14,5"
+                        MinWidth="75"
+                        Margin="8,0,0,0"
                         Content="Close"
                         Click="OnClose"
                         IsCancel="True"
