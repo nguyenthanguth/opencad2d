@@ -141,7 +141,14 @@ namespace OpenCAD2D.UnitTest
             + "0\nENDBLK\n8\n0\n";
 
         public static string Layer(string name, int color, bool off = false, string linetype = "CONTINUOUS") =>
-            "0\nLAYER\n2\n" + name + "\n70\n0\n62\n" + (off ? -color : color) + "\n6\n" + linetype + "\n";
+            // A layer of an external reference carries flag 16, as AutoCAD writes it.
+            "0\nLAYER\n2\n"
+            + name
+            + (name.IndexOf('|') > 0 ? "\n70\n16\n62\n" : "\n70\n0\n62\n")
+            + (off ? -color : color)
+            + "\n6\n"
+            + linetype
+            + "\n";
 
         /// <summary>A linetype of dashes, an on length above nought and an off length below it, as the LTYPE table holds one.</summary>
         public static string Linetype(string name, params double[] dashes)

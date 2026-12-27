@@ -686,16 +686,19 @@ namespace OpenCAD2D
                     return true;
                 }
                 case DxfArc arc:
-                    z = arc.Center.Z;
+                    z = PlaneZAt(arc.Center, arc.Normal, at);
                     return true;
                 case DxfCircle circle:
-                    z = circle.Center.Z;
+                    z = PlaneZAt(circle.Center, circle.Normal, at);
                     return true;
                 case DxfEllipse ellipse:
-                    z = ellipse.Center.Z;
+                    z = PlaneZAt(ellipse.Center, ellipse.Normal, at);
                     return true;
                 case DxfPolyline polyline:
-                    z = polyline.NumberOfVertices > 0 ? polyline.GetPoint3dAt(0).Z : polyline.Elevation;
+                    z =
+                        polyline.NumberOfVertices > 0
+                            ? PlaneZAt(polyline.GetPoint3dAt(0), polyline.Normal, at)
+                            : polyline.Elevation;
                     return true;
                 case DxfPolyline2d heavy:
                     z = heavy.Normal.Z < 0.0 ? -heavy.Elevation : heavy.Elevation;
@@ -842,6 +845,13 @@ namespace OpenCAD2D
             z = 0.0;
             return false;
         }
+
+        // The height, above a point of the plan, of the plane through a point with a normal: the point's own height where
+        // the plane is level, or stands upright and has no height of its own there.
+        private static double PlaneZAt(GeoPoint3 through, GeoVector3 normal, GeoPoint2 at) =>
+            (Math.Abs(normal.X) <= 1E-9 && Math.Abs(normal.Y) <= 1E-9) || Math.Abs(normal.Z) <= 1E-9
+                ? through.Z
+                : through.Z - (normal.X * (at.X - through.X) + normal.Y * (at.Y - through.Y)) / normal.Z;
 
         private sealed class BlockZEntry
         {
@@ -1268,7 +1278,13 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                DxfEntity copy = TryTransformedCopy(inside, placing);
+                // A helix scaled unevenly is no helix any more: the height is read from its spline, which any scale carries.
+                DxfEntity copy = TryTransformedCopy(inside, placing)
+                    ?? (
+                        inside is DxfHelix helix && CadHelix.Ends(helix).Count > 0
+                            ? TryTransformedCopy(helix.Spline, placing)
+                            : null
+                    );
 
                 if (copy == null)
                 {
@@ -2015,8 +2031,18 @@ namespace OpenCAD2D
             }
         }
 
+        // What nothing here can measure, as a hatch or a dimension, stands this far off: it gives its height only where no
+        // curve passes closer. A distance of nought would let it, merely by its box, give the height of every snap in it.
+        private const double Unmeasured = 1E-3;
+
+        /// <summary>
+        /// How far an entity of a block passes from a point as seen from above; nought at the centre of a circle, an arc, an
+        /// ellipse or a helix, which CEN gives.
+        /// </summary>
         private static double Distance2DToEntity(DxfEntity entity, GeoPoint2 at)
         {
+            double eps = Tolerance.Default.EqualPoint;
+
             switch (entity)
             {
                 case DxfLine line:
@@ -2027,16 +2053,24 @@ namespace OpenCAD2D
                     );
                 case DxfCircle circle:
                 {
+                    if ((P2(circle.Center) - at).Length <= eps)
+                    {
+                        return 0.0;
+                    }
+
+                    if (!TryConstantZ(circle, out _))
+                    {
+                        return Distance2DToCurve(circle, at);
+                    }
+
                     double dx = at.X - circle.Center.X;
                     double dy = at.Y - circle.Center.Y;
                     return Math.Abs(Math.Sqrt(dx * dx + dy * dy) - circle.Radius);
                 }
                 case DxfArc arc:
-                {
-                    double dx = at.X - arc.Center.X;
-                    double dy = at.Y - arc.Center.Y;
-                    return Math.Abs(Math.Sqrt(dx * dx + dy * dy) - arc.Radius);
-                }
+                    return (P2(arc.Center) - at).Length <= eps ? 0.0 : Distance2DToCurve(arc, at);
+                case DxfEllipse ellipse:
+                    return (P2(ellipse.Center) - at).Length <= eps ? 0.0 : Distance2DToCurve(ellipse, at);
                 case DxfDBPoint pt:
                 {
                     double dx = at.X - pt.Position.X;
@@ -2094,9 +2128,91 @@ namespace OpenCAD2D
 
                     return best;
                 }
+                case DxfXline xline:
+                {
+                    var way = new GeoVector2(xline.UnitDir.X, xline.UnitDir.Y);
+                    GeoVector2 to = at - P2(xline.BasePoint);
+                    return way.Length > eps ? Math.Abs(way.X * to.Y - way.Y * to.X) / way.Length : to.Length;
+                }
+                case DxfSolid solid:
+                    // A solid's third and fourth corners cross: its outline runs 0, 1, 3, 2.
+                    return Distance2DToOutline(
+                        at,
+                        new[] { solid.GetPointAt(0), solid.GetPointAt(1), solid.GetPointAt(3), solid.GetPointAt(2) },
+                        true
+                    );
+                case DxfFace face:
+                    return Distance2DToOutline(
+                        at,
+                        new[] { face.GetVertexAt(0), face.GetVertexAt(1), face.GetVertexAt(2), face.GetVertexAt(3) },
+                        true
+                    );
+                case DxfLeader leader when leader.NumVertices > 0:
+                    return Distance2DToOutline(
+                        at,
+                        Enumerable.Range(0, leader.NumVertices).Select(leader.VertexAt).ToArray(),
+                        false
+                    );
+                case DxfDBText text:
+                    return (P2(text.Position) - at).Length;
+                case DxfMText mtext:
+                    return (P2(mtext.Location) - at).Length;
+                case DxfSpline spline:
+                    TrySplineZAt(spline, at, out _, out double off);
+                    return off;
+                case DxfHelix helix:
+                    // The centre of the base, which CEN gives, is taken as on it.
+                    if ((P2(helix.AxisBasePoint) - at).Length <= Tolerance.Default.EqualPoint)
+                    {
+                        return 0.0;
+                    }
+
+                    TrySplineZAt(helix.Spline, at, out _, out double away);
+                    return away;
+                case DxfCurve curve:
+                    return Distance2DToCurve(curve, at);
                 default:
-                    return 0.0;
+                    return Unmeasured;
             }
+        }
+
+        // A curve as it is seen from above: its shadow where it has one, itself where it is flat.
+        private static double Distance2DToCurve(DxfCurve curve, GeoPoint2 at)
+        {
+            try
+            {
+                DxfCurve shadow = Shadow(curve);
+                double z = 0.0;
+
+                if (shadow == null && !TryConstantZ(curve, out z))
+                {
+                    return Unmeasured;
+                }
+
+                GeoPoint3 nearest = (shadow ?? curve).GetClosestPointTo(new GeoPoint3(at.X, at.Y, z), false);
+                return (P2(nearest) - at).Length;
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is InvalidOperationException
+                    || exception is NotSupportedException
+                )
+            {
+                return Unmeasured;
+            }
+        }
+
+        private static double Distance2DToOutline(GeoPoint2 at, IReadOnlyList<GeoPoint3> corners, bool closed)
+        {
+            double best = corners.Count == 1 ? (P2(corners[0]) - at).Length : double.PositiveInfinity;
+
+            for (int i = 0; i < (closed ? corners.Count : corners.Count - 1); i++)
+            {
+                double d = Distance2DToSegment(at, P2(corners[i]), P2(corners[(i + 1) % corners.Count]));
+                best = Math.Min(best, d);
+            }
+
+            return best;
         }
 
         private static double Distance2DToArc(
@@ -2153,9 +2269,14 @@ namespace OpenCAD2D
         /// <see cref="DxfNurbs.Closest"/> finds the exact 2D closest parameter above <paramref name="at"/> rather than the
         /// 3D closest point to <c>(at.X, at.Y, 0)</c>.
         /// </summary>
-        private static bool TrySplineZAt(DxfSpline spline, GeoPoint2 at, out double z)
+        private static bool TrySplineZAt(DxfSpline spline, GeoPoint2 at, out double z) =>
+            TrySplineZAt(spline, at, out z, out _);
+
+        // With the height, how far from the point the curve passes as seen from above; infinity where that is not found.
+        private static bool TrySplineZAt(DxfSpline spline, GeoPoint2 at, out double z, out double apart)
         {
             z = 0.0;
+            apart = double.PositiveInfinity;
 
             if (spline.IsNull)
             {
@@ -2185,7 +2306,8 @@ namespace OpenCAD2D
                     }
 
                     var plan = new DxfNurbs(data.Degree, knots, flat, weights);
-                    double u = plan.Closest(P3(at), out _);
+                    double u = plan.Closest(P3(at), out GeoPoint3 nearest);
+                    apart = (P2(nearest) - at).Length;
                     z = new DxfNurbs(data.Degree, knots, points, weights).PointAt(u).Z;
                     return true;
                 }

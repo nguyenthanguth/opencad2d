@@ -559,8 +559,13 @@ namespace OpenCAD2D
             {
                 // Without a measure from the canvas, a letter the face lacks is as wide and high as the font AutoCAD 2021 draws it
                 // from instead (SimSun for a Han character, the symbol font of Windows for the empty set): U+4E2D of arial.ttf 2.5
-                // high is 2.7095 wide and 3.2821 high, U+2205 2.4454 wide and 2.6927 high.
-                if (_measure == null && !blank && Substitute(c, out double wide, out double high))
+                // high is 2.7095 wide and 3.2821 high, U+2205 2.4454 wide and 2.6927 high. With a canvas the width is the
+                // canvas's, which draws the letter, and the height still AutoCAD's: a dimension stands as high above its line.
+                double wide = 0.0;
+                double high = 1.0;
+                bool substituted = !blank && Substitute(c, out wide, out high);
+
+                if (_measure == null && substituted)
                 {
                     return new Letter(wide, 0.0, wide, 0.0, high, true);
                 }
@@ -569,7 +574,16 @@ namespace OpenCAD2D
                     _measure != null
                         ? _measure(_face.Name, _bold, _italic, c == '\t' ? " " : text.Substring(from, i - from))
                         : 0.6;
-                return new Letter(advance, 0.0, blank ? 0.0 : advance, 0.0, blank ? 0.0 : 1.0, !blank);
+                return new Letter(
+                    advance,
+                    0.0,
+                    blank ? 0.0 : advance,
+                    0.0,
+                    blank ? 0.0
+                        : substituted ? high
+                        : 1.0,
+                    !blank
+                );
             }
 
             double scale = 1.0 / _file.Above;
