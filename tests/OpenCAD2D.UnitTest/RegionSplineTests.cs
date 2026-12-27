@@ -298,6 +298,38 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(741.6566, Region(document).GetRegionShape().Area, 4);
         }
 
+        [Theory]
+        [InlineData(16, 7528.05)]
+        [InlineData(40, 7588.78)]
+        public void BoundaryOfTypeRegion_PickedInsideASplineOfManyTeeth_MakesTheRegionOfTheCurve(int teeth, double area)
+        {
+            // A wheel of teeth between the radii 35 and 65. The 64 points the finder draws the spline through cut its teeth
+            // off: they close 7 652 of the 16 teeth, 1.6 parts in 100 more than the curve. AutoCAD 2021 keeps a REGION of
+            // 7528.059 (16 teeth) and 7588.781 (40) where -HATCH picks the centre with HPBOUNDRETAIN 1.
+            var points = new GeoPoint3[2 * teeth + 1];
+
+            for (int i = 0; i <= 2 * teeth; i++)
+            {
+                double angle = Math.PI * (i % (2 * teeth)) / teeth;
+                double radius = i % 2 == 0 ? 65.0 : 35.0;
+                points[i] = new GeoPoint3(radius * Math.Cos(angle), radius * Math.Sin(angle), 0);
+            }
+
+            double[] knots = Enumerable
+                .Range(0, points.Length + 4)
+                .Select(k => (double)Math.Max(0, Math.Min(points.Length - 3, k - 3)))
+                .ToArray();
+            CadDocument document = Drawing(out CadCommandSession session);
+            document.ModelSpace.Block.AppendEntity(
+                new DxfSpline(3, false, false, false, points, knots, null, 1E-10, 1E-10)
+            );
+
+            Run(session, "HPBOUND", "0", "-BOUNDARY", P(0, 0), Enter);
+
+            Assert.Contains("BOUNDARY created 1 region", session.History);
+            Assert.InRange(Region(document).GetRegionShape().Area, area - 0.05, area + 0.05);
+        }
+
         [Fact]
         public void HatchEdit_RecreatesASplineHatchBoundaryAsARegion()
         {

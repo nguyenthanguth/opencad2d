@@ -136,11 +136,16 @@ namespace OpenCAD2D
                             double tol = Math.Max(c.Session.Tolerance.EqualPoint, 1E-9);
                             double areaTol = Math.Max(
                                 tol * tol + tol * Math.Sqrt(Math.Max(loop.Area, 1.0)) * 10.0,
-                                // The finder's own area of a spline's loop is that of its chords.
-                                loop.Area * (curves.Any(x => x is DxfSpline) ? 1E-2 : 1E-4)
+                                loop.Area * 1E-4
                             );
 
-                            if (loop.Area > 0.0 && Math.Abs(check.Area - loop.Area) > areaTol)
+                            // Of a loop that is one whole spline nothing is put together that could be wrong, and the finder's area of it is
+                            // that of the chords it is drawn with: a wheel of 16 teeth has 1.6 parts in 100 more on its chords.
+                            if (
+                                !(loop.Curve is GeoSpline3)
+                                && loop.Area > 0.0
+                                && Math.Abs(check.Area - loop.Area) > areaTol
+                            )
                             {
                                 unsupported = true;
                                 break;

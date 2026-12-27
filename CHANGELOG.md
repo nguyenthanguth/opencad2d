@@ -7,7 +7,11 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **NEW.** Regions edged by splines. REGION takes closed and open splines, BOUNDARY and `HPBOUNDRETAIN` make regions of
 spline loops, and UNION, SUBTRACT, INTERSECT, MASSPROP, AREA, LIST, HATCH, EXPLODE, viewport clipping, WBLOCK and
 REFEDIT take such a region. MASSPROP integrates a spline knot span by knot span and gives the box of its control
-points, as AutoCAD 2021 does. A spline that crosses itself or has a cusp is refused.
+points, as AutoCAD 2021 does. A spline that crosses itself or has a cusp is refused. BOUNDARY
+makes no region of an area where other objects cut a spline and the cut cannot be taken back to the curve, as before;
+AutoCAD 2021 makes one there.
+
+**CHANGED.** MASSPROP of regions with many arcs is faster: twenty runs on the union of 100 discs (360 arcs) take 0.36 s where they took 1.5 s on .NET Framework 4.8, and 0.24 s where they took 0.6 s on .NET 10.
 
 **FIXED.** A viewport clipped by a region with a spline edge, as one AutoCAD made, showed the chord of the spline.
 
