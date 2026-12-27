@@ -34,6 +34,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     "0,0",
                     "900,0",
                     "450,-150",
+                    "",
                     "BPARAMETER",
                     "looKup",
                     "300,400",

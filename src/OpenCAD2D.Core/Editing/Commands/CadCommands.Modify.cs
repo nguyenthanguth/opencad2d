@@ -855,7 +855,6 @@ namespace OpenCAD2D
                 && target != null
                 && (
                     IsPlanLinearDimension(target)
-                    || target is DxfHelix
                     || !(target is DxfCurve || CadMlineEdit.IsMline(target) || CanCutDimension(target, false))
                 );
             return refused ? PickFate.CannotTrim : PickFate.Cut;
@@ -2594,6 +2593,22 @@ namespace OpenCAD2D
             }
         }
 
+        // Where a point of the plan breaks a curve: where it is nearest as seen from above, whatever the height the point was
+        // typed with, as AutoCAD 2021's BREAK takes it: a line from (0, 0, 0) to (100, 0, 100) broken at "80,0,0" is cut at
+        // (80, 0, 80), not at (40, 0, 40), which is nearer in space.
+        private static GeoPoint3 BreakPoint(DxfCurve curve, GeoPoint3 at)
+        {
+            if (curve is DxfSpline spline && !TryConstantZ(spline, out _))
+            {
+                DxfSpline flat = Flattened((DxfSpline)spline.Clone());
+                return spline.GetPointAtParameter(flat.GetParameterAtPoint(flat.GetClosestPointTo(Down(at), false)));
+            }
+
+            return curve is DxfHelix || curve is DxfLine || curve is DxfPolyline3d
+                ? NearestToPick(curve, at)
+                : curve.GetClosestPointTo(at, false);
+        }
+
         /// <summary>
         /// Breaks an object between two points, or in two at one. Given a list to preview into, it adds the pieces the break
         /// takes out to it instead, and changes nothing; false where it takes none out, as a break at one point takes none.
@@ -2609,8 +2624,8 @@ namespace OpenCAD2D
             var curve = (DxfCurve)c.Document.FindEntity(handle);
             double eps = Slack(c);
             Span(curve, out double start, out double length);
-            double? d1 = DistanceOf(curve, curve.GetClosestPointTo(P3(first), false));
-            double? d2 = DistanceOf(curve, curve.GetClosestPointTo(P3(second), false));
+            double? d1 = DistanceOf(curve, BreakPoint(curve, P3(first)));
+            double? d2 = DistanceOf(curve, BreakPoint(curve, P3(second)));
 
             if (d1 == null || d2 == null)
             {
@@ -2752,17 +2767,26 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Join(CadCommandContext c)
         {
-            foreach (
-                CadPrompt prompt in c.SelectFirst(
-                    CadPrompt
-                        .ForSelection("Select source object or multiple objects to join at once")
-                        .WhenFound(c.ReportLocked)
-                        .LeavingOutLocked()
-                        .ThenAsking("Select objects to join")
-                )
-            )
+            // AutoCAD 2021 asks a routine's (command "_.JOIN" ...) for the source alone, "Select source object:", for every
+            // kind: (command "_.JOIN" line helix "") joins nothing, a line source taking lines only.
+            if (c.Session.RunsForLisp)
             {
-                yield return prompt;
+                yield return CadPrompt.ForEntity("Select source object");
+            }
+            else
+            {
+                foreach (
+                    CadPrompt prompt in c.SelectFirst(
+                        CadPrompt
+                            .ForSelection("Select source object or multiple objects to join at once")
+                            .WhenFound(c.ReportLocked)
+                            .LeavingOutLocked()
+                            .ThenAsking("Select objects to join")
+                    )
+                )
+                {
+                    yield return prompt;
+                }
             }
 
             if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
@@ -2845,7 +2869,7 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt.ForSelection("Select lines to join to source");
                 }
-                else if (sourceEntity is DxfSpline)
+                else if (sourceEntity is DxfSpline || sourceEntity is DxfHelix)
                 {
                     yield return CadPrompt.ForSelection("Select any open curves to join to source");
                 }
@@ -3032,7 +3056,11 @@ namespace OpenCAD2D
 
                 if (source != null)
                 {
-                    if (remainingSource != null)
+                    if (remainingSource != null && alive[0] is DxfHelix)
+                    {
+                        JoinHelix(c, s, space, (DxfHelix)alive[0], alive, joinedAll);
+                    }
+                    else if (remainingSource != null)
                     {
                         JoinInto(s, space, alive[0], alive, sourceOnlyKind, said, joinedAll);
                         PolylinesLightweight(c, s, space, joinedAll, false);
@@ -3055,7 +3083,7 @@ namespace OpenCAD2D
                 // What is left joins end to end: into a spline where a spline or an elliptical arc is among it, else a polyline.
                 foreach (
                     DxfCurve seed in alive
-                        .Where(e => e is DxfSpline || e is DxfEllipse)
+                        .Where(e => e is DxfSpline || e is DxfEllipse || e is DxfHelix)
                         .Concat(alive.Where(e => e is DxfPolyline || e is DxfPolyline2d))
                         .Concat(alive.Where(e => e is DxfLine || e is DxfArc))
                         .ToList()
@@ -3066,7 +3094,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    bool spline = seed is DxfEllipse;
+                    bool spline = seed is DxfEllipse || seed is DxfHelix;
 
                     if (seed is DxfSpline || seed is DxfPolyline || seed is DxfPolyline2d)
                     {
@@ -3083,7 +3111,10 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        DxfCurve made = spline ? seed.Spline : PolylineOf(seed);
+                        DxfCurve made =
+                            seed is DxfHelix wound ? wound.Spline
+                            : spline ? seed.Spline
+                            : PolylineOf(seed);
 
                         if (made == null)
                         {
@@ -3109,7 +3140,8 @@ namespace OpenCAD2D
 
                         said.Add(
                             (taken.Count + 1).ToString(CultureInfo.InvariantCulture)
-                                + " objects converted to 1 "
+                                // AutoCAD 2021 says a helix and what meets it are joined, an elliptical arc converted.
+                                + (seed is DxfHelix ? " objects joined into 1 " : " objects converted to 1 ")
                                 + (spline ? "spline" : "polyline")
                         );
                     }
@@ -3511,6 +3543,25 @@ namespace OpenCAD2D
                     clones[0].Item2 is DxfLine || clones[0].Item2 is DxfArc || clones[0].Item2 is DxfEllipse
                         ? clones[0].Item2.GetType()
                         : null;
+                if (clones[0].Item2 is DxfHelix coil)
+                {
+                    // The helix goes and a new spline takes its place, where something meets it.
+                    var others = clones.Skip(1).ToList();
+                    IReadOnlyList<int> met = coil.Spline.JoinEntities(others.Select(o => (DxfEntity)o.Item2).ToList());
+
+                    if (met.Count > 0)
+                    {
+                        AddRecord(CadEditRecordKind.Erased, clones[0].Item1, null);
+
+                        foreach (int i in met)
+                        {
+                            AddRecord(CadEditRecordKind.Erased, others[i].Item1, null);
+                        }
+                    }
+
+                    return records;
+                }
+
                 DryJoin(clones[0], onlyKind);
                 return records;
             }
@@ -3528,7 +3579,7 @@ namespace OpenCAD2D
 
             foreach (
                 Tuple<string, DxfCurve> seed in clones
-                    .Where(e => e.Item2 is DxfSpline || e.Item2 is DxfEllipse)
+                    .Where(e => e.Item2 is DxfSpline || e.Item2 is DxfEllipse || e.Item2 is DxfHelix)
                     .Concat(clones.Where(e => e.Item2 is DxfPolyline || e.Item2 is DxfPolyline2d))
                     .Concat(clones.Where(e => e.Item2 is DxfLine || e.Item2 is DxfArc))
                     .ToList()
@@ -3539,7 +3590,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                bool spline = seed.Item2 is DxfEllipse;
+                bool spline = seed.Item2 is DxfEllipse || seed.Item2 is DxfHelix;
 
                 if (seed.Item2 is DxfSpline || seed.Item2 is DxfPolyline || seed.Item2 is DxfPolyline2d)
                 {
@@ -3547,7 +3598,10 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    DxfCurve made = spline ? seed.Item2.Spline : PolylineOf(seed.Item2);
+                    DxfCurve made =
+                        seed.Item2 is DxfHelix wound ? wound.Spline
+                        : spline ? seed.Item2.Spline
+                        : PolylineOf(seed.Item2);
 
                     if (made == null)
                     {
@@ -3574,6 +3628,43 @@ namespace OpenCAD2D
             }
 
             return records;
+        }
+
+        // A helix picked first, and what meets it end to end: a new SPLINE in its place in the draw order, the helix and the
+        // others erased, as AutoCAD 2021 joins one; nothing where nothing meets it.
+        private static void JoinHelix(
+            CadCommandContext c,
+            CadEditScope s,
+            CadSpace space,
+            DxfHelix helix,
+            List<DxfCurve> alive,
+            HashSet<string> joinedAll
+        )
+        {
+            var others = alive.Where(e => e != helix).Cast<DxfEntity>().ToList();
+            DxfSpline made = helix.Spline;
+            IReadOnlyList<int> taken = made.JoinEntities(others);
+
+            if (taken.Count == 0)
+            {
+                return;
+            }
+
+            s.Append(space, made);
+            CadDrawPlaces places = c.Places ?? new CadDrawPlaces(space, CadDrawPlaces.Inherits(c.Session), once: true);
+            places.Above(helix, new DxfCurve[] { made });
+
+            if (c.Places == null)
+            {
+                places.Finish(s);
+            }
+
+            Gone(s, helix, alive, joinedAll);
+
+            foreach (int i in taken)
+            {
+                Gone(s, (DxfCurve)others[i], alive, joinedAll);
+            }
         }
 
         private static void Gone(CadEditScope s, DxfCurve entity, List<DxfCurve> alive, HashSet<string> joinedAll)
@@ -3611,6 +3702,7 @@ namespace OpenCAD2D
                 || entity is DxfPolyline
                 || (entity is DxfPolyline2d heavy && heavy.PolyType == DxfPoly2dType.SimplePoly)
                 || entity is DxfSpline
+                || (entity is DxfHelix helix && helix.Turns > 0.0)
             ) && !((DxfCurve)entity).Closed;
 
         /// <summary>
@@ -4254,6 +4346,7 @@ namespace OpenCAD2D
                             || entity is DxfPolyline
                             || entity is DxfEllipse
                             || entity is DxfSpline
+                            || entity is DxfHelix
                         )
                     ) || (entity is DxfCircle && kept[0] is DxfArc)
                 );
@@ -4304,7 +4397,7 @@ namespace OpenCAD2D
 
                 if (inPlace && !(target is DxfLine || target is DxfArc || target is DxfRay))
                 {
-                    // A polyline, an elliptical arc or a spline: the first piece takes the object's place whole, in one
+                    // A polyline, an elliptical arc, a spline or a helix: the first piece takes the object's place whole, in one
                     // writing of the drawing, as AutoCAD's HandOverTo does, so that the handle, the extension dictionary and
                     // the extended data stay and nothing the piece holds (a spline's fit data, a polyline's widths) is lost.
                     target.HandOverTo(kept[0], true, true);
@@ -4420,8 +4513,12 @@ namespace OpenCAD2D
                 return false;
             }
 
-            // A helix is not split or run on by the library; as a cutting edge or a boundary it serves as any curve.
-            if (entity is DxfHelix && (done == "trimmed" || done == "extended" || done == "broken"))
+            // A helix is split but not run on by the library, and one of no turns, which a file may hold, has nothing to
+            // split; as a cutting edge or a boundary a helix serves as any curve.
+            if (
+                entity is DxfHelix coil
+                && (done == "extended" || ((done == "trimmed" || done == "broken") && coil.Turns <= 0.0))
+            )
             {
                 c.Write(
                     done == "extended" ? "Cannot EXTEND this object."
@@ -6122,6 +6219,11 @@ namespace OpenCAD2D
             bool extendOther
         )
         {
+            if (curve is DxfHelix helix && !curveZ.HasValue)
+            {
+                return HelixMeetInPlan(helix, edge, extendOther);
+            }
+
             DxfEntity one = curveZ.HasValue ? Dropped(curve, curveZ.Value) : Shadow(curve);
 
             if (one == null)
@@ -6144,6 +6246,50 @@ namespace OpenCAD2D
             }
 
             return lifted;
+        }
+
+        // Where a raised helix is met as it is seen from above: its flat spline cut in half turns, so that no piece lies
+        // over itself and each crossing keeps its own height, a cylinder's turns among them.
+        private static IReadOnlyList<GeoPoint3> HelixMeetInPlan(DxfHelix helix, DxfEntity edge, bool extendOther)
+        {
+            DxfEntity other = TryConstantZ(edge, out double z) ? Dropped(edge, z) : Shadow(edge);
+
+            if (other == null || CadHelix.Ends(helix).Count == 0)
+            {
+                return null;
+            }
+
+            DxfSpline flat = Flattened(helix);
+            int parts = Math.Max(1, (int)Math.Ceiling(helix.Turns * 2.0));
+            double step = (flat.EndParam - flat.StartParam) / parts;
+            var cuts = Enumerable.Range(1, parts - 1).Select(i => flat.StartParam + i * step).ToList();
+            IReadOnlyList<DxfCurve> pieces = parts > 1 ? flat.GetSplitCurves(cuts) : new DxfCurve[] { flat };
+            var lifted = new List<GeoPoint3>();
+
+            foreach (DxfCurve piece in pieces)
+            {
+                foreach (GeoPoint3 point in Meet(piece, other, extendOther))
+                {
+                    double at = piece.GetParameterAtPoint(piece.GetClosestPointTo(point, false));
+                    lifted.Add(helix.GetPointAtParameter(at));
+                }
+            }
+
+            return lifted;
+        }
+
+        // The spline of a helix laid on z = 0, its parameters as the helix's own.
+        private static DxfSpline Flattened(DxfHelix helix) => Flattened(helix.Spline);
+
+        // A spline of no one's laid on z = 0, its parameters as they were.
+        private static DxfSpline Flattened(DxfSpline flat)
+        {
+            for (int i = 0; i < flat.NumControlPoints; i++)
+            {
+                flat.SetControlPointAt(i, Down(flat.GetControlPointAt(i)));
+            }
+
+            return flat;
         }
 
         /// <summary>A copy of a flat entity moved down to the plane z = 0.</summary>
@@ -6305,6 +6451,13 @@ namespace OpenCAD2D
         /// </summary>
         private static GeoPoint3 NearestToPick(DxfCurve curve, GeoPoint3 pick)
         {
+            // A helix, a tilted flat one too: the point seen nearest is the point of the flat spline's parameter.
+            if (curve is DxfHelix helix && CadHelix.Ends(helix).Count > 0)
+            {
+                DxfSpline flat = Flattened(helix);
+                return helix.GetPointAtParameter(flat.GetParameterAtPoint(flat.GetClosestPointTo(Down(pick), false)));
+            }
+
             if ((curve is DxfLine || curve is DxfPolyline3d) && !TryConstantZ(curve, out _))
             {
                 DxfCurve shadow = Shadow(curve);

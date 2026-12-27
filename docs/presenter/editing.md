@@ -503,7 +503,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | layers | -LAYER (?, Make, Set, New, Rename, ON, OFF, Color, Ltype, LWeight, TRansparency, MATerial, Plot, PStyle, Freeze, Thaw, LOck, Unlock, Description, rEconcile, stAte: ?, Save, Restore, Edit, Name, Delete, Import, EXport), LAYERSTATE, LAYOFF, LAYON, LAYFRZ, LAYTHW, LAYLCK, LAYULK, LAYISO (Settings: Off [Vpfreeze/Off], Lock and fade), LAYUNISO, LAYERP, LAYERPMODE, LAYWALK, LAYTRANS, LAYMRG and -LAYMRG (Name, Undo), LAYDEL and -LAYDEL (Name, Undo), LAYCUR, LAYMCUR, LAYMCH and -LAYMCH (Name), COPYTOLAYER and -COPYTOLAYER (?, =, Displacement, eXit), VPLAYER (?, Color, Ltype, LWeight, TRansparency, Freeze, Thaw, Reset, reMoveoverrides, Newfrz, Vpvisdflt), LAYVPI, and the variable LAYLOCKFADECTL |
 | utilities | SELECTALL, SELECTSIMILAR (SEttings), ADDSELECTED, ADCENTER (ADC, DC, DCENTER), ADCCLOSE, SHEETSET, SHEETSETHIDE (see [Sheet sets](sheet-sets.md)), TOOLPALETTES (TP), TOOLPALETTESCLOSE, TEXTSCR, HELP (F1, 'HELP: the guide, see [HELP and F1](#help-and-f1)), CHECKUPDATES (see [Updates](app.md#updates)), ABOUT (see [ABOUT](app.md#about)), LAYOUTWIZARD (see [LAYOUTWIZARD](plot.md#layoutwizard)), UNITS, -UNITS, SCRIPT, RSCRIPT, DELAY, RESUME, UNDEFINE, REDEFINE, REINIT, SAVE, SETVAR (?), SYSVDLG, COLOR, -COLOR (Truecolor, COlorbook), LWEIGHT, -LWEIGHT (?), QUICKCALC, CAL, QUICKPROPERTIES, ORTHO (ON, OFF; 1 and 0 too), SNAP (spacing, ON, OFF, Aspect), ELEV (elevation, thickness); with no window (Core, MCP, Remote) these write what the drawing keeps (`$ORTHOMODE`, the snap of the viewport worked in, `$ELEVATION` or `$PELEVATION` and `$THICKNESS`), and SNAP's Legacy, Style and Type say that they are settings of the drawing window; `SNAPMODE`, `GRIDMODE`, `SNAPUNIT`, `GRIDUNIT`, `SNAPBASE`, `SNAPANG`, `SNAPSTYL`, `SNAPISOPAIR`, `GRIDMAJOR` and `GRIDDISPLAY` are read and set there too, from the viewport worked in |
 | modify | TRIM, EXTEND, BREAK, BREAKATPOINT, JOIN, LENGTHEN, PEDIT (Close, Open, Join, Width, Edit vertex — with 3D polyline Move and Insert honouring the current construction-plane elevation and snapped Z when `OSNAPZ = 0` — Fit, Spline, Decurve, Ltype gen, Reverse, Undo; Multiple; a 3D polyline's Spline curve too; a spline made a polyline within a precision), REVCLOUDPROPERTIES (Arc length), OFFSET, FILLET, CHAMFER, STRETCH (honours 3D Z displacements for whole objects, `LINE` endpoints, `ARC` centres and `DIMLINEAR` origin points while keeping `DIMLINEAR` dimension-line Z and `LWPOLYLINE` elevation), ARRAY, ARRAYRECT, ARRAYPATH, ARRAYPOLAR, ARRAYEDIT, -ARRAY, OVERKILL, -OVERKILL, ALIGN, CHANGE (Properties: Color, Elev, LAyer, LType, ltScale, LWeight, Thickness, TRansparency, Material, PLotstyle in named-plot-style drawings, Annotative — offering the shared value of selected objects or `<varies>` and preserving values on Enter), CHPROP (the same less Elev), SETBYLAYER and -SETBYLAYER (Settings; `SETBYLAYERMODE` bits: 1 Color, 2 Linetype, 4 Lineweight, 8 Material, 16 PlotStyle, 32 ByBlock, 64 Include blocks, 128 Transparency), REVERSE, CHSPACE, BURST, TXTEXP, and the variable SETBYLAYERMODE |
-| blocks | BLOCK, -BLOCK, INSERT, -INSERT, BLOCKSPALETTE, BLOCKSPALETTECLOSE, MINSERT, WBLOCK, -WBLOCK, ATTDEF, -ATTDEF, EATTEDIT, ATTEDIT, -ATTEDIT, ATTSYNC (?, Name, Select; a name typed may be a wildcard and every attributed block it matches is synced; what is picked that is no block, or a block with no attribute definitions, refused and another asked for, in the words of AutoCAD's own table of strings; an INSERT of a dynamic block naming the dynamic block, not its anonymous *U block; a dynamic block synced bringing in line the INSERTs of its *U blocks too, against its own definitions, each keeping its dynamic properties and the places they give its attributes; an attribute made anew for a tag out of order keeps its extended data and extension dictionary, as one synced in place does), BATTMAN, ATTEXT, -ATTEXT (Cdf, Sdf, Dxf, Objects), BASE, BEDIT, -BEDIT (?), BSAVE, BSAVEAS, BCLOSE (Save, Discard, Cancel), ATTREDEF, BAUTHORPALETTE, BAUTHORPALETTECLOSE, BPARAMETER (Alignment, Base, pOint, Linear, Polar, Xy, Rotation, Flip, Visibility, looKup; Name, Label, Chain, Description, Palette, Value set), BACTION (Array, Lookup, Flip, Move, Rotate, Scale, sTretch, Polar stretch; Multiplier, Offset), BCPARAMETER, -BCPARAMETER (LInear, Horizontal, Vertical, Aligned, ANgular, Radial, Diameter, Convert), BVSTATE, -BVSTATE (New, Set, Delete), BVHIDE, BVSHOW (Current, All), BCONSTRUCTION (Show all, Hide all; Convert, Revert), BATTORDER, BLOOKUPTABLE, BTABLE (Palette), BGRIPSET (0, 1, 2, 4, Reposition), BCYCLEORDER, BTESTBLOCK, RESETBLOCK, REFEDIT, -REFEDIT (Ok, Next; All, Nested), REFSET (Add, Remove), REFCLOSE (Save, Discard), and the variables REFEDITNAME and XFADECTL |
+| blocks | BLOCK, -BLOCK, INSERT, -INSERT, BLOCKSPALETTE, BLOCKSPALETTECLOSE, MINSERT, WBLOCK, -WBLOCK, ATTDEF, -ATTDEF, EATTEDIT, ATTEDIT, -ATTEDIT, ATTSYNC (?, Name, Select; a name typed may be a wildcard and every attributed block it matches is synced; what is picked that is no block, or a block with no attribute definitions, refused and another asked for, in the words of AutoCAD's own table of strings; an INSERT of a dynamic block naming the dynamic block, not its anonymous *U block; a dynamic block synced bringing in line the INSERTs of its *U blocks too, against its own definitions, each keeping its dynamic properties and the places they give its attributes; an attribute made anew for a tag out of order keeps its extended data and extension dictionary, as one synced in place does), BATTMAN, ATTEXT, -ATTEXT (Cdf, Sdf, Dxf, Objects), BASE, BEDIT, -BEDIT (?), BSAVE, BSAVEAS, BCLOSE (Save, Discard, Cancel), ATTREDEF, BAUTHORPALETTE, BAUTHORPALETTECLOSE, BPARAMETER (Alignment, Base, pOint, Linear, Polar, Xy, Rotation, Flip, Visibility, looKup; Name, Label, Chain, Description, Palette, Value set), BACTION (Array, Lookup, Flip, Move, Rotate, Scale, sTretch, Polar stretch), BCPARAMETER, -BCPARAMETER (LInear, Horizontal, Vertical, Aligned, ANgular, Radial, Diameter, Convert), BVSTATE, -BVSTATE (New, Set, Delete), BVHIDE, BVSHOW (Current, All), BCONSTRUCTION (Show all, Hide all; Convert, Revert), BATTORDER, BLOOKUPTABLE, BTABLE (Palette), BGRIPSET (0, 1, 2, 4, Reposition), BCYCLEORDER, BTESTBLOCK, RESETBLOCK, REFEDIT, -REFEDIT (Ok, Next; All, Nested), REFSET (Add, Remove), REFCLOSE (Save, Discard), and the variables REFEDITNAME and XFADECTL |
 | text and clipboard | TEXTEDIT, MLEADERCONTENTEDIT, MTEDIT, COPYCLIP, CUTCLIP, COPYBASE, PASTECLIP, PASTEBLOCK, PASTEORIG, PASTESPEC, COPYHIST |
 | annotation | DIMOVERRIDE (Clear overrides), TEXTALIGN (alIgnment, Options, Point), MLEADEREDIT / AIMLEADEREDITADD / AIMLEADEREDITREMOVE (Remove leaders, Add leaders), MLEADERALIGN (Options), MLEADERCOLLECT (Vertical, Horizontal, Wrap), ATTIPEDIT, SPELL (All, Dictionary), SCALETEXT (Existing, Left, Center, Middle, Right, TL to BR; Paper height, Match object, Scale factor, Reference), JUSTIFYTEXT (Left, Align, Fit, Center, Middle, Right, TL to BR), TXT2MTXT (Settings), ATTDISP (Normal, ON, OFF), FIELD (Height, Justify), UPDATEFIELD, ANNORESET, ANNOUPDATE (see [Annotation commands](#annotation-commands)) |
 | plot | PLOT, -PLOT, PREVIEW, PAGESETUP, PNGOUT, JPGOUT, BMPOUT, WMFOUT, PSOUT (what to plot, preview, units, scale, size), STLOUT, SVGOUT, EXPORT, -EXPORT (Dwf, dwfX, Pdf) ([Plotting](plot.md)) |
@@ -780,7 +780,9 @@ BREAK of a closed polyline or spline takes out the stretch between the two point
 whichever point is picked first, so the stretch that runs through its first vertex stays: on a rectangle 1 000 by 500 from
 (0, 0), BREAK at (800, 0) then (200, 0), or (200, 0) then (800, 0), leaves (800, 0), (1 000, 0), (1 000, 500), (0, 500),
 (0, 0), (200, 0); a circle or an ellipse loses the arc counter-clockwise from the first point to the second (AutoCAD 2021's
-console). EXPLODE of an external reference says `1 was an external reference.` at "Select objects:" and `None found.` at Enter; XPLODE counts it
+console). BREAK and BREAKATPOINT take each point where the curve is nearest to it as seen from above, whatever height the
+point was typed with: the line from (0, 0, 0) to (100, 0, 100) broken at `80,0` or `80,0,20` is cut at (80, 0, 80), and a
+3D polyline and a spline likewise, as AutoCAD 2021 cuts them. EXPLODE of an external reference says `1 was an external reference.` at "Select objects:" and `None found.` at Enter; XPLODE counts it
 invalid (`1 objects found. 1 invalid.`) and asks for no option.
 
 **Solids.** EXPLODE breaks a 3D solid as AutoCAD 2021 does: a flat face into a REGION and a curved one into a SURFACE, with
@@ -1144,14 +1146,13 @@ point:` until Enter; Cancel ends the command with nothing kept. The request is a
 An area with an ellipse or a spline in it, as a side of the area or as an island, makes no polyline either: `Spline or
 ellipse detected. Cannot create boundary.`, as AutoCAD refuses it (HATCH takes such an area). An ellipse or spline elsewhere
 in the drawing does not stop it. With the object type Region (`HPBOUND` 0), -BOUNDARY and BOUNDARY make a region of each loop instead
-(`BOUNDARY created 2 regions`), an island a region of its own and not a hole in the outer one; whole ellipses and elliptic-arc loops make regions, while a
-spline still refuses (ACIS spline surfaces are not written).
+(`BOUNDARY created 2 regions`), an island a region of its own and not a hole in the outer one; whole ellipses, elliptic-arc loops and splines make regions. A whole spline is a region however many teeth it has (a wheel of 16 teeth between the radii 35 and 65: area 7528.0474, AutoCAD 2021 7528.0590). Where other objects cut a spline, the area is found on the 64 points the spline is drawn through, and where the cut cannot be taken back to the curve BOUNDARY says `Spline or ellipse detected. Cannot create boundary.` and HATCH fills the area on those chords, keeping a polyline of them with HPBOUNDRETAIN 1; AutoCAD 2021 makes a region there.
 
-REGION asks `Select objects:` and makes a region of every closed loop the objects make: a circle, a whole ellipse and a closed
-polyline (lightweight or heavy 2D, including curve-fitted and spline-fitted) each alone, and coplanar lines, arcs, elliptical arcs and open polylines (including curve-fitted and spline-fitted heavy 2D `POLYLINE`) that close simple planar faces after pruning degree-1 dangling tails (four LINEs round a
-rectangle are one loop; a square with a corner dangling tail makes one region and keeps the tail; seven LINEs forming two adjacent 10 by 10 squares make three regions of areas 100, 100 and 200; eight LINEs forming two corner-sharing squares make two). When every open edge in the selection is a line on one 3D line, it writes `All open edges cannot be colinear.` before the loop count; when open edges are not coplanar, it writes `Open objects must be coplanar.` (omitting `N loop(s) extracted.`) while still building regions from any closed objects selected alongside them. Self-intersecting or degenerate loops are rejected with `N loop(s) rejected.` and AutoCAD 2021's reason lines (`Self intersections`, `Vertex with degree greater than two`, or `Unable to cover wire`) without deleting their source curves. It says `5 loops extracted.` and `5 Regions created.` as AutoCAD 2021 does of eight objects (a
+REGION asks `Select objects:` and makes a region of every closed loop the objects make: a circle, a whole ellipse, a closed spline and a closed
+polyline (lightweight or heavy 2D, including curve-fitted and spline-fitted) each alone, and coplanar lines, arcs, elliptical arcs, open splines and open polylines (including curve-fitted and spline-fitted heavy 2D `POLYLINE`) that close simple planar faces after pruning degree-1 dangling tails (four LINEs round a
+rectangle are one loop; a square with a corner dangling tail makes one region and keeps the tail; seven LINEs forming two adjacent 10 by 10 squares make three regions of areas 100, 100 and 200; eight LINEs forming two corner-sharing squares make two). When every open edge in the selection is a line or a straight spline on one 3D line, it writes `All open edges cannot be colinear.` before the loop count; when open edges are not coplanar, it writes `Open objects must be coplanar.` (omitting `N loop(s) extracted.`) while still building regions from any closed objects selected alongside them. Self-intersecting or degenerate loops are rejected with `N loop(s) rejected.` and AutoCAD 2021's reason lines (`Self intersections`, `Vertex with degree greater than two`, or `Unable to cover wire`) without deleting their source curves. It says `5 loops extracted.` and `5 Regions created.` as AutoCAD 2021 does of eight objects (a
 rectangle, two circles, four lines and a polyline of bulges), erases the source curves of created regions when `DELOBJ` is non-zero (default `3`; `DELOBJ = 0` retains them), and makes the regions as one undo step on the current layer (selecting nothing exits quietly); a
-circle inside a rectangle is a region of its own, not a hole (SUBTRACT makes one). A closed spline makes none (the spline is said). The data is written for the
+circle inside a rectangle is a region of its own, not a hole (SUBTRACT makes one). A closed spline that crosses itself makes none: `1 closed, degenerate or unsupported object rejected.`, as AutoCAD 2021 says it; one with a cusp, of which AutoCAD makes a region of an approximation, is refused the same way. An open spline that crosses itself makes no region either: the loop it is in is counted as rejected (`Unable to cover wire` or `Vertex with degree greater than two`), where AutoCAD 2021 rejects the spline itself in the words above. The closed spline through (0, 0), (20, 5), (25, 20), (10, 30) and (-5, 15) is a region of area 741.6566 and perimeter 97.4076. The data is written for the
 drawing's version, SAT text up to R2010 and SAB in the data store of the file from R2013
 ([regions](https://github.com/nguyenthanguth/GeometryHelper/blob/main/src/GeometryHelper/docs/dxf/entities.md#regions)); a region is drawn by the curves of its loops, listed by LIST (`Area:`, `Perimeter:`
 and the bounding box, as AutoCAD lists one), measured by AREA and MEASUREGEOM (`Area = 1121.4602, Trimmed area = 0.0000 , Perimeter = 171.4159`; `AREA Object` writes `Selected object does not have an area` and keeps asking `Select objects:` on lines, arcs, rays or xlines, and Add/Subtract mode prints `Total area = ...` again on Enter after measuring at least one area),
@@ -1261,7 +1262,7 @@ goes back to the point prompt, as AutoCAD does, Enter making the hatch (it ended
 are HATCH's too: island detection off keeps the outer loop of each area alone, Create separate hatches makes one hatch of
 each area picked (of objects selected, an island that is flagged external besides, one that starts on the loop round it or
 is level with the centre of the circle round it, is a hatch of its own too, as in AutoCAD 2021: concentric circles 15, 10
-and 5 make two hatches, two squares one inside the other one), Retain Boundary Objects keeps a polyline (or a `REGION` for picked ellipse/elliptic-arc boundaries, matching AutoCAD 2021, and always a `SPLINE` for spline loops, unlike AutoCAD 2021, since ACIS spline surfaces are not written) of each derived (picked) boundary found and associates the hatch with it without duplicating objects chosen by Select objects (the variable HPBOUNDRETAIN, 0 or 1), and the
+and 5 make two hatches, two squares one inside the other one), Retain Boundary Objects keeps a polyline (or a `REGION` for picked ellipse, elliptic-arc and spline boundaries, matching AutoCAD 2021) of each derived (picked) boundary found and associates the hatch with it without duplicating objects chosen by Select objects (the variable HPBOUNDRETAIN, 0 or 1), and the
 draw order is the one -HATCH's DRaw order set. Associative hatches (`HPASSOC` = 1) update their loops automatically in the same undo step when a boundary or island object (including `TEXT`, `MTEXT`, and `INSERT` boundary objects) is moved, scaled, rotated, stretched or reshaped, drop an erased island loop (or a picked island loop that opens, whether multi-object or a closed polyline whose closed flag is cleared) while staying associative, keep associativity when transformed or copied/mirrored together with all their boundary objects, and disassociate with `Hatch boundary associativity removed.` when an outer boundary object is erased, the outer boundary of a picked (derived) hatch opens, the hatch is transformed alone, or a SOLID or gradient fill is left with no loop closed: a square's polyline hatched SOLID and opened by `PEDIT` `Open`, `BREAK`, `LENGTHEN`, AutoLISP `entmod` or Closed set to No leaves the hatch as it was, tied to nothing, as AutoCAD 2021 does with CONSTRAINTINFER 0 or 1 (the notice of `PEDIT` comes when it ends, none where `Undo` takes the opening back). A pattern hatch chosen by Select objects stays associative there, its loop flagged not closed, and so does a SOLID one with another square still closed. Multi-object open-curve boundaries chosen by Select objects (such as four `LINE`s, `LINE` + `ARC`, `LINE` + elliptic arc, or open polylines) stay associative with no notice when opened (updating their edges in place and setting `NotClosed`, `33` outer or `48` island, then clearing `NotClosed` once endpoints meet again; erasing one curve of a selected multi-object island keeps the remaining curves as a `NotClosed` island loop), and a Select-objects closed polyline whose closed flag is cleared likewise stays as a `NotClosed` loop (`48` for an island, `33` outer) with its open edges. Whether a boundary was picked or chosen by Select objects follows the `Derived` flag of its loop (or, for a loop stored as a polyline, which only a picked boundary is), as AutoCAD 2021 does, never where the seed point lies: four `LINE`s of the square (-20, -20) to (20, 20) hatched by Select objects, then moved with the hatch by (200, 0), which carries the seed to (200, 0), stay associative when one line is moved by (0, -5), stored as `33` with the seed at (200, 0) and no notice; so does a half `ELLIPSE` with its `LINE`. A hatch picked in an older OpenCAD2D and saved without the flag is now treated as chosen by Select objects; this follows the rule above and was not measured on such a file in AutoCAD 2021. HPDLGMODE (0 to 2, 2 at the start, as AutoCAD) says how HATCH shows its settings:
 2 the Hatch Creation tab of the window, 1 the Hatch dialog first (shown where a window shows it, nothing where there is none),
 0 the command line alone.
@@ -2709,6 +2710,9 @@ into a polyline without the question, and Multiple's `Convert Lines, Arcs and Sp
 asked. PLINETYPE 0 makes PLINE, POLYGON, DONUT and PEDIT's lines and arcs old-style POLYLINEs and leaves a POLYLINE
 edited alone one, as AutoCAD 2021 does at 0: PLINE from (0, 100) to (100, 100) and, 2 to 4 wide, to (100, 200) is a
 POLYLINE whose second vertex has widths 2 and 4. RECTANG and REVCLOUD make LWPOLYLINEs whatever it is, as AutoCAD's do.
+A routine's `(command "_.JOIN" ...)` is asked `Select source object` and nothing else first, as AutoCAD 2021's is, so its
+first object is the source whatever its kind: `(command "_.JOIN" line helix "")` joins nothing, a line taking lines only,
+and `(command "_.JOIN" set "")` joins nothing either; `(command "_.JOIN" first set "")` joins the set to the first.
 JOIN takes a POLYLINE as it takes a LWPOLYLINE, and what it does to one is what AutoCAD 2021's console did: a line joined
 into the POLYLINE PLINE drew at PLINETYPE 0 leaves it a POLYLINE at 0 and makes it a LWPOLYLINE of its handle at 1 and 2,
 and a LWPOLYLINE stays one at 0. Objects picked at once are joined into a LWPOLYLINE at every PLINETYPE, as AutoCAD's console
@@ -3042,7 +3046,11 @@ footers, folder monitoring, an xref's own objects, the notifications of out-of-d
 While cells are selected the table is framed by its column letters (A, B ... Z, AA) and row numbers, those of the
 selection on amber, as AutoCAD 2021 draws them with TABLEINDICATOR 1; TABLEINDICATOR 0 hides them, and the variable is
 kept on the machine, as AutoCAD keeps it in the registry. Their fill is Table Indicator Color, on the right-click menu of
-a whole table and in Options › OpenCAD2D › Colours. A press in a cell dragged across others selects the range from it to
+a whole table and in Options › OpenCAD2D › Colours. A broken table has the letters and numbers on every piece, the
+numbers going on from piece to piece (no number beside a label repeated above a later piece). A click on a letter picks
+that column of the piece it stands over, a click on a number that row, and Shift+click takes in the cells selected
+before; as any range, it grows to the merged cells it meets, so that a column of the piece holding the title takes every
+column. A press in a cell dragged across others selects the range from it to
 the cell under the cursor, held at the table's edge off it and grown to every merged block it meets, so that a range
 touching the title takes every column. The cells carry a grip at the middle of each side and the autofill diamond at
 their bottom right corner. An edge grip moves that line of the table: the column left of it (or the row above it)
@@ -3868,8 +3876,9 @@ The Block Editor authors dynamic blocks as AutoCAD 2021's does, through the libr
 `Enter parameter type [Alignment/Base/pOint/Linear/Polar/Xy/Rotation/Flip/Visibility/looKup] <Linear>:` and then the prompts
 of the kind: a Linear parameter asks `Specify start point or [Name/Label/Chain/Description/Base/Palette/Value set]:`, the endpoint
 and the label location (Base asks `Enter base location [Startpoint/Midpoint] <Startpoint>:`; with Midpoint a value set on an
-INSERT moves both ends, each by half, so that 100 set to 140 moves the start 20 back and the end 20 on); Polar asks the same
-(a value of a polar parameter measured from its midpoint cannot be set on an INSERT here yet), and XY asks `Specify base point or [Name/Label/Chain/Description/Palette/Value set]:`, the endpoint and the label location; Rotation the base point, the radius of the parameter and the default
+INSERT moves both ends, each by half, so that 100 set to 140 moves the start 20 back and the end 20 on); Polar asks
+`Specify base point or [Name/Label/Chain/Description/Palette/Value set]:`, the endpoint and the label location, and has no
+Base location, as in AutoCAD; XY asks the same as Polar; Rotation the base point, the radius of the parameter and the default
 rotation angle (`Specify default rotation angle or [Base angle] <0>:`; Base angle asks `Specify base angle <0>:`, and the
 default angle is counted from it); Flip the base point and the endpoint of the reflection line; Point, Visibility and Base the one location;
 Alignment the base point and the direction. Name, Label, Description, Chain and Palette set the element's name, the label
@@ -3878,6 +3887,11 @@ set asks `[None/List/Increment]` and then the list, or the increment, minimum an
 parameter from (0, 0) to (100, 0) with its label at (50, -20) is `Linear`, its property `Distance1` (the labels number as
 AutoCAD's do: Distance1, Angle1, Position1), at 100. A Visibility parameter starts the block with one state,
 `VisibilityState0`, showing every object. looKup asks the location and `Enter number of grips [0/1] <1>:`.
+
+After the label location a Linear and a Polar parameter ask `Enter number of grips [0/1/2] <2>:`, an XY parameter
+`Specify number of grips [0/1/2/4] <1>:` and a Rotation parameter `Enter number of grips [0/1] <1>:`, AutoCAD 2021's words
+and defaults. So an XY parameter has one grip, at its end, where Enter answers, and its four with 4. A script that stops at
+the label location needs one more line.
 
 BACTION Lookup asks `Select parameter:` (a lookup parameter; one that has an action already is refused) and opens the new
 action's Property Lookup Table, which BLOOKUPTABLE (`Select lookup action:`) opens again. Input Properties are on the
@@ -3934,24 +3948,27 @@ one. A lookup action
 and a visibility, alignment, base point or block table parameter are not copied: the command copies the rest and names
 what it left out (`Not copied: Lookup1, Visibility State.`).
 
-A Scale or Rotate action's location is asked as `Specify action location or [Base type]:`; Base type asks
-`Enter base point type [Dependent/Independent] <Dependent>:` and, Independent, `Specify base point location:`: the action
-then scales or turns about that point of the block and not about the parameter's. A Move action of an XY parameter offers
-XY too, `Enter XY distance to apply to action [X/Y/XY] <XY>:`: with X it follows the horizontal distance alone, so that a
-parameter set from 100 by 50 to 150 by 80 moves the objects 50 to the right and not up. Properties of the Block Editor has
-them as Base location, Base angle, Base type (with Base X and Base Y) and Distance type.
+BACTION asks no location of an action and none of its options, as AutoCAD 2021: the command ends at the objects, and
+Properties of the Block Editor has them under Overrides. A new action stands a tenth of the block's size off the point of its
+parameter, and each further one there as far again, so that each is picked by its own bolt.
+A Scale or Rotate action has Base type (Dependent or
+Independent) with Base offset X and Base offset Y: Independent scales or turns about that point of the block and not about
+the parameter's; the offsets are read only while Dependent. A Move action of an XY parameter has Distance type: with X
+Distance it follows the horizontal distance alone, so that a parameter set from 100 by 50 to 150 by 80 moves the objects
+50 to the right and not up. A Move and a Stretch have Distance multiplier and Angle offset, and a Scale action of an XY
+parameter has Scale type (XY scale, read only). Every action has Action name, Action type and Selection set (`1
+objects`) under Misc. A Linear parameter has Base location, a Rotation parameter Base angle.
 
 BACTION asks `Enter action type [Array/Lookup/Flip/Move/Rotate/Scale/sTretch/Polar stretch] <Move>:`, `Select parameter:`
 (a pick near the parameter's glyph; one the action cannot follow is refused in AutoCAD's words, `Invalid selection.  Action
 requires a Rotation parameter.`), for a move, a stretch and an array `Specify parameter point to associate with action or
-enter [sTart point/Second point] <Second point>:` (of an XY parameter `[Base point/Second point/Xcorner/Ycorner]`), then
+enter [sTart point/Second point] <Second point>:` (a Move of a Polar parameter offers `<Start>:`, Enter taking the start
+point; of an XY parameter `[Base point/Second point/Xcorner/Ycorner] <Second>:`), then
 the objects (a stretch asks `Specify first corner of stretch frame or [CPolygon]:` and the opposite corner first, or with
 CPolygon the points of a crossing polygon, Enter ending it once there are three, a point whose side would cross another
 refused with `Invalid point, polygon segments cannot intersect.`; a
 polar stretch the objects to turn only as well; an array asks the distance between rows or a two-point unit cell for an
-XY parameter and between columns) and, for Move, Stretch and Polar stretch,
-`Specify action location or [Multiplier/Offset]:` (Scale, Rotate and Flip ask `Specify action location:` without
-`[Multiplier/Offset]`, and Array asks no action location). A move and a stretch follow the point answered, by its
+XY parameter and between columns). A move and a stretch follow the point answered, by its
 keyword or by a pick nearest it: the end, the start point, or a corner of an XY parameter (Xcorner is x of the second point
 and y of the base point, Ycorner the other way), so that the top left corner of a panel given Ycorner follows the vertical
 distance alone. A stretch of the start point moves when the start grip is dragged and stays when the distance is typed, as
@@ -3971,11 +3988,13 @@ BPARAMETER and BACTION is one undo step; the INSERTs of the block work when it i
 A parameter is drawn on the canvas in blue (its dimension line with an arrowhead at each end, its grip a small square, its label
 by it, a rotation parameter a circle) and an action in yellow (a lightning bolt with its name), the ones selected in white.
 They are picked by a click on the glyph, in a selection (ERASE takes them out, with the grips of a parameter and the actions
-that follow it) and by Properties: the Misc group (Name, Show properties, Chain actions, Number of grips: 2 for a linear parameter, 4 for an XY one), the Geometry group
+that follow it) and by Properties: the Misc group (Show properties, Chain actions, Number of grips; a Point, Flip, Visibility, Lookup,
+Alignment or Base point parameter has Name too, which AutoCAD 2021's Linear, Polar, XY and Rotation have not), the Geometry group
 read only, Property labels (the name and description of each property), Value set (type None, List or Increment, its
-minimum, maximum, increment or list, in degrees for an angle) and for an action its multiplier, angle offset, spacings and
-number of objects. A row set is one undo step and the graph is written in place: AutoCAD 2021 read a Linear parameter's name
-changed to `Length`, a list of 100, 150, 200 and 300, a description and a multiplier of 0.5 as set.
+minimum, maximum, increment or list) and for an action its multiplier, angle offset, spacings and
+number of objects. Angles are written and read in the drawing's angle units (AUNITS, AUPREC), `0` and `360` in a new
+drawing, as AutoCAD 2021 writes them. A row set is one undo step and the graph is written in place: AutoCAD 2021 read a
+list of 100, 150, 200 and 300, a description and a multiplier of 0.5 as set.
 
 BVSTATE shows the Visibility States dialog (New with its options Hide all, Show all and Leave unchanged, Rename, Delete, Move
 Up, Move Down, Set Current), and with no window asks `Enter an option [New/Set/Delete] <Set>:` as -BVSTATE does. BVHIDE asks `Select objects to hide:` and `Hide for current state or all visibility states [Current/All] <Current>:`,
@@ -4280,7 +4299,8 @@ to its start; a polyline has its vertices in the other order, each bulge turned 
 closed one too: the square (0, 0), (10, 0), (10, 10) becomes (10, 10), (10, 0), (0, 0), as AutoCAD 2021's REVERSE and PEDIT
 Reverse made it (PEDIT Reverse of a closed polyline kept its first vertex before, as the library's `ReverseCurve` does; it
 does not now); a 3D polyline and a spline are turned the same way, and a linetype drawn along the object starts from its
-other end. A helix, which AutoCAD 2021 reverses, is left as it is: `A helix cannot be reversed here.` One undo step.
+other end. A helix starts where it ended, its axis turned over and
+its two radii swapped, as [Helixes](#helixes) says. One undo step.
 
 SETBYLAYER asks as AutoCAD 2021 does, in the words of its own string table. It writes `Current active settings: Color
 Linetype Lineweight Transparency Material` (PlotStyle too in a drawing of named plot styles), asks `Select objects or
@@ -5059,7 +5079,7 @@ product of inertia about the origin (AutoCAD's product is the integral of x time
 100 by 50 from the origin), the radii of gyration, and the principal moments I and J about the centroid with the directions of their axes
 (I along the axis between -45 and 45 degrees, J a quarter turn after it); for coplanar regions on any other plane (`Z != 0` or tilted), it writes area, perimeter, 3D bounding box (`X`, `Y`, `Z`) and 3D centroid (`X`, `Y`, `Z`) without 2D moments, matching AutoCAD 2021. A rectangle 100 by 50 gives area 5 000, perimeter 300, moments
 4 166 666.6667 and 16 666 666.6667, I 1 041 666.6667 along [1.0000 0.0000] and J 4 166 666.6667 along [0.0000 1.0000]. The integrals
-are taken round the boundary by Gauss-Legendre quadrature in pieces of 30 degrees, so a disc is exact to about 1E-12. `Nothing selected.`
+are taken round the boundary by Gauss-Legendre quadrature, arcs in pieces of 30 degrees, so a disc is exact to about 1E-12, and splines knot span by knot span. The bounding box of a spline edge is that of its control points, as AutoCAD 2021 gives it (the closed spline above reaches x 25.4767 and its box 29.3815); after ROTATE AutoCAD gives the box of the curve itself, and here it stays that of the control points. AutoCAD's own integration of a spline is good to some 6 parts in 100 000, so its moments can differ from these in the fifth figure. `Nothing selected.`
 and `No solids or regions selected.` are AutoCAD's words. Then `Write analysis to a file? [Yes/No] <N>:`; Yes asks `Enter file name
 <plan.mpr>:` (the drawing's folder and name) and writes the .mpr text as AutoCAD writes it, with its trailing spaces and line ends. The 3D
 solids MASSPROP also takes are not part of the presenter.
@@ -6100,9 +6120,25 @@ A HELIX of a DXF or DWG file is drawn as its spline (there is no HELIX command).
   2021 says 4080.55). A raised one has no area.
 - **EXPLODE** makes its SPLINE. **OFFSET** takes a flat one (height 0) and makes a SPLINE; a raised one is refused:
   `Cannot offset that object.` **BLEND** joins it to another curve. TRIM, EXTEND and EXTRIM cut and reach by it.
-- It is not itself broken, trimmed, extended, lengthened, filleted, chamfered or reversed here, and the command says so
-  (`This helix cannot be broken.`, `Cannot TRIM this object.`, `Unable to fillet curves.`). AutoCAD 2021 breaks one into
-  helixes, trims a flat one and reverses one. JOIN does not take it.
+- **BREAK, BREAKATPOINT, TRIM and EXTRIM** cut it into helixes, as AutoCAD 2021's BREAK and TRIM do, a raised one where
+  the points and the edges cross it as seen from above: this one broken at (-26.667, 0), half a turn in, is a helix of
+  0.5 turns and one of 2.5 from 6.67 up. The first piece keeps the object. Where turns lie over one another in plan (a
+  base radius equal to the top radius), AutoCAD 2021 writes some pieces with whole turns lost, negative counts among
+  them; here each piece keeps its true turns.
+- **REVERSE** starts it where it ended: the base at the old top of the axis (0, 0, 40), the axis turned over, the radii
+  swapped.
+- **JOIN**: a helix picked first and what meets it end to end are a new SPLINE in its place; a spline picked first takes
+  it; picked at once with a line, an arc or another helix they are `2 objects joined into 1 spline`; a line picked first
+  takes no helix.
+- A helix of no turns, which a file may hold, is not broken, trimmed or joined, and no value is taken that would leave
+  one (Turns 0, or a Height of 0 where the turn height stays): AutoCAD 2021 cannot open the DWG it saves of such a helix.
+- It is not extended, lengthened, filleted or chamfered, and the command says so (`Cannot EXTEND this object.`,
+  `Unable to fillet curves.`).
+- In a block tilted out of the plan, mirrored or scaled unevenly, a helix and a spline of points at several heights are
+  drawn, snapped and gripped (GRIPBLOCK 1) where the block puts them.
+- A snap in a block whose objects lie at several heights takes the height of the object it is on: the END of a line at 5
+  is at 5 with an ellipse, a solid or a leader at 20 lying over that point, and an arc or a polyline of a tilted block is
+  snapped to on its own plane.
 
 ## Solids, surfaces and regions
 
@@ -6489,6 +6525,11 @@ alike, sets Block Table1 to its index and Width with it. The right-click menu of
 selection holding a dynamic block offers Reset Block, which runs RESETBLOCK. AutoCAD 2021 read every value the presenter set
 so on the library's dynamic samples as the library reads it (96 values, 61 grip edits and 6 resets), and AUDIT found no
 error.
+
+A linear parameter measured from its midpoint is dragged from both ends at once, as AutoCAD 2021 drags it: the end grip
+of a Width of 100 dragged 20 on sets 140, the start 20 back and the end 20 on, taken to the value set (in steps of 30, 130);
+its base grip, where it has one, does the same the other way. The grips of a polar parameter measured from its midpoint are
+not moved yet.
 
 A flip that carries the block's base point moves the INSERT, as AutoCAD 2021 moves it: its Door at x 0 flipped about the
 middle of an opening 750 wide stands at x 750, its attributes where they were. Of such an INSERT a flip grip works, and a

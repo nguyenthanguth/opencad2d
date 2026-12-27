@@ -219,6 +219,9 @@ namespace OpenCAD2D.Wpf
             CanvasView.CellClicked = (point, shift) => _model != null && _model.SelectTableCellAt(point, shift);
             CanvasView.CellDoubleClicked = point => _model != null && _model.EditTableCellAt(point);
             CanvasView.CellOutline = () => _model?.TableCellOutline();
+            CanvasView.CellBands = () => _model?.TableCellBands();
+            CanvasView.CellBandClicked = (top, left, bottom, right, shift) =>
+                _model != null && _model.SelectTableCells(top, left, bottom, right, shift);
             CanvasView.CellsLetGo = () => _model?.ClearTableCell();
 
             // A press in a cell dragged selects a range; the grips of the cells and of a whole table drag their lines, stretch

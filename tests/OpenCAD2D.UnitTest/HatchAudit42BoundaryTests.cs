@@ -429,17 +429,22 @@ namespace OpenCAD2D.UnitTest
             DxfHatch hEA = Assert.Single(All<DxfHatch>(docEA.ModelSpace));
             Assert.Same(regEA, Assert.Single(hEA.GetAssociatedObjectsAt(0)));
 
-            // 3) Closed SPLINE pick with HPBOUNDRETAIN = 1: retains DxfSpline (ACIS spline surface unsupported) and associates hatch with it.
+            // 3) Closed SPLINE pick with HPBOUNDRETAIN = 1: retains a REGION and associates the hatch with it. AutoCAD 2021 keeps
+            // SPLINE, REGION, HATCH after -HATCH picks inside the closed spline through (0, 0), (20, 5), (25, 20), (10, 30) and
+            // (-5, 15): "Polyline boundary could not be derived. Region created." (measured in accoreconsole, 2026-12-27).
             var dbS = new DxfDatabase("AC1032");
             DxfSpline origSpline = ClosedCubicSpline(dbS);
             CadDocument docS = CadDocument.From(dbS, "r14-ret-spl.dxf");
             CadCommandSession sS = Fresh(docS);
             Run(sS, "HPBOUNDRETAIN", "1", "-HATCH", P(25, 25), Enter);
-            List<DxfSpline> splines = All<DxfSpline>(docS.ModelSpace);
-            Assert.Equal(2, splines.Count);
-            DxfSpline retainedSpline = Assert.Single(splines, sp => !ReferenceEquals(sp, origSpline));
+            Assert.Same(origSpline, Assert.Single(All<DxfSpline>(docS.ModelSpace)));
+            DxfUnknownEntity regS = Assert.Single(docS.ModelSpace.Block.OfType<DxfUnknownEntity>(), e =>
+                e.DxfName == "REGION"
+            );
             DxfHatch hS = Assert.Single(All<DxfHatch>(docS.ModelSpace));
-            Assert.Same(retainedSpline, Assert.Single(hS.GetAssociatedObjectsAt(0)));
+            Assert.Same(regS, Assert.Single(hS.GetAssociatedObjectsAt(0)));
+            Assert.Equal(hS.Area, regS.GetRegionShape().Area, 2);
+            Assert.Contains("Polyline boundary could not be derived. Region created.", sS.History);
         }
 
         #endregion

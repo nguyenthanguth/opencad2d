@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using GeometryHelper;
+using GeometryHelper.Dwg;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -156,7 +157,7 @@ namespace OpenCAD2D.UnitTest
         public void AnInsertSetToAVisibilityState_KeepsTheConstructionGeometryHidden()
         {
             CadCommandSession session = Plate(out CadDocument document, out string[] lines);
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
             Run(session, "BPARAMETER", "Visibility", P(0, 80));
             Run(session, "BCONSTRUCTION", new[] { lines[2] }, Enter, "Convert");
             Run(session, "BVSTATE", "New", "Other", "Show all");
@@ -203,7 +204,7 @@ namespace OpenCAD2D.UnitTest
             try
             {
                 document.Database.Save(path);
-                DxfDatabase read = DxfDatabase.Open(path);
+                DxfDatabase read = extension == ".dwg" ? DwgReader.Open(path) : DxfDatabase.Open(path);
                 DxfEntity[] entities = read.BlockTable["PLATE"].ToArray();
                 Assert.Equal(3, entities.Length);
                 Assert.False(entities[2].Visible);

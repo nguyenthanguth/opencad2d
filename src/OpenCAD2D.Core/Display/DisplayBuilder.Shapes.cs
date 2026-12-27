@@ -754,6 +754,10 @@ namespace OpenCAD2D
                 case GeoSpline3 spline when AtOneHeight(spline.ControlPoints):
                     z = spline.ControlPoints[0].Z;
                     break;
+                // A spline not at one height, a helix's among them, in a tilted block or a 3D view: taken through the transform.
+                case GeoSpline3 spline when !plain || spline.ControlPoints.Any(p => Math.Abs(p.Z) > 1E-9):
+                    under = Affine2.Identity;
+                    return spline.TransformBy(world);
                 default:
                     return shape;
             }

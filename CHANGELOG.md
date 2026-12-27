@@ -21,6 +21,64 @@ free under DIMTMOVE 2 keeps the piece of line AutoCAD 2021 draws past the arrowh
 3D polyline inside a block at a height is tied, as AutoCAD 2021 keeps them. BREAK ties a point still on a vertex to the
 piece that holds it, takes an end that was cut off to the break point, and unties a vertex cut out.
 
+**BREAKING.** BACTION and BACTIONTOOL ask no action location and no option of an action, as AutoCAD 2021: the command ends
+at the objects. The prompts `Specify action location or [Multiplier/Offset/Base type/XY]:`, `Enter base point type
+[Dependent/Independent]:` and `Enter XY distance to apply to action [X/Y/XY]:` are gone. A script, routine or program that
+answers them must stop: an extra Enter starts BACTION again. Set these in Properties of the Block Editor, under Overrides:
+Distance multiplier, Angle offset, Distance type, Base type, Base offset X and Base offset Y. A new action stands a tenth
+of the block's size off the point of its parameter, and each further one of that point as far again. The MCP tools that define
+dynamic blocks take no prompts and are unchanged.
+
+**BREAKING.** BPARAMETER Polar asks `Specify base point or [Name/Label/Chain/Description/Palette/Value set]:` and has no
+Base option, and Properties of a Polar parameter has no Base location, as AutoCAD 2021. A Move action of a Polar
+parameter offers `<Start>:`, so that Enter ties it to the start point where it took the end point.
+
+**BREAKING.** BPARAMETER asks how many grips after the label location, as AutoCAD 2021: `Enter number of grips [0/1/2]
+<2>:` of a Linear and a Polar parameter, `Specify number of grips [0/1/2/4] <1>:` of an XY parameter and `Enter number of
+grips [0/1] <1>:` of a Rotation parameter. A script or program that answers BPARAMETER needs one more Enter. An XY
+parameter made with Enter has one grip, at its end; it had four, which 4 gives.
+
+**CHANGED.** Properties of a Linear, Polar, XY and Rotation parameter in the Block Editor has no Name row, as AutoCAD 2021
+(BPARAMETER's Name option still names it), and the angles of the rows are written in the drawing's angle units: `0` and
+`360` where they were `0.0000` and `360.0000`.
+
+**CHANGED.** Properties of an action in the Block Editor has AutoCAD's rows: the group Overrides (it was Action), and under
+Misc Action name (it was Name), Action type and Selection set, `1 objects` (it was Number of objects). Base offset X and Y
+stand while the action is Dependent too, read only (they were Base X and Base Y, shown when Independent), and a Scale
+action of an XY parameter has Scale type.
+
+**NEW.** A broken table whose cells are selected has the column letters and row numbers on every piece, the numbers going
+on from piece to piece, as AutoCAD 2021. A click on a letter or a number picks that column or row of the piece.
+
+**CHANGED.** A frame of a long broken table with a cell selected is drawn in half the time, the bands of every piece
+included: of 1,000 rows in 10 pieces 21 ms where it took 44 ms with the first piece's bands alone (.NET Framework 4.8).
+
+**NEW.** The grips of a linear parameter measured from its midpoint are dragged from both ends at once, as AutoCAD 2021
+drags them: 20 on takes 100 to 140. They were refused.
+
+**NEW.** AUDIT and RECOVER show how far they are, a percent and a bar on the panel of the long work, and Esc stops them
+inside the reading: a stopped AUDIT leaves drawing, undo and redo as they were, a stopped RECOVER, OPEN of a damaged
+file among them, opens nothing.
+
+**NEW.** BREAK, BREAKATPOINT, TRIM, EXTRIM, REVERSE and JOIN take a HELIX, as AutoCAD 2021: cut, its pieces are
+helixes; reversed, it starts where it ended; joined, it and what meets it are a spline.
+
+**FIXED.** A helix or a spline of points at several heights in a block tilted out of the plan, mirrored or scaled
+unevenly was drawn, snapped and gripped beside where it stands (in the measured case 14 off for a helix 40 high), and END
+of a helix in a plain block gave a wrong height (16.19 for 40).
+
+**FIXED.** A snap in a block whose objects lie at several heights could take another object's height (END of a line at 5
+with an ellipse, a solid or a leader at 20 over it gave 20), or in a tilted block miss the plane of a polyline by the
+height of its first vertex.
+
+**FIXED.** BREAK and BREAKATPOINT cut a sloping line, 3D polyline or spline where the typed point is seen from above, as
+AutoCAD 2021: the line from (0, 0, 0) to (100, 0, 100) broken at `80,0` was cut at (40, 0, 40).
+
+**BREAKING.** A routine's `(command "_.JOIN" ...)` takes its first object as the source, as AutoCAD 2021: a line source
+takes lines only, and `(command "_.JOIN" set "")` joins nothing. Typed, JOIN still joins what is picked at once.
+
+**FIXED.** The words of a dimension with a letter its font lacks (U+4E2D in Arial) stood 1.875 above the line in the
+app; AutoCAD 2021 and now the app set them 2.2661 up.
 **CHANGED.** U, UNDO, REDO and MREDO let go of the objects selected before them, as AutoCAD 2021 does: after `SELECT L`
 and U, ERASE asks "Select objects:"; it took the object SELECT had taken.
 
@@ -69,6 +127,16 @@ grips, which used to drop them; those segments can be constrained.
 
 **FIXED.** LAYUNISO shows the layout its LAYISO was given in. `CadBoundaryFinder.FromObjects` joins open objects by
 their plan, at any heights, as a pattern hatch does.
+**NEW.** Regions edged by splines. REGION takes closed and open splines, BOUNDARY and `HPBOUNDRETAIN` make regions of
+spline loops, and UNION, SUBTRACT, INTERSECT, MASSPROP, AREA, LIST, HATCH, EXPLODE, viewport clipping, WBLOCK and
+REFEDIT take such a region. MASSPROP integrates a spline knot span by knot span and gives the box of its control
+points, as AutoCAD 2021 does. A spline that crosses itself or has a cusp is refused. BOUNDARY
+makes no region of an area where other objects cut a spline and the cut cannot be taken back to the curve, as before;
+AutoCAD 2021 makes one there.
+
+**CHANGED.** MASSPROP of regions with many arcs is faster: twenty runs on the union of 100 discs (360 arcs) take 0.36 s where they took 1.5 s on .NET Framework 4.8, and 0.24 s where they took 0.6 s on .NET 10.
+
+**FIXED.** A viewport clipped by a region with a spline edge, as one AutoCAD made, showed the chord of the spline.
 
 **NEW.** A table broken into pieces is handled as one table. Selected, it has its grips on the first piece and a grip
 at the top left of each later one (with Manual heights one at its bottom too). The breaking grip sets the break
@@ -92,10 +160,11 @@ Sides, Show History, Record History), and in `getpropertyvalue`, `setpropertyval
 2021's names. A size set makes the body again where it stands, one undo step: a box 10 long set to 16 keeps its middle.
 A length of -5 is refused with "Value must be positive and nonzero."
 
-**NEW.** Block parameters have more of their options: the base location of a polar parameter, the base angle of a
-rotation parameter (BPARAMETER's `Base angle`), the base point type of a scale or rotate action (BACTION's `Base type`,
-Dependent or Independent) and the distance an XY parameter's move follows (`XY`: X, Y or XY), also as rows of
-Properties in the Block Editor. A value cannot yet be set on the INSERT of a polar parameter measured from its middle.
+**NEW.** Block parameters have more of their options: the base angle of a rotation parameter (BPARAMETER's `Base angle`),
+and as rows of Properties in the Block Editor the base type of a scale or rotate action (Dependent or Independent) and
+the distance an XY parameter's move follows (X, Y or XY). A value cannot yet be set on the INSERT of a polar parameter
+measured from its middle.
+
 **FIXED.** What AutoLISP writes that AutoCAD 2021 takes is taken: `entmod` and `entmake` to a layer named with a `|`
 (`x|y` is made, and saved as `x_y`; `entmod` did nothing and said nothing); `entmake` of a TEXT, MTEXT or ATTDEF of height 0 or below takes
 TEXTSIZE; `setpropertyvalue` takes a layer's `Color` -1 to -255 (the layer is off), a `LineWeight` of nil, T or a point,

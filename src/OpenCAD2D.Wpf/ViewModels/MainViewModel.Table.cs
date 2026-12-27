@@ -83,6 +83,39 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
+        /// <summary>
+        /// Selects a range of the cells of the table whose cells are selected, as a click on its band of letters or numbers
+        /// does: a column of a piece, or a row; with Shift the range takes in the cells selected before.
+        /// </summary>
+        /// <param name="top">The first row, counted from nought.</param>
+        /// <param name="left">The first column.</param>
+        /// <param name="bottom">The last row.</param>
+        /// <param name="right">The last column.</param>
+        /// <param name="shift">Whether Shift was held.</param>
+        /// <returns>Whether the range was selected.</returns>
+        public bool SelectTableCells(int top, int left, int bottom, int right, bool shift)
+        {
+            TableCellViewModel cell = _tableCell;
+
+            if (cell == null || _current == null || _current.Session.IsRunning)
+            {
+                return false;
+            }
+
+            if (shift)
+            {
+                top = Math.Min(top, cell.Range.TopRow);
+                left = Math.Min(left, cell.Range.LeftColumn);
+                bottom = Math.Max(bottom, cell.Range.BottomRow);
+                right = Math.Max(right, cell.Range.RightColumn);
+            }
+
+            var chosen = new TableCellViewModel(this, cell.Handle, top, left);
+            ShowTableCell(chosen);
+            chosen.ExtendTo(bottom, right);
+            return true;
+        }
+
         /// <summary>A double click on the canvas: where it falls in a cell of a table, the cell is opened for typing (TABLEDIT), as F2 opens it.</summary>
         /// <param name="point">The point, in the drawing.</param>
         /// <returns>Whether an edit started.</returns>
@@ -383,6 +416,13 @@ namespace OpenCAD2D.Wpf
         /// <returns>The range's corners, then the table's, each four points in the plan; then the points of the lines between
         /// columns on the table's top edge and of the lines between rows on its left edge, its corners first and last.</returns>
         public GeoPoint2[][] TableCellOutline() => _tableCell?.Outline();
+
+        /// <summary>
+        /// Gets the pieces after the first of the broken table whose cells are selected, for the canvas to draw their bands of
+        /// letters and numbers; none where no cells are selected or the table is not broken.
+        /// </summary>
+        /// <returns>The pieces, in their order.</returns>
+        public TableBandPiece[] TableCellBands() => _tableCell?.LaterBands() ?? new TableBandPiece[0];
 
         /// <summary>Shows the Table Cell tab for the cells selected.</summary>
         internal void ShowTableCell(TableCellViewModel cell)
