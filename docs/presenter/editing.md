@@ -4093,7 +4093,9 @@ before `BEgin` is lost (Ctrl+Z is U and says the same; `UNDO End` lets U go on).
 no End, a group a routine opened does not stop U. A routine that opens a group and ends,
 fails or is cancelled without `End` leaves it open, a save too; the group is not kept in the file. After U took one `LINE`
 of a group of one and then stopped, REDO says `REDO must immediately follow the U or UNDO command.`; in the group UNDO Back
-goes to a mark set in it, or to its start, and asks nothing, and `UNDOMARKS` does not count the marks set in it. `BEgin` and
+goes to a mark set in it, or to its start, and asks nothing, and `UNDOMARKS` does not count the marks set in it. U, UNDO, REDO and MREDO let go of the objects selected before them. After a U that took back
+only what was changed before the drawing had a step, `MREDO` `Last` says nothing the first time. A handle given once is not given to another object after U:
+`$HANDSEED` stays above it, in the file saved too. `BEgin` and
 `End` with nothing left between them are still a step: U writes `GROUP`, and REDO after that U brings the group back as it
 stood at `End`, without the steps U had taken from it. A program over the remote server, the Python package or the MCP server
 that undoes is not stopped by an open group, and a group it begins and ends with nothing in it makes no step. A second

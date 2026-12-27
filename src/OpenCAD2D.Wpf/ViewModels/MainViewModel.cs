@@ -1631,7 +1631,12 @@ namespace OpenCAD2D.Wpf
                     }
                     else if (!_extensions.Any(e => e.TryRunWithoutDocument(trimmed)))
                     {
-                        Say("No drawing is open: Ctrl+O opens a drawing.");
+                        // With drawings open behind it the Start tab is what refuses, as AutoCAD's takes no commands.
+                        Say(
+                            _files.Values.Any(f => f.Document != null)
+                                ? "The Start tab takes no commands: click a drawing's tab, or type NEW or OPEN."
+                                : "No drawing is open: Ctrl+O opens a drawing."
+                        );
                     }
                 }
 

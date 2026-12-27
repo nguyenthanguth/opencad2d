@@ -263,7 +263,7 @@ refuses the request in words.
 
 | Method | Request, word | What it does |
 |---|---|---|
-| `RenderPng(CadRemoteRenderRequest)` | `renderPng` | a layout, or a part of it, as a PNG (8-bit red, green and blue), drawn from the display the app has, on white with colour 7 black or on the canvas's ground (`Background` is `white` or `dark`; `Text` is `canvas`, `full`, or a non-negative finite number of pixels such as `"2.5"`); with `PlotPreview` (feature `plotStyle`) what a plot draws instead, through the plot style table `PlotStyle` names in the app's own plot style folder |
+| `RenderPng(CadRemoteRenderRequest)` | `renderPng` | a layout, or a part of it, as a PNG (8-bit red, green and blue), drawn from the display the app has, on white with colour 7 black or on the canvas's ground (`Background` is `white` or `dark`; `Text` is `canvas`, `full`, or a non-negative finite number of pixels such as `"2.5"`); with `PlotPreview` (feature `plotStyle`) what a plot draws instead, through the plot style table `PlotStyle` names in the app's own plot style folder, transparent only where the layout's page setup plots transparency |
 | `ExportSvg(path, overwrite, request)` | `exportSvg` | the same picture as an SVG file the app writes |
 | `PlotPdf(path, overwrite, CadRemotePlotRequest)` | `plotPdf` | a layout plotted to a PDF of one page, as PLOT to the PDF plotter does (a Display layout plots the live view shown on screen when open, falling back to viewport 1's saved view): its own page setup, or `Paper`, `Scale` or `Fit` for this plot alone, or the `Box` window, or `PlotStyle` (a table of the app's plot style folder, or `none`; feature `plotStyle`); the answer gives the file and the sheet, scale and area of the page |
 | `PublishPdf(path, overwrite, sheets)` | `publishPdf` | 1 to 100 sheets to one PDF, a page each, as PUBLISH does (a Display sheet of the open drawing plots its live view); every sheet is checked before the file or its folder is made. The request also accepts an optional top-level `plotStyle` member, which the app validates so an unknown call-level plot style table name is refused even when every sheet sets its own `plotStyle` |
@@ -662,6 +662,8 @@ back, and so does a `REDO` the user types.
 one, and returns when the command ends or after 30 seconds, with what the command line wrote. The drawing is shown first,
 since a command works on the drawing the user sees. A command that asks the user for a point stays running after the time,
 the result says so, and the command goes on in the app; type the answer with another `SendCommand`, or let the user give it.
+Where Esc stops a long work the text started, the words and lines of the text after it are dropped, not typed at the
+`Command:` prompt.
 `drawing.Save()` and `drawing.SaveAs(path, version)` write the file (`SaveAs("A-101.dwg", "AC1024")` writes a DWG of
 AutoCAD 2010); `SaveAs` makes the new path the drawing's name from then on. While the drawing remains open, the `command`
 answer also includes its updated `document` entry so `Name`, `Path`, `IsActive` and `IsModified` reflect commands such as

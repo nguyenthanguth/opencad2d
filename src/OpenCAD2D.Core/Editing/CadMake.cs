@@ -1257,6 +1257,10 @@ namespace OpenCAD2D
             {
                 setup.Paper = Paper(paper);
             }
+            else if (setup.Inches)
+            {
+                setup.Paper = CadLayouts.DefaultPaper(document);
+            }
 
             setup.Rows = Count(args, "rows", setup.Rows);
             setup.Columns = Count(args, "columns", setup.Columns);

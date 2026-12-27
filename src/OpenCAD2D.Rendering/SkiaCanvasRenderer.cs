@@ -146,6 +146,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal CadPlotStyleResolver PlotPreview { get; set; }
 
+        /// <summary>
+        /// Gets or sets whether a <see cref="PlotPreview"/> is drawn with transparency, as the page setup's Plot transparency
+        /// plots it: every item with its own where true, every item opaque where false.
+        /// </summary>
+        internal bool PlotPreviewTransparency { get; set; }
+
         /// <summary>Gets or sets the colour of selected entities and their grips as 0xRRGGBB.</summary>
         public int SelectionColor { get; set; } = 0x3D9BFF;
 
@@ -2931,7 +2937,12 @@ namespace OpenCAD2D.Wpf
                     255
                 )
             );
-            DisplayList2 list = document.GetDisplay(space);
+            // The screen's list carries transparency only with TRANSPARENCYDISPLAY on; a preview of a transparent plot takes
+            // the plot's list where it is off.
+            DisplayList2 list =
+                options.PlotPreview != null && options.PlotPreviewTransparency && !document.TransparencyDisplay
+                    ? document.GetPlotDisplay(space, true, null)
+                    : document.GetDisplay(space);
             Affine2 m = view.DrawingToScreen;
 
             if (!space.IsModel && options.IdOf == null)
@@ -3623,8 +3634,7 @@ namespace OpenCAD2D.Wpf
             if (table != null)
             {
                 int pen = table.PenFor(item).Rgb;
-                byte alpha = _plot != null ? _plot.AlphaFor(item) : (byte)255;
-                return Color(underlay == null ? pen : underlay.Apply(pen, 0xFFFFFF), alpha);
+                return Color(underlay == null ? pen : underlay.Apply(pen, 0xFFFFFF), AlphaOf(item, options));
             }
 
             int rgb =
@@ -3655,9 +3665,14 @@ namespace OpenCAD2D.Wpf
             return Color(rgb, item.Style?.Alpha ?? 255);
         }
 
-        /// <summary>The alpha of an item: a plot's by its rules, the screen's as its display list carries it (TRANSPARENCYDISPLAY).</summary>
-        private byte AlphaOf(DisplayItem2 item) =>
-            _plot != null ? _plot.AlphaFor(item) : item.Style?.Alpha ?? (byte)255;
+        /// <summary>
+        /// The alpha of an item, one rule for lines, fills, gradients and pictures: a plot's by its rules, a preview of a plot by
+        /// <see cref="CanvasOptions.PlotPreviewTransparency"/>, the screen's as its display list carries it (TRANSPARENCYDISPLAY).
+        /// </summary>
+        private byte AlphaOf(DisplayItem2 item, CanvasOptions options) =>
+            _plot != null ? _plot.AlphaFor(item)
+            : options.PlotPreview != null && !options.PlotPreviewTransparency ? (byte)255
+            : item.Style?.Alpha ?? (byte)255;
 
         /// <summary>
         /// Draws an item. Of a block reference clipped (XCLIP) it draws what lies inside the boundary alone: the canvas is clipped
@@ -3938,7 +3953,7 @@ namespace OpenCAD2D.Wpf
                         // A picture has no id to hold: its pixels are its own colours.
                         break;
                     case DisplayImage2 picture:
-                        DrawPicture(canvas, picture, m, stroke, background, isSelected || isHover);
+                        DrawPicture(canvas, picture, m, stroke, options, background, isSelected || isHover);
                         break;
                 }
             }
@@ -4200,6 +4215,7 @@ namespace OpenCAD2D.Wpf
             DisplayImage2 picture,
             Affine2 m,
             SKPaint stroke,
+            CanvasOptions options,
             int background,
             bool highlighted
         )
@@ -4265,7 +4281,7 @@ namespace OpenCAD2D.Wpf
                         using (var paint = new SKPaint { IsAntialias = true })
                         {
                             // A plot with transparency on draws the picture as opaque as its layer or its own transparency says.
-                            byte alpha = AlphaOf(picture);
+                            byte alpha = AlphaOf(picture, options);
 
                             // The background it blanks under it is left where the picture lets what is under it show.
                             if (!picture.IsTransparent && alpha == 255)
@@ -6140,7 +6156,7 @@ namespace OpenCAD2D.Wpf
             }
 
             bool isPlot = _plot != null || options.PlotPreview != null;
-            byte alpha = AlphaOf(gradient);
+            byte alpha = AlphaOf(gradient, options);
             double tx = m.X(cached.OriginX, cached.OriginY);
             double ty = m.Y(cached.OriginX, cached.OriginY);
             var localToCanvas = new SKMatrix(
