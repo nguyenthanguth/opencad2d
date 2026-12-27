@@ -431,11 +431,21 @@ namespace OpenCAD2D
             }
 
             bool line = curve is DxfLine;
+            var spline = curve as DxfSpline;
+
+            // A spline is integrated knot span by knot span: it has a corner of some order at each knot, which the Gauss rule
+            // must not have inside a piece.
+            List<double> breaks = spline == null ? null : CadSplines.KnotBreaks(spline, t0, t1);
+            int spans = breaks == null ? 1 : breaks.Count - 1;
             int pieces;
 
             if (line)
             {
                 pieces = 1;
+            }
+            else if (spline != null)
+            {
+                pieces = spans >= 1024 ? 1 : 4;
             }
             else
             {
@@ -447,10 +457,12 @@ namespace OpenCAD2D
             double sign = forward ? 1.0 : -1.0;
             GeoVector3 straight = line ? (curve.EndPoint - curve.StartPoint) / span : default(GeoVector3);
 
-            for (int p = 0; p < pieces; p++)
+            for (int p = 0; p < spans * pieces; p++)
             {
-                double a = t0 + (t1 - t0) * p / pieces;
-                double b = t0 + (t1 - t0) * (p + 1) / pieces;
+                double from = breaks == null ? t0 : breaks[p / pieces];
+                double to = breaks == null ? t1 : breaks[p / pieces + 1];
+                double a = from + (to - from) * (p % pieces) / pieces;
+                double b = from + (to - from) * (p % pieces + 1) / pieces;
                 double half = (b - a) / 2.0;
                 double mid = (a + b) / 2.0;
 
@@ -463,6 +475,10 @@ namespace OpenCAD2D
                     if (line)
                     {
                         tangent = straight;
+                    }
+                    else if (spline != null)
+                    {
+                        tangent = spline.GetFirstDerivative(t);
                     }
                     else
                     {
@@ -495,7 +511,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Takes the 3D box of a curve into the box so far: its ends, points along it, and the places an arc reaches furthest along the axes.</summary>
+        /// <summary>Takes the 3D box of a curve into the box so far: its ends, points along it, and the places an arc reaches furthest along the axes; of a spline, its control points.</summary>
         private static void Extend(
             DxfCurve curve,
             ref double minX,
@@ -508,7 +524,13 @@ namespace OpenCAD2D
         {
             var points = new List<GeoPoint3> { curve.StartPoint, curve.EndPoint };
 
-            if (!(curve is DxfLine))
+            if (curve is DxfSpline spline)
+            {
+                // AutoCAD 2021's box of a region edged by a spline is that of its control points, not of the curve: the closed
+                // spline through (0, 0), (20, 5), (25, 20), (10, 30) and (-5, 15) reaches x 25.4767 and its box 29.3815.
+                points.AddRange(spline.ControlPoints);
+            }
+            else if (!(curve is DxfLine))
             {
                 double t0 = curve.StartParam;
                 double t1 = curve.EndParam;

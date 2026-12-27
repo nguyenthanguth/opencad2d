@@ -940,7 +940,7 @@ namespace OpenCAD2D
                 {
                     for (int i = 0; i < hatch.NumberOfLoops; i++)
                     {
-                        List<DxfCurve> loopCurves = CadHatchBoundaries.RegionCurvesOf(hatch, i);
+                        List<DxfCurve> loopCurves = CadHatchBoundaries.RegionCurvesOf(hatch, i, c.Session.Tolerance);
 
                         if (loopCurves == null || loopCurves.Count == 0)
                         {

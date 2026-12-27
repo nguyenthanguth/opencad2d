@@ -4,6 +4,13 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** Regions edged by splines. REGION takes closed and open splines, BOUNDARY and `HPBOUNDRETAIN` make regions of
+spline loops, and UNION, SUBTRACT, INTERSECT, MASSPROP, AREA, LIST, HATCH, EXPLODE, viewport clipping, WBLOCK and
+REFEDIT take such a region. MASSPROP integrates a spline knot span by knot span and gives the box of its control
+points, as AutoCAD 2021 does. A spline that crosses itself or has a cusp is refused.
+
+**FIXED.** A viewport clipped by a region with a spline edge, as one AutoCAD made, showed the chord of the spline.
+
 **NEW.** A table broken into pieces is handled as one table. Selected, it has its grips on the first piece and a grip
 at the top left of each later one (with Manual heights one at its bottom too). The breaking grip sets the break
 height, at most the table's own: dragged from 27 under the top to 40, the pieces hold 40. As in AutoCAD 2021 it breaks

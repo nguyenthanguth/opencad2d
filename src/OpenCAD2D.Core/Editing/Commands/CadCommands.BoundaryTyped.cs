@@ -136,7 +136,8 @@ namespace OpenCAD2D
                             double tol = Math.Max(c.Session.Tolerance.EqualPoint, 1E-9);
                             double areaTol = Math.Max(
                                 tol * tol + tol * Math.Sqrt(Math.Max(loop.Area, 1.0)) * 10.0,
-                                loop.Area * 1E-4
+                                // The finder's own area of a spline's loop is that of its chords.
+                                loop.Area * (curves.Any(x => x is DxfSpline) ? 1E-2 : 1E-4)
                             );
 
                             if (loop.Area > 0.0 && Math.Abs(check.Area - loop.Area) > areaTol)
@@ -227,9 +228,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The closed curves of a traced boundary loop for REGION creation: a whole ellipse, exact traced edges
-        /// (lines, arcs and partial elliptic arcs), or the loop's closed polyline. Never rebuilds from raw source
-        /// entities (which would ignore cuts on a whole ellipse). Null for loops involving a spline or a faceted
-        /// ellipse fallback.
+        /// (lines, arcs, partial elliptic arcs and splines), or the loop's closed polyline. Never rebuilds from raw source
+        /// entities (which would ignore cuts on a whole ellipse). Null for loops the finder gives only as the chords of a
+        /// spline or of a faceted ellipse.
         /// </summary>
         private static List<DxfCurve> BoundaryRegionCurves(CadCommandContext c, CadBoundaryLoop loop)
         {
@@ -270,6 +271,11 @@ namespace OpenCAD2D
                 return new List<DxfCurve> { CadHatchBoundaries.EllipseOf(geoEllipse) };
             }
 
+            if (loop.Curve is GeoSpline3 geoSpline)
+            {
+                return new List<DxfCurve> { CadHatchBoundaries.SplineOf(geoSpline, c.Session.Tolerance) };
+            }
+
             if (loop.Curve != null)
             {
                 return null;
@@ -285,6 +291,9 @@ namespace OpenCAD2D
                     {
                         case CadEllipticArcEdge ellArc:
                             curves.Add(ellArc.ToDxfEllipse());
+                            break;
+                        case GeoSpline3 s3:
+                            curves.Add(CadHatchBoundaries.SplineOf(s3, c.Session.Tolerance));
                             break;
                         case GeoEllipse3 e3:
                             curves.Add(CadHatchBoundaries.EllipseOf(e3));
