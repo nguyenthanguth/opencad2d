@@ -31,7 +31,15 @@ namespace OpenCAD2D
         private static string Number(double value) =>
             (Math.Abs(value) < 5E-5 ? 0.0 : value).ToString("0.0000", CultureInfo.InvariantCulture);
 
-        private static string Degrees(double radians) => Number(radians * 180.0 / Math.PI);
+        // An angle as the drawing writes angles (AUNITS, AUPREC), a full turn kept one, as AutoCAD 2021's "0" and "360".
+        private static string Degrees(DxfDatabase database, double radians) =>
+            CadUnits.Turned(radians, database.Aunits, database.Auprec);
+
+        // An angle typed into a row, read in the drawing's angle units, in radians.
+        private static double Radians(DxfDatabase database, string text) =>
+            CadUnits.TryAngle(text, database.Aunits, out double radians)
+                ? radians
+                : throw new ArgumentException("Requires a number.");
 
         private static bool TryNumber(string text, out double value) =>
             double.TryParse(text?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
@@ -119,7 +127,16 @@ namespace OpenCAD2D
 
             if (element.IsParameter)
             {
-                Add("Misc", "Name", element.Name, (e, text) => DxfBlockAuthoring.Rename(e, text));
+                // AutoCAD 2021 shows no name of these four, only the names of their properties.
+                if (
+                    element.Kind != DxfBlockElementKind.Linear
+                    && element.Kind != DxfBlockElementKind.Polar
+                    && element.Kind != DxfBlockElementKind.XY
+                    && element.Kind != DxfBlockElementKind.Rotation
+                )
+                {
+                    Add("Misc", "Name", element.Name, (e, text) => DxfBlockAuthoring.Rename(e, text));
+                }
 
                 if (element.Kind != DxfBlockElementKind.Alignment && element.Kind != DxfBlockElementKind.BasePoint)
                 {
@@ -168,15 +185,10 @@ namespace OpenCAD2D
 
                 if (element.Kind == DxfBlockElementKind.Rotation)
                 {
-                    Add("Geometry", "Base angle", Degrees(DxfBlockAuthoring.BaseAngle(element)), (e, text) =>
-                    {
-                        if (!TryNumber(text, out double value))
-                        {
-                            throw new ArgumentException("Requires a number.");
-                        }
-
-                        DxfBlockAuthoring.SetBaseAngle(e, value * Math.PI / 180.0);
-                    });
+                    DxfDatabase database = element.Block.Item.File.Database;
+                    Add("Geometry", "Base angle", Degrees(database, DxfBlockAuthoring.BaseAngle(element)), (e, text) =>
+                        DxfBlockAuthoring.SetBaseAngle(e, Radians(database, text))
+                    );
                 }
 
                 for (int i = 0; i < element.Labels.Count; i++)
@@ -207,6 +219,7 @@ namespace OpenCAD2D
 
                     ValueSetRows(
                         rows,
+                        element.Block.Item.File.Database,
                         SetWord(element.Kind, which),
                         IsAngle(element.Kind, which),
                         element.ValueSets[which],
@@ -235,15 +248,10 @@ namespace OpenCAD2D
 
                         DxfBlockAuthoring.SetMultiplier(e, value);
                     });
-                    Add("Overrides", "Angle offset", Degrees(element.AngleOffset), (e, text) =>
-                    {
-                        if (!TryNumber(text, out double value))
-                        {
-                            throw new ArgumentException("Requires a number.");
-                        }
-
-                        DxfBlockAuthoring.SetAngleOffset(e, value * Math.PI / 180.0);
-                    });
+                    DxfDatabase database = element.Block.Item.File.Database;
+                    Add("Overrides", "Angle offset", Degrees(database, element.AngleOffset), (e, text) =>
+                        DxfBlockAuthoring.SetAngleOffset(e, Radians(database, text))
+                    );
                 }
 
                 if (element.Kind == DxfBlockElementKind.Array)
@@ -374,6 +382,18 @@ namespace OpenCAD2D
                     }
                 );
 
+            // The angle of a rotation or a polar parameter, as the drawing writes angles.
+            void ReadAngle(string label, GeoVector3 to) =>
+                rows.Add(
+                    new RowSpec
+                    {
+                        Group = "Geometry",
+                        Label = label,
+                        Value = Degrees(element.Block.Item.File.Database, Math.Atan2(to.Y, to.X)),
+                        IsReadOnly = true,
+                    }
+                );
+
             GeoPoint3? b = element.Base;
             GeoPoint3? e = element.End;
 
@@ -410,7 +430,7 @@ namespace OpenCAD2D
             if (element.Kind == DxfBlockElementKind.Rotation)
             {
                 Read("Radius", along.Length);
-                Read("Angle", Math.Atan2(along.Y, along.X) * 180.0 / Math.PI);
+                ReadAngle("Angle", along);
                 return;
             }
 
@@ -424,7 +444,7 @@ namespace OpenCAD2D
             else if (element.Kind == DxfBlockElementKind.Polar)
             {
                 Read("Distance", along.Length);
-                Read("Angle", Math.Atan2(along.Y, along.X) * 180.0 / Math.PI);
+                ReadAngle("Angle", along);
             }
             else if (element.Kind == DxfBlockElementKind.XY)
             {
@@ -436,6 +456,7 @@ namespace OpenCAD2D
         /// <summary>The Value set rows of a property: its type, and for increments the minimum, maximum and increment, for a list the values.</summary>
         private static void ValueSetRows(
             List<RowSpec> rows,
+            DxfDatabase database,
             string word,
             bool angle,
             DxfBlockParameterValueSet set,
@@ -448,16 +469,18 @@ namespace OpenCAD2D
                 : set.IsList ? "List"
                 : "Increment";
 
-            string Show(double value) => angle ? Degrees(value) : Number(value);
+            string Show(double value) => angle ? Degrees(database, value) : Number(value);
 
             double Read(string text, string what)
             {
-                if (!TryNumber(text, out double value) || value < 0.0)
+                double value = 0.0;
+
+                if (angle ? !CadUnits.TryAngle(text, database.Aunits, out value) : !TryNumber(text, out value))
                 {
                     throw new ArgumentException("Requires numeric nonzero value.");
                 }
 
-                return angle ? value * Math.PI / 180.0 : value;
+                return value >= 0.0 ? value : throw new ArgumentException("Requires numeric nonzero value.");
             }
 
             void Spec(

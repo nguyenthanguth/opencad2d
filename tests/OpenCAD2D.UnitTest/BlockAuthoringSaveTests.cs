@@ -29,7 +29,7 @@ namespace OpenCAD2D.UnitTest
             session.Tolerance = Tolerance.Default;
 
             Run(session, "-BEDIT", "BAR");
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
             Run(session, "BACTION", "Stretch", P(50, -20), P(100, 0), P(90, -10), P(110, 10));
             Run(session, new[] { line.Handle }, Enter);
             Run(session, "BSAVE", "BCLOSE");

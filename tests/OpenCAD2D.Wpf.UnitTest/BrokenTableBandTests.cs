@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -22,7 +25,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private const int Height = 600;
         private const int Band = 0x5B6573;
 
-        private static void OnCanvas(bool labels, Action<MainViewModel, CadCanvas> test)
+        private static void OnCanvas(bool labels, Action<MainViewModel, CadCanvas> test, Action<DxfTable> shaped = null)
         {
             Exception failure = null;
             var thread = WpfTestSync.NewThread(() =>
@@ -39,6 +42,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     table.TableBreakHeight = 65.0;
                     table.BreakSpacing = 40.0;
                     table.RepeatTopLabels = labels;
+                    shaped?.Invoke(table);
                     table.RecomputeTableBlock();
                     var model = new MainViewModel();
                     model.OpenDocument(CadDocument.From(database, "bands.dxf"));
@@ -252,6 +256,225 @@ namespace OpenCAD2D.Wpf.UnitTest
                 CanvasMouseTests.Click(canvas, LeftOfRow(canvas, 145, bands[0].First));
                 Assert.Equal(bands[1].First, model.TableCell.Range.TopRow);
             });
+        }
+
+        // Where a piece's band is on the canvas: 9 pixels out of the edge the lines are taken along, halfway between two.
+        private static Point OnBand(CadCanvas canvas, GeoPoint2[] lines, int at, GeoPoint2[] across)
+        {
+            Point from = At(canvas, lines[at].X, lines[at].Y),
+                to = At(canvas, lines[at + 1].X, lines[at + 1].Y),
+                first = At(canvas, across[0].X, across[0].Y),
+                second = At(canvas, across[1].X, across[1].Y);
+            Vector out_ = first - second;
+            out_.Normalize();
+            return from + (to - from) / 2.0 + out_ * 9.0;
+        }
+
+        [Theory]
+        [InlineData("down")]
+        [InlineData("left")]
+        [InlineData("rows up")]
+        [InlineData("turned")]
+        public void AClickOnABandOfATurnedOrRunningPiecePicksItsRowOrColumn(string variant)
+        {
+            OnCanvas(
+                false,
+                (model, canvas) =>
+                {
+                    DxfTable table = model.Document.ModelSpace.Block.OfType<DxfTable>().Single();
+                    List<GeoPoint3> cell = table.GetCellExtents(1, 1, true).ToList();
+                    var middle = new GeoPoint2(cell.Average(q => q.X), cell.Average(q => q.Y));
+                    Assert.True(model.SelectTableCellAt(middle, false));
+                    TableBandPiece second = model.TableCellBands()[0];
+                    var rows = (GeoPoint2[])Of(second, "Rows");
+                    var columns = (GeoPoint2[])Of(second, "Columns");
+                    var numbers = (int[])Of(second, "Numbers");
+
+                    // The second row of the second piece, then its column B.
+                    CanvasMouseTests.Click(canvas, OnBand(canvas, rows, 1, columns));
+                    DxfCellRange range = model.TableCell.Range;
+                    Assert.Equal(
+                        (numbers[1] - 1, 0, numbers[1] - 1, 2),
+                        (range.TopRow, range.LeftColumn, range.BottomRow, range.RightColumn)
+                    );
+                    CanvasMouseTests.Click(canvas, OnBand(canvas, columns, 1, rows));
+                    range = model.TableCell.Range;
+                    Assert.Equal(
+                        (numbers[0] - 1, 1, numbers[numbers.Length - 1] - 1, 1),
+                        (range.TopRow, range.LeftColumn, range.BottomRow, range.RightColumn)
+                    );
+                },
+                table =>
+                {
+                    if (variant == "rows up")
+                    {
+                        table.FlowDirection = DxfFlowDirection.BottomToTop;
+                    }
+                    else if (variant == "turned")
+                    {
+                        table.TransformBy(GeoTransform3.RotationZ(0.5));
+                    }
+                    else
+                    {
+                        table.BreakFlowDirection =
+                            variant == "down" ? DxfTableBreakFlowDirection.Down : DxfTableBreakFlowDirection.Left;
+                    }
+                }
+            );
+        }
+
+        [Theory]
+        [InlineData("plain")]
+        [InlineData("down")]
+        [InlineData("left")]
+        [InlineData("labels")]
+        [InlineData("rows up")]
+        [InlineData("rows up, down, labels")]
+        [InlineData("turned")]
+        [InlineData("mirrored")]
+        [InlineData("heights of their own")]
+        [InlineData("a piece put by hand")]
+        [InlineData("merged across a break")]
+        [InlineData("not broken")]
+        public void TheBandsStandWhereTheLibraryDrawsTheCells(string variant)
+        {
+            var database = new DxfDatabase("AC1032");
+            var table = new DxfTable(new GeoPoint3(7, 11, 0), 8, 3, 20.0, 35.0);
+            database.ModelSpace.AppendEntity(table);
+            table.SetColumnWidth(0, 30.0);
+            table.SetColumnWidth(2, 40.0);
+            table.SetRowHeight(3, 26.0);
+            table.RecomputeTableBlock();
+
+            if (variant.Contains("rows up"))
+            {
+                table.FlowDirection = DxfFlowDirection.BottomToTop;
+            }
+
+            if (variant == "turned")
+            {
+                table.TransformBy(GeoTransform3.RotationZ(0.5));
+            }
+            else if (variant == "mirrored")
+            {
+                table.TransformBy(GeoTransform3.Mirror(new GeoPlane3(new GeoPoint3(0, 0, 0), new GeoVector3(1, 0, 0))));
+            }
+
+            if (variant == "merged across a break")
+            {
+                table.MergeCells(new DxfCellRange(2, 0, 4, 1));
+            }
+
+            if (variant != "not broken")
+            {
+                table.BreakEnabled = true;
+                table.TableBreakHeight = 70.0;
+                table.BreakSpacing = 40.0;
+                table.RepeatTopLabels = variant.Contains("labels");
+
+                if (variant.Contains("down"))
+                {
+                    table.BreakFlowDirection = DxfTableBreakFlowDirection.Down;
+                }
+                else if (variant == "left")
+                {
+                    table.BreakFlowDirection = DxfTableBreakFlowDirection.Left;
+                }
+
+                if (variant == "heights of their own")
+                {
+                    table.SetBreakHeight(1, 130.0);
+                }
+
+                if (variant == "a piece put by hand")
+                {
+                    table.AllowManualPositions = true;
+                    table.SetBreakOffset(1, new GeoVector3(300, -90, 0));
+                }
+            }
+
+            table.RecomputeTableBlock();
+            OnModel(database, model =>
+            {
+                List<GeoPoint3> cell = table.GetCellExtents(1, 2, true).ToList();
+                var middle = new GeoPoint2(cell.Average(q => q.X), cell.Average(q => q.Y));
+                Assert.True(model.SelectTableCellAt(middle, false));
+                Assert.True(model.SelectTableCells(1, 1, 7, 2, true));
+                DxfCellRange range = model.TableCell.Range;
+
+                GeoPoint2[][] outline = model.TableCellOutline();
+                TableBandPiece[] later = model.TableCellBands();
+                var pieces = CadTableEditor.Pieces(table);
+                Assert.Equal(pieces.Count - 1, later.Length);
+                Assert.Equal(variant == "not broken", later.Length == 0);
+                Same(CadTableEditor.Corners(table, new DxfCellRange(0, 0, pieces[0].Last, 2)), outline[1]);
+                var parts = new List<GeoPoint2[]> { outline[0] };
+                parts.AddRange(outline.Skip(5));
+                Same(
+                    CadTableEditor.Parts(table, range).SelectMany(q => q).ToArray(),
+                    parts.SelectMany(q => q).ToArray()
+                );
+
+                for (int k = 0; k < pieces.Count; k++)
+                {
+                    GeoPoint2[] columns = k == 0 ? outline[2] : (GeoPoint2[])Of(later[k - 1], "Columns");
+                    GeoPoint2[] rows = k == 0 ? outline[3] : (GeoPoint2[])Of(later[k - 1], "Rows");
+                    int labels = k == 0 ? 0 : pieces[0].First;
+                    Assert.Equal(pieces[k].Last - (k == 0 ? 0 : pieces[k].First) + 2 + labels, rows.Length);
+                    Assert.True(columns[0].IsEqualTo(pieces[k].TopLeft, Tolerance.Default));
+                    Assert.True(rows[0].IsEqualTo(pieces[k].TopLeft, Tolerance.Default));
+
+                    for (int r = k == 0 ? 0 : pieces[k].First; r <= pieces[k].Last; r++)
+                    {
+                        // A row of its own: the line before it, where no merged cell hides it, is the cell's first corner.
+                        if (table.GetMergeRange(r, 2).TopRow == r)
+                        {
+                            GeoPoint2[] last = CadTableEditor.Corners(table, new DxfCellRange(r, 2, r, 2));
+                            GeoVector2 across = columns[table.GetMergeRange(r, 2).LeftColumn] - columns[0];
+                            int at = r - (k == 0 ? 0 : pieces[k].First) + labels;
+                            Assert.True((rows[at] + across).IsEqualTo(last[0], Tolerance.Default), k + " " + r);
+                        }
+                    }
+                }
+            });
+        }
+
+        private static object Of(TableBandPiece piece, string name) =>
+            typeof(TableBandPiece).GetProperty(name, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(piece);
+
+        private static void Same(GeoPoint2[] expected, GeoPoint2[] actual)
+        {
+            Assert.Equal(expected.Length, actual.Length);
+
+            for (int i = 0; i < expected.Length; i++)
+            {
+                Assert.True(
+                    expected[i].IsEqualTo(actual[i], Tolerance.Default),
+                    i + ": " + expected[i] + " " + actual[i]
+                );
+            }
+        }
+
+        private static void OnModel(DxfDatabase database, Action<MainViewModel> test)
+        {
+            Exception failure = null;
+            var thread = WpfTestSync.NewThread(() =>
+            {
+                try
+                {
+                    var model = new MainViewModel();
+                    model.OpenDocument(CadDocument.From(database, "bands.dxf"));
+                    test(model);
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            WpfTestSync.JoinOrFail(thread);
+            Assert.Null(failure);
         }
     }
 }

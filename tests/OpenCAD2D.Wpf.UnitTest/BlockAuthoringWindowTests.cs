@@ -56,6 +56,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("0,0");
             model.Execute("100,0");
             model.Execute("50,-20");
+            model.Execute("");
         }
 
         [Fact]
@@ -201,10 +202,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("1.0000", action.Rows.Single(r => r.Label == "Distance multiplier").Value);
             Assert.Equal(
                 "1 objects",
-                model
-                    .PropertyGroups.Single(g => g.Title == "Misc")
-                    .Rows.Single(r => r.Label == "Selection set")
-                    .Value
+                model.PropertyGroups.Single(g => g.Title == "Misc").Rows.Single(r => r.Label == "Selection set").Value
             );
 
             action.Rows.Single(r => r.Label == "Distance multiplier").Value = "0.5";

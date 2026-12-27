@@ -1065,39 +1065,10 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            int last = CadTableEditor.Pieces(table)[0].Last;
-            GeoPoint2[] whole = CadTableEditor.Corners(table, new DxfCellRange(0, 0, last, table.NumColumns - 1));
-            GeoVector2 across = whole[1] - whole[0];
-            GeoVector2 down = whole[3] - whole[0];
-            across = across.Length > 0.0 ? across / across.Length : new GeoVector2(1.0, 0.0);
-            down = down.Length > 0.0 ? down / down.Length : new GeoVector2(0.0, -1.0);
-            var columns = new GeoPoint2[table.NumColumns + 1];
-            var rows = new GeoPoint2[last + 2];
-            double at = 0.0;
-
-            for (int c = 0; c <= table.NumColumns; c++)
-            {
-                columns[c] = whole[0] + across * at;
-                at += c < table.NumColumns ? table.ColumnWidth(c) : 0.0;
-            }
-
-            at = 0.0;
-
-            for (int r = 0; r < rows.Length; r++)
-            {
-                rows[r] = whole[0] + down * at;
-                at += r <= last ? table.RowHeight(r) : 0.0;
-            }
-
-            List<GeoPoint2[]> parts = CadTableEditor.Parts(table, _range);
-            var outline = new List<GeoPoint2[]>
-            {
-                parts[0],
-                whole,
-                columns,
-                rows,
-                _range.TopRow <= last ? parts[0] : new GeoPoint2[0],
-            };
+            List<CadTableEditor.PieceLines> pieces = CadTableEditor.Lines(table, _range);
+            CadTableEditor.PieceLines first = pieces[0];
+            List<GeoPoint2[]> parts = pieces.Select(p => p.Part).Where(p => p.Length > 0).ToList();
+            var outline = new List<GeoPoint2[]> { parts[0], first.Corners, first.Columns, first.Rows, first.Part };
             outline.AddRange(parts.Skip(1));
             return outline.ToArray();
         }
@@ -1110,72 +1081,13 @@ namespace OpenCAD2D.Wpf
         {
             DxfTable table = Table;
 
-            if (table == null)
-            {
-                return new TableBandPiece[0];
-            }
-
-            List<CadTableEditor.TablePiece> pieces = CadTableEditor.Pieces(table);
-            GeoPoint2[] first = CadTableEditor.Corners(table, new DxfCellRange(0, 0, 0, 0));
-            GeoVector2 across = first[1] - first[0];
-            GeoVector2 down = first[3] - first[0];
-            across = across.Length > 0.0 ? across / across.Length : new GeoVector2(1.0, 0.0);
-            down = down.Length > 0.0 ? down / down.Length : new GeoVector2(0.0, -1.0);
-            var found = new TableBandPiece[pieces.Count - 1];
-
-            for (int k = 1; k < pieces.Count; k++)
-            {
-                CadTableEditor.TablePiece piece = pieces[k];
-                var columns = new GeoPoint2[table.NumColumns + 1];
-                double width = 0.0;
-
-                for (int c = 0; c <= table.NumColumns; c++)
-                {
-                    columns[c] = piece.TopLeft + across * width;
-                    width += c < table.NumColumns ? table.ColumnWidth(c) : 0.0;
-                }
-
-                // The labels repeated above the piece's own rows, then those rows.
-                var rows = new List<GeoPoint2> { piece.TopLeft };
-                var numbers = new List<int>();
-                double at = 0.0;
-
-                for (
-                    int r = pieces[0].First > 0 ? 0 : piece.First;
-                    r <= piece.Last;
-                    r = r + 1 == pieces[0].First ? piece.First : r + 1
-                )
-                {
-                    at += table.RowHeight(r);
-                    rows.Add(piece.TopLeft + down * at);
-                    numbers.Add(r < pieces[0].First ? 0 : r + 1);
-                }
-
-                int top = Math.Max(_range.TopRow, piece.First),
-                    bottom = Math.Min(_range.BottomRow, piece.Last);
-                found[k - 1] = new TableBandPiece(
-                    new[]
-                    {
-                        columns[0],
-                        columns[table.NumColumns],
-                        rows[rows.Count - 1] + across * width,
-                        rows[rows.Count - 1],
-                    },
-                    columns,
-                    rows.ToArray(),
-                    numbers.ToArray(),
-                    top <= bottom
-                        ? CadTableEditor.Corners(
-                            table,
-                            new DxfCellRange(top, _range.LeftColumn, bottom, _range.RightColumn)
-                        )
-                        : new GeoPoint2[0],
-                    piece.First,
-                    piece.Last
-                );
-            }
-
-            return found;
+            return table == null
+                ? new TableBandPiece[0]
+                : CadTableEditor
+                    .Lines(table, _range)
+                    .Skip(1)
+                    .Select(p => new TableBandPiece(p.Corners, p.Columns, p.Rows, p.Numbers, p.Part, p.First, p.Last))
+                    .ToArray();
         }
 
         /// <summary>The alignment every cell of the range shares, by its name; null where they differ.</summary>

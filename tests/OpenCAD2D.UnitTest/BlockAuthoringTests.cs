@@ -90,7 +90,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Panel(out string[] lines);
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
 
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
 
             CadAuthoringElement width = Assert.Single(Elements(document));
             Assert.Equal("Linear parameter", width.TypeName);
@@ -99,17 +99,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.BlockEditor.HasUnsavedChanges);
             Assert.False(session.IsRunning);
 
-            Run(
-                session,
-                "BACTION",
-                "sTretch",
-                P(50, 0),
-                Enter,
-                P(90, -10),
-                P(110, 60),
-                lines.Take(3).ToArray(),
-                Enter
-            );
+            Run(session, "BACTION", "sTretch", P(50, 0), Enter, P(90, -10), P(110, 60), lines.Take(3).ToArray(), Enter);
 
             Assert.Equal(2, Elements(document).Count);
             Assert.Equal("Stretch action", Elements(document)[1].TypeName);
@@ -132,7 +122,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Panel(out string[] lines);
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
 
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
             Run(session, "BACTION", "Move", P(50, 0), Enter, new[] { lines[0] }, Enter);
 
             Assert.Equal(2, Elements(document).Count);
@@ -174,7 +164,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Thing(out string[] handles, arrow);
             CadCommandSession session = Start(document, "-BEDIT", "THING");
 
-            Run(session, "BPARAMETER", "Rotation", P(50, 25), "30", "0", P(50, 60));
+            Run(session, "BPARAMETER", "Rotation", P(50, 25), "30", "0", P(50, 60), Enter);
             Run(session, "BACTION", "Rotate", P(80, 25), handles, Enter);
             SaveAndClose(session);
 
@@ -203,7 +193,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Panel(out string[] lines);
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
 
-            Run(session, "BPARAMETER", "Xy", P(0, 0), P(100, 50), P(100, 60));
+            Run(session, "BPARAMETER", "Xy", P(0, 0), P(100, 50), P(100, 60), Enter);
             Run(
                 session,
                 "BACTION",
@@ -234,7 +224,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Thing(out string[] handles, bar);
             CadCommandSession session = Start(document, "-BEDIT", "THING");
 
-            Run(session, "BPARAMETER", "Polar", P(0, 0), P(100, 0), P(50, -10));
+            Run(session, "BPARAMETER", "Polar", P(0, 0), P(100, 0), P(50, -10), Enter);
             Run(session, "BACTION", "Polar stretch", P(50, 0), P(90, -10), P(110, 10), handles, Enter, Enter);
             SaveAndClose(session);
 
@@ -249,7 +239,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Thing(out string[] handles, post);
             CadCommandSession session = Start(document, "-BEDIT", "THING");
 
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
             Run(session, "BACTION", "Array", P(50, 0), Enter, handles, Enter, "60");
             SaveAndClose(session);
 
@@ -264,7 +254,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Thing(out string[] handles, circle);
             CadCommandSession session = Start(document, "-BEDIT", "THING");
 
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -40));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -40), Enter);
             Run(session, "BACTION", "Scale", P(50, 0), handles, Enter);
             SaveAndClose(session);
 
@@ -300,23 +290,13 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "BPARAMETER", "Linear", "Name", "Width", "Label", "Width", "Description", "Overall width");
             Run(session, "Value set", "Increment", "10", "50", "300");
-            Run(session, P(0, 0), P(100, 0), P(50, -20));
+            Run(session, P(0, 0), P(100, 0), P(50, -20), Enter);
 
             CadAuthoringElement width = Assert.Single(Elements(document));
             Assert.Equal("Width", width.Name);
             Assert.Equal("Width", Assert.Single(width.Labels));
 
-            Run(
-                session,
-                "BACTION",
-                "sTretch",
-                P(50, 0),
-                Enter,
-                P(90, -10),
-                P(110, 60),
-                lines.Take(3).ToArray(),
-                Enter
-            );
+            Run(session, "BACTION", "sTretch", P(50, 0), Enter, P(90, -10), P(110, 60), lines.Take(3).ToArray(), Enter);
             SaveAndClose(session);
 
             Property(document, "Width").Value = 75.0;
@@ -329,7 +309,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Panel(out _);
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
 
             Run(session, "BACTION", "Rotate", P(50, 0));
 
@@ -357,7 +337,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Panel(out string[] lines);
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
             Run(session, "BACTION", "Move", P(50, 0), Enter, new[] { lines[0] }, Enter);
             string parameter = Elements(document)[0].Handle;
 
@@ -376,7 +356,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Panel(out string[] lines);
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
             Run(session, "BACTION", "Move", P(50, 0), Enter, new[] { lines[0] }, Enter);
 
             CadBlockEditor editor = document.BlockEditor;
@@ -408,17 +388,17 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
 
             // Rotation: 0 or negative radius refused and asked again.
-            Run(session, "BPARAMETER", "Rotation", P(0, 0), Enter, "-5", "30", "0", P(0, 40));
+            Run(session, "BPARAMETER", "Rotation", P(0, 0), Enter, "-5", "30", "0", P(0, 40), Enter);
             Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
             Assert.Single(Elements(document));
 
             // Linear: coincident endpoint refused and asked again.
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(0, 0), P(100, 0), P(50, -20), Enter);
             Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
             Assert.Equal(2, Elements(document).Count);
 
             // XY: collinear endpoint (same Y) refused and asked again.
-            Run(session, "BPARAMETER", "Xy", P(0, 0), P(100, 0), P(100, 50), P(100, 60));
+            Run(session, "BPARAMETER", "Xy", P(0, 0), P(100, 0), P(100, 50), P(100, 60), Enter);
             Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
             Assert.Equal(3, Elements(document).Count);
 

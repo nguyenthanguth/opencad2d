@@ -31,7 +31,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             );
             var model = new MainViewModel();
             model.OpenDocument(CadDocument.From(database, "door.dxf"));
-            Run(model, "-BEDIT", "DOOR", "BPARAMETER", "Linear", "0,0", "900,0", "450,-150");
+            Run(model, "-BEDIT", "DOOR", "BPARAMETER", "Linear", "0,0", "900,0", "450,-150", "");
             return model;
         }
 

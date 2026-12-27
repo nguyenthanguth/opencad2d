@@ -152,6 +152,7 @@ namespace OpenCAD2D
             public bool? Palette;
             public bool Midpoint;
             public double? BaseAngle;
+            public int Grips;
         }
 
         /// <summary>The properties a kind of parameter gives and what AutoCAD's prompts call them: "distance", or "horizontal" and "vertical".</summary>
@@ -652,6 +653,10 @@ namespace OpenCAD2D
 
             yield return CadPrompt.ForPoint("Specify label location", start);
             GeoPoint2? label = c.Input.IsPoint ? c.Input.Point : (GeoPoint2?)null;
+            yield return GripsPrompt(kind);
+            options.Grips = c.Input.IsNone
+                ? StandardGrips(kind)
+                : int.Parse(c.Input.Text, CultureInfo.InvariantCulture);
             AddTwoPoint(c, editor, kind, options, start.Value, end, label);
         }
 
@@ -735,8 +740,43 @@ namespace OpenCAD2D
                         options,
                         label.HasValue ? new GeoPoint3(label.Value.X, label.Value.Y, z) : (GeoPoint3?)null
                     );
+                    GiveGrips(block, handle, kind, options);
                 }
             );
+        }
+
+        // How many grips AutoCAD 2021's prompt takes where Enter answers it: two of a linear or a polar parameter, one of an
+        // XY or a rotation parameter.
+        private static int StandardGrips(string kind) => kind == "Xy" || kind == "Rotation" ? 1 : 2;
+
+        /// <summary>"Enter number of grips [0/1/2] &lt;2&gt;:", asked after the label location; XY's starts with "Specify".</summary>
+        private static CadPrompt GripsPrompt(string kind) =>
+            CadPrompt.ForKeyword(
+                kind == "Xy" ? "Specify number of grips" : "Enter number of grips",
+                DxfDynamicBlockWriter
+                    .GripCounts(
+                        kind == "Xy" ? DxfBlockElementKind.XY
+                        : kind == "Rotation" ? DxfBlockElementKind.Rotation
+                        : DxfBlockElementKind.Linear
+                    )
+                    .Select(n => n.ToString(CultureInfo.InvariantCulture))
+                    .ToArray(),
+                StandardGrips(kind).ToString(CultureInfo.InvariantCulture)
+            );
+
+        // The grips asked for, where the library wrote another number: it writes four of an XY parameter, two of a linear or a
+        // polar one and one of a rotation.
+        private static void GiveGrips(DxfBlockTableRecord block, string handle, string kind, ParameterOptions options)
+        {
+            int written =
+                kind == "Xy" ? 4
+                : kind == "Rotation" ? 1
+                : 2;
+
+            if (options.Grips != written && CadBlockAuthoring.Find(block, handle) is DxfBlockElement element)
+            {
+                DxfDynamicBlockWriter.SetGripCount(element, options.Grips);
+            }
         }
 
         /// <summary>The name, the flags and the label's place of a parameter just written, as its options and its label location gave them.</summary>
@@ -839,6 +879,10 @@ namespace OpenCAD2D
 
             yield return CadPrompt.ForPoint("Specify label location", start);
             GeoPoint2? label = c.Input.IsPoint ? c.Input.Point : (GeoPoint2?)null;
+            yield return GripsPrompt("Rotation");
+            options.Grips = c.Input.IsNone
+                ? StandardGrips("Rotation")
+                : int.Parse(c.Input.Text, CultureInfo.InvariantCulture);
             string blockName = editor.Name;
             double z = block.Origin.Z;
             GeoPoint2 at = start.Value;
@@ -865,6 +909,7 @@ namespace OpenCAD2D
                         options,
                         label.HasValue ? new GeoPoint3(label.Value.X, label.Value.Y, z) : (GeoPoint3?)null
                     );
+                    GiveGrips(target, handle, "Rotation", options);
                 }
             );
         }

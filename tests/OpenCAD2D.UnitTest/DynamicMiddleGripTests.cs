@@ -14,7 +14,16 @@ namespace OpenCAD2D.UnitTest
     /// </summary>
     public sealed class DynamicMiddleGripTests
     {
-        private static CadDocument Placed(string action, string followed, params object[] options)
+        private static CadDocument Placed(string action, string followed, params object[] options) =>
+            PlacedAs(null, action, followed, options);
+
+        // The same with the INSERT turned or scaled before the drawing is opened.
+        private static CadDocument PlacedAs(
+            Action<DxfBlockReference> placing,
+            string action,
+            string followed,
+            params object[] options
+        )
         {
             var db = new DxfDatabase("AC1032");
             var block = new DxfBlockTableRecord { Name = "PART", Origin = new GeoPoint3(0, 0, 0) };
@@ -23,7 +32,9 @@ namespace OpenCAD2D.UnitTest
             var short_ = new DxfLine(new GeoPoint3(30, 20, 0), new GeoPoint3(60, 20, 0));
             block.AppendEntity(across);
             block.AppendEntity(short_);
-            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(1000, 500, 0), block));
+            var reference = new DxfBlockReference(new GeoPoint3(1000, 500, 0), block);
+            db.ModelSpace.AppendEntity(reference);
+            placing?.Invoke(reference);
             CadDocument document = CadDocument.From(db, "part.dxf");
             CadCommandSession session = Session(document);
             session.Tolerance = Tolerance.Default;
@@ -32,7 +43,7 @@ namespace OpenCAD2D.UnitTest
                 session,
                 new object[] { "BPARAMETER", "Linear", "Label", "Width", "Base", "Midpoint" }
                     .Concat(options)
-                    .Concat(new object[] { P(0, 0), P(100, 0), P(50, -20) })
+                    .Concat(new object[] { P(0, 0), P(100, 0), P(50, -20), Enter })
                     .ToArray()
             );
 
@@ -150,6 +161,80 @@ namespace OpenCAD2D.UnitTest
             Assert.False(result.Succeeded);
             Assert.Equal("The distance must be above nought.", result.Message);
             Assert.Equal(100.0, Width(document), 9);
+        }
+
+        // A point of the block where the INSERT draws it.
+        private static GeoPoint2 World(CadDocument document, double x, double y)
+        {
+            GeoPoint3 at = Insert(document).BlockTransform.Transform(new GeoPoint3(x, y, 0));
+            return new GeoPoint2(at.X, at.Y);
+        }
+
+        private static CadGrip GripAt(CadDocument document, GeoPoint2 at) =>
+            CadGrips
+                .Of(Insert(document))
+                .Single(g => g.Kind == CadGripKind.CustomLinear && g.Point.IsEqualTo(at, Tolerance.Default));
+
+        [Theory]
+        [InlineData(30.0, 1.0, 1.0)]
+        [InlineData(0.0, 2.0, 2.0)]
+        [InlineData(0.0, -1.0, 1.0)]
+        [InlineData(90.0, -0.5, -0.5)]
+        [InlineData(200.0, -2.5, 2.5)]
+        [InlineData(45.0, 3.0, -3.0)]
+        public void BothGripsOfATurnedScaledOrMirroredReferenceAreMeasuredInTheBlock(double turn, double sx, double sy)
+        {
+            CadDocument document = PlacedAs(
+                i =>
+                {
+                    i.Rotation = turn * Math.PI / 180.0;
+                    i.ScaleFactors = new GeoVector3(sx, sy, Math.Abs(sx));
+                },
+                "sTretch",
+                "sTart point"
+            );
+            DxfBlockReference insert = Insert(document);
+            // The property reads the block's distance times the scale, as AutoCAD 2021 reads a length.
+            double scale = Math.Abs(sx);
+
+            // The end grip 20 of the block on, and 7 off the line, which does not count.
+            CadEditResult result = CadGrips.Drag(
+                document,
+                insert.Handle,
+                GripAt(document, World(document, 100, 0)).Index,
+                World(document, 120, 7)
+            );
+
+            Assert.True(result.Succeeded, result.Message);
+            Assert.Equal(140.0 * scale, Width(document), 6);
+            GripAt(document, World(document, 120, 0));
+
+            // Then the start grip, which stands 20 before the block's origin now, 10 further out.
+            result = CadGrips.Drag(
+                document,
+                Insert(document).Handle,
+                GripAt(document, World(document, -20, 0)).Index,
+                World(document, -30, -4)
+            );
+
+            Assert.True(result.Succeeded, result.Message);
+            Assert.Equal(160.0 * scale, Width(document), 6);
+            GripAt(document, World(document, -30, 0));
+            GripAt(document, World(document, 130, 0));
+            Assert.True(document.Undo());
+            Assert.True(document.Undo());
+            Assert.Equal(100.0 * scale, Width(document), 6);
+            Assert.True(document.Redo());
+            Assert.True(document.Redo());
+            Assert.Equal(160.0 * scale, Width(document), 6);
+        }
+
+        [Fact]
+        public void AnUnequallyScaledReferenceHasNoGripsOfItsOwn()
+        {
+            CadDocument document = PlacedAs(i => i.ScaleFactors = new GeoVector3(2.0, 1.0, 1.0), "Move", null);
+
+            Assert.DoesNotContain(CadGrips.Of(Insert(document)), g => g.Kind == CadGripKind.CustomLinear);
         }
 
         [Theory]

@@ -16,6 +16,15 @@ dynamic blocks take no prompts and are unchanged.
 Base option, and Properties of a Polar parameter has no Base location, as AutoCAD 2021. A Move action of a Polar
 parameter offers `<Start>:`, so that Enter ties it to the start point where it took the end point.
 
+**BREAKING.** BPARAMETER asks how many grips after the label location, as AutoCAD 2021: `Enter number of grips [0/1/2]
+<2>:` of a Linear and a Polar parameter, `Specify number of grips [0/1/2/4] <1>:` of an XY parameter and `Enter number of
+grips [0/1] <1>:` of a Rotation parameter. A script or program that answers BPARAMETER needs one more Enter. An XY
+parameter made with Enter has one grip, at its end; it had four, which 4 gives.
+
+**CHANGED.** Properties of a Linear, Polar, XY and Rotation parameter in the Block Editor has no Name row, as AutoCAD 2021
+(BPARAMETER's Name option still names it), and the angles of the rows are written in the drawing's angle units: `0` and
+`360` where they were `0.0000` and `360.0000`.
+
 **CHANGED.** Properties of an action in the Block Editor has AutoCAD's rows: the group Overrides (it was Action), and under
 Misc Action name (it was Name), Action type and Selection set, `1 objects` (it was Number of objects). Base offset X and Y
 stand while the action is Dependent too, read only (they were Base X and Base Y, shown when Independent), and a Scale
@@ -23,6 +32,9 @@ action of an XY parameter has Scale type.
 
 **NEW.** A broken table whose cells are selected has the column letters and row numbers on every piece, the numbers going
 on from piece to piece, as AutoCAD 2021. A click on a letter or a number picks that column or row of the piece.
+
+**CHANGED.** A frame of a long broken table with a cell selected is drawn in half the time, the bands of every piece
+included: of 1,000 rows in 10 pieces 21 ms where it took 44 ms with the first piece's bands alone (.NET Framework 4.8).
 
 **NEW.** The grips of a linear parameter measured from its midpoint are dragged from both ends at once, as AutoCAD 2021
 drags them: 20 on takes 100 to 140. They were refused.

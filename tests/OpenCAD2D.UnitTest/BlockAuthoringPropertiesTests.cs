@@ -61,18 +61,8 @@ namespace OpenCAD2D.UnitTest
         {
             document = Panel(out lines);
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
-            Run(
-                session,
-                "BACTION",
-                "sTretch",
-                P(50, 0),
-                Enter,
-                P(90, -10),
-                P(110, 60),
-                lines.Take(3).ToArray(),
-                Enter
-            );
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
+            Run(session, "BACTION", "sTretch", P(50, 0), Enter, P(90, -10), P(110, 60), lines.Take(3).ToArray(), Enter);
             return session;
         }
 
@@ -88,7 +78,7 @@ namespace OpenCAD2D.UnitTest
                 new[] { "Misc", "Geometry", "Property labels", "Value set" },
                 info.Groups.Select(g => g.Title)
             );
-            Assert.Equal("Linear", Row(info, "Name"));
+            Assert.DoesNotContain(info.Groups.SelectMany(g => g.Rows), r => r.Label == "Name");
             Assert.Equal("Yes", Row(info, "Show properties"));
             Assert.Equal("No", Row(info, "Chain actions"));
             Assert.Equal("2", Row(info, "Number of grips"));
@@ -97,7 +87,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("None", Row(info, "Dist type"));
             Assert.All(info.Groups.Single(g => g.Title == "Geometry").Rows, r => Assert.True(r.IsReadOnly));
             Assert.True(info.Groups[0].Rows.Single(r => r.Label == "Number of grips").IsReadOnly);
-            Assert.False(info.Groups[0].Rows.Single(r => r.Label == "Name").IsReadOnly);
         }
 
         [Fact]
@@ -105,16 +94,16 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = WithWidth(out CadDocument document, out _);
 
-            Assert.True(Set(document, 0, "Name", "Span").Succeeded);
-            Assert.Equal("Span", Of(document, 0).Name);
+            Assert.True(Set(document, 0, "Distance name", "Span").Succeeded);
+            Assert.Equal("Span", Row(Describe(document, 0), "Distance name"));
             Assert.Equal("Properties", document.NextUndo.Name);
 
             Assert.False(Set(document, 0, "Distance", "10").Succeeded);
-            Assert.False(Set(document, 1, "Name", "span").Succeeded);
-            Assert.Equal("Span", Of(document, 0).Name);
+            Assert.False(Set(document, 1, "Action name", "linear").Succeeded);
+            Assert.Equal("Span", Row(Describe(document, 0), "Distance name"));
 
             Assert.True(document.Undo());
-            Assert.Equal("Linear", Of(document, 0).Name);
+            Assert.Equal("Distance1", Row(Describe(document, 0), "Distance name"));
             Assert.NotNull(session);
         }
 
@@ -144,14 +133,14 @@ namespace OpenCAD2D.UnitTest
                 r.Label == "Dist value list"
             );
 
-            CadCommandSession session = Start(document, "BPARAMETER", "Rotation", P(0, 0), "20", "0", P(0, 30));
+            CadCommandSession session = Start(document, "BPARAMETER", "Rotation", P(0, 0), "20", "0", P(0, 30), Enter);
             CadAuthoringElement rotation = document.BlockEditor.Elements.Single(e =>
                 e.TypeName == "Rotation parameter"
             );
             Assert.True(CadBlockAuthoring.SetProperty(document, rotation.Handle, "Angle type", "Increment").Succeeded);
             CadSelectionInfo angle = CadBlockAuthoring.Describe(document.BlockEditor.ElementOf(rotation.Handle));
-            Assert.Equal("360.0000", Row(angle, "Angle maximum"));
-            Assert.Equal("15.0000", Row(angle, "Angle increment"));
+            Assert.Equal("360", Row(angle, "Angle maximum"));
+            Assert.Equal("15", Row(angle, "Angle increment"));
             Assert.NotNull(session);
         }
 
@@ -164,16 +153,16 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Stretch action (1)", stretch.Label);
             Assert.Equal("3 objects", Row(stretch, "Selection set"));
             Assert.Equal("1.0000", Row(stretch, "Distance multiplier"));
-            Assert.Equal("0.0000", Row(stretch, "Angle offset"));
+            Assert.Equal("0", Row(stretch, "Angle offset"));
 
             Assert.True(Set(document, 1, "Distance multiplier", "0.5").Succeeded);
             Assert.True(Set(document, 1, "Angle offset", "90").Succeeded);
             Assert.False(Set(document, 1, "Distance multiplier", "0").Succeeded);
             stretch = Describe(document, 1);
             Assert.Equal("0.5000", Row(stretch, "Distance multiplier"));
-            Assert.Equal("90.0000", Row(stretch, "Angle offset"));
+            Assert.Equal("90", Row(stretch, "Angle offset"));
 
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(0, 50), P(-20, 25));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(0, 50), P(-20, 25), Enter);
             Run(session, "BACTION", "Array", P(-20, 25), Enter, new[] { lines[3] }, Enter, "20");
             CadAuthoringElement array = document.BlockEditor.Elements.Single(e => e.TypeName == "Array action");
             CadSelectionInfo rows = CadBlockAuthoring.Describe(array);
@@ -190,8 +179,8 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Panel(out _);
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
-            Run(session, "BPARAMETER", "Xy", P(0, 0), P(100, 50), P(100, 60));
-            Run(session, "BPARAMETER", "Polar", P(0, 0), P(0, 100), P(10, 50));
+            Run(session, "BPARAMETER", "Xy", P(0, 0), P(100, 50), P(100, 60), Enter);
+            Run(session, "BPARAMETER", "Polar", P(0, 0), P(0, 100), P(10, 50), Enter);
 
             CadSelectionInfo xy = Describe(document, 0);
             Assert.Equal("100.0000", Row(xy, "Horizontal distance"));
@@ -204,7 +193,7 @@ namespace OpenCAD2D.UnitTest
             CadSelectionInfo polar = Describe(document, 1);
             Assert.Equal("Polar parameter (1)", polar.Label);
             Assert.Equal("100.0000", Row(polar, "Distance"));
-            Assert.Equal("90.0000", Row(polar, "Angle"));
+            Assert.Equal("90", Row(polar, "Angle"));
             Assert.Equal("Angle1", Row(polar, "Angle name"));
             Assert.Equal("None", Row(polar, "Angle type"));
         }
@@ -216,7 +205,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Panel(out string[] lines);
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
 
             Run(session, "BACTION", "Move", P(50, 0));
             Assert.Equal(
@@ -236,7 +225,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "BPARAMETER", "Linear", "Value set", "List", "100, x");
             Assert.Contains("Requires numeric nonzero value.", session.History);
-            Run(session, P(0, 0), P(100, 0), P(50, -20));
+            Run(session, P(0, 0), P(100, 0), P(50, -20), Enter);
 
             CadAuthoringElement width = Of(document, 0);
             Assert.Equal("None", Row(CadBlockAuthoring.Describe(width), "Dist type"));
@@ -250,13 +239,13 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Panel(out _);
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
 
             Run(session, "BPARAMETER", "Linear", "Name", "linear");
             Assert.Contains("A parameter with that name already exists in the block", session.History);
             Run(session, "Label", "distance1");
             Assert.Contains("A property with that label already exists in the block", session.History);
-            Run(session, P(0, 0), P(0, 50), P(-20, 25));
+            Run(session, P(0, 0), P(0, 50), P(-20, 25), Enter);
 
             Assert.Equal(new[] { "Linear", "Linear1" }, document.BlockEditor.Elements.Select(e => e.Name));
             Assert.Equal(new[] { "Distance1", "Distance2" }, document.BlockEditor.Elements.Select(e => e.Labels[0]));
@@ -268,7 +257,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Panel(out _, "AC1015");
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
 
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
 
             Assert.Empty(document.BlockEditor.Elements);
             Assert.Contains(session.History, h => h.Contains("R2010"));
@@ -296,7 +285,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Panel(out _);
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
             CadTestBlockRequest asked = null;
             session.UiRequested += (sender, e) =>
             {

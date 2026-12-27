@@ -43,11 +43,11 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = Edit(out CadDocument document, out _);
 
-            Run(session, "BPARAMETER", "Rotation", P(0, 0), "50", "Base angle", "90", "0", P(60, 60));
+            Run(session, "BPARAMETER", "Rotation", P(0, 0), "50", "Base angle", "90", "0", P(60, 60), Enter);
 
             Assert.Contains(session.History, l => l.StartsWith("Specify default rotation angle or [Base angle] <0>"));
             Assert.Contains(session.History, l => l.StartsWith("Specify base angle <0>"));
-            Assert.Equal("90.0000", Row(document, 0, "Base angle"));
+            Assert.Equal("90", Row(document, 0, "Base angle"));
             Assert.True(Set(document, 0, "Base angle", "45").Succeeded);
             Assert.False(Set(document, 0, "Base angle", "x").Succeeded);
         }

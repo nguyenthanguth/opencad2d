@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using GeometryHelper;
@@ -49,6 +51,179 @@ namespace OpenCAD2D.UnitTest
         private static CadEditResult Set(CadDocument document, int index, string label, string text) =>
             CadBlockAuthoring.SetProperty(document, document.BlockEditor.Elements[index].Handle, label, text);
 
+        // How many grips a parameter of the block has, by the library's own list of them.
+        private static int Grips(CadDocument document, int index)
+        {
+            DxfBlockTableRecord block = document.BlockEditor.Space.Block;
+            object element = typeof(CadDocument)
+                .Assembly.GetType("OpenCAD2D.CadBlockAuthoring", true)
+                .GetMethod("Find", BindingFlags.NonPublic | BindingFlags.Static)
+                .Invoke(null, new object[] { block, document.BlockEditor.Elements[index].Handle });
+            object grips = typeof(DxfBlockTableRecord)
+                .Assembly.GetType("GeometryHelper.Dxf.DxfDynamicBlockWriter", true)
+                .GetMethod("GripsOf", BindingFlags.NonPublic | BindingFlags.Static)
+                .Invoke(null, new[] { element });
+            return ((System.Collections.ICollection)grips).Count;
+        }
+
+        private static object[] Parameter(string kind) =>
+            kind == "Rotation"
+                ? new object[] { "BPARAMETER", kind, P(0, 0), "50", "0", P(60, 60) }
+                : new object[] { "BPARAMETER", kind, P(0, 0), P(100, 50), P(50, -20) };
+
+        [Theory]
+        [InlineData("Linear", "Enter number of grips [0/1/2] <2>:", 2, "1", 1)]
+        [InlineData("Polar", "Enter number of grips [0/1/2] <2>:", 2, "0", 0)]
+        [InlineData("Xy", "Specify number of grips [0/1/2/4] <1>:", 1, "4", 4)]
+        [InlineData("Rotation", "Enter number of grips [0/1] <1>:", 1, "0", 0)]
+        public void AParameterAsksHowManyGripsAfterItsLabel(
+            string kind,
+            string prompt,
+            int standard,
+            string typed,
+            int count
+        )
+        {
+            CadCommandSession session = Edit(out CadDocument document, out _);
+
+            Run(session, Parameter(kind));
+            Assert.True(session.IsRunning);
+            Assert.Empty(document.BlockEditor.Elements);
+            Run(session, Enter);
+
+            Assert.False(session.IsRunning);
+            Assert.Contains(session.History, l => l.StartsWith(prompt));
+            Assert.Equal(standard, Grips(document, 0));
+            document.Undo();
+            Assert.Empty(document.BlockEditor.Elements);
+
+            // A number that the kind has not is asked again.
+            Run(session, Parameter(kind).Concat(new object[] { "3", typed }).ToArray());
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(count, Grips(document, 0));
+            document.Undo();
+            Assert.Empty(document.BlockEditor.Elements);
+            document.Redo();
+            Assert.Equal(count, Grips(document, 0));
+        }
+
+        [Theory]
+        [InlineData("Linear")]
+        [InlineData("Polar")]
+        [InlineData("Xy")]
+        [InlineData("Rotation")]
+        public void AParameterAutoCadShowsNoNameOfHasNoNameRow(string kind)
+        {
+            CadCommandSession session = Edit(out CadDocument document, out _);
+
+            Run(session, Parameter(kind).Concat(new object[] { Enter }).ToArray());
+
+            Assert.DoesNotContain(Described(document, 0).Groups.SelectMany(g => g.Rows), r => r.Label == "Name");
+            Assert.False(Set(document, 0, "Name", "Span").Succeeded);
+        }
+
+        [Fact]
+        public void TheAnglesOfTheRowsAreWrittenInTheDrawingsAngleUnits()
+        {
+            CadCommandSession session = Edit(out CadDocument document, out string[] lines);
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
+            Run(session, "BACTION", "Move", P(50, 0), Enter, lines, Enter);
+
+            // AUPREC 0, as a new drawing has it: "0", as AutoCAD 2021's palette shows it.
+            Assert.Contains("Overrides/Angle offset=0; ", Rows(document, 1));
+            Assert.True(Set(document, 1, "Angle offset", "90").Succeeded);
+            Assert.Contains("Overrides/Angle offset=90; ", Rows(document, 1));
+
+            document.Database.Auprec = 2;
+            Assert.Contains("Overrides/Angle offset=90.00; ", Rows(document, 1));
+
+            // In grads 90 degrees are 100, and what the row shows is read back.
+            document.Database.Aunits = 2;
+            Assert.Contains("Overrides/Angle offset=100.00g; ", Rows(document, 1));
+            Assert.True(Set(document, 1, "Angle offset", "100.00g").Succeeded);
+            Assert.Contains("Overrides/Angle offset=100.00g; ", Rows(document, 1));
+            Assert.False(Set(document, 1, "Angle offset", "x").Succeeded);
+        }
+
+        [Theory]
+        [InlineData("AC1024", "dxf")]
+        [InlineData("AC1024", "dwg")]
+        [InlineData("AC1032", "dxf")]
+        [InlineData("AC1032", "dwg")]
+        public void TenActionsOfOneParameterEachStandApart(string version, string format)
+        {
+            CadCommandSession session = Edit(out CadDocument document, out string[] lines);
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
+
+            for (int k = 0; k < 10; k++)
+            {
+                Run(session, "BACTION", "Move", P(50, 0), Enter, lines, Enter);
+            }
+
+            string placed = Places(document);
+            Assert.Equal(10, placed.Split(' ').Distinct().Count());
+            CadBlockEditor editor = document.BlockEditor;
+
+            foreach (CadAuthoringElement action in editor.Elements.Where(e => !e.IsParameter))
+            {
+                CadAuthoringGlyph glyph = editor.Glyphs.Single(g => g.Handle == action.Handle);
+                Assert.Equal(action.Handle, CadBlockAuthoring.ElementAt(editor, glyph.Bolt.Value, 0.5).Handle);
+            }
+
+            for (int k = 0; k < 10; k++)
+            {
+                Assert.True(document.Undo());
+            }
+
+            Assert.Single(document.BlockEditor.Elements);
+
+            for (int k = 0; k < 10; k++)
+            {
+                Assert.True(document.Redo());
+            }
+
+            Assert.Equal(placed, Places(document));
+            Run(session, "BSAVE", "BCLOSE");
+            string folder = Environment.GetEnvironmentVariable("C35R_OUT");
+            string path = Path.Combine(
+                folder ?? Path.GetTempPath(),
+                "c35r_ten_" + version + "_" + Guid.NewGuid().ToString("N") + "." + format
+            );
+
+            try
+            {
+                document.SaveAs(path, version, null);
+                CadDocument read = CadDocument.Open(path);
+                CadCommandSession again = Session(read);
+                again.Tolerance = Tolerance.Default;
+                Run(again, "-BEDIT", "PART");
+                Assert.Equal(placed, Places(read));
+            }
+            finally
+            {
+                if (folder == null)
+                {
+                    File.Delete(path);
+                }
+            }
+        }
+
+        // Where the actions of the block being edited stand, in the order of their places.
+        private static string Places(CadDocument document) =>
+            string.Join(
+                " ",
+                document
+                    .BlockEditor.Elements.Where(e => !e.IsParameter)
+                    .Select(e => document.BlockEditor.Glyphs.Single(g => g.Handle == e.Handle).Bolt.Value)
+                    .Select(p =>
+                        Math.Round(p.X, 6).ToString(CultureInfo.InvariantCulture)
+                        + ","
+                        + Math.Round(p.Y, 6).ToString(CultureInfo.InvariantCulture)
+                    )
+                    .OrderBy(t => t, StringComparer.Ordinal)
+            );
+
         [Theory]
         [InlineData("Scale")]
         [InlineData("Rotate")]
@@ -58,11 +233,11 @@ namespace OpenCAD2D.UnitTest
 
             if (kind == "Scale")
             {
-                Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+                Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
             }
             else
             {
-                Run(session, "BPARAMETER", "Rotation", P(0, 0), "50", "0", P(60, 60));
+                Run(session, "BPARAMETER", "Rotation", P(0, 0), "50", "0", P(60, 60), Enter);
             }
 
             Run(session, "BACTION", kind, P(50, 0), lines, Enter);
@@ -96,7 +271,7 @@ namespace OpenCAD2D.UnitTest
         public void AMoveOfAnXyParameterEndsAtItsObjectsAndHasItsDistanceTypeUnderOverrides()
         {
             CadCommandSession session = Edit(out CadDocument document, out string[] lines);
-            Run(session, "BPARAMETER", "Xy", P(0, 0), P(100, 50), P(50, -20));
+            Run(session, "BPARAMETER", "Xy", P(0, 0), P(100, 50), P(50, -20), Enter);
 
             Run(session, "BACTION", "Move", P(50, 0), Enter, lines, Enter);
 
@@ -107,7 +282,7 @@ namespace OpenCAD2D.UnitTest
                 )
             );
             Assert.StartsWith(
-                "Overrides/Distance type=XY Distance; Overrides/Distance multiplier=1.0000; Overrides/Angle offset=0.0000; ",
+                "Overrides/Distance type=XY Distance; Overrides/Distance multiplier=1.0000; Overrides/Angle offset=0; ",
                 Rows(document, 1)
             );
             Assert.True(Set(document, 1, "Distance type", "X Distance").Succeeded);
@@ -119,7 +294,7 @@ namespace OpenCAD2D.UnitTest
         public void AScaleActionOfAnXyParameterHasAScaleType()
         {
             CadCommandSession session = Edit(out CadDocument document, out string[] lines);
-            Run(session, "BPARAMETER", "Xy", P(0, 0), P(100, 50), P(50, -20));
+            Run(session, "BPARAMETER", "Xy", P(0, 0), P(100, 50), P(50, -20), Enter);
             Run(session, "BSAVE", "BCLOSE");
 
             // As a file of AutoCAD's holds it: BACTION does not make a scale of an XY parameter yet, so the library's writer
@@ -180,10 +355,10 @@ namespace OpenCAD2D.UnitTest
         public void TwoActionsOfOneParameterStandApartAndArePickedByTheirBolts()
         {
             CadCommandSession session = Edit(out CadDocument document, out string[] lines);
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
 
             Run(session, "BACTION", "Move", P(50, 0), Enter, lines, Enter);
-            Run(session, "BACTION", "Scale", P(50, 0), lines, Enter);
+            Run(session, "BACTION", "Move", P(50, 0), Enter, lines, Enter);
 
             CadBlockEditor editor = document.BlockEditor;
 
@@ -199,7 +374,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = Edit(out CadDocument document, out _);
 
-            Run(session, "BPARAMETER", "Polar", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Polar", P(0, 0), P(100, 0), P(50, -20), Enter);
 
             Assert.False(session.IsRunning);
             Assert.Contains(session.History, l =>
@@ -207,7 +382,7 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.DoesNotContain("Base location", Rows(document, 0));
 
-            Run(session, "BPARAMETER", "Linear", P(0, 30), P(100, 30), P(50, 60));
+            Run(session, "BPARAMETER", "Linear", P(0, 30), P(100, 30), P(50, 60), Enter);
             Assert.Contains("Misc/Base location=Startpoint", Rows(document, 1));
         }
 
@@ -215,7 +390,7 @@ namespace OpenCAD2D.UnitTest
         public void AMoveOfAPolarParameterFollowsItsStartPointUnlessToldOtherwise()
         {
             CadCommandSession session = Edit(out CadDocument document, out string[] lines);
-            Run(session, "BPARAMETER", "Polar", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Polar", P(0, 0), P(100, 0), P(50, -20), Enter);
 
             Run(session, "BACTION", "Move", P(50, 0), Enter, lines, Enter);
 

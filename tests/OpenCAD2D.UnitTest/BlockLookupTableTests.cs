@@ -30,7 +30,7 @@ namespace OpenCAD2D.UnitTest
             document = CadDocument.From(database, "door.dxf");
             CadCommandSession session = Session(document);
             session.Tolerance = Tolerance.Default;
-            return Run(session, "-BEDIT", "DOOR", "BPARAMETER", "Linear", "0,0", "900,0", "450,200");
+            return Run(session, "-BEDIT", "DOOR", "BPARAMETER", "Linear", "0,0", "900,0", "450,200", Enter);
         }
 
         private static IReadOnlyList<CadAuthoringElement> Elements(CadDocument document) =>
@@ -601,7 +601,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = CadDocument.From(database, "r.dxf");
             CadCommandSession session = Session(document);
             session.Tolerance = Tolerance.Default;
-            Run(session, "-BEDIT", "R", "BPARAMETER", "Linear", "0,0", "100,0", "50,-20");
+            Run(session, "-BEDIT", "R", "BPARAMETER", "Linear", "0,0", "100,0", "50,-20", Enter);
             Run(session, "BACTION", "sTretch", "50,-20", Enter, "90,-10", "110,60", "ALL", Enter, "120,-40");
             Run(session, "BPARAMETER", "Flip", "20,-30", "20,80", "40,90");
             Run(session, "BACTION", "Flip", "40,90", "ALL", Enter, "120,90");
