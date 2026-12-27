@@ -3395,6 +3395,12 @@ namespace OpenCAD2D
 
             StageRecent(input, point);
             _trackPoints.Clear();
+
+            if (input.IsPoint && point.HasValue)
+            {
+                _context.PointHeights.Add(new GeoPoint3(point.Value.X, point.Value.Y, LastPointZ));
+            }
+
             _context.Input = input;
             Advance();
             return true;

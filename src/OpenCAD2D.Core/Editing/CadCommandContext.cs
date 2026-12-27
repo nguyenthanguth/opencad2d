@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
@@ -72,6 +73,10 @@ namespace OpenCAD2D
         /// then <see cref="CadProgressMeter.SetLimit"/> and <see cref="CadProgressMeter.MeterProgress"/>.
         /// </summary>
         public CadProgress Progress => Session.Progress;
+
+        // The points answered to the command and those of the dimensions it goes on from, each with its height, by which a
+        // dimension's points of definition stand where AutoCAD 2021 has them.
+        internal List<GeoPoint3> PointHeights { get; } = new List<GeoPoint3>();
 
         /// <summary>Gets the answer to the last prompt.</summary>
         public CadInput Input { get; internal set; }

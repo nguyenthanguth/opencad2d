@@ -14,12 +14,6 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        /// <summary>The prefixes LAYISO remembers isolated layers and the previous current layer under, for LAYUNISO.</summary>
-        private const string Isolated = "layiso:";
-        private const string IsolatedState = "layiso:state:";
-        private const string IsolatedVpFreeze = "layiso:vpf:";
-        private const string IsolatedCurrent = "layiso:clayer:";
-
         // The settings of LAYOFF and LAYFRZ, kept for the session as AutoCAD keeps them for each: how an object in a paper space
         // viewport is treated (0 Vpfreeze, 1 Off at LAYOFF and Freeze at LAYFRZ, which says Off for both) and how deep a pick in
         // a block goes (0 Block, 1 Entity, 2 None). A pick takes the layer of the object by them (LayerPicked).
@@ -405,9 +399,19 @@ namespace OpenCAD2D
             lockMode = c.Remembered(LayerIsolateModeKey, 0.0) > 0.5;
             vpOff = c.Remembered(LayerIsolateViewportsKey, 0.0) > 0.5;
             c.OpenUndoStep();
-            SortedDictionary<string, double> before = IsolationKeys(c);
-            List<KeyValuePair<string, double>> states = LayerStatesNow(c);
             string previousCurrent = c.Database.Clayer;
+            DxfViewport viewport = !lockMode && !vpOff ? c.Document.ActiveViewport : null;
+
+            // LAYUNISO reads the layers as they stood from the layer state _LAYISO_STATE, as AutoCAD 2021 keeps them.
+            // A drawing with nowhere to keep it keeps them in memory, as long as it is open.
+            bool holds = CadLayerStates.Holds(c.Database);
+            List<DxfTypedValue> state = CadLayerStates.Snapshot(
+                c.Database,
+                CadLayerStates.Isolation,
+                "",
+                viewport,
+                !holds
+            );
 
             if (!kept.Contains(previousCurrent))
             {
@@ -427,8 +431,6 @@ namespace OpenCAD2D
                     kept.Add(previousCurrent);
                 }
             }
-
-            DxfViewport viewport = !lockMode && !vpOff ? c.Document.ActiveViewport : null;
 
             // The layers not isolated are changed in one edit, so that the window is told once and not once for each layer.
             var others = new List<string>();
@@ -475,33 +477,38 @@ namespace OpenCAD2D
                 changed = CadLayerEditor.SetOn(c.Document, others, false);
             }
 
-            // LAYUNISO undoes the last LAYISO alone, as AutoCAD 2021's, one that found nothing to change too: what an earlier
-            // one saved is let go.
-            foreach (
-                string key in c
-                    .Session.Remembered.Keys.Where(k => k.StartsWith(Isolated, StringComparison.Ordinal))
-                    .ToList()
-            )
+            // LAYUNISO undoes the last LAYISO alone, as AutoCAD 2021's, one that found nothing to change too: the state of an
+            // earlier one is written over.
+            // The layout object, Model's in model space: AutoCAD 2021 restores nothing from a state that names no layout.
+            string space = c.Database.Layouts.FirstOrDefault(l =>
+                string.Equals(l.LayoutName, c.Space.Name, StringComparison.OrdinalIgnoreCase)
+            )?.Handle
+                ?? "0";
+            string through = viewport != null && changed.Succeeded ? viewport.Handle : "0";
+            if (holds)
             {
-                c.Session.Remembered.Remove(key);
+                c.Apply(
+                    new[]
+                    {
+                        new CadEditRecord(
+                            CadEditRecordKind.TableChanged,
+                            null,
+                            "Layer isolation",
+                            CadLayerStates.IsolationName,
+                            CadLayerStates.IsolationName
+                        )
+                        {
+                            IsLayerLook = true,
+                        },
+                    },
+                    s => CadLayerStates.SaveIsolation(s.Database, state, space, through)
+                );
+            }
+            else
+            {
+                KeepIsolation(c, "LAYISO", (through, state));
             }
 
-            foreach (KeyValuePair<string, double> state in states)
-            {
-                c.Remember(IsolatedState + state.Key, state.Value);
-            }
-
-            c.Remember(IsolatedCurrent + previousCurrent, 1.0);
-
-            if (viewport != null && changed.Succeeded)
-            {
-                foreach (string name in others)
-                {
-                    c.Remember(IsolatedVpFreeze + viewport.Handle + "|" + LayerKey(c.Database.LayerTable[name]), 1.0);
-                }
-            }
-
-            RecordIsolation(c, "LAYISO", before);
             c.ClearsSelection = true;
             c.Write(
                 keptOrder.Count == 1
@@ -573,64 +580,20 @@ namespace OpenCAD2D
             }
         }
 
-        // What LAYISO saves a layer under: its handle, as AutoCAD 2021 gives a layer renamed since its state back; its name
-        // where it has no handle yet ('=' is in no layer's name).
-        private static string LayerKey(DxfLayerTableRecord record) =>
-            string.IsNullOrEmpty(record.Handle) ? "=" + record.Name : record.Handle;
-
-        // Whether each layer is off (1), frozen (2) and locked (4) as it stands; what reads the keys sorts them.
-        private static List<KeyValuePair<string, double>> LayerStatesNow(CadCommandContext c) =>
-            c
-                .Database.LayerTable.Select(r => new KeyValuePair<string, double>(
-                    LayerKey(r),
-                    (r.IsOff ? 1 : 0) + (r.IsFrozen ? 2 : 0) + (r.IsLocked ? 4 : 0)
-                ))
-                .ToList();
-
-        /// <summary>What LAYISO has saved of the layers it changed, the keys kept in the session, in the order of their names.</summary>
-        private static SortedDictionary<string, double> IsolationKeys(CadCommandContext c) =>
-            new SortedDictionary<string, double>(
-                c.Session.Remembered.Where(pair => pair.Key.StartsWith(Isolated, StringComparison.Ordinal))
-                    .ToDictionary(pair => pair.Key, pair => pair.Value),
-                StringComparer.Ordinal
-            );
-
-        /// <summary>
-        /// Puts what LAYISO and LAYUNISO saved in the undo step of the command running: U takes the saved layers back to what they
-        /// were before it (nothing after a U of LAYISO, all of them after a U of LAYUNISO) and REDO puts them again, as AutoCAD 2021
-        /// does (measured in accoreconsole).
-        /// </summary>
-        private static void RecordIsolation(
+        // Keeps LAYISO's state in memory for a drawing that cannot hold it, in the undo step of the command running.
+        private static void KeepIsolation(
             CadCommandContext c,
             string command,
-            SortedDictionary<string, double> before
+            (string Viewport, List<DxfTypedValue> State)? held
         )
         {
-            SortedDictionary<string, double> after = IsolationKeys(c);
-
-            if (before.SequenceEqual(after))
-            {
-                return;
-            }
-
-            Dictionary<string, double> kept = c.Session.Remembered;
+            (string Viewport, List<DxfTypedValue> State)? before = c.Document.IsolationHeld;
             c.Document.RecordSetting(
                 command,
                 "LAYISO",
-                () => string.Join("|", before.Keys),
-                () => { },
-                (document, forward) =>
-                {
-                    foreach (string key in IsolationKeys(c).Keys)
-                    {
-                        kept.Remove(key);
-                    }
-
-                    foreach (KeyValuePair<string, double> pair in forward ? after : before)
-                    {
-                        kept[pair.Key] = pair.Value;
-                    }
-                },
+                () => c.Document.IsolationHeld?.State.GetHashCode().ToString(CultureInfo.InvariantCulture) ?? "",
+                () => c.Document.IsolationHeld = held,
+                (document, forward) => document.IsolationHeld = forward ? held : before,
                 false,
                 true,
                 true
@@ -644,30 +607,22 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> LayerUnisolate(CadCommandContext c)
         {
-            var keys = new List<string>();
+            DxfXrecord isolation = CadLayerStates.Find(c.Database, CadLayerStates.IsolationName);
+            (string Viewport, List<DxfTypedValue> State)? held = c.Document.IsolationHeld;
 
-            foreach (string key in c.Session.Remembered.Keys)
-            {
-                if (key.StartsWith(Isolated, StringComparison.Ordinal))
-                {
-                    keys.Add(key);
-                }
-            }
-
-            if (keys.Count == 0)
+            if (isolation == null && held == null)
             {
                 c.Write("No layers to restore from LAYISO command.");
                 yield break;
             }
 
-            keys.Sort(StringComparer.Ordinal);
             c.OpenUndoStep();
-            SortedDictionary<string, double> before = IsolationKeys(c);
-            string restoreCurrent = null;
+            IReadOnlyList<DxfTypedValue> data = isolation?.Data ?? held.Value.State;
+            string restoreCurrent = CadLayerStates.Text(data, 302);
+            string through = isolation != null ? CadLayerStates.IsolationViewport(c.Database) : held.Value.Viewport;
 
             // What is restored is changed in one edit for each kind, so that the window is told three times at most and not once
-            // for each layer: the layers locked, those turned off, and those frozen in a viewport, a viewport at a time.
-            var saved = c.Database.LayerTable.ToDictionary(LayerKey, StringComparer.OrdinalIgnoreCase);
+            // for each layer: the layers locked, those turned off, and those frozen in the viewport LAYISO froze them in.
             var unlock = new List<string>();
             var lockAgain = new List<string>();
             var turnOn = new List<string>();
@@ -675,59 +630,71 @@ namespace OpenCAD2D
             var freeze = new List<string>();
             var unfreeze = new List<string>();
             var thaw = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+            DxfViewport frozenIn = c.Document.FindEntity(through) as DxfViewport;
 
-            foreach (string key in keys)
+            foreach (KeyValuePair<string, List<DxfTypedValue>> saved in CadLayerStates.Layers(c.Database, data))
             {
-                double state = c.Remembered(key, 0.0);
-                c.Session.Remembered.Remove(key);
-
-                if (key.StartsWith(IsolatedCurrent, StringComparison.Ordinal))
+                if (!c.Database.LayerTable.Has(saved.Key))
                 {
-                    restoreCurrent = key.Substring(IsolatedCurrent.Length);
+                    continue;
                 }
-                else if (key.StartsWith(IsolatedVpFreeze, StringComparison.Ordinal))
-                {
-                    string rest = key.Substring(IsolatedVpFreeze.Length);
-                    int bar = rest.IndexOf('|');
 
-                    if (bar > 0)
+                DxfLayerTableRecord record = c.Database.LayerTable[saved.Key];
+                int was = CadLayerStates.Whole(saved.Value, 90);
+
+                if (record.IsOff != ((was & 1) != 0))
+                {
+                    ((was & 1) != 0 ? turnOff : turnOn).Add(record.Name);
+                }
+
+                if (record.IsFrozen != ((was & 2) != 0))
+                {
+                    ((was & 2) != 0 ? freeze : unfreeze).Add(record.Name);
+                }
+
+                if (record.IsLocked != ((was & 4) != 0))
+                {
+                    ((was & 4) != 0 ? lockAgain : unlock).Add(record.Name);
+                }
+
+                if (
+                    frozenIn != null
+                    && (was & CadLayerStates.FrozenInViewport) == 0
+                    && frozenIn.IsLayerFrozenInViewport(record)
+                )
+                {
+                    if (!thaw.TryGetValue(through, out List<string> names))
                     {
-                        string vpHandle = rest.Substring(0, bar);
-
-                        if (!thaw.TryGetValue(vpHandle, out List<string> names))
-                        {
-                            names = new List<string>();
-                            thaw[vpHandle] = names;
-                        }
-
-                        if (saved.TryGetValue(rest.Substring(bar + 1), out DxfLayerTableRecord frozen))
-                        {
-                            names.Add(frozen.Name);
-                        }
+                        names = new List<string>();
+                        thaw[through] = names;
                     }
+
+                    names.Add(record.Name);
                 }
-                else if (key.StartsWith(IsolatedState, StringComparison.Ordinal))
-                {
-                    if (saved.TryGetValue(key.Substring(IsolatedState.Length), out DxfLayerTableRecord record))
+            }
+
+            if (isolation != null)
+            {
+                c.Apply(
+                    new[]
                     {
-                        int was = (int)state;
-
-                        if (record.IsOff != ((was & 1) != 0))
+                        new CadEditRecord(
+                            CadEditRecordKind.TableChanged,
+                            null,
+                            "Layer isolation",
+                            CadLayerStates.IsolationName,
+                            null
+                        )
                         {
-                            ((was & 1) != 0 ? turnOff : turnOn).Add(record.Name);
-                        }
-
-                        if (record.IsFrozen != ((was & 2) != 0))
-                        {
-                            ((was & 2) != 0 ? freeze : unfreeze).Add(record.Name);
-                        }
-
-                        if (record.IsLocked != ((was & 4) != 0))
-                        {
-                            ((was & 4) != 0 ? lockAgain : unlock).Add(record.Name);
-                        }
-                    }
-                }
+                            IsLayerLook = true,
+                        },
+                    },
+                    s => CadLayerStates.Delete(s.Database, CadLayerStates.IsolationName)
+                );
+            }
+            else
+            {
+                KeepIsolation(c, "LAYUNISO", null);
             }
 
             // The current layer first: it cannot be frozen, and what was current may be.
@@ -771,7 +738,6 @@ namespace OpenCAD2D
                 CadLayerEditor.SetFrozen(c.Document, freeze, true);
             }
 
-            RecordIsolation(c, "LAYUNISO", before);
             c.Write("Layers isolated by LAYISO command have been restored.");
         }
 

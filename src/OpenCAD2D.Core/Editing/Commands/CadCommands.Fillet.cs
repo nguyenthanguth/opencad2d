@@ -854,7 +854,7 @@ namespace OpenCAD2D
 
             if (string.Equals(first, second, StringComparison.OrdinalIgnoreCase))
             {
-                c.Write("Cannot fillet an object to itself.");
+                c.Write("Cannot fillet an entity with itself.");
                 return false;
             }
 
@@ -1021,7 +1021,7 @@ namespace OpenCAD2D
 
             if (string.Equals(first, second, StringComparison.OrdinalIgnoreCase))
             {
-                c.Write("Cannot chamfer an object to itself.");
+                c.Write("Cannot chamfer an entity with itself.");
                 return false;
             }
 
@@ -1659,7 +1659,7 @@ namespace OpenCAD2D
 
             if (i == j)
             {
-                c.Write(fillet ? "Cannot fillet an object to itself." : "Cannot chamfer an object to itself.");
+                c.Write(fillet ? "Cannot fillet an entity with itself." : "Cannot chamfer an entity with itself.");
                 return false;
             }
 
@@ -1712,10 +1712,17 @@ namespace OpenCAD2D
                 ) || corner.Straight
             )
             {
+                // AutoCAD 2021's words: two straight segments that run on along one line, or double back, are parallel; a
+                // line and an arc segment it does not fillet.
+                if (SegmentsParallel(polyline, i, j))
+                {
+                    return NoCorner(c, "Lines are parallel");
+                }
+
                 c.Write(
-                    "Only two straight segments of a polyline next to each other are "
-                        + (fillet ? "filleted" : "chamfered")
-                        + " here."
+                    fillet
+                        ? "Cannot fillet between these two entities."
+                        : "Only two straight segments of a polyline next to each other are chamfered here."
                 );
                 return false;
             }
@@ -1766,9 +1773,37 @@ namespace OpenCAD2D
             return result.Succeeded;
         }
 
+        // Writes why two segments make no corner, "*Invalid*" after it as AutoCAD 2021 does.
+        private static bool NoCorner(CadCommandContext c, string why)
+        {
+            c.Write(why);
+            c.Write("*Invalid*");
+            return false;
+        }
+
+        // Whether two segments of a polyline are straight and lie along parallel lines.
+        private static bool SegmentsParallel(DxfPolyline polyline, int one, int other)
+        {
+            if (polyline.GetBulgeAt(one) != 0.0 || polyline.GetBulgeAt(other) != 0.0)
+            {
+                return false;
+            }
+
+            int count = polyline.NumberOfVertices;
+            GeoVector2 a = polyline.GetPoint2dAt((one + 1) % count) - polyline.GetPoint2dAt(one);
+            GeoVector2 b = polyline.GetPoint2dAt((other + 1) % count) - polyline.GetPoint2dAt(other);
+            return a.Length > 0.0
+                && b.Length > 0.0
+                && Math.Abs(a.X * b.Y - a.Y * b.X) <= Tolerance.Default.EqualVector * a.Length * b.Length;
+        }
+
         /// <summary>
-        /// FILLET or CHAMFER between two non-adjacent straight segments of the same open polyline: removes the segments
-        /// between them and connects them with the fillet arc or chamfer line (matching AutoCAD 2021).
+        /// FILLET or CHAMFER between two straight segments of the same polyline with one segment between them, as AutoCAD 2021
+        /// takes them: the segment between, a line or an arc, goes, and the two are joined by the fillet arc or chamfer line.
+        /// With more between, an open polyline says "Lines diverge" and a closed one "Lines belonging to polylines must be
+        /// consecutive or separated by one segment". In a closed polyline of four the side goes that the two lines meet
+        /// beyond: of the sides of (0, 0), (100, 0), (90, 80), (10, 120) along the bottom and the top, the right one, and the
+        /// corner is at (250, 0).
         /// </summary>
         private static bool SamePolylineNonAdjacent(
             CadCommandContext c,
@@ -1790,7 +1825,6 @@ namespace OpenCAD2D
         {
             if (
                 IsFittedHeavyPolyline(original)
-                || polyline.Closed
                 || polyline.GetBulgeAt(segFirst) != 0.0
                 || polyline.GetBulgeAt(segSecond) != 0.0
             )
@@ -1799,6 +1833,26 @@ namespace OpenCAD2D
                     fillet ? "Cannot fillet between these two entities." : "Cannot chamfer between these two entities."
                 );
                 return false;
+            }
+
+            int count = polyline.NumberOfVertices;
+            bool closed = polyline.Closed;
+            bool forward = closed ? (segSecond - segFirst + count) % count == 2 : segSecond - segFirst == 2;
+            bool backward = closed ? (segFirst - segSecond + count) % count == 2 : segFirst - segSecond == 2;
+
+            if (!forward && !backward)
+            {
+                return NoCorner(
+                    c,
+                    closed
+                        ? "Lines belonging to polylines must be consecutive or separated by one segment"
+                        : "Lines diverge"
+                );
+            }
+
+            if (SegmentsParallel(polyline, segFirst, segSecond))
+            {
+                return NoCorner(c, "Lines are parallel");
             }
 
             DxfLine lineFirst = SegmentLineWorld(polyline, segFirst);
@@ -1832,8 +1886,28 @@ namespace OpenCAD2D
 
             if (isParallel)
             {
-                c.Write("Cannot fillet between these two entities.");
-                return false;
+                return NoCorner(c, "Lines are parallel");
+            }
+
+            // The segment between goes on the side that runs from the one segment, past its end, round to the other's
+            // start, the corner beyond that side: u1 and u2 run from the corner to the parts picked and kept.
+            bool Beyond(GeoVector2 from1, GeoVector2 to2, int one, int other) =>
+                Along(from1, one) < 0.0 && Along(to2, other) > 0.0;
+
+            double Along(GeoVector2 way, int segment)
+            {
+                GeoVector2 world =
+                    World(polyline, polyline.GetPoint2dAt((segment + 1) % count))
+                    - World(polyline, polyline.GetPoint2dAt(segment));
+                return way.X * world.X + way.Y * world.Y;
+            }
+
+            bool firstLow = forward && Beyond(u1, u2, segFirst, segSecond);
+            bool secondLow = !firstLow && backward && Beyond(u2, u1, segSecond, segFirst);
+
+            if (!firstLow && !secondLow)
+            {
+                return NoCorner(c, "Lines diverge");
             }
 
             if (!trim)
@@ -1848,27 +1922,13 @@ namespace OpenCAD2D
                 return Write(c, new List<Trimmed>(), apart, preview, original);
             }
 
-            bool swapped = segFirst > segSecond;
-            int low = swapped ? segSecond : segFirst;
-            int high = swapped ? segFirst : segSecond;
-            GeoPoint2 lowPt = Local(polyline, swapped ? to : from);
-            GeoPoint2 highPt = Local(polyline, swapped ? from : to);
+            // Low runs into the segment that goes, high out of it; round a closed polyline high may come first.
+            int low = firstLow ? segFirst : segSecond;
+            int high = firstLow ? segSecond : segFirst;
+            GeoPoint2 lowPt = Local(polyline, firstLow ? from : to);
+            GeoPoint2 highPt = Local(polyline, firstLow ? to : from);
             GeoPoint2 lowPrev = polyline.GetPoint2dAt(low);
-            GeoPoint2 highNext = polyline.GetPoint2dAt(high + 1);
-            var rebuilt = CloneEmptyPolyline(polyline, false);
-            int idx = 0;
-
-            for (int k = 0; k <= low; k++)
-            {
-                rebuilt.AddVertexAt(
-                    idx++,
-                    polyline.GetPoint2dAt(k),
-                    k < low ? polyline.GetBulgeAt(k) : 0.0,
-                    polyline.GetStartWidthAt(k),
-                    polyline.GetEndWidthAt(k)
-                );
-            }
-
+            GeoPoint2 highNext = polyline.GetPoint2dAt((high + 1) % count);
             double bulge = 0.0;
 
             if (fillet && arcRadius > c.Session.Tolerance.EqualPoint)
@@ -1876,25 +1936,46 @@ namespace OpenCAD2D
                 bulge = ArcBulge(Local(polyline, centre), lowPt, highPt, lowPrev, highNext);
             }
 
-            if ((highPt - lowPt).Length <= c.Session.Tolerance.EqualPoint)
-            {
-                rebuilt.AddVertexAt(idx++, lowPt, 0.0, polyline.GetStartWidthAt(high), polyline.GetEndWidthAt(high));
-            }
-            else
-            {
-                rebuilt.AddVertexAt(idx++, lowPt, bulge, polyline.GetStartWidthAt(low), polyline.GetEndWidthAt(low));
-                rebuilt.AddVertexAt(idx++, highPt, 0.0, polyline.GetStartWidthAt(high), polyline.GetEndWidthAt(high));
-            }
+            bool met = (highPt - lowPt).Length <= c.Session.Tolerance.EqualPoint;
+            var rebuilt = CloneEmptyPolyline(polyline, closed);
+            int idx = 0;
 
-            for (int k = high + 1; k < polyline.NumberOfVertices; k++)
+            // The vertices in their order: the two ends of the segment that goes give way to the two points of touching.
+            for (int k = 0; k < count; k++)
             {
-                rebuilt.AddVertexAt(
-                    idx++,
-                    polyline.GetPoint2dAt(k),
-                    polyline.GetBulgeAt(k),
-                    polyline.GetStartWidthAt(k),
-                    polyline.GetEndWidthAt(k)
-                );
+                if (k == (low + 1) % count)
+                {
+                    if (!met)
+                    {
+                        rebuilt.AddVertexAt(
+                            idx++,
+                            lowPt,
+                            bulge,
+                            polyline.GetStartWidthAt(low),
+                            polyline.GetEndWidthAt(low)
+                        );
+                    }
+                }
+                else if (k == high)
+                {
+                    rebuilt.AddVertexAt(
+                        idx++,
+                        met ? lowPt : highPt,
+                        polyline.GetBulgeAt(high),
+                        polyline.GetStartWidthAt(high),
+                        polyline.GetEndWidthAt(high)
+                    );
+                }
+                else
+                {
+                    rebuilt.AddVertexAt(
+                        idx++,
+                        polyline.GetPoint2dAt(k),
+                        polyline.GetBulgeAt(k),
+                        polyline.GetStartWidthAt(k),
+                        polyline.GetEndWidthAt(k)
+                    );
+                }
             }
 
             DxfEntity updated = ToPolylineKind(rebuilt, original is DxfPolyline2d);

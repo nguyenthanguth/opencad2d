@@ -476,9 +476,9 @@ namespace OpenCAD2D
                     return Enumerable.Range(0, 4).Select(i => inside(face.GetVertexAt((short)i))).ToArray();
                 case DxfPolygonMesh mesh when mesh.PolyMeshType == DxfPolyMeshType.SimpleMesh:
                     // A smoothed mesh is left to its box: AutoCAD 2021 moves no point of it, and takes it whole only.
-                    return mesh.Select(v => inside(v.Position)).ToArray();
+                    return CadGrips.MeshVertices(mesh).Select(v => inside(CadGrips.PointOf(v))).ToArray();
                 case DxfPolyFaceMesh mesh:
-                    return mesh.OfType<DxfPolyFaceMeshVertex>().Select(v => inside(v.Position)).ToArray();
+                    return CadGrips.MeshVertices(mesh).Select(v => inside(CadGrips.PointOf(v))).ToArray();
                 case DxfSpline spline when !spline.IsNull:
                 {
                     int count = CadGrips.SplineGripCount(spline);
@@ -779,30 +779,16 @@ namespace OpenCAD2D
 
                     break;
 
-                case DxfPolygonMesh mesh:
+                case DxfPolygonMesh _:
+                case DxfPolyFaceMesh _:
                 {
-                    List<DxfPolygonMeshVertex> points = mesh.ToList();
+                    List<DxfVertex> points = CadGrips.MeshVertices(entity);
 
                     for (int i = 0; i < held.Length && i < points.Count; i++)
                     {
                         if (held[i])
                         {
-                            points[i].Position = points[i].Position + by;
-                        }
-                    }
-
-                    break;
-                }
-
-                case DxfPolyFaceMesh mesh:
-                {
-                    List<DxfPolyFaceMeshVertex> points = mesh.OfType<DxfPolyFaceMeshVertex>().ToList();
-
-                    for (int i = 0; i < held.Length && i < points.Count; i++)
-                    {
-                        if (held[i])
-                        {
-                            points[i].Position = points[i].Position + by;
+                            CadGrips.Place(points[i], CadGrips.PointOf(points[i]) + by);
                         }
                     }
 

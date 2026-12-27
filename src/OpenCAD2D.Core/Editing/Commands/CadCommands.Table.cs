@@ -880,6 +880,15 @@ namespace OpenCAD2D
                 );
                 handle = table.Handle;
 
+                // A table stands along the X axis of the UCS, as AutoCAD 2021's.
+                if (IsTurned(c.Session.Ucs))
+                {
+                    table.TransformBy(
+                        GeoTransform3.RotationAxis(table.Position, GeoVector3.ZAxis, c.Session.Ucs.Angle)
+                    );
+                    CadTableEditor.Redraw(table, s.Document);
+                }
+
                 if (makeStyleCurrent)
                 {
                     string previousStyle = CadTableStyleEditor.Current(s.Database);
