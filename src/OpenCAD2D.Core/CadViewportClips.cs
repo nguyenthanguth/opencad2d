@@ -567,6 +567,44 @@ namespace OpenCAD2D
             internal Dictionary<string, List<string>> Pairs;
         }
 
+        // The VIEWPORT records of each space with its version, which changes when an entity joins or leaves it and not when one is
+        // written: the pairs are read again after every edit, and walking a space of 10 000 entities for its viewports made each
+        // of 300 edits 2 ms.
+        private static readonly ConditionalWeakTable<DxfSpace, ViewportsRead> ViewportsReads =
+            new ConditionalWeakTable<DxfSpace, ViewportsRead>();
+
+        /// <summary>The VIEWPORT records of a space and the version of the space they were found at.</summary>
+        private sealed class ViewportsRead
+        {
+            internal int Version;
+            internal DxfItem[] Items;
+        }
+
+        private static IEnumerable<DxfViewport> ViewportsOf(DxfLayout layout)
+        {
+            DxfBlockTableRecord block = layout.BlockTableRecord;
+            DxfSpace space = block.EntitySpace;
+
+            if (space == null)
+            {
+                return layout.GetViewports();
+            }
+
+            ViewportsRead kept = ViewportsReads.GetOrCreateValue(space);
+
+            lock (kept)
+            {
+                if (kept.Items == null || kept.Version != space.Version)
+                {
+                    int version = space.Version;
+                    kept.Items = Array.FindAll(space.Snapshot(), i => i.Type == "VIEWPORT");
+                    kept.Version = version;
+                }
+
+                return kept.Items.Where(i => !i.IsRemoved).Select(DxfEntity.Of).OfType<DxfViewport>().ToArray();
+            }
+        }
+
         private static Dictionary<string, List<string>> ReadPartners(CadDocument document)
         {
             var pairs = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
@@ -578,7 +616,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                foreach (DxfViewport viewport in layout.GetViewports())
+                foreach (DxfViewport viewport in ViewportsOf(layout))
                 {
                     DxfEntity boundary = viewport.IsErased ? null : viewport.NonRectClipEntity;
 
