@@ -171,6 +171,14 @@ namespace OpenCAD2D.Lisp
                 case DxfHatch hatch:
                     Hatch(table, hatch);
                     break;
+                case DxfTolerance tolerance:
+                    DimensionStyle<DxfTolerance>(
+                        table,
+                        tolerance,
+                        () => tolerance.DimensionStyleName,
+                        (x, name) => x.DimensionStyleName = name
+                    );
+                    break;
                 case DxfLeader leader:
                     Leader(table, leader);
                     break;
@@ -1828,13 +1836,25 @@ namespace OpenCAD2D.Lisp
             t.Point("FirstVertex", null, () => e.FirstVertex);
             t.Point("LastVertex", null, () => e.LastVertex);
             t.Flag("HasArrowHead", null, () => e.HasArrowHead);
-            t.Id("DimensionStyle", "Dim style", () =>
-                Document.Database.DimStyleTable.Has(e.DimensionStyleName)
-                    ? Document.Database.DimStyleTable[e.DimensionStyleName].Handle
-                    : null
-            );
+            DimensionStyle<DxfLeader>(t, e, () => e.DimensionStyleName, (x, name) => x.DimensionStyleName = name);
             Annotative(t, e);
         }
+
+        // The dimension style of a leader or a tolerance by its id, what it overrides kept, as AutoCAD 2021 keeps it.
+        private void DimensionStyle<T>(Table t, DxfEntity e, Func<string> read, Action<T, string> write)
+            where T : DxfEntity =>
+            t.Id(
+                "DimensionStyle",
+                "Dim style",
+                () =>
+                    Document.Database.DimStyleTable.Has(read()) ? Document.Database.DimStyleTable[read()].Handle : null,
+                v =>
+                {
+                    string name = Document.Database.DimStyleTable.FirstOrDefault(r => Same(r.Handle, v))?.Name
+                        ?? throw Fail();
+                    Change<T>(e, "Dim style", x => write(x, name));
+                }
+            );
 
         private void MultiLeader(Table t, DxfMLeader e)
         {

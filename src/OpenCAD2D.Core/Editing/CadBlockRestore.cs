@@ -108,8 +108,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            bool same =
-                SameHeader(currentHeader, olderHeader) && Rest(current, now).SequenceEqual(Rest(older, then), comparer);
+            bool same = SameHeader(currentHeader, olderHeader) && SameRest(current, now, older, then);
 
             if (same)
             {
@@ -612,11 +611,8 @@ namespace OpenCAD2D
         private static void Line(byte[] bytes, ref int at, out int from, out int to)
         {
             from = at;
-
-            while (at < bytes.Length && bytes[at] != (byte)'\n')
-            {
-                at++;
-            }
+            int feed = Array.IndexOf(bytes, (byte)'\n', at);
+            at = feed < 0 ? bytes.Length : feed;
 
             to = at > from && bytes[at - 1] == (byte)'\r' ? at - 1 : at;
             at = Math.Min(at + 1, bytes.Length);
@@ -698,16 +694,60 @@ namespace OpenCAD2D
             return blocks;
         }
 
-        // Every record that is not taken from the older drawing, as its bytes; the counts of the tables and the classes a
-        // save registers left out.
-        private static IEnumerable<string> Rest(List<Record> records, byte[] bytes)
-        {
-            Encoding raw = Encoding.GetEncoding(28591);
-            return records
+        // Every record that is not taken from the older drawing; the counts of the tables and the classes a save registers
+        // left out.
+        private static IEnumerable<Record> Rest(List<Record> records) =>
+            records
                 .Where(r => r.Root == null && r.Type != "TABLE" && r.Section != "CLASSES")
                 // The header is one record here: its variables are compared by name, those a save writes anew left out.
-                .Where(r => r.Section != "THUMBNAILIMAGE" && r.Section != "HEADER")
-                .Select(r => raw.GetString(bytes, r.Start, r.End - r.Start));
+                .Where(r => r.Section != "THUMBNAILIMAGE" && r.Section != "HEADER");
+
+        // Whether the two drawings hold the same records apart from the block's, letters of either case the same.
+        private static bool SameRest(List<Record> current, byte[] now, List<Record> older, byte[] then)
+        {
+            Encoding raw = Encoding.GetEncoding(28591);
+
+            using (IEnumerator<Record> one = Rest(current).GetEnumerator())
+            using (IEnumerator<Record> other = Rest(older).GetEnumerator())
+            {
+                while (one.MoveNext())
+                {
+                    if (!other.MoveNext())
+                    {
+                        return false;
+                    }
+
+                    Record a = one.Current;
+                    Record b = other.Current;
+                    int length = a.End - a.Start;
+
+                    if (length != b.End - b.Start)
+                    {
+                        return false;
+                    }
+
+                    int i = 0;
+
+                    while (i < length && now[a.Start + i] == then[b.Start + i])
+                    {
+                        i++;
+                    }
+
+                    if (
+                        i < length
+                        && !string.Equals(
+                            raw.GetString(now, a.Start, length),
+                            raw.GetString(then, b.Start, length),
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                    {
+                        return false;
+                    }
+                }
+
+                return !other.MoveNext();
+            }
         }
 
         private static bool SameHeader(Dictionary<string, string> one, Dictionary<string, string> other) =>
@@ -715,6 +755,50 @@ namespace OpenCAD2D
                 .Keys.Union(other.Keys)
                 .Where(name => !Volatile.Contains(name))
                 .All(name => one.TryGetValue(name, out string a) && other.TryGetValue(name, out string b) && a == b);
+
+        // Where the group 0 ENDSEC that closes a section starts, read pair by pair from a place; the end where there is none.
+        private static int SectionEnd(byte[] bytes, int at)
+        {
+            while (at < bytes.Length)
+            {
+                int start = at;
+                Line(bytes, ref at, out int from, out int to);
+
+                // The code 0, spaces about it, and the value ENDSEC.
+                bool zero = false;
+
+                for (int i = from; i < to; i++)
+                {
+                    if (bytes[i] != (byte)' ')
+                    {
+                        zero = bytes[i] == (byte)'0' && !zero;
+
+                        if (!zero)
+                        {
+                            break;
+                        }
+                    }
+                }
+
+                Line(bytes, ref at, out from, out to);
+
+                if (
+                    zero
+                    && to - from == 6
+                    && bytes[from] == (byte)'E'
+                    && bytes[from + 1] == (byte)'N'
+                    && bytes[from + 2] == (byte)'D'
+                    && bytes[from + 3] == (byte)'S'
+                    && bytes[from + 4] == (byte)'E'
+                    && bytes[from + 5] == (byte)'C'
+                )
+                {
+                    return start;
+                }
+            }
+
+            return bytes.Length;
+        }
 
         // The records of a DXF text, each from its group 0 to the next, and the values of its header's variables.
         private static List<Record> Read(byte[] bytes, out Dictionary<string, string> header)
@@ -788,6 +872,23 @@ namespace OpenCAD2D
                 {
                     section = value.Trim();
                     record.Section = section;
+
+                    // The entities of the spaces are no block's the editor opens: the section is one record, kept as it is
+                    // and not read, which in a drawing of 200,000 lines is most of it.
+                    if (section == "ENTITIES")
+                    {
+                        record.End = at;
+                        record = new Record
+                        {
+                            Start = at,
+                            End = SectionEnd(bytes, at),
+                            Type = "BODY",
+                            Section = section,
+                        };
+                        records.Add(record);
+                        at = record.End;
+                    }
+
                     continue;
                 }
 

@@ -169,7 +169,8 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool IsSized(DxfLeader leader) =>
+        /// <summary>Whether a leader is annotative and sized by the scale shown, its points held in a context a scale.</summary>
+        internal static bool IsSized(DxfLeader leader) =>
             leader?.Item != null && leader.Annotative == DxfAnnotativeStates.True && leader.Dimscale == 0.0;
 
         private static bool TryContext(
@@ -272,7 +273,7 @@ namespace OpenCAD2D
         private static List<GeoPoint3> Vertices(DxfLeader leader) =>
             Enumerable.Range(0, leader.NumVertices).Select(leader.VertexAt).ToList();
 
-        private static void SetVertices(DxfLeader leader, List<GeoPoint3> points)
+        internal static void SetVertices(DxfLeader leader, List<GeoPoint3> points)
         {
             for (int i = 0; i < points.Count; i++)
             {
@@ -328,5 +329,157 @@ namespace OpenCAD2D
 
         private static KeyValuePair<int, string> Coordinate(int code, double value) =>
             new KeyValuePair<int, string>(code, value.ToString("R", CultureInfo.InvariantCulture));
+
+        /// <summary>The points of one scale a leader is shown at, as its context holds them: the end of the hook line left out.</summary>
+        internal sealed class ScalePoints
+        {
+            /// <summary>The scale of the context; null where the drawing lists it no more.</summary>
+            internal DxfAnnotationScale Scale { get; set; }
+
+            /// <summary>Whether the context is the default one, which the library writes from the record.</summary>
+            internal bool IsDefault { get; set; }
+
+            /// <summary>The arrow, the vertices between and the end.</summary>
+            internal List<GeoPoint3> Points { get; set; }
+
+            /// <summary>The horizontal direction (11).</summary>
+            internal GeoVector3 Direction { get; set; }
+
+            /// <summary>Whether the words stand left of the end (290).</summary>
+            internal bool Left { get; set; }
+
+            /// <summary>The offset of a block's insertion (12).</summary>
+            internal GeoVector3 BlockOffset { get; set; }
+
+            /// <summary>The offset of the words (13).</summary>
+            internal GeoVector3 Offset { get; set; }
+
+            /// <summary>The context's record.</summary>
+            internal DxfItem Context { get; set; }
+        }
+
+        /// <summary>The points of every scale an annotative leader has a context for.</summary>
+        internal static List<ScalePoints> Scales(DxfLeader leader)
+        {
+            var scales = new List<ScalePoints>();
+            DxfDatabase database = leader.IsResident ? leader.Item.File.Database : null;
+
+            if (database == null)
+            {
+                return scales;
+            }
+
+            foreach (DxfItem context in Contexts(leader))
+            {
+                List<GeoPoint3> points = Points(context, out GeoVector3 direction, out bool left);
+
+                if (points.Count < 2)
+                {
+                    continue;
+                }
+
+                string handle = null;
+                bool isDefault = false;
+                string marker = null;
+
+                foreach (DxfTypedValue group in context.File.TailOf(context, 0))
+                {
+                    if (group.TypeCode == 100)
+                    {
+                        marker = group.Value.Trim();
+                    }
+                    else if (group.TypeCode == 290 && marker == "AcDbObjectContextData")
+                    {
+                        isDefault = group.Value.Trim() == "1";
+                    }
+                    else if (group.TypeCode == 340 && marker == Marker && handle == null)
+                    {
+                        handle = group.Value.Trim();
+                    }
+                }
+
+                var offsets = new double[6];
+
+                foreach (KeyValuePair<int, string> group in Data(context, out _))
+                {
+                    int at = Array.IndexOf(new[] { 12, 22, 32, 13, 23, 33 }, group.Key);
+
+                    if (at >= 0)
+                    {
+                        offsets[at] = Number(group.Value);
+                    }
+                }
+
+                scales.Add(
+                    new ScalePoints
+                    {
+                        Scale = new DxfObjectContextCollection(database)
+                            .OfType<DxfAnnotationScale>()
+                            .FirstOrDefault(s => string.Equals(s.Handle, handle, StringComparison.OrdinalIgnoreCase)),
+                        IsDefault = isDefault,
+                        Points = points,
+                        Direction = direction,
+                        Left = left,
+                        BlockOffset = new GeoVector3(offsets[0], offsets[1], offsets[2]),
+                        Offset = new GeoVector3(offsets[3], offsets[4], offsets[5]),
+                        Context = context,
+                    }
+                );
+            }
+
+            return scales;
+        }
+
+        /// <summary>Writes the points, the direction and the side of one scale into its context, its other groups kept.</summary>
+        internal static void Write(ScalePoints scale)
+        {
+            List<KeyValuePair<int, string>> data = Data(scale.Context, out int start);
+
+            if (start < 0)
+            {
+                return;
+            }
+
+            var groups = new List<KeyValuePair<int, string>>
+            {
+                new KeyValuePair<int, string>(70, scale.Points.Count.ToString(CultureInfo.InvariantCulture)),
+            };
+
+            foreach (GeoPoint3 point in scale.Points)
+            {
+                groups.Add(Coordinate(10, point.X));
+                groups.Add(Coordinate(20, point.Y));
+                groups.Add(Coordinate(30, point.Z));
+            }
+
+            foreach (KeyValuePair<int, string> group in data)
+            {
+                switch (group.Key)
+                {
+                    case 70:
+                    case 10:
+                    case 20:
+                    case 30:
+                        continue;
+                    case 11:
+                        groups.Add(Coordinate(11, scale.Direction.X));
+                        break;
+                    case 21:
+                        groups.Add(Coordinate(21, scale.Direction.Y));
+                        break;
+                    case 31:
+                        groups.Add(Coordinate(31, scale.Direction.Z));
+                        break;
+                    case 290:
+                        groups.Add(new KeyValuePair<int, string>(290, scale.Left ? "1" : "0"));
+                        break;
+                    default:
+                        groups.Add(group);
+                        break;
+                }
+            }
+
+            scale.Context.File.ReplaceTail(scale.Context, start, groups);
+        }
     }
 }

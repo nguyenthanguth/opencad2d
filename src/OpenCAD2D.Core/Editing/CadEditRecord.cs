@@ -333,7 +333,20 @@ namespace OpenCAD2D
         /// Gets whether the step is taken back and put again together with the step before it, as AutoCAD's U takes F7 pressed
         /// after a LINE back with the line: one U for both, under the name of the line.
         /// </summary>
-        internal bool JoinsPrevious { get; }
+        internal bool JoinsPrevious { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether the step is of a command that changed something right after the undo group a form left open: one
+        /// U takes both, joined as <see cref="JoinsPrevious"/>, and writes "CIRCLE GROUP TE" (AutoCAD 2021: a routine of a DIST,
+        /// then CIRCLE).
+        /// </summary>
+        internal bool ClosesGroup { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether a step of a form's <c>(command)</c> with nothing to take back is worded as one that changed
+        /// something, "(Lisp Expression) GROUP", as AutoCAD 2021 words a LIST or an AREA.
+        /// </summary>
+        internal bool CountsAsChange { get; set; }
 
         /// <summary>
         /// Gets or sets how a routine's command is called in the words U and REDO write for the step: the routine's name for its

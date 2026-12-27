@@ -29,6 +29,7 @@ namespace OpenCAD2D
         {
             "PAN",
             "-PAN",
+            "REDRAW",
             "ZOOM",
             "CAL",
             "SETVAR",

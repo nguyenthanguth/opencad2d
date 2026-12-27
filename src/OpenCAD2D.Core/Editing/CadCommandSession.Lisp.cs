@@ -406,6 +406,11 @@ namespace OpenCAD2D
             RaiseLispStarts("(C:" + name.ToUpperInvariant() + ")");
             LispContinue(Lisp.RunCommand(name), done =>
             {
+                if (_routineCommands == 0)
+                {
+                    _namesNextStep = name.ToUpperInvariant();
+                }
+
                 _routineName = null;
                 LastOutcome = CadCommandOutcome.Completed;
                 RaiseLispEnds(done);

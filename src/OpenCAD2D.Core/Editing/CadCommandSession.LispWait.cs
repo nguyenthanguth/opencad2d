@@ -45,6 +45,11 @@ namespace OpenCAD2D
         private int _routineCommands;
         private string _commandStepRoutine;
 
+        // The name of a routine that ran no command, which the next step takes (AutoCAD 2021: c:tn of (princ), then ID, U
+        // writes "TN"); and whether the command running was typed with an apostrophe at the Command prompt.
+        private string _namesNextStep;
+        private bool _apostropheTyped;
+
         // The value a form typed at a prompt ended with, which answers the prompt it interrupted; whether the evaluation began
         // at a command's prompt, so that its value is to answer it.
         private object _lispValue;
@@ -292,11 +297,46 @@ namespace OpenCAD2D
             // then U, writes "GROUP (Lisp Expression)").
             bool made = last != null && !ReferenceEquals(last, _stepBeforeCommand);
             bool empty = made && last.IsEmpty;
-            string routine = _commandStepRoutine ?? (empty && ranByLisp ? "(Lisp Expression)" : null);
+            // A command a typed form runs is worded as the form's, whether it changed anything or not (AutoCAD 2021: a form's
+            // LINE, U writes "(Lisp Expression) GROUP").
+            string routine = _commandStepRoutine ?? (ranByLisp ? "(Lisp Expression)" : null);
 
             if (routine != null && !undoes && made)
             {
                 last.Routine = routine;
+            }
+
+            // What a routine that ran no command left to name is the next step's.
+            if (undoes)
+            {
+                _namesNextStep = null;
+            }
+            else if (made && _namesNextStep != null)
+            {
+                if (last.Routine != null)
+                {
+                    last.Routine = _namesNextStep;
+                }
+                else
+                {
+                    last.Name = _namesNextStep;
+                }
+
+                _namesNextStep = null;
+            }
+            else if (
+                made
+                && _apostropheTyped
+                && (Current.Name == "REDRAW" || Current.Name == "ZOOM" || Current.Name == "PAN")
+            )
+            {
+                // Typed with an apostrophe at the Command prompt: AutoCAD 2021 writes "'.REDRAW" and "'.ZOOM".
+                last.Name = "'." + Current.Name;
+            }
+
+            if (made && !empty && !undoes)
+            {
+                Document.JoinGroupLeftOpen(last);
             }
 
             if (empty && ranByLisp)
@@ -321,6 +361,21 @@ namespace OpenCAD2D
                     && ReferenceEquals(_previous, _previousBeforeCommand)
                     && !string.Equals(Current.Name, "AUDIT", StringComparison.OrdinalIgnoreCase);
                 bool alone = Document.GroupLeftOpen != null || Document.IsUndoGroupOpen;
+
+                // A selection made, an AREA measured or a QSAVE closes the form's group and is worded as a change.
+                if (
+                    empty
+                    && ranByLisp
+                    && (
+                        !ReferenceEquals(_previous, _previousBeforeCommand)
+                        || string.Equals(Current.Name, "AREA", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(Current.Name, "QSAVE", StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                {
+                    last.CountsAsChange = true;
+                    leaves = false;
+                }
 
                 if (leaves && (alone || Document.UndoControl == CadUndoControl.One))
                 {

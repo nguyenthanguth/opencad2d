@@ -4,6 +4,23 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
+and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A
+leader whose note is erased, exploded or left behind by a copy loses its hook line as well. A leader made to a block now
+writes how far its end stands from the block's insertion point (212).
+
+**NEW.** `setpropertyvalue` sets `DimensionStyle` of a LEADER and a TOLERANCE.
+
+**CHANGED.** The words of undo steps follow AutoCAD 2021: a command a typed form runs that changes something is
+`(Lisp Expression) GROUP`; a command that changes something after an open group is one step with it (`CIRCLE GROUP TE`); a
+typed routine that runs no command names the next step; an unknown command closes the open group.
+
+**CHANGED.** `'REDRAW` runs transparently; `'_.REDRAW` and `'_.ZOOM` typed at the Command prompt are steps written
+`'.REDRAW` and `'.ZOOM`.
+
+**CHANGED.** BCLOSE with Discard that keeps other changes no longer reads the entities of the spaces: in a drawing with
+200,000 lines, the block is put back in a tenth of a second where that took over half a second.
+
 **BREAKING.** BACTION and BACTIONTOOL ask no action location and no option of an action, as AutoCAD 2021: the command ends
 at the objects. The prompts `Specify action location or [Multiplier/Offset/Base type/XY]:`, `Enter base point type
 [Dependent/Independent]:` and `Enter XY distance to apply to action [X/Y/XY]:` are gone. A script, routine or program that
