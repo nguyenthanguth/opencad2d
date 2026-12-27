@@ -566,11 +566,16 @@ namespace OpenCAD2D
         private static IReadOnlyList<CadBoundaryLoop> LoopsOfSelected(CadCommandContext c, out int passed)
         {
             IReadOnlyList<string> order = AsSelected(c.Input);
-            IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.FromObjects(
+            // AutoCAD 2021 minds the heights of the ends for a solid or gradient fill, not for a pattern.
+            CadHatchType fill = c.Document.HatchSettings.Type;
+            IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.LoopsOfObjects(
                 c.Document,
                 order,
                 c.Session.Tolerance,
-                out passed
+                false,
+                out passed,
+                plan: true,
+                byHeight: fill == CadHatchType.Solid || fill == CadHatchType.Gradient
             );
             int PlaceOf(CadBoundaryLoop loop)
             {
@@ -592,7 +597,7 @@ namespace OpenCAD2D
         }
 
         // The handles of a Select objects answer in the order selected, by which open objects standing apart in height are
-        // joined or not; their own order where the order picked is not known.
+        // joined or not for a solid fill; their own order where the order picked is not known.
         private static IReadOnlyList<string> AsSelected(CadInput input) =>
             input.PickOrder.Count == input.Handles.Count ? input.PickOrder : input.Handles;
 

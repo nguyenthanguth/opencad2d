@@ -5803,6 +5803,11 @@ namespace OpenCAD2D
         {
             double elevation = DrawingElevation(c);
 
+            // The two lines an angular dimension is made of are already at their own heights, which it keeps.
+            var lines = dimension as DxfLineAngularDimension2;
+            (GeoPoint3, GeoPoint3, GeoPoint3, GeoPoint3)? kept =
+                lines == null ? null : (lines.XLine1Start, lines.XLine1End, lines.XLine2Start, lines.XLine2End);
+
             if (elevation != 0.0)
             {
                 GeoTransform3 lift = GeoTransform3.Translation(new GeoVector3(0.0, 0.0, elevation));
@@ -5847,9 +5852,13 @@ namespace OpenCAD2D
                     three.XLine2Point = AtHeight(three.XLine2Point);
                     three.CenterPoint = AtHeight(three.CenterPoint);
                     break;
+                case DxfLineAngularDimension2 angle:
+                    (angle.XLine1Start, angle.XLine1End, angle.XLine2Start, angle.XLine2End) = kept.Value;
+                    break;
                 case DxfOrdinateDimension ordinate:
                     ordinate.Origin = new GeoPoint3(ordinate.Origin.X, ordinate.Origin.Y, c.Session.Ucs.Origin.Z);
                     ordinate.DefiningPoint = AtHeight(ordinate.DefiningPoint);
+                    ordinate.LeaderEndPoint = AtHeight(ordinate.LeaderEndPoint);
                     break;
             }
         }

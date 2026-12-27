@@ -600,13 +600,24 @@ namespace OpenCAD2D
             IEnumerable<string> handles,
             Tolerance tolerance,
             out int passed
+        ) => LoopsOfObjects(document, handles, tolerance, false, out passed, 0.0, true, true);
+
+        // Select objects with the open ones joined by their plan alone, as AutoCAD 2021 takes them for a pattern, into any
+        // hatch by -HATCHEDIT, and as a hatch follows them.
+        internal static IReadOnlyList<CadBoundaryLoop> FromObjectsInPlan(
+            CadDocument document,
+            IEnumerable<string> handles,
+            Tolerance tolerance,
+            out int passed
         ) => LoopsOfObjects(document, handles, tolerance, false, out passed, 0.0, true);
 
         /// <summary>
         /// The same with the open objects of each block reference joined end to end where <paramref name="chain"/> is true, as
         /// HATCHSETBOUNDARY takes the area they close, and a picked loop that lies outside its area after a change the nearest.
-        /// With <paramref name="plan"/>, as Select objects takes them: what tilts or climbs in its plan (<see cref="TryPlan"/>),
-        /// and open objects joined by their heights too (<see cref="JoinHeights"/>).
+        /// With <paramref name="plan"/>, as Select objects takes them: what tilts or climbs in its plan (<see cref="TryPlan"/>).
+        /// With <paramref name="byHeight"/>, as AutoCAD 2021 takes them for a solid or gradient fill: open objects joined by
+        /// their heights too (<see cref="JoinHeights"/>); else by their plan alone, a loop of 3D polylines apart
+        /// (<see cref="Level"/>).
         /// </summary>
         internal static IReadOnlyList<CadBoundaryLoop> LoopsOfObjects(
             CadDocument document,
@@ -615,7 +626,8 @@ namespace OpenCAD2D
             bool chain,
             out int passed,
             double climb = 0.0,
-            bool plan = false
+            bool plan = false,
+            bool byHeight = false
         )
         {
             if (document == null)
@@ -734,6 +746,11 @@ namespace OpenCAD2D
                     if (blockOpen.Count > 0)
                     {
                         int ignored = 0;
+                        if (!byHeight)
+                        {
+                            Level(blockOpen, tol);
+                        }
+
                         ChainOpenPieces(blockOpen, tolerance, tol, loops, ref ignored);
                     }
 
@@ -827,6 +844,11 @@ namespace OpenCAD2D
 
             if (openPieces.Count > 0)
             {
+                if (!byHeight)
+                {
+                    Level(openPieces, tol);
+                }
+
                 ChainOpenPieces(openPieces, tolerance, tol, loops, ref passed);
             }
 

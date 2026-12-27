@@ -1774,7 +1774,7 @@ namespace OpenCAD2D
             Tolerance tolerance
         )
         {
-            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.FromObjects(
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.FromObjectsInPlan(
                 document,
                 liveEntities.Select(e => e.Handle),
                 tolerance,
@@ -1920,7 +1920,7 @@ namespace OpenCAD2D
                     return textLoop;
                 }
 
-                IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.FromObjects(
+                IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.FromObjectsInPlan(
                     document,
                     new[] { single.Handle },
                     tolerance,

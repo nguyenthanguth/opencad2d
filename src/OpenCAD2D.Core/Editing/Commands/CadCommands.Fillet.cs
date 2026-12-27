@@ -1840,7 +1840,10 @@ namespace OpenCAD2D
             bool forward = closed ? (segSecond - segFirst + count) % count == 2 : segSecond - segFirst == 2;
             bool backward = closed ? (segFirst - segSecond + count) % count == 2 : segFirst - segSecond == 2;
 
-            if (!forward && !backward)
+            // The first and last segments of an open polyline, however many lie between.
+            bool ends = !closed && Math.Min(segFirst, segSecond) == 0 && Math.Max(segFirst, segSecond) == count - 2;
+
+            if (!forward && !backward && !ends)
             {
                 return NoCorner(
                     c,
@@ -1902,8 +1905,11 @@ namespace OpenCAD2D
                 return way.X * world.X + way.Y * world.Y;
             }
 
-            bool firstLow = forward && Beyond(u1, u2, segFirst, segSecond);
-            bool secondLow = !firstLow && backward && Beyond(u2, u1, segSecond, segFirst);
+            // The corner beyond both free ends, the kept parts running from it into the polyline: the corner closes it.
+            bool closes =
+                ends && Along(segFirst == 0 ? u1 : u2, 0) > 0.0 && Along(segFirst == 0 ? u2 : u1, count - 2) < 0.0;
+            bool firstLow = closes ? segSecond == 0 : forward && Beyond(u1, u2, segFirst, segSecond);
+            bool secondLow = closes ? segFirst == 0 : !firstLow && backward && Beyond(u2, u1, segSecond, segFirst);
 
             if (!firstLow && !secondLow)
             {
@@ -1937,13 +1943,14 @@ namespace OpenCAD2D
             }
 
             bool met = (highPt - lowPt).Length <= c.Session.Tolerance.EqualPoint;
-            var rebuilt = CloneEmptyPolyline(polyline, closed);
+            var rebuilt = CloneEmptyPolyline(polyline, closed || closes);
             int idx = 0;
 
-            // The vertices in their order: the two ends of the segment that goes give way to the two points of touching.
+            // The vertices in their order: the two ends of the segment that goes give way to the two points of touching. A
+            // polyline the corner closes loses no segment: its two free ends give way to them.
             for (int k = 0; k < count; k++)
             {
-                if (k == (low + 1) % count)
+                if (k == (closes ? count - 1 : (low + 1) % count))
                 {
                     if (!met)
                     {

@@ -240,6 +240,48 @@ namespace OpenCAD2D
             return seen;
         }
 
+        /// <summary>
+        /// The ends put at one height, so that the plan alone joins the pieces, as AutoCAD 2021 joins them for a pattern: all
+        /// but those that meet, one through another, nothing but 3D polylines. Four level 3D polylines of one side round a
+        /// square at heights 0, 5, 9 and 2 close nothing; with a line for the fourth they do.
+        /// </summary>
+        private static void Level(List<OpenPiece> pieces, double tol)
+        {
+            int[] from = EndNodes(pieces, tol, out int[] to, out int nodes);
+            var root = Enumerable.Range(0, nodes).ToArray();
+
+            int Root(int node)
+            {
+                while (root[node] != node)
+                {
+                    node = root[node] = root[root[node]];
+                }
+
+                return node;
+            }
+
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                root[Root(from[i])] = Root(to[i]);
+            }
+
+            var mixed = new bool[nodes];
+
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                mixed[Root(from[i])] |= pieces[i].Chains;
+            }
+
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                if (mixed[Root(from[i])])
+                {
+                    pieces[i].StartZ = 0.0;
+                    pieces[i].EndZ = 0.0;
+                }
+            }
+        }
+
         // The heights an open piece had at its two ends, in the piece's own order, before it was laid on the floor.
         private static OpenPiece WithHeights(OpenPiece piece, DxfEntity entity, bool chains)
         {
@@ -258,7 +300,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The heights the ends of the open pieces are joined by: AutoCAD 2021 joins ends that meet in plan only where they meet
+        /// The heights the ends of the open pieces are joined by for a solid or gradient fill: AutoCAD 2021 then joins ends that meet in plan only where they meet
         /// in height too, within <see cref="MaxStep"/>, unless the objects were selected head to tail all round, each starting
         /// in plan where the one before it ends, the first after the last, with no 3D polyline among them: then their heights do
         /// not count. Four lines at heights 0, 5, 9 and 2 selected round a square close it; selected the other way round they do
@@ -290,8 +332,8 @@ namespace OpenCAD2D
             return stepped;
         }
 
-        // Which pieces have an end that meets another piece's in plan: one left over for a step in height is among them.
-        private static bool[] MetInPlan(List<OpenPiece> pieces, double tol)
+        // The node each piece starts at, and ends at, by the plan alone; nodes is above every node's number.
+        private static int[] EndNodes(List<OpenPiece> pieces, double tol, out int[] to, out int nodes)
         {
             int count = pieces.Count;
             var starts = new GeoPoint3[count];
@@ -303,8 +345,16 @@ namespace OpenCAD2D
                 ends[i] = new GeoPoint3(pieces[i].End.X, pieces[i].End.Y, 0.0);
             }
 
-            int nodes = ClusterEndpoints(starts, ends, tol, out int[] from, out int[] to);
-            var others = new int[Math.Max(nodes, 2 * count)];
+            nodes = Math.Max(ClusterEndpoints(starts, ends, tol, out int[] from, out to), 2 * count);
+            return from;
+        }
+
+        // Which pieces have an end that meets another piece's in plan: one left over for a step in height is among them.
+        private static bool[] MetInPlan(List<OpenPiece> pieces, double tol)
+        {
+            int count = pieces.Count;
+            int[] from = EndNodes(pieces, tol, out int[] to, out int nodes);
+            var others = new int[nodes];
 
             for (int i = 0; i < count; i++)
             {

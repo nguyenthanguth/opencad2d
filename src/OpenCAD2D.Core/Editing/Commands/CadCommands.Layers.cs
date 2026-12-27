@@ -479,9 +479,15 @@ namespace OpenCAD2D
 
             // LAYUNISO undoes the last LAYISO alone, as AutoCAD 2021's, one that found nothing to change too: the state of an
             // earlier one is written over.
-            // The layout object, Model's in model space: AutoCAD 2021 restores nothing from a state that names no layout.
-            string space = c.Database.Layouts.FirstOrDefault(l =>
-                string.Equals(l.LayoutName, c.Space.Name, StringComparison.OrdinalIgnoreCase)
+            // The layout object of the tab on screen, a viewport of it worked through or not, which AutoCAD 2021's LAYUNISO
+            // shows again; Model's in model space and in the block editor. It restores nothing from a state that names none.
+            string space = (
+                c.Database.Layouts.FirstOrDefault(l =>
+                    string.Equals(l.LayoutName, c.Document.CurrentSpace.Name, StringComparison.OrdinalIgnoreCase)
+                )
+                ?? c.Database.Layouts.FirstOrDefault(l =>
+                    string.Equals(l.LayoutName, "Model", StringComparison.OrdinalIgnoreCase)
+                )
             )?.Handle
                 ?? "0";
             string through = viewport != null && changed.Succeeded ? viewport.Handle : "0";
@@ -657,9 +663,10 @@ namespace OpenCAD2D
                     ((was & 4) != 0 ? lockAgain : unlock).Add(record.Name);
                 }
 
+                // AutoCAD 2021 leaves a layer the state has off frozen in the viewport.
                 if (
                     frozenIn != null
-                    && (was & CadLayerStates.FrozenInViewport) == 0
+                    && (was & (1 | CadLayerStates.FrozenInViewport)) == 0
                     && frozenIn.IsLayerFrozenInViewport(record)
                 )
                 {

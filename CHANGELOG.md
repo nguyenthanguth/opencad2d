@@ -7,8 +7,9 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **CHANGED.** Select objects of HATCH, -HATCH, HATCHSETBOUNDARY and Add or Remove boundaries takes objects as AutoCAD 2021
 does: a tilted circle, ellipse, arc, polyline or spline in its plan (a circle of radius 30 tilted 30 degrees hatches the
 ellipse 30 by 25.98), a climbing 3D polyline, and lines that meet in space without lying flat. Lines apart in height where
-they meet close no area any more, unless they were selected head to tail all round: four level lines at heights 0, 5, 9 and 2
-round a square hatch it selected in that order and not the other way round.
+they meet close no area of a solid or gradient fill any more, unless they were selected head to tail all round: four level
+lines at heights 0, 5, 9 and 2 round a square take a SOLID selected in that order and not the other way round, and a pattern
+in any order. A loop of 3D polylines alone closes across no step, whatever the fill.
 
 **FIXED.** `SCREENSIZE` in MSPACE is the viewport's pixels, not the screen's: 449 by 359 through a viewport 250 by 200 shown
 at 1.798 pixels to the unit, as AutoCAD 2021 answers to within two pixels.
@@ -16,14 +17,15 @@ at 1.798 pixels to the unit, as AutoCAD 2021 answers to within two pixels.
 **CHANGED.** FILLET and CHAMFER of two segments of one polyline, as AutoCAD 2021: two sides of a closed polyline with one side
 between them are joined and that side goes; with more between, `Lines belonging to polylines must be consecutive or separated
 by one segment` (`Lines diverge` of an open one, which lost every side between); parallel sides are `Lines are parallel`; one
-object picked twice is `Cannot fillet an entity with itself.`.
+object picked twice is `Cannot fillet an entity with itself.`. The first and last segments of an open polyline whose lines
+meet beyond its two ends close it at that corner, the segments between kept; they were dropped.
 
 **CHANGED.** `setvar` (AutoLISP, ActiveX, Remote, plugins) takes what AutoCAD 2021's takes where SETVAR typed refuses it:
 `(setvar "GRIDMODE" 2)` turns the grid on, `SNAPMODE` takes 3 and -1 and saves the snap on, `DRAGMODE` 5 is taken and changes
 nothing, `OLEFRAME` -1 is 255, `MATCHMODE` below 32768 is refused.
 
 **FIXED.** A dimension stands at the elevation it is drawn at (the UCS origin's height and `ELEVATION`), the origins of its
-extension lines at the heights of the points given; every dimension was made at height 0. A table stands along the X axis of
+extension lines at the heights of the points given; dimensions were made at height 0. A table stands along the X axis of
 a UCS turned in plan.
 
 **FIXED.** LAYISO keeps the layers as they stood in the drawing, in the layer state `_LAYISO_STATE` as AutoCAD 2021 keeps them,
@@ -37,6 +39,9 @@ high with two lines in them cut at 81.667 below the top, not at the last line.
 one: a line slides along its normal and was turned. GCEQUAL keeps the start of a polyline segment picked second.
 
 **FIXED.** A window carried to a monitor of another scale zooms the views kept of the other drawings and layouts too.
+
+**FIXED.** An edit of a drawing in which AutoCAD constrained a polyline with arcs no longer drops every constraint of the
+space: they stay as they were read while the polyline is only moved, turned or scaled, or other objects are edited.
 **FIXED.** A value the drawing cannot hold, set in a routine (`setpropertyvalue`, `vla-put-...`, `entmod`, `setvar`: a
 line break in a text style's file name, a linetype's comments or `DIMPOST`), takes back that call alone; it took back
 everything the routine had done and refused what it did next.
