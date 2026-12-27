@@ -25,7 +25,8 @@ trims a flat one and reverses).
 
 **CHANGED.** A `.ttf`, `.ttc` or `.otf` file that Windows has not installed is drawn in the drawing font and listed with
 the missing fonts, as AutoCAD 2021 draws it, where there is a replacement font: it was drawn from the file beside the
-drawing.
+drawing. The Text Style dialog marks such a file `(not installed)`, and shows a family that a font file beside the drawing
+holds as that TrueType family: it was `GH Folder Eight.shx (not found)`.
 
 **CHANGED.** Several objects exploded or trimmed at once take their places in the draw order by a move each, not by one
 writing of the whole order: EXPLODE of 100 polylines among 100,000 lines takes 360 ms for 417 (.NET Framework 4.8).

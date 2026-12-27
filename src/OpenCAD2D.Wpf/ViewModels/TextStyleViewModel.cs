@@ -969,7 +969,10 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (_document.Fonts.Locate(name, _document.FontFolder) != null)
+            string path = _document.Fonts.Locate(name, _document.FontFolder);
+
+            // A TrueType file named by its file is drawn only where Windows has installed it, not from beside the drawing.
+            if (path != null && (!IsFontFile(name) || CadFonts.IsInstalled(path)))
             {
                 return true;
             }
@@ -1129,9 +1132,17 @@ namespace OpenCAD2D.Wpf
             return extension.Length == 0 && !IsBareFamily(file) ? file + ".shx" : file;
         }
 
-        /// <summary>A font written with no extension that is an installed TrueType family, as the drawing is drawn: Tahoma, not txt.</summary>
+        /// <summary>
+        /// A font written with no extension that is a TrueType family, installed or of a font file in the folders, as the drawing
+        /// is drawn: Tahoma, not txt.
+        /// </summary>
         private bool IsBareFamily(string file) =>
-            _document.Fonts.IsFamilyName(file) && _document.Fonts.Locate(file + ".shx", _document.FontFolder) == null;
+            _document.Fonts.Locate(file + ".shx", _document.FontFolder) == null
+            && (
+                _document.Fonts.IsFamilyName(file)
+                || !CadCommands.IsKnownAutoCadShx(file)
+                    && CadFontFiles.Find(_document.Fonts.FoldersFor(_document.FontFolder), file) != null
+            );
 
         /// <summary>The name New offers: style1, else the first styleN the drawing has not.</summary>
         private string NextName()
