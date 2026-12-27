@@ -2962,6 +2962,13 @@ namespace OpenCAD2D
                 c.Write(single ? "Requires an integer value 1, or option keyword." : refused);
             }
 
+            // Every option of UNDO, as U, REDO and MREDO, lets go of the objects selected before it (AutoCAD 2021). A program's
+            // BEgin and End group the lines it types itself: the user's selection is not the program's to drop.
+            if (!(c.Session.IsProgramFeeding && (c.Input.Is("BEgin") || c.Input.Is("End"))))
+            {
+                c.Document.Selection.Clear();
+            }
+
             if (c.Input.Is("Control"))
             {
                 c.Session.CloseGroup();
@@ -3016,7 +3023,7 @@ namespace OpenCAD2D
                 bool grouped = c.Document.IsUndoGroupOpen;
                 bool marked = c.Document.PeekUndoMark(out int mark) && (!grouped || c.Document.HasGroupUndoMark);
 
-                if (!marked && !grouped)
+                if (!marked && !grouped && c.Document.GroupLeftOpenAt == null)
                 {
                     yield return ConfirmYesNo("This will undo everything. OK?", "Y");
 
@@ -3041,11 +3048,18 @@ namespace OpenCAD2D
             int ops = 0;
 
             bool tookBase = false;
+            bool leftOpen = false;
 
             c.Document.TakeTogether(true, () =>
             {
                 while (c.Document.UndoPosition > mark && !c.Document.IsAtUndoGroupStart)
                 {
+                    if (c.Document.IsAtGroupLeftOpen)
+                    {
+                        leftOpen = true;
+                        break;
+                    }
+
                     string name = c.Document.NextUndoLabel;
 
                     if (name == null || !c.Document.Undo())
@@ -3085,12 +3099,17 @@ namespace OpenCAD2D
             }
 
             // The names of the steps taken back stand on one line, as AutoCAD 2021 writes them: "LINE LINE", "Mark encountered".
-            if (names.Count > 0)
+            // Of a group a typed form left open, its own name alone.
+            if (leftOpen)
+            {
+                c.Write(c.Document.GroupLeftOpenAt.Routine ?? "(Lisp Expression)");
+            }
+            else if (names.Count > 0)
             {
                 c.Write(string.Join(" ", names));
             }
 
-            if (!marked && c.Document.IsUndoGroupOpen)
+            if (leftOpen || (!marked && c.Document.IsUndoGroupOpen))
             {
                 StoppedAtGroupStart(c, ops);
             }
@@ -3112,6 +3131,7 @@ namespace OpenCAD2D
                 if (names.Count == 0)
                 {
                     c.Document.LastUndoBatch = 0;
+                    c.Document.LastUndoTookBaseOnly = tookBase;
                 }
             }
         }
@@ -3134,6 +3154,8 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> UndoOne(CadCommandContext c)
         {
+            c.Document.Selection.Clear();
+
             // UNDO Control None turns U off; UNDO, which asks the control option then, turns it on again.
             if (c.Document.UndoControl == CadUndoControl.None)
             {
@@ -3159,6 +3181,7 @@ namespace OpenCAD2D
             bool ranOut = false;
             bool hitMark = false;
             bool atGroupStart = false;
+            bool leftOpen = false;
 
             bool tookBase = false;
 
@@ -3168,6 +3191,13 @@ namespace OpenCAD2D
                 {
                     if (c.Document.IsAtUndoGroupStart)
                     {
+                        atGroupStart = true;
+                        break;
+                    }
+
+                    if (count > 1 && c.Document.IsAtGroupLeftOpen)
+                    {
+                        leftOpen = true;
                         atGroupStart = true;
                         break;
                     }
@@ -3219,7 +3249,11 @@ namespace OpenCAD2D
                 c.Document.UndoTookNothingAt = c.Document.UndoPosition;
             }
 
-            if (names.Count > 0)
+            if (leftOpen)
+            {
+                c.Session.WriteOnEchoLine(c.Document.GroupLeftOpenAt.Routine ?? "(Lisp Expression)");
+            }
+            else if (names.Count > 0)
             {
                 c.Session.WriteOnEchoLine(string.Join(" ", names));
             }
@@ -3270,6 +3304,7 @@ namespace OpenCAD2D
                 if (names.Count == 0)
                 {
                     c.Document.LastUndoBatch = 0;
+                    c.Document.LastUndoTookBaseOnly = tookBase;
                 }
             }
         }
@@ -3334,6 +3369,8 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Redo(CadCommandContext c)
         {
+            c.Document.Selection.Clear();
+
             // UNDO Control None turns REDO off as it does U; under One the step just undone is put again, and "Nothing to redo" says a list made before One was set.
             if (c.Document.UndoControl == CadUndoControl.None)
             {
@@ -3368,6 +3405,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> MultiRedo(CadCommandContext c)
         {
             const string refused = "Requires an integer between 1 and 32767, or option keyword.";
+            c.Document.Selection.Clear();
 
             if (c.Document.UndoControl == CadUndoControl.None)
             {
@@ -3397,6 +3435,12 @@ namespace OpenCAD2D
             {
                 c.Session.CancelGroup();
                 int batch = c.Document.LastUndoBatch;
+
+                if (batch <= 0 && c.Document.LastUndoTookBaseOnly)
+                {
+                    c.Document.LastUndoTookBaseOnly = false;
+                    yield break;
+                }
 
                 if (batch <= 0)
                 {

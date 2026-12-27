@@ -4,6 +4,28 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** U, UNDO, REDO and MREDO let go of the objects selected before them, as AutoCAD 2021 does: after `SELECT L`
+and U, ERASE asks "Select objects:"; it took the object SELECT had taken.
+
+**FIXED.** `entdel` brings back an object the last ERASE took, under its own handle, and OOPS then brings the others; it
+gave nil. `MREDO` `Last` after a U of typed changes alone says nothing the first time, as AutoCAD does; it said "The last
+UNDO operation has been already redone.". UNDO Back and `UNDO 3` after a typed `(command "_.REGEN")` stop with "Start of
+Group encountered."; they went on to the start of the drawing.
+
+**FIXED.** A layout a program makes with no paper named in an imperial drawing (`CadLayouts.Add` with null, MCP
+`create_layout` and `layout_wizard`, the Remote library, Python `layouts.add`) is ANSI A in inches, as LAYOUT New makes
+it; it was ISO A3 in millimetres. A paper named is taken as it is.
+
+**FIXED.** A line a program types (Remote, MCP, the command line) whose long work Esc stops drops the words after it;
+they went on to the Command prompt.
+
+**FIXED.** A picture with plot styles displayed (`PlotPreview`) is transparent only where the page setup plots
+transparency, lines, fills, gradients and images alike; lines were opaque while gradients and images kept the screen's
+transparency.
+
+**FIXED.** A word typed on the Start tab with drawings open says "The Start tab takes no commands: click a drawing's tab,
+or type NEW or OPEN.", not "No drawing is open". The Start tab's template list is read off the window's thread.
+
 **FIXED.** What AutoLISP writes that AutoCAD 2021 takes is taken: `entmod` and `entmake` to a layer named with a `|`
 (`x|y` is made, and saved as `x_y`; `entmod` did nothing and said nothing); `entmake` of a TEXT, MTEXT or ATTDEF of height 0 or below takes
 TEXTSIZE; `setpropertyvalue` takes a layer's `Color` -1 to -255 (the layer is off), a `LineWeight` of nil, T or a point,

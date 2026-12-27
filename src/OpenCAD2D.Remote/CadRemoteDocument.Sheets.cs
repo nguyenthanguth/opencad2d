@@ -23,7 +23,10 @@ namespace OpenCAD2D.Remote
         /// tab shown.
         /// </summary>
         /// <param name="name">The name of the tab.</param>
-        /// <param name="paper">The sheet, as <c>ISO A3</c>, <c>ISO_A3</c> or <c>A3</c>; null for ISO A3.</param>
+        /// <param name="paper">
+        /// The sheet, as <c>ISO A3</c>, <c>ISO_A3</c> or <c>A3</c>, taken as it is; null for the drawing's own: ISO A3, and ANSI A
+        /// in inches in an imperial drawing.
+        /// </param>
         /// <param name="landscape">True for the long side across.</param>
         /// <returns>How the new layout is set up, as one object of <see cref="GetLayoutSetups"/>.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the name is null.</exception>

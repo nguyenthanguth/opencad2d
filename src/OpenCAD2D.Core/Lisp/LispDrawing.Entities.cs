@@ -1621,9 +1621,12 @@ namespace OpenCAD2D.Lisp
 
             if (entity == null)
             {
-                return state.Erased.TryGetValue(handle, out var kept) && Restore(session, state, handle, kept)
-                    ? name
-                    : null;
+                if (state.Erased.TryGetValue(handle, out var kept))
+                {
+                    return Restore(session, state, handle, kept) ? name : null;
+                }
+
+                return Unerase(session, handle) ? name : null;
             }
 
             // An entity on a locked layer is not erased (AutoCAD 2021, review V6 probe p1: nil, the line stays).
@@ -1716,6 +1719,36 @@ namespace OpenCAD2D.Lisp
             }
 
             return name;
+        }
+
+        // What a command erased comes back under its handle, where it stood, as AutoCAD 2021's entdel brings any erased object
+        // back; only while the drawing still holds it (the library keeps the objects of the last erase for OOPS).
+        private static bool Unerase(CadCommandSession session, string handle)
+        {
+            CadDocument document = session.Document;
+            DxfEntity gone = ErasedEntity(document, handle);
+
+            if (
+                gone == null
+                || !gone.IsErased
+                || !TryErasedByCommand(document, handle, out ErasedPlace place)
+                || !(document.Spaces.FirstOrDefault(s => ReferenceEquals(s.Block, place.Block)) is CadSpace space)
+                || document.Database.UneraseRefusal(gone) != null
+            )
+            {
+                return false;
+            }
+
+            session.OpenLispStep();
+            return session
+                .Apply("ERASE", null, s =>
+                {
+                    // As OOPS: nothing held back while it comes back, or a layout made this session saves it twice.
+                    s.Database.File.StopBulkPlace();
+                    s.Database.UneraseObjects(new[] { gone });
+                    s.Unerased(space, gone);
+                })
+                .Succeeded;
         }
 
         /// <summary>

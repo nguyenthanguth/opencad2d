@@ -3843,7 +3843,7 @@ namespace OpenCAD2D
                 Document.CommitEmptyStep(emptyStep);
             }
 
-            JoinTypedFormsToCommand();
+            JoinTypedFormsToCommand(outcome);
 
             // Any completed command other than U/UNDO/REDO/MREDO clears pending redo, as AutoCAD 2021 does (ID, DIST, REGEN, ZOOM P);
             // one refused as it started (CHSPACE on the Model tab) was not run, and REDO still brings back what U took.
@@ -4304,6 +4304,7 @@ namespace OpenCAD2D
             {
                 int at = 0;
                 bool taken = true;
+                int stops = Progress.Cancels;
 
                 while (true)
                 {
@@ -4333,6 +4334,12 @@ namespace OpenCAD2D
                     }
 
                     if (Document.IsDryRun && Document.LastDryRunRefusal != null)
+                    {
+                        return false;
+                    }
+
+                    // Esc stopped a work of a line typed: the rest of the line is dropped with it (a script pauses in RunScript).
+                    if (asTyped && Progress.Cancels != stops)
                     {
                         return false;
                     }

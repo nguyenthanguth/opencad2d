@@ -141,8 +141,31 @@ namespace OpenCAD2D
         internal int LastUndoBatch
         {
             get => _lastUndoBatch;
-            set => _lastUndoBatch = value;
+            set
+            {
+                _lastUndoBatch = value;
+                LastUndoTookBaseOnly = false;
+            }
         }
+
+        /// <summary>
+        /// Gets or sets whether the last U or UNDO took only what was changed before the drawing had a step: MREDO Last after it
+        /// puts nothing again and says nothing the first time, as AutoCAD 2021 does.
+        /// </summary>
+        internal bool LastUndoTookBaseOnly { get; set; }
+
+        /// <summary>
+        /// Gets or sets the step of a command that changed nothing (REGEN, DIST) which a typed form ran last: AutoCAD 2021 leaves
+        /// that form's undo group open until the next command, and UNDO Back or UNDO n stops at it. Null where none is open.
+        /// </summary>
+        internal CadUndoStep GroupLeftOpenAt { get; set; }
+
+        /// <summary>Gets whether UNDO has come back to <see cref="GroupLeftOpenAt"/>, with what was made after it taken back.</summary>
+        internal bool IsAtGroupLeftOpen =>
+            GroupLeftOpenAt != null
+            && _undoControl == CadUndoControl.All
+            && _position > 0
+            && ReferenceEquals(_steps[_position - 1], GroupLeftOpenAt);
 
         /// <summary>Gets whether the top active undo mark stands at the current undo position.</summary>
         internal bool HasUndoMarkAtPosition => _undoMarks.Count > 0 && _undoMarks[_undoMarks.Count - 1] == _position;

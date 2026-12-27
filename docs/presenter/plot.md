@@ -1067,7 +1067,7 @@ scale given, each call one undo step and none of them typed at a command prompt 
 | Call | What it does |
 |---|---|
 | `CadLayouts.List(document)` | how each space is set up, model space first: sheet, size in millimetres, turn, unit, what is plotted, scale as `1:50`, plot style, viewports |
-| `CadLayouts.Add(document, "Plate A3", "ISO_A3", true)` | adds a layout on a sheet of `CadPaper.Standard` (`ISO_A3`, `ISO A3` and `A3` are one), plotted at 1:1; refuses a name the drawing has, `Model` and AutoCAD's forbidden characters |
+| `CadLayouts.Add(document, "Plate A3", "ISO_A3", true)` | adds a layout on a sheet of `CadPaper.Standard` (`ISO_A3`, `ISO A3` and `A3` are one), plotted at 1:1 (with null for the paper: ISO A3, and in an imperial drawing ANSI A, 11 by 8.5 inches, 1 unit to 1 inch); refuses a name the drawing has, `Model` and AutoCAD's forbidden characters |
 | `CadLayouts.SetPageSetup(document, "Layout1", "A2", null, "extents", "1:50", "acad.ctb")` | changes only what is given: sheet, `landscape` or `portrait`, `layout`/`extents`/`display`/`limits`, a scale as `1:50`, `2:1`, `0.02` or `fit`, the plot style table |
 | `CadLayouts.AddViewport(document, "Layout1", new[] {20, 120, 220, 280}, "1:10", new[] {600.0, 400.0}, new[] {"Notes"})` | a viewport whose frame is the rectangle on the sheet, showing 10 times its size of model space about the centre, with the layers frozen in it alone; gives its handle |
 
