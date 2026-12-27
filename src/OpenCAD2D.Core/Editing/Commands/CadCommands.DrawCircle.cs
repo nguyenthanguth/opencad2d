@@ -793,6 +793,17 @@ namespace OpenCAD2D
                 }
                 case DxfSpline spline:
                     return TrySplineZAt(spline, at, out z);
+                case DxfHelix helix:
+                    // The centre of the base, which CEN gives, lies on no point of the curve.
+                    GeoPoint3 centre = helix.AxisBasePoint;
+
+                    if ((P2(centre) - at).Length <= Tolerance.Default.EqualPoint)
+                    {
+                        z = centre.Z;
+                        return true;
+                    }
+
+                    return TrySplineZAt(helix.Spline, at, out z);
                 case DxfDBText text:
                     z = text.Position.Z;
                     return true;

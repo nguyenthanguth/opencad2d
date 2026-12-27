@@ -57,7 +57,7 @@ namespace OpenCAD2D
 
             foreach (DxfEntity near in Near(c, box, edgeHandle, null, false, null).ToList())
             {
-                if (!(near is DxfCurve curve) || curve.Handle == edgeHandle)
+                if (!(near is DxfCurve curve) || curve is DxfHelix || curve.Handle == edgeHandle)
                 {
                     continue;
                 }
@@ -94,6 +94,7 @@ namespace OpenCAD2D
                 || picked is DxfPolyline
                 || picked is DxfPolyline2d
                 || picked is DxfSpline
+                || picked is DxfHelix
             )
             {
                 return (DxfCurve)picked;

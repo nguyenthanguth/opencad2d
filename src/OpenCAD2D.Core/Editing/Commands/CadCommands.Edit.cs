@@ -827,6 +827,12 @@ namespace OpenCAD2D
 
             try
             {
+                // A helix is its spline, raised or flat, as AutoCAD 2021 explodes it.
+                if (entity is DxfHelix helix)
+                {
+                    return new DxfEntity[] { helix.Spline };
+                }
+
                 // An MTEXT breaks into its TEXTs where the picture draws them; one in no drawing as the library breaks it.
                 // An associative array breaks into the source objects of each item, not into the INSERTs of its block.
                 IReadOnlyList<DxfEntity> pieces = ExplodedArray(c, entity)

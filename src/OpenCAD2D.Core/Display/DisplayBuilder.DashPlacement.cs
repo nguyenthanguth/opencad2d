@@ -30,7 +30,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Whether the dashes of an entity are laid out by <see cref="PlaceDashes"/>: a line, an arc, a circle, an ellipse, a
-        /// spline or a polyline, that is not a piece cut from a longer one (a piece goes on with the pattern of the whole).
+        /// spline, a helix or a polyline, that is not a piece cut from a longer one (a piece goes on with the pattern of the whole).
         /// </summary>
         private static bool DashesPlaced(DxfEntity entity) =>
             (
@@ -39,6 +39,7 @@ namespace OpenCAD2D
                 || entity is DxfCircle
                 || entity is DxfEllipse
                 || entity is DxfSpline
+                || entity is DxfHelix
                 || entity is DxfPolyline
                 || entity is DxfPolyline2d
             ) && !IsCutPiece(entity);
@@ -86,7 +87,10 @@ namespace OpenCAD2D
                     closed =
                         !separate
                         && (
-                            entity is DxfCircle || (!(entity is DxfSpline) && entity is DxfCurve curve && curve.Closed)
+                            entity is DxfCircle
+                            || (
+                                !(entity is DxfSpline || entity is DxfHelix) && entity is DxfCurve curve && curve.Closed
+                            )
                         );
                 }
 

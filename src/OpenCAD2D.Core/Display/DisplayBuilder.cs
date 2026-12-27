@@ -4612,6 +4612,34 @@ namespace OpenCAD2D
                 }
             }
 
+            // A helix is drawn as its spline; CEN takes the centre of its base and MID the point half way along its length,
+            // which a raised one has elsewhere than half way round what is seen from above.
+            if (entity is DxfHelix helix)
+            {
+                GeoPoint2 Seen(GeoPoint3 point)
+                {
+                    if (lifting != null)
+                    {
+                        point = lifting.Transform(point);
+                        return new GeoPoint2(point.X, point.Y);
+                    }
+
+                    point = projection == null ? point : projection.Transform(point);
+                    return new GeoPoint2(under.X(point.X, point.Y), under.Y(point.X, point.Y));
+                }
+
+                for (int i = beforeShapes; i < list.Count; i++)
+                {
+                    // A helix of no data has no spline, and neither point.
+                    if (list.Items[i] is DisplayPolyline2 poly && poly.SnapMeta?.Spline != null)
+                    {
+                        double half = helix.GetDistanceAtParameter(helix.EndParam) / 2.0;
+                        poly.SnapMeta.Spline.Middle = Seen(helix.GetPointAtDist(half));
+                        poly.SnapMeta.HelixCenter = Seen(helix.AxisBasePoint);
+                    }
+                }
+            }
+
             _inBlock = false;
         }
 

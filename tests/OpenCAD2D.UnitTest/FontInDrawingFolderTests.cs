@@ -50,9 +50,11 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
-        [InlineData("GHFolder7.ttf")]
-        [InlineData("GH Folder Seven")]
-        public void AStyleOfAFontInTheDrawingsFolderIsDrawnAndMeasuredInIt(string font)
+        // AutoCAD 2021 (accoreconsole, 2026-12-27): a style that names the family of a .ttf in the drawing's folder is drawn in
+        // it (516.14 wide, 600 without the file); one that names the file, not installed in Windows, in the replacement font.
+        [InlineData("GHFolder7.ttf", false)]
+        [InlineData("GH Folder Seven", true)]
+        public void AStyleOfAFontInTheDrawingsFolderIsDrawnInItByItsFamilyAndNotByItsFile(string font, bool drawn)
         {
             string with = Path.Combine(_folder, "with");
             Directory.CreateDirectory(with);
@@ -65,7 +67,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Words(with, font);
 
             Assert.NotNull(document.Fonts.Locate("GHFolder7.ttf", with));
-            Assert.NotEqual(without, Box(document));
+            Assert.Equal(drawn, without != Box(document));
         }
     }
 }

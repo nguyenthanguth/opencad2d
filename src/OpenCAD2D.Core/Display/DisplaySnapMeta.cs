@@ -22,6 +22,9 @@ namespace OpenCAD2D
         /// <summary>Analytical spline curve for MID, PER, TAN and NEA snaps.</summary>
         public DisplaySnapSpline Spline { get; set; }
 
+        /// <summary>The CEN snap of a helix: the centre of its base, from any point of it.</summary>
+        public GeoPoint2? HelixCenter { get; set; }
+
         /// <summary>Returns a copy shifted by (<paramref name="dx"/>, <paramref name="dy"/>).</summary>
         public DisplaySnapMeta Moved(double dx, double dy) =>
             new DisplaySnapMeta
@@ -30,6 +33,9 @@ namespace OpenCAD2D
                     ? new GeoPoint2(GeometricCenter.Value.X + dx, GeometricCenter.Value.Y + dy)
                     : (GeoPoint2?)null,
                 Ellipse = Ellipse?.Moved(dx, dy),
+                HelixCenter = HelixCenter.HasValue
+                    ? new GeoPoint2(HelixCenter.Value.X + dx, HelixCenter.Value.Y + dy)
+                    : (GeoPoint2?)null,
                 Spline = Spline?.Moved(dx, dy),
             };
 
@@ -605,8 +611,25 @@ namespace OpenCAD2D
 
         public bool IsClosed { get; }
 
-        public DisplaySnapSpline Moved(double dx, double dy) =>
-            new DisplaySnapSpline(_spline, _m.Then(Affine2.Translation(dx, dy)), IsClosed);
+        /// <summary>
+        /// The MID point where it is not half way along the curve as seen from above: a helix's, half way along its length.
+        /// </summary>
+        public GeoPoint2? Middle
+        {
+            set => _midpoint = value;
+        }
+
+        public DisplaySnapSpline Moved(double dx, double dy)
+        {
+            var moved = new DisplaySnapSpline(_spline, _m.Then(Affine2.Translation(dx, dy)), IsClosed);
+
+            if (_midpoint is GeoPoint2 kept)
+            {
+                moved.Middle = new GeoPoint2(kept.X + dx, kept.Y + dy);
+            }
+
+            return moved;
+        }
 
         public GeoPoint2 PointAt(double t)
         {
