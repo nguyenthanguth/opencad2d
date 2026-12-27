@@ -1534,7 +1534,9 @@ namespace OpenCAD2D.Lisp
                             }
                         }
 
-                        s.Document.FindEntity(handle).Erase();
+                        DxfEntity gone = s.Document.FindEntity(handle);
+                        NoteErased(s.Document, space.Block, new[] { gone });
+                        gone.Erase();
                     }
                 }
             );
@@ -1603,6 +1605,9 @@ namespace OpenCAD2D.Lisp
 
             internal Dictionary<string, ErasedPlace> Places { get; } =
                 new Dictionary<string, ErasedPlace>(StringComparer.OrdinalIgnoreCase);
+
+            internal Dictionary<string, DxfEntity> Entities { get; } =
+                new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
         }
 
         private static readonly ConditionalWeakTable<CadDocument, CommandErased> ErasedByCommands =
@@ -1620,6 +1625,37 @@ namespace OpenCAD2D.Lisp
             lock (erased)
             {
                 erased.Waiting.Add(new KeyValuePair<DxfBlockTableRecord, IReadOnlyList<DxfEntity>>(block, entities));
+            }
+        }
+
+        /// <summary>
+        /// The object a command or <c>entdel</c> erased that had a handle, as it was, for what AutoCAD 2021 still reads of an
+        /// erased object (<c>getpropertyvalue</c>); null where none was kept.
+        /// </summary>
+        internal static DxfEntity ErasedEntity(CadDocument document, string handle)
+        {
+            if (!ErasedByCommands.TryGetValue(document, out CommandErased erased))
+            {
+                return null;
+            }
+
+            lock (erased)
+            {
+                DxfEntity found = null;
+
+                // The last erased of that handle: one brought back and erased again has two.
+                foreach (KeyValuePair<DxfBlockTableRecord, IReadOnlyList<DxfEntity>> batch in erased.Waiting)
+                {
+                    foreach (DxfEntity entity in batch.Value)
+                    {
+                        if (string.Equals(entity.Item.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                        {
+                            found = entity;
+                        }
+                    }
+                }
+
+                return found ?? (erased.Entities.TryGetValue(handle, out DxfEntity kept) ? kept : null);
             }
         }
 
@@ -1644,6 +1680,7 @@ namespace OpenCAD2D.Lisp
                         if (!string.IsNullOrEmpty(had))
                         {
                             erased.Places[had] = new ErasedPlace(batch.Key, entity.Item.First, HandleNumber(had));
+                            erased.Entities[had] = entity;
                         }
                     }
                 }
@@ -1667,6 +1704,14 @@ namespace OpenCAD2D.Lisp
             )
             {
                 return null;
+            }
+
+            // Noted in the drawing as it was before an UNDO or a REDO read it again: its block and places are of that reading.
+            DxfBlockTable blocks = document.Database.BlockTable;
+
+            if (!blocks.Has(gone.Block.Name) || !ReferenceEquals(blocks[gone.Block.Name], gone.Block))
+            {
+                return NextAfterReading(document, gone);
             }
 
             DxfBlockTableRecord model = document.ModelSpace.Block;
@@ -1753,6 +1798,88 @@ namespace OpenCAD2D.Lisp
                 !spaces ? gone.Block
                 : layout != null && IndexOf(layout).Map.ContainsKey(item.Handle) ? layout
                 : model;
+        }
+
+        // Of a drawing read again, the object of the walk that stood next after the erased one in the reading it was noted
+        // in and lives still: the walk keeps its order through a reading, whatever the handles (a DXF of another program may
+        // give them in none). Where none does, the first made since, by its handle. Those of both layouts where it stood in
+        // a layout.
+        private static object NextAfterReading(CadDocument document, ErasedPlace gone)
+        {
+            string owner = gone.Block.Handle;
+            DxfBlockTableRecord model = document.ModelSpace.Block;
+            DxfBlockTableRecord paper = document.ActivePaperSpace()?.Block;
+            DxfBlockTableRecord block = document
+                .Database.BlockTable.Cast<DxfBlockTableRecord>()
+                .FirstOrDefault(b => string.Equals(b.Handle, owner, StringComparison.OrdinalIgnoreCase));
+
+            if (block == null)
+            {
+                return null;
+            }
+
+            var walked = new List<DxfBlockTableRecord> { block };
+
+            if (paper != null && (block == model || block == paper))
+            {
+                walked = new List<DxfBlockTableRecord> { paper, model };
+            }
+
+            // The living of the layouts, by handle.
+            var living = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfBlockTableRecord each in walked)
+            {
+                foreach (DxfItem item in IndexOf(each).Items)
+                {
+                    if (IsLive(item))
+                    {
+                        living.Add(item.Handle);
+                    }
+                }
+            }
+
+            (int, ulong) at = (gone.First < 0 ? 1 : 0, gone.First < 0 ? gone.Handle : (ulong)gone.First);
+            (int, ulong) best = (int.MaxValue, ulong.MaxValue);
+            var then = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string found = null;
+
+            // The items of the reading before, those erased from it among them.
+            foreach (DxfItem item in gone.Block.WalkedItems(out _, out _, out _))
+            {
+                if (string.IsNullOrEmpty(item.Handle))
+                {
+                    continue;
+                }
+
+                then.Add(item.Handle);
+                (int, ulong) place = item.First < 0 ? (1, HandleNumber(item.Handle)) : (0, (ulong)item.First);
+
+                if (place.CompareTo(at) > 0 && place.CompareTo(best) < 0 && living.Contains(item.Handle))
+                {
+                    best = place;
+                    found = item.Handle;
+                }
+            }
+
+            if (found == null)
+            {
+                // Handles of two living objects differ, so the order of the set decides nothing.
+                ulong lowest = ulong.MaxValue;
+
+                foreach (string handle in living)
+                {
+                    ulong number = HandleNumber(handle);
+
+                    if (number > gone.Handle && number < lowest && !then.Contains(handle))
+                    {
+                        lowest = number;
+                        found = handle;
+                    }
+                }
+            }
+
+            return found == null ? null : new LispEntityName(found);
         }
 
         // The order of a place in the walk: those read from the file of the layout, then of model space, then those added by
@@ -2258,6 +2385,15 @@ namespace OpenCAD2D.Lisp
                     bool placed = CadCommands.AtShownScale(s.Document, target, () =>
                         target.Item.File.ReplaceTail(target.Item, 0, written)
                     );
+
+                    // The flags of a spline are settled where the list changed its curve; another change leaves them.
+                    if (
+                        target is DxfSpline
+                        && SplineBodyCodes.Any(code => !LispEntityData.SameGroups(record, recordBefore, code))
+                    )
+                    {
+                        CadSplines.Settle(target.Item);
+                    }
 
                     if (solid != null)
                     {
@@ -3333,6 +3469,22 @@ namespace OpenCAD2D.Lisp
             return false;
         }
 
+        // What entmake makes of a SPLINE has its periodic and planar flags settled as it is made (CadSplines).
+        private static Placement SettlingSplines(Placement made) =>
+            made == null
+                ? (Placement)null
+                : (s, block, extra) =>
+                {
+                    DxfEntity entity = made(s, block, extra);
+
+                    if (entity is DxfSpline)
+                    {
+                        CadSplines.Settle(entity.Item);
+                    }
+
+                    return entity;
+                };
+
         /// <summary>
         /// Makes an entity of a list of groups in the current space, as <c>entmake</c> does: the entity is made as the record of
         /// a small DXF and brought into the drawing as a paste does, so that the drawing's layers, linetypes and styles are the
@@ -3611,7 +3763,7 @@ namespace OpenCAD2D.Lisp
             // An entity made while a BLOCK is pending is kept for its definition.
             if (block != null)
             {
-                Placement kept = prepare();
+                Placement kept = SettlingSplines(prepare());
 
                 if (kept == null)
                 {
@@ -3639,7 +3791,7 @@ namespace OpenCAD2D.Lisp
 
             CadSpace space = target;
             session.OpenLispStep();
-            Placement place = prepare();
+            Placement place = SettlingSplines(prepare());
 
             if (place == null || !Put(session, space, place, out DxfEntity created))
             {

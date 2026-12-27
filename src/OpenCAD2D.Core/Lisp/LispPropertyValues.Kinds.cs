@@ -15,7 +15,27 @@ namespace OpenCAD2D.Lisp
         {
             LispEntityName name = value as LispEntityName ?? throw Fail();
             string handle = _ax.State.Resolve(name.Handle, Document);
-            DxfItem item = LispDrawing.FindItem(Document, handle) ?? throw Fail();
+            DxfItem item = LispDrawing.FindItem(Document, handle);
+
+            if (item == null)
+            {
+                // AutoCAD 2021 reads the properties of an erased object; a value written to one is refused here.
+                DxfEntity gone = LispDrawing.ErasedEntity(Document, handle) ?? throw Fail();
+                string marker =
+                    LispDrawing
+                        .GroupsOf(Document, gone.Item)
+                        .LastOrDefault(g => g.Key == 100 && g.Value is string)
+                        .Value as string;
+                Table read = EntityTable(gone, marker ?? "AcDbEntity");
+
+                foreach (Property property in read.Properties)
+                {
+                    property.Set = null;
+                }
+
+                return read;
+            }
+
             DxfDatabase database = Document.Database;
             string record = item.Groups.FirstOrDefault(g => g.TypeCode == 2).Value?.Trim();
 
@@ -98,9 +118,9 @@ namespace OpenCAD2D.Lisp
             }
         }
 
-        private Table EntityTable(DxfEntity entity)
+        private Table EntityTable(DxfEntity entity, string className = null)
         {
-            var table = new Table { ClassName = _ax.ObjectNameOf(_ax.WrapEntity(entity.Item)) };
+            var table = new Table { ClassName = className ?? _ax.ObjectNameOf(_ax.WrapEntity(entity.Item)) };
             General(table, entity);
 
             switch (entity)
@@ -158,12 +178,31 @@ namespace OpenCAD2D.Lisp
                 case DxfTable grid:
                     Grid(table, grid);
                     break;
+                case DxfFace face:
+                    Face(table, face);
+                    break;
                 case DxfViewport viewport:
                     Viewport(table, viewport);
                     break;
             }
 
             return table;
+        }
+
+        // The four edges of a 3DFACE, 1 visible.
+        private void Face(Table t, DxfFace e)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                short edge = (short)i;
+                string label = "Edge " + (i + 1).ToString(CultureInfo.InvariantCulture);
+                t.Flag(
+                    "VisibilityEdge" + (i + 1).ToString(CultureInfo.InvariantCulture),
+                    label,
+                    () => e.IsEdgeVisibleAt(edge),
+                    v => Palette(e, label, v ? "Visible" : "Hidden")
+                );
+            }
         }
 
         private void General(Table t, DxfEntity e)
@@ -1739,14 +1778,163 @@ namespace OpenCAD2D.Lisp
                 () => e.MText?.Contents ?? throw Fail(),
                 v => Palette(e, "Contents", v)
             );
+            MultiLeaderWords(t, e);
+            t.Flag(
+                "ExtendLeaderToText",
+                "Leader extension",
+                () => e.ExtendLeaderToText,
+                v => Change<DxfMLeader>(e, "Leader extension", x => x.ExtendLeaderToText = v)
+            );
             Annotative(t, e);
+        }
+
+        // The words of a multileader, in the ranges AutoCAD 2021 takes: a height above nought, a width below nought as
+        // nought, a spacing factor from 0.25 to 4 (a distance is that factor of five thirds of the height), a spacing style
+        // of 1 or 2.
+        private void MultiLeaderWords(Table t, DxfMLeader e)
+        {
+            DxfMText Words() => e.MText ?? throw Fail();
+            void Write(string label, Action<DxfMText> change)
+            {
+                _ = Words();
+                Change<DxfMLeader>(e, label, x => CadPropertyEditor.EditWords(x, change));
+            }
+
+            double Factor(double factor) => factor >= 0.25 - 1E-12 && factor <= 4.0 + 1E-12 ? factor : throw Fail();
+
+            t.Real(
+                "MText/TextHeight",
+                "Height",
+                () => Words().TextHeight,
+                v =>
+                {
+                    Positive(v);
+                    Write("Text height", w => w.TextHeight = v);
+                }
+            );
+            t.Real(
+                "MText/Width",
+                "Width",
+                () => Words().Width,
+                v => Write("Text width", w => w.Width = Math.Max(0.0, v))
+            );
+            t.Real(
+                "MText/LineSpacingFactor",
+                "Line space factor",
+                () => Words().LineSpacingFactor,
+                v =>
+                {
+                    double factor = Factor(v);
+                    Write("Line spacing factor", w => w.LineSpacingFactor = factor);
+                }
+            );
+            t.Real(
+                "MText/LineSpaceDistance",
+                "Line space distance",
+                () => Words().LineSpaceDistance,
+                v =>
+                {
+                    double factor = Factor(v / (Words().TextHeight * 5.0 / 3.0));
+                    Write("Line spacing factor", w => w.LineSpacingFactor = factor);
+                }
+            );
+            t.Add(
+                "MText/LineSpacingStyle",
+                "AcDb::LineSpacingStyle",
+                "Line space style",
+                () => (int)Words().LineSpacingStyle,
+                v =>
+                {
+                    var style = (DxfLineSpacingStyle)Within(Whole(v), 1, 2);
+                    Write("Line spacing style", w => w.LineSpacingStyle = style);
+                }
+            );
+            // Read only: the library keeps no flow direction for a multileader's words.
+            t.Add("MText/FlowDirection", "AcDbMText::FlowDirection", "Direction", () => (int)Words().FlowDirection);
+            t.Flag(
+                "MText/BackgroundFill",
+                "Background mask",
+                () => Words().BackgroundFill,
+                v => Write("Background mask", w => w.BackgroundFill = v)
+            );
         }
 
         private void Grid(Table t, DxfTable e)
         {
             t.Add("NumRows", "int", "Rows", () => e.NumRows);
             t.Add("NumColumns", "int", "Columns", () => e.NumColumns);
-            t.Point("Position", "Insertion point", () => e.Position);
+            // The library gives a table's place and turn no setter: it is moved and turned as a whole.
+            t.Point(
+                "Position",
+                "Insertion point",
+                () => e.Position,
+                p =>
+                    Grid(e, "Insertion point", x => x.TransformBy(GeoTransform3.Translation(x.Position.GetVectorTo(p))))
+            );
+            // 0 flows down and 1 up, AutoCAD 2021's numbers. The library has no setter for it.
+            t.Add("FlowDirection", "AcDb::FlowDirection", "Direction", () =>
+                e.FlowDirection == DxfFlowDirection.BottomToTop ? 1 : 0
+            );
+            t.Point(
+                "Direction",
+                null,
+                () => new GeoPoint3(e.Direction.X, e.Direction.Y, e.Direction.Z),
+                p =>
+                {
+                    var along = new GeoVector3(p.X, p.Y, p.Z);
+                    GeoVector3 to = along.Length > 0.0 ? along.Normalize() : throw Fail();
+                    Grid(e, "Direction", x => Turn(x, to));
+                }
+            );
+            t.Id(
+                "TableStyle",
+                "Table style",
+                () => CadTableStyleEditor.Find(Document.Database, e.TableStyleName)?.Handle,
+                v =>
+                {
+                    string style = CadTableStyleEditor
+                        .Styles(Document.Database)
+                        .FirstOrDefault(n => Same(CadTableStyleEditor.Find(Document.Database, n)?.Handle, v))
+                        ?? throw Fail();
+                    Palette(e, "Table style", style);
+                }
+            );
+            // The columns and rows are scaled to the size given, none below what its words need, as AutoCAD 2021 scales them:
+            // columns of 5, 5 and 15 given a width of 60 are 12, 12 and 36.
+            t.Real(
+                "Width",
+                "Table width",
+                () => e.Width,
+                v =>
+                {
+                    double factor = Positive(v) / e.Width;
+                    Edit(() =>
+                        CadTableEditor.SetColumnWidths(
+                            Document,
+                            e.Item.Handle,
+                            0,
+                            Enumerable.Range(0, e.NumColumns).Select(i => e.ColumnWidth(i) * factor).ToList()
+                        )
+                    );
+                }
+            );
+            t.Real(
+                "Height",
+                "Table height",
+                () => e.Height,
+                v =>
+                {
+                    double factor = Positive(v) / e.Height;
+                    Edit(() =>
+                        CadTableEditor.SetRowHeights(
+                            Document,
+                            e.Item.Handle,
+                            0,
+                            Enumerable.Range(0, e.NumRows).Select(i => e.RowHeight(i) * factor).ToList()
+                        )
+                    );
+                }
+            );
 
             void Sizes(
                 string name,
@@ -1776,22 +1964,39 @@ namespace OpenCAD2D.Lisp
                 };
             }
 
-            void Edit(Func<CadEditResult> edit)
-            {
-                _session.OpenLispStep();
-
-                if (!edit().Succeeded)
-                {
-                    throw Fail();
-                }
-            }
-
+            // AutoCAD 2021 sets the row or column named and every one after it, and reads the last, whatever the index.
             string handle = e.Item.Handle;
-            Sizes("Rows", "AcRow", "Height", e.NumRows, e.RowHeight, (i, size) =>
-                Edit(() => CadTableEditor.SetRowHeights(Document, handle, i, new[] { size }))
+            Sizes(
+                "Rows",
+                "AcRow",
+                "Height",
+                e.NumRows,
+                _ => e.RowHeight(e.NumRows - 1),
+                (i, size) =>
+                    Edit(() =>
+                        CadTableEditor.SetRowHeights(
+                            Document,
+                            handle,
+                            i,
+                            Enumerable.Repeat(size, e.NumRows - i).ToArray()
+                        )
+                    )
             );
-            Sizes("Columns", "AcColumn", "Width", e.NumColumns, e.ColumnWidth, (i, size) =>
-                Edit(() => CadTableEditor.SetColumnWidths(Document, handle, i, new[] { size }))
+            Sizes(
+                "Columns",
+                "AcColumn",
+                "Width",
+                e.NumColumns,
+                _ => e.ColumnWidth(e.NumColumns - 1),
+                (i, size) =>
+                    Edit(() =>
+                        CadTableEditor.SetColumnWidths(
+                            Document,
+                            handle,
+                            i,
+                            Enumerable.Repeat(size, e.NumColumns - i).ToArray()
+                        )
+                    )
             );
 
             // The words of a cell are read; AutoCAD 2021 refused to set them. An empty cell, and one that is not there, is nil.
@@ -1814,6 +2019,21 @@ namespace OpenCAD2D.Lisp
                 },
                 Set = a => throw Fail(),
             };
+        }
+
+        // A change of a table that redraws its picture.
+        private void Grid(DxfTable e, string label, Action<DxfTable> change) => Change<DxfTable>(e, label, x =>
+            {
+                change(x);
+                CadTableEditor.Redraw(x, Document);
+            });
+
+        // The table turned about its insertion point so that its rows run along a direction of its plane.
+        private static void Turn(DxfTable table, GeoVector3 to)
+        {
+            GeoVector3 from = table.Direction;
+            double angle = Math.Atan2(from.CrossProduct(to).DotProduct(table.Normal), from.DotProduct(to));
+            table.TransformBy(GeoTransform3.RotationAxis(table.Position, table.Normal, angle));
         }
 
         private void Viewport(Table t, DxfViewport e)
@@ -1905,7 +2125,34 @@ namespace OpenCAD2D.Lisp
                 v =>
                 {
                     DxfLineWeight weight = WeightFrom(v);
-                    Edit(() => CadLayerEditor.SetLineWeight(Document, name, weight));
+
+                    // AutoCAD 2021 takes ByLayer and ByBlock for a layer through this too, which its Layer manager does not.
+                    Edit(() =>
+                        weight == DxfLineWeight.ByLayer || weight == DxfLineWeight.ByBlock
+                            ? Document.ApplyEdit(
+                                "LAYER",
+                                new[]
+                                {
+                                    new CadEditRecord(
+                                        CadEditRecordKind.TableChanged,
+                                        null,
+                                        "Lineweight of " + name,
+                                        layer.LineWeight.ToString(),
+                                        weight.ToString()
+                                    )
+                                    {
+                                        IsLayerLook = true,
+                                    },
+                                },
+                                s =>
+                                {
+                                    // The library's setter refuses them; the record is given its group 370.
+                                    DxfLayerTableRecord written = s.Database.LayerTable[name];
+                                    SetCode(written.Item, 370, (int)weight);
+                                }
+                            )
+                            : CadLayerEditor.SetLineWeight(Document, name, weight)
+                    );
                 }
             );
             t.Id(
@@ -1997,6 +2244,44 @@ namespace OpenCAD2D.Lisp
                 v => Edit(() => CadTextStyleEditor.Rename(Document, name, v))
             );
             t.Text("FileName", "const ACHAR*", null, () => style.FileName, v => Write(x => x.FileName = v));
+            t.Text(
+                "BigFontFileName",
+                "const ACHAR*",
+                null,
+                () => style.BigFontFileName,
+                v => Write(x => x.BigFontFileName = v)
+            );
+            // Bit 1 of group 70; the library gives it no setter.
+            t.Flag(
+                "IsShapeFile",
+                null,
+                () => style.IsShapeFile,
+                v =>
+                    Write(x =>
+                    {
+                        int flags = x
+                            .Item.File.OwnGroupsOf(x.Item, 0)
+                            .Where(g => g.TypeCode == 70)
+                            .Select(g => int.Parse(g.Value, CultureInfo.InvariantCulture))
+                            .FirstOrDefault();
+                        SetCode(x.Item, 70, v ? flags | 1 : flags & ~1);
+                    })
+            );
+            t.Flag("IsVertical", null, () => style.IsVertical, v => Write(x => x.IsVertical = v));
+            t.Flag(
+                "Annotative",
+                "Annotative",
+                () => style.Annotative == DxfAnnotativeStates.True,
+                v =>
+                {
+                    if (!CadTextStyleEditor.CanBeAnnotative(Document.Database))
+                    {
+                        throw Fail();
+                    }
+
+                    Write(x => x.Annotative = v ? DxfAnnotativeStates.True : DxfAnnotativeStates.False);
+                }
+            );
             t.Add(
                 "FlagBits",
                 "unsigned char",
@@ -2081,6 +2366,16 @@ namespace OpenCAD2D.Lisp
 
             t.Text("Name", "const ACHAR*", "Name", () => name, v => Edit(() => CadLinetypes.Rename(Document, name, v)));
             t.Text("Comments", "const ACHAR*", null, () => linetype.Comments, v => Write(x => x.Comments = v));
+            // The alignment of group 72: 'S' where the linetype is scaled to fit, 'A' otherwise.
+            t.Flag(
+                "IsScaledToFit",
+                null,
+                () =>
+                    linetype
+                        .Item.File.OwnGroupsOf(linetype.Item, 0)
+                        .Any(g => g.TypeCode == 72 && g.Value.Trim() == "83"),
+                v => Write(x => SetCode(x.Item, 72, v ? 83 : 65))
+            );
             // The library writes no count of dashes into a linetype of a drawing.
             t.Add("NumDashes", "int", null, () => linetype.NumDashes);
             t.Real(
@@ -2095,6 +2390,14 @@ namespace OpenCAD2D.Lisp
             );
             return t;
         }
+
+        private static void SetCode(DxfItem item, int code, int value) =>
+            item.File.SetValues(
+                item,
+                new[] { new KeyValuePair<int, string>(code, value.ToString(CultureInfo.InvariantCulture)) },
+                new[] { 100, code },
+                false
+            );
 
         private Table DimStyleTable(DxfDimStyleTableRecord style)
         {

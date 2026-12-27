@@ -355,7 +355,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                     AppDomain.Unload(domain);
                 }
             });
-            return steps.Split('\n').Where(l => l.Length > 0).ToArray();
+            // The line of each plugin loading is left out: which plugins stand beside the app is the build's.
+            return steps
+                .Split('\n')
+                .Where(l =>
+                    l.Length > 0 && (!l.EndsWith("|50", StringComparison.Ordinal) || l == "Loading plugins…|50")
+                )
+                .ToArray();
         }
 
         private sealed class StopTheStart : Exception { }

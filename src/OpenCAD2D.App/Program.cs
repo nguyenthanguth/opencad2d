@@ -29,11 +29,13 @@ namespace OpenCAD2D.App
             System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
 
             // The start-up window, at once and on a thread of its own, for a start that opens the window; none for --screenshot,
-            // --register or --unregister. It closes when the main window has drawn, or when Run ends, whatever way.
+            // --register or --unregister, nor for a start that hands its file to the app running. It closes when the main window
+            // has drawn, or when Run ends, whatever way.
             using (
-                CadSplash splash = CadAppHost.ShowsWindow(args)
-                    ? CadSplash.Start(GlobalSettings.DefaultPath, AppName)
-                    : null
+                CadSplash splash =
+                    CadAppHost.ShowsWindow(args) && !CadAppHost.HandsOver(args, AppName)
+                        ? CadSplash.Start(GlobalSettings.DefaultPath, AppName)
+                        : null
             )
             {
                 return Start(args, splash);

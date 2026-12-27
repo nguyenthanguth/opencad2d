@@ -369,7 +369,9 @@ by the session and 0 as AutoCAD's default is, leaves the lines of the pattern as
 and in the contexts of the scales); at 1 they are reflected with the rest (a line at 30 degrees across a line at 45 degrees is a
 line at 60). The direction of the pattern of a context is reflected either way. ROTATE takes its angle from nought up to a whole
 turn, so a turn of 360 degrees touches nothing and the line of a pattern that stood at 30 degrees, turned -30, is written at 360.
--OBJECTSCALE Add on a hatch writes its view context from its default context as it stands.
+-OBJECTSCALE Add on a hatch writes its view context from its default context as it stands. A justified TEXT given a new
+scale starts, at that scale, about its alignment point by the words of the new height, as in AutoCAD 2021: HELLO 2.5 high
+in the middle of (100, 100) starts at (94.17, 98.75) at 1:1 and at (88.33, 97.5) at 1:2.
 
 MIRROR3D mirrors the objects across a plane, as AutoCAD 2021 asks it: `Specify first point of mirror plane (3 points) or
 [Object/Last/Zaxis/View/XY/YZ/ZX/3points] <3points>:`, a point being the first of three, Enter asking for it, and then
@@ -3649,7 +3651,8 @@ follows, in the same dialog or after Select block (GRID renamed AXIS, applied, t
 AXIS), the manager remembering the tags the INSERTs still carry until the block is synced. Move Up and Move Down are greyed on a constant attribute, as AutoCAD's are. Another
 block chosen in the list, or Select block, with changes not yet written asks first, as AutoCAD's manager does:
 `The attributes in the current block have been changed.` and `Do you want to save these changes?` (AutoCAD's Block
-Attribute Manager Alert), Yes writing them and No dropping them. AutoCAD has no command-line form of BATTMAN, and with no window it says so. ATTDIA 1
+Attribute Manager Alert), Yes writing them and No dropping them. Select block of the Enhanced Attribute Editor (EATTEDIT)
+asks the same where a value was typed and not applied, Yes keeping it. AutoCAD has no command-line form of BATTMAN, and with no window it says so. ATTDIA 1
 makes INSERT and -INSERT ask the values of the attributes in the Edit Attributes dialog, eight a page in the block's
 order, the constant ones left out and a value to be verified asked once; Cancel places the defaults.
 The % button beside the Default of the Attribute Definition dialog (ATTDEF) and of the Edit Attribute Definition dialog (TEXTEDIT), the Value of the Enhanced Attribute Editor (EATTEDIT) and the Default of the Edit Attribute dialog of the Block Attribute Manager shows the Field dialog and puts the field it ends with, in its markers (`%<\AcVar Date \f "dd/MM/yyyy">%`), at the caret of the box; the attribute or definition written holds it as a field of its text (`CadFields`), showing what the field comes to, and where the window shows no Field dialog the button is grey. Typing over the words of a text that holds a field takes the field away.

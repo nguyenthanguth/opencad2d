@@ -2232,6 +2232,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the % button (Insert field) can be used: the window shows a Field dialog.</summary>
         public bool CanInsertField => AskField != null;
 
+        /// <summary>
+        /// Gets or sets how Select block asks whether the changes not applied are saved, the block's name given: true to save
+        /// them; with none set they are taken back without asking.
+        /// </summary>
+        public Func<string, bool> AskSaveChanges { get; set; }
+
         /// <summary>Gets the request.</summary>
         public CadAttributeEditRequest Request { get; }
 
@@ -2348,6 +2354,17 @@ namespace OpenCAD2D.Wpf
             if (action != CadDialogAction.Cancel && !Check())
             {
                 return false;
+            }
+
+            // Another block is edited next: what was typed here and not applied is kept only if the answer is yes.
+            if (
+                action == CadDialogAction.SelectBlock
+                && Request.HasUnapplied
+                && AskSaveChanges != null
+                && AskSaveChanges(Request.Block)
+            )
+            {
+                Request.Apply();
             }
 
             Close(action);

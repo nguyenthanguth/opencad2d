@@ -1202,7 +1202,7 @@ colour index in group `62`, overriding any given `62` or `CECOLOR`. A list strai
 `-1`, and the `5` and `330` groups, are ignored, duplicate non-repeating groups take the last value (so appending
 `(8 . "L2")`, `(62 . 256)` or `(66 . 0)` overrides earlier groups), and a two-dimensional point is completed. The
 presenter makes LINE, POINT, CIRCLE, ARC, ELLIPSE, TEXT, MTEXT, ATTDEF, LWPOLYLINE, SOLID, TRACE, 3DFACE, RAY, XLINE,
-SPLINE (by control points with knots or by two or more fit points `11`, which are the spline whatever control points, knots and flags come with them, as AutoCAD fits them again: the clamped cubic through the points, closed where the last point is the first again and open where not, never periodic, the flags of `70` taken for nothing as AutoCAD 2021 takes them), HATCH (pattern hatches with `70=0` require
+SPLINE (by control points with knots or by two or more fit points `11`, which are the spline whatever control points, knots and flags come with them, as AutoCAD fits them again: the clamped cubic through the points, closed where the last point is the first again and open where not, never periodic, the flags of `70` taken for nothing as AutoCAD 2021 takes them; of one of control points the periodic flag 2048 is dropped where its knots are clamped, so that a 70 of 2059 reads 11, and the planar flag 8 is what the points say, as AutoCAD 2021 reads them from `entmake`, `entmod` and a DXF), HATCH (pattern hatches with `70=0` require
 `52, 41, 77, 78` in that order after `76` and `78` complete pattern lines `53, 43, 44, 45, 46, 79` plus `79` dash
 lengths `49`, and neither pattern nor solid hatches allow `47` before `98`), LEADER (two or more vertices here;
 one-vertex leaders are left out below), DIMENSION (generating its anonymous `*D` picture block and measurement `42`, none for a 2-line angular of parallel lines,
@@ -1329,7 +1329,8 @@ layout shown when model space is current), skipping the other layouts: entities 
 space's own list order (the current layout, then model space), followed by entities added in the session in ascending
 handle/creation order, so a space's order does not change when the other space goes from empty to non-empty (matching
 AutoCAD 2021). `(entnext e)` of an entity erased, by `entdel` or by ERASE (BLOCK, WBLOCK, EXPLODE and JOIN too), gives
-the one that follows where it stood. `(entlast)` is the last main object in that walk, `(handent "1A")` the
+the one that follows where it stood, also after U, REDO and another erase, which read the drawing again: the walk keeps the order it had, that of the file,
+whatever the handles of a DXF another program wrote. `(entlast)` is the last main object in that walk, `(handent "1A")` the
 name of the object with that handle (accepting optional leading ASCII spaces and leading zeros such as `"001A"`, and returning `nil` for trailing whitespace, tabs or non-hex input), or `nil`.
 
 ```text
@@ -1374,7 +1375,8 @@ Command: (getpropertyvalue (tblobjname "LAYER" "0") "Name")
 ```
 
 Every failure is `ADS request error`: a name the object has not, a value of the wrong kind or out of range, a read-only
-property, an object on a locked layer, and an erased object, whose properties AutoCAD 2021 still reads and writes. Points are
+property, an object on a locked layer, and a value written to an erased object, which AutoCAD 2021 takes; the properties
+of an erased object are read, as there (an erased line 10 long still reads a `Length` of 10). Points are
 in the world, a polyline's vertex in the polyline's plane. A turn set is kept within a whole one (7 is read back as 0.7168),
 and a negative width of an MTEXT is 0. A TEXT given another `Justify` stays where it stands, held by the point it was
 held by (one left, aligned or fitted by its first point), as AutoCAD 2021's property does and `vla-put-Alignment` does
@@ -1384,6 +1386,11 @@ does the presenter. The tables cover LINE, CIRCLE, ARC, ELLIPSE, SPLINE, POINT, 
 ATTDEF, ATTRIB, MTEXT, INSERT (with its attributes by tag), dimensions, HATCH, LEADER, multileaders, tables (`Rows`,
 `Columns`, `Cells`), viewports, layers, text styles, linetypes and dimension styles. `dumpallproperties` prints as AutoCAD
 does, but lists only what the presenter has.
+
+A value the drawing cannot hold is refused by the library before anything is written, and the refusal costs that call
+alone: what a routine did before it stays and what it does after is done, whether the call is `setpropertyvalue`,
+`vla-put-...`, `entmod` or `setvar`. Such are a line break in a text style's `FileName`, a linetype's `Comments` or
+`DIMPOST` (AutoCAD 2021 takes them), and flags of a STYLE the library does not hold. Each refusal is written to the log.
 
 Settable, as AutoCAD 2021 sets them: `Annotative` of words, hatches, attribute definitions, multileaders and dimensions
 (the record keeps its height; a block reference's is read only); the `Normal` of a line, a point, a polyline, words, a
@@ -1395,11 +1402,21 @@ of an attribute definition and its `Tag`, kept as typed ("A b c"); `FlowDirectio
 variables are not; the variables that name a block, a linetype or the text style are read only, and Standard is not
 renamed). A dimension's `TextPosition` takes its dimension line along where `DIMTMOVE` is 0 (rotated and aligned),
 and `DimLinePoint` is kept on the second extension line: (0, 545) under the line from (0, 500) to (100, 500) reads (100,
-545). Values AutoCAD takes are taken: a `LinetypeScale` of 0, a `Transparency` outside -2 to 90 as 100 (fully
+545). Also: a text style's `BigFontFileName`, `IsShapeFile`, `IsVertical` and `Annotative`; a layer's `LineWeight` of -1
+(ByLayer) and -2 (ByBlock), which the Layer manager does not offer; a linetype's `IsScaledToFit`; a multileader's
+`ExtendLeaderToText` and its words' `MText/TextHeight` (above 0), `MText/Width` (below 0 read back as 0),
+`MText/LineSpacingFactor` (0.25 to 4), `MText/LineSpaceDistance` (that factor of five thirds of the height),
+`MText/LineSpacingStyle` (1 or 2) and `MText/BackgroundFill`; a 3DFACE's `VisibilityEdge1` to `4`; a table's `Position`,
+`Direction`, `TableStyle`, `Width` and `Height`, the columns and rows scaled in proportion and none below what its words
+need (columns of 5, 5 and 15 given a width of 60 are 12, 12 and 36). A table's `FlowDirection` and a multileader's
+`MText/FlowDirection` are read only here. A column or row of a table is set and read as AutoCAD 2021 does through these
+functions: `"Columns" 1 "Width"` sets column 1 and every column after it, and reads the width of the last column, whatever
+the number (columns 10 wide, column 1 given 5, are 10, 5, 5 and 5, and `"Columns" 0 "Width"` reads 5); `"Rows"` the same
+with heights. Values AutoCAD takes are taken: a `LinetypeScale` of 0, a `Transparency` outside -2 to 90 as 100 (fully
 transparent), a true colour "300,1,1" as 44,1,1, and a negative vertex width as it is.
 
-Text styles' big font and shape, vertical and annotative flags, a linetype's `NumDashes` and `IsScaledToFit`, the words
-of table cells and leaders' `Annotative` are not set here, where AutoCAD 2021 sets some of them. A `FlagBits` other than
+A linetype's `NumDashes`, the words of table cells and leaders' `Annotative` are not set here, where AutoCAD 2021 sets
+some of them. A `FlagBits` other than
 0, 2, 4 and 6 is refused, and so is a `PriorSize` of 0. An `ObliquingAngle` of -0.3 reads 5.9832, as in AutoCAD.
 
 ### Extended data
