@@ -610,11 +610,24 @@ namespace OpenCAD2D
             IEnumerable<string> handles,
             Tolerance tolerance,
             out int passed
-        ) => LoopsOfObjects(document, handles, tolerance, false, out passed);
+        ) => LoopsOfObjects(document, handles, tolerance, false, out passed, 0.0, true, true);
+
+        // Select objects with the open ones joined by their plan alone, as AutoCAD 2021 takes them for a pattern, into any
+        // hatch by -HATCHEDIT, and as a hatch follows them.
+        internal static IReadOnlyList<CadBoundaryLoop> FromObjectsInPlan(
+            CadDocument document,
+            IEnumerable<string> handles,
+            Tolerance tolerance,
+            out int passed
+        ) => LoopsOfObjects(document, handles, tolerance, false, out passed, 0.0, true);
 
         /// <summary>
         /// The same with the open objects of each block reference joined end to end where <paramref name="chain"/> is true, as
         /// HATCHSETBOUNDARY takes the area they close, and a picked loop that lies outside its area after a change the nearest.
+        /// With <paramref name="plan"/>, as Select objects takes them: what tilts or climbs in its plan (<see cref="TryPlan"/>).
+        /// With <paramref name="byHeight"/>, as AutoCAD 2021 takes them for a solid or gradient fill: open objects joined by
+        /// their heights too (<see cref="JoinHeights"/>); else by their plan alone, a loop of 3D polylines apart
+        /// (<see cref="Level"/>).
         /// </summary>
         internal static IReadOnlyList<CadBoundaryLoop> LoopsOfObjects(
             CadDocument document,
@@ -622,7 +635,9 @@ namespace OpenCAD2D
             Tolerance tolerance,
             bool chain,
             out int passed,
-            double climb = 0.0
+            double climb = 0.0,
+            bool plan = false,
+            bool byHeight = false
         )
         {
             if (document == null)
@@ -671,12 +686,30 @@ namespace OpenCAD2D
                     int beforeCount = loops.Count;
                     var blockOpen = new List<OpenPiece>();
 
-                    foreach (DxfEntity child in children)
+                    foreach (DxfEntity each in children)
                     {
+                        DxfEntity child = each;
+
                         if (IsWords(child))
                         {
                             loops.AddRange(TextLoopsOf(document, child, insert.Handle, tolerance));
                             continue;
+                        }
+
+                        // A closed curve tilted by its INSERT is taken in plan; the loose lines of a block stay as they were.
+                        if (
+                            plan
+                            && child is DxfCircle or DxfEllipse or DxfPolyline or DxfPolyline2d
+                            && TryPlan(child, tolerance, out DxfEntity laid, out var sides, out bool round)
+                        )
+                        {
+                            if (sides != null && round)
+                            {
+                                AddPlanParts(sides, child, insert.Handle, tolerance, tol, true, loops, blockOpen);
+                                continue;
+                            }
+
+                            child = laid ?? child;
                         }
 
                         if (TryAddRingLoops(child, insert.Handle, tolerance, tol, loops, blockOpen))
@@ -723,6 +756,11 @@ namespace OpenCAD2D
                     if (blockOpen.Count > 0)
                     {
                         int ignored = 0;
+                        if (!byHeight)
+                        {
+                            Level(blockOpen, tol);
+                        }
+
                         ChainOpenPieces(blockOpen, tolerance, tol, loops, ref ignored);
                     }
 
@@ -736,8 +774,31 @@ namespace OpenCAD2D
 
                 int beforeRings = loops.Count;
                 int openBefore = openPieces.Count;
+                DxfEntity read = entity;
 
-                if (TryAddRingLoops(entity, entity?.Handle, tolerance, tol, loops, openPieces))
+                if (plan && TryPlan(entity, tolerance, out DxfEntity flat, out var parts, out bool closed))
+                {
+                    if (parts != null)
+                    {
+                        AddPlanParts(parts, entity, entity.Handle, tolerance, tol, closed, loops, openPieces);
+                    }
+                    else
+                    {
+                        read = flat;
+                    }
+
+                    if (parts?.Count == 0 || (parts == null && flat == null))
+                    {
+                        passed++;
+                    }
+
+                    if (parts != null || flat == null)
+                    {
+                        continue;
+                    }
+                }
+
+                if (TryAddRingLoops(read, entity?.Handle, tolerance, tol, loops, openPieces))
                 {
                     if (loops.Count == beforeRings && openPieces.Count == openBefore)
                     {
@@ -751,7 +812,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    loop = LoopOf(entity, tolerance, null, climb);
+                    loop = LoopOf(read, tolerance, entity?.Handle, climb);
                 }
                 catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                 {
@@ -769,7 +830,12 @@ namespace OpenCAD2D
 
                 try
                 {
-                    piece = OpenPieceOf(entity, tolerance, null, climb);
+                    piece = OpenPieceOf(read, tolerance, entity?.Handle, climb);
+
+                    if (plan)
+                    {
+                        piece = WithHeights(piece, entity, true);
+                    }
                 }
                 catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                 {
@@ -788,6 +854,11 @@ namespace OpenCAD2D
 
             if (openPieces.Count > 0)
             {
+                if (!byHeight)
+                {
+                    Level(openPieces, tol);
+                }
+
                 ChainOpenPieces(openPieces, tolerance, tol, loops, ref passed);
             }
 
@@ -1672,6 +1743,13 @@ namespace OpenCAD2D
 
             public bool IsOpenPolyline { get; }
 
+            // The heights of the ends, nought but for objects selected (WithHeights); and whether a step may be joined over.
+            public double StartZ { get; set; }
+
+            public double EndZ { get; set; }
+
+            public bool Chains { get; set; } = true;
+
             public GeoPoint2 Start => Points[0];
 
             public GeoPoint2 End => Points[Points.Length - 1];
@@ -1684,7 +1762,12 @@ namespace OpenCAD2D
                     Spline?.Reverse(),
                     EllipticArc?.Reversed(),
                     IsOpenPolyline
-                );
+                )
+                {
+                    StartZ = EndZ,
+                    EndZ = StartZ,
+                    Chains = Chains,
+                };
         }
 
         private static OpenPiece OpenPieceOf(
@@ -2480,13 +2563,7 @@ namespace OpenCAD2D
             var starts = new GeoPoint3[count];
             var ends = new GeoPoint3[count];
 
-            for (int i = 0; i < count; i++)
-            {
-                CadProgressMeter.Current?.ThrowIfCancelled();
-                starts[i] = new GeoPoint3(pieces[i].Start.X, pieces[i].Start.Y, 0.0);
-                ends[i] = new GeoPoint3(pieces[i].End.X, pieces[i].End.Y, 0.0);
-            }
-
+            bool[] met = JoinHeights(pieces, tol, starts, ends) ? MetInPlan(pieces, tol) : null;
             List<List<(int Index, bool Reversed)>> chains = ChainClosedLoops(starts, ends, tol);
             var consumed = new bool[count];
 
@@ -2524,8 +2601,10 @@ namespace OpenCAD2D
 
                 OpenPiece piece = pieces[i];
 
+                // One that meets another only across a step in height closes nothing, as AutoCAD 2021 leaves them.
                 if (
-                    piece.IsOpenPolyline
+                    met?[i] != true
+                    && piece.IsOpenPolyline
                     && (piece.Points.Length >= 3 || (piece.Points.Length == 2 && IsArcBulge(piece.Bulges[0])))
                 )
                 {
@@ -4965,7 +5044,11 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                var pieces = curves.Select(c => OpenPieceOf(c, tolerance, handle)).Where(p => p != null).ToList();
+                // A 3D polyline's sides keep their heights, and are joined over no step.
+                var pieces = curves
+                    .Select(c => WithHeights(OpenPieceOf(c, tolerance, handle), c, false))
+                    .Where(p => p != null)
+                    .ToList();
 
                 if (closed)
                 {
@@ -4979,6 +5062,46 @@ namespace OpenCAD2D
             }
 
             return true;
+        }
+
+        // The plan of a polyline in a tilted plane: its lines and elliptic arcs joined to a loop of their own where it is
+        // closed, and with the open objects selected where it is not.
+        private static void AddPlanParts(
+            List<(DxfEntity Flat, DxfEntity Source)> parts,
+            DxfEntity entity,
+            string handle,
+            Tolerance tolerance,
+            double tol,
+            bool closed,
+            List<CadBoundaryLoop> loops,
+            List<OpenPiece> open
+        )
+        {
+            var pieces = new List<OpenPiece>(parts.Count);
+
+            foreach ((DxfEntity part, DxfEntity source) in parts)
+            {
+                OpenPiece piece = WithHeights(
+                    OpenPieceOf(part, tolerance, handle),
+                    source,
+                    entity is not DxfPolyline3d
+                );
+
+                if (piece != null)
+                {
+                    pieces.Add(piece);
+                }
+            }
+
+            if (closed)
+            {
+                int ignored = 0;
+                ChainOpenPieces(pieces, tolerance, tol, loops, ref ignored);
+            }
+            else
+            {
+                open.AddRange(pieces);
+            }
         }
 
         /// <summary>

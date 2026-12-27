@@ -173,6 +173,10 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = EditingDrawings.Session(document);
             double first = Width(document);
 
+            // REDO does not follow the U of what a form changed before the drawing has a step (AutoCAD 2021), so a command goes
+            // first.
+            EditingDrawings.Run(session, "REGEN");
+
             EditingDrawings.Run(
                 session,
                 "(entmod (subst (list 11 60.0 0.0 0.0) (assoc 11 (entget (handent \""

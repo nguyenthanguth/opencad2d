@@ -53,6 +53,21 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         private static string[] Spaces(MainViewModel model) => model.Document.Spaces.Select(s => s.Name).ToArray();
 
+        [Theory]
+        [InlineData("101")]
+        [InlineData("4000")]
+        public void MoreThanAHundredRowsAreSaidToBeTooMany(string rows)
+        {
+            LayoutWizardViewModel wizard = Wizard(Open());
+            To(wizard, LayoutWizardStep.Viewports);
+            wizard.IsArray = true;
+
+            wizard.Rows = rows;
+
+            Assert.False(wizard.CanNext);
+            Assert.Equal("Rows and Columns are 100 at most.", wizard.Message);
+        }
+
         [Fact]
         public void BeginOffersTheNextNameAndRefusesAnEmptyTakenOrBadOne()
         {
@@ -271,7 +286,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void EscInThePickComesBackWithTheOldPlaceAndCancelLeavesNothing()
+        public void EscInThePickEndsTheCommandAndTakesTheSheetAway()
         {
             MainViewModel model = Open();
             string[] before = Spaces(model);

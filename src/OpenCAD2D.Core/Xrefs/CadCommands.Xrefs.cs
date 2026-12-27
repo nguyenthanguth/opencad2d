@@ -1367,6 +1367,12 @@ namespace OpenCAD2D
                 : found + " has not changed."
             );
 
+            // What the file lost as it was read, as Attach says it.
+            if (referenced != null)
+            {
+                SayUnread(c, referenced, found);
+            }
+
             if (referenced != null && restored)
             {
                 c.Write("\"" + name + "\" has been restored.");
@@ -1378,6 +1384,11 @@ namespace OpenCAD2D
             {
                 c.Write("Reload Xref \"" + nestedName + "\": " + nestedPath);
                 c.Write("\"" + nestedName + "\" loaded: " + file);
+
+                if (xrefs.TryGetLoaded(file, out CadXrefContent nested) && nested.Database != null)
+                {
+                    SayUnread(c, nested.Database, file);
+                }
             }
 
             return referenced != null;

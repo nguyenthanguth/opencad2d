@@ -499,13 +499,38 @@ namespace OpenCAD2D
             });
         }
 
-        /// <summary>The points of a 3D mesh its grips stand at: every one of a mesh not smoothed, and of a polyface mesh.</summary>
+        /// <summary>
+        /// The vertices of a 3D mesh that are points, in the order of the mesh: every one of a polygon mesh, and those of a
+        /// polyface mesh before its faces. Grips and STRETCH count by it; <see cref="PointOf"/> and <see cref="Place"/> read and
+        /// move one.
+        /// </summary>
+        internal static List<DxfVertex> MeshVertices(DxfEntity mesh) =>
+            mesh is DxfPolygonMesh grid
+                ? grid.Cast<DxfVertex>().ToList()
+                : ((DxfPolyFaceMesh)mesh).OfType<DxfPolyFaceMeshVertex>().Cast<DxfVertex>().ToList();
+
+        /// <summary>Where a vertex of <see cref="MeshVertices"/> stands.</summary>
+        internal static GeoPoint3 PointOf(DxfVertex vertex) =>
+            vertex is DxfPolygonMeshVertex grid ? grid.Position : ((DxfPolyFaceMeshVertex)vertex).Position;
+
+        /// <summary>Moves a vertex of <see cref="MeshVertices"/>.</summary>
+        internal static void Place(DxfVertex vertex, GeoPoint3 point)
+        {
+            if (vertex is DxfPolygonMeshVertex grid)
+            {
+                grid.Position = point;
+            }
+            else
+            {
+                ((DxfPolyFaceMeshVertex)vertex).Position = point;
+            }
+        }
+
+        /// <summary>The points of a 3D mesh its grips stand at: none of a smoothed polygon mesh.</summary>
         private static IReadOnlyList<GeoPoint3> MeshPoints(DxfEntity entity) =>
-            entity is DxfPolygonMesh grid
-                ? grid.PolyMeshType == DxfPolyMeshType.SimpleMesh
-                    ? grid.Select(v => v.Position).ToList()
-                    : new List<GeoPoint3>()
-                : ((DxfPolyFaceMesh)entity).OfType<DxfPolyFaceMeshVertex>().Select(v => v.Position).ToList();
+            entity is DxfPolygonMesh grid && grid.PolyMeshType != DxfPolyMeshType.SimpleMesh
+                ? new List<GeoPoint3>()
+                : MeshVertices(entity).Select(PointOf).ToList();
 
         /// <summary>Drags a point of a 3D mesh, preserving its Z coordinate.</summary>
         private static CadEditResult DragMesh(
@@ -519,21 +544,8 @@ namespace OpenCAD2D
             string went
         ) => Reshape(document, handle, property, was, went, () =>
             {
-                DxfEntity now = document.FindEntity(handle);
-
-                if (now is DxfPolygonMesh grid)
-                {
-                    DxfPolygonMeshVertex vertex = grid.ElementAt(gripIndex);
-                    vertex.Position = new GeoPoint3(to.X, to.Y, vertex.Position.Z);
-                }
-                else
-                {
-                    DxfPolyFaceMeshVertex vertex = ((DxfPolyFaceMesh)now)
-                        .OfType<DxfPolyFaceMeshVertex>()
-                        .ElementAt(gripIndex);
-                    vertex.Position = new GeoPoint3(to.X, to.Y, vertex.Position.Z);
-                }
-
+                DxfVertex vertex = MeshVertices(document.FindEntity(handle))[gripIndex];
+                Place(vertex, new GeoPoint3(to.X, to.Y, PointOf(vertex).Z));
                 return true;
             });
 

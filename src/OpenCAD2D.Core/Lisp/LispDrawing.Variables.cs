@@ -100,7 +100,15 @@ namespace OpenCAD2D.Lisp
                         session.OpenLispStep();
                     }
 
-                    return variable.SetFromLisp(session, neutral);
+                    bool set = variable.SetFromLisp(session, neutral);
+
+                    // AutoCAD 2021 redoes nothing after a setvar, of any variable and of the value it holds already.
+                    if (set)
+                    {
+                        session.Document.ForgetRedo();
+                    }
+
+                    return set;
                 });
 
             if (!taken)

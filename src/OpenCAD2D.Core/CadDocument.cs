@@ -1252,7 +1252,7 @@ namespace OpenCAD2D
         /// </summary>
         public int OleFrame
         {
-            get => CadCommands.ReadDrawingIntVariable(Database, "OLEFRAME", 2, _oleFrame, 0, 2);
+            get => CadCommands.ReadDrawingIntVariable(Database, "OLEFRAME", 2, _oleFrame, 0, 255);
             set => CadCommands.WriteDrawingIntVariable(Database, "OLEFRAME", value, v => _oleFrame = v);
         }
 

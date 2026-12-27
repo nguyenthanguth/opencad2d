@@ -9,8 +9,9 @@ namespace OpenCAD2D
     /// the code page, the handle seed, the units and the extents reads MEASUREMENT 0, the dimension style Standard current
     /// with arrowheads and text 0.18 high, four decimal places, a decimal point and the text on the line (DIMASZ 0.18,
     /// DIMTXT 0.18, DIMDEC 4, DIMTAD 0), and CELTYPE <c>Continuous</c>, so that a line drawn on it carries the linetype
-    /// <c>Continuous</c> as its own (group 6) and not ByLayer. A header that says MEASUREMENT 1 and leaves the dimension
-    /// variables out reads the same imperial ones (measured in AutoCAD 2021's console on a blank drawing with each).
+    /// <c>Continuous</c> as its own (group 6) and not ByLayer. A file with no HEADER section at all reads the same but for
+    /// CELTYPE, which is ByLayer. A header that says MEASUREMENT 1 and leaves the dimension variables out reads the same
+    /// imperial ones (measured in AutoCAD 2021's console on a blank drawing with each).
     /// </summary>
     /// <remarks>
     /// The library reads MEASUREMENT and the dimension variables a header leaves out as AutoCAD does; they are written into the
@@ -87,7 +88,8 @@ namespace OpenCAD2D
         /// the dimension variables and the current dimension style alone.
         /// </summary>
         /// <param name="database">The drawing just read.</param>
-        internal static void Apply(DxfDatabase database)
+        /// <param name="headerless">Whether the file had no HEADER section at all, whose CELTYPE AutoCAD 2021 reads ByLayer.</param>
+        internal static void Apply(DxfDatabase database, bool headerless = false)
         {
             // A file of R2000 or later without a HEADER section has nowhere to write them.
             if (!database.File.HasHeader)
@@ -123,9 +125,26 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (database.GetHeader("$CELTYPE") == null && database.LinetypeTable.Has("Continuous"))
+            if (headerless)
+            {
+                ByLayerWhereHeaderless(database);
+            }
+            else if (database.GetHeader("$CELTYPE") == null && database.LinetypeTable.Has("Continuous"))
             {
                 database.SetHeader("$CELTYPE", new DxfTypedValue(6, "Continuous"));
+            }
+        }
+
+        /// <summary>
+        /// Writes CELTYPE ByLayer, as AutoCAD 2021 reads a file with no HEADER section: written even so, since a header that
+        /// leaves it out reads Continuous.
+        /// </summary>
+        /// <param name="database">The drawing read from such a file, with the header it has been given.</param>
+        internal static void ByLayerWhereHeaderless(DxfDatabase database)
+        {
+            if (database.File.HasHeader && database.File.Supports(1015))
+            {
+                database.SetHeader("$CELTYPE", new DxfTypedValue(6, "ByLayer"));
             }
         }
     }

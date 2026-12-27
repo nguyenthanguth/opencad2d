@@ -298,7 +298,8 @@ namespace OpenCAD2D.UnitTest
             Assert.True(session.IsRunning);
             Assert.Equal("Requires 0 or 1 only.", session.History.Last());
             Run(session, Esc);
-            Assert.False(LispSet(session, "CONSTRAINTSOLVEMODE", 2));
+            // AutoCAD 2021 (accoreconsole): (setvar "CONSTRAINTSOLVEMODE" 2) is taken and reads back 2.
+            Assert.True(LispSet(session, "CONSTRAINTSOLVEMODE", 2));
 
             Run(session, "SETVAR", "CONSTRAINTBARMODE", "0");
             Assert.False(session.IsRunning);

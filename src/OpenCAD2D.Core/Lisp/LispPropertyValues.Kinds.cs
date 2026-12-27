@@ -20,20 +20,19 @@ namespace OpenCAD2D.Lisp
             if (item == null)
             {
                 // AutoCAD 2021 reads the properties of an erased object; a value written to one is refused here.
-                DxfEntity gone = LispDrawing.ErasedEntity(Document, handle) ?? throw Fail();
+                DxfEntity gone = (
+                    _ax.State.ErasedAs.TryGetValue(handle, out DxfEntity read)
+                        ? read
+                        : LispDrawing.ErasedEntity(Document, handle)
+                ) ?? throw Fail();
                 string marker =
                     LispDrawing
                         .GroupsOf(Document, gone.Item)
                         .LastOrDefault(g => g.Key == 100 && g.Value is string)
                         .Value as string;
-                Table read = EntityTable(gone, marker ?? "AcDbEntity");
-
-                foreach (Property property in read.Properties)
-                {
-                    property.Set = null;
-                }
-
-                return read;
+                Table table = EntityTable(gone, marker ?? "AcDbEntity");
+                table.Erased = handle;
+                return table;
             }
 
             DxfDatabase database = Document.Database;
@@ -254,7 +253,16 @@ namespace OpenCAD2D.Lisp
                 v =>
                 {
                     DxfLineWeight weight = WeightFrom(v);
-                    Change<DxfEntity>(e, "Lineweight", x => x.LineWeight = weight);
+                    Change<DxfEntity>(e, "Lineweight", x =>
+                    {
+                        x.LineWeight = weight;
+
+                        // As the color: by layer is no group 370.
+                        if (weight == DxfLineWeight.ByLayer)
+                        {
+                            x.Item.File.SetCommon(x.Item, 370, null);
+                        }
+                    });
                 }
             );
             t.Id(
@@ -1452,7 +1460,18 @@ namespace OpenCAD2D.Lisp
                     throw Fail();
                 }
 
-                Change<DxfBlockReference>(e, "Scale", r => r.ScaleFactors = new GeoVector3(x, y, z));
+                Change<DxfBlockReference>(e, "Scale", r =>
+                {
+                    var scales = new GeoVector3(x, y, z);
+
+                    try
+                    {
+                        r.ScaleFactors = scales;
+                    }
+                    // AutoCAD 2021 takes 1e300 on a reference with attributes: the scales are written and the
+                    // attributes, which no number places there, are left where they stand.
+                    catch (ArgumentException) when (r.ScaleFactors.Equals(scales)) { }
+                });
             }
 
             t.Point(
@@ -1942,6 +1961,8 @@ namespace OpenCAD2D.Lisp
         {
             t.Add("NumRows", "int", "Rows", () => e.NumRows);
             t.Add("NumColumns", "int", "Columns", () => e.NumColumns);
+            // AutoCAD 2021 takes a number for Rotation, gives none back, and the table stays as it lies.
+            t.Add("Rotation", null, null, null, v => Number(v));
             // The library gives a table's place and turn no setter: it is moved and turned as a whole.
             t.Point(
                 "Position",
@@ -2187,12 +2208,23 @@ namespace OpenCAD2D.Lisp
                 () => ColorValue(layer.Color),
                 v =>
                 {
-                    DxfColor color = ColorFrom(v);
+                    DxfColor color = ColorFrom(v, offTaken: true);
 
                     // A layer has a color of its own: AutoCAD 2021 takes BYLAYER and BYBLOCK and changes nothing.
                     if (!color.IsByLayer && !color.IsByBlock)
                     {
                         Edit(() => CadLayerEditor.SetColor(Document, name, color));
+
+                        // Group 62 is written as given: a number below nought is the color of a layer that is off, and
+                        // any other color turns it on again.
+                        bool off =
+                            v is int number && number < 0
+                            || v is string words && words.TrimStart().StartsWith("-", StringComparison.Ordinal);
+
+                        if (layer.IsOff != off)
+                        {
+                            Edit(() => CadLayerEditor.SetOn(Document, name, !off));
+                        }
                     }
                 }
             ).Shown = () => ColorShown(layer.Color);

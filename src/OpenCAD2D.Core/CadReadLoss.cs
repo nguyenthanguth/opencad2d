@@ -79,22 +79,43 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The sentences for a drawing <c>Recover</c> read, whose broken objects the report lists as lost data, one for each
-        /// handle, where the drawing opened counts them in <see cref="DxfDatabase.BrokenObjects"/>.
+        /// handle, where the drawing opened counts them in <see cref="DxfDatabase.BrokenObjects"/>. A loss the report gives no
+        /// handle, a section of a DWG that was passed over, counts as one more: a drawing with one lost object and one broken
+        /// section reads "2 objects of this drawing could not be read (damaged 2)".
         /// </summary>
         /// <param name="database">The drawing recovered.</param>
         /// <param name="report">The report of the recovery.</param>
         /// <returns>The sentences.</returns>
         public static IReadOnlyList<string> Sentences(DxfDatabase database, DxfRepairReport report) =>
-            Sentences(
-                database.Unread.Select(u => (u.ObjectType, u.Reason)),
-                report
-                    .Repairs.Where(r =>
-                        r.Kind == DxfRepairKind.LostData && r.Handle != null && r.ObjectType != DataStore
-                    )
-                    .Select(r => r.Handle)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Count()
-            );
+            Sentences(database.Unread.Select(u => (u.ObjectType, u.Reason)), Broken(report.Repairs));
+
+        /// <summary>How many the lost data of a recovery comes to: one for each handle, and one for each loss with none.</summary>
+        /// <param name="repairs">The repairs of the report.</param>
+        /// <returns>The count.</returns>
+        internal static int Broken(IEnumerable<DxfRepair> repairs)
+        {
+            var handles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int unnamed = 0;
+
+            foreach (DxfRepair repair in repairs)
+            {
+                if (repair.Kind != DxfRepairKind.LostData || repair.ObjectType == DataStore)
+                {
+                    continue;
+                }
+
+                if (repair.Handle == null)
+                {
+                    unnamed++;
+                }
+                else
+                {
+                    handles.Add(repair.Handle);
+                }
+            }
+
+            return handles.Count + unnamed;
+        }
 
         /// <summary>The sentences for the entries of <see cref="DxfDatabase.Unread"/> and the count of broken objects.</summary>
         /// <param name="unread">The kind and the reason of each entry.</param>

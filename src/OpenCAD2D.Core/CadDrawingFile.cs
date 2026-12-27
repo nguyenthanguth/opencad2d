@@ -156,7 +156,22 @@ namespace OpenCAD2D
         )
         {
             DxfDatabase database = OpenAsStored(path, progress, stop, out isDwg);
-            return isDwg ? database : CadR12.AsCurrent(database, stop);
+
+            if (isDwg)
+            {
+                return database;
+            }
+
+            // Converted from R12 the drawing has a header: whether the file had one is told now.
+            bool headerless = !database.File.HasHeader;
+            DxfDatabase read = CadR12.AsCurrent(database, stop);
+
+            if (headerless)
+            {
+                CadHeaderDefaults.ByLayerWhereHeaderless(read);
+            }
+
+            return read;
         }
 
         /// <summary>

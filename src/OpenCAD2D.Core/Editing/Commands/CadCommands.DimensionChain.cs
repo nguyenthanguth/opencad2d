@@ -108,6 +108,7 @@ namespace OpenCAD2D
                 seed != null ? ChainOf(seed, seedOrigin, baseline, ShownState(c.Document, seed))
                 : last == null || fromDim ? null
                 : ChainOf(last, null, baseline, ShownState(c.Document, last));
+            KeepOrigins(c, chain?.Base);
             double? offset = null;
 
             if (seed != null)
@@ -166,6 +167,7 @@ namespace OpenCAD2D
                         c.Write("Dimension must be linear, ordinate, or angular.");
                     }
 
+                    KeepOrigins(c, chain?.Base);
                     continue;
                 }
 

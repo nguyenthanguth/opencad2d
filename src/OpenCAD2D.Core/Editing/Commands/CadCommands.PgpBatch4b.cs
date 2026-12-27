@@ -161,6 +161,15 @@ namespace OpenCAD2D
                     s => AddLayout(s.Database, name)
                 );
 
+                // AutoCAD 2021 gives the new layout of an imperial drawing (MEASUREMENT 0) a sheet in inches: Letter, its
+                // long side across.
+                if (made.Succeeded && CadLayoutWizard.IsImperial(c.Document) && FindLayout(c, name) is CadSpace sheet)
+                {
+                    CadPlotSettings settings = CadPlotSettings.Read(c.Document, sheet);
+                    CadLayouts.SetInchSheet(settings);
+                    CadLayouts.Written(settings.ApplyTo(c.Document, sheet));
+                }
+
                 // LAYOUTCREATEVIEWPORT 1: the new layout gets a viewport over its printable area, as MVIEW Fit makes one.
                 CadSpace added =
                     made.Succeeded && c.Remembered(LayoutCreateViewportKey, 1.0) != 0.0 ? FindLayout(c, name) : null;

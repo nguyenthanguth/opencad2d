@@ -984,6 +984,13 @@ namespace OpenCAD2D
         private void Restore(PackedDrawing savepoint, int kept)
         {
             Reload(savepoint, null);
+
+            // Back at the state before the group.
+            if (ReferenceEquals(savepoint, _states[_position].Bytes))
+            {
+                NoteGroupStart();
+            }
+
             RestoreRolledBackLayerUsed(kept);
             SyncLayerFilter();
 
@@ -1095,7 +1102,19 @@ namespace OpenCAD2D
                 _groupRecords = new List<CadEditRecord>();
                 _groupFailed = false;
                 _routineDepth = 0;
+                NoteGroupStart();
             }
+        }
+
+        // The file of the drawing and the count of its writes where the open group still stands as the state before it, so that
+        // a savepoint tells an edit that wrote and left no record from a group that has done nothing.
+        private readonly WeakReference<DxfFile> _groupFile = new WeakReference<DxfFile>(null);
+        private int _groupEdits;
+
+        private void NoteGroupStart()
+        {
+            _groupFile.SetTarget(Database.File);
+            _groupEdits = Database.File.EditCount;
         }
 
         /// <summary>Gives the step of the group open now another name.</summary>
@@ -1280,7 +1299,13 @@ namespace OpenCAD2D
             EnsureStart();
             int kept = _groupRecords.Count;
 
-            if (kept == 0 && !HasSettingsRun())
+            if (
+                kept == 0
+                && !HasSettingsRun()
+                && _groupFile.TryGetTarget(out DxfFile started)
+                && ReferenceEquals(Database.File, started)
+                && started.EditCount == _groupEdits
+            )
             {
                 return new CadGroupMark(_states[_position].Bytes, kept);
             }
@@ -1318,6 +1343,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets how many times <see cref="Undo"/> took steps back: a window tells whether its Undo took one back by it, since the Esc that ends a command first can add a step of no edits that the undo then takes back.</summary>
         internal int UndoneCount { get; private set; }
+
+        /// <summary>Gets whether the last <see cref="Undo"/> took what was changed before the drawing had a step (<see cref="CadUndoStep.IsBase"/>), which U does not name and does not count.</summary>
+        internal bool UndoneWasBase { get; private set; }
 
         /// <summary>Gets how many times <see cref="Redo"/> put steps again; see <see cref="UndoneCount"/>.</summary>
         internal int RedoneCount { get; private set; }
@@ -1376,6 +1404,7 @@ namespace OpenCAD2D
 
             List<CadUndoStep> undone = StepsToUndo(out int position);
             _position = position;
+            UndoneWasBase = undone.Exists(s => s.IsBase);
             // Back at the start of a group still open, what is made next is in the group and no step with what came before it.
             if (position < _groupBegunAt || (position == _groupBegunAt && _undoGroup == 0))
             {

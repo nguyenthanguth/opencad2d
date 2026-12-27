@@ -213,6 +213,18 @@ namespace OpenCAD2D
             return Describe(document, Find(document, label));
         }
 
+        // The sheet AutoCAD 2021 gives a new layout of an imperial drawing: ANSI A, 11 by 8.5 inches, its scale in inches.
+        internal static void SetInchSheet(CadPlotSettings settings)
+        {
+            settings.Paper = Paper("ANSI A");
+            settings.Landscape = true;
+            settings.Area = CadPlotArea.Layout;
+            settings.FitToPaper = false;
+            settings.PaperUnitsKind = DxfPlotPaperUnit.Inches;
+            settings.PaperUnits = 25.4;
+            settings.DrawingUnits = 1.0;
+        }
+
         /// <summary>Why a new layout cannot take a name, in the words <see cref="Add"/> refuses it with; null where it can.</summary>
         internal static string WhyNotName(CadDocument document, string name)
         {

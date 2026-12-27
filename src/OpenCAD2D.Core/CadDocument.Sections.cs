@@ -23,10 +23,11 @@ namespace OpenCAD2D
             bool asStored = false
         )
         {
+            bool headerless = !database.File.HasHeader;
             DxfDatabase read = asStored ? database : CadR12.AsCurrent(database, stop);
             database = read.CompletedR12(stop);
             CadR12.Carry(read, database);
-            CadHeaderDefaults.Apply(database);
+            CadHeaderDefaults.Apply(database, headerless);
             CadSplines.AsRead(database);
             return database;
         }

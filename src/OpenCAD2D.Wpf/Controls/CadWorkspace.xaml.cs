@@ -174,6 +174,7 @@ namespace OpenCAD2D.Wpf
                 return words;
             };
             CanvasView.ViewChanged += (s, e) => _model?.NotifyViewChangedByUser();
+            CanvasView.MonitorScaleChanged += factor => _model?.RescaleKeptViews(factor);
             CanvasView.PixelSizeChanged += (s, e) =>
                 _model?.SetCanvasSize(CanvasView.PixelWidth, CanvasView.PixelHeight);
             CanvasView.HistoryWritten += (s, e) => _model?.RefreshHistory();

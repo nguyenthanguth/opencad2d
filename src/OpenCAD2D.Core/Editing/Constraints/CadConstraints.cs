@@ -1004,6 +1004,9 @@ namespace OpenCAD2D
             var edited = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             var erased = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
+            // Those of the edited the edit may have given another shape, and not only moved, turned or scaled.
+            var reshaped = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (IReadOnlyList<CadEditRecord> records in new[] { planned, made })
             {
                 foreach (CadEditRecord record in records)
@@ -1020,6 +1023,11 @@ namespace OpenCAD2D
                             if (record.Property != OwnProperty)
                             {
                                 edited.Add(record.Handle);
+
+                                if (record.Kind == CadEditRecordKind.Reshaped)
+                                {
+                                    reshaped.Add(record.Handle);
+                                }
                             }
 
                             break;
@@ -1027,6 +1035,7 @@ namespace OpenCAD2D
                             if (record.Property != OwnProperty && IsGeometry(record.Property))
                             {
                                 edited.Add(record.Handle);
+                                reshaped.Add(record.Handle);
                             }
 
                             break;
@@ -1070,7 +1079,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    FollowSpace(document, space, edited, erased, followed, notices);
+                    FollowSpace(document, space, edited, erased, followed, notices, null, reshaped);
                 }
             }
 
@@ -1156,7 +1165,8 @@ namespace OpenCAD2D
             ISet<string> erased,
             List<CadEditRecord> followed,
             List<string> notices,
-            IReadOnlyDictionary<string, DxfEntity> own = null
+            IReadOnlyDictionary<string, DxfEntity> own = null,
+            ISet<string> reshaped = null
         )
         {
             Work work = Open(document, space, true, own);
@@ -1174,6 +1184,18 @@ namespace OpenCAD2D
             }
 
             if (work.Set.Refusal != null || work.Set.IsEmpty)
+            {
+                return;
+            }
+
+            // An object the presenter does not work out, which the edit did not reshape, was one already (a polyline with arcs
+            // AutoCAD 2021 constrained): the network stays as it was read, where writing it again would lose what it holds. An
+            // object of it erased is still followed below.
+            if (
+                reshaped != null
+                && !work.Set.Handles().Any(erased.Contains)
+                && work.Set.Handles().Any(h => !reshaped.Contains(h) && work.Entity(h) != null && !work.Take(h))
+            )
             {
                 return;
             }

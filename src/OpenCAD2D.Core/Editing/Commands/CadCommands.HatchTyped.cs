@@ -571,13 +571,17 @@ namespace OpenCAD2D
         /// </summary>
         private static IReadOnlyList<CadBoundaryLoop> LoopsOfSelected(CadCommandContext c, out int passed)
         {
-            IReadOnlyList<string> order =
-                c.Input.PickOrder.Count == c.Input.Handles.Count ? c.Input.PickOrder : c.Input.Handles;
-            IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.FromObjects(
+            IReadOnlyList<string> order = AsSelected(c.Input);
+            // AutoCAD 2021 minds the heights of the ends for a solid or gradient fill, not for a pattern.
+            CadHatchType fill = c.Document.HatchSettings.Type;
+            IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.LoopsOfObjects(
                 c.Document,
                 order,
                 c.Session.Tolerance,
-                out passed
+                false,
+                out passed,
+                plan: true,
+                byHeight: fill == CadHatchType.Solid || fill == CadHatchType.Gradient
             );
             int PlaceOf(CadBoundaryLoop loop)
             {
@@ -597,6 +601,11 @@ namespace OpenCAD2D
 
             return loops.OrderBy(PlaceOf).ToList().AsReadOnly();
         }
+
+        // The handles of a Select objects answer in the order selected, by which open objects standing apart in height are
+        // joined or not for a solid fill; their own order where the order picked is not known.
+        private static IReadOnlyList<string> AsSelected(CadInput input) =>
+            input.PickOrder.Count == input.Handles.Count ? input.PickOrder : input.Handles;
 
         /// <summary>A Yes/No asked and kept in the session's memory under a key; the start is shown as its letter, as AutoCAD writes &lt;Y&gt;.</summary>
         private static IEnumerable<CadPrompt> YesNoKept(CadCommandContext c, string message, string key, double start)

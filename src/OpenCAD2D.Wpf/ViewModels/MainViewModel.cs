@@ -2760,6 +2760,24 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // The canvas has come to a monitor of another scale and has zoomed the view shown: the views kept of the other tabs
+        // and layouts take as many more or fewer pixels to the unit, to show the same part of the drawing when they are come to.
+        internal void RescaleKeptViews(double factor)
+        {
+            CadView shown = View;
+
+            foreach (KnownFile file in _files.Values)
+            {
+                foreach (ViewState state in file.Views.Values)
+                {
+                    if (!ReferenceEquals(state.View, shown))
+                    {
+                        state.View.ZoomAt(state.View.Width / 2.0, state.View.Height / 2.0, factor);
+                    }
+                }
+            }
+        }
+
         /// <summary>Tells the view model the user zoomed or panned the view shown, so a new canvas size no longer refits it.</summary>
         public void NotifyViewChangedByUser()
         {

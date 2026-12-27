@@ -888,6 +888,23 @@ namespace OpenCAD2D
                 return false;
             }
 
+            // What AutoCAD 2021's setvar makes of a whole number that SETVAR refuses typed (CadLispValues).
+            if (CadLispValues.Rules.TryGetValue(Name, out CadLispValues.Rule rule) && TryWhole(value, out int whole))
+            {
+                if (!rule(whole, out int? kept))
+                {
+                    return false;
+                }
+
+                // Taken and left as it is: DRAGMODE 5 keeps the value it has.
+                if (kept == null)
+                {
+                    return true;
+                }
+
+                value = kept.Value;
+            }
+
             // The setter says where it is about to write (RaiseChanging), so that a handler of SystemVariableChanging reads
             // the value the variable has; a value it refuses raises nothing.
             return session.SetVariableRaising(this, () =>
@@ -997,7 +1014,11 @@ namespace OpenCAD2D
             bool normalizeNonZero = false
         )
         {
-            if (!TryWhole(given, out int value) || value < least || value > most)
+            // A variable with a rule of its own for setvar has had its value checked by it.
+            if (
+                !TryWhole(given, out int value)
+                || (!CadLispValues.Rules.ContainsKey(variable.Name) && (value < least || value > most))
+            )
             {
                 return false;
             }
