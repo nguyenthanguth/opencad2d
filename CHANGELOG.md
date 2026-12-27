@@ -4,6 +4,18 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** File tabs over the canvas, as AutoCAD 2021's: Start and a tab for each open drawing, with its menu, `*` for
+changes not saved, dragging, » for the tabs that do not fit, pictures of Model and the layouts on hover, Ctrl+Tab and
+Ctrl+F6, and `FILETABPREVIEW`, `FILETABTHUMBHOVER` (0, read only) and `STARTMODE`.
+
+**BREAKING.** `FILETAB`, `FILETABCLOSE` and `FILETABSTATE` drive the file tabs, not the Drawings list, which keeps its
+button on View.
+
+**NEW.** `TRANSPARENCYDISPLAY` (1 by default): the canvas draws the transparency of objects, layers and viewports; also
+a status bar toggle (TPY, from the ≡ menu) and a box in Options.
+
+**NEW.** The row under the cursor in the Selection list of selection cycling highlights its object.
+
 **FIXED.** A value the drawing cannot hold, set in a routine (`setpropertyvalue`, `vla-put-...`, `entmod`, `setvar`: a
 line break in a text style's file name, a linetype's comments or `DIMPOST`), takes back that call alone; it took back
 everything the routine had done and refused what it did next.

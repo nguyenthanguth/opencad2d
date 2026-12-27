@@ -4623,6 +4623,14 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                             />
                             <ToggleButton
                                 Style="{StaticResource BigToggle}"
+                                Tag="{StaticResource GhIconViewports.Color}"
+                                Content="File&#10;Tabs"
+                                AutomationProperties.Name="File Tabs"
+                                IsChecked="{Binding Model.IsFileTabsShown, Mode=TwoWay}"
+                                ToolTip="File Tabs (FILETAB, FILETABCLOSE): a tab for each open drawing over the canvas"
+                            />
+                            <ToggleButton
+                                Style="{StaticResource BigToggle}"
                                 Tag="{StaticResource GhIconLayout.Color}"
                                 Content="Layout&#10;Tabs"
                                 AutomationProperties.Name="Layout Tabs"
@@ -4635,7 +4643,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Content="Drawings"
                                 IsChecked="{Binding Model.IsFileListShown, Mode=TwoWay}"
                                 Margin="0"
-                                ToolTip="Drawings (FILETAB, FILETABCLOSE): the list of open drawings, shown or hidden"
+                                ToolTip="Drawings: the list of open drawings, shown or hidden"
                             />
                         </StackPanel>
                     </local:RibbonPanel>
@@ -10663,7 +10671,24 @@ widths are those of the content: no panel has a floor of its own.
 
                 <Grid>
                     <!-- Centre: the canvas, then the command line under it only (row 1 is left empty). -->
+                    <local:CadFileTabStrip
+                        x:Name="FileTabStrip"
+                        Grid.Column="0"
+                        VerticalAlignment="Top"
+                        Visibility="{Binding IsFileTabsShown, Converter={StaticResource Shown}}"
+                    />
                     <Grid x:Name="DrawingArea" Grid.Column="0">
+                        <!-- Below the file tabs while they are shown. -->
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Margin" Value="0,28,0,0" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsFileTabsShown}" Value="False">
+                                        <Setter Property="Margin" Value="0" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />

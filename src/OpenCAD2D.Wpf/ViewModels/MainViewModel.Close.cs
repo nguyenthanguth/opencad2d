@@ -185,7 +185,12 @@ namespace OpenCAD2D.Wpf
         /// <param name="row">The file the action was on.</param>
         private void ShowAgain(KnownFile shown, KnownFile row)
         {
-            if (shown != null && shown != row && shown != _current && shown.Document != null)
+            if (shown == null)
+            {
+                // The action came from the Start tab, which comes back.
+                ShowStart();
+            }
+            else if (shown != row && shown != _current && shown.Document != null)
             {
                 Show(shown);
             }
@@ -595,7 +600,13 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            // The start screen: no document shown.
+            ShowNothing();
+            RaiseOpenDocumentsChanged();
+        }
+
+        /// <summary>The start screen: no document shown.</summary>
+        private void ShowNothing()
+        {
             SyncInPlace();
             SyncTableCell();
             ResetSpaceTabTracking(null);
@@ -627,7 +638,6 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(IsPickAddOn));
             SyncBlockEditor();
             Revision++;
-            RaiseOpenDocumentsChanged();
         }
 
         /// <summary>CLOSE: the window closes the document once the command has ended; with no window listening, it says so.</summary>

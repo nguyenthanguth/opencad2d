@@ -354,6 +354,19 @@ namespace OpenCAD2D.Wpf
                     )
             );
 
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer(
+                        "TRANSPARENCYDISPLAY",
+                        0,
+                        1,
+                        () => _settings.TransparencyDisplay ? 1 : 0,
+                        v => ChangeSettings(s => s.TransparencyDisplay = v != 0)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+                    .WithoutUndo()
+            );
+
             // SMALLTEXTBARS is OpenCAD2D's own (AutoCAD has no switch for it): Global settings' choice of drawing a text too
             // small to read as a bar of its colour, as AutoCAD does, or leaving the smallest out.
             registry.AddVariable(
@@ -382,14 +395,48 @@ namespace OpenCAD2D.Wpf
                     .Integer("LAYOUTTAB", 0, 1, () => AreSpaceTabsShown ? 1 : 0, v => SetSpaceTabsShown(v != 0))
                     .KeptIn(CadVariableStorage.App)
             );
-            // FILETABSTATE, read only: whether the DRAWINGS list, this window's file tabs, is shown.
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer(
+                        "FILETABPREVIEW",
+                        0,
+                        1,
+                        () => _settings.FileTabPreview ? 1 : 0,
+                        v => ChangeSettings(s => s.FileTabPreview = v != 0)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+                    .WithoutUndo()
+            );
+            // FILETABTHUMBHOVER, read only 0: hovering a preview never shows its drawing on the canvas.
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly("FILETABTHUMBHOVER", CadVariableKind.Integer, s => "0", s => new[] { 0.0 })
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer(
+                        "STARTMODE",
+                        0,
+                        1,
+                        () => _settings.StartTabShown ? 1 : 0,
+                        v =>
+                        {
+                            ChangeSettings(s => s.StartTabShown = v != 0);
+                            SyncFileTabs();
+                        }
+                    )
+                    .KeptIn(CadVariableStorage.App)
+                    .WithoutUndo()
+            );
+            // FILETABSTATE, read only: whether the file tabs are shown.
             registry.AddVariable(
                 CadSystemVariable
                     .ReadOnly(
                         "FILETABSTATE",
                         CadVariableKind.Integer,
-                        s => IsFileListShown ? "1" : "0",
-                        s => new[] { IsFileListShown ? 1.0 : 0.0 }
+                        s => IsFileTabsShown ? "1" : "0",
+                        s => new[] { IsFileTabsShown ? 1.0 : 0.0 }
                     )
                     .KeptIn(CadVariableStorage.App)
             );
@@ -811,7 +858,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>A value of Global settings changed in the settings in use, given to the canvas as settings applied are, and raised to be kept.</summary>
         private void ChangeSettings(Action<GlobalSettings> change)
         {
+            bool transparency = _settings.TransparencyDisplay;
             change(_settings);
+            bool redraws = transparency != _settings.TransparencyDisplay;
 
             foreach (KnownFile file in _files.Values)
             {
@@ -820,7 +869,14 @@ namespace OpenCAD2D.Wpf
                     file.Document.GripSize = _settings.GripSize;
                     file.Document.GripMultifunctional = _settings.GripMultifunctional;
                     file.Document.GripDynamicColor = _settings.GripDynamicColor;
+                    file.Document.TransparencyDisplay = _settings.TransparencyDisplay;
                 }
+            }
+
+            if (redraws)
+            {
+                SyncStatusBarControls();
+                Revision++;
             }
 
             Raise(nameof(Settings));

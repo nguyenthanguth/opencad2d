@@ -174,7 +174,12 @@ namespace OpenCAD2D
         private int _secureLoad = 1;
         private string _trustedPaths = string.Empty;
         private List<string> _alwaysLoaded = new List<string>();
-        private List<string> _statusBarItems = new List<string> { "Quick Properties", "Selection Cycling" };
+        private List<string> _statusBarItems = new List<string>
+        {
+            "Quick Properties",
+            "Selection Cycling",
+            "Transparency",
+        };
         private SortedDictionary<string, string> _fontSubstitutions = new SortedDictionary<string, string>(
             StringComparer.OrdinalIgnoreCase
         );
@@ -339,6 +344,21 @@ namespace OpenCAD2D
 
         /// <summary>Gets or sets whether lines are drawn with their lineweights: on by default.</summary>
         public bool ShowLineWeights { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets AutoCAD's TRANSPARENCYDISPLAY: whether the canvas draws the transparency of objects, layers and
+        /// viewports; true by default. Saved as <c>appearance.transparencyDisplay</c>.
+        /// </summary>
+        public bool TransparencyDisplay { get; set; } = true;
+
+        /// <summary>Gets or sets whether the file tabs stand over the canvas (FILETAB). Saved as <c>appearance.fileTabsShown</c>.</summary>
+        public bool FileTabsShown { get; set; } = true;
+
+        /// <summary>Gets or sets AutoCAD's FILETABPREVIEW: pictures over a file tab, or a list of names. Saved as <c>appearance.fileTabPreview</c>.</summary>
+        public bool FileTabPreview { get; set; } = true;
+
+        /// <summary>Gets or sets AutoCAD's STARTMODE: whether the Start tab stands first. Saved as <c>appearance.startTabShown</c>.</summary>
+        public bool StartTabShown { get; set; } = true;
 
         /// <summary>
         /// Gets or sets whether a text too small to read on the canvas is drawn as a solid bar of its colour, as AutoCAD draws it:
@@ -2277,6 +2297,10 @@ namespace OpenCAD2D
             w.Value("defaultLineweight", _defaultLineweight);
             w.Value("lineweightDisplayScale", _lineweightDisplayScale);
             w.Value("showLayoutTabs", ShowLayoutTabs);
+            w.Value("transparencyDisplay", TransparencyDisplay);
+            w.Value("fileTabsShown", FileTabsShown);
+            w.Value("fileTabPreview", FileTabPreview);
+            w.Value("startTabShown", StartTabShown);
             w.Value("layoutTabsAbove", LayoutTabsAbove);
             w.Close();
             w.Open("canvas");
@@ -2656,6 +2680,10 @@ namespace OpenCAD2D
                 Number("appearance", "defaultLineweight", v => _s.DefaultLineweight = Whole(v));
                 Number("appearance", "lineweightDisplayScale", v => _s.LineweightDisplayScale = v);
                 Flag("appearance", "showLayoutTabs", v => _s.ShowLayoutTabs = v);
+                Flag("appearance", "transparencyDisplay", v => _s.TransparencyDisplay = v);
+                Flag("appearance", "fileTabsShown", v => _s.FileTabsShown = v);
+                Flag("appearance", "fileTabPreview", v => _s.FileTabPreview = v);
+                Flag("appearance", "startTabShown", v => _s.StartTabShown = v);
                 Flag("appearance", "layoutTabsAbove", v => _s.LayoutTabsAbove = v);
                 Number("canvas", "wheelZoomFactor", v => _s.WheelZoomFactor = v);
                 Flag("canvas", "wheelZoomReversed", v => _s.WheelZoomReversed = v);

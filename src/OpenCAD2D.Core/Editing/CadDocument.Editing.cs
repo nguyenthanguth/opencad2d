@@ -2310,10 +2310,34 @@ namespace OpenCAD2D
         /// </summary>
         public string LeftOutOfDwg { get; private set; } = string.Empty;
 
+        private bool _transparencyDisplay;
+
+        /// <summary>
+        /// Gets or sets whether the display lists of the screen carry the transparency of entities, layers, block references and
+        /// viewports, as AutoCAD's TRANSPARENCYDISPLAY 1: a circle of transparency 50 is then drawn with an alpha of 127 of 255.
+        /// False draws everything opaque. Changing it regenerates the drawing; plots are not touched. The app sets it from its
+        /// settings, where it is 1 by default; a document on its own starts at false.
+        /// </summary>
+        public bool TransparencyDisplay
+        {
+            get => _transparencyDisplay;
+            set
+            {
+                if (_transparencyDisplay != value)
+                {
+                    _transparencyDisplay = value;
+                    Regen();
+                }
+            }
+        }
+
+        private DisplayBuilder NewScreenBuilder(DxfDatabase database) =>
+            new DisplayBuilder(database, this, resolveAlpha: _transparencyDisplay);
+
         /// <summary>Drops every display list and pick index, so that each space is drawn again from the drawing, as REGEN does.</summary>
         public void Regen()
         {
-            _builder = new DisplayBuilder(Database, this);
+            _builder = NewScreenBuilder(Database);
             AgeKeptLayouts();
             _displays.Clear();
             _indexes.Clear();
@@ -3422,7 +3446,7 @@ namespace OpenCAD2D
                 }
 
                 Database = database;
-                _builder = new DisplayBuilder(database, this);
+                _builder = NewScreenBuilder(database);
                 ForgetKeptLayouts();
                 ShowDatabase(database);
                 bool useRead =
@@ -4548,7 +4572,7 @@ namespace OpenCAD2D
                 )
                 {
                     // The builder reads the layers once; a layer switched off or given a colour needs a new one.
-                    _builder = new DisplayBuilder(Database, this);
+                    _builder = NewScreenBuilder(Database);
                 }
                 else
                 {
