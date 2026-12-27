@@ -64,6 +64,24 @@ drawings, 73 equal AutoCAD's after STRETCH (47 did).
 
 **FIXED.** GCFIX holds an ellipse; GCCONCENTRIC moves an ellipse bodily, where it moved its centre and left the end of
 its axis behind; three circles made tangent in a ring close as AutoCAD 2021 closes them.
+**CHANGED.** A typed AutoLISP form, or a routine, whose `(command ...)` changed nothing (REGEN, DIST, ID, an ERASE of
+nothing, a command cancelled) leaves its undo group open until the next command, as AutoCAD 2021 does: `UNDO 2` and more
+and UNDO Back stop there with "Start of Group encountered.", U writes "(Lisp Expression)" and then "GROUP" and takes
+nothing visible with either, and UNDOCTL reads 13. After LINE, LINE and `(command "_.REGEN")`, `UNDO 3` took both lines.
+
+**CHANGED.** BCLOSE with Discard takes back the block's definition alone, as AutoCAD 2021 does: layers, styles and
+variables made or changed in the Block Editor stay, as one step that U takes back. It took back the whole drawing.
+What the block as opened needs and was purged in the editor comes back with it, and what was renamed there keeps its new
+name. BSAVEAS keeps the rest the same way.
+
+**NEW.** `vla-get-StyleName` and `vla-put-StyleName` of a dimension, a leader, a tolerance, a multileader and a table. A
+dimension is drawn in the style with its overrides gone, even given the style it has; a leader and a tolerance keep their
+overrides, and a multileader the values it has of its own while it takes the rest from the new style.
+
+**CHANGED.** `setpropertyvalue` of a dimension's `DimensionStyle` drops its overrides, as AutoCAD 2021 does.
+
+**FIXED.** MIRROR's preview keeps words readable with MIRRTEXT 0, as the result does; it showed them mirrored. A
+selection too large to draw so under the cursor (above 200 texts, or 20 dimensions) is previewed mirrored as before.
 
 **NEW.** AUDIT and RECOVER show how far they are, a percent and a bar on the panel of the long work, and Esc stops them
 inside the reading: a stopped AUDIT leaves drawing, undo and redo as they were, a stopped RECOVER, OPEN of a damaged
