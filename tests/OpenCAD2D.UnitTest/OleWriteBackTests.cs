@@ -124,6 +124,15 @@ namespace OpenCAD2D.UnitTest
             return true;
         }
 
+        // The watcher's polls turned on this thread until a save is waiting: its timer runs on the thread pool, which a loaded
+        // run holds busy past any limit.
+        private static bool Taken(CadDocument document) =>
+            WaitFor(() =>
+            {
+                document.OleWatch.PollNow();
+                return document.OleWatch.HasPending;
+            });
+
         private static byte[] PackageOf(CadDocument document, string handle) =>
             ((DxfOle2Frame)document.FindEntity(handle)).GetEmbeddedDocument(out _);
 
@@ -147,7 +156,7 @@ namespace OpenCAD2D.UnitTest
 
             SaveAsExcelDoes(file, edited);
 
-            Assert.True(WaitFor(() => document.OleWatch.HasPending), "the saved file was not taken");
+            Assert.True(Taken(document), "the saved file was not taken");
             IReadOnlyList<string> told = document.OleWatch.Apply();
 
             Assert.Equal(
@@ -184,7 +193,7 @@ namespace OpenCAD2D.UnitTest
 
             SaveAsExcelDoes(file, edited);
 
-            Assert.True(WaitFor(() => raisedOn >= 0), "no change was announced");
+            Assert.True(WaitFor(() => raisedOn >= 0, 60000), "no change was announced");
             Assert.NotEqual(caller, raisedOn);
             Assert.Equal(Package(5000, 1), PackageOf(document, frame.Handle));
         }
@@ -211,7 +220,7 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(Package(5000, 1), PackageOf(document, frame.Handle));
             }
 
-            Assert.True(WaitFor(() => document.OleWatch.HasPending), "the file was not read once it was free");
+            Assert.True(Taken(document), "the file was not read once it was free");
             document.OleWatch.Apply();
             Assert.Equal(edited, PackageOf(document, frame.Handle));
         }
@@ -226,7 +235,7 @@ namespace OpenCAD2D.UnitTest
 
             SaveAsExcelDoes(file, was);
 
-            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            Assert.True(Taken(document));
             Assert.Empty(document.OleWatch.Apply());
             Assert.False(document.OleWatch.HasPending);
             Assert.Same(steps, document.NextUndo);
@@ -244,15 +253,15 @@ namespace OpenCAD2D.UnitTest
             byte[] second = Package(4000, 5);
 
             SaveAsExcelDoes(file, first);
-            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            Assert.True(Taken(document));
             document.OleWatch.Apply();
             CadUndoStep step = document.NextUndo;
             SaveAsExcelDoes(file, first);
-            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            Assert.True(Taken(document));
             Assert.Empty(document.OleWatch.Apply());
             Assert.Same(step, document.NextUndo);
             SaveAsExcelDoes(file, second);
-            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            Assert.True(Taken(document));
             document.OleWatch.Apply();
 
             Assert.Equal(second, PackageOf(document, frame.Handle));
@@ -266,14 +275,14 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = OleObjects.Drawing(OleObjects.ExcelSheet(null, was), out DxfOle2Frame frame);
             string file = Opened(document, frame, out _);
             SaveAsExcelDoes(file, edited);
-            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            Assert.True(Taken(document));
             document.OleWatch.Apply();
             Assert.True(document.Undo());
             Assert.Equal(was, PackageOf(document, frame.Handle));
 
             SaveAsExcelDoes(file, edited);
 
-            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            Assert.True(Taken(document));
             Assert.Single(document.OleWatch.Apply());
             Assert.Equal(edited, PackageOf(document, frame.Handle));
         }
@@ -288,7 +297,7 @@ namespace OpenCAD2D.UnitTest
             );
             string file = Opened(document, frame, out _);
             SaveAsExcelDoes(file, edited);
-            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            Assert.True(Taken(document));
 
             document.BeginGroup("MOVE");
             Assert.Empty(document.OleWatch.Apply());
@@ -317,7 +326,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(session.IsRunning);
             Assert.False(document.IsInGroup);
             SaveAsExcelDoes(file, edited);
-            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            Assert.True(Taken(document));
 
             Assert.Empty(document.OleWatch.Apply());
             Assert.True(document.OleWatch.Blocked);
@@ -378,7 +387,7 @@ namespace OpenCAD2D.UnitTest
             CadUndoStep steps = document.NextUndo;
 
             SaveAsExcelDoes(file, Encoding.ASCII.GetBytes("not a zip at all"));
-            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            Assert.True(Taken(document));
             IReadOnlyList<string> told = document.OleWatch.Apply();
 
             string line = Assert.Single(told);
@@ -412,7 +421,7 @@ namespace OpenCAD2D.UnitTest
 
             // A save while the frame is erased is held, nothing put in; the undo of the erase brings the frame back, and the change is announced.
             SaveAsExcelDoes(file, edited);
-            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            Assert.True(Taken(document));
             Assert.Empty(document.OleWatch.Apply());
             Assert.True(document.OleWatch.HasPending);
             int announced = 0;
@@ -475,7 +484,7 @@ namespace OpenCAD2D.UnitTest
             );
             string file = Opened(document, frame, out CadCommandSession session);
             SaveAsExcelDoes(file, Package(6000, 3));
-            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            Assert.True(Taken(document));
             document.OleWatch.Apply();
 
             var opened = new List<string>();

@@ -103,7 +103,14 @@ namespace OpenCAD2D
         /// <param name="extension">The extension, as .lin or .pat.</param>
         /// <returns>The full paths.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document or the extension is null.</exception>
-        public static IReadOnlyList<string> List(CadDocument document, string extension)
+        public static IReadOnlyList<string> List(CadDocument document, string extension) =>
+            List(document, extension, null);
+
+        /// <summary>
+        /// As <see cref="List(CadDocument, string)"/>, of those folders alone that <paramref name="looked"/> says may be looked
+        /// into, as a dialog leaves out a share that does not answer; null for all.
+        /// </summary>
+        internal static IReadOnlyList<string> List(CadDocument document, string extension, Func<string, bool> looked)
         {
             if (document == null)
             {
@@ -117,7 +124,9 @@ namespace OpenCAD2D
 
             var found = new List<string>();
 
-            foreach (string folder in FoldersOf(document, KindOf("x" + extension)))
+            foreach (
+                string folder in FoldersOf(document, KindOf("x" + extension)).Where(f => looked == null || looked(f))
+            )
             {
                 found.AddRange(
                     CadSupportWalk.FilesOf(folder, name =>

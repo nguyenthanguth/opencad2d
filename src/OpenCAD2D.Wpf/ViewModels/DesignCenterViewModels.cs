@@ -395,7 +395,9 @@ namespace OpenCAD2D.Wpf
         public DesignCenterViewModel(MainViewModel model, IEnumerable<string> roots)
         {
             _model = model ?? throw new ArgumentNullException(nameof(model));
-            _roots = (roots ?? throw new ArgumentNullException(nameof(roots))).Where(Directory.Exists).ToList();
+            _roots = (roots ?? throw new ArgumentNullException(nameof(roots)))
+                .Where(r => CadShareProbe.Shared.Answers(r) && Directory.Exists(r))
+                .ToList();
             LoadCommand = new DelegateCommand(_ => LoadRequested?.Invoke(this, EventArgs.Empty));
             BackCommand = new DelegateCommand(_ => Back(), _ => _back.Count > 0);
             ForwardCommand = new DelegateCommand(_ => Forward(), _ => _forward.Count > 0);
@@ -1210,7 +1212,11 @@ namespace OpenCAD2D.Wpf
 
                     break;
                 case "History":
-                    foreach (string path in _model.DesignCenterHistory.Where(File.Exists))
+                    foreach (
+                        string path in _model.DesignCenterHistory.Where(p =>
+                            CadShareProbe.Shared.Answers(p) && File.Exists(p)
+                        )
+                    )
                     {
                         Roots.Add(
                             new DesignCenterNode(this, null, DesignCenterNodeKind.Drawing, Path.GetFileName(path), path)

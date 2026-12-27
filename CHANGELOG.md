@@ -31,6 +31,21 @@ app. MCP on a drawing file tells the progress of a recovery and of `audit`, and 
 
 **FIXED.** A layout with no sheet in an imperial drawing, the imperial template's Layout1 among them, read as ISO A3 in
 millimetres until it was first shown; it reads as Letter (ANSI A) on its side in inches, which its first visit gives it.
+**FIXED.** A template, plot style, font or other support folder on a share that is gone no longer holds the window. The ▾
+beside New on the Start tab opens at once, says `Reading the template folder…` and fills in when the folder answers (it
+opened after 21 s, and a second click did nothing meanwhile). Select Template, the plot style lists, STYLE, the hatch
+patterns, DesignCenter, the tool palettes and the file dialogs wait half a second for a server and leave its folders out
+while it is silent (half a second longer than it took the last time, 3 s at most, for one that has answered before); Select
+Template and the Plot Styles folder say that it has not answered. The Sheet Set Manager, which read its set again each time
+its window came to the front, keeps its tree as it is while the share of the set is silent.
+
+**FIXED.** Turning "Allow other programs to connect" off and on again could fail with `Windows error 5` where a program left
+just as the server stopped: its pipe was closed only after the server had stopped looking for it.
+
+**FIXED.** A PNG or SVG preview with plot styles displayed and Plot transparency on, TRANSPARENCYDISPLAY off, makes its
+display list once for previews that follow one another: 300,000 lines took about 400 ms a picture and take about 210 from the
+second on. The list is let go at the next change of the drawing and at the next picture that is no such preview.
+
 **BREAKING.** BACTION and BACTIONTOOL ask no action location and no option of an action, as AutoCAD 2021: the command ends
 at the objects. The prompts `Specify action location or [Multiplier/Offset/Base type/XY]:`, `Enter base point type
 [Dependent/Independent]:` and `Enter XY distance to apply to action [X/Y/XY]:` are gone. A script, routine or program that

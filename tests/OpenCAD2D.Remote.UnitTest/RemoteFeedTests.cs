@@ -142,7 +142,7 @@ namespace OpenCAD2D.Remote.UnitTest
             using (var scene = new Scene())
             {
                 scene.Joined.RunCommand("LINE", "10,10", "60,10", "");
-                Task pending = Task.Run(() => scene.Joined.RunCommand("CIRCLE", CadRemoteRun.Pause, "5"));
+                Task pending = OwnThread.Run(() => scene.Joined.RunCommand("CIRCLE", CadRemoteRun.Pause, "5"));
                 await scene.WaitForPrompt(AsksForCentre);
 
                 scene.OnApp(() => scene.Session.Escape());
@@ -161,7 +161,7 @@ namespace OpenCAD2D.Remote.UnitTest
         {
             using (var scene = new Scene())
             {
-                Task pending = Task.Run(() => scene.Joined.RunCommand("CIRCLE", CadRemoteRun.Pause, "5"));
+                Task pending = OwnThread.Run(() => scene.Joined.RunCommand("CIRCLE", CadRemoteRun.Pause, "5"));
                 await scene.WaitForPrompt(AsksForCentre);
                 Assert.True(scene.OnApp(() => scene.Session.IsNested));
 
@@ -182,7 +182,7 @@ namespace OpenCAD2D.Remote.UnitTest
             using (var scene = new Scene())
             {
                 // A text and a point fed through the server; the pause leaves LINE at its next point.
-                Task pending = Task.Run(() =>
+                Task pending = OwnThread.Run(() =>
                     scene.Joined.RunCommand("LINE", "10,10", new GeoPoint2(20, 20), CadRemoteRun.Pause)
                 );
                 await scene.WaitForPrompt(p =>

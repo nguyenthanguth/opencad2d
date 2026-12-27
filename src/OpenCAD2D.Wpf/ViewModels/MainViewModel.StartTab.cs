@@ -95,8 +95,20 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<CadMenuItemViewModel> StartTemplateMenu() =>
             TemplateItems(ReadTemplates(_settings.QnewTemplate, _settings.EffectiveTemplateFolder));
 
+        /// <summary>Reads QNEW's template and the templates of a folder; a test reads slowly here.</summary>
+        internal Func<string, string, (string Chosen, IReadOnlyList<string> Found)> TemplateReader { get; set; } =
+            ReadTemplates;
+
         /// <summary>The thread that read the template folder last for <see cref="StartTemplateMenuAsync"/>.</summary>
         internal int TemplatesReadOnThread { get; private set; }
+
+        // How long the menu waits for the folder before it opens without it: a local folder is read well within it.
+        private const int TemplateMenuWaitsMilliseconds = 200;
+
+        // The read of the template folder under way or last done, and what the last one found, each with what it was asked
+        // for: a second click while a folder is read starts no second read.
+        private ((string, string) Asked, Task<(string Chosen, IReadOnlyList<string> Found)> Read) _templateRead;
+        private ((string, string) Asked, (string Chosen, IReadOnlyList<string> Found) Read)? _templatesKnown;
 
         /// <summary>
         /// <see cref="StartTemplateMenu"/> with the template folder read off the window's thread, as a folder on a share that
@@ -104,15 +116,70 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal async Task<IReadOnlyList<CadMenuItemViewModel>> StartTemplateMenuAsync()
         {
-            string named = _settings.QnewTemplate;
-            string folder = _settings.EffectiveTemplateFolder;
-            return TemplateItems(
-                await Task.Run(() =>
-                {
-                    TemplatesReadOnThread = Environment.CurrentManagedThreadId;
-                    return ReadTemplates(named, folder);
-                })
+            (string, string) asked = (_settings.QnewTemplate, _settings.EffectiveTemplateFolder);
+            return TemplateItems(Known(asked, await ReadingTemplates(asked)));
+        }
+
+        /// <summary>
+        /// The list of the ▾ beside New as it can be shown now: the whole list where the folder is read within 200
+        /// milliseconds, and <paramref name="rest"/> null; else what was last read of it, "Reading the template folder…" and
+        /// "Browse templates…", and <paramref name="rest"/> gives the whole list when the folder has answered, which on a share
+        /// that is gone takes some 20 seconds.
+        /// </summary>
+        /// <param name="rest">The whole list when it comes; null where the items given are whole.</param>
+        /// <returns>The items.</returns>
+        internal IReadOnlyList<CadMenuItemViewModel> StartTemplateMenuAtOnce(
+            out Task<IReadOnlyList<CadMenuItemViewModel>> rest
+        )
+        {
+            (string, string) asked = (_settings.QnewTemplate, _settings.EffectiveTemplateFolder);
+            Task<(string Chosen, IReadOnlyList<string> Found)> reading = ReadingTemplates(asked);
+
+            if (Task.WaitAny(new Task[] { reading }, TemplateMenuWaitsMilliseconds) == 0)
+            {
+                rest = null;
+                return TemplateItems(Known(asked, reading.GetAwaiter().GetResult()));
+            }
+
+            rest = StartTemplateMenuAsync();
+            (string Chosen, IReadOnlyList<string> Found) known =
+                _templatesKnown is var (of, read) && of == asked ? read : (null, new string[0]);
+            var items = TemplateItems(known).ToList();
+
+            // Before "Browse templates…", under what is known.
+            items.Insert(
+                items.Count - 1,
+                new CadMenuItemViewModel("Reading the template folder…", () => { }, false, "It has not answered yet.")
             );
+            return items;
+        }
+
+        private Task<(string Chosen, IReadOnlyList<string> Found)> ReadingTemplates((string, string) asked)
+        {
+            if (_templateRead.Read == null || _templateRead.Read.IsCompleted || _templateRead.Asked != asked)
+            {
+                Func<string, string, (string, IReadOnlyList<string>)> reader = TemplateReader;
+                (string named, string folder) = asked;
+                _templateRead = (
+                    asked,
+                    Task.Run(() =>
+                    {
+                        TemplatesReadOnThread = Environment.CurrentManagedThreadId;
+                        return reader(named, folder);
+                    })
+                );
+            }
+
+            return _templateRead.Read;
+        }
+
+        private (string Chosen, IReadOnlyList<string> Found) Known(
+            (string, string) asked,
+            (string Chosen, IReadOnlyList<string> Found) read
+        )
+        {
+            _templatesKnown = (asked, read);
+            return read;
         }
 
         // QNEW's template and the templates of the folder: what of the menu is read from the disk.

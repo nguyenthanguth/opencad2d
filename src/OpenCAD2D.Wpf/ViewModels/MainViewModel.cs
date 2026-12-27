@@ -2630,7 +2630,10 @@ namespace OpenCAD2D.Wpf
                 if (_saveAsTemplate)
                 {
                     string templates = _settings.EffectiveTemplateFolder;
-                    file = CreateTemplateFolder(templates) ? System.IO.Path.Combine(templates, name) : name;
+                    file =
+                        CadShareProbe.Shared.Answers(templates) && CreateTemplateFolder(templates)
+                            ? System.IO.Path.Combine(templates, name)
+                            : name;
                 }
                 else if (folder != null)
                 {

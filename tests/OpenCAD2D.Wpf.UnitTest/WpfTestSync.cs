@@ -125,7 +125,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             int seconds = PythonWindowKit.GiveUpSeconds
         )
         {
-            Task<T> sent = Task.Run(work);
+            Task<T> sent = OwnThread.Run(work);
             var frame = new DispatcherFrame();
             sent.ContinueWith(_ => frame.Continue = false, TaskContinuationOptions.ExecuteSynchronously);
             DispatcherTimer timeout = new DispatcherTimer(

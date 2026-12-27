@@ -677,7 +677,7 @@ namespace OpenCAD2D.Wpf
 
         private static IEnumerable<string> Drawings(string folder)
         {
-            if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+            if (string.IsNullOrWhiteSpace(folder) || !CadShareProbe.Shared.Answers(folder) || !Directory.Exists(folder))
             {
                 return new string[0];
             }

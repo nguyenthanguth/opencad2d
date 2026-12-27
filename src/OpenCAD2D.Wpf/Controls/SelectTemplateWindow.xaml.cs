@@ -53,7 +53,7 @@ namespace OpenCAD2D.Wpf
                 Filter = "Drawing Template (*.dwt)|*.dwt|Drawing (*.dwg)|*.dwg|DXF (*.dxf)|*.dxf",
             };
 
-            if (Directory.Exists(folder))
+            if (CadShareProbe.Shared.Answers(folder) && Directory.Exists(folder))
             {
                 dialog.InitialDirectory = folder;
             }

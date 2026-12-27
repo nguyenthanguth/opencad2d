@@ -260,7 +260,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 bool ran = false;
                 Task sent = null;
                 WpfTestSync.WaitForBackgroundPost(
-                    () => sent = Task.Run(() => host.Invoke(() => ran = true)),
+                    () => sent = OwnThread.Run(() => host.Invoke(() => ran = true)),
                     "Remote host Invoke during SaveAs"
                 );
 
