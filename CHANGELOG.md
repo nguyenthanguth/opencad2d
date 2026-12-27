@@ -143,10 +143,11 @@ Sides, Show History, Record History), and in `getpropertyvalue`, `setpropertyval
 2021's names. A size set makes the body again where it stands, one undo step: a box 10 long set to 16 keeps its middle.
 A length of -5 is refused with "Value must be positive and nonzero."
 
-**NEW.** Block parameters have more of their options: the base location of a polar parameter, the base angle of a
-rotation parameter (BPARAMETER's `Base angle`), the base point type of a scale or rotate action (BACTION's `Base type`,
-Dependent or Independent) and the distance an XY parameter's move follows (`XY`: X, Y or XY), also as rows of
-Properties in the Block Editor. A value cannot yet be set on the INSERT of a polar parameter measured from its middle.
+**NEW.** Block parameters have more of their options: the base angle of a rotation parameter (BPARAMETER's `Base angle`),
+and as rows of Properties in the Block Editor the base type of a scale or rotate action (Dependent or Independent) and
+the distance an XY parameter's move follows (X, Y or XY). A value cannot yet be set on the INSERT of a polar parameter
+measured from its middle.
+
 **FIXED.** What AutoLISP writes that AutoCAD 2021 takes is taken: `entmod` and `entmake` to a layer named with a `|`
 (`x|y` is made, and saved as `x_y`; `entmod` did nothing and said nothing); `entmake` of a TEXT, MTEXT or ATTDEF of height 0 or below takes
 TEXTSIZE; `setpropertyvalue` takes a layer's `Color` -1 to -255 (the layer is off), a `LineWeight` of nil, T or a point,
