@@ -906,7 +906,7 @@ namespace OpenCAD2D
         /// Puts the INSERT that keeps the solids of an exploded reference, placed and drawn as the reference was, of a new
         /// anonymous block *E that holds them as the reference's block does.
         /// </summary>
-        private static void AppendSolidsLeft(
+        private static DxfBlockReference AppendSolidsLeft(
             CadEditScope s,
             CadSpace space,
             DxfBlockReference insert,
@@ -939,6 +939,7 @@ namespace OpenCAD2D
                 Transparency = insert.Transparency,
             };
             s.Append(space, left);
+            return left;
         }
 
         /// <summary>
@@ -1153,7 +1154,8 @@ namespace OpenCAD2D
             Dictionary<string, string> styles,
             int disassociatedHatches,
             int widePolylines = 0,
-            ICollection<DxfEntity> added = null
+            ICollection<DxfEntity> added = null,
+            Action<DxfEntity, DxfEntity> dressSolidsLeft = null
         )
         {
             var planned = new List<CadEditRecord>(parts.Count);
@@ -1202,7 +1204,8 @@ namespace OpenCAD2D
                     // Before the pieces, as AutoCAD 2021 gives the INSERT of the solids left the earlier handle.
                     if (SolidsHeld(c, entity) is List<DxfEntity> solids)
                     {
-                        AppendSolidsLeft(s, space, (DxfBlockReference)entity, solids);
+                        DxfBlockReference left = AppendSolidsLeft(s, space, (DxfBlockReference)entity, solids);
+                        dressSolidsLeft?.Invoke(entity, left);
                     }
 
                     foreach (DxfEntity piece in pieces)
@@ -1839,6 +1842,7 @@ namespace OpenCAD2D
             var styles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             int disassociatedHatches = 0;
             int nonUniformBlocked = 0;
+            int refused = 0;
 
             void ApplyXPlodeProperties(DxfEntity source, IReadOnlyList<DxfEntity> pieces)
             {
@@ -1906,14 +1910,25 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                IReadOnlyList<DxfEntity> pieces = ResolveExplodePieces(
-                    c,
-                    handle,
-                    entity,
-                    cached,
-                    styles,
-                    ref disassociatedHatches
-                );
+                IReadOnlyList<DxfEntity> pieces;
+
+                // A block of solids scaled unlike is answered as EXPLODE answers it.
+                if (SolidsHeld(c, entity) != null)
+                {
+                    pieces = TryExplodePieces(c, entity, styles, leavingSolids: true);
+
+                    if (pieces == null)
+                    {
+                        c.Write("Cannot explode that block.");
+                        continue;
+                    }
+
+                    refused++;
+                }
+                else
+                {
+                    pieces = ResolveExplodePieces(c, handle, entity, cached, styles, ref disassociatedHatches);
+                }
 
                 if (pieces == null)
                 {
@@ -1924,9 +1939,18 @@ namespace OpenCAD2D
                 parts.Add(new KeyValuePair<string, IReadOnlyList<DxfEntity>>(handle, pieces));
             }
 
+            WriteExplodeRefusals(c, 0, 0, 0, 0, refused);
+
             if (parts.Count > 0)
             {
-                CadEditResult applied = ApplyExplodedParts(c, parts, styles, disassociatedHatches);
+                // The INSERT that keeps the solids of a block is given what the pieces are, as AutoCAD 2021 gives it.
+                CadEditResult applied = ApplyExplodedParts(
+                    c,
+                    parts,
+                    styles,
+                    disassociatedHatches,
+                    dressSolidsLeft: (source, left) => ApplyXPlodeProperties(source, new[] { left })
+                );
 
                 if (applied.Succeeded)
                 {

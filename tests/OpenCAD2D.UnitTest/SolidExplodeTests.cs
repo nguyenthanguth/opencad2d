@@ -151,6 +151,38 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void XPlode_ABlockOfSolidsScaledUnevenlyCannotBeExploded()
+        {
+            CadCommandSession session = Start(Inserted(2, 3, 2, line: false));
+
+            Run(session, "XPLODE");
+            Run(session, new[] { Handle(session) }, Enter);
+            Run(session, "E");
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(new[] { "INSERT" }, Kinds(session));
+            Assert.Contains("Cannot explode that block.", session.History);
+        }
+
+        [Fact]
+        public void XPlode_GivesItsColourToThePiecesAndToTheSolidsLeft()
+        {
+            CadCommandSession session = Start(Inserted(2, 3, 2, line: true));
+
+            Run(session, "XPLODE");
+            Run(session, new[] { Handle(session) }, Enter);
+            Run(session, "C", "1");
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(new[] { "INSERT", "LINE" }, Kinds(session));
+            Assert.All(session.Document.ModelSpace.Block, e => Assert.Equal(1, e.Color.ColorIndex));
+            Assert.Contains("1 was not able to be exploded.", session.History);
+            Assert.Contains("Object exploded with color of red.", session.History);
+            Run(session, "U");
+            Assert.Equal("PART", ((DxfBlockReference)session.Document.ModelSpace.Block.Single()).Name);
+        }
+
+        [Fact]
         public void Explode_TheBlockOfTheSolidsLeftIsReadBackFromDxfAndDwg()
         {
             CadCommandSession session = Start(Inserted(2, 3, 2, line: true));

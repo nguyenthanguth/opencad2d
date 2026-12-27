@@ -7,6 +7,7 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **NEW.** EXPLODE breaks 3D solids, as AutoCAD 2021 does: flat faces into REGIONs, curved ones into SURFACEs, with the
 solid's layer, colour, linetype and lineweight. Of a block scaled unlike along its axes that holds solids, what else it holds
 comes out and the solids stay in an anonymous block `*E`; one that holds solids alone says `Cannot explode that block.`.
+XPLODE does the same, and gives what is chosen to that INSERT too.
 
 **NEW.** STLOUT and EXPORT of Lithography write 3D solids to a binary or text STL file, with AutoCAD's prompts, moved to the
 positive side as AutoCAD moves them. FACETRES (0.01 to 10, kept in a DWG) says how fine.

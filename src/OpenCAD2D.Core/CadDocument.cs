@@ -830,24 +830,29 @@ namespace OpenCAD2D
                 database.File.ReadDrawingAhead(cancellationToken);
             }
 
-            // What the conversion of a drawing of R12 said is told with what could not be read.
-            lost = lost.Concat(CadR12.Sentences(database)).ToArray();
-            var document = new CadDocument(WithHandles(database, cancellationToken), fileName, hasPath);
-            document.ReadLosses = lost.Concat(CadSolids.Opened(document.Database, cancellationToken)).ToArray();
+            return StoppedAtOnce(Make, cancellationToken);
 
-            // AutoCAD 2021 measures a fitted or aligned TEXT of a DXF anew on opening it, and saves what it measured.
-            if (!isDwg && !asStored)
+            CadDocument Make()
             {
-                DisplayBuilder.FitTextsAsRead(document, cancellationToken);
-            }
+                // What the conversion of a drawing of R12 said is told with what could not be read.
+                lost = lost.Concat(CadR12.Sentences(database)).ToArray();
+                var document = new CadDocument(WithHandles(database, cancellationToken), fileName, hasPath);
+                document.ReadLosses = lost.Concat(CadSolids.Opened(document.Database, cancellationToken)).ToArray();
 
-            // A template opened to be edited keeps its description: QSAVE writes it again, and Save As shows it.
-            if (isDwg && CadDrawingFile.IsTemplateName(fileName))
-            {
-                document.TemplateDescription = CadTemplate.DescriptionOf(path);
-            }
+                // AutoCAD 2021 measures a fitted or aligned TEXT of a DXF anew on opening it, and saves what it measured.
+                if (!isDwg && !asStored)
+                {
+                    DisplayBuilder.FitTextsAsRead(document, cancellationToken);
+                }
 
-            return document;
+                // A template opened to be edited keeps its description: QSAVE writes it again, and Save As shows it.
+                if (isDwg && CadDrawingFile.IsTemplateName(fileName))
+                {
+                    document.TemplateDescription = CadTemplate.DescriptionOf(path);
+                }
+
+                return document;
+            }
         }
 
         // AutoCAD 2021 refuses a drawing that gives one handle to two objects, and the two would be drawn as one here: the

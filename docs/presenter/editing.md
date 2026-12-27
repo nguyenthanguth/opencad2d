@@ -777,7 +777,8 @@ breaks into its curves. A SURFACE is left as it is and said why (AutoCAD breaks 
 cannot break. A block scaled alike, mirrored too, gives its solids moved with it. One scaled unlike along its axes cannot
 move them: what else it holds comes out, the solids stay in an INSERT of an anonymous block `*E`, placed as the reference
 was, and EXPLODE says `1 was not able to be exploded.`; where the block holds nothing else it says `Cannot explode that
-block.`, as AutoCAD does. STRETCH moves a solid or a region whole where its window holds one of its stretch points: the ends
+block.`, as AutoCAD does. XPLODE answers such a block the same way, and gives the colour, layer, linetype or lineweight
+chosen to the INSERT of the solids left too. STRETCH moves a solid or a region whole where its window holds one of its stretch points: the ends
 of its edges, the centres of its whole circles and ellipses, the apexes of cones and the centres of spheres and tori.
 
 

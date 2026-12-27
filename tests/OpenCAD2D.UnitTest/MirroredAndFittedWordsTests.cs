@@ -42,6 +42,33 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(atY, attribute.AlignmentPoint.Y, 9);
         }
 
+        [Fact]
+        public void Insert_ScaledToMirror_MirrorsStandingWordsInTheirOwnPlane()
+        {
+            CadDocument document = Blank();
+            var block = new DxfBlockTableRecord { Name = "STAND" };
+            document.Database.BlockTable.Add(block);
+
+            // Words standing in the XZ plane, facing -Y.
+            var definition = new DxfAttributeDefinition(new GeoPoint3(0, 0, 0), "VAL", "T", "p", null)
+            {
+                Height = 10,
+                Normal = new GeoVector3(0, -1, 0),
+            };
+            block.AppendEntity(definition);
+            CadCommandSession session = Session(document);
+            Run(session, "-INSERT", "STAND", "100,100", "-1", "1", "0", Enter);
+            Assert.False(session.IsRunning);
+            DxfAttributeReference attribute = document
+                .ModelSpace.Block.OfType<DxfBlockReference>()
+                .Single()
+                .AttributeCollection.Single();
+
+            // Seen from the other side, still standing on their baseline: not turned upside down.
+            Assert.Equal(1.0, attribute.Normal.Y, 9);
+            Assert.Equal(0.0, attribute.Rotation, 9);
+        }
+
         [Theory]
         [InlineData("A")]
         [InlineData("F")]
@@ -104,6 +131,9 @@ namespace OpenCAD2D.UnitTest
             {
                 var database = new DxfDatabase("AC1027");
 
+                // A font of Windows: a machine without AutoCAD's, as the one of CI, measures no txt.shx.
+                database.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "A", FileName = "arial.ttf" });
+
                 foreach (bool backwards in new[] { false, true })
                 {
                     var text = new DxfDBText
@@ -112,6 +142,7 @@ namespace OpenCAD2D.UnitTest
                         Height = 10.0,
                         HorizontalMode = DxfTextHorizontalMode.TextFit,
                         AlignmentPoint = new GeoPoint3(100, 0, 0),
+                        TextStyleName = "A",
                     };
                     database.ModelSpace.AppendEntity(text);
                     text.IsMirroredInX = backwards;

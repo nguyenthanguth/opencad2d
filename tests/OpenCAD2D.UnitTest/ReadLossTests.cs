@@ -11,6 +11,32 @@ namespace OpenCAD2D.UnitTest
         private const string NotRead = "its type is not read yet and it was left out.";
 
         [Fact]
+        public void OfAnExternalReference_WhatItLostIsSaidOnce()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "read-loss-" + Guid.NewGuid().ToString("N") + ".dwg");
+
+            try
+            {
+                DamagedDwg.Write(path);
+                CadCommandSession session = EditingDrawings.Session(EditingDrawings.Blank());
+
+                EditingDrawings.Run(session, "-XREF", "A", path);
+
+                for (int i = 0; i < 6 && session.IsRunning; i++)
+                {
+                    EditingDrawings.Run(session, EditingDrawings.Enter);
+                }
+
+                string said = "1 object of " + Path.GetFileName(path) + " could not be read (damaged 1).";
+                Assert.Single(session.History, line => line == said);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [Fact]
         public void TheTypesNotReadYet_AreCountedAndNamed_WithTheDamagedOnes()
         {
             Assert.Equal(

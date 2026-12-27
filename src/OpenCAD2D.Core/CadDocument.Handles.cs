@@ -38,25 +38,34 @@ namespace OpenCAD2D
                 return database;
             }
 
+            return AddHandles(database, stop);
+        }
+
+        /// <summary>
+        /// What makes a document of a drawing just read, stopped at once. Some of its steps, as the text split into its lines
+        /// where handles are added or the lists of the document made of 500 000 lines, take longer than an Esc may wait: where
+        /// the reading can be stopped they are waited for on a thread of their own, which a stop leaves to end by itself. The
+        /// drawing is this read's alone.
+        /// </summary>
+        private static CadDocument StoppedAtOnce(Func<CadDocument> make, CancellationToken stop)
+        {
             if (!stop.CanBeCanceled)
             {
-                return AddHandles(database, stop);
+                return make();
             }
 
-            // Some steps, as the text split into its lines, take longer than an Esc may wait: they are waited for on a thread
-            // of their own, which a stop leaves to end by itself. The drawing is this read's alone.
-            Task<DxfDatabase> adding = Task.Run(() => AddHandles(database, stop), stop);
+            Task<CadDocument> making = Task.Run(make, stop);
 
             try
             {
-                adding.Wait(stop);
+                making.Wait(stop);
             }
             catch (AggregateException)
             {
                 // Thrown again below as it was.
             }
 
-            return adding.GetAwaiter().GetResult();
+            return making.GetAwaiter().GetResult();
         }
 
         private static DxfDatabase AddHandles(DxfDatabase database, CancellationToken stop)

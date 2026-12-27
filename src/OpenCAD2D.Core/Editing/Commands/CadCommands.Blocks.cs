@@ -1053,16 +1053,15 @@ namespace OpenCAD2D
         /// The transformation that places the attribute of a definition of the block of an INSERT, for
         /// <c>DxfAttributeReference.SetAttributeFromBlock</c>. A reference that mirrors, one or three of its scales
         /// negative, mirrors the words of its attributes, as AutoCAD 2021's INSERT and ATTSYNC do, where the library alone
-        /// keeps them readable, as AutoCAD's <c>SetAttributeFromBlock</c> does: mirrored first across the plane the flat
-        /// words lie in, which leaves them where they are, the placing is a turn and no mirror, so no words are turned over
-        /// and they come out seen from below (normal 0, 0, -1).
+        /// keeps them readable, as AutoCAD's <c>SetAttributeFromBlock</c> does: mirrored first across the plane the words
+        /// lie in, which leaves them where they are, the placing is a turn and no mirror, so no words are turned over, and
+        /// flat ones come out seen from below (normal 0, 0, -1).
         /// </summary>
         private static GeoTransform3 AttributePlacing(DxfBlockReference insert, DxfAttributeDefinition definition)
         {
             GeoVector3 scales = insert.ScaleFactors;
             return scales.X * scales.Y * scales.Z < 0.0
-                ? insert.BlockTransform
-                    * GeoTransform3.Mirror(new GeoPlane3(definition.Position, new GeoVector3(0.0, 0.0, 1.0)))
+                ? insert.BlockTransform * GeoTransform3.Mirror(new GeoPlane3(definition.Position, definition.Normal))
                 : insert.BlockTransform;
         }
 
