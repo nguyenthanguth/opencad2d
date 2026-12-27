@@ -614,7 +614,7 @@ greys the bar, and the panel goes when the work has ended, after half a second a
 | OVERKILL, PURGE, DATAEXTRACTION | the drawing as before; no edit |
 | HATCH, -HATCH, BOUNDARY and SUPERHATCH, while the boundary of a picked point is traced | nothing made |
 | REGEN | the drawing drawn as before |
-| AUDIT, RECOVER | the drawing as before; the part being read ends first, the library giving no way to stop inside it |
+| AUDIT, RECOVER | the drawing, undo and redo as before; a stopped RECOVER opens nothing. Both show their percent; an AUDIT that has begun to fix is taken back once it has ended |
 | PUBLISH on the window's thread | the sheets already written; the rest not published |
 | opening a drawing | the drawing shown before |
 
@@ -1594,7 +1594,9 @@ search, the sort, the views and the drawings; Enter opens one and P pins it. The
 a canvas under 260 pixels high the line under the name goes and the whole scrolls. Matching AutoCAD's Start tab, the Properties panel and the status bar's
 cursor coordinates are hidden while no drawing is open (and View › Palettes › Properties, Ctrl+1 and typed `PROPERTIES` /
 `PROPERTIESCLOSE` are off there); when a drawing opens, Properties returns in the state it was last left in. OpenCAD2D, which has no extension, offers New ·
-Ctrl+N (QNEW) and its templates, and says "Ctrl+O opens a drawing, Ctrl+N starts a new drawing." on the command line. An extension may offer a new
+Ctrl+N (QNEW) and its templates, and says "Ctrl+O opens a drawing, Ctrl+N starts a new drawing." on the command line. While drawings are open behind the
+Start tab, a command or variable typed there is refused with "The Start tab takes no commands: click a drawing's tab, or
+type NEW or OPEN." (NEW, OPEN, QUIT and the window's other commands still run). An extension may offer a new
 document of its own, a `CadNewDocumentOffer` (its menu name, button text, tooltip, start-screen line, welcome line and what
 running it does) returned by `CadWorkspaceExtension.NewDocumentOffer`: the start screen then adds its button and calls NEW
 "Blank drawing", the New entry of the application menu lists it, and Ctrl+N runs it. A host that makes model drawings offers "New

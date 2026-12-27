@@ -509,6 +509,7 @@ namespace OpenCAD2D
                     options.PlotStyle ?? plot.EffectiveStyleSheet
                 );
                 canvas.PlotPreview.Viewport = CadViewportLayerEditor.SheetViewport(space)?.Handle;
+                canvas.PlotPreviewTransparency = plot.EffectivePlotTransparency;
             }
 
             return space;

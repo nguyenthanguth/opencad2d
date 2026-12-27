@@ -164,8 +164,6 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
-        [InlineData(40.0, "(command \"_.BREAK\" h \"30,0\" \"0,20\")", "This helix cannot be broken.")]
-        [InlineData(0.0, "(command \"_.BREAKATPOINT\" h \"30,0\")", "This helix cannot be broken.")]
         [InlineData(
             40.0,
             "(command \"_.LENGTHEN\" \"_DE\" 5.0 (list h '(30.0 0.0 0.0)) \"\")",
@@ -176,7 +174,6 @@ namespace OpenCAD2D.UnitTest
             "(command \"_.OFFSET\" 2.0 (list h '(30.0 0.0 0.0)) '(100.0 0.0 0.0) \"\")",
             "Cannot offset that object."
         )]
-        [InlineData(40.0, "(command \"_.REVERSE\" h \"\")", "A helix cannot be reversed here.")]
         [InlineData(0.0, "(command \"_.FILLET\" (list h '(30.0 0.0 0.0)))", "Unable to fillet curves.")]
         [InlineData(
             0.0,
@@ -200,7 +197,7 @@ namespace OpenCAD2D.UnitTest
             Eval(session, "(cdr (assoc 100 (entget h)))") + Eval(session, "(entget h)");
 
         [Fact]
-        public void TrimAndExtendLeaveItAndCutAndReachByIt()
+        public void TrimCutsItExtendLeavesItAndBothReachByIt()
         {
             CadCommandSession session = Made(out CadDocument document, out string handle, 0.0);
             string before = Groups(session);
@@ -211,8 +208,12 @@ namespace OpenCAD2D.UnitTest
             Run(session, "(command \"_.TRIM\" h \"\" (list m '(0.0 45.0 0.0)) \"\")");
             Near(new GeoPoint3(0, 28.3333, 0), line.EndPoint, 2E-3);
 
+            // The helix cut by that line, at (0, 28.333) a quarter turn in: what stands before it goes.
             Run(session, "(command \"_.TRIM\" m \"\" (list h '(30.0 0.0 0.0)) \"\")");
-            Assert.Contains(session.History, l => l.Contains("Cannot TRIM this object."));
+            Assert.Equal(2.75, Helix(document, handle).Turns, 2);
+            Run(session, "U");
+            Assert.Equal(3.0, Helix(document, handle).Turns, 9);
+            before = Groups(session);
 
             Run(session, "(progn (command \"_.LINE\" \"50,0\" \"35,0\" \"\") (setq n (entlast)) (princ))");
             var reach = (DxfLine)document.Database.ModelSpace.Last();

@@ -448,6 +448,7 @@ namespace OpenCAD2D
                 {
                     CircleOrigins(c, pickedCircle, placedAt, fixedAngle, out p1, out p2);
                     tied = CircleTies(c, pickedCircle, p1, p2);
+                    KeepCircleHeights(c, pickedCircle, p1, p2);
                 }
             }
 
@@ -487,6 +488,28 @@ namespace OpenCAD2D
             p2 = default;
             tied = new DxfOsnapPointRef[2];
             linearCircle = null;
+            KeepObjectHeights(c, entity);
+
+            // A segment of a 3D polyline is dimensioned as a line, and tied to the vertex it starts at.
+            if (entity is DxfPolyline3d path && pickedAt.HasValue)
+            {
+                if (
+                    !CadDimAssociation.TrySegmentAt(
+                        path,
+                        pickedAt.Value,
+                        out DxfPolylineVertex3d start,
+                        out DxfLine side
+                    )
+                )
+                {
+                    return false;
+                }
+
+                p1 = P2(side.StartPoint);
+                p2 = P2(side.EndPoint);
+                tied = CadDimAssociation.SegmentEnds(path, start, side);
+                return true;
+            }
 
             if (entity is DxfLine line)
             {
@@ -541,6 +564,7 @@ namespace OpenCAD2D
                 else
                 {
                     tied = CircleTies(c, circle, p1, p2);
+                    KeepCircleHeights(c, circle, p1, p2);
                 }
 
                 return true;
@@ -982,6 +1006,8 @@ namespace OpenCAD2D
 
                 double scale = CadDimAssociation.ViewportScale(vp);
 
+                KeepObjectHeights(c, picked);
+
                 if (picked is DxfCircle circle && circle.Radius > c.Session.Tolerance.EqualPoint)
                 {
                     GeoPoint3 center = vp != null ? P3(CadViewports.ToPaper(vp, P2(circle.Center))) : circle.Center;
@@ -1374,6 +1400,8 @@ namespace OpenCAD2D
                     c.Write("Object selected is not a line, arc or circle.");
                     yield break;
                 }
+
+                KeepObjectHeights(c, picked);
 
                 if (picked is DxfArc arc)
                 {
@@ -5855,12 +5883,79 @@ namespace OpenCAD2D
                 case DxfLineAngularDimension2 angle:
                     (angle.XLine1Start, angle.XLine1End, angle.XLine2Start, angle.XLine2End) = kept.Value;
                     break;
+                // A radius, a diameter and an arc length stand at the height of the circle they are of.
+                case DxfRadialDimension radial:
+                    radial.Center = AtHeight(radial.Center);
+                    radial.ChordPoint = new GeoPoint3(radial.ChordPoint.X, radial.ChordPoint.Y, radial.Center.Z);
+                    break;
+                case DxfDiametricDimension diametric:
+                    var middle = new GeoPoint3(
+                        (diametric.ChordPoint.X + diametric.FarChordPoint.X) / 2.0,
+                        (diametric.ChordPoint.Y + diametric.FarChordPoint.Y) / 2.0,
+                        diametric.ChordPoint.Z
+                    );
+                    double height = AtHeight(middle).Z;
+                    diametric.ChordPoint = new GeoPoint3(diametric.ChordPoint.X, diametric.ChordPoint.Y, height);
+                    diametric.FarChordPoint = new GeoPoint3(
+                        diametric.FarChordPoint.X,
+                        diametric.FarChordPoint.Y,
+                        height
+                    );
+                    break;
+                case DxfArcDimension length:
+                    length.CenterPoint = AtHeight(length.CenterPoint);
+                    double at = length.CenterPoint.Z;
+                    length.XLine1Point = new GeoPoint3(length.XLine1Point.X, length.XLine1Point.Y, at);
+                    length.XLine2Point = new GeoPoint3(length.XLine2Point.X, length.XLine2Point.Y, at);
+                    break;
                 case DxfOrdinateDimension ordinate:
                     ordinate.Origin = new GeoPoint3(ordinate.Origin.X, ordinate.Origin.Y, c.Session.Ucs.Origin.Z);
                     ordinate.DefiningPoint = AtHeight(ordinate.DefiningPoint);
                     ordinate.LeaderEndPoint = AtHeight(ordinate.LeaderEndPoint);
                     break;
             }
+        }
+
+        // The heights of an object picked to dimension, which its dimension's points stand at, as AutoCAD 2021 keeps them: a
+        // line from (0, 0, 7) to (50, 0, 9) has its origins at 7 and 9 and the line at the elevation.
+        private static void KeepObjectHeights(CadCommandContext c, DxfEntity picked)
+        {
+            switch (picked)
+            {
+                case DxfLine line:
+                    c.PointHeights.Add(line.StartPoint);
+                    c.PointHeights.Add(line.EndPoint);
+                    break;
+                case DxfCircle circle:
+                    c.PointHeights.Add(circle.Center);
+                    break;
+                case DxfArc arc:
+                    c.PointHeights.Add(arc.Center);
+                    c.PointHeights.Add(arc.StartPoint);
+                    c.PointHeights.Add(arc.EndPoint);
+                    break;
+                case DxfPolyline polyline:
+                    for (int i = 0; i < polyline.NumberOfVertices; i++)
+                    {
+                        c.PointHeights.Add(polyline.GetPoint3dAt(i));
+                    }
+
+                    break;
+                case DxfPolyline3d path:
+                    foreach (DxfPolylineVertex3d vertex in path)
+                    {
+                        c.PointHeights.Add(vertex.Position);
+                    }
+
+                    break;
+            }
+        }
+
+        // The ends of a picked circle's diameter stand at its height, as the points of any picked object do.
+        private static void KeepCircleHeights(CadCommandContext c, DxfCircle circle, GeoPoint2 p1, GeoPoint2 p2)
+        {
+            c.PointHeights.Add(new GeoPoint3(p1.X, p1.Y, circle.Center.Z));
+            c.PointHeights.Add(new GeoPoint3(p2.X, p2.Y, circle.Center.Z));
         }
 
         // The origins of a dimension a row goes on from, whose heights the next one takes over.

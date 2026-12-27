@@ -4,6 +4,88 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** AUDIT and RECOVER show how far they are, a percent and a bar on the panel of the long work, and Esc stops them
+inside the reading: a stopped AUDIT leaves drawing, undo and redo as they were, a stopped RECOVER, OPEN of a damaged
+file among them, opens nothing.
+
+**NEW.** BREAK, BREAKATPOINT, TRIM, EXTRIM, REVERSE and JOIN take a HELIX, as AutoCAD 2021: cut, its pieces are
+helixes; reversed, it starts where it ended; joined, it and what meets it are a spline.
+
+**FIXED.** A helix or a spline of points at several heights in a block tilted out of the plan, mirrored or scaled
+unevenly was drawn, snapped and gripped beside where it stands (in the measured case 14 off for a helix 40 high), and END
+of a helix in a plain block gave a wrong height (16.19 for 40).
+
+**FIXED.** A snap in a block whose objects lie at several heights could take another object's height (END of a line at 5
+with an ellipse, a solid or a leader at 20 over it gave 20), or in a tilted block miss the plane of a polyline by the
+height of its first vertex.
+
+**FIXED.** BREAK and BREAKATPOINT cut a sloping line, 3D polyline or spline where the typed point is seen from above, as
+AutoCAD 2021: the line from (0, 0, 0) to (100, 0, 100) broken at `80,0` was cut at (40, 0, 40).
+
+**BREAKING.** A routine's `(command "_.JOIN" ...)` takes its first object as the source, as AutoCAD 2021: a line source
+takes lines only, and `(command "_.JOIN" set "")` joins nothing. Typed, JOIN still joins what is picked at once.
+
+**FIXED.** The words of a dimension with a letter its font lacks (U+4E2D in Arial) stood 1.875 above the line in the
+app; AutoCAD 2021 and now the app set them 2.2661 up.
+**CHANGED.** U, UNDO, REDO and MREDO let go of the objects selected before them, as AutoCAD 2021 does: after `SELECT L`
+and U, ERASE asks "Select objects:"; it took the object SELECT had taken.
+
+**FIXED.** `entdel` brings back an object a command such as ERASE took, under its own handle, and OOPS then brings the
+others of that erase; it gave nil. An erased object of a locked layer is left (nil), one `entdel` itself erased too, which
+came back. `MREDO` `Last` after a U of typed changes alone says nothing the first time, as AutoCAD does; it said "The last
+UNDO operation has been already redone.".
+
+**FIXED.** A handle is not given twice in a session, as AutoCAD 2021 gives none: after U the next object was given the
+handle of the object taken back, so that an entity name, a handle or a selection kept by a routine or a program pointed at
+another object. `(entget old)` and `(handent)` now give nil. `$HANDSEED` stays above every handle given: a LINE undone,
+the drawing saved and opened again, the next LINE has a handle of its own. REDO brings an object back under its own.
+
+**FIXED.** A layout a program makes with no paper named in an imperial drawing (`CadLayouts.Add` with null, MCP
+`create_layout` and `layout_wizard`, the Remote library, Python `layouts.add`) is ANSI A in inches, as LAYOUT New makes
+it; it was ISO A3 in millimetres. A paper named is taken as it is.
+
+**FIXED.** A line a program types (Remote, MCP, the command line) whose long work Esc stops drops the words after it;
+they went on to the Command prompt.
+
+**FIXED.** A picture with plot styles displayed (`PlotPreview`) is transparent only where the page setup plots
+transparency, lines, fills, gradients and images alike; lines were opaque while gradients and images kept the screen's
+transparency.
+
+**FIXED.** A word typed on the Start tab with drawings open says "The Start tab takes no commands: click a drawing's tab,
+or type NEW or OPEN.", not "No drawing is open". The Start tab's template list is read off the window's thread.
+**FIXED.** Dimensions as AutoCAD 2021 draws them: the grip of an angle's or an arc length's words puts the arc through
+the point and the words above it (DIMTMOVE 0); an arc length with one end off the circle draws that extension line from
+the end; jogged words under DIMTMOVE 2 stand at their point, and DIMTEDIT keeps the point given past the rim; radius
+and diameter words put just past the circle under DIMTMOVE 1 go out clear of the arrowhead; a dimension of a picked
+object stands at the object's heights; TRIM and EXTEND of a dimension no longer take edges inside blocks.
+
+**FIXED.** An origin of a linear or aligned dimension dragged by its grip keeps the line through the point it had (or,
+under DIMTMOVE 0, through words put by hand), and an end of the line dragged takes hand-placed words the whole way
+under DIMTMOVE 0 and leaves them under 1 and 2, as AutoCAD 2021. DIMLINEAR and DIMALIGNED of a picked circle at a
+height keep its height at their origins.
+
+**NEW.** Associative dimensions on the vertices and segments of 3D polylines; PEDIT Insert and Straighten leave each
+tie on its vertex.
+
+**FIXED.** A constraint on a side of a polyline that AutoCAD 2021 wrote, which names the side by the identifiers of its
+two vertices alone, is read and kept; an edit used to drop every constraint of such a drawing.
+
+**FIXED.** Constraints on the straight segments of polylines with arcs are solved and kept through ERASE, STRETCH and
+grips, which used to drop them; those segments can be constrained.
+
+**FIXED.** LAYUNISO shows the layout its LAYISO was given in. `CadBoundaryFinder.FromObjects` joins open objects by
+their plan, at any heights, as a pattern hatch does.
+**NEW.** Regions edged by splines. REGION takes closed and open splines, BOUNDARY and `HPBOUNDRETAIN` make regions of
+spline loops, and UNION, SUBTRACT, INTERSECT, MASSPROP, AREA, LIST, HATCH, EXPLODE, viewport clipping, WBLOCK and
+REFEDIT take such a region. MASSPROP integrates a spline knot span by knot span and gives the box of its control
+points, as AutoCAD 2021 does. A spline that crosses itself or has a cusp is refused. BOUNDARY
+makes no region of an area where other objects cut a spline and the cut cannot be taken back to the curve, as before;
+AutoCAD 2021 makes one there.
+
+**CHANGED.** MASSPROP of regions with many arcs is faster: twenty runs on the union of 100 discs (360 arcs) take 0.36 s where they took 1.5 s on .NET Framework 4.8, and 0.24 s where they took 0.6 s on .NET 10.
+
+**FIXED.** A viewport clipped by a region with a spline edge, as one AutoCAD made, showed the chord of the spline.
+
 **NEW.** A table broken into pieces is handled as one table. Selected, it has its grips on the first piece and a grip
 at the top left of each later one (with Manual heights one at its bottom too). The breaking grip sets the break
 height, at most the table's own: dragged from 27 under the top to 40, the pieces hold 40. As in AutoCAD 2021 it breaks

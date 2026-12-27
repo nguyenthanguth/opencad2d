@@ -73,6 +73,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                 string[] all = model.Document.ModelSpace.Block.Select(e => e.Handle).ToArray();
                 model.Document.Selection.Set(all);
 
+                // U lets go of the objects selected, as in AutoCAD 2021.
+                void UndoAndSelectAgain()
+                {
+                    string kind = model.SelectedKind;
+                    Assert.True(model.Undo());
+                    Assert.Equal(0, model.Document.Selection.Count);
+                    model.Document.Selection.Set(all);
+                    model.SelectedKind = kind;
+                }
+
                 Assert.Equal(
                     new[]
                     {
@@ -93,7 +103,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(Row(model, "Underlay Adjust", "Monochrome").HasOptions);
                 Row(model, "Geometry", "Scale").Value = "4";
                 Assert.Equal("4.0000", Row(model, "Geometry", "Scale").Value);
-                Assert.True(model.Undo());
+                UndoAndSelectAgain();
                 Assert.Equal("2.0000", Row(model, "Geometry", "Scale").Value);
 
                 // Raster Image: Position X edit and undo.
@@ -102,7 +112,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(Row(model, "Misc", "Show image").HasOptions);
                 Row(model, "Geometry", "Position X").Value = "25";
                 Assert.Equal("25.0000", Row(model, "Geometry", "Position X").Value);
-                Assert.True(model.Undo());
+                UndoAndSelectAgain();
                 Assert.Equal("10.0000", Row(model, "Geometry", "Position X").Value);
 
                 // 2D Polyline: Current vertex + Vertex X edit and undo.
@@ -112,7 +122,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Row(model, "Geometry", "Current vertex").Value = "2";
                 Row(model, "Geometry", "Vertex X").Value = "45";
                 Assert.Equal("45.0000", Row(model, "Geometry", "Vertex X").Value);
-                Assert.True(model.Undo());
+                UndoAndSelectAgain();
+                Row(model, "Geometry", "Current vertex").Value = "2";
                 Assert.Equal("30.0000", Row(model, "Geometry", "Vertex X").Value);
 
                 // 3D Polyline: Vertex Z edit and undo.
@@ -121,7 +132,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Row(model, "Geometry", "Current vertex").Value = "2";
                 Row(model, "Geometry", "Vertex Z").Value = "50";
                 Assert.Equal("50.0000", Row(model, "Geometry", "Vertex Z").Value);
-                Assert.True(model.Undo());
+                UndoAndSelectAgain();
+                Row(model, "Geometry", "Current vertex").Value = "2";
                 Assert.Equal("30.0000", Row(model, "Geometry", "Vertex Z").Value);
 
                 // 3D Face: Edge 1 dropdown edit and undo.
@@ -130,7 +142,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(Row(model, "Misc", "Edge 1").HasOptions);
                 Row(model, "Misc", "Edge 1").Value = "Hidden";
                 Assert.Equal("Hidden", Row(model, "Misc", "Edge 1").Value);
-                Assert.True(model.Undo());
+                UndoAndSelectAgain();
                 Assert.Equal("Visible", Row(model, "Misc", "Edge 1").Value);
             }
         }

@@ -141,8 +141,18 @@ namespace OpenCAD2D
         internal int LastUndoBatch
         {
             get => _lastUndoBatch;
-            set => _lastUndoBatch = value;
+            set
+            {
+                _lastUndoBatch = value;
+                LastUndoTookBaseOnly = false;
+            }
         }
+
+        /// <summary>
+        /// Gets or sets whether the last U or UNDO took only what was changed before the drawing had a step: MREDO Last after it
+        /// puts nothing again and says nothing the first time, as AutoCAD 2021 does.
+        /// </summary>
+        internal bool LastUndoTookBaseOnly { get; set; }
 
         /// <summary>Gets whether the top active undo mark stands at the current undo position.</summary>
         internal bool HasUndoMarkAtPosition => _undoMarks.Count > 0 && _undoMarks[_undoMarks.Count - 1] == _position;

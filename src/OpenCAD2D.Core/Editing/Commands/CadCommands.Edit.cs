@@ -2962,6 +2962,13 @@ namespace OpenCAD2D
                 c.Write(single ? "Requires an integer value 1, or option keyword." : refused);
             }
 
+            // Every option of UNDO, as U, REDO and MREDO, lets go of the objects selected before it (AutoCAD 2021). A program's
+            // BEgin and End group the lines it types itself: the user's selection is not the program's to drop.
+            if (!(c.Session.IsProgramFeeding && (c.Input.Is("BEgin") || c.Input.Is("End"))))
+            {
+                c.Document.Selection.Clear();
+            }
+
             if (c.Input.Is("Control"))
             {
                 c.Session.CloseGroup();
@@ -3112,6 +3119,7 @@ namespace OpenCAD2D
                 if (names.Count == 0)
                 {
                     c.Document.LastUndoBatch = 0;
+                    c.Document.LastUndoTookBaseOnly = tookBase;
                 }
             }
         }
@@ -3134,6 +3142,8 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> UndoOne(CadCommandContext c)
         {
+            c.Document.Selection.Clear();
+
             // UNDO Control None turns U off; UNDO, which asks the control option then, turns it on again.
             if (c.Document.UndoControl == CadUndoControl.None)
             {
@@ -3270,6 +3280,7 @@ namespace OpenCAD2D
                 if (names.Count == 0)
                 {
                     c.Document.LastUndoBatch = 0;
+                    c.Document.LastUndoTookBaseOnly = tookBase;
                 }
             }
         }
@@ -3334,6 +3345,8 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Redo(CadCommandContext c)
         {
+            c.Document.Selection.Clear();
+
             // UNDO Control None turns REDO off as it does U; under One the step just undone is put again, and "Nothing to redo" says a list made before One was set.
             if (c.Document.UndoControl == CadUndoControl.None)
             {
@@ -3368,6 +3381,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> MultiRedo(CadCommandContext c)
         {
             const string refused = "Requires an integer between 1 and 32767, or option keyword.";
+            c.Document.Selection.Clear();
 
             if (c.Document.UndoControl == CadUndoControl.None)
             {
@@ -3397,6 +3411,12 @@ namespace OpenCAD2D
             {
                 c.Session.CancelGroup();
                 int batch = c.Document.LastUndoBatch;
+
+                if (batch <= 0 && c.Document.LastUndoTookBaseOnly)
+                {
+                    c.Document.LastUndoTookBaseOnly = false;
+                    yield break;
+                }
 
                 if (batch <= 0)
                 {

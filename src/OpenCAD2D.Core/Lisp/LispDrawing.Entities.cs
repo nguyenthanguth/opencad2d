@@ -1621,9 +1621,12 @@ namespace OpenCAD2D.Lisp
 
             if (entity == null)
             {
-                return state.Erased.TryGetValue(handle, out var kept) && Restore(session, state, handle, kept)
-                    ? name
-                    : null;
+                if (state.Erased.TryGetValue(handle, out var kept))
+                {
+                    return Restore(session, state, handle, kept, evenLocked) ? name : null;
+                }
+
+                return Unerase(session, handle, evenLocked) ? name : null;
             }
 
             // An entity on a locked layer is not erased (AutoCAD 2021, review V6 probe p1: nil, the line stays).
@@ -1716,6 +1719,38 @@ namespace OpenCAD2D.Lisp
             }
 
             return name;
+        }
+
+        // What a command erased comes back under its handle, where it stood, as AutoCAD 2021's entdel brings any erased object
+        // back; only while the drawing still holds it (the library keeps the objects of the last erase for OOPS).
+        private static bool Unerase(CadCommandSession session, string handle, bool evenLocked)
+        {
+            CadDocument document = session.Document;
+            DxfEntity gone = ErasedEntity(document, handle);
+
+            if (
+                gone == null
+                || !gone.IsErased
+                || !TryErasedByCommand(document, handle, out ErasedPlace place)
+                || !(document.Spaces.FirstOrDefault(s => ReferenceEquals(s.Block, place.Block)) is CadSpace space)
+                || document.Database.UneraseRefusal(gone) != null
+                // As a live one, an erased object of a locked layer is left (AutoCAD 2021: nil).
+                || (!evenLocked && OnLockedLayer(document, gone))
+            )
+            {
+                return false;
+            }
+
+            session.OpenLispStep();
+            return session
+                .Apply("ERASE", null, s =>
+                {
+                    // As OOPS: nothing held back while it comes back, or a layout made this session saves it twice.
+                    s.Database.File.StopBulkPlace();
+                    s.Database.UneraseObjects(new[] { gone });
+                    s.Unerased(space, gone);
+                })
+                .Succeeded;
         }
 
         /// <summary>
@@ -2153,7 +2188,8 @@ namespace OpenCAD2D.Lisp
             CadCommandSession session,
             DrawingState state,
             string handle,
-            KeyValuePair<CadClipboardData, string> kept
+            KeyValuePair<CadClipboardData, string> kept,
+            bool evenLocked
         )
         {
             CadDocument document = session.Document;
@@ -2175,6 +2211,12 @@ namespace OpenCAD2D.Lisp
             foreach (DxfEntity entity in fragment.ModelSpace)
             {
                 held.Add(entity);
+            }
+
+            // Erased before its layer was locked, it is left as a live one on that layer is (AutoCAD 2021: nil).
+            if (!evenLocked && held.Count > 0 && CadLayerEditor.IsLocked(document.Database, held[0].Layer))
+            {
+                return false;
             }
 
             // A leader's note was copied with it. The note still stands in the drawing, so the copy's own is let go of, and the

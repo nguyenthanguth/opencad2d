@@ -431,10 +431,11 @@ namespace OpenCAD2D.UnitTest
 
         // AutoCAD 2021 (accoreconsole, -HATCH Select objects, 2026-12-27): the two close their area in plan where they are
         // selected head to tail, the chord running from the spline's end to its start, and not the chord run the other way,
-        // their ends standing 30 and 20 apart in height.
+        // their ends standing 30 and 20 apart in height, for a solid or gradient fill. FromObjects takes no fill, and for a
+        // pattern, the default, AutoCAD does not mind the heights: they close either way round.
         [Theory]
         [InlineData(false, 1)]
-        [InlineData(true, 0)]
+        [InlineData(true, 1)]
         public void APlanarSplineOffTheFloorAndALineBetweenItsEnds_SelectedTogether_LoopOnlyHeadToTail(
             bool back,
             int made

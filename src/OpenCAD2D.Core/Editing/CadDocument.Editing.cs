@@ -503,6 +503,7 @@ namespace OpenCAD2D
 
             _shownState = null;
             StopReading();
+            PassGivenHandles();
 
             // The edits of entities whose owner records its own (a mark moved, a dimension's text overridden) go to the owner
             // first, joining this edit's undo step; the owner's own writes, made while it applies, are not handed over again.
@@ -1402,6 +1403,7 @@ namespace OpenCAD2D
                 return false;
             }
 
+            NoteGivenHandles();
             List<CadUndoStep> undone = StepsToUndo(out int position);
             _position = position;
             UndoneWasBase = undone.Exists(s => s.IsBase);
@@ -1874,6 +1876,7 @@ namespace OpenCAD2D
             try
             {
                 _shownState = null;
+                PassGivenHandles();
                 _ucs?.WriteTo(Database);
                 _tiles?.WriteTo(Database);
                 CadDocumentTimes.SaveSnapshot timeSnapshot = Times.CaptureSnapshot();
@@ -2200,6 +2203,7 @@ namespace OpenCAD2D
 
             // A copy over the drawing's own file is refused as a save of it is.
             ThrowIfWriteProtected(CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path)));
+            PassGivenHandles();
             _ucs?.WriteTo(Database);
             _tiles?.WriteTo(Database);
 
@@ -3532,6 +3536,31 @@ namespace OpenCAD2D
         /// Points the document and its spaces at a drawing read anew; see <see cref="Reload(PackedDrawing, IReadOnlyList{CadEditRecord})"/>. A drawing read ahead brings its
         /// index of handles, kept where the Block Editor is not open (its space is indexed too then).
         /// </summary>
+        // The first handle the drawing had not given when U or UNDO last took a step: the drawing read back would give the
+        // handles of what was undone once more. Reset to a snapshot lets go of it, as it puts $HANDSEED back.
+        private ulong _handlesGiven;
+
+        private void NoteGivenHandles()
+        {
+            if (Database != null && Database.File.WritesHandles)
+            {
+                _handlesGiven = Math.Max(_handlesGiven, Database.File.FirstFreeHandle());
+            }
+        }
+
+        /// <summary>
+        /// Raises <c>$HANDSEED</c> past every handle given before a U, before the drawing is written into or saved, as
+        /// AutoCAD 2021 never gives a handle twice: a LINE 156 undone, the next LINE is 157, and an entity name kept of the
+        /// first names nothing. Not done as the drawing is read back, so that undoing every step still gives it byte for byte.
+        /// </summary>
+        private void PassGivenHandles()
+        {
+            if (_handlesGiven > 0 && Database.File.WritesHandles && Database.File.FirstFreeHandle() < _handlesGiven)
+            {
+                Database.File.ApplyAuditRepairs(new List<DxfRecovery.RecordEdit>(), _handlesGiven, _handlesGiven - 1);
+            }
+        }
+
         private void Rebind(DxfDatabase database, IReadOnlyList<CadEditRecord> records, ReadAhead read = null)
         {
             DisplayBuilder older;

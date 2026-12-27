@@ -431,11 +431,21 @@ namespace OpenCAD2D
             }
 
             bool line = curve is DxfLine;
+            var spline = curve as DxfSpline;
+
+            // A spline is integrated knot span by knot span: it has a corner of some order at each knot, which the Gauss rule
+            // must not have inside a piece.
+            List<double> breaks = spline == null ? null : CadSplines.KnotBreaks(spline, t0, t1);
+            int spans = breaks == null ? 1 : breaks.Count - 1;
             int pieces;
 
             if (line)
             {
                 pieces = 1;
+            }
+            else if (spline != null)
+            {
+                pieces = spans >= 1024 ? 1 : 4;
             }
             else
             {
@@ -444,29 +454,50 @@ namespace OpenCAD2D
                 pieces = rawPieces >= 4096.0 ? 4096 : Math.Max(1, (int)rawPieces);
             }
 
+            // An arc, a circle or a piece of an ellipse is read once, as P(t0 + dt) = centre + u cos dt + v sin dt: a point asked of
+            // the object costs some 0.7 us, and the union of 100 discs has 360 arcs of them.
+            GeoPoint3? center = CenterOf(curve);
+            GeoVector3 cosine = center.HasValue ? curve.GetPointAtParameter(t0) - center.Value : default(GeoVector3);
+            GeoVector3 sine = center.HasValue ? curve.GetFirstDerivative(t0) : default(GeoVector3);
             double sign = forward ? 1.0 : -1.0;
             GeoVector3 straight = line ? (curve.EndPoint - curve.StartPoint) / span : default(GeoVector3);
 
-            for (int p = 0; p < pieces; p++)
+            for (int p = 0; p < spans * pieces; p++)
             {
-                double a = t0 + (t1 - t0) * p / pieces;
-                double b = t0 + (t1 - t0) * (p + 1) / pieces;
+                double from = breaks == null ? t0 : breaks[p / pieces];
+                double to = breaks == null ? t1 : breaks[p / pieces + 1];
+                double a = from + (to - from) * (p % pieces) / pieces;
+                double b = from + (to - from) * (p % pieces + 1) / pieces;
                 double half = (b - a) / 2.0;
                 double mid = (a + b) / 2.0;
 
                 for (int k = 0; k < Nodes.Length; k++)
                 {
                     double t = mid + half * Nodes[k];
-                    GeoPoint3 point = curve.GetPointAtParameter(t);
+                    GeoPoint3 point;
                     GeoVector3 tangent;
 
-                    if (line)
+                    if (center.HasValue)
                     {
+                        double cos = Math.Cos(t - t0);
+                        double sin = Math.Sin(t - t0);
+                        point = center.Value + cosine * cos + sine * sin;
+                        tangent = sine * cos - cosine * sin;
+                    }
+                    else if (line)
+                    {
+                        point = curve.GetPointAtParameter(t);
                         tangent = straight;
+                    }
+                    else if (spline != null)
+                    {
+                        point = curve.GetPointAtParameter(t);
+                        tangent = spline.GetFirstDerivative(t);
                     }
                     else
                     {
                         // The slope by the five-point stencil, a step that keeps the four points on the curve's own span.
+                        point = curve.GetPointAtParameter(t);
                         double h = Math.Min(1E-3, 0.4 * half * (1.0 + Nodes[0]));
                         GeoPoint3 a2 = curve.GetPointAtParameter(t + 2.0 * h);
                         GeoPoint3 a1 = curve.GetPointAtParameter(t + h);
@@ -495,7 +526,14 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Takes the 3D box of a curve into the box so far: its ends, points along it, and the places an arc reaches furthest along the axes.</summary>
+        /// <summary>The centre of an arc, a circle or an ellipse; null of another curve.</summary>
+        private static GeoPoint3? CenterOf(DxfCurve curve) =>
+            curve is DxfArc arc ? arc.Center
+            : curve is DxfCircle circle ? circle.Center
+            : curve is DxfEllipse ellipse ? ellipse.Center
+            : (GeoPoint3?)null;
+
+        /// <summary>Takes the 3D box of a curve into the box so far: its ends and the places an arc reaches furthest along the axes; of a spline, its control points.</summary>
         private static void Extend(
             DxfCurve curve,
             ref double minX,
@@ -508,32 +546,32 @@ namespace OpenCAD2D
         {
             var points = new List<GeoPoint3> { curve.StartPoint, curve.EndPoint };
 
-            if (!(curve is DxfLine))
+            if (curve is DxfSpline spline)
+            {
+                // AutoCAD 2021's box of a region edged by a spline is that of its control points, not of the curve: the closed
+                // spline through (0, 0), (20, 5), (25, 20), (10, 30) and (-5, 15) reaches x 25.4767 and its box 29.3815.
+                points.AddRange(spline.ControlPoints);
+            }
+            else if (!(curve is DxfLine))
             {
                 double t0 = curve.StartParam;
                 double t1 = curve.EndParam;
                 double span = Math.Abs(t1 - t0);
 
-                if (span > 1E-12 && !double.IsInfinity(span))
-                {
-                    bool angular = curve is DxfArc || curve is DxfCircle || curve is DxfEllipse;
-                    double rawSamples = angular ? Math.Ceiling(span / (2.0 * Math.PI) * 720.0) : 720.0;
-                    int samples = rawSamples >= 4096.0 ? 4096 : Math.Max(8, (int)rawSamples);
-
-                    for (int i = 1; i < samples; i++)
-                    {
-                        points.Add(curve.GetPointAtParameter(t0 + (t1 - t0) * i / samples));
-                    }
-                }
-
                 // Analytical world-axis extremes along X, Y and Z for any 3D arc, circle or ellipse:
                 // P(t0 + dt) = C + u * cos(dt) + v * sin(dt), where u = P(t0) - C and v = P'(t0),
                 // so dP_k/d(dt) = 0 at dt = atan2(v_k, u_k) and dt + pi.
-                GeoPoint3? center =
-                    curve is DxfArc arc ? arc.Center
-                    : curve is DxfCircle circle ? circle.Center
-                    : curve is DxfEllipse ellipse ? ellipse.Center
-                    : (GeoPoint3?)null;
+                GeoPoint3? center = CenterOf(curve);
+
+                // With the ends, the extremes are the box of an arc: points along it are asked of other curves only, which
+                // hundreds of arcs of a union are not.
+                if (!center.HasValue && span > 1E-12 && !double.IsInfinity(span))
+                {
+                    for (int i = 1; i < 720; i++)
+                    {
+                        points.Add(curve.GetPointAtParameter(t0 + (t1 - t0) * i / 720));
+                    }
+                }
 
                 if (center.HasValue)
                 {

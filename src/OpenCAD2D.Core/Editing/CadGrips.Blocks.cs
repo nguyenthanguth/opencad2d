@@ -387,7 +387,19 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                IReadOnlyList<CadGrip> childGrips = OfAt(child, childUpp);
+                // The points of a spline and the ends of a helix stand at heights of their own, which a tilted block moves
+                // on the sheet: a spline is read where the block puts it, a helix's ends are taken there with their heights.
+                DxfEntity read = child;
+                GeoTransform3 placing = toWorld;
+
+                if (child is DxfSpline spline && (Math.Abs(toWorld[0, 2]) > 1E-9 || Math.Abs(toWorld[1, 2]) > 1E-9))
+                {
+                    read = spline.GetTransformedCopy(toWorld);
+                    placing = GeoTransform3.Identity;
+                }
+
+                IReadOnlyList<CadGrip> childGrips = OfAt(read, childUpp);
+                IReadOnlyList<GeoPoint3> ends = child is DxfHelix helix ? CadHelix.Ends(helix) : null;
 
                 for (int i = 0; i < childGrips.Count && grips.Count < MaxBlockSubEntityGrips; i++)
                 {
@@ -401,7 +413,9 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    GeoPoint3 worldPt = toWorld.Transform(new GeoPoint3(cg.Point.X, cg.Point.Y, 0.0));
+                    GeoPoint3 worldPt = placing.Transform(
+                        ends != null && i < ends.Count ? ends[i] : new GeoPoint3(cg.Point.X, cg.Point.Y, 0.0)
+                    );
                     var pt = new GeoPoint2(worldPt.X, worldPt.Y);
 
                     if (!grid.AddIfDistinct(pt))
@@ -413,7 +427,7 @@ namespace OpenCAD2D
 
                     if (cg.Direction.Length > 1E-12)
                     {
-                        GeoVector3 worldDir = toWorld.Transform(new GeoVector3(cg.Direction.X, cg.Direction.Y, 0.0));
+                        GeoVector3 worldDir = placing.Transform(new GeoVector3(cg.Direction.X, cg.Direction.Y, 0.0));
                         double len = Math.Sqrt(worldDir.X * worldDir.X + worldDir.Y * worldDir.Y);
 
                         if (len > 1E-12)

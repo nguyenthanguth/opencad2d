@@ -1173,7 +1173,8 @@ once). The same comparison is the MCP tool `compare_drawings`, and the C# call i
 A plotted sheet takes a layout on a sheet of paper, a title block, viewports that show the model at a scale, and a plot. `drawing.layouts`
 is the table of the layouts, like `layers`: iterable (each a `Layout`), `len`, `[index]` or `[name]`, `in`, `add` and `current`. A
 `Layout` is its own name as a `str` too, so what took a layout name takes it. `add` makes a layout on a sheet of the plotter's list (ISO A0
-to A4, ANSI A to E, as `'ISO_A3'`, `'ISO A3'` or `'A3'`), in millimetres, plotted at 1:1; it is not made the layout shown. A layout's page
+to A4, ANSI A to E, as `'ISO_A3'`, `'ISO A3'` or `'A3'`), in millimetres, plotted at 1:1; with no `paper` it is ISO A3, and in
+an imperial drawing (`MEASUREMENT` 0) ANSI A, 11 by 8.5 inches, plotted 1 unit to 1 inch. It is not made the layout shown. A layout's page
 setup is its members, which read the drawing each time and write it at once, one undo step each:
 
 ```python
@@ -1715,7 +1716,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 1041 types and 20 534 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 1042 types and 20 548 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with

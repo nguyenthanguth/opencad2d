@@ -780,7 +780,9 @@ BREAK of a closed polyline or spline takes out the stretch between the two point
 whichever point is picked first, so the stretch that runs through its first vertex stays: on a rectangle 1 000 by 500 from
 (0, 0), BREAK at (800, 0) then (200, 0), or (200, 0) then (800, 0), leaves (800, 0), (1 000, 0), (1 000, 500), (0, 500),
 (0, 0), (200, 0); a circle or an ellipse loses the arc counter-clockwise from the first point to the second (AutoCAD 2021's
-console). EXPLODE of an external reference says `1 was an external reference.` at "Select objects:" and `None found.` at Enter; XPLODE counts it
+console). BREAK and BREAKATPOINT take each point where the curve is nearest to it as seen from above, whatever height the
+point was typed with: the line from (0, 0, 0) to (100, 0, 100) broken at `80,0` or `80,0,20` is cut at (80, 0, 80), and a
+3D polyline and a spline likewise, as AutoCAD 2021 cuts them. EXPLODE of an external reference says `1 was an external reference.` at "Select objects:" and `None found.` at Enter; XPLODE counts it
 invalid (`1 objects found. 1 invalid.`) and asks for no option.
 
 **Solids.** EXPLODE breaks a 3D solid as AutoCAD 2021 does: a flat face into a REGION and a curved one into a SURFACE, with
@@ -1144,14 +1146,13 @@ point:` until Enter; Cancel ends the command with nothing kept. The request is a
 An area with an ellipse or a spline in it, as a side of the area or as an island, makes no polyline either: `Spline or
 ellipse detected. Cannot create boundary.`, as AutoCAD refuses it (HATCH takes such an area). An ellipse or spline elsewhere
 in the drawing does not stop it. With the object type Region (`HPBOUND` 0), -BOUNDARY and BOUNDARY make a region of each loop instead
-(`BOUNDARY created 2 regions`), an island a region of its own and not a hole in the outer one; whole ellipses and elliptic-arc loops make regions, while a
-spline still refuses (ACIS spline surfaces are not written).
+(`BOUNDARY created 2 regions`), an island a region of its own and not a hole in the outer one; whole ellipses, elliptic-arc loops and splines make regions. A whole spline is a region however many teeth it has (a wheel of 16 teeth between the radii 35 and 65: area 7528.0474, AutoCAD 2021 7528.0590). Where other objects cut a spline, the area is found on the 64 points the spline is drawn through, and where the cut cannot be taken back to the curve BOUNDARY says `Spline or ellipse detected. Cannot create boundary.` and HATCH fills the area on those chords, keeping a polyline of them with HPBOUNDRETAIN 1; AutoCAD 2021 makes a region there.
 
-REGION asks `Select objects:` and makes a region of every closed loop the objects make: a circle, a whole ellipse and a closed
-polyline (lightweight or heavy 2D, including curve-fitted and spline-fitted) each alone, and coplanar lines, arcs, elliptical arcs and open polylines (including curve-fitted and spline-fitted heavy 2D `POLYLINE`) that close simple planar faces after pruning degree-1 dangling tails (four LINEs round a
-rectangle are one loop; a square with a corner dangling tail makes one region and keeps the tail; seven LINEs forming two adjacent 10 by 10 squares make three regions of areas 100, 100 and 200; eight LINEs forming two corner-sharing squares make two). When every open edge in the selection is a line on one 3D line, it writes `All open edges cannot be colinear.` before the loop count; when open edges are not coplanar, it writes `Open objects must be coplanar.` (omitting `N loop(s) extracted.`) while still building regions from any closed objects selected alongside them. Self-intersecting or degenerate loops are rejected with `N loop(s) rejected.` and AutoCAD 2021's reason lines (`Self intersections`, `Vertex with degree greater than two`, or `Unable to cover wire`) without deleting their source curves. It says `5 loops extracted.` and `5 Regions created.` as AutoCAD 2021 does of eight objects (a
+REGION asks `Select objects:` and makes a region of every closed loop the objects make: a circle, a whole ellipse, a closed spline and a closed
+polyline (lightweight or heavy 2D, including curve-fitted and spline-fitted) each alone, and coplanar lines, arcs, elliptical arcs, open splines and open polylines (including curve-fitted and spline-fitted heavy 2D `POLYLINE`) that close simple planar faces after pruning degree-1 dangling tails (four LINEs round a
+rectangle are one loop; a square with a corner dangling tail makes one region and keeps the tail; seven LINEs forming two adjacent 10 by 10 squares make three regions of areas 100, 100 and 200; eight LINEs forming two corner-sharing squares make two). When every open edge in the selection is a line or a straight spline on one 3D line, it writes `All open edges cannot be colinear.` before the loop count; when open edges are not coplanar, it writes `Open objects must be coplanar.` (omitting `N loop(s) extracted.`) while still building regions from any closed objects selected alongside them. Self-intersecting or degenerate loops are rejected with `N loop(s) rejected.` and AutoCAD 2021's reason lines (`Self intersections`, `Vertex with degree greater than two`, or `Unable to cover wire`) without deleting their source curves. It says `5 loops extracted.` and `5 Regions created.` as AutoCAD 2021 does of eight objects (a
 rectangle, two circles, four lines and a polyline of bulges), erases the source curves of created regions when `DELOBJ` is non-zero (default `3`; `DELOBJ = 0` retains them), and makes the regions as one undo step on the current layer (selecting nothing exits quietly); a
-circle inside a rectangle is a region of its own, not a hole (SUBTRACT makes one). A closed spline makes none (the spline is said). The data is written for the
+circle inside a rectangle is a region of its own, not a hole (SUBTRACT makes one). A closed spline that crosses itself makes none: `1 closed, degenerate or unsupported object rejected.`, as AutoCAD 2021 says it; one with a cusp, of which AutoCAD makes a region of an approximation, is refused the same way. An open spline that crosses itself makes no region either: the loop it is in is counted as rejected (`Unable to cover wire` or `Vertex with degree greater than two`), where AutoCAD 2021 rejects the spline itself in the words above. The closed spline through (0, 0), (20, 5), (25, 20), (10, 30) and (-5, 15) is a region of area 741.6566 and perimeter 97.4076. The data is written for the
 drawing's version, SAT text up to R2010 and SAB in the data store of the file from R2013
 ([regions](https://github.com/nguyenthanguth/GeometryHelper/blob/main/src/GeometryHelper/docs/dxf/entities.md#regions)); a region is drawn by the curves of its loops, listed by LIST (`Area:`, `Perimeter:`
 and the bounding box, as AutoCAD lists one), measured by AREA and MEASUREGEOM (`Area = 1121.4602, Trimmed area = 0.0000 , Perimeter = 171.4159`; `AREA Object` writes `Selected object does not have an area` and keeps asking `Select objects:` on lines, arcs, rays or xlines, and Add/Subtract mode prints `Total area = ...` again on Enter after measuring at least one area),
@@ -1261,7 +1262,7 @@ goes back to the point prompt, as AutoCAD does, Enter making the hatch (it ended
 are HATCH's too: island detection off keeps the outer loop of each area alone, Create separate hatches makes one hatch of
 each area picked (of objects selected, an island that is flagged external besides, one that starts on the loop round it or
 is level with the centre of the circle round it, is a hatch of its own too, as in AutoCAD 2021: concentric circles 15, 10
-and 5 make two hatches, two squares one inside the other one), Retain Boundary Objects keeps a polyline (or a `REGION` for picked ellipse/elliptic-arc boundaries, matching AutoCAD 2021, and always a `SPLINE` for spline loops, unlike AutoCAD 2021, since ACIS spline surfaces are not written) of each derived (picked) boundary found and associates the hatch with it without duplicating objects chosen by Select objects (the variable HPBOUNDRETAIN, 0 or 1), and the
+and 5 make two hatches, two squares one inside the other one), Retain Boundary Objects keeps a polyline (or a `REGION` for picked ellipse, elliptic-arc and spline boundaries, matching AutoCAD 2021) of each derived (picked) boundary found and associates the hatch with it without duplicating objects chosen by Select objects (the variable HPBOUNDRETAIN, 0 or 1), and the
 draw order is the one -HATCH's DRaw order set. Associative hatches (`HPASSOC` = 1) update their loops automatically in the same undo step when a boundary or island object (including `TEXT`, `MTEXT`, and `INSERT` boundary objects) is moved, scaled, rotated, stretched or reshaped, drop an erased island loop (or a picked island loop that opens, whether multi-object or a closed polyline whose closed flag is cleared) while staying associative, keep associativity when transformed or copied/mirrored together with all their boundary objects, and disassociate with `Hatch boundary associativity removed.` when an outer boundary object is erased, the outer boundary of a picked (derived) hatch opens, the hatch is transformed alone, or a SOLID or gradient fill is left with no loop closed: a square's polyline hatched SOLID and opened by `PEDIT` `Open`, `BREAK`, `LENGTHEN`, AutoLISP `entmod` or Closed set to No leaves the hatch as it was, tied to nothing, as AutoCAD 2021 does with CONSTRAINTINFER 0 or 1 (the notice of `PEDIT` comes when it ends, none where `Undo` takes the opening back). A pattern hatch chosen by Select objects stays associative there, its loop flagged not closed, and so does a SOLID one with another square still closed. Multi-object open-curve boundaries chosen by Select objects (such as four `LINE`s, `LINE` + `ARC`, `LINE` + elliptic arc, or open polylines) stay associative with no notice when opened (updating their edges in place and setting `NotClosed`, `33` outer or `48` island, then clearing `NotClosed` once endpoints meet again; erasing one curve of a selected multi-object island keeps the remaining curves as a `NotClosed` island loop), and a Select-objects closed polyline whose closed flag is cleared likewise stays as a `NotClosed` loop (`48` for an island, `33` outer) with its open edges. Whether a boundary was picked or chosen by Select objects follows the `Derived` flag of its loop (or, for a loop stored as a polyline, which only a picked boundary is), as AutoCAD 2021 does, never where the seed point lies: four `LINE`s of the square (-20, -20) to (20, 20) hatched by Select objects, then moved with the hatch by (200, 0), which carries the seed to (200, 0), stay associative when one line is moved by (0, -5), stored as `33` with the seed at (200, 0) and no notice; so does a half `ELLIPSE` with its `LINE`. A hatch picked in an older OpenCAD2D and saved without the flag is now treated as chosen by Select objects; this follows the rule above and was not measured on such a file in AutoCAD 2021. HPDLGMODE (0 to 2, 2 at the start, as AutoCAD) says how HATCH shows its settings:
 2 the Hatch Creation tab of the window, 1 the Hatch dialog first (shown where a window shows it, nothing where there is none),
 0 the command line alone.
@@ -1868,7 +1869,14 @@ radial, diametric or ordinate dimension by the definition points its window hold
 and its words go back to their place, a radius keeps its radius, a diameter keeps its middle, and either is associative no
 more. ROTATE draws a dimension anew where its words would not read as AutoCAD 2021 draws them, and an ordinate dimension goes
 on measuring along the axes it was made on. DIMTEDIT of a jogged radius under DIMTMOVE 0 turns it to the point given, its
-words no nearer the arc than DIMASZ, DIMGAP and half their width. DIMTEDIT Angle moves words on a level line out again
+words stay there, past the arc too: words along the line go back inside, DIMASZ, DIMGAP and half their width short of
+the arc, only where none of them would be left over the line (on a radius of 27.5, words put 33.89 out come back to
+19.3); level words (DIMTIH) stay that far inside. Under DIMTMOVE 2 a jogged radius's words stand at their point, the
+line breaking about them where they are on it. Under DIMTMOVE 1 words of a radius or a diameter put just past the
+circle go out to two arrowheads, the gap and half their width beyond it. Dragged by their grip under DIMTMOVE 0, the
+words of an angle or an arc length go as DIMTEDIT puts them: the arc through the point, the words above it there. An
+arc length whose ends stand at different distances from the centre, after STRETCH or a grip, draws each extension
+line from its end. DIMTEDIT Angle moves words on a level line out again
 where turned they need more room: "100" 18 high put past a line of 100 stands at 146.01, turned 30 at 150.34.
 DIMTEDIT Left, Right and Center set the dimension's horizontal justification (`DIMJUST` override 1, 2 or 0, chosen on linear dimensions from the world X span between extension-line origins so mirrored and `-Z`-normal dimensions match AutoCAD 2021, while walking `ACAD` `DSTYLE` overrides in code/value pairs so a `1070` value of `280` such as `DIMDSEP` is kept intact) with default text placement restored (without setting a manual text position) on linear, angular, arc length, radial and diametric dimensions — and refuse ordinate dimensions with `Cannot justify text.` — while Center preserves any explicit text angle and Home resets explicit text rotation back to 0 (and resets radial/diametric leader length to 0) without clearing `DIMJUST`, matching AutoCAD 2021. Under
 DIMTIH they stand level, centred on the line, which is broken about them: 6.895 in on that line. Under DIMTMOVE 1 words
@@ -2659,6 +2667,26 @@ stay where they are; AutoCAD 2021 moves them to the block's own coordinates. A d
 WBLOCK, INSERT of a file) does not take ties into blocks with it yet. XREF Bind lets go the ties into the external
 reference, where AutoCAD 2021 keeps them.
 
+An origin of a linear or aligned dimension dragged by its grip leaves the line running through the point it had,
+along what is now measured, and under DIMTMOVE 0 through words put by hand, as AutoCAD 2021: the second origin of an
+aligned dimension of (0, 0) to (60, 0) with its line 20 over it, dragged to (70, 25), takes the line to 1.35 from that
+origin. An end of the line dragged takes words put by hand the whole way of the grip under DIMTMOVE 0 (words at
+(15, 20), the end dragged 5 and 10, go to (20, 30)) and leaves them under 1 and 2.
+
+A dimension is tied to the vertices of a 3D polyline too, as AutoCAD 2021 ties it: by an end or a middle snap, the
+nearest point or a perpendicular, or `Select object` of one of its segments. It follows a moved vertex (the second
+vertex of a polyline from (0, 0, 0) through (100, 0, 10), stretched 15 down, takes a dimension of 100 to 101.12), a
+copy takes its dimension's tie with it, and erasing the polyline unties it. A vertex PEDIT puts in or takes out
+leaves each tie on the vertex it named. WBLOCK, BLOCK with EXPLODE, BREAK and a 3D polyline inside a block leave such
+a dimension untied, where AutoCAD 2021 keeps the tie (all but WBLOCK measured).
+
+A dimension of an object picked at a height keeps the object's heights in its points, as AutoCAD 2021: under
+ELEVATION 5 a line from (0, 0, 7) to (50, 0, 9) has its origins at 7 and 9 and its line and words at 5; a circle, an
+arc and an angle of an arc likewise.
+
+For TRIM and EXTEND of a dimension nothing inside a block reference is an edge, neither its lines nor its words, as
+AutoCAD 2021; DIMBREAK and TRIM of a multiline take the lines of a block, not its words.
+
 PEDIT (PE) asks AutoCAD 2021's prompts and stores what AutoCAD stores, checked against AutoCAD's own console. A line or an
 arc picked is made a LWPOLYLINE after `Do you want to turn it into one? <Y>`, an arc's from its start counter-clockwise:
 the arc through (100, 0), (150, 50) and (200, 0) is the vertex (200, 0) of bulge 1, then (100, 0). Fit and Spline make the
@@ -2670,6 +2698,9 @@ into a polyline without the question, and Multiple's `Convert Lines, Arcs and Sp
 asked. PLINETYPE 0 makes PLINE, POLYGON, DONUT and PEDIT's lines and arcs old-style POLYLINEs and leaves a POLYLINE
 edited alone one, as AutoCAD 2021 does at 0: PLINE from (0, 100) to (100, 100) and, 2 to 4 wide, to (100, 200) is a
 POLYLINE whose second vertex has widths 2 and 4. RECTANG and REVCLOUD make LWPOLYLINEs whatever it is, as AutoCAD's do.
+A routine's `(command "_.JOIN" ...)` is asked `Select source object` and nothing else first, as AutoCAD 2021's is, so its
+first object is the source whatever its kind: `(command "_.JOIN" line helix "")` joins nothing, a line taking lines only,
+and `(command "_.JOIN" set "")` joins nothing either; `(command "_.JOIN" first set "")` joins the set to the first.
 JOIN takes a POLYLINE as it takes a LWPOLYLINE, and what it does to one is what AutoCAD 2021's console did: a line joined
 into the POLYLINE PLINE drew at PLINETYPE 0 leaves it a POLYLINE at 0 and makes it a LWPOLYLINE of its handle at 1 and 2,
 and a LWPOLYLINE stays one at 0. Objects picked at once are joined into a LWPOLYLINE at every PLINETYPE, as AutoCAD's console
@@ -4093,7 +4124,9 @@ before `BEgin` is lost (Ctrl+Z is U and says the same; `UNDO End` lets U go on).
 no End, a group a routine opened does not stop U. A routine that opens a group and ends,
 fails or is cancelled without `End` leaves it open, a save too; the group is not kept in the file. After U took one `LINE`
 of a group of one and then stopped, REDO says `REDO must immediately follow the U or UNDO command.`; in the group UNDO Back
-goes to a mark set in it, or to its start, and asks nothing, and `UNDOMARKS` does not count the marks set in it. `BEgin` and
+goes to a mark set in it, or to its start, and asks nothing, and `UNDOMARKS` does not count the marks set in it. U, UNDO, REDO and MREDO let go of the objects selected before them. After a U that took back
+only what was changed before the drawing had a step, `MREDO` `Last` says nothing the first time. A handle given once is not given to another object after U:
+`$HANDSEED` stays above it, in the file saved too. `BEgin` and
 `End` with nothing left between them are still a step: U writes `GROUP`, and REDO after that U brings the group back as it
 stood at `End`, without the steps U had taken from it. A program over the remote server, the Python package or the MCP server
 that undoes is not stopped by an open group, and a group it begins and ends with nothing in it makes no step. A second
@@ -4239,7 +4272,8 @@ to its start; a polyline has its vertices in the other order, each bulge turned 
 closed one too: the square (0, 0), (10, 0), (10, 10) becomes (10, 10), (10, 0), (0, 0), as AutoCAD 2021's REVERSE and PEDIT
 Reverse made it (PEDIT Reverse of a closed polyline kept its first vertex before, as the library's `ReverseCurve` does; it
 does not now); a 3D polyline and a spline are turned the same way, and a linetype drawn along the object starts from its
-other end. A helix, which AutoCAD 2021 reverses, is left as it is: `A helix cannot be reversed here.` One undo step.
+other end. A helix starts where it ended, its axis turned over and
+its two radii swapped, as [Helixes](#helixes) says. One undo step.
 
 SETBYLAYER asks as AutoCAD 2021 does, in the words of its own string table. It writes `Current active settings: Color
 Linetype Lineweight Transparency Material` (PlotStyle too in a drawing of named plot styles), asks `Select objects or
@@ -4756,6 +4790,12 @@ turns the one on the layout.
 
 A drawing of AutoCAD 2010 is read and written with the constraint groups of that version.
 
+**Polylines with arcs.** The straight segments and the vertices of a polyline with arcs are constrained as any other,
+and keep their constraints through ERASE, STRETCH and the grips; a pick of an arc segment is refused. A drawing from
+AutoCAD with a constraint on an arc segment (a tangent circle, say) keeps its constraints as they were read through
+MOVE, STRETCH and the grips, without solving them, where AutoCAD 2021 solves them, and the command line says so. An
+object erased from such a drawing may leave its entries there (15 where AutoCAD 2021 keeps 12).
+
 **What is written.** The constraints of a space live in the associative network of its block record, as AutoCAD 2021 keeps them
 (`ACAD_ASSOCNETWORK` of the block record's extension dictionary): an `ACDBASSOC2DCONSTRAINTGROUP` listing the nodes (the geometry,
 `AcConstrainedBoundedLine`, `AcConstrainedCircle`, `AcConstrainedArc`, `AcConstrainedEllipse`, `AcConstrainedSpline` and `AcConstrainedPoint`, each with the `AcConstrainedImplicitPoint` of its ends and
@@ -5012,7 +5052,7 @@ product of inertia about the origin (AutoCAD's product is the integral of x time
 100 by 50 from the origin), the radii of gyration, and the principal moments I and J about the centroid with the directions of their axes
 (I along the axis between -45 and 45 degrees, J a quarter turn after it); for coplanar regions on any other plane (`Z != 0` or tilted), it writes area, perimeter, 3D bounding box (`X`, `Y`, `Z`) and 3D centroid (`X`, `Y`, `Z`) without 2D moments, matching AutoCAD 2021. A rectangle 100 by 50 gives area 5 000, perimeter 300, moments
 4 166 666.6667 and 16 666 666.6667, I 1 041 666.6667 along [1.0000 0.0000] and J 4 166 666.6667 along [0.0000 1.0000]. The integrals
-are taken round the boundary by Gauss-Legendre quadrature in pieces of 30 degrees, so a disc is exact to about 1E-12. `Nothing selected.`
+are taken round the boundary by Gauss-Legendre quadrature, arcs in pieces of 30 degrees, so a disc is exact to about 1E-12, and splines knot span by knot span. The bounding box of a spline edge is that of its control points, as AutoCAD 2021 gives it (the closed spline above reaches x 25.4767 and its box 29.3815); after ROTATE AutoCAD gives the box of the curve itself, and here it stays that of the control points. AutoCAD's own integration of a spline is good to some 6 parts in 100 000, so its moments can differ from these in the fifth figure. `Nothing selected.`
 and `No solids or regions selected.` are AutoCAD's words. Then `Write analysis to a file? [Yes/No] <N>:`; Yes asks `Enter file name
 <plan.mpr>:` (the drawing's folder and name) and writes the .mpr text as AutoCAD writes it, with its trailing spaces and line ends. The 3D
 solids MASSPROP also takes are not part of the presenter.
@@ -6053,9 +6093,25 @@ A HELIX of a DXF or DWG file is drawn as its spline (there is no HELIX command).
   2021 says 4080.55). A raised one has no area.
 - **EXPLODE** makes its SPLINE. **OFFSET** takes a flat one (height 0) and makes a SPLINE; a raised one is refused:
   `Cannot offset that object.` **BLEND** joins it to another curve. TRIM, EXTEND and EXTRIM cut and reach by it.
-- It is not itself broken, trimmed, extended, lengthened, filleted, chamfered or reversed here, and the command says so
-  (`This helix cannot be broken.`, `Cannot TRIM this object.`, `Unable to fillet curves.`). AutoCAD 2021 breaks one into
-  helixes, trims a flat one and reverses one. JOIN does not take it.
+- **BREAK, BREAKATPOINT, TRIM and EXTRIM** cut it into helixes, as AutoCAD 2021's BREAK and TRIM do, a raised one where
+  the points and the edges cross it as seen from above: this one broken at (-26.667, 0), half a turn in, is a helix of
+  0.5 turns and one of 2.5 from 6.67 up. The first piece keeps the object. Where turns lie over one another in plan (a
+  base radius equal to the top radius), AutoCAD 2021 writes some pieces with whole turns lost, negative counts among
+  them; here each piece keeps its true turns.
+- **REVERSE** starts it where it ended: the base at the old top of the axis (0, 0, 40), the axis turned over, the radii
+  swapped.
+- **JOIN**: a helix picked first and what meets it end to end are a new SPLINE in its place; a spline picked first takes
+  it; picked at once with a line, an arc or another helix they are `2 objects joined into 1 spline`; a line picked first
+  takes no helix.
+- A helix of no turns, which a file may hold, is not broken, trimmed or joined, and no value is taken that would leave
+  one (Turns 0, or a Height of 0 where the turn height stays): AutoCAD 2021 cannot open the DWG it saves of such a helix.
+- It is not extended, lengthened, filleted or chamfered, and the command says so (`Cannot EXTEND this object.`,
+  `Unable to fillet curves.`).
+- In a block tilted out of the plan, mirrored or scaled unevenly, a helix and a spline of points at several heights are
+  drawn, snapped and gripped (GRIPBLOCK 1) where the block puts them.
+- A snap in a block whose objects lie at several heights takes the height of the object it is on: the END of a line at 5
+  is at 5 with an ellipse, a solid or a leader at 20 lying over that point, and an arc or a polyline of a tilted block is
+  snapped to on its own plane.
 
 ## Solids, surfaces and regions
 
@@ -7428,6 +7484,9 @@ Layer manager and the LAYER command make, each one undo step, refused where Auto
 
 LAYERP (alias `2`, the Previous button of Home › Layers) puts back the last change or set of changes made to the settings of
 layers, and nothing else: on or off, frozen, locked, plot, colour, linetype, lineweight, transparency and the current layer.
+LAYUNISO shows the layout its LAYISO was given in again, as AutoCAD 2021: LAYISO on Layout1 and LAYUNISO in model
+space go back to Layout1, and U returns to model space. With that layout deleted there is nothing to restore.
+
 Repeated, it goes back one set at a time. A set is what one command does (LAYISO turning off nine layers and moving the
 current one is one set), one edit made in the modeless Layer Properties Manager palette (or one change applied to several
 selected rows at once), or one change made on its own, as the layer box makes one. A layer added, renamed or deleted is not a setting: it stays, and a layer renamed or

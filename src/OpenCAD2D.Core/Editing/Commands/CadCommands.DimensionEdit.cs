@@ -1102,7 +1102,12 @@ namespace OpenCAD2D
                         dimension.Dimtmove == 2
                             ? at
                             : LevelLeaderPoint(dimension, P2(radial.Center), P2(radial.ChordPoint), at)
-                                ?? OnLine(P2(radial.Center), P2(radial.ChordPoint), at);
+                                ?? PastRim(
+                                    dimension,
+                                    P2(radial.Center),
+                                    P2(radial.ChordPoint),
+                                    OnLine(P2(radial.Center), P2(radial.ChordPoint), at)
+                                );
                     break;
                 case DxfDiametricDimension diametric:
                     var middle = new GeoPoint2(
@@ -1113,7 +1118,12 @@ namespace OpenCAD2D
                         dimension.Dimtmove == 2
                             ? at
                             : LevelLeaderPoint(dimension, middle, P2(diametric.ChordPoint), at)
-                                ?? OnLine(P2(diametric.FarChordPoint), P2(diametric.ChordPoint), at);
+                                ?? PastRim(
+                                    dimension,
+                                    middle,
+                                    P2(diametric.ChordPoint),
+                                    OnLine(P2(diametric.FarChordPoint), P2(diametric.ChordPoint), at)
+                                );
                     break;
                 case DxfPoint3AngularDimension three:
                     three.ArcPoint = ArcPointByWords(dimension, three.ArcPoint, at, false);
@@ -1130,6 +1140,34 @@ namespace OpenCAD2D
 
             dimension.TextPosition = P3(at);
             SettleRadial(dimension, at);
+        }
+
+        /// <summary>
+        /// Words of a radius or a diameter slid along its line under DIMTMOVE 1 stay out of the arrowhead's way just past the
+        /// rim, as AutoCAD 2021 keeps them: nearer than two arrowheads, the gap and half their width beyond it they go out to
+        /// there. "R30" put 7 past the rim of 30 stands 8.6 past it.
+        /// </summary>
+        private static GeoPoint2 PastRim(DxfDimension dimension, GeoPoint2 center, GeoPoint2 chord, GeoPoint2 at)
+        {
+            DxfDimStyleTableRecord data = ShownStyle(dimension);
+            double radius = (chord - center).Length;
+
+            if (
+                data.Dimtmove != 1
+                || data.Dimtih
+                || radius <= 1E-12
+                || (at - center).Length <= radius
+                || (at - center).X * (chord - center).X + (at - center).Y * (chord - center).Y <= 0.0
+            )
+            {
+                return at;
+            }
+
+            double scale = data.Dimscale > 0.0 ? data.Dimscale : 1.0;
+            double width = RoundWordsWidth(dimension, dimension is DxfDiametricDimension ? 2.0 * radius : radius);
+            double least = radius + (2.0 * data.Dimasz + Math.Abs(data.Dimgap)) * scale + width / 2.0;
+            double far = (at - center).Length;
+            return far < least ? center + (at - center) / far * least : at;
         }
 
         /// <summary>
@@ -1193,8 +1231,18 @@ namespace OpenCAD2D
             jogged.ChordPoint = new GeoPoint3(chord.X, chord.Y, jogged.ChordPoint.Z);
             DxfDimStyleTableRecord data = ShownStyle(jogged);
             double scale = data.Dimscale > 0.0 ? data.Dimscale : 1.0;
-            double room = (data.Dimasz + Math.Abs(data.Dimgap)) * scale + RoundWordsWidth(jogged, radius) / 2.0;
-            return distance > radius - room ? center + unit * Math.Max(0.0, radius - room) : at;
+            double half = RoundWordsWidth(jogged, radius) / 2.0;
+            double room = (data.Dimasz + Math.Abs(data.Dimgap)) * scale + half;
+
+            // AutoCAD 2021 keeps level words (DIMTIH) on the chord's side of the arrowhead.
+            if (data.Dimtih && Math.Abs(unit.Y) > 1E-9)
+            {
+                return distance > radius - room ? center + unit * Math.Max(0.0, radius - room) : at;
+            }
+
+            // Words along the line stay at the point given, past the rim too, until none of them is left over the line: on a
+            // radius of 24.55 words put 29.22 out stay, on one of 27.5 words put 33.89 out come back to 19.3.
+            return distance - half > radius ? center + unit * Math.Max(0.0, radius - room) : at;
         }
 
         /// <summary>
@@ -1513,6 +1561,24 @@ namespace OpenCAD2D
 
             GeoVector2 unit = way / length;
             return from + unit * ((point - from).X * unit.X + (point - from).Y * unit.Y);
+        }
+
+        /// <summary>
+        /// The words of an angle or of an arc length dragged by their grip: under DIMTMOVE 0 they go as DIMTEDIT puts them,
+        /// the arc through the point and the words above it there; else as <see cref="DragWords"/>. A 90 degree angle of
+        /// Standard's sizes with its words above the line, dragged to 20 from the vertex, has its arc of radius 20 and its
+        /// words 1.9 further out.
+        /// </summary>
+        internal static void GripAngleWords(DxfDimension dimension, GeoPoint2 at)
+        {
+            if (dimension.Dimtmove != 0)
+            {
+                DragWords(dimension, at);
+                return;
+            }
+
+            MoveWords(dimension, at);
+            dimension.UsingDefaultTextPosition = false;
         }
 
         /// <summary>

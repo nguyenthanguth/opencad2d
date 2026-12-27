@@ -134,6 +134,15 @@ namespace OpenCAD2D
             };
         }
 
+        /// <summary>The handle of the layout LAYISO was given in, "0" for none.</summary>
+        internal static string IsolationLayout(DxfDatabase database) =>
+            Dictionary(database)
+                ?.GetXDataForApplication(IsolationApplication)
+                ?.Where(v => v.TypeCode == 1000)
+                .Select(v => v.Value)
+                .FirstOrDefault()
+            ?? "0";
+
         /// <summary>The handle of the viewport LAYISO froze layers in, "0" for none.</summary>
         internal static string IsolationViewport(DxfDatabase database) =>
             Dictionary(database)

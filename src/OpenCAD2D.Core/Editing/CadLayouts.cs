@@ -129,7 +129,11 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="document">The drawing.</param>
         /// <param name="name">The name of the tab: not <c>Model</c>, not one the drawing has (letters of either case the same), without any of <c>&lt; &gt; / \ " : ; ? * | , = `</c>.</param>
-        /// <param name="paper">The sheet, as <c>ISO A3</c>, <c>ISO_A3</c> or <c>A3</c> (see <see cref="CadPaper.Standard"/>); ISO A3 where null.</param>
+        /// <param name="paper">
+        /// The sheet, as <c>ISO A3</c>, <c>ISO_A3</c> or <c>A3</c> (see <see cref="CadPaper.Standard"/>), taken as it is, plotted
+        /// 1 unit to 1 mm. Null gives the drawing's own: ISO A3, and in an imperial drawing (MEASUREMENT 0) ANSI A, 11 by 8.5
+        /// inches, 1 unit to 1 inch, as LAYOUT New does.
+        /// </param>
         /// <param name="landscape">True for the long side across, false for the sheet turned.</param>
         /// <returns>How the new layout is set up.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the drawing or the name is null.</exception>
@@ -153,7 +157,8 @@ namespace OpenCAD2D
                 throw new ArgumentException(why);
             }
 
-            CadPaper sheet = Paper(paper ?? CadPaper.Default.Name);
+            CadPaper sheet = paper == null ? DefaultPaper(document) : Paper(paper);
+            bool inches = paper == null && CadLayoutWizard.IsImperial(document);
             bool own = !document.IsInGroup;
 
             // Inside a group of the caller the failure takes back what this call made, and the caller's own edits stay.
@@ -188,6 +193,13 @@ namespace OpenCAD2D
                 settings.FitToPaper = false;
                 settings.PaperUnits = 1.0;
                 settings.DrawingUnits = 1.0;
+
+                if (inches)
+                {
+                    SetInchSheet(settings);
+                    settings.Landscape = landscape;
+                }
+
                 Written(settings.ApplyTo(document, space));
             }
             catch
@@ -212,6 +224,10 @@ namespace OpenCAD2D
             document.EndGroup();
             return Describe(document, Find(document, label));
         }
+
+        /// <summary>The sheet of a layout made with no paper named: ANSI A in an imperial drawing, else ISO A3.</summary>
+        internal static CadPaper DefaultPaper(CadDocument document) =>
+            CadLayoutWizard.IsImperial(document) ? Paper("ANSI A") : CadPaper.Default;
 
         // The sheet AutoCAD 2021 gives a new layout of an imperial drawing: ANSI A, 11 by 8.5 inches, its scale in inches.
         internal static void SetInchSheet(CadPlotSettings settings)

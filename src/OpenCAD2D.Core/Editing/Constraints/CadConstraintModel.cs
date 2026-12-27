@@ -347,6 +347,12 @@ namespace OpenCAD2D
         internal List<CadParameter> Parameters { get; } = new List<CadParameter>();
 
         /// <summary>
+        /// The polylines an arc segment of which a constraint is on, read only where an edit is followed: such a
+        /// constraint is neither solved nor written again.
+        /// </summary>
+        internal HashSet<string> ArcSegments { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
         /// Why the constraints of the space cannot be edited: it holds a kind of constraint or of object the presenter does not
         /// work out, which writing the set again would lose; null where it can.
         /// </summary>
