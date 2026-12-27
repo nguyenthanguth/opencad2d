@@ -104,6 +104,9 @@ namespace OpenCAD2D.UnitTest
             Run(session, "STRETCH", "C", P(110, 50), P(90, 70), Enter, P(0, 0), P(10, 5));
 
             Assert.Equal(tied, Tied());
+
+            // AutoCAD 2021 solves them; what is not worked out here is said, not left unmet in silence.
+            Assert.Contains(session.History, said => said.Contains("arc segment of a polyline"));
         }
     }
 }

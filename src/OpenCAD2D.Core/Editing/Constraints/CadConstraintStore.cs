@@ -693,30 +693,21 @@ namespace OpenCAD2D
             return 0.0;
         }
 
-        /// <summary>The ids AutoCAD writes for the vertices of a light polyline (group 91), or 1, 2, 3 ... where it has none.</summary>
+        /// <summary>
+        /// The identifiers by which a constraint names the vertices of a polyline, nought for one with none: AutoCAD 2021
+        /// numbers only the vertices it has constrained (30 and 31 for one side of four). A polyline with none at all has 1,
+        /// 2, 3 and on.
+        /// </summary>
         internal static int[] VertexIdsOf(DxfEntity entity, int vertices)
         {
-            var ids = new List<int>();
+            int[] ids = (entity as DxfPolyline)?.VertexIds();
 
-            foreach (DxfTypedValue group in entity.Item.Groups)
+            if (ids == null || ids.Length != vertices || Array.TrueForAll(ids, id => id == 0))
             {
-                if (group.TypeCode == 91 && Whole(group, out int id))
-                {
-                    ids.Add(id);
-                }
+                ids = Enumerable.Range(1, vertices).ToArray();
             }
 
-            if (ids.Count != vertices)
-            {
-                ids.Clear();
-
-                for (int i = 0; i < vertices; i++)
-                {
-                    ids.Add(i + 1);
-                }
-            }
-
-            return ids.ToArray();
+            return ids;
         }
 
         private static bool ReadPoint(Raw node, Dictionary<int, Raw> byId, CadConstraintSet set)

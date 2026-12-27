@@ -2666,10 +2666,18 @@ stay where they are; AutoCAD 2021 moves them to the block's own coordinates. A d
 WBLOCK, INSERT of a file) does not take ties into blocks with it yet. XREF Bind lets go the ties into the external
 reference, where AutoCAD 2021 keeps them.
 
+An origin of a linear or aligned dimension dragged by its grip leaves the line running through the point it had,
+along what is now measured, and under DIMTMOVE 0 through words put by hand, as AutoCAD 2021: the second origin of an
+aligned dimension of (0, 0) to (60, 0) with its line 20 over it, dragged to (70, 25), takes the line to 1.35 from that
+origin. An end of the line dragged takes words put by hand the whole way of the grip under DIMTMOVE 0 (words at
+(15, 20), the end dragged 5 and 10, go to (20, 30)) and leaves them under 1 and 2.
+
 A dimension is tied to the vertices of a 3D polyline too, as AutoCAD 2021 ties it: by an end or a middle snap, the
 nearest point or a perpendicular, or `Select object` of one of its segments. It follows a moved vertex (the second
 vertex of a polyline from (0, 0, 0) through (100, 0, 10), stretched 15 down, takes a dimension of 100 to 101.12), a
-copy takes its dimension's tie with it, and erasing the polyline unties it.
+copy takes its dimension's tie with it, and erasing the polyline unties it. A vertex PEDIT puts in or takes out
+leaves each tie on the vertex it named. WBLOCK, BLOCK with EXPLODE, BREAK and a 3D polyline inside a block leave such
+a dimension untied, where AutoCAD 2021 keeps the tie (all but WBLOCK measured).
 
 A dimension of an object picked at a height keeps the object's heights in its points, as AutoCAD 2021: under
 ELEVATION 5 a line from (0, 0, 7) to (50, 0, 9) has its origins at 7 and 9 and its line and words at 5; a circle, an
@@ -4778,7 +4786,8 @@ A drawing of AutoCAD 2010 is read and written with the constraint groups of that
 **Polylines with arcs.** The straight segments and the vertices of a polyline with arcs are constrained as any other,
 and keep their constraints through ERASE, STRETCH and the grips; a pick of an arc segment is refused. A drawing from
 AutoCAD with a constraint on an arc segment (a tangent circle, say) keeps its constraints as they were read through
-MOVE, STRETCH and the grips, without solving them, where AutoCAD 2021 solves them.
+MOVE, STRETCH and the grips, without solving them, where AutoCAD 2021 solves them, and the command line says so. An
+object erased from such a drawing may leave its entries there (15 where AutoCAD 2021 keeps 12).
 
 **What is written.** The constraints of a space live in the associative network of its block record, as AutoCAD 2021 keeps them
 (`ACAD_ASSOCNETWORK` of the block record's extension dictionary): an `ACDBASSOC2DCONSTRAINTGROUP` listing the nodes (the geometry,

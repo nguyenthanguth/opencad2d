@@ -448,6 +448,7 @@ namespace OpenCAD2D
                 {
                     CircleOrigins(c, pickedCircle, placedAt, fixedAngle, out p1, out p2);
                     tied = CircleTies(c, pickedCircle, p1, p2);
+                    KeepCircleHeights(c, pickedCircle, p1, p2);
                 }
             }
 
@@ -563,6 +564,7 @@ namespace OpenCAD2D
                 else
                 {
                     tied = CircleTies(c, circle, p1, p2);
+                    KeepCircleHeights(c, circle, p1, p2);
                 }
 
                 return true;
@@ -5947,6 +5949,13 @@ namespace OpenCAD2D
 
                     break;
             }
+        }
+
+        // The ends of a picked circle's diameter stand at its height, as the points of any picked object do.
+        private static void KeepCircleHeights(CadCommandContext c, DxfCircle circle, GeoPoint2 p1, GeoPoint2 p2)
+        {
+            c.PointHeights.Add(new GeoPoint3(p1.X, p1.Y, circle.Center.Z));
+            c.PointHeights.Add(new GeoPoint3(p2.X, p2.Y, circle.Center.Z));
         }
 
         // The origins of a dimension a row goes on from, whose heights the next one takes over.

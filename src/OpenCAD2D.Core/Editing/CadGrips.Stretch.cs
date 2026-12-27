@@ -408,6 +408,16 @@ namespace OpenCAD2D
                         {
                             foreach (int idx in unique)
                             {
+                                // The two ends of a linear dimension's line are one move of it: the words go with it once.
+                                if (
+                                    idx == 3
+                                    && unique.Contains(2)
+                                    && (changed is DxfRotatedDimension || changed is DxfAlignedDimension)
+                                )
+                                {
+                                    continue;
+                                }
+
                                 CadGrip dg = FindByIndex(grips, idx);
 
                                 if (dg != null)

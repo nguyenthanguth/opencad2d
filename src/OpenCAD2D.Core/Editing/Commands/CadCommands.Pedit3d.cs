@@ -199,6 +199,8 @@ namespace OpenCAD2D
 
                     GeoPoint3 to = InputPoint3(c);
 
+                    int after = at;
+
                     if (insert)
                     {
                         frame.Insert(at + 1, to);
@@ -213,7 +215,17 @@ namespace OpenCAD2D
                     PeditVertexApply(c, handle, state, s =>
                     {
                         var three = (DxfPolyline3d)s.Document.FindEntity(handle);
-                        Pedit3dWrite(three, frame, closed, three.PolyType);
+
+                        // A vertex put into a polyline not fitted goes in as itself, so that what names a vertex (a
+                        // dimension tied to it) stays on that one.
+                        if (insert && three.PolyType == DxfPoly3dType.SimplePoly)
+                        {
+                            three.InsertVertexAt(three.ElementAt(after), new DxfPolylineVertex3d(to));
+                        }
+                        else
+                        {
+                            Pedit3dWrite(three, frame, closed, three.PolyType);
+                        }
                     });
                 }
                 else if (c.Input.Is("Break") || c.Input.Is("Straighten"))
@@ -266,7 +278,18 @@ namespace OpenCAD2D
                         PeditVertexApply(c, handle, state, s =>
                         {
                             var three = (DxfPolyline3d)s.Document.FindEntity(handle);
-                            Pedit3dWrite(three, frame, closed, three.PolyType);
+
+                            if (three.PolyType != DxfPoly3dType.SimplePoly)
+                            {
+                                Pedit3dWrite(three, frame, closed, three.PolyType);
+                                return;
+                            }
+
+                            // The vertices taken out are those erased, as above.
+                            foreach (DxfPolylineVertex3d gone in three.ToList().GetRange(a + 1, b - a - 1))
+                            {
+                                gone.Erase();
+                            }
                         });
                     }
 

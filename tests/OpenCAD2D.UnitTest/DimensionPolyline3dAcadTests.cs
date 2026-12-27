@@ -126,6 +126,65 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AVertexPutIn_LeavesEachTieOnTheVertexItNamed()
+        {
+            (CadDocument document, CadCommandSession session, DxfPolyline3d path) = Start();
+            Run(session, "DIMALIGNED");
+            Snap(session, CadSnapModes.Endpoint, P(150, 50));
+            Snap(session, CadSnapModes.Endpoint, P(99, 0));
+            Run(session, P(160, -10));
+            DxfAlignedDimension made = document.ModelSpace.Block.OfType<DxfAlignedDimension>().Single();
+
+            Run(session, "PEDIT", P(50, 0), "E", "I", "50,-10,0", "X", Enter);
+            Run(session, "MOVE", new[] { path.Handle }, Enter, "0,0,0", "0,5,0");
+
+            Near(150, 55, 20, made.XLine1Point);
+            Near(50, -5, 0, made.XLine2Point);
+        }
+
+        [Fact]
+        public void AVertexTakenOut_LeavesTheTiesOfTheOthersOnThem()
+        {
+            (CadDocument document, CadCommandSession session, DxfPolyline3d path) = Start();
+            DxfAlignedDimension made = Snapped(session);
+
+            // From the first vertex straight to the third: AutoCAD 2021 then runs the dimension of the first side to it.
+            Run(session, "PEDIT", P(50, 0), "E", "S", "N", "N", "G", "X", Enter);
+            Run(session, "MOVE", new[] { path.Handle }, Enter, "0,0,0", "0,5,0");
+
+            Near(0, 5, 0, made.XLine1Point);
+            Near(150, 55, 20, made.XLine2Point);
+        }
+
+        [Fact]
+        public void AVertexTakenOut_DoesNotMoveTheTieOfALaterSideToAnother()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Run(
+                Session(document),
+                "3DPOLY",
+                "0,0,0",
+                "100,0,10",
+                "150,50,20",
+                "150,100,0",
+                Enter
+            );
+            DxfPolyline3d path = document.ModelSpace.Block.OfType<DxfPolyline3d>().Single();
+            Run(session, "DIMALIGNED");
+            Snap(session, CadSnapModes.Endpoint, P(150, 50));
+            Snap(session, CadSnapModes.Endpoint, P(150, 99));
+            Run(session, P(180, 75));
+            DxfAlignedDimension made = document.ModelSpace.Block.OfType<DxfAlignedDimension>().Single();
+
+            // The vertex its first point was named by goes: AutoCAD 2021 leaves that point, and the other on its vertex.
+            Run(session, "PEDIT", P(50, 0), "E", "S", "N", "N", "G", "X", Enter);
+            Run(session, "MOVE", new[] { path.Handle }, Enter, "0,0,0", "0,5,0");
+
+            Near(150, 50, 20, made.XLine1Point);
+            Near(150, 105, 0, made.XLine2Point);
+        }
+
+        [Fact]
         public void ThePolylineErased_LeavesTheDimensionAsItWas_TiedToNothing()
         {
             (CadDocument _, CadCommandSession session, DxfPolyline3d path) = Start();

@@ -46,6 +46,25 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
+        [InlineData("DIMLINEAR")]
+        [InlineData("DIMALIGNED")]
+        public void ACircleAtSeven_HasTheOriginsOfItsDiameterThere(string command)
+        {
+            (CadDocument document, CadCommandSession session, string circle) = Start(
+                new DxfCircle(new GeoPoint3(100, 0, 7), GeoVector3.ZAxis, 10.0)
+            );
+            Run(session, command, Enter, new[] { circle }, P(100, 30));
+
+            DxfDimension made = Made<DxfDimension>(document);
+            (GeoPoint3 first, GeoPoint3 second) = made is DxfRotatedDimension rotated
+                ? (rotated.XLine1Point, rotated.XLine2Point)
+                : (((DxfAlignedDimension)made).XLine1Point, ((DxfAlignedDimension)made).XLine2Point);
+            Assert.Equal(7.0, first.Z, 6);
+            Assert.Equal(7.0, second.Z, 6);
+            Assert.Equal(5.0, made.TextPosition.Z, 6);
+        }
+
+        [Theory]
         [InlineData("DIMRADIUS")]
         [InlineData("DIMDIAMETER")]
         public void ACircleAtSeven_HasItsDimensionPointsThere(string command)

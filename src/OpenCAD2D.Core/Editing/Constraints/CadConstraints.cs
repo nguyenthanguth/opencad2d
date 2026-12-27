@@ -1210,6 +1210,15 @@ namespace OpenCAD2D
                 && (work.Set.Geometric.Any(g => Stays(g.Refs)) || work.Set.Dimensional.Any(d => Stays(d.Refs)))
             )
             {
+                // AutoCAD 2021 solves these: said where the edit took one of their objects, as they may no longer be met.
+                if (work.Set.Handles().Any(h => edited.Contains(h) || erased.Contains(h)))
+                {
+                    notices?.Add(
+                        "The constraints here hold an arc segment of a polyline, which the presenter does not work out; "
+                            + "they were left as they were."
+                    );
+                }
+
                 return;
             }
 

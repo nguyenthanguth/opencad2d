@@ -10,7 +10,16 @@ the end; jogged words under DIMTMOVE 2 stand at their point, and DIMTEDIT keeps 
 and diameter words put just past the circle under DIMTMOVE 1 go out clear of the arrowhead; a dimension of a picked
 object stands at the object's heights; TRIM and EXTEND of a dimension no longer take edges inside blocks.
 
-**NEW.** Associative dimensions on the vertices and segments of 3D polylines.
+**FIXED.** An origin of a linear or aligned dimension dragged by its grip keeps the line through the point it had (or,
+under DIMTMOVE 0, through words put by hand), and an end of the line dragged takes hand-placed words the whole way
+under DIMTMOVE 0 and leaves them under 1 and 2, as AutoCAD 2021. DIMLINEAR and DIMALIGNED of a picked circle at a
+height keep its height at their origins.
+
+**NEW.** Associative dimensions on the vertices and segments of 3D polylines; PEDIT Insert and Straighten leave each
+tie on its vertex.
+
+**FIXED.** A constraint on a side of a polyline that AutoCAD 2021 wrote, which names the side by the identifiers of its
+two vertices alone, is read and kept; an edit used to drop every constraint of such a drawing.
 
 **FIXED.** Constraints on the straight segments of polylines with arcs are solved and kept through ERASE, STRETCH and
 grips, which used to drop them; those segments can be constrained.

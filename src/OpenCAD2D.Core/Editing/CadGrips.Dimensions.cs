@@ -425,26 +425,28 @@ namespace OpenCAD2D
 
             if (gripIndex >= 2)
             {
+                // Words put by hand go the whole way of the grip under DIMTMOVE 0 and stay under 1 and 2, as STRETCH moves
+                // them: a line end of 60 by 20 dragged 5 and 10 takes words at (15, 20) to (20, 30).
+                if (dimension.Dimtmove == 0)
+                {
+                    Shift(dimension, to - CadCommands.Foot(gripIndex == 2 ? p1 : p2, onLine, along, oblique));
+                }
+
                 line = CadCommands.Foot(p2, to, along, oblique);
-                Shift(dimension, line - CadCommands.Foot(p2, onLine, along, oblique));
             }
             else
             {
                 GeoPoint2 n1 = gripIndex == 0 ? to : p1;
                 GeoPoint2 n2 = gripIndex == 1 ? to : p2;
 
-                if (dimension is DxfAlignedDimension)
-                {
-                    // The line stays as far from the second origin, square to what it measures, as it stood.
-                    var square = new GeoVector2(-along.Y, along.X);
-                    double off = (onLine - p2).X * square.X + (onLine - p2).Y * square.Y;
-                    GeoVector2 turned = Unit(n2 - n1, along);
-                    line = CadCommands.Foot(n2, n2 + new GeoVector2(-turned.Y, turned.X) * off, turned, oblique);
-                }
-                else
-                {
-                    line = CadCommands.Foot(n2, onLine, along, oblique);
-                }
+                // The line runs through the point it had, along what is now measured, and under DIMTMOVE 0 through words put
+                // by hand: the line 20 over (0, 0) to (60, 0), its second origin dragged to (70, 25), passes 1.35 from it.
+                GeoPoint2 through =
+                    !dimension.UsingDefaultTextPosition && dimension.Dimtmove == 0
+                        ? P2(dimension.TextPosition)
+                        : onLine;
+                GeoVector2 turned = dimension is DxfAlignedDimension ? Unit(n2 - n1, along) : along;
+                line = CadCommands.Foot(n2, through, turned, oblique);
 
                 SetOrigin(dimension, gripIndex, to);
             }
