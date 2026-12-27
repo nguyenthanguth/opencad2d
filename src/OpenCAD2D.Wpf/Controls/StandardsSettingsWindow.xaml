@@ -1,0 +1,156 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.StandardsSettingsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
+    Title="CAD Standards Settings"
+    Width="460"
+    Height="412"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    Background="#262B33"
+    local:CadDialogFit.IsOn="True"
+>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/StandardsDialogs.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border
+        x:Name="Root"
+        Background="{StaticResource GhPanel}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.FontSize="12"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <DockPanel>
+            <Border
+                DockPanel.Dock="Top"
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                MouseLeftButtonDown="OnHeaderDown"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource GhTitleCloseButton}"
+                        Click="OnClose"
+                        ToolTip="Close"
+                        IsTabStop="False"
+                    />
+                    <TextBlock
+                        Text="CAD Standards Settings"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
+                </DockPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button
+                        x:Name="OkButton"
+                        Style="{StaticResource StylePrimaryButton}"
+                        Padding="14,5"
+                        MinWidth="80"
+                        Margin="8,0,0,0"
+                        Content="OK"
+                        Click="OnOk"
+                        IsDefault="True"
+                    />
+                    <Button
+                        x:Name="CancelButton"
+                        Style="{StaticResource StandardsFooterButton}"
+                        Content="Cancel"
+                        Click="OnClose"
+                        IsCancel="True"
+                    />
+                    <Button
+                        x:Name="HelpButton"
+                        Style="{StaticResource StandardsFooterButton}"
+                        Content="Help"
+                        Click="OnHelp"
+                    />
+                </StackPanel>
+            </Border>
+
+            <StackPanel Margin="16,8,16,14">
+                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Notification settings">
+                    <StackPanel>
+                        <RadioButton
+                            x:Name="DisableRadio"
+                            Style="{StaticResource BlockRadio}"
+                            GroupName="Notify"
+                            Content="Disable standards notifications"
+                            IsChecked="{Binding IsDisabled, Mode=TwoWay}"
+                            Margin="0,0,0,8"
+                        />
+                        <RadioButton
+                            x:Name="AlertRadio"
+                            Style="{StaticResource BlockRadio}"
+                            GroupName="Notify"
+                            Content="Display alert upon standards violation"
+                            IsChecked="{Binding IsAlert, Mode=TwoWay}"
+                            Margin="0,0,0,8"
+                        />
+                        <RadioButton
+                            x:Name="IconRadio"
+                            Style="{StaticResource BlockRadio}"
+                            GroupName="Notify"
+                            Content="Display standards status bar icon"
+                            IsChecked="{Binding IsIcon, Mode=TwoWay}"
+                        />
+                    </StackPanel>
+                </HeaderedContentControl>
+                <HeaderedContentControl
+                    Style="{StaticResource BlockGroup}"
+                    Header="Check standards settings"
+                    Margin="0,8,0,0"
+                >
+                    <StackPanel>
+                        <CheckBox
+                            x:Name="AutoFixBox"
+                            Style="{StaticResource StyleCheck}"
+                            Content="Automatically fix non-standard properties"
+                            IsChecked="{Binding AutoFix, Mode=TwoWay}"
+                            Margin="0,0,0,8"
+                        />
+                        <CheckBox
+                            x:Name="IgnoredBox"
+                            Style="{StaticResource StyleCheck}"
+                            Content="Show ignored problems"
+                            IsChecked="{Binding ShowIgnored, Mode=TwoWay}"
+                            Margin="0,0,0,12"
+                        />
+                        <TextBlock Text="Preferred standards file to use for replacements:" Margin="0,0,0,6" />
+                        <ComboBox
+                            x:Name="PreferredBox"
+                            Style="{StaticResource GhComboBox}"
+                            Height="24"
+                            ItemsSource="{Binding Files}"
+                            SelectedItem="{Binding Preferred, Mode=TwoWay}"
+                            AutomationProperties.Name="Preferred standards file"
+                        />
+                    </StackPanel>
+                </HeaderedContentControl>
+                <TextBlock
+                    Margin="0,12,0,0"
+                    Foreground="{StaticResource GhTextMuted}"
+                    TextWrapping="Wrap"
+                    Text="A fix is made without asking only where the names agree and the preferred file gives the values."
+                />
+            </StackPanel>
+        </DockPanel>
+    </Border>
+</Window>

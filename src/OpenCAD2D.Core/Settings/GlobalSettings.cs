@@ -2471,6 +2471,7 @@ namespace OpenCAD2D
             w.Value("allowRemoteConnections", AllowRemoteConnections);
             w.Close();
             WriteUpdates(w);
+            WriteStandards(w);
             WriteSheetSets(w);
             WriteOptions(w);
             w.Open("templates");
@@ -2726,6 +2727,14 @@ namespace OpenCAD2D
                 Flag("updates", "checkAtStart", v => _s.CheckForUpdates = v);
                 Text("updates", "lastChecked", v => _s.LastUpdateCheck = ReadUpdateCheck(v));
                 Text("updates", "skippedVersion", v => _s.SkippedUpdateVersion = v);
+                Number("standards", "notification", v => _s.StandardsNotification = Whole(v));
+                Flag("standards", "autoFix", v => _s.StandardsAutoFix = v);
+                Flag("standards", "showIgnored", v => _s.StandardsShowIgnored = v);
+                Text("standards", "preferredFile", v => _s.StandardsPreferredFile = v);
+                Flag("standards", "checkDimensionStyles", v => _s.StandardsCheckDimensionStyles = v);
+                Flag("standards", "checkLayers", v => _s.StandardsCheckLayers = v);
+                Flag("standards", "checkLinetypes", v => _s.StandardsCheckLinetypes = v);
+                Flag("standards", "checkTextStyles", v => _s.StandardsCheckTextStyles = v);
                 Flag("options", "showToolTips", v => _s.ShowToolTips = v);
                 Flag("options", "showShortcutKeysInToolTips", v => _s.ShowShortcutKeysInToolTips = v);
                 Flag("options", "showPrintableArea", v => _s.ShowPrintableArea = v);

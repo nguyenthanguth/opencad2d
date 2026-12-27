@@ -472,6 +472,32 @@ namespace OpenCAD2D.Mcp
             });
 
         [McpServerTool(
+            Name = "cad_standards",
+            ReadOnly = false,
+            Destructive = false,
+            Idempotent = false,
+            OpenWorld = false
+        )]
+        [Description(
+            "The drawing's CAD standards files (.dws), as AutoCAD's STANDARDS and CHECKSTANDARDS: a check of its layers, linetypes, text styles and dimension styles against the files associated with it, and the fixes. action: report (changes nothing), associate (files: the .dws files in order, the first winning), fix (problem: its number in the report; replacement: a name, or empty for the recommended one), fix_all (every recommended fix), ignore or unignore (problem: its number in the report that lists the ignored ones). Answers with the report afterwards: files, problems with number, type, name, problem (name or properties), message, recommended, replacements and differences, and fixed. It is not check_standard, which scores against a JSON standard."
+        )]
+        public JsonElement CadStandardsTool(
+            [Description("report, associate, fix, fix_all, ignore or unignore.")] string action,
+            [Description("The .dws files of associate.")] string[] files = null,
+            [Description("The number of a problem of the report, from 1.")] int problem = 0,
+            [Description("The name of the replacement of fix; empty for the recommended one.")]
+                string replacement = null
+        ) => _session.Run("cad_standards", action != "report", drawing =>
+            {
+                using (
+                    JsonDocument report = JsonDocument.Parse(drawing.DwsStandards(action, files, problem, replacement))
+                )
+                {
+                    return report.RootElement.Clone();
+                }
+            });
+
+        [McpServerTool(
             Name = "check_standard",
             ReadOnly = true,
             Destructive = false,

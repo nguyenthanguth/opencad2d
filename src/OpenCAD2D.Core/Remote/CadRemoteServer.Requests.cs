@@ -429,6 +429,8 @@ namespace OpenCAD2D
                     return Fits(Find(request), request);
                 case RemoteOps.CheckStandard:
                     return CheckStandard(Find(request), request);
+                case RemoteOps.CadStandards:
+                    return CadStandardsOf(Find(request), request);
                 case RemoteOps.Snapshot:
                     return TakeSnapshot(Find(request));
                 case RemoteOps.Reset:

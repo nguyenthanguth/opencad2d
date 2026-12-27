@@ -135,6 +135,7 @@ namespace OpenCAD2D
             AddLayerMergeTo(registry);
             AddLayerWalkTo(registry);
             AddLayerTranslateTo(registry);
+            AddCadStandardsTo(registry);
             AddSheetSetFilesTo(registry);
             AddDesignCenterTo(registry);
             AddSheetSetsTo(registry);

@@ -7373,10 +7373,83 @@ drawing with 40 lines on OLD-WALL and 12 on OLD-DOOR, mapped to WALL (colour 3) 
 on WALL and DOOR, WALL green, and neither old layer (with any layout viewport freeze on deleted layers thawed together), in one undo step named LAYTRANS. The log, `plan.log` beside `plan.dxf`,
 says `Layer OLD-WALL translated to layer WALL: 40 objects.`, `Layer WALL created.` and `Layer OLD-WALL deleted.`. A drawing of
 R2000 or older has no transparency, and no true colours unless it is an R2000 DWG; those of a mapping are left out. The Manage tab's CAD Standards panel
-has Layer Translator (Configure and Check stay parked). Without a window LAYTRANS says it is the window's dialog.
+has Layer Translator, Check (CHECKSTANDARDS) and Configure (STANDARDS). Without a window LAYTRANS says it is the window's dialog.
 [`CadLayerTranslatorRequest`](xref:OpenCAD2D.CadLayerTranslatorRequest) (`Load`, `Map`, `MapSame`,
 `NewLayer`, `Edit`, `Remove`, `Save`, `Translate`, `Settings`) and
 [`CadLayerEditor.Translate`](xref:OpenCAD2D.CadLayerEditor.Translate*) do it from code.
+
+### CAD standards: STANDARDS, CHECKSTANDARDS, -STANDARDS and -CHECKSTANDARDS
+
+A drawing can be checked against **standards files** (`.dws`, a drawing saved with SAVEAS Standards): its layers,
+linetypes, text styles and dimension styles are compared by name with those of the files associated with it. The files are
+kept in the drawing as AutoCAD keeps them (the `AcStStandard` dictionary), each path as it was given, absolute or relative
+to the drawing's folder; where two files have the same name of a layer, the file listed first decides. A drawing AutoCAD
+2021 associated with `office.dws` opens with it here, and the other way about.
+
+**STANDARDS** shows **Configure Standards**. The *Standards* tab lists the files (**Add** F3, **Remove** Del, **Move Up**,
+**Move Down**) with the file, the date it was saved, its format and what it holds; a file that is not there stays listed, in
+orange, with `File not found`. The *Plug-ins* tab ticks which of Dimension Styles, Layers, Linetypes and Text Styles are
+checked; the ticks are kept with your settings. **Check Standards…** takes the list and runs CHECKSTANDARDS; **Settings…**
+shows the CAD Standards Settings. With no window, **-STANDARDS** does the same: `?` lists the files, **Add**, **Remove**,
+**Up** and **Down** change them.
+
+**CHECKSTANDARDS** shows **Check Standards**, one problem at a time: a name that is in no file
+(`Layer 'WALLS1' Name is non-standard`) or properties that differ from the standard of the same name
+(`Properties are non-standard`). **Replace with** lists every standard of that kind, the one of the same name ticked and
+chosen; **Preview of changes** puts the values of the drawing beside the standard's. **Fix** (F4) replaces, **Next** (F5)
+passes on; **Mark this problem as ignored** keeps the mark on the object, with your name, and a later check leaves it out
+unless *Show ignored problems* is on. **Check Complete** counts what was found, fixed automatically, fixed by hand, ignored
+and left. Every fix of one check is one step of Undo.
+
+A fix by the same name gives the object the standard's compared properties. A fix by another name takes its place: the
+objects of a layer (those in blocks, on locked and frozen layers too), of a linetype, text style or dimension style go to
+the replacement, which is made from the standards file where the drawing has none of the name, and the old one is removed.
+Dimensions are drawn anew. What belongs to an external reference is left alone.
+
+What is compared, measured with AutoCAD 2021's own comparers:
+
+| Object | Compared |
+|---|---|
+| Layer | color, linetype, lineweight, plot style (named plot styles only). Not: plot, on/off, frozen, locked, description, transparency |
+| Linetype | description, pattern |
+| Text style | font, big font, font style, height, width factor, oblique angle, backwards, upside down, vertical, annotative, paper orientation |
+| Dimension style | the DIM variables AutoCAD checks (not DIMTFILL, DIMFXL, DIMARCSYM, DIMJOGANG, DIMLTYPE or DIMTXTDIRECTION) and annotative |
+
+Layer Defpoints and what belongs to an external reference are not checked. A font's `.shx` and the case of letters do not
+matter.
+
+**-CHECKSTANDARDS** is the check without a window. **Report** writes the problems, their recommended fixes and the
+differing values as text or JSON, to the screen or a file:
+
+```
+Command: -CHECKSTANDARDS
+Enter an option [Report/Fix/All/Ignore] <Report>:
+Enter report format [Text/Json] <Text>:
+Enter report file name or <screen>:
+Standards file: D:\Standards\office.dws
+1. Layer 'WALL' Properties are non-standard
+   Recommended: WALL (office)
+   Color: 30, standard white
+2. Layer 'Walls' Name is non-standard
+   Recommended: none
+2 problems found, 0 ignored.
+```
+
+**Fix** takes a problem number and the name of a replacement (Enter for the recommended one), **All** makes every
+recommended fix, **Ignore** marks a problem or takes its mark off. A program reads and fixes the same through the
+`cad_standards` tool of the MCP server, `CadRemoteDocument.DwsStandards`, or
+[`CadDwsCheck`](xref:OpenCAD2D.CadDwsCheck) in code.
+
+**Notification.** While a drawing has standards files, a standards icon stands at the right end of the status bar (green
+tick; amber mark after a violation); a click runs CHECKSTANDARDS and a right click offers Configure Standards, Check
+Standards, Settings and *Enable standards notifications*. A layer, linetype, text style or dimension style made, renamed or
+changed so that it breaks a file brings a balloon above the status bar (`STANDARDSVIOLATION` 2, the default) or, with 1, an
+alert once the command has ended (**Fix…** opens Check Standards at that problem, **Don't Fix** leaves it). 0 tells
+nothing. Opening, XREF and Undo tell nothing, and a session with no window has no notice.
+
+The **Settings** are kept with your settings, not in the drawing: the notification (the `STANDARDSVIOLATION` variable),
+*Automatically fix non-standard properties* (a fix is made without asking where the names agree), *Show ignored problems*
+and the *preferred standards file* the automatic fixes are to come from.
 
 ### Layer manager columns and filters
 

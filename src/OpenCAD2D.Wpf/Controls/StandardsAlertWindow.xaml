@@ -1,0 +1,108 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.StandardsAlertWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
+    Title="Standards Violation"
+    Width="460"
+    Height="240"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    Background="#262B33"
+    local:CadDialogFit.IsOn="True"
+>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/StandardsDialogs.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border
+        x:Name="Root"
+        Background="{StaticResource GhPanel}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.FontSize="12"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <DockPanel>
+            <Border
+                DockPanel.Dock="Top"
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                MouseLeftButtonDown="OnHeaderDown"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource GhTitleCloseButton}"
+                        Click="OnClose"
+                        ToolTip="Close"
+                        IsTabStop="False"
+                    />
+                    <TextBlock
+                        Text="Standards Violation"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
+                </DockPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button
+                        x:Name="FixButton"
+                        Style="{StaticResource StylePrimaryButton}"
+                        Padding="14,5"
+                        MinWidth="88"
+                        Content="Fix…"
+                        Click="OnOk"
+                        IsDefault="True"
+                    />
+                    <Button
+                        x:Name="LeaveButton"
+                        Style="{StaticResource StandardsFooterButton}"
+                        MinWidth="88"
+                        Content="Don't Fix"
+                        Click="OnClose"
+                        IsCancel="True"
+                    />
+                </StackPanel>
+            </Border>
+
+            <DockPanel Margin="16,14">
+                <CheckBox
+                    x:Name="AgainBox"
+                    DockPanel.Dock="Bottom"
+                    Style="{StaticResource StyleCheck}"
+                    Content="Do not show this alert again"
+                    IsChecked="{Binding DontShowAgain, Mode=TwoWay}"
+                />
+                <DockPanel VerticalAlignment="Top">
+                    <local:IconView
+                        DockPanel.Dock="Left"
+                        Size="28"
+                        StrokeThickness="1.6"
+                        Stroke="#D29922"
+                        Data="M12 3 2 20h20zM12 10v4M12 17h.01"
+                        VerticalAlignment="Top"
+                        Margin="0,0,12,0"
+                    />
+                    <StackPanel>
+                        <TextBlock Text="{Binding Headline, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Detail, Mode=OneWay}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </DockPanel>
+        </DockPanel>
+    </Border>
+</Window>

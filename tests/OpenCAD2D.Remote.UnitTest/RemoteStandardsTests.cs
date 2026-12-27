@@ -50,6 +50,39 @@ namespace OpenCAD2D.Remote.UnitTest
         }
 
         [Fact]
+        public void TheStandardsFiles_AreAssociatedCheckedAndFixedThroughTheApp()
+        {
+            var file = new DxfDatabase("AC1032");
+            file.LayerTable.Add(new DxfLayerTableRecord { Name = "WALL-1", ColorIndex = 3 });
+            string path = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                System.Guid.NewGuid().ToString("N") + ".dws"
+            );
+            CadDrawingFile.Save(file, path);
+            CadDocument document = Plan();
+            var (harness, remote) = Start(document);
+
+            try
+            {
+                using (harness)
+                {
+                    string report = remote.DwsStandards("associate", new[] { path });
+                    Assert.Contains("\"message\":\"Layer 'WALL-1' Properties are non-standard\"", report);
+
+                    report = remote.DwsStandards("fix_all");
+                    Assert.Contains("\"fixed\":1", report);
+                    Assert.Equal(3, document.Database.LayerTable["WALL-1"].ColorIndex);
+                    Assert.Throws<CadRemoteException>(() => remote.DwsStandards("fix", problem: 9));
+                    Assert.Throws<CadRemoteException>(() => remote.DwsStandards("nonsense"));
+                }
+            }
+            finally
+            {
+                System.IO.File.Delete(path);
+            }
+        }
+
+        [Fact]
         public void TheCheckOfADrawing_IsTheAppsOwn_RuleForRuleAndNumberForNumber()
         {
             CadDocument document = Plan();
