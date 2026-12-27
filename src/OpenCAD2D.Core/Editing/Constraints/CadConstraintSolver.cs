@@ -119,6 +119,9 @@ namespace OpenCAD2D
     /// <summary>What a solve came to.</summary>
     internal sealed class CadSolveResult
     {
+        /// <summary>Whether the circle of an arc segment an edit left alone was held: what was placed may give way to it.</summary>
+        internal bool CirclesHeld { get; set; }
+
         /// <summary>Whether every constraint holds at the values given back.</summary>
         internal bool Succeeded { get; set; }
 
@@ -130,13 +133,21 @@ namespace OpenCAD2D
             new SortedDictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>The number of numbers the constraints may still move freely: the unknowns less the rank of the constraints.</summary>
-        internal int Freedom { get; set; }
+        internal int Freedom => Math.Max(0, Unknowns - Rank);
+
+        /// <summary>The number of numbers solved for.</summary>
+        internal int Unknowns { get; set; }
 
         /// <summary>The number of constraint equations.</summary>
         internal int Equations { get; set; }
 
+        private int? _rank;
+
         /// <summary>The rank of the equations; less than <see cref="Equations"/> where one repeats another.</summary>
-        internal int Rank { get; set; }
+        internal int Rank => _rank ??= RankNow?.Invoke() ?? 0;
+
+        /// <summary>Works <see cref="Rank"/> out the first time it is asked for, which after an edit is never.</summary>
+        internal Func<int> RankNow { get; set; }
 
         /// <summary>Whether some equation repeats others (or contradicts them): the set is over-constrained.</summary>
         internal bool Redundant => Rank < Equations;
@@ -180,6 +191,13 @@ namespace OpenCAD2D
 
         // The weight from which a number is one an edit left where it was in an object it changed.
         private const double ArcAnchored = 1E19;
+
+        // What the centre of an arc segment a stretch left alone weighs: under what was placed, over what was not.
+        private const double CircleHeld = 1E24;
+
+        // The weights of an arc segment a dimension of its ends moves: the end held, and the end that moves for a distance.
+        private const double DimensionHeld = 1E16;
+        private const double DimensionMoving = 1E10;
 
         /// <summary>The weight of a number: what the caller gives each of the numbers of an object, 1 for every one not asked about.</summary>
         internal delegate double Weighter(string handle, int index);
@@ -244,7 +262,7 @@ namespace OpenCAD2D
         }
 
         // Two references to one object: the handle and, of a polyline, the segment.
-        private sealed class SameObject : IEqualityComparer<CadRef>
+        internal sealed class SameObject : IEqualityComparer<CadRef>
         {
             internal static readonly SameObject Instance = new SameObject();
 
@@ -266,6 +284,9 @@ namespace OpenCAD2D
             internal readonly Dictionary<string, CadShape> Shapes;
             internal readonly List<Row> Rows = new List<Row>();
             internal string Failure;
+
+            // Whether the circle of an arc segment is held where the edit would have to give way to it.
+            internal bool CirclesHeld;
 
             // The lines a distance of nought between their own ends makes a point of, which AutoCAD 2021 does.
             internal readonly HashSet<string> Collapsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -299,6 +320,7 @@ namespace OpenCAD2D
         /// <param name="keep">What is kept of the objects where it can be.</param>
         /// <param name="edited">The objects an edit has changed in part, of which only the lengths are kept.</param>
         /// <param name="locked">The objects no number of which may change; null where there are none.</param>
+        /// <param name="heldNumbers">The numbers of each object that may not change; null where there are none.</param>
         /// <returns>The result: the numbers solved, or why there are none.</returns>
         internal static CadSolveResult Solve(
             CadConstraintSet set,
@@ -310,7 +332,8 @@ namespace OpenCAD2D
             ISet<string> placed = null,
             CadKeep keep = CadKeep.Arcs,
             ISet<string> edited = null,
-            ISet<string> locked = null
+            ISet<string> locked = null,
+            IReadOnlyDictionary<string, SortedSet<int>> heldNumbers = null
         )
         {
             // What is kept goes by steps: first the most, then less, and last nothing but the constraints.
@@ -327,6 +350,7 @@ namespace OpenCAD2D
                     level,
                     edited,
                     locked,
+                    heldNumbers,
                     out bool held
                 );
 
@@ -341,6 +365,7 @@ namespace OpenCAD2D
                     kept.Succeeded
                     && (
                         keep == CadKeep.Arcs
+                        || kept.CirclesHeld
                         || PlacedStand(kept, shapes, weight, level == Kept.Rigid ? ArcAnchored : ArcPlaced)
                     )
                 )
@@ -360,6 +385,7 @@ namespace OpenCAD2D
                 Kept.Nothing,
                 edited,
                 locked,
+                heldNumbers,
                 out _
             );
         }
@@ -400,6 +426,7 @@ namespace OpenCAD2D
             Kept level,
             ISet<string> edited,
             ISet<string> locked,
+            IReadOnlyDictionary<string, SortedSet<int>> heldNumbers,
             out bool held
         )
         {
@@ -449,8 +476,15 @@ namespace OpenCAD2D
                 }
             }
 
-            AddArcSegments(problem, set, weight);
-            HoldLocked(problem, handles, locked);
+            AddArcSegments(problem, set, weight, parameter);
+
+            // Only where no edit placed anything: a dimension made or a parameter changed.
+            if (placed == null)
+            {
+                WeighDimensionedArcs(problem, set, parameter);
+            }
+
+            HoldLocked(problem, handles, locked, heldNumbers);
             int before = problem.Rows.Count;
 
             if (level != Kept.Nothing)
@@ -543,6 +577,7 @@ namespace OpenCAD2D
             double[] x0 = (double[])x.Clone();
             double[] w = problem.W.ToArray();
             result.Equations = problem.Rows.Count;
+            result.CirclesHeld = problem.CirclesHeld;
             bool converged = true;
 
             List<Figure> figures = Figures(problem, x.Length);
@@ -596,15 +631,9 @@ namespace OpenCAD2D
             }
 
             // No equation of one figure reads a number of another, so the rank of all of them is the sum of the ranks.
-            int rank = 0;
-
-            foreach (Figure figure in figures)
-            {
-                rank += RankOf(figure, x);
-            }
-
-            result.Rank = rank;
-            result.Freedom = Math.Max(0, x.Length - rank);
+            double[] solved = x;
+            result.Unknowns = solved.Length;
+            result.RankNow = () => figures.Sum(figure => RankOf(figure, solved));
 
             foreach (string handle in handles)
             {
@@ -841,7 +870,12 @@ namespace OpenCAD2D
 
         // The arc segments of polylines a constraint is tied to: each has a centre and a radius of its own, which its two
         // vertices lie on. The bulge of the answer is told from them.
-        private static void AddArcSegments(Problem problem, CadConstraintSet set, Weighter weight)
+        private static void AddArcSegments(
+            Problem problem,
+            CadConstraintSet set,
+            Weighter weight,
+            Func<string, double?> parameter
+        )
         {
             foreach (CadRef r in Refs(set))
             {
@@ -867,6 +901,13 @@ namespace OpenCAD2D
                 // The centre gives way before the vertices, unless an edit placed the arc.
                 double w = weight == null ? 1.0 : weight(r.Handle, bulge);
                 w = w < ArcPlaced ? 1.0 : w;
+
+                // An edit that changed the bulge of an arc a radius or diameter holds did not place its centre.
+                if (w > 1.0 && !RadiusStands(set, r, parameter, round.Values[2]))
+                {
+                    w = 1.0;
+                }
+
                 int c = problem.X.Count;
                 problem.X.Add(round.Values[0] - problem.ShiftX);
                 problem.X.Add(round.Values[1] - problem.ShiftY);
@@ -891,28 +932,40 @@ namespace OpenCAD2D
             }
         }
 
-        // Every number of a locked object, the centre and radius of its arc segments among them, stays as it is.
-        private static void HoldLocked(Problem problem, List<string> handles, ISet<string> locked)
+        // Every number of a locked object stays as it is, and of another the numbers held; of an arc segment whose two
+        // vertices stay, its centre and radius too.
+        private static void HoldLocked(
+            Problem problem,
+            List<string> handles,
+            ISet<string> locked,
+            IReadOnlyDictionary<string, SortedSet<int>> held
+        )
         {
-            if (locked == null || locked.Count == 0)
+            foreach (string handle in handles)
             {
-                return;
-            }
+                SortedSet<int> numbers = null;
+                bool all = locked != null && locked.Contains(handle);
 
-            foreach (string handle in handles.Where(locked.Contains))
-            {
+                if (!all && (held == null || !held.TryGetValue(handle, out numbers)))
+                {
+                    continue;
+                }
+
                 int at = problem.At[handle];
 
-                for (int i = 0; i < problem.Shapes[handle].Values.Length; i++)
+                foreach (int i in all ? Enumerable.Range(0, problem.Shapes[handle].Values.Length) : numbers)
                 {
                     KeepNumber(problem, at + i);
                 }
 
-                string arcs = handle.ToUpperInvariant() + "#";
+                string arcs = ArcsOf(handle);
 
                 foreach (KeyValuePair<string, ArcVars> arc in problem.Arcs)
                 {
-                    if (arc.Key.StartsWith(arcs, StringComparison.Ordinal))
+                    if (
+                        arc.Key.StartsWith(arcs, StringComparison.Ordinal)
+                        && (all || (numbers.Contains(arc.Value.P - at) && numbers.Contains(arc.Value.Q - at)))
+                    )
                     {
                         for (int i = 0; i < 3; i++)
                         {
@@ -922,6 +975,9 @@ namespace OpenCAD2D
                 }
             }
         }
+
+        // What the keys of the arc segments of one polyline begin with.
+        private static string ArcsOf(string handle) => handle.ToUpperInvariant() + "#";
 
         private static string ArcKey(CadRef r) =>
             r.Handle.ToUpperInvariant() + "#" + r.Segment.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -992,10 +1048,23 @@ namespace OpenCAD2D
                 {
                     if (problem.Arcs.TryGetValue(ArcKey(r), out ArcVars own))
                     {
+                        // A dimension between its ends or of its angle moves them: see WeighDimensionedArcs.
+                        if (OfEnds(set, r).Any())
+                        {
+                            continue;
+                        }
+
                         KeepAngles(problem, own);
 
                         // Where its radius is asked for, the arc grows about its centre.
-                        if (equal.Contains(r) || measured.Contains(r))
+                        if (IsRadiusDimensioned(set, r))
+                        {
+                            // Heavier than its ends, even those of the object a dimension was made on first.
+                            double over = Math.Max(problem.W[own.P], problem.W[own.Q]) * ArcRadius;
+                            problem.W[own.Centre] = over;
+                            problem.W[own.Centre + 1] = over;
+                        }
+                        else if (equal.Contains(r) || measured.Contains(r))
                         {
                             problem.W[own.Centre] *= ArcRadius;
                             problem.W[own.Centre + 1] *= ArcRadius;
@@ -1021,6 +1090,16 @@ namespace OpenCAD2D
                     case CadShapeKind.Polyline:
                         if (problem.Arcs.TryGetValue(ArcKey(r), out ArcVars arc))
                         {
+                            // AutoCAD 2021 keeps the circle of an arc segment a stretch moved neither end of: its ends go
+                            // round it after what they are joined to, and what was stretched gives way where they cannot.
+                            if (part && level == Kept.Lengths && size && Stays(problem, arc))
+                            {
+                                problem.W[arc.Centre] = CircleHeld;
+                                problem.W[arc.Centre + 1] = CircleHeld;
+                                KeepNumber(problem, arc.Centre + 2);
+                                problem.CirclesHeld = true;
+                            }
+
                             if (!part)
                             {
                                 if (size)
@@ -1033,6 +1112,12 @@ namespace OpenCAD2D
                         }
                         else if (r.Segment >= 0 && r.Segment < shape.Segments && !shape.IsArc(r.Segment))
                         {
+                            // Beside such a circle the straight segments of the polyline keep no length.
+                            if (part && level == Kept.Lengths && HasStayingArc(problem, ArcsOf(r.Handle)))
+                            {
+                                break;
+                            }
+
                             KeepSegment(
                                 problem,
                                 a + 2 * r.Segment,
@@ -1074,6 +1159,134 @@ namespace OpenCAD2D
                         break;
                 }
             }
+        }
+
+        // Whether a polyline has an arc segment an edit left both ends of where they were.
+        private static bool HasStayingArc(Problem problem, string arcs) =>
+            problem.Arcs.Any(a => a.Key.StartsWith(arcs, StringComparison.Ordinal) && Stays(problem, a.Value));
+
+        // Whether an edit left both ends of an arc segment where they were.
+        private static bool Stays(Problem problem, ArcVars arc) =>
+            problem.W[arc.P] < ArcPlaced
+            && problem.W[arc.P + 1] < ArcPlaced
+            && problem.W[arc.Q] < ArcPlaced
+            && problem.W[arc.Q + 1] < ArcPlaced;
+
+        private static bool IsRadiusDimensioned(CadConstraintSet set, CadRef r) =>
+            set.Dimensional.Any(d =>
+                !d.IsReference
+                && (d.Kind == CadDimKind.Radius || d.Kind == CadDimKind.Diameter)
+                && d.Refs[0].SameObject(r)
+            );
+
+        // Whether no radius or diameter of an arc asks for another radius than it has.
+        private static bool RadiusStands(
+            CadConstraintSet set,
+            CadRef r,
+            Func<string, double?> parameter,
+            double radius
+        ) =>
+            set.Dimensional.All(d =>
+                d.IsReference
+                || (d.Kind != CadDimKind.Radius && d.Kind != CadDimKind.Diameter)
+                || !d.Refs[0].SameObject(r)
+                || !(parameter?.Invoke(d.Name) is double value)
+                || Math.Abs(Math.Abs(value) / (d.Kind == CadDimKind.Diameter ? 2.0 : 1.0) - radius) <= 1E-6
+            );
+
+        // The dimensions between the ends of an arc segment, or of its angle.
+        private static IEnumerable<CadDimConstraint> OfEnds(CadConstraintSet set, CadRef r) =>
+            set.Dimensional.Where(d => !d.IsReference && d.Refs.All(e => e.IsPoint && e.SameObject(r)));
+
+        // Where a dimension of the ends of an arc segment is made or changed, AutoCAD 2021 holds the end picked first and
+        // moves the other: for an angle round the same centre at the same radius, for a distance keeping the other
+        // coordinate and the radius, about a new centre, and where the ends come further apart than the radius reaches the
+        // arc is a half circle.
+        private static void WeighDimensionedArcs(Problem problem, CadConstraintSet set, Func<string, double?> parameter)
+        {
+            foreach (CadRef r in Refs(set))
+            {
+                if (!problem.Arcs.TryGetValue(ArcKey(r), out ArcVars arc))
+                {
+                    continue;
+                }
+
+                CadDimConstraint own = OfEnds(set, r).FirstOrDefault();
+
+                if (own == null)
+                {
+                    continue;
+                }
+
+                bool angle = own.Kind == CadDimKind.Angular;
+                CadRef first = own.Refs.First(e => e.Part == CadPart.Start || e.Part == CadPart.End);
+                int held = first.Part == CadPart.Start ? arc.P : arc.Q;
+                int moving = first.Part == CadPart.Start ? arc.Q : arc.P;
+
+                for (int k = 0; k < 2; k++)
+                {
+                    problem.W[held + k] = DimensionHeld;
+                    problem.W[moving + k] = angle ? 1.0 : DimensionMoving;
+                    problem.W[arc.Centre + k] = angle ? DimensionHeld : 1.0;
+                }
+
+                problem.W[arc.Centre + 2] = angle ? DimensionHeld * ArcRadius : ArcRadius;
+
+                if (!angle && !own.IsReference && parameter?.Invoke(own.Name) is double value)
+                {
+                    PlaceEnd(problem, arc, held, moving, own.Kind, Math.Abs(value));
+                }
+            }
+        }
+
+        // Starts a distance between the ends of an arc segment at its answer, which steps find slowly or not at all where it
+        // is a half circle: the end that moves where the distance puts it, the arc at its radius on the side its centre was,
+        // or half the chord where that reaches no further.
+        private static void PlaceEnd(Problem problem, ArcVars arc, int held, int moving, CadDimKind kind, double value)
+        {
+            List<double> x = problem.X;
+            double dx = x[moving] - x[held];
+            double dy = x[moving + 1] - x[held + 1];
+            double now =
+                kind == CadDimKind.Horizontal ? Math.Abs(dx)
+                : kind == CadDimKind.Vertical ? Math.Abs(dy)
+                : Math.Sqrt(dx * dx + dy * dy);
+
+            if (Math.Abs(now - value) <= 1E-9 || now <= 1E-9)
+            {
+                return;
+            }
+
+            if (kind == CadDimKind.Horizontal)
+            {
+                x[moving] = x[held] + Math.Sign(dx) * value;
+            }
+            else if (kind == CadDimKind.Vertical)
+            {
+                x[moving + 1] = x[held + 1] + Math.Sign(dy) * value;
+            }
+            else
+            {
+                x[moving] = x[held] + dx / now * value;
+                x[moving + 1] = x[held + 1] + dy / now * value;
+            }
+
+            double cx = x[moving] - x[held];
+            double cy = x[moving + 1] - x[held + 1];
+            double chord = Math.Sqrt(cx * cx + cy * cy);
+
+            if (!(chord > 1E-9))
+            {
+                return;
+            }
+
+            // The side of the old chord the centre was on.
+            double side = dx * (x[arc.Centre + 1] - x[held + 1]) - dy * (x[arc.Centre] - x[held]) >= 0.0 ? 1.0 : -1.0;
+            double radius = Math.Max(x[arc.Centre + 2], chord / 2.0);
+            double out1 = side * Math.Sqrt(Math.Max(0.0, radius * radius - chord * chord / 4.0)) / chord;
+            x[arc.Centre] = x[held] + cx / 2.0 - out1 * cy;
+            x[arc.Centre + 1] = x[held + 1] + cy / 2.0 + out1 * cx;
+            x[arc.Centre + 2] = radius;
         }
 
         // A line keeps its direction and length together, or its length alone.

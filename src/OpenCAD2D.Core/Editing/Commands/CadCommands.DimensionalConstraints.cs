@@ -136,9 +136,9 @@ namespace OpenCAD2D
                 }
 
                 case CadDimKind.Radius:
-                    return work.Shapes[refs[0].Handle].Values[2];
+                    return work.Shapes[refs[0].Handle].RoundOf(refs[0]).Values[2];
                 default:
-                    return 2.0 * work.Shapes[refs[0].Handle].Values[2];
+                    return 2.0 * work.Shapes[refs[0].Handle].RoundOf(refs[0]).Values[2];
             }
         }
 
@@ -563,9 +563,9 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (PickedRef(c, work, false, out CadRef picked))
+                    if (PickedRef(c, work, false, out CadRef picked, arcs: true))
                     {
-                        if (IsLine(work, picked))
+                        if (IsLine(work, picked) || IsArcSegment(work, picked))
                         {
                             line = picked;
                         }
@@ -579,7 +579,7 @@ namespace OpenCAD2D
                 first = line.Of(CadPart.Start);
                 second = line.Of(CadPart.End);
             }
-            else if (c.Input.Kind == CadInputKind.Selection && PickedRef(c, work, true, out first))
+            else if (c.Input.Kind == CadInputKind.Selection && PickedRef(c, work, true, out first, arcs: true))
             {
                 while (second == null)
                 {
@@ -590,7 +590,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (PickedRef(c, work, true, out CadRef picked))
+                    if (PickedRef(c, work, true, out CadRef picked, arcs: true))
                     {
                         if (picked.Equals(first))
                         {
@@ -740,12 +740,12 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (!PickedRef(c, work, false, out CadRef first))
+            if (!PickedRef(c, work, false, out CadRef first, arcs: true))
             {
                 yield break;
             }
 
-            if (work.Shapes[first.Handle].Kind == CadShapeKind.Arc)
+            if (work.Shapes[first.Handle].Kind == CadShapeKind.Arc || IsArcSegment(work, first))
             {
                 yield return CadPrompt.ForPoint("Specify dimension line location");
 
@@ -762,7 +762,14 @@ namespace OpenCAD2D
                     first.Of(CadPart.End),
                 };
 
-                foreach (CadPrompt p in FinishDimensional(c, work, CadDimKind.Angular, refsArc, atArc))
+                // A segment of negative bulge runs clockwise from its start: AutoCAD 2021 lists its ends in the same order.
+                int turn =
+                    IsArcSegment(work, first)
+                    && work.Shapes[first.Handle].Values[2 * work.Shapes[first.Handle].Vertices + first.Segment] < 0.0
+                        ? -1
+                        : 1;
+
+                foreach (CadPrompt p in FinishDimensional(c, work, CadDimKind.Angular, refsArc, atArc, sector: turn))
                 {
                     yield return p;
                 }
@@ -918,7 +925,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (PickedRef(c, work, false, out CadRef picked))
+                if (PickedRef(c, work, false, out CadRef picked, arcs: true))
                 {
                     if (IsRound(work, picked))
                     {

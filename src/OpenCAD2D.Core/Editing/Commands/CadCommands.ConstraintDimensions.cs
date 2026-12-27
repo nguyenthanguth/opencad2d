@@ -261,7 +261,7 @@ namespace OpenCAD2D
                 case CadDimKind.Radius:
                 case CadDimKind.Diameter:
                 {
-                    double[] v = work.Shapes[constraint.Refs[0].Handle].Values;
+                    double[] v = work.Shapes[constraint.Refs[0].Handle].RoundOf(constraint.Refs[0]).Values;
                     var center = new GeoPoint2(v[0], v[1]);
                     GeoVector2 toward = location - center;
 
@@ -401,7 +401,7 @@ namespace OpenCAD2D
 
                 case DxfRadialDimension radial:
                 {
-                    double[] v = work.Shapes[constraint.Refs[0].Handle].Values;
+                    double[] v = work.Shapes[constraint.Refs[0].Handle].RoundOf(constraint.Refs[0]).Values;
                     var center = new GeoPoint2(v[0], v[1]);
                     GeoVector2 toward =
                         new GeoPoint2(radial.ChordPoint.X, radial.ChordPoint.Y)
@@ -414,7 +414,7 @@ namespace OpenCAD2D
 
                 case DxfDiametricDimension diametric:
                 {
-                    double[] v = work.Shapes[constraint.Refs[0].Handle].Values;
+                    double[] v = work.Shapes[constraint.Refs[0].Handle].RoundOf(constraint.Refs[0]).Values;
                     var center = new GeoPoint2(v[0], v[1]);
                     GeoVector2 toward =
                         new GeoPoint2(diametric.FarChordPoint.X, diametric.FarChordPoint.Y)

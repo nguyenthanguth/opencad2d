@@ -1028,6 +1028,18 @@ namespace OpenCAD2D
                                     StringComparison.OrdinalIgnoreCase
                                 );
                             ArmLine(c.Refs[0], c.Refs[second ? 2 : 1]);
+
+                            // The sweep of an arc, its centre and its own two ends: AutoCAD 2021 writes a line to each, and
+                            // drops the constraint of one as it reads it.
+                            if (
+                                c.Refs[0].Part == CadPart.Center
+                                && c.Refs[1].SameObject(c.Refs[0])
+                                && c.Refs[2].SameObject(c.Refs[0])
+                            )
+                            {
+                                ArmLine(c.Refs[0], c.Refs[2]);
+                            }
+
                             n = NewNode("Ac3PointAngleConstraint", 0);
                             Plain(n, 0, active);
                             n.Body.G(340, valueDependency);

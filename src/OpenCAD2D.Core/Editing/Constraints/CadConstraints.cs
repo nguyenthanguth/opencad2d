@@ -67,6 +67,9 @@ namespace OpenCAD2D
             /// <summary>The objects on locked layers an edit did not touch, which no solve after it may move; else null.</summary>
             internal ISet<string> Locked;
 
+            /// <summary>The numbers of the objects GCFIX holds whole an edit left where they were, which no solve after it may move; else null.</summary>
+            internal IReadOnlyDictionary<string, SortedSet<int>> Held;
+
             /// <summary>Takes the shape of an object into the work where it has one; false where it is not an object constraints are tied to.</summary>
             internal bool Take(string handle)
             {
@@ -309,7 +312,8 @@ namespace OpenCAD2D
                     ),
                 keep: keep,
                 edited: edited,
-                locked: work.Locked
+                locked: work.Locked,
+                heldNumbers: work.Held
             );
         }
 
@@ -1293,7 +1297,24 @@ namespace OpenCAD2D
                 return;
             }
 
-            CadSolveResult result = SolveEdited(work, editedMine);
+            // The solve starts with the fixed objects the edit took off what is fixed where they were; the records are told from
+            // the shapes the edit left, so that putting them back is written too.
+            Dictionary<string, CadShape> asEdited = PutFixedBack(work, editedMine);
+            CadSolveResult result;
+
+            work.Held = FixedNumbers(work, editedMine, asEdited);
+
+            try
+            {
+                result = SolveEdited(work, editedMine);
+            }
+            finally
+            {
+                foreach (KeyValuePair<string, CadShape> pair in asEdited)
+                {
+                    work.Shapes[pair.Key] = pair.Value;
+                }
+            }
 
             foreach (CadEditRecord record in Moves(work, result))
             {
@@ -1306,6 +1327,145 @@ namespace OpenCAD2D
             }
 
             Commit(work, result, edited);
+        }
+
+        // How far, in millimetres, an edited object may come from what GCFIX holds and still be on it: the rounding of an edit.
+        private const double OffFix = 1E-6;
+
+        // AutoCAD 2021 lets an edit of an object GCFIX holds whole stand as long as the object is still on what is fixed: a
+        // line moved along itself, an arc turned about its centre. One taken off it is put back exactly where it was, both
+        // ends of a line, of a polyline the fixed segment's two vertices. Gives back the shapes as the edit left them.
+        private static Dictionary<string, CadShape> PutFixedBack(Work work, HashSet<string> editedMine)
+        {
+            var asEdited = new Dictionary<string, CadShape>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadGeoConstraint fix in work.Set.Geometric)
+            {
+                if (fix.Kind != CadGeoKind.Fix || fix.Refs[0].IsPoint || fix.Place == null)
+                {
+                    continue;
+                }
+
+                CadRef held = fix.Refs[0];
+
+                if (
+                    !editedMine.Contains(held.Handle)
+                    || !work.Shapes.TryGetValue(held.Handle, out CadShape shape)
+                    || !work.Set.Cached.TryGetValue(held.Handle, out Dictionary<int, double> cached)
+                    || OnFix(shape, held, fix.Place)
+                )
+                {
+                    continue;
+                }
+
+                var values = (double[])shape.Values.Clone();
+
+                foreach (int i in IndicesOf(shape, held.Segment))
+                {
+                    if (cached.TryGetValue(i, out double was))
+                    {
+                        values[i] = was;
+                    }
+                }
+
+                if (!asEdited.ContainsKey(held.Handle))
+                {
+                    asEdited.Add(held.Handle, shape);
+                }
+
+                work.Shapes[held.Handle] = shape.WithValues(values);
+            }
+
+            return asEdited;
+        }
+
+        // AutoCAD 2021 moves nothing of an object GCFIX holds whole to meet what was edited: a line fixed so does not slide
+        // along itself after what joins it. What the edit moved along the fix is where it was put, and left to the weights.
+        private static Dictionary<string, SortedSet<int>> FixedNumbers(
+            Work work,
+            HashSet<string> editedMine,
+            Dictionary<string, CadShape> putBack
+        )
+        {
+            var held = new Dictionary<string, SortedSet<int>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadGeoConstraint fix in work.Set.Geometric)
+            {
+                if (fix.Kind != CadGeoKind.Fix || fix.Refs[0].IsPoint)
+                {
+                    continue;
+                }
+
+                CadRef whole = fix.Refs[0];
+
+                if (
+                    !work.Shapes.TryGetValue(whole.Handle, out CadShape shape)
+                    || (editedMine.Contains(whole.Handle) && !putBack.ContainsKey(whole.Handle))
+                )
+                {
+                    continue;
+                }
+
+                if (!held.TryGetValue(whole.Handle, out SortedSet<int> numbers))
+                {
+                    held.Add(whole.Handle, numbers = new SortedSet<int>());
+                }
+
+                numbers.UnionWith(IndicesOf(shape, whole.Segment));
+            }
+
+            return held;
+        }
+
+        // The numbers of a whole object, of a polyline those of one segment: its two vertices and its bulge.
+        private static IEnumerable<int> IndicesOf(CadShape shape, int segment)
+        {
+            if (shape.Kind != CadShapeKind.Polyline)
+            {
+                return Enumerable.Range(0, shape.Values.Length);
+            }
+
+            if (segment < 0 || segment >= shape.Segments)
+            {
+                return Enumerable.Empty<int>();
+            }
+
+            int a = 2 * segment;
+            int b = 2 * ((segment + 1) % shape.Vertices);
+            var indices = new List<int> { a, a + 1, b, b + 1 };
+
+            if (shape.Bulged)
+            {
+                indices.Add(2 * shape.Vertices + segment);
+            }
+
+            return indices;
+        }
+
+        // Whether an object stands on what a GCFIX of it holds: a line or a segment both ends on the fixed line, a circle or
+        // an arc with the fixed centre and radius, an ellipse as it was.
+        private static bool OnFix(CadShape shape, CadRef held, double[] place)
+        {
+            double[] now = FixPlace(shape, held);
+
+            if (now == null || now.Length != place.Length)
+            {
+                return false;
+            }
+
+            CadShape round = shape.RoundOf(held);
+
+            if (round.Kind == CadShapeKind.Line || round.Kind == CadShapeKind.Polyline)
+            {
+                double Off(CadPart end) =>
+                    CadConstraintShapes.PointOf(round, held.Of(end)) is GeoPoint2 p
+                        ? Math.Abs((p.X - place[0]) * place[3] - (p.Y - place[1]) * place[2])
+                        : double.MaxValue;
+
+                return Off(CadPart.Start) <= OffFix && Off(CadPart.End) <= OffFix;
+            }
+
+            return !now.Where((v, i) => Math.Abs(v - place[i]) > OffFix).Any();
         }
 
         /// <summary>Solves the constraints with what an edit placed held; throws <see cref="CannotSatisfy"/> where no place meets them.</summary>
@@ -1478,12 +1638,8 @@ namespace OpenCAD2D
             out bool givesWay
         )
         {
-            givesWay = false;
+            bool held = false;
             var moved = new HashSet<string>(movedHandles, StringComparer.OrdinalIgnoreCase);
-            var carried = new List<CadRef>();
-
-            bool Carried(CadRef r) => carried.Exists(c => c.SameObject(r));
-
             List<CadRef> fixes = work
                 .Set.Geometric.Where(g => g.Kind == CadGeoKind.Fix)
                 .Select(g => g.Refs[0])
@@ -1508,64 +1664,105 @@ namespace OpenCAD2D
                     )
                 );
 
-            for (bool more = true; more; )
+            // What is carried only grows, so each constraint is looked at from the objects of it as they are taken: going
+            // over all of them until nothing is added took 150 ms on a chain of 500 lines.
+            var carried = new HashSet<CadRef>(CadConstraintSolver.SameObject.Instance);
+            var taken = new Queue<CadRef>();
+            var on = new Dictionary<CadRef, List<CadGeoConstraint>>(CadConstraintSolver.SameObject.Instance);
+            var segments = new Dictionary<string, List<CadRef>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadGeoConstraint g in work.Set.Geometric)
             {
-                more = false;
-
-                foreach (CadGeoConstraint g in work.Set.Geometric)
+                foreach (CadRef r in g.Refs)
                 {
-                    bool joins =
-                        (g.Kind == CadGeoKind.Coincident && g.Refs.All(r => r.IsPoint))
-                        || g.Kind == CadGeoKind.Concentric;
-                    bool touches =
-                        joins
-                        || g.Kind == CadGeoKind.Coincident
-                        || g.Kind == CadGeoKind.PointOnCurve
-                        || g.Kind == CadGeoKind.Tangent
-                        || g.Kind == CadGeoKind.Collinear
-                        || g.Kind == CadGeoKind.Smooth;
-
-                    bool fromMoved = joins && g.Refs.Exists(r => moved.Contains(r.Handle));
-
-                    if (!fromMoved && !(touches && g.Refs.Exists(Carried)))
+                    if (!on.TryGetValue(r, out List<CadGeoConstraint> list))
                     {
-                        continue;
-                    }
+                        on.Add(r, list = new List<CadGeoConstraint>());
 
-                    if (g.Refs.Exists(Stands))
-                    {
-                        givesWay |= fromMoved;
-                        continue;
-                    }
-
-                    foreach (CadRef r in g.Refs)
-                    {
-                        if (!moved.Contains(r.Handle) && !Carried(r))
+                        if (
+                            work.Shapes.TryGetValue(r.Handle, out CadShape shape)
+                            && shape.Kind == CadShapeKind.Polyline
+                        )
                         {
-                            carried.Add(r);
-                            more = true;
+                            if (!segments.TryGetValue(r.Handle, out List<CadRef> of))
+                            {
+                                segments.Add(r.Handle, of = new List<CadRef>());
+                            }
+
+                            of.Add(r);
                         }
+                    }
+
+                    list.Add(g);
+                }
+            }
+
+            bool Joins(CadGeoConstraint g) =>
+                (g.Kind == CadGeoKind.Coincident && g.Refs.All(r => r.IsPoint)) || g.Kind == CadGeoKind.Concentric;
+
+            bool Touches(CadGeoConstraint g) =>
+                Joins(g)
+                || g.Kind == CadGeoKind.Coincident
+                || g.Kind == CadGeoKind.PointOnCurve
+                || g.Kind == CadGeoKind.Tangent
+                || g.Kind == CadGeoKind.Collinear
+                || g.Kind == CadGeoKind.Smooth;
+
+            void Take(CadRef r)
+            {
+                if (!moved.Contains(r.Handle) && carried.Add(r))
+                {
+                    taken.Enqueue(r);
+                }
+            }
+
+            void Along(CadGeoConstraint g)
+            {
+                if (g.Refs.Exists(Stands))
+                {
+                    held |= Joins(g) && g.Refs.Exists(r => moved.Contains(r.Handle));
+                    return;
+                }
+
+                g.Refs.ForEach(Take);
+            }
+
+            foreach (CadGeoConstraint g in work.Set.Geometric)
+            {
+                if (Joins(g) && g.Refs.Exists(r => moved.Contains(r.Handle)))
+                {
+                    Along(g);
+                }
+            }
+
+            while (taken.Count > 0)
+            {
+                CadRef from = taken.Dequeue();
+
+                foreach (CadGeoConstraint g in on[from])
+                {
+                    if (Touches(g))
+                    {
+                        Along(g);
                     }
                 }
 
                 // The segments of one polyline that constraints are on are joined where they meet.
-                foreach (CadRef r in work.Set.Geometric.SelectMany(g => g.Refs))
+                if (segments.TryGetValue(from.Handle, out List<CadRef> others))
                 {
-                    if (
-                        !moved.Contains(r.Handle)
-                        && !Carried(r)
-                        && !work.Locked.Contains(r.Handle)
-                        && work.Shapes.TryGetValue(r.Handle, out CadShape shape)
-                        && shape.Kind == CadShapeKind.Polyline
-                        && carried.Exists(c => Meet(shape, c, r))
-                    )
+                    CadShape shape = work.Shapes[from.Handle];
+
+                    foreach (CadRef r in others)
                     {
-                        carried.Add(r);
-                        more = true;
+                        if (!work.Locked.Contains(r.Handle) && Meet(shape, from, r))
+                        {
+                            Take(r);
+                        }
                     }
                 }
             }
 
+            givesWay = held;
             var was = new Dictionary<string, CadShape>(StringComparer.OrdinalIgnoreCase);
 
             foreach (IGrouping<string, CadRef> of in carried.GroupBy(r => r.Handle, StringComparer.OrdinalIgnoreCase))

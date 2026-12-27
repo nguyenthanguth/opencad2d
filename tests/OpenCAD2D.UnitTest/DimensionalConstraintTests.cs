@@ -350,7 +350,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AMovedFixedLine_IsPutBackOntoItsFixedInfiniteLine()
+        public void AMovedFixedLine_IsPutBackWhereItWas()
         {
             CadDocument document = Blank();
             Start(document, "LINE", P(0, 0), P(10, 0), Enter, "GCFIX", "Object", P(5, 0));
@@ -364,8 +364,8 @@ namespace OpenCAD2D.UnitTest
             });
 
             Assert.True(result.Succeeded, result.Message);
-            Near(new GeoPoint3(5, 0, 0), LineAt(document, 0).StartPoint, 1E-6);
-            Near(new GeoPoint3(15, 0, 0), LineAt(document, 0).EndPoint, 1E-6);
+            Near(new GeoPoint3(0, 0, 0), LineAt(document, 0).StartPoint, 1E-6);
+            Near(new GeoPoint3(10, 0, 0), LineAt(document, 0).EndPoint, 1E-6);
         }
 
         [Fact]
