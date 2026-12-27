@@ -20,6 +20,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>The guide's page at the heading "PUBLISH and -PUBLISH": the Publish dialog and the sheet list file.</summary>
         internal static string Publish => Page + "#publish-and--publish";
 
+        /// <summary>The guide's page at the heading "CAD standards": STANDARDS, CHECKSTANDARDS and their settings.</summary>
+        internal static string CadStandards =>
+            "https://nguyenthanguth.github.io/opencad2d/guides/presenter/editing.html#cad-standards-standards-checkstandards--standards-and--checkstandards";
+
         /// <summary>Opens a page in the browser, from the site or from the copy installed beside the exe, as <see cref="HelpSite"/> decides.</summary>
         /// <param name="url">The address.</param>
         internal static void Open(string url) => HelpSite.Current.Open(url);

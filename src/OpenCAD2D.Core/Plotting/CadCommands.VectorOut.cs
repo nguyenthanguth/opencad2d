@@ -514,6 +514,7 @@ namespace OpenCAD2D
             double facetres = c.Database.Facetres;
             Tolerance tolerance = c.Session.Tolerance;
             var triangles = new List<GeoTriangle3>();
+            GeoPoint3 least = default;
             string refused = null;
 
             void Cut(IProgress<double> share, CancellationToken stop)
@@ -546,6 +547,7 @@ namespace OpenCAD2D
                     box[5] = Math.Max(box[5], one.Max.Z);
                 }
 
+                least = new GeoPoint3(box[0], box[1], box[2]);
                 double diagonal = new GeoVector3(box[3] - box[0], box[4] - box[1], box[5] - box[2]).Length;
                 double chord = Math.Max(diagonal / (2000.0 * facetres), tolerance.EqualPoint);
 
@@ -606,30 +608,24 @@ namespace OpenCAD2D
                 return;
             }
 
-            var writer = new StlWriter().Add(MovedToPositiveSide(triangles, tolerance));
+            var writer = new StlWriter().Add(MovedToPositiveSide(triangles, least, tolerance));
             WriteOutFile(c, file, binary ? writer.ToBytes() : new UTF8Encoding(false).GetBytes(writer.ToString()));
         }
 
-        /// <summary>The triangles moved up along each axis where they reach to nought or below, their least value there 0.000001.</summary>
+        /// <summary>
+        /// The triangles moved up along each axis where the solids reach to nought or below, the least value of the solids there
+        /// 0.000001. AutoCAD 2021 moves by the box of the solids, not of their triangles: the foot of a cylinder of radius 5
+        /// about (500, 0) cut into 55 has its centre at (500, 5.000), its lowest corner at 0.002.
+        /// </summary>
         private static IEnumerable<GeoTriangle3> MovedToPositiveSide(
             IReadOnlyList<GeoTriangle3> triangles,
+            GeoPoint3 least,
             Tolerance tolerance
         )
         {
-            double x = double.PositiveInfinity;
-            double y = double.PositiveInfinity;
-            double z = double.PositiveInfinity;
+            double Shift(double value) => value > tolerance.EqualPoint ? 0.0 : 1e-6 - value;
 
-            foreach (GeoTriangle3 t in triangles)
-            {
-                x = Math.Min(x, Math.Min(t.A.X, Math.Min(t.B.X, t.C.X)));
-                y = Math.Min(y, Math.Min(t.A.Y, Math.Min(t.B.Y, t.C.Y)));
-                z = Math.Min(z, Math.Min(t.A.Z, Math.Min(t.B.Z, t.C.Z)));
-            }
-
-            double Shift(double least) => least > tolerance.EqualPoint ? 0.0 : 1e-6 - least;
-
-            var shift = new GeoVector3(Shift(x), Shift(y), Shift(z));
+            var shift = new GeoVector3(Shift(least.X), Shift(least.Y), Shift(least.Z));
             return triangles.Select(t => new GeoTriangle3(t.A + shift, t.B + shift, t.C + shift));
         }
 

@@ -327,6 +327,9 @@ namespace OpenCAD2D.Mcp
         /// <summary>Checks the drawing against a standard, given as its JSON text.</summary>
         StandardRows Check(string standard, double modelScale, double tolerance);
 
+        /// <summary>The CAD standards of the drawing, as <c>CadRemoteDocument.DwsStandards</c> answers: the report as JSON.</summary>
+        string DwsStandards(string action, IReadOnlyList<string> files, int problem, string replacement);
+
         /// <summary>The drawing as the JSON text of schema <c>opencad2d.drawing</c>; the layout null for model space and every layout.</summary>
         string ExportJson(string layout);
 

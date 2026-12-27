@@ -496,6 +496,8 @@ namespace OpenCAD2D.Wpf
 
             file.Session.PromptChanged -= OnPromptChanged;
             file.Session.UiRequested -= OnUiRequested;
+            file.Standards?.Dispose();
+            file.Standards = null;
             file.Session.ViewChanged -= OnSessionViewChanged;
             document.FontMissing -= OnFontMissing;
             document.Changed -= OnDocumentChanged;
@@ -582,6 +584,8 @@ namespace OpenCAD2D.Wpf
             }
 
             _current = null;
+            DismissStandardsNotice();
+            RaiseStandards();
             KnownFile next = _files
                 .Values.Where(f => f.Document != null)
                 .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)

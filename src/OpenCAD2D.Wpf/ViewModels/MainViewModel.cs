@@ -3628,6 +3628,10 @@ namespace OpenCAD2D.Wpf
                 case "PDFIMPORTSETTINGS":
                     OnXrefRequested(e);
                     break;
+                case "STANDARDS":
+                case "CHECKSTANDARDS":
+                    OnStandardsRequested(e);
+                    break;
                 case "LAYWALK":
                 case "LAYTRANS":
                 case "ADCENTER":
@@ -4107,6 +4111,8 @@ namespace OpenCAD2D.Wpf
             }
 
             _current = file;
+            DismissStandardsNotice();
+            WatchStandards(file);
             ShowHistoryOf(file);
             ForgetSelectedGeneral();
             LoadDrafting();
@@ -4900,6 +4906,9 @@ namespace OpenCAD2D.Wpf
             public CadDocument Document { get; set; }
 
             public CadCommandSession Session { get; set; }
+
+            /// <summary>The watch for standards violations of the drawing; null until it was shown.</summary>
+            public CadStandardsWatch Standards { get; set; }
 
             /// <summary>The handler attached to <see cref="CadTiledViewports.Changed"/> for this file; null until attached or after detached.</summary>
             public EventHandler TilesChangedHandler { get; set; }

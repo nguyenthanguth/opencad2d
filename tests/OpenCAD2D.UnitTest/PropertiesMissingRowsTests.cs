@@ -81,7 +81,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Cylinder", Row(document, hatch, "Gradient name").Value);
             Assert.Equal("Yes", Row(document, hatch, "Centered").Value);
             Assert.Equal("0", Row(document, hatch, "Angle").Value);
-            Assert.Equal("0,0,255", Row(document, hatch, "Color 1").Value);
+            // Index 5, as AutoCAD's -HATCH writes a new gradient (63 is 5).
+            Assert.Equal("Blue", Row(document, hatch, "Color 1").Value);
 
             Set(document, hatch, "Color 1", "1");
             Set(document, hatch, "Color 2", "5");

@@ -216,6 +216,12 @@ namespace OpenCAD2D.Remote
         /// <summary>A drawing checked against a drawing standard (<c>standard</c>, its JSON text; <c>modelScale</c>, <c>tolerance</c>): <c>name</c>, <c>total</c>, <c>rules</c> and <c>violations</c>.</summary>
         public const string CheckStandard = "check";
 
+        /// <summary>
+        /// The CAD standards of a drawing, its .dws files (<c>action</c>: report, associate, fix, fix_all, ignore or unignore;
+        /// <c>files</c>, <c>number</c>, <c>replacement</c>): <c>report</c>, the report afterwards.
+        /// </summary>
+        public const string CadStandards = "cadStandards";
+
         /// <summary>Keeps a drawing as it stands: <c>snapshot</c>, the number to reset it with.</summary>
         public const string Snapshot = "snapshot";
 

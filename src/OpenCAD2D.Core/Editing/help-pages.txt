@@ -10,6 +10,7 @@
 -BLOCKTOXREF editing.html#breakline-exoffset-xlist--xlist-dimex-dimim-blocktoxref--blocktoxref-layoutmerge--layoutmerge-and-revert
 -BOUNDARY editing.html#the-commands
 -BVSTATE editing.html#the-commands
+-CHECKSTANDARDS editing.html#cad-standards-standards-checkstandards--standards-and--checkstandards
 -COLOR editing.html#the-commands
 -COPYTOLAYER editing.html#the-commands
 -DATAEXTRACTION editing.html#the-commands
@@ -56,6 +57,7 @@
 -RENAME editing.html#the-commands
 -SCALELISTEDIT editing.html#the-commands
 -SETBYLAYER editing.html#the-commands
+-STANDARDS editing.html#cad-standards-standards-checkstandards--standards-and--checkstandards
 -STYLE editing.html#the-commands
 -TABLE editing.html#the-commands
 -TCASE editing.html#tcase--tcase-tcircle-textfit-textmask-textunmask-and-pstscale
@@ -141,6 +143,7 @@ CENTERLINE editing.html#the-commands
 CENTERMARK editing.html#the-commands
 CHAMFER editing.html#the-commands
 CHANGE editing.html#the-commands
+CHECKSTANDARDS editing.html#cad-standards-standards-checkstandards--standards-and--checkstandards
 CHECKUPDATES editing.html#the-commands
 CHPROP editing.html#the-commands
 CHSPACE editing.html#the-commands
@@ -465,6 +468,7 @@ SPELL editing.html#the-commands
 SPLINE editing.html#the-commands
 SPLINEDIT editing.html#the-commands
 SSX editing.html#getsel-ssx-fastsel-fsmode-qlattach-qlattachset-and-qldetachset
+STANDARDS editing.html#cad-standards-standards-checkstandards--standards-and--checkstandards
 STATUS editing.html#limits-time-status-fill-qtext-multiple-trace-sketch-massprop-minsert-and-diminspect
 STLOUT plot.html#wmfout-psout-stlout-and-svgout
 STRETCH editing.html#the-commands
