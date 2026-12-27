@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
+    xmlns:sys="clr-namespace:System;assembly=mscorlib"
     Title="About OpenCAD2D"
     Width="520"
     Height="580"
@@ -21,6 +22,9 @@
             </ResourceDictionary.MergedDictionaries>
 
             <BooleanToVisibilityConverter x:Key="Show" />
+
+            <!-- The notices run to thousands of lines: the thumb of their bar is never less than half of this, 24, to take. -->
+            <sys:Double x:Key="{x:Static SystemParameters.VerticalScrollBarButtonHeightKey}">48</sys:Double>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -150,7 +154,7 @@
                     x:Name="Notices"
                     Grid.Row="3"
                     Style="{StaticResource BlockBox}"
-                    Text="{Binding Text, Mode=OneWay}"
+                    Text="{Binding ListText, Mode=OneWay}"
                     IsReadOnly="True"
                     AcceptsReturn="True"
                     TextWrapping="Wrap"

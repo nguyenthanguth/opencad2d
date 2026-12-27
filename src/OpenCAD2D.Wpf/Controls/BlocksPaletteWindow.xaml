@@ -74,6 +74,21 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+
+            <!-- The star of a tile, hidden until the tile's triggers show it: what it says is read only then, so that the many
+                 tiles with no star shown are not slowed by it. -->
+            <Style x:Key="TileStar" TargetType="ToggleButton" BasedOn="{StaticResource StarButton}">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+                <Style.Triggers>
+                    <Trigger Property="Visibility" Value="Visible">
+                        <Setter Property="IsChecked" Value="{Binding IsFavorite, Mode=OneWay}" />
+                        <Setter Property="IsEnabled" Value="{Binding CanStar}" />
+                        <Setter Property="ToolTip" Value="{Binding StarTip}" />
+                        <Setter Property="AutomationProperties.Name" Value="{Binding StarTip}" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -336,17 +351,11 @@
                                                     </Button>
                                                     <ToggleButton
                                                         x:Name="Star"
-                                                        Style="{StaticResource StarButton}"
+                                                        Style="{StaticResource TileStar}"
                                                         HorizontalAlignment="Right"
                                                         VerticalAlignment="Top"
                                                         Margin="0,3,11,0"
                                                         Click="OnStar"
-                                                        IsChecked="{Binding IsFavorite, Mode=OneWay}"
-                                                        IsEnabled="{Binding CanStar}"
-                                                        ToolTip="{Binding StarTip}"
-                                                        ToolTipService.ShowOnDisabled="True"
-                                                        AutomationProperties.Name="{Binding StarTip}"
-                                                        Visibility="Collapsed"
                                                     />
                                                 </Grid>
                                                 <DataTemplate.Triggers>

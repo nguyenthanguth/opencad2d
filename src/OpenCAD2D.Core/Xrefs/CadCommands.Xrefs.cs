@@ -1905,7 +1905,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether a file is the file the document was opened from or saved to.</summary>
-        private static bool IsThisDrawing(CadDocument document, string file)
+        internal static bool IsThisDrawing(CadDocument document, string file)
         {
             if (string.IsNullOrEmpty(file) || string.IsNullOrEmpty(document.FileName))
             {

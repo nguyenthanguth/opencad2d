@@ -37,7 +37,10 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the sheet; ISO A3 until set.</summary>
         public CadPaper Paper { get; set; } = CadPaper.Default;
 
-        /// <summary>Gets or sets whether the layout's paper is in inches rather than millimetres; a sheet in pixels is in pixels.</summary>
+        /// <summary>
+        /// Gets or sets whether the layout's paper is in inches rather than millimetres; a sheet in pixels is in pixels. False
+        /// until set; the wizard and the <c>layout_wizard</c> operation start an imperial drawing (MEASUREMENT 0) in inches.
+        /// </summary>
         public bool Inches { get; set; }
 
         /// <summary>Gets or sets whether the sheet lies on its side.</summary>
@@ -80,7 +83,17 @@ namespace OpenCAD2D
         public CadLayoutWizardRequest(CadDocument document)
         {
             Document = document ?? throw new ArgumentNullException(nameof(document));
-            Setup = new CadLayoutSetup { Name = CadLayoutWizard.OfferedName(document) };
+            Setup = new CadLayoutSetup
+            {
+                Name = CadLayoutWizard.OfferedName(document),
+                Inches = CadLayoutWizard.IsImperial(document),
+            };
+
+            if (Setup.Inches)
+            {
+                Setup.RowSpacing = CadLayoutWizard.InchSpacing;
+                Setup.ColumnSpacing = CadLayoutWizard.InchSpacing;
+            }
         }
 
         /// <summary>Gets the drawing the layout is made in.</summary>
@@ -110,6 +123,14 @@ namespace OpenCAD2D
             new GeoVector3(0.0, -1.0, 0.0),
             new GeoVector3(1.0, 0.0, 0.0),
         };
+
+        /// <summary>The space between viewports offered for a sheet in inches, where one in millimetres is offered 5.</summary>
+        internal const double InchSpacing = 0.2;
+
+        // A new layout of an imperial drawing has its sheet in inches, as AutoCAD 2021's -LAYOUT New gives it (group 72 = 0);
+        // the units of a title block are then brought to the sheet's by INSUNITS.
+        internal static bool IsImperial(CadDocument document) =>
+            CadHeaderDefaults.MeasurementOf(document.Database) == DxfMeasurementValue.English;
 
         /// <summary>The name a new layout is offered, as LAYOUT New offers it: the first of <c>Layout1</c>, <c>Layout2</c> and on the drawing has not.</summary>
         /// <param name="document">The drawing.</param>
@@ -324,10 +345,18 @@ namespace OpenCAD2D
             return CadLayouts.Find(document, name.Trim());
         }
 
-        // The block of the file's name, brought into the drawing where it has none, placed as INSERT places it.
+        // The block of the file's name, brought into the drawing where it has none, placed as INSERT places it: scaled once,
+        // by the block's units and the drawing's.
         private static void InsertTitleBlock(CadDocument document, CadSpace space, string file, GeoPoint2 at)
         {
             DxfDatabase other = Read(file, out string name);
+
+            if (!CadCommands.IsBlockName(name))
+            {
+                throw new ArgumentException(
+                    "The title block " + file + " has a file name that no block can have: rename the file."
+                );
+            }
 
             if (!document.Database.BlockTable.Has(name))
             {
@@ -353,7 +382,6 @@ namespace OpenCAD2D
                 new CadMakeArgs()
                     .Set("name", document.Database.BlockTable[name].Name)
                     .Set("at", new[] { at.X, at.Y })
-                    .Set("scale", CadCommands.UnitFactor(other.Insunits, document.Database.Insunits))
                     .Set("layout", space.Name)
             );
         }
@@ -368,7 +396,31 @@ namespace OpenCAD2D
                 throw new ArgumentException(request.Error);
             }
 
+            // The words XATTACH refuses these with.
+            if (CadCommands.IsThisDrawing(document, request.FileName))
+            {
+                throw new ArgumentException("Possible circular reference to current drawing.");
+            }
+
             string name = request.Name;
+
+            if (!CadCommands.IsBlockName(name))
+            {
+                throw new ArgumentException("Invalid xref name \"" + name + "\".");
+            }
+
+            string conflict =
+                request.FileName == null || !(document.Xrefs.Read(request.FileName).Database is DxfDatabase referenced)
+                    ? null
+                    : document.Xrefs.FindNestedBlockConflict(referenced, Path.GetDirectoryName(request.FileName));
+
+            if (conflict != null)
+            {
+                throw new ArgumentException(
+                    "Name conflict between nested Xref \"" + conflict + "\" and a normal block in the current drawing."
+                );
+            }
+
             DxfBlockTableRecord existing = document.Database.BlockTable.Has(name)
                 ? document.Database.BlockTable[name]
                 : null;

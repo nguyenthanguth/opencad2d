@@ -1007,15 +1007,18 @@ fields is one line a field.
 **LAYOUTWIZARD** is AutoCAD's Create Layout wizard: **Begin** (the name, offered as LAYOUT New offers it), **Printer**,
 **Paper Size** (with the units of the layout, millimetres or inches; pixels for PNG and JPG), **Orientation**, **Title Block**,
 **Define Viewports**, **Pick Location** and **Finish**. Nothing is written before Finish, which makes the layout, shows it and
-is one UNDO. The layout plots its own sheet at 1:1.
+is one UNDO. The layout plots its own sheet at 1:1. In an imperial drawing (MEASUREMENT 0) the sheet is offered in
+inches, as AutoCAD 2021 makes a new layout there.
 
 - **Title Block** offers None and the `.dwg` and `.dxf` files of a folder: the template folder where it holds any, else the
   `TitleBlocks` folder beside the program, with OpenCAD2D's own **A3 title block** and **A1 title block** (no title block of
   Autodesk's is shipped). One larger than the sheet is marked `too large` and may still be chosen. It is inserted as a
-  **Block** or attached as an **Xref** at the lower left corner of the printable area, at scale 1 in the drawing's units.
+  **Block** or attached as an **Xref** at the lower left corner of the printable area, scaled from its units to the
+  drawing's as INSERT scales it (ours, in millimetres, by 1/25.4 in a drawing of inches). A file whose name no block can
+  have (`A3=v2.dwg`) is refused, and so is the drawing itself as an Xref.
 - **Define Viewports**: **None**; **Single**; **Std. 3D Engineering Views** (top at the upper left, south-east isometric at
   the upper right, front at the lower left, right at the lower right); or an **Array** of rows and columns. The spacing is in
-  the layout's units, 5 by default. The scale is **Scaled to Fit** (the model drawn fills each viewport) or a standard one.
+  the layout's units, 5 mm or 0.2 in by default. The scale is **Scaled to Fit** (the model drawn fills each viewport) or a standard one.
 - **Pick Location**: **Select location** shows the new sheet and asks two corners for the viewports; without a pick they fill
   the printable area, 410 by 263 on ISO A3.
 

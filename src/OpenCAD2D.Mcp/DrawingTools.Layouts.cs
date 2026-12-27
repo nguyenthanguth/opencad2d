@@ -94,7 +94,9 @@ namespace OpenCAD2D.Mcp
             [Description("The new layout's name.")] string name,
             [Description("A sheet as create_layout takes it.")] string paper = "ISO A3",
             [Description("True for the long side across; false for the sheet turned.")] bool landscape = true,
-            [Description("A DWG or DXF file placed at the corner of the printable area; none where left out.")]
+            [Description(
+                "The full path of a DWG or DXF file placed at the corner of the printable area; none where left out."
+            )]
                 string title_block = null,
             [Description("True to attach the title block as an external reference instead of inserting it.")]
                 bool xref = false,
@@ -102,14 +104,18 @@ namespace OpenCAD2D.Mcp
             [Description("fit (scaled to fit) or a scale as 1:50.")] string scale = "fit",
             [Description("Rows of an array, 1 to 100.")] int rows = 2,
             [Description("Columns of an array, 1 to 100.")] int columns = 2,
-            [Description("The space between rows of viewports, in the sheet's millimetres.")] double row_spacing = 5.0,
-            [Description("The space between columns of viewports.")] double column_spacing = 5.0
+            [Description(
+                "The space between rows of viewports, in the sheet's units: 5 mm where left out, 0.2 in an imperial drawing, whose sheet is in inches."
+            )]
+                double? row_spacing = null,
+            [Description("The space between columns of viewports.")] double? column_spacing = null
         ) => _session.Run("layout_wizard", true, drawing =>
             {
                 RequireNotInEditor(drawing);
                 string label = LayoutName(name);
                 string sheetPaper = paper ?? "ISO A3";
                 CadMake.Paper(sheetPaper);
+                string title = string.IsNullOrWhiteSpace(title_block) ? null : McpKit.FullPath(title_block.Trim());
                 Editing(drawing)
                     .Make(
                         "layout_wizard",
@@ -117,7 +123,7 @@ namespace OpenCAD2D.Mcp
                             .Set("name", label)
                             .Set("paper", sheetPaper)
                             .Set("landscape", landscape)
-                            .Set("title_block", title_block)
+                            .Set("title_block", title)
                             .Set("xref", xref)
                             .Set("viewports", viewports ?? "single")
                             .Set("scale", scale ?? "fit")

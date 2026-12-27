@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using GeometryHelper;
 using OpenCAD2D.Updates;
 
@@ -37,6 +38,8 @@ namespace OpenCAD2D.Wpf
             + "\n\n"
             + Embedded("OpenCAD2D.Wpf.THIRD-PARTY-NOTICES.md").TrimEnd('\n')
         );
+
+        private static readonly Lazy<string> Flowed = new Lazy<string>(() => Flow(Notices.Value));
 
         private readonly Action<string> _write;
         private bool _isCopied;
@@ -72,6 +75,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the licence and the third-party notices, whole, as the files hold them.</summary>
         public string Text => Notices.Value;
 
+        /// <summary>
+        /// Gets <see cref="Text"/> as the window's list shows it: the files wrap their prose by hand at about 78 letters,
+        /// wider than the list, so such a line is joined to the next and the list wraps it once.
+        /// </summary>
+        public string ListText => Flowed.Value;
+
         /// <summary>Gets what Copy puts on the clipboard: a <c>name: value</c> line for each row, an empty line and <see cref="Text"/>.</summary>
         public string CopyText =>
             string.Join("\r\n", Rows.Select(r => r.Name + ": " + r.Value)) + "\r\n\r\n" + Text.Replace("\n", "\r\n");
@@ -91,6 +100,34 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Takes away the word that the text was copied.</summary>
         public void ForgetCopied() => IsCopied = false;
+
+        // A line of prose of 60 letters or more goes on in the next where that one starts with a letter, a quote or a bracket:
+        // not a heading, a line set in, a list, a table or a fence.
+        private static string Flow(string text)
+        {
+            string[] lines = text.Split('\n');
+            var flowed = new StringBuilder(text.Length);
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                flowed.Append(lines[i]);
+
+                if (i + 1 == lines.Length)
+                {
+                    break;
+                }
+
+                string next = lines[i + 1];
+                bool goesOn =
+                    lines[i].Length >= 60
+                    && !lines[i].StartsWith("#", StringComparison.Ordinal)
+                    && next.Length > 0
+                    && (char.IsLetter(next[0]) || next[0] == '"' || next[0] == '(');
+                flowed.Append(goesOn ? ' ' : '\n');
+            }
+
+            return flowed.ToString();
+        }
 
         private static string Embedded(string name)
         {

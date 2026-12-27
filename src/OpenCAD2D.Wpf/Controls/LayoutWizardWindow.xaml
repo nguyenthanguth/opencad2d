@@ -34,6 +34,16 @@
                 <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
             </Style>
 
+            <!-- The words before a box, grey while the box is held off. -->
+            <Style x:Key="BoxWords" TargetType="TextBlock">
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Style.Triggers>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Foreground" Value="#6B7480" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
             <!-- A step of the list: a tick where it is passed, a mark where the wizard is. -->
             <DataTemplate x:Key="StepRow" DataType="{x:Type local:LayoutWizardStepRow}">
                 <Border x:Name="Line" Height="28" CornerRadius="3" Margin="8,0,8,2" Background="Transparent">
@@ -375,7 +385,24 @@
                         />
                         <StackPanel DockPanel.Dock="Right" Width="150" Margin="14,0,0,0">
                             <TextBlock Text="Preview" FontWeight="SemiBold" Margin="0,0,0,6" />
-                            <Border Width="150" Height="106" Background="{StaticResource GhInput}">
+                            <Grid Width="150" Height="106">
+                                <Canvas>
+                                    <Rectangle
+                                        Canvas.Left="{Binding PreviewSheet.X, Mode=OneWay}"
+                                        Canvas.Top="{Binding PreviewSheet.Y, Mode=OneWay}"
+                                        Width="{Binding PreviewSheet.Width, Mode=OneWay}"
+                                        Height="{Binding PreviewSheet.Height, Mode=OneWay}"
+                                        Fill="White"
+                                    />
+                                    <Rectangle
+                                        Canvas.Left="{Binding PreviewPrintable.X, Mode=OneWay}"
+                                        Canvas.Top="{Binding PreviewPrintable.Y, Mode=OneWay}"
+                                        Width="{Binding PreviewPrintable.Width, Mode=OneWay}"
+                                        Height="{Binding PreviewPrintable.Height, Mode=OneWay}"
+                                        Stroke="#7A8594"
+                                        StrokeDashArray="4 3"
+                                    />
+                                </Canvas>
                                 <ItemsControl ItemsSource="{Binding Frames}" Focusable="False">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
@@ -394,12 +421,12 @@
                                                 Width="{Binding Width}"
                                                 Height="{Binding Height}"
                                                 BorderBrush="{StaticResource GhAccent}"
-                                                BorderThickness="1"
+                                                BorderThickness="1.6"
                                             />
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                            </Border>
+                            </Grid>
                             <TextBlock Style="{StaticResource Muted}" Text="{Binding ViewportsText}" Margin="0,6,0,0" />
                         </StackPanel>
                         <StackPanel>
@@ -440,7 +467,11 @@
                                     <RowDefinition Height="28" />
                                     <RowDefinition Height="28" />
                                 </Grid.RowDefinitions>
-                                <TextBlock Text="Viewport scale:" VerticalAlignment="Center" />
+                                <TextBlock
+                                    Text="Viewport scale:"
+                                    Style="{StaticResource BoxWords}"
+                                    IsEnabled="{Binding HasScale}"
+                                />
                                 <ComboBox
                                     Grid.Column="1"
                                     Style="{StaticResource GhComboBox}"
@@ -451,7 +482,12 @@
                                     IsEnabled="{Binding HasScale}"
                                     AutomationProperties.Name="Viewport scale"
                                 />
-                                <TextBlock Grid.Row="1" Text="Rows:" VerticalAlignment="Center" />
+                                <TextBlock
+                                    Grid.Row="1"
+                                    Text="Rows:"
+                                    Style="{StaticResource BoxWords}"
+                                    IsEnabled="{Binding IsArray}"
+                                />
                                 <TextBox
                                     Grid.Row="1"
                                     Grid.Column="1"
@@ -462,7 +498,12 @@
                                     IsEnabled="{Binding IsArray}"
                                     AutomationProperties.Name="Rows"
                                 />
-                                <TextBlock Grid.Row="2" Text="Columns:" VerticalAlignment="Center" />
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Text="Columns:"
+                                    Style="{StaticResource BoxWords}"
+                                    IsEnabled="{Binding IsArray}"
+                                />
                                 <TextBox
                                     Grid.Row="2"
                                     Grid.Column="1"
@@ -473,7 +514,12 @@
                                     IsEnabled="{Binding IsArray}"
                                     AutomationProperties.Name="Columns"
                                 />
-                                <TextBlock Grid.Row="3" Text="Spacing between rows:" VerticalAlignment="Center" />
+                                <TextBlock
+                                    Grid.Row="3"
+                                    Text="Spacing between rows:"
+                                    Style="{StaticResource BoxWords}"
+                                    IsEnabled="{Binding HasSpacing}"
+                                />
                                 <TextBox
                                     Grid.Row="3"
                                     Grid.Column="1"
@@ -484,7 +530,12 @@
                                     IsEnabled="{Binding HasSpacing}"
                                     AutomationProperties.Name="Spacing between rows"
                                 />
-                                <TextBlock Grid.Row="4" Text="Spacing between columns:" VerticalAlignment="Center" />
+                                <TextBlock
+                                    Grid.Row="4"
+                                    Text="Spacing between columns:"
+                                    Style="{StaticResource BoxWords}"
+                                    IsEnabled="{Binding HasSpacing}"
+                                />
                                 <TextBox
                                     Grid.Row="4"
                                     Grid.Column="1"

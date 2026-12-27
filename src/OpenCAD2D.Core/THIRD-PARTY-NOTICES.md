@@ -6197,14 +6197,15 @@ SOFTWARE.
 
 ## Help pages (the DocFX template)
 
-The `help` folder of the setup is the documentation site made by DocFX 2.80.1 (https://github.com/dotnet/docfx, MIT) with its
-`modern` template, whose scripts, styles and fonts are these, unchanged but for being put together:
+The `help` folder of the setup is the documentation site made by DocFX 2.80.1 (https://github.com/dotnet/docfx, MIT,
+Copyright (c) .NET Foundation and Contributors) with its `modern` template, whose scripts, styles and fonts are these, unchanged but for being put together:
 
-- Bootstrap v5.3.8 (https://getbootstrap.com/), Copyright 2011-2025 The Bootstrap Authors, MIT; with Popper, MIT.
+- Bootstrap v5.3.8 (https://getbootstrap.com/), Copyright 2011-2025 The Bootstrap Authors, MIT; with Popper, MIT,
+  Copyright (c) 2019 Federico Zivolo.
 - Bootstrap Icons v1.13.1 (https://icons.getbootstrap.com/), Copyright 2019-2024 The Bootstrap Authors, MIT.
-- AnchorJS (https://github.com/bryanbraun/anchorjs), MIT.
+- AnchorJS (https://github.com/bryanbraun/anchorjs), MIT, Copyright (c) 2021 Bryan Braun.
 - lit-html (https://lit.dev/), Copyright 2017, 2018 Google LLC, BSD-3-Clause.
-- highlight.js (https://github.com/highlightjs/highlight.js), BSD-3-Clause.
+- highlight.js (https://github.com/highlightjs/highlight.js), BSD-3-Clause, Copyright (c) 2006, Ivan Sagalaev.
 
 The MIT licence is the one printed under "MCP server" above. BSD-3-Clause:
 

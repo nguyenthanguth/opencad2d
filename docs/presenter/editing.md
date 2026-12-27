@@ -1467,7 +1467,8 @@ current drawing's block of the same name takes the file's definition, nothing is
 the drawing has no such block) and **Remove from Favorites**, which Del does too. A file moved or renamed says
 `File not found`, one that no longer holds the block `Block not found`: its picture is grey and only Remove works. A block
 of a drawing never saved cannot be a favorite (`Save the drawing first`). The favorites are kept in the settings, two copies
-of the program keep each other's, and Reset to defaults leaves them.
+of the program keep each other's, and Reset to defaults leaves them. A network server that does not answer is waited for
+half a second, not the 20 s Windows takes: its favorites read `File not found` until the tab is come to again.
 
 CLASSICINSERT shows the same Insert palette as INSERT: AutoCAD's classic Insert dialog asks the same things (the block
 or file, insertion point, scale and rotation each given or specified on screen, explode) in another frame, so it is not

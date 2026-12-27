@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Windows.Input;
 using GeometryHelper;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.Wpf
 {
@@ -75,6 +76,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the size the drawing draws from its origin, null before it is read or where it cannot be.</summary>
         internal DisplayBox? Extents { get; set; }
+
+        /// <summary>The units of the drawing (INSUNITS), read with its size.</summary>
+        internal DxfUnits Units { get; set; }
 
         /// <summary>Gets whether the drawing passes the sheet chosen, which the row says as "too large"; it may still be chosen.</summary>
         public bool IsTooLarge
@@ -389,6 +393,7 @@ namespace OpenCAD2D.Wpf
                         : CadPaper.DefaultPixels
                     : CadPaper.ClosestIn(papers, before.IsPixels ? CadPaper.Default : before);
                 Setup.Area = null;
+                Respace();
                 RaiseAll();
             }
         }
@@ -473,7 +478,28 @@ namespace OpenCAD2D.Wpf
             {
                 Setup.Inches = inches;
                 Setup.Area = null;
+                Respace();
                 RaiseAll();
+            }
+        }
+
+        // A space that is still the one offered for the other unit is offered again in the unit of the sheet.
+        private void Respace()
+        {
+            bool inches = IsInches;
+            double from = inches ? 5.0 : CadLayoutWizard.InchSpacing;
+            double to = inches ? CadLayoutWizard.InchSpacing : 5.0;
+
+            if (Setup.RowSpacing == from)
+            {
+                Setup.RowSpacing = to;
+                _rowSpacing = Text(to);
+            }
+
+            if (Setup.ColumnSpacing == from)
+            {
+                Setup.ColumnSpacing = to;
+                _columnSpacing = Text(to);
             }
         }
 
@@ -673,31 +699,34 @@ namespace OpenCAD2D.Wpf
             {
                 if (row.Extents == null)
                 {
-                    row.Extents = ExtentsOf(row.Path);
+                    (row.Extents, row.Units) = ExtentsOf(row.Path);
                 }
+
+                // As it will be placed: scaled from its units to the drawing's as INSERT scales it, then on the sheet.
+                double placed = unit * CadCommands.UnitFactor(row.Units, Request.Document.Database.Insunits);
 
                 row.IsTooLarge =
                     !IsRaster
                     && row.Extents is DisplayBox box
                     && !box.IsEmpty
                     && (
-                        box.MaxX * unit > SheetWidth + Tolerance.DefaultEqualPoint
-                        || box.MaxY * unit > SheetHeight + Tolerance.DefaultEqualPoint
+                        box.MaxX * placed > SheetWidth + Tolerance.DefaultEqualPoint
+                        || box.MaxY * placed > SheetHeight + Tolerance.DefaultEqualPoint
                     );
             }
         }
 
-        private static DisplayBox? ExtentsOf(string path)
+        private static (DisplayBox?, DxfUnits) ExtentsOf(string path)
         {
             try
             {
                 CadDocument drawing = CadDocument.Open(path);
-                return drawing.GetDisplay(drawing.ModelSpace).ExtentsBounds;
+                return (drawing.GetDisplay(drawing.ModelSpace).ExtentsBounds, drawing.Database.Insunits);
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 GeometryHelperLog.Warn("LayoutWizardViewModel: the title block " + path + " was not read.", exception);
-                return null;
+                return (null, DxfUnits.Undefined);
             }
         }
 
@@ -842,21 +871,56 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(ViewportsText));
         }
 
-        /// <summary>Gets the viewports of the preview, each in a picture of 150 by 106.</summary>
+        private const double PreviewWidth = 150.0;
+
+        private const double PreviewHeight = 106.0;
+
+        // Picture units to a paper unit, and where the printable area's middle falls: the middle of the box, as the sheet's.
+        private double PreviewScale =>
+            Math.Min(PreviewWidth / (SheetWidth / PaperUnit), PreviewHeight / (SheetHeight / PaperUnit));
+
+        private double PaperUnit => IsInches ? 25.4 : 1.0;
+
+        /// <summary>Gets the sheet in the preview's box of 150 by 106.</summary>
+        public System.Windows.Rect PreviewSheet => Centred(SheetWidth / PaperUnit, SheetHeight / PaperUnit);
+
+        /// <summary>Gets the sheet's printable area on <see cref="PreviewSheet"/>.</summary>
+        public System.Windows.Rect PreviewPrintable
+        {
+            get
+            {
+                DisplayBox area = Printable();
+                return Centred(area.Width, area.Height);
+            }
+        }
+
+        private System.Windows.Rect Centred(double width, double height)
+        {
+            double scale = PreviewScale;
+            return new System.Windows.Rect(
+                (PreviewWidth - width * scale) / 2.0,
+                (PreviewHeight - height * scale) / 2.0,
+                width * scale,
+                height * scale
+            );
+        }
+
+        /// <summary>Gets the viewports of the preview, each in the box of <see cref="PreviewSheet"/>.</summary>
         public IReadOnlyList<System.Windows.Rect> Frames
         {
             get
             {
                 DisplayBox area = Printable();
-                double scale = Math.Min(150.0 / area.Width, 106.0 / area.Height);
+                System.Windows.Rect printable = PreviewPrintable;
+                double scale = PreviewScale;
 
                 try
                 {
                     return CadLayoutWizard
                         .Frames(area, Setup)
                         .Select(f => new System.Windows.Rect(
-                            (f.MinX - area.MinX) * scale,
-                            (area.MaxY - f.MaxY) * scale,
+                            printable.X + (f.MinX - area.MinX) * scale,
+                            printable.Y + (area.MaxY - f.MaxY) * scale,
                             f.Width * scale,
                             f.Height * scale
                         ))

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Media;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -91,6 +92,11 @@ namespace OpenCAD2D.Wpf
         private Action<Action<GlobalSettings>> _change;
         private List<BlockTileViewModel> _favoriteTiles;
         private string _favoriteFolder;
+
+        // What each server of the favorites answered when last asked.
+        private readonly Dictionary<string, Task<bool>> _servers = new Dictionary<string, Task<bool>>(
+            StringComparer.OrdinalIgnoreCase
+        );
 
         // The drawings the favorite blocks are read from, each once while its file is as it was.
         private readonly Dictionary<string, FavoriteSource> _favoriteSources = new Dictionary<string, FavoriteSource>(
@@ -328,7 +334,7 @@ namespace OpenCAD2D.Wpf
 
                 foreach (string folder in Favorites.FavoriteFolders)
                 {
-                    bool there = Directory.Exists(folder);
+                    bool there = Answers(folder) && Directory.Exists(folder);
                     string name = System.IO.Path.GetFileName(folder.TrimEnd('\\', '/'));
                     _favoriteTiles.Add(
                         new BlockTileViewModel(name.Length == 0 ? folder : name, folder, n => FolderPicture)
@@ -363,7 +369,7 @@ namespace OpenCAD2D.Wpf
                     ? _currentPictures
                     : new BlockPictures(database, Request.Document.Fonts, 72, 56);
             }
-            else if (!File.Exists(favorite.Path))
+            else if (!Answers(favorite.Path) || !File.Exists(favorite.Path))
             {
                 problem = "File not found";
             }
@@ -381,9 +387,23 @@ namespace OpenCAD2D.Wpf
 
             if (database != null)
             {
-                record = CadBlocks
-                    .Named(database)
-                    .FirstOrDefault(b => string.Equals(b.Name, favorite.Block, StringComparison.OrdinalIgnoreCase));
+                // Asked by its name, not looked for in the list of all of them: 500 favorites of a drawing of 2,000 blocks
+                // took 3 s so. What CadBlocks.Named leaves out is no favorite.
+                record = database.BlockTable.Has(favorite.Block) ? database.BlockTable[favorite.Block] : null;
+
+                if (
+                    record != null
+                    && (
+                        record.IsLayout
+                        || record.IsAnonymous
+                        || record.IsFromExternalReference
+                        || record.Name.StartsWith("*", StringComparison.Ordinal)
+                    )
+                )
+                {
+                    record = null;
+                }
+
                 problem = record == null ? "Block not found" : null;
             }
 
@@ -400,6 +420,41 @@ namespace OpenCAD2D.Wpf
                 IsFavorite = true,
                 CanStar = true,
             };
+        }
+
+        // A server that does not answer is given up by Windows after some 20 s. It is asked off the window's thread, which
+        // waits half a second for it, once: until it answers, its favorites are not found.
+        private bool Answers(string path)
+        {
+            string root;
+
+            try
+            {
+                root = System.IO.Path.GetPathRoot(path);
+
+                if (
+                    string.IsNullOrEmpty(root)
+                    || (
+                        !root.StartsWith(@"\\", StringComparison.Ordinal)
+                        && new DriveInfo(root).DriveType != DriveType.Network
+                    )
+                )
+                {
+                    return true;
+                }
+            }
+            catch (ArgumentException)
+            {
+                return true;
+            }
+
+            if (_servers.TryGetValue(root, out Task<bool> asked) && !(asked.IsCompleted && !asked.Result))
+            {
+                return asked.IsCompleted;
+            }
+
+            _servers[root] = asked = Task.Run(() => Directory.Exists(root));
+            return asked.Wait(500) && asked.Result;
         }
 
         // The drawing of a file, read again only where the file was written since; null where it cannot be read.
