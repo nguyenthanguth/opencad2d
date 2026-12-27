@@ -300,6 +300,8 @@ namespace OpenCAD2D.Wpf
                         return "Dynamic input (DYNMODE, F12)";
                     case "LWT":
                         return "Show/hide lineweight (LWDISPLAY)";
+                    case "TPY":
+                        return "Show/hide transparency (TRANSPARENCYDISPLAY)";
                     case "QP":
                         return "Quick properties (QPMODE, Ctrl+Shift+P)";
                     case "SC":

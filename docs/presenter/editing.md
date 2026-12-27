@@ -3430,7 +3430,8 @@ object snaps take precedence over an angle override", so a point typed is taken 
 aperture still wins. With no base point, as LINE's first point, `<30` is not a point.
 With SELECTIONCYCLING 2, AutoCAD's default, a
 click where two lines cross shows the list of both near the cursor, the one drawn on top first, `Line · 0` and
-`Line · WALLS`, and the row chosen is taken as a click on that line alone; with 1 or 2, Shift+Space arms cycling, and each
+`Line · WALLS`, the row under the cursor (or reached with the arrow keys) highlights its object on the canvas, and the row
+chosen is taken as a click on that line alone; with 1 or 2, Shift+Space arms cycling, and each
 click at the crossing then takes the other line in place of the one before. It does so at the Command prompt and at
 "Select objects:", with the keyboard on the command line or elsewhere in the window; with PICKADD 0 the object taken
 replaces the selection at the Command prompt. A click elsewhere starts over at the objects there and keeps what was taken

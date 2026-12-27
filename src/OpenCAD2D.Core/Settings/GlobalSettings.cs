@@ -341,6 +341,21 @@ namespace OpenCAD2D
         public bool ShowLineWeights { get; set; } = true;
 
         /// <summary>
+        /// Gets or sets AutoCAD's TRANSPARENCYDISPLAY: whether the canvas draws the transparency of objects, layers and
+        /// viewports; true by default. Saved as <c>appearance.transparencyDisplay</c>.
+        /// </summary>
+        public bool TransparencyDisplay { get; set; } = true;
+
+        /// <summary>Gets or sets whether the file tabs stand over the canvas (FILETAB). Saved as <c>appearance.fileTabsShown</c>.</summary>
+        public bool FileTabsShown { get; set; } = true;
+
+        /// <summary>Gets or sets AutoCAD's FILETABPREVIEW: pictures over a file tab, or a list of names. Saved as <c>appearance.fileTabPreview</c>.</summary>
+        public bool FileTabPreview { get; set; } = true;
+
+        /// <summary>Gets or sets AutoCAD's STARTMODE: whether the Start tab stands first. Saved as <c>appearance.startTabShown</c>.</summary>
+        public bool StartTabShown { get; set; } = true;
+
+        /// <summary>
         /// Gets or sets whether a text too small to read on the canvas is drawn as a solid bar of its colour, as AutoCAD draws it:
         /// on by default, a text under 5 pixels high is a bar the size of its box (at least a pixel each way), so that the lines of
         /// a sheet zoomed out to its extents still show where the words are. Off, a text under 3 pixels high is left out and one of
@@ -1433,7 +1448,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets or sets the names of status bar items hidden via the Customization menu (sorted): Quick Properties and Selection
-        /// Cycling start hidden by default, while LineWeight and the rest start shown.
+        /// Cycling start hidden by default, while LineWeight and the rest start shown. Transparency is hidden until asked for,
+        /// and is then listed the other way round, as "+Transparency": so a list saved before it was there leaves it hidden.
         /// </summary>
         /// <exception cref="ArgumentNullException">Thrown when the value is null.</exception>
         public IReadOnlyList<string> StatusBarItems
@@ -2283,6 +2299,10 @@ namespace OpenCAD2D
             w.Value("defaultLineweight", _defaultLineweight);
             w.Value("lineweightDisplayScale", _lineweightDisplayScale);
             w.Value("showLayoutTabs", ShowLayoutTabs);
+            w.Value("transparencyDisplay", TransparencyDisplay);
+            w.Value("fileTabsShown", FileTabsShown);
+            w.Value("fileTabPreview", FileTabPreview);
+            w.Value("startTabShown", StartTabShown);
             w.Value("layoutTabsAbove", LayoutTabsAbove);
             w.Close();
             w.Open("canvas");
@@ -2663,6 +2683,10 @@ namespace OpenCAD2D
                 Number("appearance", "defaultLineweight", v => _s.DefaultLineweight = Whole(v));
                 Number("appearance", "lineweightDisplayScale", v => _s.LineweightDisplayScale = v);
                 Flag("appearance", "showLayoutTabs", v => _s.ShowLayoutTabs = v);
+                Flag("appearance", "transparencyDisplay", v => _s.TransparencyDisplay = v);
+                Flag("appearance", "fileTabsShown", v => _s.FileTabsShown = v);
+                Flag("appearance", "fileTabPreview", v => _s.FileTabPreview = v);
+                Flag("appearance", "startTabShown", v => _s.StartTabShown = v);
                 Flag("appearance", "layoutTabsAbove", v => _s.LayoutTabsAbove = v);
                 Number("canvas", "wheelZoomFactor", v => _s.WheelZoomFactor = v);
                 Flag("canvas", "wheelZoomReversed", v => _s.WheelZoomReversed = v);

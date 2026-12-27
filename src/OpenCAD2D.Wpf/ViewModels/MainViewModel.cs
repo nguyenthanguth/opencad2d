@@ -165,6 +165,7 @@ namespace OpenCAD2D.Wpf
                 new StatusToggleViewModel("OTRACK", true),
                 new StatusToggleViewModel("OSNAP", true),
                 new StatusToggleViewModel("LWT", _settings.ShowLineWeights),
+                new StatusToggleViewModel("TPY", _settings.TransparencyDisplay),
                 new StatusToggleViewModel("SC", true),
                 new StatusToggleViewModel("QP", false),
             };
@@ -180,6 +181,7 @@ namespace OpenCAD2D.Wpf
             ApplyToggles();
             SyncStatusBarVisibility();
             StartWorkspaces();
+            SyncFileTabs();
             PropertyChanged += OnInputSourceChanged;
             PropertyChanged += (_, e) =>
             {
@@ -3809,6 +3811,8 @@ namespace OpenCAD2D.Wpf
                     row.State = StateOf(file, file.Info(_extensions));
                 }
             }
+
+            SyncFileTabs();
         }
 
         /// <summary>The dot of a file: what its extension says, else edited while it has unsaved changes.</summary>
@@ -4768,6 +4772,8 @@ namespace OpenCAD2D.Wpf
             }
 
             RestoreFileSelection();
+            SyncFileTabs();
+            Raise(nameof(IsStartShown));
             Raise(nameof(AllChipText));
             Raise(nameof(DxfChipText));
             Raise(nameof(HasOwnFiles));

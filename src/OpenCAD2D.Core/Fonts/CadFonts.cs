@@ -886,7 +886,7 @@ namespace OpenCAD2D
 
         // Whether Windows has installed a font file, by its name alone: in its Fonts folder or the user's own. True where there
         // is no such folder, outside Windows.
-        private static bool IsInstalled(string path)
+        internal static bool IsInstalled(string path)
         {
             string machine = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
             string user = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

@@ -4,6 +4,17 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** File tabs over the canvas, as AutoCAD 2021's: Start and a tab for each open drawing, with its menu, `*` for
+changes not saved, dragging, » for the tabs that do not fit, pictures of Model and the layouts on hover, Ctrl+Tab and
+Ctrl+F6, and `FILETABPREVIEW`, `FILETABTHUMBHOVER` (0, read only) and `STARTMODE`.
+
+**BREAKING.** `FILETAB`, `FILETABCLOSE` and `FILETABSTATE` drive the file tabs, not the Drawings list, which keeps its
+button on View. A script that showed or hid the list with them now uses `QVDRAWING` and `QVDRAWINGCLOSE`.
+
+**NEW.** `TRANSPARENCYDISPLAY` (1 by default): the canvas draws the transparency of objects, layers and viewports; also
+a status bar toggle (TPY, from the ≡ menu) and a box in Options.
+
+**NEW.** The row under the cursor in the Selection list of selection cycling highlights its object.
 **NEW.** A HELIX of a DXF or DWG file is drawn, selected, snapped (END, MID, CEN at its base, NEA, PER), plotted and shown
 in Properties, where its turns, radii, height, turn height, twist and constraint are set, and `getpropertyvalue` reads
 them; a height below nought turns its axis round. AREA takes a flat one (4084.07 from radius 30 to 10 in 3 turns). Its two
@@ -14,7 +25,8 @@ trims a flat one and reverses).
 
 **CHANGED.** A `.ttf`, `.ttc` or `.otf` file that Windows has not installed is drawn in the drawing font and listed with
 the missing fonts, as AutoCAD 2021 draws it, where there is a replacement font: it was drawn from the file beside the
-drawing.
+drawing. The Text Style dialog marks such a file `(not installed)`, and shows a family that a font file beside the drawing
+holds as that TrueType family: it was `GH Folder Eight.shx (not found)`.
 
 **CHANGED.** Several objects exploded or trimmed at once take their places in the draw order by a move each, not by one
 writing of the whole order: EXPLODE of 100 polylines among 100,000 lines takes 360 ms for 417 (.NET Framework 4.8).
