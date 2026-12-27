@@ -2118,8 +2118,20 @@ namespace OpenCAD2D.Lisp
                 return;
             }
 
-            void Set(string label, Action<DxfSolidPrimitive> change) =>
+            void Set(string label, Action<DxfSolidPrimitive> change)
+            {
+                // Tried on a copy of the history first: a number refused inside the change would leave an undo step.
+                try
+                {
+                    change(Now());
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    throw Fail();
+                }
+
                 Change<DxfUnknownEntity>(e, label, x => CadSolids.ChangePrimitive(x, change));
+            }
 
             // The primitive is read anew for every value: a set before it has made the body again.
             DxfSolidPrimitive Now() => CadSolids.PrimitiveOf(e) ?? throw Fail();
@@ -2162,11 +2174,30 @@ namespace OpenCAD2D.Lisp
         // the flags of the others together.
         private void Breaks(Table t, DxfTable e)
         {
+            // Refused before the change, so that no step is left.
+            void Change(string local, Action<DxfTable> change)
+            {
+                if (!Document.Database.File.Supports(1021))
+                {
+                    throw Fail();
+                }
+
+                Grid(e, local, change);
+            }
+
             void Flag(string name, string local, Func<bool> get, Action<DxfTable, bool> set) =>
-                t.Flag(name, local, get, v => Grid(e, local, x => set(x, v)));
+                t.Flag(name, local, get, v => Change(local, x => set(x, v)));
 
             void Length(string name, string local, Func<double> get, Action<DxfTable, double> set) =>
-                t.Real(name, local, get, v => Grid(e, local, x => set(x, v)));
+                t.Real(name, local, get, v =>
+                {
+                    if (!(v >= 0.0))
+                    {
+                        throw Fail();
+                    }
+
+                    Change(local, x => set(x, v));
+                });
 
             Flag("BreakEnabled", "Enabled", () => e.BreakEnabled, (x, v) => x.BreakEnabled = v);
             t.Add(
@@ -2174,7 +2205,11 @@ namespace OpenCAD2D.Lisp
                 "AcDb::TableBreakFlowDirection",
                 "Direction",
                 () => CadTableEditor.FlowNumber(e.BreakFlowDirection),
-                v => Grid(e, "Direction", x => x.BreakFlowDirection = CadTableEditor.FlowOf(Whole(v)) ?? throw Fail())
+                v =>
+                {
+                    DxfTableBreakFlowDirection way = CadTableEditor.FlowOf(Whole(v)) ?? throw Fail();
+                    Change("Direction", x => x.BreakFlowDirection = way);
+                }
             );
             t.Add(
                 "BreakOptions",
@@ -2195,7 +2230,7 @@ namespace OpenCAD2D.Lisp
                         throw Fail();
                     }
 
-                    Grid(e, "BreakOptions", x =>
+                    Change("BreakOptions", x =>
                     {
                         x.BreakEnabled = (flags & 1) != 0;
                         x.RepeatTopLabels = (flags & 2) != 0;

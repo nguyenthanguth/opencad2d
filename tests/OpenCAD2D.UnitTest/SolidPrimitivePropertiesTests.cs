@@ -153,6 +153,38 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        [Theory]
+        [InlineData("Width", "0.0")]
+        [InlineData("Height", "0.0")]
+        [InlineData("Length", "-3.0")]
+        public void ASizeRefusedFromLisp_LeavesNoUndoStep(string name, string value)
+        {
+            CadDocument document = Drawing(out string[] solids);
+            CadCommandSession session = Session(document);
+            session.Feed("(setq e (handent \"" + solids[0] + "\"))");
+            CadUndoStep before = document.NextUndo;
+            string extents = Extents(document, solids[0]);
+            int from = session.History.Count;
+
+            session.Feed("(setpropertyvalue e \"" + name + "\" " + value + ")");
+
+            bool refused = string.Join("\n", session.History.Skip(from)).Contains("ADS request error");
+            // A length below nought is taken by AutoCAD and the library (the box turns over) or refused; either way no
+            // half step is left.
+            if (refused)
+            {
+                Assert.True(
+                    document.NextUndo == before || document.NextUndo.Records.Count == 0,
+                    document.NextUndo?.Name
+                );
+                Assert.Equal(extents, Extents(document, solids[0]));
+            }
+            else
+            {
+                Assert.Equal("-3.0", value);
+            }
+        }
+
         [Fact]
         public void ASolidInABlockIsSetWhereItIs()
         {

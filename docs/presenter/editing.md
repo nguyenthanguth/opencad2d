@@ -3003,12 +3003,15 @@ counts back, as AutoCAD 2021 fills them; a right click while dragging chooses Fi
 Formatting, Copy Cells, Copy Cells Without Formatting or Fill Formatting Only. A whole table selected has its move grip at
 the top left, a column grip at each line between columns, which moves the line with the table's width kept (with Ctrl
 the column left of it alone changes and the table follows), stretch grips for its width, its height and both, and the
-table breaking grip, grey and not offered until the table's breaking is enabled (Properties, Table Breaks, Enabled).
+table breaking grip at the middle of its bottom edge, which breaks the table as AutoCAD 2021 does.
 
 A table broken into pieces is one table. Its grips above stand on the first piece, and each later piece has a grip at its
 top left, with Manual heights one at the middle of its bottom too. A table of 8 rows 9 high broken at a height of 30
-stands in three pieces of 27, 27 and 18: the breaking grip dragged from 27 under the top to 40 makes the break height 40;
-a later piece's grip moves the whole table, or with Manual positions that piece alone; the grip at a piece's bottom sets
+stands in three pieces of 27, 27 and 18: the breaking grip dragged from 27 under the top to 40 makes the break height 40.
+On a whole table the same drag enables breaking; dragged to the full height (72) or past it the table is whole again,
+breaking still enabled, and dragged above the top the height stays as it was. A later piece's grip moves the whole table,
+or with Manual positions that piece, the pieces after it staying where they stand and those before it following the break
+height; the grip at a piece's bottom sets
 that piece's height; the width and height grips change every column and row. MOVE, COPY, ROTATE, SCALE, MIRROR, ERASE,
 OOPS, EXPLODE, TABLEDIT and TABLEEXPORT take every piece. Properties' group Table Breaks has Enabled, Break direction (AutoCAD's Direction; Right,
 Down or Left), Repeat top labels, Repeat bottom labels, Manual positions, Manual heights, Table break height and Spacing;

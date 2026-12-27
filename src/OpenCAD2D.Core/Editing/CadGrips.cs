@@ -198,9 +198,6 @@ namespace OpenCAD2D
         /// </summary>
         public GeoVector2 Direction { get; }
 
-        // Drawn grey and left alone: the breaking grip of a table whose breaking is not enabled.
-        internal bool Idle { get; set; }
-
         /// <summary>Gets its place in the entity's list of grips, which <see cref="CadGrips.Drag"/> takes.</summary>
         public int Index { get; }
 
@@ -514,13 +511,7 @@ namespace OpenCAD2D
                     DimensionGrips(dimension, (kind, at) => Add(kind, at.X, at.Y));
                     break;
                 case DxfTable table when IsPlan(table.Normal):
-                    TableGrips(table, (kind, at, way) => grips.Add(
-                            new CadGrip(grips.Count, kind, at, way)
-                            {
-                                // Dragged on a table AutoCAD's Table Breaks has Enabled; else drawn and left alone.
-                                Idle = kind == CadGripKind.TableBreak && !table.BreakEnabled,
-                            }
-                        ));
+                    TableGrips(table, (kind, at, way) => grips.Add(new CadGrip(grips.Count, kind, at, way)));
                     break;
                 case DxfOle2Frame frame:
                     OleGrips(frame, Add);
@@ -851,11 +842,6 @@ namespace OpenCAD2D
 
             if (entity is DxfTable && grip.Kind != CadGripKind.Insertion)
             {
-                if (grip.Idle)
-                {
-                    return CadEditResult.Refuse("The table breaking grip is not offered.");
-                }
-
                 if (
                     grip.Kind == CadGripKind.TableBreak
                     || grip.Kind == CadGripKind.TablePiece

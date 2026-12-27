@@ -52,7 +52,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            List<CadTableEditor.TablePiece> pieces = CadTableEditor.Pieces(table);
+            List<CadTableEditor.TablePiece> pieces = CadTableEditor.Pieces(table, broken);
 
             for (int k = 1; k < pieces.Count; k++)
             {

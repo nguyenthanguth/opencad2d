@@ -27,7 +27,17 @@ namespace OpenCAD2D.Wpf
         /// <param name="width">The width of the picture, in pixels.</param>
         /// <param name="height">The height of the picture, in pixels.</param>
         /// <returns>The picture.</returns>
-        public static BitmapSource Text(CadTextStyleSettings settings, CadFonts fonts, int width, int height)
+        public static BitmapSource Text(CadTextStyleSettings settings, CadFonts fonts, int width, int height) =>
+            Text(settings, fonts, width, height, null);
+
+        // As the other, with the folder of the drawing edited, whose fonts its words are drawn in; null for a drawing of no file.
+        internal static BitmapSource Text(
+            CadTextStyleSettings settings,
+            CadFonts fonts,
+            int width,
+            int height,
+            string drawingFolder
+        )
         {
             var database = new DxfDatabase("AC1027");
 
@@ -70,7 +80,7 @@ namespace OpenCAD2D.Wpf
                 settings.Backwards ? 0.0 : across,
                 settings.UpsideDown ? 3.0 : 10.0
             );
-            return Draw(database, fonts, width, height, fit);
+            return Draw(database, fonts, width, height, fit, drawingFolder: drawingFolder);
         }
 
         /// <summary>Draws the sample dimensions of a dimension style's variables, as <see cref="CadDimStyleEditor.Samples"/> makes them.</summary>
@@ -416,10 +426,14 @@ namespace OpenCAD2D.Wpf
             DisplayBox fit,
             int background = 0x000000,
             int pdfFrame = 1,
-            string layoutName = null
+            string layoutName = null,
+            string drawingFolder = null
         )
         {
-            CadDocument document = CadDocument.From(database, "preview.dxf");
+            CadDocument document =
+                drawingFolder == null
+                    ? CadDocument.From(database, "preview.dxf")
+                    : CadDocument.From(database, System.IO.Path.Combine(drawingFolder, "preview.dxf"), true);
             document.PdfFrame = pdfFrame;
 
             if (fonts != null)

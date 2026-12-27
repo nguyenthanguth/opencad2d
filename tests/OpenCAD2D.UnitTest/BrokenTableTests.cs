@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -108,7 +109,6 @@ namespace OpenCAD2D.UnitTest
         public void TheBreakGripSetsTheBreakHeightOfATableWithBreakingEnabled()
         {
             CadDocument document = Drawing(out string handle, broken: false);
-            Assert.True(Drag(document, handle, CadGripKind.TableBreak, 0, 0, 115).Refused);
             Assert.True(Set(document, handle, "Enabled", "Yes").Succeeded);
 
             Assert.True(Drag(document, handle, CadGripKind.TableBreak, 0, 0, 115).Succeeded);
@@ -300,6 +300,175 @@ namespace OpenCAD2D.UnitTest
                 Run(session, "U");
                 Assert.Equal(before, Points(document, handle));
             }
+        }
+
+        // 8 rows 9 high and 3 columns 35 wide, 72 high as AutoCAD's: its text small enough that no row grows when drawn anew.
+        private static DxfTable Low(CadDocument document)
+        {
+            var table = new DxfTable(new GeoPoint3(0, 0, 0), 8, 3, 9.0, 35.0);
+            document.Database.ModelSpace.AppendEntity(table);
+
+            for (int r = 0; r < 8; r++)
+            {
+                for (int c = 0; c < 3; c++)
+                {
+                    table.SetTextHeight(r, c, 2.5);
+                }
+
+                table.SetRowHeight(r, 9.0);
+            }
+
+            table.RecomputeTableBlock();
+            Assert.Equal(72.0, table.Height, 9);
+            return table;
+        }
+
+        // Measured in AutoCAD 2021 with GetGripPoints and MoveGripPointsAt on 8 rows 9 high.
+        [Theory]
+        [InlineData(0, 42, 30.0, 3)]
+        [InlineData(0, -13, 72.0, 1)]
+        [InlineData(20, 0, 72.0, 1)]
+        [InlineData(0, 100, 72.0, 1)]
+        [InlineData(0, 0.1, 71.9, 2)]
+        [InlineData(0, 67, 5.0, 8)]
+        public void TheBreakingGripOfAWholeTable_BreaksIt_AsAutoCad(double dx, double dy, double height, int pieces)
+        {
+            CadDocument document = Blank();
+            DxfTable table = Low(document);
+            string handle = table.Handle;
+
+            CadGrip grip = CadGrips.Of(table).Single(g => g.Kind == CadGripKind.TableBreak);
+            Assert.True(CadGrips.Drag(document, handle, grip.Index, P(grip.Point.X + dx, grip.Point.Y + dy)).Succeeded);
+
+            DxfTable broken = Entity<DxfTable>(document, handle);
+            Assert.True(broken.BreakEnabled);
+            Assert.Equal(height, broken.TableBreakHeight, 6);
+            Assert.Equal(pieces - 1, CadGrips.Of(broken).Count(g => g.Kind == CadGripKind.TablePiece));
+
+            // One step: undone, the table is whole and breaking is not enabled.
+            Assert.True(document.Undo());
+            Assert.False(Entity<DxfTable>(document, handle).BreakEnabled);
+            Assert.True(document.Redo());
+            Assert.Equal(height, Entity<DxfTable>(document, handle).TableBreakHeight, 6);
+        }
+
+        [Fact]
+        public void TheBreakingGripDraggedBackToTheFullHeight_MakesTheTableWholeAgain()
+        {
+            CadDocument document = Blank();
+            DxfTable table = Low(document);
+            string handle = table.Handle;
+
+            void DragBy(double dy)
+            {
+                CadGrip grip = CadGrips
+                    .Of(Entity<DxfTable>(document, handle))
+                    .Single(g => g.Kind == CadGripKind.TableBreak);
+                Assert.True(CadGrips.Drag(document, handle, grip.Index, P(grip.Point.X, grip.Point.Y + dy)).Succeeded);
+            }
+
+            DragBy(42);
+            Assert.Equal(
+                2,
+                CadGrips.Of(Entity<DxfTable>(document, handle)).Count(g => g.Kind == CadGripKind.TablePiece)
+            );
+            DragBy(-80);
+
+            DxfTable whole = Entity<DxfTable>(document, handle);
+            Assert.DoesNotContain(CadGrips.Of(whole), g => g.Kind == CadGripKind.TablePiece);
+            Assert.Equal(whole.Height, whole.TableBreakHeight, 9);
+            Assert.True(whole.BreakEnabled);
+            Assert.True(document.Undo());
+            Assert.Equal(
+                2,
+                CadGrips.Of(Entity<DxfTable>(document, handle)).Count(g => g.Kind == CadGripKind.TablePiece)
+            );
+        }
+
+        // Three pieces side by side: a range over two of them is outlined in each, not as one slanted shape.
+        [Fact]
+        public void CellsSelectedAcrossTwoPieces_AreOutlinedInEachPiece()
+        {
+            CadDocument document = Blank();
+            DxfTable table = Low(document);
+            table.BreakEnabled = true;
+            table.TableBreakHeight = 30.0;
+            table.RecomputeTableBlock();
+
+            List<GeoPoint2[]> parts = CadTableEditor.Parts(table, new DxfCellRange(1, 0, 3, 1));
+
+            Assert.Equal(2, parts.Count);
+
+            foreach (GeoPoint2[] part in parts)
+            {
+                Assert.Equal(part[0].Y, part[1].Y, 6);
+                Assert.Equal(part[0].X, part[3].X, 6);
+                Assert.Equal(70.0, part[1].X - part[0].X, 6);
+            }
+
+            // Rows 2 and 3 of the first piece, row 4 at the top of the second.
+            Assert.Equal(18.0, parts[0][0].Y - parts[0][3].Y, 6);
+            Assert.Equal(9.0, parts[1][0].Y - parts[1][3].Y, 6);
+            Assert.True(parts[1][0].X > parts[0][1].X);
+
+            GeoPoint2[] one = Assert.Single(CadTableEditor.Parts(table, new DxfCellRange(3, 0, 4, 0)));
+            Assert.Equal(CadTableEditor.Corners(table, new DxfCellRange(3, 0, 4, 0)), one);
+        }
+
+        // A set refused from LISP changes nothing and leaves no step, on a drawing that holds breaks and on one before R2007.
+        [Theory]
+        [InlineData("AC1032", "BreakSpacing", "-1.0")]
+        [InlineData("AC1032", "TableBreakHeight", "-1.0")]
+        [InlineData("AC1032", "BreakFlowDirection", "3")]
+        [InlineData("AC1018", "BreakEnabled", "1")]
+        [InlineData("AC1018", "BreakSpacing", "4.0")]
+        [InlineData("AC1018", "BreakFlowDirection", "2")]
+        [InlineData("AC1018", "BreakOptions", "1")]
+        public void ALispSetOfTheBreaksRefused_LeavesNoUndoStep(string version, string name, string value)
+        {
+            CadDocument document = Drawing(out string handle, broken: false, version: version);
+            CadCommandSession session = Session(document);
+            session.Feed("(setq e (handent \"" + handle + "\"))");
+            CadUndoStep before = document.NextUndo;
+            int from = session.History.Count;
+
+            session.Feed("(setpropertyvalue e \"" + name + "\" " + value + ")");
+
+            string said = string.Join("\n", session.History.Skip(from));
+            Assert.Contains("error", said);
+            Assert.Contains("ADS request error", said);
+            Assert.True(document.NextUndo == before || document.NextUndo.Records.Count == 0, document.NextUndo?.Name);
+        }
+
+        // AutoCAD 2021, five pieces with Manual positions: the third dragged 40 down pins the fourth and fifth, not the second,
+        // which follows a break height changed after.
+        [Fact]
+        public void APieceDraggedWithManualPositions_PinsThePiecesAfterItAlone()
+        {
+            CadDocument document = Drawing(out string handle);
+            Table(document, handle).TableBreakHeight = 45.0;
+            Table(document, handle).AllowManualPositions = true;
+            Assert.Equal(3, CadGrips.Of(Table(document, handle)).Count(g => g.Kind == CadGripKind.TablePiece));
+
+            Assert.True(Drag(document, handle, CadGripKind.TablePiece, 1, 0, -40).Succeeded);
+            Table(document, handle).TableBreakHeight = 65.0;
+
+            // The second follows (115 across); the third stays where it was put.
+            Assert.Equal(new GeoVector3(115, 0, 0), Table(document, handle).GetBreakOffset(1));
+            Assert.Equal(new GeoVector3(230, -40, 0), Table(document, handle).GetBreakOffset(2));
+        }
+
+        // AutoCAD 2021: the breaking grip of a broken table dragged above the top leaves its break height.
+        [Fact]
+        public void TheBreakingGripDraggedAboveTheTop_LeavesTheBreakHeight()
+        {
+            CadDocument document = Drawing(out string handle);
+            CadUndoStep before = document.NextUndo;
+
+            Assert.True(Drag(document, handle, CadGripKind.TableBreak, 0, 0, 100).Succeeded);
+
+            Assert.Equal(65.0, Table(document, handle).TableBreakHeight, 9);
+            Assert.Same(before, document.NextUndo);
         }
     }
 }

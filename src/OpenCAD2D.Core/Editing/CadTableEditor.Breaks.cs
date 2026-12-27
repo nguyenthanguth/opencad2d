@@ -75,9 +75,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>The pieces of a table, one of every row where it is not broken.</summary>
-        internal static List<TablePiece> Pieces(DxfTable table)
+        internal static List<TablePiece> Pieces(DxfTable table) => Pieces(table, table.BreakPieces());
+
+        // As the other, of pieces the library has laid out already.
+        internal static List<TablePiece> Pieces(DxfTable table, List<DxfTable.BreakPiece> broken)
         {
-            var broken = table.BreakPieces();
             GeoPoint2 origin = Corners(table, new DxfCellRange(0, 0, 0, 0))[0];
             double labelled = Height(table, 0, broken[0].First);
             return broken
@@ -88,6 +90,32 @@ namespace OpenCAD2D
                     p.Last
                 ))
                 .ToList();
+        }
+
+        /// <summary>A range of cells as it stands in plan: the corners of its part in each piece that holds some of its rows.</summary>
+        internal static List<GeoPoint2[]> Parts(DxfTable table, DxfCellRange range)
+        {
+            var broken = table.BreakPieces();
+            var parts = new List<GeoPoint2[]>(1);
+
+            for (int k = 0; k < broken.Count && broken.Count > 1; k++)
+            {
+                // The first piece holds the labels too; those a later piece repeats are the first's.
+                int top = Math.Max(range.TopRow, k == 0 ? 0 : broken[k].First);
+                int bottom = Math.Min(range.BottomRow, broken[k].Last);
+
+                if (top <= bottom)
+                {
+                    parts.Add(Corners(table, new DxfCellRange(top, range.LeftColumn, bottom, range.RightColumn)));
+                }
+            }
+
+            if (parts.Count == 0)
+            {
+                parts.Add(Corners(table, range));
+            }
+
+            return parts;
         }
 
         // The rows from one up to, not with, another.
@@ -105,9 +133,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// A drag of one of the grips a broken table has beside those of any table, as AutoCAD 2021 drags them. The break
-        /// grip sets the break height, at most the table's own height; the grip at the bottom of a
-        /// later piece sets that piece's height; the grip of a later piece moves the whole table, or with Manual positions
-        /// that piece alone, every other staying where it stands.
+        /// grip sets the break height, at most the table's own, and enables breaking where it was not; dragged to the table's
+        /// top or above it, it leaves the height as it was. The grip at the bottom of a later piece sets that piece's height;
+        /// the grip of a later piece moves the whole table, or with Manual positions that piece: those after it stay where
+        /// they stand, those before it go on following the break height.
         /// </summary>
         internal static CadEditResult DragBreak(
             CadDocument document,
@@ -148,7 +177,8 @@ namespace OpenCAD2D
                         return;
                     }
 
-                    for (int i = 1; i < offsets.Count; i++)
+                    // AutoCAD 2021 pins the pieces after the one moved, not those before it.
+                    for (int i = piece; i < offsets.Count; i++)
                     {
                         t.SetBreakOffset(i, i == piece ? offsets[i].Add(by) : offsets[i]);
                     }
@@ -164,15 +194,25 @@ namespace OpenCAD2D
             GeoVector2 down = CadGrips.Unit(first[3] - first[0], new GeoVector2(0.0, -1.0));
             double height = (to - pieces[piece].TopLeft).DotProduct(down);
 
-            if (piece == 0)
-            {
-                height = Math.Min(height, table.Height);
-            }
+            // AutoCAD 2021 on a table 72 high: dragged 13 below the bottom or sideways it holds 72; dragged above the top it keeps
+            // the height it had, 72 on a table never broken.
+            bool above = !(height > Tolerance.Default.EqualPoint);
 
-            if (!(height > Tolerance.Default.EqualPoint))
+            if (above && piece > 0)
             {
                 return CadEditResult.Refuse("Value must be positive and nonzero.");
             }
+
+            if (above && table.BreakEnabled)
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
+            // Nought: breaking is enabled and the height left as it is.
+            height =
+                above ? 0.0
+                : piece == 0 ? Math.Min(height, table.Height)
+                : height;
 
             return Edit(
                 document,
@@ -180,8 +220,16 @@ namespace OpenCAD2D
                 "Table Break Height",
                 "Table break height",
                 Number(table.GetBreakHeight(piece)),
-                Number(height),
-                t => t.SetBreakHeight(piece, height)
+                Number(above ? table.GetBreakHeight(piece) : height),
+                t =>
+                {
+                    t.BreakEnabled = true;
+
+                    if (height > 0.0)
+                    {
+                        t.SetBreakHeight(piece, height);
+                    }
+                }
             );
 
             string Point(GeoPoint2 p) => Number(p.X) + "," + Number(p.Y);

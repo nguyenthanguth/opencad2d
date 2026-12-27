@@ -5,9 +5,11 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 **NEW.** A table broken into pieces is handled as one table. Selected, it has its grips on the first piece and a grip
-at the top left of each later one (with Manual heights one at its bottom too). The breaking grip of a table with
-breaking enabled sets the break height: dragged from 27 under the top to 40, the pieces hold 40. A later piece's grip
-moves the whole table, or with Manual positions that piece alone. Properties has AutoCAD 2021's group Table Breaks
+at the top left of each later one (with Manual heights one at its bottom too). The breaking grip sets the break
+height, at most the table's own: dragged from 27 under the top to 40, the pieces hold 40. As in AutoCAD 2021 it breaks
+a whole table too, breaking enabled by the drag, and dragged back to the full height makes it whole again; dragged above
+the top it leaves the height as it was. A later piece's grip moves the whole table, or with Manual positions that piece,
+those after it staying where they stand. Cells selected across two pieces are outlined in each. Properties has AutoCAD 2021's group Table Breaks
 (Enabled, Break direction, Repeat top labels, Repeat bottom labels, Manual positions, Manual heights, Table break height,
 Spacing), read only before R2007; `setpropertyvalue`, `getpropertyvalue` and ActiveX (`BreaksEnabled`,
 `TableBreakHeight`, `SetBreakHeight` and the others) read and set them.
@@ -25,6 +27,7 @@ A length of -5 is refused with "Value must be positive and nonzero."
 rotation parameter (BPARAMETER's `Base angle`), the base point type of a scale or rotate action (BACTION's `Base type`,
 Dependent or Independent) and the distance an XY parameter's move follows (`XY`: X, Y or XY), also as rows of
 Properties in the Block Editor. A value cannot yet be set on the INSERT of a polar parameter measured from its middle.
+
 **NEW.** File tabs over the canvas, as AutoCAD 2021's: Start and a tab for each open drawing, with its menu, `*` for
 changes not saved, dragging, » for the tabs that do not fit, pictures of Model and the layouts on hover, Ctrl+Tab and
 Ctrl+F6, and `FILETABPREVIEW`, `FILETABTHUMBHOVER` (0, read only) and `STARTMODE`.
@@ -46,8 +49,9 @@ trims a flat one and reverses).
 
 **CHANGED.** A `.ttf`, `.ttc` or `.otf` file that Windows has not installed is drawn in the drawing font and listed with
 the missing fonts, as AutoCAD 2021 draws it, where there is a replacement font: it was drawn from the file beside the
-drawing. The Text Style dialog marks such a file `(not installed)`, and shows a family that a font file beside the drawing
-holds as that TrueType family: it was `GH Folder Eight.shx (not found)`.
+drawing. The Text Style dialog marks such a file `(not installed)` (not where there is no replacement font, FONTALT `.`,
+and the file is drawn), shows a family that a font file beside the drawing holds as that TrueType family (it was
+`GH Folder Eight.shx (not found)`), and draws its preview, as PURGE's, in the fonts beside the drawing.
 
 **CHANGED.** Several objects exploded or trimmed at once take their places in the draw order by a move each, not by one
 writing of the whole order: EXPLODE of 100 polylines among 100,000 lines takes 360 ms for 417 (.NET Framework 4.8).
