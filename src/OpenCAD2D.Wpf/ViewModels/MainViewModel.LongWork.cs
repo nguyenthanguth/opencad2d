@@ -95,17 +95,7 @@ namespace OpenCAD2D.Wpf
 
             if (IsLongWorkShown)
             {
-                // What another thread sends (the Remote channel's) waits while the window draws in the middle of the work.
-                Interlocked.Increment(ref _saving);
-
-                try
-                {
-                    Repaint();
-                }
-                finally
-                {
-                    Interlocked.Decrement(ref _saving);
-                }
+                Repaint();
             }
         }
 
@@ -190,6 +180,31 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // Work run off the window's thread: the window goes on taking messages, so the drawing is held meanwhile, and Esc,
+        // heard there, stops the meter too.
+        private void RunHeld(Action<IProgress<double>, CancellationToken> work, CadProgressMeter meter)
+        {
+            HoldDrawing(true);
+
+            try
+            {
+                RunStoppable(
+                    (share, stop) =>
+                    {
+                        using (stop.Register(meter.Cancel))
+                        {
+                            work(share, stop);
+                        }
+                    },
+                    meter
+                );
+            }
+            finally
+            {
+                HoldDrawing(false);
+            }
+        }
+
         /// <summary>A part of a long work that only reads, run off the window's thread so that the panel moves and Esc is heard.</summary>
         private void OnLongRunRequested(CadUiRequestEventArgs e)
         {
@@ -205,16 +220,7 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                RunStoppable(
-                    (share, stop) =>
-                    {
-                        using (stop.Register(request.Meter.Cancel))
-                        {
-                            request.Work(request.Meter.Token);
-                        }
-                    },
-                    request.Meter
-                );
+                RunHeld((share, stop) => request.Work(request.Meter.Token), request.Meter);
             }
             finally
             {

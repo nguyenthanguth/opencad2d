@@ -2070,7 +2070,7 @@ namespace OpenCAD2D
         // ---- REGEN ----
 
         /// <summary>What REGEN does, without its line: the size of a point taken from the view, the fields of a regeneration evaluated again, the temporary graphics cleared, the display lists made again.</summary>
-        internal static void Regen(CadCommandSession session)
+        internal static void Regen(CadCommandSession session, bool stoppable = false)
         {
             // Points of a relative size take the size of the view regenerated in, as AutoCAD's.
             if (session.View != null)
@@ -2082,8 +2082,9 @@ namespace OpenCAD2D
             session.Document.UpdateFields(CadFieldContexts.Regen, CadCommands.VariableLookup(session));
             session.ClearTemporaryGraphics();
 
-            // With no window to hear Esc the lists are made as they are asked for, as before.
-            if (session.Progress.CancelPoll == null)
+            // Only REGEN itself may be stopped: VIEWRES, Options and a plugin's Editor.Regen have nothing to cancel. With no window
+            // to hear Esc the lists are made as they are asked for.
+            if (!stoppable || session.Progress.CancelPoll == null)
             {
                 session.Document.Regen();
                 return;

@@ -175,6 +175,7 @@ namespace OpenCAD2D.Wpf
 
             _repainted = now;
             InputManager.Current.PreProcessInput += HoldBack;
+            HoldDrawing(true);
 
             try
             {
@@ -183,6 +184,21 @@ namespace OpenCAD2D.Wpf
             finally
             {
                 InputManager.Current.PreProcessInput -= HoldBack;
+                HoldDrawing(false);
+            }
+        }
+
+        // While the window's messages run in the middle of a work, the drawing is held as during a save (IsSaving): what
+        // another program or a second start of the app sends waits, and Close, CLOSE, QUIT and a drop are not taken.
+        private void HoldDrawing(bool hold)
+        {
+            int held = hold
+                ? System.Threading.Interlocked.Increment(ref _saving)
+                : System.Threading.Interlocked.Decrement(ref _saving);
+
+            if (held == (hold ? 1 : 0))
+            {
+                Raise(nameof(IsSaving));
             }
         }
 

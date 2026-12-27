@@ -208,10 +208,10 @@ namespace OpenCAD2D
                     deferNotices: true
                 );
 
-                // Stopped by Esc: the edit is taken back and nothing is told of it.
-                if (meter.IsCancelRequested && !editResult.Succeeded)
+                // Stopped by Esc: the edit is taken back, and the command ends here as cancelled.
+                if (!editResult.Succeeded)
                 {
-                    return null;
+                    meter.Token.ThrowIfCancellationRequested();
                 }
 
                 notices = CollectDisassociationNotices(editResult, erasedAssociativeHatch);

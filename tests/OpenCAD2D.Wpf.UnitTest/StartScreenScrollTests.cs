@@ -173,6 +173,17 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void At600By300_NewAndOpenStayInView()
+        {
+            // The smallest canvas the old start screen was pinned at (design UicStartScroll).
+            OnWorkspace(888, 544, (model, workspace, cell) =>
+            {
+                Assert.InRange(cell.ActualHeight, 1.0, 320.0);
+                AssertOpenInView(workspace, cell);
+            });
+        }
+
+        [Fact]
         public void OnANarrowCanvas_TheCardsStandFewerInARowAndNothingPassesTheCanvas()
         {
             OnWorkspace(1400, 900, (model, workspace, cell) =>

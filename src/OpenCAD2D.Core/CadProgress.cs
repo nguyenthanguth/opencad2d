@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace OpenCAD2D
 {
@@ -27,6 +28,16 @@ namespace OpenCAD2D
     {
         private readonly object _gate = new object();
         private readonly List<CadProgressMeter> _running = new List<CadProgressMeter>();
+
+        private int _cancels;
+
+        /// <summary>
+        /// How many works were asked to stop since it was made: what types for the user, a routine or a script, sees by it that
+        /// Esc stopped a work it asked for, and ends there.
+        /// </summary>
+        internal int Cancels => Volatile.Read(ref _cancels);
+
+        internal void Cancelled() => Interlocked.Increment(ref _cancels);
 
         /// <summary>Raised, on the thread that made the change, when what the status bar shows of the meters changes.</summary>
         public event EventHandler Changed;

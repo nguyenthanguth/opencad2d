@@ -132,6 +132,74 @@ namespace OpenCAD2D.Wpf.UnitTest
             );
         }
 
+        [Fact]
+        public void WhileAWorkOfTheWindowsThreadIsDrawn_WhatIsPostedToItWaits_AsDuringASave()
+        {
+            OnWindowThread(
+                (model, workspace) =>
+                {
+                    int now = 0;
+                    model.Progress.Clock = () => now;
+                    model.RepaintsProgress = true;
+                    using CadProgressMeter work = model.Progress.Start("Purging unused objects", "objects", true);
+                    now = 1500;
+
+                    // What the Remote channel, a second start of the app or the taskbar's Close sends meanwhile.
+                    bool? held = null;
+                    bool? closed = null;
+                    Dispatcher.CurrentDispatcher.BeginInvoke(
+                        new Action(() =>
+                        {
+                            held = model.IsSaving;
+                            closed = model.ConfirmExit();
+                        })
+                    );
+
+                    // Moved, not polled: the meter draws the window here.
+                    work.SetLimit(100);
+
+                    Assert.True(held);
+                    Assert.False(closed);
+                    Assert.False(model.IsSaving);
+                    Assert.NotNull(model.Session);
+                }
+            );
+        }
+
+        [Theory]
+        [InlineData("STLOUTRUN")]
+        [InlineData("PDFIMPORTRUN")]
+        [InlineData("ETRANSMITRUN")]
+        public void AWorkOffTheWindowsThread_CanBeStopped_AndHoldsTheDrawingOpen(string what)
+        {
+            OnWindowThread(
+                (model, workspace) =>
+                {
+                    bool canCancel = false;
+                    bool? closed = null;
+                    bool stopHeard = false;
+                    model.RunStoppable = (work, progress) =>
+                    {
+                        var meter = (CadProgressMeter)progress;
+                        canCancel = meter.CanCancel;
+                        closed = model.ConfirmExit();
+                        using var stop = new System.Threading.CancellationTokenSource();
+                        stop.Cancel();
+                        work(progress, stop.Token);
+                        stopHeard = meter.IsCancelRequested;
+                    };
+                    Action<IProgress<double>, System.Threading.CancellationToken> part = (share, stop) => { };
+
+                    Assert.True(model.Session.Request(what, model.Session.Document, part));
+
+                    Assert.True(canCancel);
+                    Assert.True(stopHeard);
+                    Assert.False(closed);
+                    Assert.False(model.IsSaving);
+                }
+            );
+        }
+
         private static void Layout(FrameworkElement element)
         {
             element.Measure(new Size(1600, 900));

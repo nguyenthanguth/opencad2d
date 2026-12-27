@@ -830,39 +830,43 @@ namespace OpenCAD2D
         }
 
         /// <summary>The words as they are shown: <see cref="Content"/>, the letters being composed in it at the caret.</summary>
-        internal CadMTextContent ShownContent
+        internal CadMTextContent ShownContent => ShownContentIn(null);
+
+        /// <summary>
+        /// <see cref="ShownContent"/>, the letters being composed in the look <paramref name="drawn"/> gives for them and the
+        /// look they would be typed in, as one that draws them where that font has no shapes for them.
+        /// </summary>
+        internal CadMTextContent ShownContentIn(Func<string, CadMTextLook, CadMTextLook> drawn)
         {
-            get
+            if (Composing.Length == 0)
             {
-                if (Composing.Length == 0)
-                {
-                    return Content;
-                }
+                return Content;
+            }
 
-                List<Cell> kept = _cells;
-                List<char> alignments = _alignments;
-                List<string> codes = _paragraphCodes;
-                int caret = Caret;
-                int anchor = Anchor;
-                CadMTextLook look = TypingLook;
-                _cells = new List<Cell>(kept);
-                _alignments = new List<char>(alignments);
-                _paragraphCodes = new List<string>(codes);
+            List<Cell> kept = _cells;
+            List<char> alignments = _alignments;
+            List<string> codes = _paragraphCodes;
+            int caret = Caret;
+            int anchor = Anchor;
+            CadMTextLook look = TypingLook;
+            _cells = new List<Cell>(kept);
+            _alignments = new List<char>(alignments);
+            _paragraphCodes = new List<string>(codes);
 
-                try
-                {
-                    RemoveSelection();
-                    InsertPlain(AutoCaps ? Composing.ToUpperInvariant() : Composing, look);
-                    return Content;
-                }
-                finally
-                {
-                    _cells = kept;
-                    _alignments = alignments;
-                    _paragraphCodes = codes;
-                    Caret = caret;
-                    Anchor = anchor;
-                }
+            try
+            {
+                RemoveSelection();
+                string letters = AutoCaps ? Composing.ToUpperInvariant() : Composing;
+                InsertPlain(letters, drawn?.Invoke(letters, look) ?? look);
+                return Content;
+            }
+            finally
+            {
+                _cells = kept;
+                _alignments = alignments;
+                _paragraphCodes = codes;
+                Caret = caret;
+                Anchor = anchor;
             }
         }
 

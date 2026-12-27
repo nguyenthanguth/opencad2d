@@ -186,7 +186,10 @@ namespace OpenCAD2D
                 _text.LineSpacingFactor = lineSpacing;
             }
 
-            _layout = _document.EditorLayoutOf(_text, editor.ShownContent);
+            CadMTextContent shown = editor.ShownContentIn(
+                (letters, look) => _document.LookOfComposed(_text, letters, look)
+            );
+            _layout = _document.EditorLayoutOf(_text, shown);
 
             // In a table cell the letters being composed may widen past it until finished: they wrap nothing.
             if (_isCell && editor.Composing.Length > 0 && _text.Width > 0.0)
@@ -197,7 +200,7 @@ namespace OpenCAD2D
                 {
                     double cell = _text.Width;
                     _text.Width = 0.0;
-                    _layout = _document.EditorLayoutOf(_text, editor.ShownContent);
+                    _layout = _document.EditorLayoutOf(_text, shown);
                     _text.Width = cell;
                 }
             }

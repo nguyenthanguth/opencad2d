@@ -288,6 +288,7 @@ namespace OpenCAD2D
 
                     if (!result.Succeeded)
                     {
+                        meter.Token.ThrowIfCancellationRequested();
                         yield break;
                     }
                 }

@@ -761,7 +761,10 @@ composed stand at the caret in the text's own font, height and colour, the words
 underlined, 2 pixels under the clause being converted, 1 pixel under converted letters, dashed under those not converted
 yet. They are no part of the text, its undo or its spelling check until finished. Esc drops them and leaves the editor
 open; Enter or Tab finishes them and stays in the cell; a click elsewhere finishes them first. In a cell they may widen
-past it until finished. The candidate list is Windows' own, put 4 pixels below the line at the first letter composed. A
+past it until finished. Where the text's SHX font has no shapes for the letters composed, they are shown in Arial until
+finished; the text keeps its own font, which then draws them as `?` as before. An input method of Windows' Text Services
+Framework (the Japanese, Chinese and Telex keyboards Windows installs) tells no clause, so its letters are all dashed and
+the caret stands after them. The candidate list is Windows' own, put 4 pixels below the line at the first letter composed. A
 Vietnamese keyboard that sends finished letters and backspaces works as before. Over the canvas no input method
 composes, so commands are typed as letters.
 

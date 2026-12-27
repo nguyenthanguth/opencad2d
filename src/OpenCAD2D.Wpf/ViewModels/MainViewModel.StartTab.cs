@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace OpenCAD2D.Wpf
 {
@@ -13,6 +15,17 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed partial class MainViewModel
     {
+        // Cards made at once, and then at each turn of the window: a card takes some 6 ms to make, so 50 made together
+        // would hold the window a third of a second.
+        private const int CardsAtOnce = 16;
+        private const int CardsAtATurn = 8;
+
+        private readonly ObservableCollection<RecentDocumentViewModel> _startPinned =
+            new ObservableCollection<RecentDocumentViewModel>();
+        private readonly ObservableCollection<RecentDocumentViewModel> _startRecent =
+            new ObservableCollection<RecentDocumentViewModel>();
+        private bool _isMoreStartPosted;
+
         private string _recentSearch = string.Empty;
         private DelegateCommand _openSheetSetCommand;
 
@@ -52,17 +65,20 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets the pinned recent drawings as the Start tab lists them.</summary>
-        public IReadOnlyList<RecentDocumentViewModel> StartPinned => StartList(true);
+        /// <summary>
+        /// Gets the pinned recent drawings as the Start tab lists them. The list is changed in place, so that a row or card that
+        /// stays is not made again; past the first 16, rows come a few at each turn of the window.
+        /// </summary>
+        public IReadOnlyList<RecentDocumentViewModel> StartPinned => _startPinned;
 
-        /// <summary>Gets the recent drawings not pinned as the Start tab lists them.</summary>
-        public IReadOnlyList<RecentDocumentViewModel> StartRecent => StartList(false);
+        /// <summary>Gets the recent drawings not pinned as the Start tab lists them, changed as <see cref="StartPinned"/> is.</summary>
+        public IReadOnlyList<RecentDocumentViewModel> StartRecent => _startRecent;
 
         /// <summary>Gets whether the search leaves a pinned drawing, so that the Pinned heading shows.</summary>
-        public bool HasStartPinned => StartPinned.Count > 0;
+        public bool HasStartPinned => _startPinned.Count > 0;
 
         /// <summary>Gets whether the search leaves a drawing not pinned, so that the Recent heading shows.</summary>
-        public bool HasStartRecent => StartRecent.Count > 0;
+        public bool HasStartRecent => _startRecent.Count > 0;
 
         /// <summary>Gets whether there are recent drawings and the search finds none of them.</summary>
         public bool IsStartSearchEmpty => HasRecentDocuments && !HasStartPinned && !HasStartRecent;
@@ -133,11 +149,99 @@ namespace OpenCAD2D.Wpf
 
         private void RaiseStartLists()
         {
-            Raise(nameof(StartPinned));
-            Raise(nameof(StartRecent));
+            int left = CardsAtOnce;
+            bool whole = Show(_startPinned, StartList(true), ref left);
+            whole &= Show(_startRecent, StartList(false), ref left);
+
+            if (!whole)
+            {
+                PostMoreStart();
+            }
+
             Raise(nameof(HasStartPinned));
             Raise(nameof(HasStartRecent));
             Raise(nameof(IsStartSearchEmpty));
+        }
+
+        // Makes a list what is found. The rows that stand in their places stay as they are; a row moved is made again by the
+        // window as a new one is, so both count against what is made at once. False where rows are left to add.
+        private static bool Show(
+            ObservableCollection<RecentDocumentViewModel> shown,
+            IReadOnlyList<RecentDocumentViewModel> found,
+            ref int left
+        )
+        {
+            var stay = new HashSet<RecentDocumentViewModel>(found);
+
+            for (int i = shown.Count - 1; i >= 0; i--)
+            {
+                if (!stay.Contains(shown[i]))
+                {
+                    shown.RemoveAt(i);
+                }
+            }
+
+            for (int i = 0; i < found.Count; i++)
+            {
+                if (i < shown.Count && ReferenceEquals(shown[i], found[i]))
+                {
+                    continue;
+                }
+
+                if (left == 0)
+                {
+                    while (shown.Count > i)
+                    {
+                        shown.RemoveAt(shown.Count - 1);
+                    }
+
+                    return false;
+                }
+
+                int at = shown.IndexOf(found[i]);
+
+                if (at >= 0)
+                {
+                    shown.Move(at, i);
+                }
+                else
+                {
+                    shown.Insert(i, found[i]);
+                }
+
+                left--;
+            }
+
+            return true;
+        }
+
+        private void PostMoreStart()
+        {
+            if (_isMoreStartPosted)
+            {
+                return;
+            }
+
+            _isMoreStartPosted = true;
+
+            // Below the drawing and the keys, so that the window shows the first cards and answers before the rest are made.
+            Dispatcher.CurrentDispatcher.BeginInvoke(
+                DispatcherPriority.Background,
+                new Action(() =>
+                {
+                    _isMoreStartPosted = false;
+                    int left = CardsAtATurn;
+                    bool whole = Show(_startPinned, StartList(true), ref left);
+                    whole &= Show(_startRecent, StartList(false), ref left);
+                    Raise(nameof(HasStartPinned));
+                    Raise(nameof(HasStartRecent));
+
+                    if (!whole)
+                    {
+                        PostMoreStart();
+                    }
+                })
+            );
         }
 
         /// <summary>The sorting by size once the sizes asked for were read off the window's thread; a test waits for it.</summary>
@@ -150,8 +254,21 @@ namespace OpenCAD2D.Wpf
                 System.Threading.SynchronizationContext.Current == null
                     ? TaskScheduler.Default
                     : TaskScheduler.FromCurrentSynchronizationContext();
-            RecentSorted = Task.WhenAll(RecentDocuments.Select(d => d.WhenRead()))
-                .ContinueWith(_ => RaiseStartLists(), window);
+            Task all = Task.WhenAll(RecentDocuments.Select(d => d.WhenRead()));
+
+            // A share that is gone answers after 20 s: the files that answered are sorted half a second on.
+            Task.WhenAny(all, Task.Delay(500))
+                .ContinueWith(
+                    _ =>
+                    {
+                        if (!all.IsCompleted)
+                        {
+                            RaiseStartLists();
+                        }
+                    },
+                    window
+                );
+            RecentSorted = all.ContinueWith(_ => RaiseStartLists(), window);
         }
     }
 }

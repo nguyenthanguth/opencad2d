@@ -162,6 +162,138 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
+        // What WPF raises for an input method of the Text Services Framework (the Japanese, Chinese and Telex keyboards of
+        // Windows): no WM_IME message reaches the window, the letters composed come as text composition events.
+        private sealed class Framework : TextComposition
+        {
+            private readonly CadMTextEditBox _box;
+
+            public Framework(CadMTextEditBox box)
+                : base(InputManager.Current, box, string.Empty, TextCompositionAutoComplete.Off) => _box = box;
+
+            public int Completed;
+
+            public void Start(string composing) =>
+                Raise(TextCompositionManager.TextInputStartEvent, composing, string.Empty);
+
+            public void Update(string composing) =>
+                Raise(TextCompositionManager.TextInputUpdateEvent, composing, string.Empty);
+
+            public void Finish(string result) => Raise(TextCompositionManager.TextInputEvent, string.Empty, result);
+
+            // As the framework's own composition does when told to finish: the result is typed, at once or later.
+            public override void Complete() => Completed++;
+
+            private void Raise(RoutedEvent routed, string composing, string result)
+            {
+                CompositionText = composing;
+                Text = result;
+                _box.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, this) { RoutedEvent = routed });
+            }
+        }
+
+        [Theory]
+        [InlineData("việt", "v,vi,vie,viê,việ,việt")]
+        [InlineData("面取り", "め,めん,めんと,めんとり,面取り")]
+        public void TextCompositionEvents_ShowTheLettersAtTheCaret_AndOnlyTheResultIsKept(string result, string shown)
+        {
+            Sta(() =>
+            {
+                CadMTextEditBox box = Opened("2.", out MainViewModel model);
+                CadMTextEditor editor = model.TextEditor.Editor;
+                box.HandleKey(Key.End, ModifierKeys.Control);
+                var composition = new Framework(box);
+                string[] steps = shown.Split(',');
+                composition.Start(steps[0]);
+
+                foreach (string step in steps)
+                {
+                    composition.Update(step);
+                    Assert.Equal(step, editor.Composing);
+                    Assert.Equal("2.", editor.Contents);
+                }
+
+                composition.Finish(result);
+                Assert.Equal("2." + result, editor.Contents);
+                Assert.Equal(string.Empty, editor.Composing);
+            });
+        }
+
+        [Fact]
+        public void TextCompositionEvents_EmptiedByTheInputMethod_DropTheLetters()
+        {
+            Sta(() =>
+            {
+                CadMTextEditBox box = Opened("AB", out MainViewModel model);
+                var composition = new Framework(box);
+                composition.Start("に");
+                composition.Finish(string.Empty);
+
+                Assert.Equal(string.Empty, model.TextEditor.Editor.Composing);
+                Assert.Equal("AB", model.TextEditor.Editor.Contents);
+            });
+        }
+
+        [Theory]
+        [InlineData(Key.Enter, "ABにほん")]
+        [InlineData(Key.Escape, "AB")]
+        public void ACompositionTheEditorEnds_IsNotTypedAgainWhenTheInputMethodEndsIt(Key key, string kept)
+        {
+            Sta(() =>
+            {
+                CadMTextEditBox box = Opened("AB", out MainViewModel model);
+                box.HandleKey(Key.End, ModifierKeys.Control);
+                var composition = new Framework(box);
+                composition.Start("にほん");
+
+                Assert.True(box.HandleKey(key, ModifierKeys.None));
+                Assert.Equal(1, composition.Completed);
+                composition.Finish("にほん");
+
+                Assert.Equal(kept, model.TextEditor.Editor.Contents);
+                Assert.Equal(string.Empty, model.TextEditor.Editor.Composing);
+
+                // The next composition is typed as ever.
+                var next = new Framework(box);
+                next.Start("ご");
+                next.Finish("語");
+                Assert.Equal(kept + "語", model.TextEditor.Editor.Contents);
+            });
+        }
+
+        [Fact]
+        public void AKeyboardThatSendsBackspacesAndLetters_TypesAsBefore()
+        {
+            Sta(() =>
+            {
+                CadMTextEditBox box = Opened("2.", out MainViewModel model);
+                box.HandleKey(Key.End, ModifierKeys.Control);
+
+                // Unikey in its usual mode types "tiết": each letter it changes is taken back and typed again.
+                foreach (string step in "t,i,e,\b,ê,t,\b,\b,ế,t".Split(','))
+                {
+                    if (step == "\b")
+                    {
+                        box.HandleKey(Key.Back, ModifierKeys.None);
+                    }
+                    else
+                    {
+                        var typed = new TextComposition(InputManager.Current, box, step);
+                        box.RaiseEvent(
+                            new TextCompositionEventArgs(Keyboard.PrimaryDevice, typed)
+                            {
+                                RoutedEvent = TextCompositionManager.TextInputEvent,
+                            }
+                        );
+                    }
+
+                    Assert.Equal(string.Empty, model.TextEditor.Editor.Composing);
+                }
+
+                Assert.Equal("2.tiết", model.TextEditor.Editor.Contents);
+            });
+        }
+
         private static CadMTextEditBox Opened(string contents, out MainViewModel model)
         {
             var database = new DxfDatabase("AC1027");

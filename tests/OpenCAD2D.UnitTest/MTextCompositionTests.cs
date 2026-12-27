@@ -96,5 +96,52 @@ namespace OpenCAD2D.UnitTest
             layout.Update(editor, 30.0, 1, 1.0, 0xFFFFFF, 0xFFFFFF);
             Assert.Equal(cell, layout.LineCount == 1);
         }
+
+        [Fact]
+        public void LettersAnShxFontHasNoShapesFor_AreShownInATrueTypeFontWhileComposed()
+        {
+            using var folder = new FontFolder();
+            folder.Write("test.shx", ShxFiles.Unifont());
+            var database = new DxfDatabase("AC1027");
+            var mtext = new DxfMText
+            {
+                TextHeight = 2.5,
+                Width = 100.0,
+                Contents = "{\\Ftest;II}",
+            };
+            database.ModelSpace.AppendEntity(mtext);
+            CadDocument document = CadDocument.From(database, "shx.dxf");
+            document.Fonts = new CadFonts(new[] { folder.FullPath }, null, null, f => f == "Arial");
+            var edit = new CadInPlaceEdit(
+                CadInPlaceKind.MText,
+                mtext.Handle,
+                mtext.Contents,
+                new GeoPoint2(0, 0),
+                2.5,
+                0.0,
+                100.0,
+                mtext.TextStyleName,
+                (int)DxfAttachmentPoint.TopLeft
+            );
+            var layout = new CadMTextEditorLayout(document, edit);
+            var editor = new CadMTextEditor(mtext.Contents, 2.5);
+            editor.MoveTo(2);
+            string Fonts() =>
+                string.Join(",", layout.Parts.OfType<DisplayText2>().Select(t => t.Text + ":" + t.FontName));
+
+            // test.shx has an I and no kana: the kana are shown in Arial, the letters it has in it still.
+            editor.Compose("にほん", 3);
+            layout.Update(editor, 100.0, 1, 1.0, 0xFFFFFF, 0xFFFFFF);
+            Assert.Equal("II:test.shx,にほん:Arial", Fonts());
+
+            editor.Compose("I", 1);
+            layout.Update(editor, 100.0, 1, 1.0, 0xFFFFFF, 0xFFFFFF);
+            Assert.Equal("III:test.shx", Fonts());
+
+            // What is kept is the letters alone.
+            editor.Compose("にほん", 3);
+            editor.Type("にほん");
+            Assert.Equal("{\\Ftest|c0;IIにほん}", editor.Contents);
+        }
     }
 }

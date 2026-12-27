@@ -72,6 +72,7 @@ namespace OpenCAD2D
         {
             if (CanCancel && IsRunning && !IsCancelRequested)
             {
+                _owner.Cancelled();
                 _cancel.Cancel();
                 _owner.Moved(this);
             }

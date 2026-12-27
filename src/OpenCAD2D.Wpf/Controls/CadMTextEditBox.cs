@@ -128,6 +128,7 @@ namespace OpenCAD2D.Wpf
             Focusable = true;
             FocusVisualStyle = null;
             Cursor = Cursors.IBeam;
+            HearTextCompositions();
             _tipTimer.Tick += (s, e) =>
             {
                 _tipTimer.Stop();
@@ -603,7 +604,11 @@ namespace OpenCAD2D.Wpf
         {
             base.OnTextInput(e);
 
-            if (_model != null && !string.IsNullOrEmpty(e.Text) && !char.IsControl(e.Text[0]))
+            if (EndsComposition(e))
+            {
+                e.Handled = true;
+            }
+            else if (_model != null && !string.IsNullOrEmpty(e.Text) && !char.IsControl(e.Text[0]))
             {
                 _model.Editor.Type(e.Text);
                 e.Handled = true;

@@ -63,11 +63,11 @@
                 <Border Background="Black" BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="2">
                     <Grid>
                         <Image
-                            Source="{Binding Thumbnail}"
+                            Source="{Binding Picture}"
                             Stretch="Uniform"
                             Margin="1"
                             RenderOptions.BitmapScalingMode="HighQuality"
-                            Visibility="{Binding HasThumbnail, Converter={StaticResource Shown}}"
+                            Visibility="{Binding HasPicture, Converter={StaticResource Shown}}"
                         />
                         <local:IconView
                             Size="20"
@@ -76,7 +76,7 @@
                             Data="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            Visibility="{Binding HasThumbnail, Converter={StaticResource Hidden}}"
+                            Visibility="{Binding HasPicture, Converter={StaticResource Hidden}}"
                         />
                     </Grid>
                 </Border>
@@ -100,7 +100,7 @@
                             Content="{Binding}"
                             Command="{Binding PinCommand}"
                             ToolTip="{Binding PinText}"
-                            AutomationProperties.Name="{Binding PinText}"
+                            AutomationProperties.Name="{Binding PinName, Mode=OneWay}"
                         />
                         <Button
                             Style="{StaticResource RecentOpen}"
@@ -179,7 +179,7 @@
                                 <TextBlock
                                     Text="{Binding Folder}"
                                     FontSize="11"
-                                    Margin="0,4,0,0"
+                                    Margin="0,4,26,0"
                                     Foreground="{StaticResource GhTextMuted}"
                                     TextTrimming="CharacterEllipsis"
                                 />
@@ -200,7 +200,7 @@
                         Content="{Binding}"
                         Command="{Binding PinCommand}"
                         ToolTip="{Binding PinText}"
-                        AutomationProperties.Name="{Binding PinText}"
+                        AutomationProperties.Name="{Binding PinName, Mode=OneWay}"
                     />
                 </Grid>
                 <DataTemplate.Triggers>
@@ -250,7 +250,7 @@
                     <ColumnDefinition Width="32" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <StackPanel x:Name="Left">
+                <StackPanel x:Name="Left" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
                     <TextBlock
                         x:Name="Title"
                         Text="{Binding AppName, RelativeSource={RelativeSource AncestorType=local:CadWorkspace}}"
@@ -267,6 +267,7 @@
                     <DockPanel>
                         <Button
                             x:Name="TemplatesButton"
+                            KeyboardNavigation.TabIndex="2"
                             DockPanel.Dock="Right"
                             Style="{StaticResource StartPrimary}"
                             Width="30"
@@ -280,6 +281,7 @@
                         />
                         <Button
                             x:Name="NewButton"
+                            KeyboardNavigation.TabIndex="1"
                             Command="{Binding NewCommand}"
                             ToolTip="A new drawing from the default template (QNEW)"
                         >
@@ -297,6 +299,7 @@
                     </DockPanel>
                     <Button
                         Style="{StaticResource StartSecondary}"
+                        KeyboardNavigation.TabIndex="3"
                         Content="{Binding NewDocumentOffer.ButtonText}"
                         Command="{Binding NewOfferedDocumentCommand}"
                         ToolTip="{Binding NewDocumentOffer.Description}"
@@ -304,19 +307,26 @@
                     />
                     <Button
                         x:Name="OpenButton"
+                        KeyboardNavigation.TabIndex="4"
                         Style="{StaticResource StartSecondary}"
                         Content="Open…  ·  Ctrl+O"
                         Command="{Binding OpenCommand}"
                     />
                     <Button
                         x:Name="SheetSetButton"
+                        KeyboardNavigation.TabIndex="5"
                         Style="{StaticResource StartSecondary}"
                         Content="Open a Sheet Set…"
                         Command="{Binding OpenSheetSetCommand}"
                     />
                 </StackPanel>
 
-                <DockPanel x:Name="RecentDocumentsBox" Grid.Column="2">
+                <DockPanel
+                    x:Name="RecentDocumentsBox"
+                    Grid.Column="2"
+                    KeyboardNavigation.TabNavigation="Local"
+                    KeyboardNavigation.TabIndex="2"
+                >
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" ClipToBounds="True">
                         <TextBlock
                             Text="Recent Documents"

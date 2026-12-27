@@ -612,13 +612,21 @@ greys the bar, and the panel goes when the work has ended, after half a second a
 | Work | Esc leaves |
 |---|---|
 | OVERKILL, PURGE, DATAEXTRACTION | the drawing as before; no edit |
-| HATCH, while the boundary of a picked point is traced | no hatch |
+| HATCH, -HATCH, BOUNDARY and SUPERHATCH, while the boundary of a picked point is traced | nothing made |
 | REGEN | the drawing drawn as before |
 | AUDIT, RECOVER | the drawing as before; the part being read ends first, the library giving no way to stop inside it |
 | PUBLISH on the window's thread | the sheets already written; the rest not published |
 | opening a drawing | the drawing shown before |
 
-SAVE cannot be stopped and shows no panel. STLOUT has no panel yet.
+SAVE cannot be stopped and shows no panel. STLOUT, -ETRANSMIT and PDFIMPORT show one while their work runs.
+
+A command Esc stops ends as cancelled, with one `*Cancel*`, and leaves in the undo list only what any command ended by Esc
+leaves. A routine of AutoLISP that called it gets `Function cancelled` there and goes no further, and a script ends at that
+line (`RESUME` reads on).
+
+While a work runs, the app takes no keys but Esc and no clicks, and the drawing is held as during SAVE: closing the window,
+CLOSE and QUIT are not taken, a file dropped on the window is refused, and a request of another program (Remote, MCP) or a
+drawing handed over by a second start waits for the work to end.
 
 A plugin's work is shown the same way:
 
@@ -1577,8 +1585,10 @@ The Start tab (and the canvas with no drawing open) shows, at the left, the name
 Template, Ctrl+Shift+N), then **Open…** (Ctrl+O) and **Open a Sheet Set…** (OPENSHEETSET). At the right are the Recent
 Documents with the same files and pins as the application menu, under Pinned and Recent: a search of names and folders
 (Esc empties it), the sorts **By date opened**, **By name** and **By size** (the pinned ones stay first; the sort is kept
-in the settings), and the two views, a list and large pictures. The pictures are those the files keep, read off the
-window's thread, so a file on a share that is gone holds nothing up; a file that keeps none shows a blank one. As many
+in the settings), and the two views, a list and large pictures. The picture of a drawing is the preview its file keeps; a file of 5 MB at most that
+keeps none is drawn, two at a time. All of it is read off the window's thread, so a file on a share that is gone holds
+nothing up; a larger file that keeps no preview, one that is gone and one that cannot be read show a page sign. Past the
+first 16, rows and pictures come a few at a time. As many
 pictures stand in a row as are 200 pixels wide or more (four in 811). Tab goes through New, ▾, Open, Open a Sheet Set, the
 search, the sort, the views and the drawings; Enter opens one and P pins it. The right part scrolls and the left stays; on
 a canvas under 260 pixels high the line under the name goes and the whole scrolls. Matching AutoCAD's Start tab, the Properties panel and the status bar's

@@ -140,9 +140,9 @@ namespace OpenCAD2D.Wpf
 
             e.Handled = true;
 
-            using (CadProgressMeter meter = Progress.Start(title))
+            using (CadProgressMeter meter = Progress.Start(title, null, true))
             {
-                RunStoppable(work, meter);
+                RunHeld(work, meter);
             }
         }
 
@@ -152,7 +152,7 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                using (CadProgressMeter meter = Progress.Start("Creating " + Path.GetFileName(path)))
+                using (CadProgressMeter meter = Progress.Start("Creating " + Path.GetFileName(path), null, true))
                 {
                     void Write(IProgress<double> share, CancellationToken stop) =>
                         result = transmittal.Write(files, path, share, stop);
@@ -163,7 +163,7 @@ namespace OpenCAD2D.Wpf
                     }
                     else
                     {
-                        RunStoppable(Write, meter);
+                        RunHeld(Write, meter);
                     }
                 }
             }

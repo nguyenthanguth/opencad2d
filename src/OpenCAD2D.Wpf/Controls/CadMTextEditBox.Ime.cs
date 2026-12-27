@@ -7,6 +7,10 @@ using System.Windows.Media;
 namespace OpenCAD2D.Wpf
 {
     /// <content>
+    /// An input method of the Text Services Framework (the Japanese, Chinese and Telex keyboards of Windows) is heard by WPF,
+    /// which raises the text composition events; an older one through IMM32 sends the window its WM_IME messages. Both show
+    /// the letters the same way.
+    ///
     /// Composing with an input method (Vietnamese Telex, Japanese, Chinese): the letters stand at the caret in the text's own
     /// font, height and colour, the words after them moved along, underlined; the clause being converted 2 px, converted
     /// letters 1 px, those not yet converted dashed. They are no part of the MTEXT until finished. Esc drops them and leaves
@@ -25,12 +29,74 @@ namespace OpenCAD2D.Wpf
         // The context of the message being handled, or of the window: what a commit or Esc is answered on.
         private Func<ICadImeContext> _imeContext;
 
+        // The composition WPF tells of, and the one the editor ended itself, whose result is not typed a second time.
+        private TextComposition _composition;
+        private TextComposition _ended;
+
         private bool IsComposing => _model != null && _model.Editor.Composing.Length > 0;
 
         private static DashStyle Frozen(DashStyle style)
         {
             style.Freeze();
             return style;
+        }
+
+        private void HearTextCompositions()
+        {
+            AddHandler(TextCompositionManager.TextInputStartEvent, new TextCompositionEventHandler(OnComposed));
+            AddHandler(TextCompositionManager.TextInputUpdateEvent, new TextCompositionEventHandler(OnComposed));
+        }
+
+        private void OnComposed(object sender, TextCompositionEventArgs e)
+        {
+            if (_model == null || ReferenceEquals(e.TextComposition, _ended))
+            {
+                return;
+            }
+
+            _composition = e.TextComposition;
+            string text = e.TextComposition.CompositionText;
+
+            // WPF says neither the clause nor the caret: the letters are underlined as not yet converted, the caret after them.
+            Compose(text, text?.Length ?? 0, null);
+
+            if (IsComposing && _imeContext != null)
+            {
+                ICadImeContext context = _imeContext();
+                PlaceCandidates(context);
+                (context as IDisposable)?.Dispose();
+            }
+        }
+
+        // Whether text typed is the result of a composition the editor ended itself; else the composition is over.
+        private bool EndsComposition(TextCompositionEventArgs e)
+        {
+            if (ReferenceEquals(e.TextComposition, _ended))
+            {
+                _ended = null;
+                return true;
+            }
+
+            _composition = null;
+
+            // A composition ended with nothing: the letters were taken back.
+            if (IsComposing && string.IsNullOrEmpty(e.Text))
+            {
+                Compose(string.Empty, 0, null);
+            }
+
+            return false;
+        }
+
+        // Has WPF's composition end; what it types then is already in the editor, or was dropped.
+        private void EndTextComposition()
+        {
+            if (_composition != null)
+            {
+                _ended = _composition;
+                _composition = null;
+                _ended.Complete();
+            }
         }
 
         /// <summary>Shows letters being composed, with the attribute of each as the input method gives it.</summary>
@@ -194,6 +260,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_model != null && _model.Editor.CommitComposition())
             {
+                EndTextComposition();
                 DropInInputMethod();
             }
         }
@@ -220,6 +287,7 @@ namespace OpenCAD2D.Wpf
             {
                 case System.Windows.Input.Key.Escape:
                     Compose(string.Empty, 0, null);
+                    EndTextComposition();
                     DropInInputMethod();
                     return true;
                 case System.Windows.Input.Key.Enter:

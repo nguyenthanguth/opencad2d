@@ -2710,7 +2710,11 @@ namespace OpenCAD2D
             if (!result.Succeeded)
             {
                 LastRefusal = result.Message;
-                Write(result.Message);
+
+                if (!result.IsStopped)
+                {
+                    Write(result.Message);
+                }
             }
             else if (!deferNotices && result.Notices != null)
             {
@@ -4148,6 +4152,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                int stops = Progress.Cancels;
                 bool fed = FeedScriptLine(lines[i], false, out string remainder);
 
                 if (_scriptMovedTo != null)
@@ -4163,7 +4168,8 @@ namespace OpenCAD2D
                     return;
                 }
 
-                if (!fed)
+                // Esc that stopped a work of the line ends the script there, as AutoCAD's Esc does; RESUME reads on.
+                if (!fed || Progress.Cancels != stops)
                 {
                     var paused = new List<string>();
 

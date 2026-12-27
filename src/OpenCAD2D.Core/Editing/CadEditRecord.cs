@@ -405,6 +405,12 @@ namespace OpenCAD2D
             IReadOnlyList<string> notices = null
         ) => new CadEditResult(true, false, null, records, notices);
 
+        // The message of an edit that Esc stopped.
+        private const string Stopped = "*Cancel*";
+
+        /// <summary>Whether the edit was not made because Esc stopped its work: the command that asked says so as it ends.</summary>
+        internal bool IsStopped => !Succeeded && ReferenceEquals(Message, Stopped);
+
         /// <summary>Makes the result of an edit refused before anything was written, as a check of the window refuses one, so that it is reported as the document's own refusals are.</summary>
         /// <param name="message">Why, as the command line shows it.</param>
         /// <returns>The result: not made, refused, with the message.</returns>
@@ -432,7 +438,7 @@ namespace OpenCAD2D
             // Esc stopped the work: what AutoCAD writes of it, not the words of the exception.
             if (exception is OperationCanceledException)
             {
-                return Refuse("*Cancel*");
+                return Refuse(Stopped);
             }
 
             string message = exception.Message;
