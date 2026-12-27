@@ -46,9 +46,9 @@ namespace OpenCAD2D.UnitTest
         {
             // AutoCAD 2021 (layout-mview.out, r2_imp_lim_dbmod): model ZOOM C 0,0 50 stays 50/(0,0,0) across
             // TILEMODE 0 -> paper ZOOM C 100,50 200 -> TILEMODE 1 -> TILEMODE 0. On an unconfigured imperial layout
-            // (Blank()), AutoCAD initializes Letter 11x8.5 with 0.25" margins (-0.25,-0.25)-(10.75,8.25), resets
+            // (InchBlank()), AutoCAD initializes Letter 11x8.5 with 0.25" margins (-0.25,-0.25)-(10.75,8.25), resets
             // LIMMIN/LIMMAX to that sheet, and fits it with factor 1.058 -> VIEWSIZE 8.993, VIEWCTR (5.25, 4.0, 0.0).
-            CadCommandSession session = Session(Blank());
+            CadCommandSession session = Session(InchBlank());
             Assert.Null(session.View);
 
             Run(session, "ZOOM", "C", "0,0", "50");
@@ -92,14 +92,14 @@ namespace OpenCAD2D.UnitTest
 
             // Order independence (AutoCAD 2021 layout-order.out): drawing a large line before reading VIEWSIZE/VIEWCTR
             // must give the exact same initial paper view as reading before drawing.
-            CadCommandSession readFirst = Session(Blank());
+            CadCommandSession readFirst = Session(InchBlank());
             Run(readFirst, "TILEMODE", "0");
             double sizeBefore = ViewSize(readFirst);
             double[] ctrBefore = ViewCenter(readFirst);
             Run(readFirst, "LINE", P(0, 0), P(1000, 500), Enter);
             Assert.Equal(sizeBefore, ViewSize(readFirst), 6);
 
-            CadCommandSession drawFirst = Session(Blank());
+            CadCommandSession drawFirst = Session(InchBlank());
             Run(drawFirst, "TILEMODE", "0");
             Run(drawFirst, "LINE", P(0, 0), P(1000, 500), Enter);
             Assert.Equal(sizeBefore, ViewSize(drawFirst), 6);
@@ -107,13 +107,13 @@ namespace OpenCAD2D.UnitTest
 
             // Running MVIEW (or UCSICON) before the first read synthesizes viewport 1 via Layout.Initialize; the
             // layout's initial headless view must still match reading before MVIEW (8.993, not viewport 1's 9.9).
-            CadCommandSession mviewFirst = Session(Blank());
+            CadCommandSession mviewFirst = Session(InchBlank());
             Run(mviewFirst, "TILEMODE", "0");
             Run(mviewFirst, "MVIEW", "10,10", "60,30");
             Assert.Equal(sizeBefore, ViewSize(mviewFirst), 6);
             AssertCenter(ctrBefore[0], ctrBefore[1], mviewFirst);
 
-            CadCommandSession ucsiconFirst = Session(Blank());
+            CadCommandSession ucsiconFirst = Session(InchBlank());
             Run(ucsiconFirst, "TILEMODE", "0");
             Run(ucsiconFirst, "UCSICON", "OFF");
             Assert.Equal(sizeBefore, ViewSize(ucsiconFirst), 6);
@@ -128,7 +128,7 @@ namespace OpenCAD2D.UnitTest
             AssertCenter(-5.0 + 297.0 * (941.0 / 533.0) / 2.0, 131.5, metric);
 
             // Saved paper-space viewport 1 restores its saved ViewHeight and ViewCenter.
-            var savedDb = new DxfDatabase("AC1027");
+            var savedDb = Inches();
             DxfLayout layout1 = savedDb.Layouts.Single(l => l.LayoutName == "Layout1");
             DxfViewport sheet = layout1.Initialize();
             sheet.ViewCenter = new GeoPoint2(120.0, 80.0);
@@ -863,7 +863,7 @@ namespace OpenCAD2D.UnitTest
         public void FitInitialView_ForLayout_ProducesSameViewForHeadlessAndWindow()
         {
             // 1. Saved paper-space viewport 1: both headless and window restore it.
-            var savedDb = new DxfDatabase("AC1027");
+            var savedDb = Inches();
             DxfLayout layout1 = savedDb.Layouts.Single(l => l.LayoutName == "Layout1");
             DxfViewport sheet = layout1.Initialize();
             sheet.ViewCenter = new GeoPoint2(120.0, 80.0);
@@ -885,7 +885,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(headlessView.CenterY, windowView.CenterY, 6);
 
             // 2. Unconfigured layout with an entity outside limits: both headless and window fit the default sheet.
-            var drawnDb = new DxfDatabase("AC1027");
+            var drawnDb = Inches();
             DxfLayout drawnLayout = drawnDb.Layouts.Single(l => l.LayoutName == "Layout1");
             drawnLayout.BlockTableRecord.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1000, 500, 0)));
             CadDocument drawnDoc = CadDocument.From(drawnDb, "drawn.dxf");
@@ -1294,7 +1294,7 @@ namespace OpenCAD2D.UnitTest
         {
             // Measured in AutoCAD 2021 (r3_imp_save, r3_imp_reopen, r3_met_save, r3_met_reopen):
             // first visit creates paper-space viewport 1 with the fitted view, so SaveAs DXF + reopen shows the exact same view.
-            CadDocument impDoc = Blank();
+            CadDocument impDoc = InchBlank();
             CadCommandSession imp = Session(impDoc);
             Run(imp, "TILEMODE", "0");
             Assert.Equal(8.993, ViewSize(imp), 6);
@@ -1321,7 +1321,7 @@ namespace OpenCAD2D.UnitTest
             AssertCenter(5.25, 4.0, impReopened);
 
             // Metric unconfigured ($MEASUREMENT = 1, 0x0 paper): 222.18 @ (128.5, 97.5) before and after save/reopen.
-            var metDb = new DxfDatabase("AC1027");
+            var metDb = Inches();
             metDb.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "1"));
             CadDocument metDoc = CadDocument.From(metDb, "met-unconf.dxf");
             CadCommandSession met = Session(metDoc);
@@ -1418,7 +1418,7 @@ namespace OpenCAD2D.UnitTest
             // unconfigured 0x0 paper with no viewport 1; REDO / revisiting re-initializes cleanly.
             foreach (bool metric in new[] { false, true })
             {
-                var db = new DxfDatabase("AC1027");
+                var db = Inches();
                 if (metric)
                 {
                     db.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "1"));
@@ -1461,7 +1461,7 @@ namespace OpenCAD2D.UnitTest
         {
             // Measured in AutoCAD 2021 (fu-acad/row4a.utf8.txt, row4c.utf8.txt):
             // U of -LAYOUT Rename keeps the layout's paper ZOOM Previous list (and REDO keeps it too).
-            CadCommandSession session = Session(Blank());
+            CadCommandSession session = Session(InchBlank());
             Run(session, "TILEMODE", "0");
             Run(session, "ZOOM", "C", "100,50", "200");
             Run(session, "ZOOM", "C", "10,10", "40");
@@ -1484,7 +1484,7 @@ namespace OpenCAD2D.UnitTest
 
             // Single floating viewport (created by MVIEW, matching row4c's single-viewport layout): both paper and
             // viewport ZOOM P survive rename + U.
-            CadCommandSession withVp = Session(Blank());
+            CadCommandSession withVp = Session(InchBlank());
             Run(withVp, "TILEMODE", "0");
             Run(withVp, "MVIEW", "1,1", "5,4");
             Run(withVp, "MSPACE");

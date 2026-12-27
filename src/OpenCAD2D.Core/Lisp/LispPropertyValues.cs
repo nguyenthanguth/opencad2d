@@ -139,7 +139,7 @@ namespace OpenCAD2D.Lisp
             foreach (Property property in listed)
             {
                 Line(text, property);
-                property.Items?.Dump(text);
+                property.Items?.Dump?.Invoke(text);
             }
 
             text.Append("End object dump\n");
@@ -409,19 +409,15 @@ namespace OpenCAD2D.Lisp
             : color.ColorIndex >= 0 && color.ColorIndex < ColorWords.Length ? ColorWords[color.ColorIndex]
             : ColorValue(color);
 
-        // A whole number, or words AutoCAD 2021 reads as a number: "red" and "BYLAYER" are 0, BYBLOCK, like any word.
+        // A whole number, or words AutoCAD 2021 reads as a number: "red" and "BYLAYER" are 0, BYBLOCK, like any word. A true
+        // color of three numbers takes each modulo 256, "300,1,1" as 44,1,1, and what follows them is not looked at.
         private static DxfColor ColorFrom(object value)
         {
             if (value is string words && words.IndexOf(',') >= 0)
             {
                 string[] parts = words.Split(',');
-                return parts.Length == 3
-                    ? DxfColor.FromRgb(
-                        byte.Parse(parts[0], CultureInfo.InvariantCulture),
-                        byte.Parse(parts[1], CultureInfo.InvariantCulture),
-                        byte.Parse(parts[2], CultureInfo.InvariantCulture)
-                    )
-                    : throw Fail();
+                byte Part(int i) => (byte)(int.Parse(parts[i], CultureInfo.InvariantCulture) & 0xFF);
+                return parts.Length >= 3 ? DxfColor.FromRgb(Part(0), Part(1), Part(2)) : throw Fail();
             }
 
             int index;

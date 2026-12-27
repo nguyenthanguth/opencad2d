@@ -36,7 +36,7 @@ namespace OpenCAD2D.Mcp
             + "rotate, scale, copy, mirror, offset, fillet, chamfer, trim, extend, stretch, arrays, erase, set_properties, "
             + "match_properties, edit_text, edit_dimension, edit_table. Layers and styles: add_layer, set_layer, set_current_layer, "
             + "add_text_style, add_dimension_style, set_current_dimension_style, load_linetype, add_multileader_style, set_multileader_style, "
-            + "set_current_multileader_style, add_table_style, set_table_style, set_current_table_style. Layouts: create_layout, set_page_setup, rename_layout, delete_layout, "
+            + "set_current_multileader_style, add_table_style, set_table_style, set_current_table_style. Layouts: create_layout, layout_wizard, set_page_setup, rename_layout, delete_layout, "
             + "set_current_layout, add_viewport, edit_viewport, set_viewport_scale, lock_viewport, list_layouts. Blocks: define_block, "
             + "add_attribute_definition, insert_block_with_attributes, set_attribute, get_block, list_blocks, and for a dynamic block define_dynamic_block (parameters and actions on a block defined with define_block), get_dynamic_properties, set_dynamic_property, reset_block; a block that is there is edited by edit_dynamic_block (one parameter, action or "
             + "visibility state at a time) and open_block_editor / close_block_editor (the drawing tools then work in it); edit_block (units, base point, "

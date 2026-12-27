@@ -1048,6 +1048,8 @@ namespace OpenCAD2D.Wpf
             ["PARAMETERS"] = "Parameters Manager palette",
             ["PARAMETERSCLOSE"] = "Close the Parameters Manager palette",
             ["CHAMFER"] = "Bevel the corner of two lines",
+            ["LAYOUTWIZARD"] = "Make a layout step by step: sheet, title block, viewports",
+            ["ABOUT"] = "Versions, licence and third-party notices",
             ["CHECKUPDATES"] = "Check for a newer OpenCAD2D, download and install it",
             ["CHANGE"] = "Change points or properties of objects",
             ["CLASSICGROUP"] = "Object Grouping dialog",
@@ -1319,6 +1321,10 @@ namespace OpenCAD2D.Wpf
             ["SPLINEDIT"] = "Edit a spline",
             ["STRETCH"] = "Stretch objects crossed by a window",
             ["STYLE"] = "Text Style",
+            ["STANDARDS"] = "Associate standards files with the drawing",
+            ["-STANDARDS"] = "Associate standards files, typed",
+            ["CHECKSTANDARDS"] = "Check the drawing against its standards files",
+            ["-CHECKSTANDARDS"] = "Check against standards, typed: report, fix, ignore",
             ["STATUS"] = "Report the state of the drawing and its settings",
             ["TIME"] = "Show the times of the drawing and its timer",
             ["STYLESMANAGER"] = "Plot style tables: edit, make and delete",
@@ -1413,7 +1419,7 @@ namespace OpenCAD2D.Wpf
                 ),
                 new GlobalSettingCategory(
                     "Folder preference",
-                    "Where the files a drawing names are looked for, as AutoCAD's support file search path. The folders listed here are looked in first, in order, then the default folders beside OpenCAD2D.Core.dll, then the built-in fonts, patterns and linetypes; the folder of the drawing and AutoCAD's own folders are not looked in unless listed."
+                    "Where the files a drawing names are looked for, as AutoCAD's support file search path. The folders listed here are looked in first, in order, then the default folders beside OpenCAD2D.Core.dll, then the built-in fonts, patterns and linetypes; the folder of the drawing is looked in first for fonts alone, and AutoCAD's own folders are not looked in unless listed."
                 ),
                 new GlobalSettingCategory(
                     "Security",

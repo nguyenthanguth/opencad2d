@@ -1,0 +1,338 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.ConfigureStandardsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
+    Title="Configure Standards"
+    Width="640"
+    Height="480"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    Background="#262B33"
+    local:CadDialogFit.IsOn="True"
+>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/StandardsDialogs.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <DataTemplate x:Key="Fact" DataType="{x:Type local:StandardsFactViewModel}">
+                <StackPanel Margin="0,0,0,8">
+                    <TextBlock Text="{Binding Label}" Foreground="{StaticResource GhTextMuted}" />
+                    <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                </StackPanel>
+            </DataTemplate>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Window.InputBindings>
+        <KeyBinding Key="F3" Command="{Binding AddCommand}" />
+        <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" />
+    </Window.InputBindings>
+
+    <Border
+        x:Name="Root"
+        Background="{StaticResource GhPanel}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.FontSize="12"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <DockPanel>
+            <Border
+                DockPanel.Dock="Top"
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                MouseLeftButtonDown="OnHeaderDown"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource GhTitleCloseButton}"
+                        Click="OnClose"
+                        ToolTip="Close"
+                        IsTabStop="False"
+                    />
+                    <TextBlock
+                        Text="Configure Standards"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
+                </DockPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button
+                            x:Name="OkButton"
+                            Style="{StaticResource StylePrimaryButton}"
+                            Padding="14,5"
+                            MinWidth="75"
+                            Margin="8,0,0,0"
+                            Content="OK"
+                            Command="{Binding OkCommand}"
+                            IsDefault="True"
+                        />
+                        <Button
+                            x:Name="CancelButton"
+                            Style="{StaticResource StandardsFooterButton}"
+                            Padding="14,5"
+                            MinWidth="75"
+                            Content="Cancel"
+                            Command="{Binding CancelCommand}"
+                            IsCancel="True"
+                        />
+                        <Button
+                            x:Name="HelpButton"
+                            Style="{StaticResource StandardsFooterButton}"
+                            Padding="14,5"
+                            MinWidth="75"
+                            Content="Help"
+                            Click="OnHelp"
+                        />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Button
+                            x:Name="CheckButton"
+                            Style="{StaticResource StandardsFooterButton}"
+                            Padding="14,5"
+                            MinWidth="75"
+                            Margin="0"
+                            Content="Check Standards…"
+                            Command="{Binding CheckCommand}"
+                        />
+                        <Button
+                            x:Name="SettingsButton"
+                            Style="{StaticResource StandardsFooterButton}"
+                            Padding="14,5"
+                            MinWidth="75"
+                            Content="Settings…"
+                            Command="{Binding SettingsCommand}"
+                        />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <DockPanel>
+                <Border
+                    DockPanel.Dock="Top"
+                    BorderBrush="{StaticResource GhBorder}"
+                    BorderThickness="0,0,0,1"
+                    Padding="16,0"
+                    Margin="0,14,0,0"
+                >
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton
+                            x:Name="StandardsTab"
+                            Style="{StaticResource StyleTab}"
+                            Content="Standards"
+                            IsChecked="{Binding IsStandardsTab, Mode=TwoWay}"
+                        />
+                        <RadioButton
+                            x:Name="PluginsTab"
+                            Style="{StaticResource StyleTab}"
+                            Content="Plug-ins"
+                            IsChecked="{Binding IsPluginsTab, Mode=TwoWay}"
+                        />
+                    </StackPanel>
+                </Border>
+                <Grid Margin="16,12,16,14">
+                    <Grid Visibility="{Binding IsStandardsTab, Converter={StaticResource Shown}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="250" />
+                            <ColumnDefinition Width="28" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <DockPanel>
+                            <TextBlock
+                                DockPanel.Dock="Top"
+                                Text="Standards files associated with the current drawing:"
+                                TextWrapping="Wrap"
+                                Margin="0,0,0,6"
+                            />
+                            <ListBox
+                                x:Name="FileList"
+                                Style="{StaticResource StandardsList}"
+                                ItemContainerStyle="{StaticResource StandardsRow}"
+                                ItemsSource="{Binding Files}"
+                                SelectedIndex="{Binding Selected, Mode=TwoWay}"
+                                AutomationProperties.Name="Standards files"
+                            >
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type local:StandardsFileRowViewModel}">
+                                        <StackPanel Orientation="Horizontal" Margin="8,5">
+                                            <TextBlock
+                                                Text="{Binding Number}"
+                                                Width="20"
+                                                FontFamily="{StaticResource GhMonoFont}"
+                                                FontSize="11"
+                                            />
+                                            <local:IconView
+                                                Size="14"
+                                                StrokeThickness="1.8"
+                                                Stroke="{StaticResource GhTextMuted}"
+                                                Data="M6 3h9l4 4v14H6zM15 3v4h4M9 13l2 2 4-4"
+                                                Margin="0,0,8,0"
+                                            />
+                                            <TextBlock
+                                                x:Name="Words"
+                                                Text="{Binding Title}"
+                                                TextTrimming="CharacterEllipsis"
+                                            />
+                                        </StackPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Found}" Value="False">
+                                                <Setter
+                                                    TargetName="Words"
+                                                    Property="Foreground"
+                                                    Value="{StaticResource GhProblem}"
+                                                />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                        <StackPanel Grid.Column="1" Margin="0,38,0,0" HorizontalAlignment="Center">
+                            <Button
+                                x:Name="AddButton"
+                                Style="{StaticResource StandardsTool}"
+                                Command="{Binding AddCommand}"
+                                ToolTip="Add Standards File (F3)"
+                                AutomationProperties.Name="Add Standards File"
+                            >
+                                <local:IconView
+                                    Size="14"
+                                    StrokeThickness="1.8"
+                                    Stroke="#3FB950"
+                                    Data="M12 5v14M5 12h14"
+                                />
+                            </Button>
+                            <Button
+                                x:Name="RemoveButton"
+                                Style="{StaticResource StandardsTool}"
+                                Command="{Binding RemoveCommand}"
+                                ToolTip="Remove Standards File (Del)"
+                                AutomationProperties.Name="Remove Standards File"
+                            >
+                                <local:IconView
+                                    Size="14"
+                                    StrokeThickness="1.8"
+                                    Stroke="{StaticResource GhCloseCross}"
+                                    Data="M6 6l12 12M18 6 6 18"
+                                />
+                            </Button>
+                            <Button
+                                x:Name="UpButton"
+                                Style="{StaticResource StandardsTool}"
+                                Command="{Binding UpCommand}"
+                                ToolTip="Move Up"
+                                AutomationProperties.Name="Move Up"
+                                Margin="0,6,0,6"
+                            >
+                                <local:IconView
+                                    Size="14"
+                                    StrokeThickness="1.8"
+                                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                    Data="M12 19V5M6 11l6-6 6 6"
+                                />
+                            </Button>
+                            <Button
+                                x:Name="DownButton"
+                                Style="{StaticResource StandardsTool}"
+                                Command="{Binding DownCommand}"
+                                ToolTip="Move Down"
+                                AutomationProperties.Name="Move Down"
+                            >
+                                <local:IconView
+                                    Size="14"
+                                    StrokeThickness="1.8"
+                                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                    Data="M12 5v14M6 13l6 6 6-6"
+                                />
+                            </Button>
+                        </StackPanel>
+                        <DockPanel Grid.Column="2" Margin="12,0,0,0">
+                            <TextBlock DockPanel.Dock="Top" Text="Description:" Margin="0,0,0,6" />
+                            <Border Style="{StaticResource StyleFrame}" Padding="10" Background="#1E2228">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel>
+                                        <TextBlock
+                                            Text="{Binding FileTitle}"
+                                            FontWeight="SemiBold"
+                                            TextWrapping="Wrap"
+                                            Margin="0,0,0,8"
+                                        />
+                                        <ItemsControl
+                                            ItemsSource="{Binding FileFacts}"
+                                            ItemTemplate="{StaticResource Fact}"
+                                        />
+                                        <TextBlock
+                                            Text="{Binding Message}"
+                                            Foreground="{StaticResource GhProblem}"
+                                            TextWrapping="Wrap"
+                                        />
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Border>
+                        </DockPanel>
+                    </Grid>
+                    <DockPanel Visibility="{Binding IsPluginsTab, Converter={StaticResource Shown}}">
+                        <TextBlock
+                            DockPanel.Dock="Top"
+                            Text="Plug-ins used when checking standards:"
+                            Margin="0,0,0,6"
+                        />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="250" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ListBox
+                                x:Name="PluginList"
+                                Style="{StaticResource StandardsList}"
+                                ItemContainerStyle="{StaticResource StandardsRow}"
+                                ItemsSource="{Binding Plugins}"
+                                SelectedItem="{Binding Plugin, Mode=TwoWay}"
+                                AutomationProperties.Name="Plug-ins"
+                            >
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type local:StandardsPluginViewModel}">
+                                        <CheckBox
+                                            Style="{StaticResource StyleCheck}"
+                                            Content="{Binding Name}"
+                                            IsChecked="{Binding IsOn, Mode=TwoWay}"
+                                            Margin="8,5"
+                                        />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <DockPanel Grid.Column="1" Margin="12,0,0,0">
+                                <Border Style="{StaticResource StyleFrame}" Padding="10" Background="#1E2228">
+                                    <StackPanel>
+                                        <TextBlock
+                                            Text="{Binding Plugin.Name}"
+                                            FontWeight="SemiBold"
+                                            Margin="0,0,0,8"
+                                        />
+                                        <ItemsControl
+                                            ItemsSource="{Binding PluginFacts}"
+                                            ItemTemplate="{StaticResource Fact}"
+                                        />
+                                    </StackPanel>
+                                </Border>
+                            </DockPanel>
+                        </Grid>
+                    </DockPanel>
+                </Grid>
+            </DockPanel>
+        </DockPanel>
+    </Border>
+</Window>

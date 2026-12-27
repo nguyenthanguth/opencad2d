@@ -44,7 +44,7 @@ namespace OpenCAD2D
             c.OpenUndoStep();
             var edges = new Ref<IReadOnlyList<string>>();
             var undo = new List<CadGroupMark>();
-            var meetCache = new EdgeMeetCache();
+            var meetCache = new EdgeMeetCache { Document = c.Document };
 
             if (!startQuick)
             {
@@ -220,6 +220,8 @@ namespace OpenCAD2D
                     // The ends the picks of this fence or box have run on: an EXTEND runs each on once (AutoCAD 2021).
                     var runOn = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+                    var places = new CadDrawPlaces(c.Space, CadDrawPlaces.Inherits(c.Session));
+
                     foreach (KeyValuePair<string, GeoPoint2> pick in picks)
                     {
                         PickFate fate = FateOf(c, pick, extend, out string handle);
@@ -245,11 +247,25 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        if (Cut(c, handle, pick.Value, extend, edges.Value, meetCache, runOn))
+                        c.Places = places;
+
+                        try
                         {
-                            meetCache.Invalidate(handle);
-                            any = true;
+                            if (Cut(c, handle, pick.Value, extend, edges.Value, meetCache, runOn))
+                            {
+                                meetCache.Invalidate(handle);
+                                any = true;
+                            }
                         }
+                        finally
+                        {
+                            c.Places = null;
+                        }
+                    }
+
+                    if (any)
+                    {
+                        c.Session.Apply(c.Command.Name, null, places.Finish, quietIfEmpty: true);
                     }
 
                     if (locked.Count > 0)
@@ -1073,7 +1089,17 @@ namespace OpenCAD2D
             GeoVector3? along = ProjectionOf(c);
             double? curveZ = along.HasValue ? ConstantZOf(curve, meetCache) : null;
 
-            foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges || IsTilted(along), meetCache?.Infinite))
+            foreach (
+                DxfEntity edge in Near(
+                    c,
+                    box,
+                    handle,
+                    edges,
+                    extendEdges || IsTilted(along),
+                    meetCache?.Infinite,
+                    asEdges: true
+                )
+            )
             {
                 meetings.AddRange(Meet(curve, edge, extendEdges, along, meetCache, curveZ));
             }
@@ -1918,15 +1944,39 @@ namespace OpenCAD2D
                 double? runZ = along.HasValue ? ConstantZOf(run, null) : null;
                 bool all = extendEdges || IsTilted(along);
 
-                foreach (DxfEntity edge in Near(c, box, curve.Handle, edges, all, meetCache?.Infinite))
+                int bestOrder = int.MaxValue;
+                List<DxfEntity> near = Near(
+                    c,
+                    box,
+                    curve.Handle,
+                    edges,
+                    all,
+                    meetCache?.Infinite,
+                    true,
+                    false,
+                    meetCache
+                );
+
+                // A straight run passes the blocks it does not cross by, and meets the others from the nearest on.
+                bool straight = run is DxfRay && !all;
+
+                foreach (
+                    (DxfEntity edge, int order, double enters) in AlongRay(c, near, end, way, !straight, eps, meetCache)
+                )
                 {
-                    foreach (GeoPoint3 point in Meet(run, edge, extendEdges, along, meetCache, runZ))
+                    if (enters > best)
+                    {
+                        break;
+                    }
+
+                    foreach (GeoPoint3 point in Meet(run, edge, extendEdges, along, meetCache, runZ, lengthening: true))
                     {
                         double travel = Travel(curve, run, end, way, sweep, atStart, point);
 
-                        if (travel > eps && travel < best)
+                        if (travel > eps && (travel < best || (!(travel > best) && order < bestOrder)))
                         {
                             best = travel;
+                            bestOrder = order;
                             to = point;
                             found = true;
                         }
@@ -2011,9 +2061,22 @@ namespace OpenCAD2D
                 DisplayBox box = BoxOf(c, curved);
                 double? curvedZ = along.HasValue ? ConstantZOf(curved, null) : null;
 
-                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges || IsTilted(along)))
+                foreach (
+                    DxfEntity edge in Near(
+                        c,
+                        box,
+                        spline.Handle,
+                        edges,
+                        extendEdges || IsTilted(along),
+                        null,
+                        true,
+                        false
+                    )
+                )
                 {
-                    foreach (GeoPoint3 point in Meet(curved, edge, extendEdges, along, meetCache, curvedZ))
+                    foreach (
+                        GeoPoint3 point in Meet(curved, edge, extendEdges, along, meetCache, curvedZ, lengthening: true)
+                    )
                     {
                         double t;
 
@@ -2041,9 +2104,33 @@ namespace OpenCAD2D
                 DisplayBox box = BoxOf(c, straight);
                 double? straightZ = along.HasValue ? ConstantZOf(straight, null) : null;
 
-                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges || IsTilted(along)))
+                // A spline picked among the edges is met by its own extension too, as AutoCAD 2021 runs one on to where it has
+                // passed already.
+                bool own = edges != null && edges.Contains(spline.Handle, StringComparer.OrdinalIgnoreCase);
+
+                foreach (
+                    DxfEntity edge in Near(
+                        c,
+                        box,
+                        own ? null : spline.Handle,
+                        edges,
+                        extendEdges || IsTilted(along),
+                        asEdges: true,
+                        runOn: false
+                    )
+                )
                 {
-                    foreach (GeoPoint3 point in Meet(straight, edge, extendEdges, along, meetCache, straightZ))
+                    foreach (
+                        GeoPoint3 point in Meet(
+                            straight,
+                            edge,
+                            extendEdges,
+                            along,
+                            meetCache,
+                            straightZ,
+                            lengthening: true
+                        )
+                    )
                     {
                         double ahead = straight.BasePoint.GetVectorTo(point).DotProduct(straight.UnitDir);
 
@@ -4188,6 +4275,26 @@ namespace OpenCAD2D
                     : null;
                 DxfEntity keptFirst = target;
 
+                CadDrawPlaces places = c.Places
+                    ?? new CadDrawPlaces(space, CadDrawPlaces.Inherits(c.Session), once: true);
+
+                // Pieces that take the object's place, where it goes and they are all new.
+                if (!inPlace)
+                {
+                    for (int i = 0; i < kept.Count; i++)
+                    {
+                        s.Append(space, kept[i]);
+                    }
+
+                    places.Above(target, kept);
+
+                    // One cut writes its places now, the object still there; it is erased below.
+                    if (c.Places == null)
+                    {
+                        places.Finish(s);
+                    }
+                }
+
                 if (inPlace && !(target is DxfLine || target is DxfArc || target is DxfRay))
                 {
                     // A polyline, an elliptical arc or a spline: the first piece takes the object's place whole, in one
@@ -4220,10 +4327,22 @@ namespace OpenCAD2D
 
                 List<DxfCurve> addedPieces = breakEnds != null ? new List<DxfCurve>(kept.Count - 1) : null;
 
-                for (int i = inPlace ? 1 : 0; i < kept.Count; i++)
+                for (int i = 1; inPlace && i < kept.Count; i++)
                 {
                     s.Append(space, kept[i]);
                     addedPieces?.Add(kept[i]);
+                }
+
+                if (inPlace)
+                {
+                    // A polyline, an elliptical arc or a spline handed over is the first piece's object from here on.
+                    places.Above(keptFirst, kept.Skip(1));
+                }
+
+                // A fence writes the places of all its cuts together.
+                if (c.Places == null)
+                {
+                    places.Finish(s);
                 }
 
                 if (breakEnds != null)
@@ -4410,7 +4529,7 @@ namespace OpenCAD2D
                     box = box.Add(extents.Min.X, extents.Min.Y).Add(extents.Max.X, extents.Max.Y).Inflate(eps);
                 }
 
-                foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges))
+                foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges, asEdges: true))
                 {
                     foreach (GeoPoint3 point in Meet(chord, edge, extendEdges))
                     {
@@ -4655,18 +4774,30 @@ namespace OpenCAD2D
         {
             var ray = new DxfRay { BasePoint = origin, UnitDir = way };
             double best = double.PositiveInfinity;
+            int bestOrder = int.MaxValue;
             hit = default;
             bool found = false;
+            List<DxfEntity> near = Near(c, BoxOf(c, ray), except, edges, extendEdges, null, true, false);
 
-            foreach (DxfEntity edge in Near(c, BoxOf(c, ray), except, edges, extendEdges))
+            foreach (
+                (DxfEntity edge, int order, double enters) in AlongRay(c, near, origin, way, extendEdges, eps, null)
+            )
             {
+                // Each block after this one is entered further along than what is met already.
+                if (enters > best)
+                {
+                    break;
+                }
+
                 foreach (GeoPoint3 point in Meet(ray, edge, extendEdges))
                 {
                     double travel = origin.GetVectorTo(point).DotProduct(way);
 
-                    if (travel > eps && travel < best)
+                    // Of two edges met as far off, the first of them in the order of the handles, as ever.
+                    if (travel > eps && (travel < best || (!(travel > best) && order < bestOrder)))
                     {
                         best = travel;
+                        bestOrder = order;
                         hit = point;
                         found = true;
                     }
@@ -4918,7 +5049,10 @@ namespace OpenCAD2D
             string except,
             IReadOnlyList<string> only,
             bool extendEdges = false,
-            IReadOnlyList<string> infinite = null
+            IReadOnlyList<string> infinite = null,
+            bool asEdges = false,
+            bool runOn = true,
+            EdgeMeetCache cache = null
         )
         {
             var handles = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -4929,15 +5063,31 @@ namespace OpenCAD2D
             }
             else
             {
-                IEnumerable<DisplayItem2> items = extendEdges
-                    ? (IEnumerable<DisplayItem2>)c.Document.GetDisplay(c.Space).Items
-                    : c.Document.GetPickIndex(c.Space).ItemsNear(box);
+                IEnumerable<DisplayItem2> items;
+
+                // The box of a ray holds the whole drawing: what is in it is every handle drawn, kept while the drawing is,
+                // and not asked of 6 million items again at each move of the cursor.
+                if (cache != null && !extendEdges && box.Contains(c.Document.GetDisplay(c.Space).Bounds))
+                {
+                    handles.UnionWith(cache.Drawn(c, box));
+                    items = Array.Empty<DisplayItem2>();
+                }
+                else
+                {
+                    items = extendEdges
+                        ? (IEnumerable<DisplayItem2>)c.Document.GetDisplay(c.Space).Items
+                        : c.Document.GetPickIndex(c.Space).ItemsNear(box);
+                }
+
+                // The items of a block reference follow one another under one handle: each is added once, not once an item.
+                string added = null;
 
                 foreach (DisplayItem2 item in items)
                 {
-                    if (!string.IsNullOrEmpty(item.Handle))
+                    if (!string.IsNullOrEmpty(item.Handle) && !ReferenceEquals(item.Handle, added))
                     {
                         handles.Add(item.Handle);
+                        added = item.Handle;
                     }
                 }
 
@@ -4956,13 +5106,371 @@ namespace OpenCAD2D
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
 
-                if (entity != null && !entity.IsErased)
+                if (entity == null || entity.IsErased)
+                {
+                    continue;
+                }
+
+                // Words cut by their frame; asked for what a fence or a box picks, they are themselves.
+                if (!asEdges || !IsWords(entity))
                 {
                     found.Add(entity);
+                }
+                else
+                {
+                    found.AddRange(EdgeFrameOfWords(c.Document, entity, false, runOn));
+                }
+
+                // The attributes a block reference shows are words too.
+                if (asEdges && entity is DxfBlockReference insert)
+                {
+                    foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+                    {
+                        if (!attribute.IsErased && !attribute.Invisible)
+                        {
+                            found.AddRange(EdgeFrameOfWords(c.Document, attribute, false, runOn));
+                        }
+                    }
                 }
             }
 
             return found;
+        }
+
+        private static bool IsWords(DxfEntity entity) =>
+            entity is DxfMText || entity is DxfDBText && !(entity is DxfAttributeDefinition);
+
+        // A TEXT or an MTEXT cuts by the frame round its words, as AutoCAD 2021: of a TEXT the box textbox gives, widened on
+        // every side by a quarter of that box's height (2.5 of one 10 high, 3.333 with letters below the line); of an MTEXT
+        // its width, the one it wraps at where it has one, and its height, widened by a third of the letters' height, and of an
+        // MTEXT in a block the box along the drawing's axes round that frame not widened. TRIM with EDGEMODE 1 runs the four sides on past the corners, EXTEND does not, nor
+        // does either run on those of an MTEXT in a block: such a frame is one closed polyline, the other four lines.
+        private static IEnumerable<DxfEntity> EdgeFrameOfWords(
+            CadDocument document,
+            DxfEntity entity,
+            bool inBlock,
+            bool runOn
+        )
+        {
+            GeoPoint2[] corners;
+            double elevation;
+
+            if (entity is DxfMText mtext)
+            {
+                if (!TryWordBox(document, mtext, out WordBox box))
+                {
+                    return Array.Empty<DxfEntity>();
+                }
+
+                double pad = inBlock ? 0.0 : box.Height / 3.0;
+                // The width it wraps at, words that run past it or not; how far the words stop short of it, or run past it,
+                // lies on the side its attachment leaves free.
+                double wider = mtext.Width > 0.0 ? mtext.Width - box.Width : 0.0;
+                int column = ((int)mtext.Attachment - 1) % 3;
+                double left =
+                    wider
+                    * (
+                        column == 0 ? 0.0
+                        : column == 1 ? 0.5
+                        : 1.0
+                    );
+                double right = wider - left;
+                var wide = new GeoAabb3(
+                    new GeoPoint3(box.MinX - left, box.MinY, 0.0),
+                    new GeoPoint3(box.MaxX + right, box.MaxY, 0.0)
+                );
+                corners = new WordBox(box.Pivot, box.Angle, wide, box.Height, box.Elevation).Corners(pad, pad);
+                elevation = box.Elevation;
+
+                // In a block AutoCAD 2021 takes the box along the axes of the drawing round the turned frame.
+                if (inBlock)
+                {
+                    double minX = corners.Min(p => p.X);
+                    double maxX = corners.Max(p => p.X);
+                    double minY = corners.Min(p => p.Y);
+                    double maxY = corners.Max(p => p.Y);
+                    corners = new[]
+                    {
+                        new GeoPoint2(minX, minY),
+                        new GeoPoint2(maxX, minY),
+                        new GeoPoint2(maxX, maxY),
+                        new GeoPoint2(minX, maxY),
+                    };
+                    runOn = false;
+                }
+            }
+            else
+            {
+                if (!TryTextboxFrame(document, (DxfDBText)entity, out WordBox box))
+                {
+                    return Array.Empty<DxfEntity>();
+                }
+
+                double pad = 0.25 * box.Tall;
+                corners = box.Corners(pad, pad);
+                elevation = box.Elevation;
+            }
+
+            if (!runOn)
+            {
+                var frame = new DxfPolyline { Elevation = elevation };
+
+                for (int i = 0; i < corners.Length; i++)
+                {
+                    frame.AddVertexAt(i, corners[i], 0.0, 0.0, 0.0);
+                }
+
+                frame.Closed = true;
+                return new DxfEntity[] { frame };
+            }
+
+            var sides = new DxfEntity[corners.Length];
+
+            for (int i = 0; i < corners.Length; i++)
+            {
+                GeoPoint2 from = corners[i];
+                GeoPoint2 to = corners[(i + 1) % corners.Length];
+                sides[i] = new DxfLine(new GeoPoint3(from.X, from.Y, elevation), new GeoPoint3(to.X, to.Y, elevation));
+            }
+
+            return sides;
+        }
+
+        /// <summary>
+        /// The edges a straight run from <paramref name="origin"/> along <paramref name="way"/> may meet, each with its place
+        /// among <paramref name="near"/> and how far along the run it can first be met: every edge but a block reference at
+        /// once, then the block references whose box the run crosses, the one entered first first, so that the search stops at
+        /// the first block that begins past what it has met. A run over 200 references of a block of 30 000 lines meets the
+        /// lines of one. With <paramref name="whole"/>, as with edges extended, every edge is given, in its own order.
+        /// </summary>
+        private static IEnumerable<(DxfEntity Edge, int Order, double Enters)> AlongRay(
+            CadCommandContext c,
+            IReadOnlyList<DxfEntity> near,
+            GeoPoint3 origin,
+            GeoVector3 way,
+            bool whole,
+            double slack,
+            EdgeMeetCache cache
+        )
+        {
+            var blocks = new List<(DxfEntity Edge, int Order, double Enters)>();
+            double plan = way.X * way.X + way.Y * way.Y;
+            double all = plan + way.Z * way.Z;
+            Dictionary<DxfBlockTableRecord, (DisplayBox? Box, bool Words)> boxes = null;
+
+            // With one block reference there is nothing to choose among, and its box, made of every entity of its block, costs
+            // as much as meeting it.
+            whole = whole || near.Count(IsBlockEdge) < 2;
+
+            for (int i = 0; i < near.Count; i++)
+            {
+                DxfEntity edge = near[i];
+
+                if (!whole && plan > 0.0 && IsBlockEdge(edge) && !(edge is DxfMInsertBlock))
+                {
+                    boxes = boxes
+                        ?? cache?.BlockBoxes(c)
+                        ?? new Dictionary<DxfBlockTableRecord, (DisplayBox? Box, bool Words)>();
+
+                    if (PlacedBoxOf(c.Document, (DxfBlockReference)edge, boxes) is DisplayBox box)
+                    {
+                        if (TryEnter(box.Inflate(slack), origin, way, out double at))
+                        {
+                            blocks.Add((edge, i, at * all));
+                        }
+
+                        continue;
+                    }
+                }
+
+                yield return (edge, i, double.NegativeInfinity);
+            }
+
+            blocks.Sort(
+                (a, b) =>
+                {
+                    int byEntry = a.Enters.CompareTo(b.Enters);
+                    return byEntry != 0 ? byEntry : a.Order.CompareTo(b.Order);
+                }
+            );
+
+            foreach ((DxfEntity Edge, int Order, double Enters) block in blocks)
+            {
+                yield return block;
+            }
+        }
+
+        /// <summary>Whether a run in plan reaches a box, and the parameter along it at which it does, nought where it begins inside.</summary>
+        private static bool TryEnter(DisplayBox box, GeoPoint3 origin, GeoVector3 way, out double enters)
+        {
+            double from = 0.0;
+            double to = double.PositiveInfinity;
+            enters = 0.0;
+
+            bool Slab(double start, double step, double low, double high)
+            {
+                if (step == 0.0)
+                {
+                    return start >= low && start <= high;
+                }
+
+                double a = (low - start) / step;
+                double b = (high - start) / step;
+                from = Math.Max(from, Math.Min(a, b));
+                to = Math.Min(to, Math.Max(a, b));
+                return from <= to;
+            }
+
+            if (!Slab(origin.X, way.X, box.MinX, box.MaxX) || !Slab(origin.Y, way.Y, box.MinY, box.MaxY))
+            {
+                return false;
+            }
+
+            enters = from;
+            return true;
+        }
+
+        /// <summary>
+        /// The box in plan that holds everything a block reference places: the box of its block's entities, words by the frame
+        /// they cut by, placed by it, with its attributes; null where an uneven scale would widen that frame otherwise, or where an entity of the block has no box to give, as an XLINE or an empty text, and the
+        /// reference is then met wherever it is. The box of each block is made once.
+        /// </summary>
+        private static DisplayBox? PlacedBoxOf(
+            CadDocument document,
+            DxfBlockReference reference,
+            Dictionary<DxfBlockTableRecord, (DisplayBox? Box, bool Words)> boxes
+        )
+        {
+            DxfBlockTableRecord block = reference.BlockTableRecord;
+
+            if (block == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                if (!boxes.TryGetValue(block, out (DisplayBox? Box, bool Words) local))
+                {
+                    // Held as having none while it is made, for a block that holds itself.
+                    boxes[block] = (null, true);
+                    local = BoxOfAll(document, block, boxes);
+                    boxes[block] = local;
+                }
+
+                if (local.Box == null || local.Words && !IsEvenlyScaled(reference))
+                {
+                    return null;
+                }
+
+                DisplayBox own = local.Box.Value;
+                GeoTransform3 placing = reference.BlockTransform;
+                DisplayBox placed = DisplayBox.Empty;
+
+                // The corners in space, the block's heights left out: a reference in a tilted plane gives no box.
+                if (Math.Abs(placing[0, 2]) > 0.0 || Math.Abs(placing[1, 2]) > 0.0)
+                {
+                    return null;
+                }
+
+                foreach (
+                    (double x, double y) in new[]
+                    {
+                        (own.MinX, own.MinY),
+                        (own.MaxX, own.MinY),
+                        (own.MaxX, own.MaxY),
+                        (own.MinX, own.MaxY),
+                    }
+                )
+                {
+                    GeoPoint3 corner = placing.Transform(new GeoPoint3(x, y, 0.0));
+                    placed = placed.Add(corner.X, corner.Y);
+                }
+
+                foreach (DxfEntity attribute in reference.Attributes())
+                {
+                    placed = AddWords(document, placed, attribute);
+                }
+
+                return placed;
+            }
+            catch (Exception exception)
+                when (exception is InvalidOperationException
+                    || exception is NotSupportedException
+                    || exception is ArgumentException
+                )
+            {
+                return null;
+            }
+        }
+
+        private static bool IsEvenlyScaled(DxfBlockReference reference)
+        {
+            GeoVector3 scale = reference.ScaleFactors;
+            double size = Math.Abs(scale.X);
+            return Math.Abs(Math.Abs(scale.Y) - size) <= 1e-9 * size;
+        }
+
+        private static DisplayBox AddWords(CadDocument document, DisplayBox box, DxfEntity words)
+        {
+            GeoAabb3 ink = words.GeometricExtents;
+            box = box.Add(ink.Min.X, ink.Min.Y).Add(ink.Max.X, ink.Max.Y);
+
+            foreach (DxfEntity frame in EdgeFrameOfWords(document, words, true, false))
+            {
+                GeoAabb3 round = frame.GeometricExtents;
+                box = box.Add(round.Min.X, round.Min.Y).Add(round.Max.X, round.Max.Y);
+            }
+
+            return box;
+        }
+
+        /// <summary>
+        /// The box in plan of every entity of a block, those of its own references and the frames of words among them, and
+        /// whether it holds words; no box where one of them has none.
+        /// </summary>
+        private static (DisplayBox? Box, bool Words) BoxOfAll(
+            CadDocument document,
+            DxfBlockTableRecord block,
+            Dictionary<DxfBlockTableRecord, (DisplayBox? Box, bool Words)> boxes
+        )
+        {
+            DisplayBox box = DisplayBox.Empty;
+            bool holdsWords = false;
+
+            foreach (DxfEntity entity in block)
+            {
+                if (entity is DxfRay || entity is DxfXline || entity is DxfMInsertBlock)
+                {
+                    return (null, holdsWords);
+                }
+
+                if (IsBlockEdge(entity))
+                {
+                    var nested = (DxfBlockReference)entity;
+
+                    if (!(PlacedBoxOf(document, nested, boxes) is DisplayBox placed))
+                    {
+                        return (null, holdsWords);
+                    }
+
+                    box = box.Add(placed.MinX, placed.MinY).Add(placed.MaxX, placed.MaxY);
+                    holdsWords |= boxes[nested.BlockTableRecord].Words || nested.Attributes().Any();
+                    continue;
+                }
+
+                if (IsWords(entity))
+                {
+                    holdsWords = true;
+                    box = AddWords(document, box, entity);
+                    continue;
+                }
+
+                GeoAabb3 extents = entity.GeometricExtents;
+                box = box.Add(extents.Min.X, extents.Min.Y).Add(extents.Max.X, extents.Max.Y);
+            }
+
+            return (box.IsEmpty ? (DisplayBox?)null : box, holdsWords);
         }
 
         /// <summary>
@@ -4972,6 +5480,9 @@ namespace OpenCAD2D
         /// </summary>
         private sealed class EdgeMeetCache
         {
+            /// <summary>The drawing whose fonts measure the words of a block's text.</summary>
+            internal CadDocument Document { get; set; }
+
             private readonly Dictionary<string, double?> _constantZ = new Dictionary<string, double?>(
                 StringComparer.OrdinalIgnoreCase
             );
@@ -4991,6 +5502,54 @@ namespace OpenCAD2D
 
             private IReadOnlyList<string> _infiniteKept;
             private WeakReference<DisplayList2> _infiniteList;
+            private SortedSet<string> _drawn;
+            private WeakReference<DisplayList2> _drawnList;
+
+            /// <summary>The handles of everything drawn, for a box that holds the whole drawing, gathered once for each display list the drawing has.</summary>
+            internal SortedSet<string> Drawn(CadCommandContext c, DisplayBox whole)
+            {
+                DisplayList2 list = c.Document.GetDisplay(c.Space);
+
+                if (_drawn == null || !_drawnList.TryGetTarget(out DisplayList2 kept) || !ReferenceEquals(list, kept))
+                {
+                    _drawn = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+                    string added = null;
+
+                    foreach (DisplayItem2 item in c.Document.GetPickIndex(c.Space).ItemsNear(whole))
+                    {
+                        if (!ReferenceEquals(item.Handle, added))
+                        {
+                            _drawn.Add(item.Handle);
+                            added = item.Handle;
+                        }
+                    }
+
+                    _drawnList = new WeakReference<DisplayList2>(list);
+                }
+
+                return _drawn;
+            }
+
+            private Dictionary<DxfBlockTableRecord, (DisplayBox? Box, bool Words)> _blockBoxes;
+            private WeakReference<DisplayList2> _boxedList;
+
+            /// <summary>The boxes of blocks made so far for the drawing as its display list has it; an edit makes another list, and they are made again.</summary>
+            internal Dictionary<DxfBlockTableRecord, (DisplayBox? Box, bool Words)> BlockBoxes(CadCommandContext c)
+            {
+                DisplayList2 list = c.Document.GetDisplay(c.Space);
+
+                if (
+                    _blockBoxes == null
+                    || !_boxedList.TryGetTarget(out DisplayList2 kept)
+                    || !ReferenceEquals(list, kept)
+                )
+                {
+                    _blockBoxes = new Dictionary<DxfBlockTableRecord, (DisplayBox? Box, bool Words)>();
+                    _boxedList = new WeakReference<DisplayList2>(list);
+                }
+
+                return _blockBoxes;
+            }
 
             /// <summary>
             /// The handles of the xlines and rays of the space, found by a scan of it once for each display list the drawing has:
@@ -5255,7 +5814,8 @@ namespace OpenCAD2D
             bool extendOther,
             GeoVector3? along = null,
             EdgeMeetCache cache = null,
-            double? knownCurveZ = null
+            double? knownCurveZ = null,
+            bool lengthening = false
         )
         {
             // A multiline or region is an edge by its exploded boundary curves (never extended even at EDGEMODE=1, as AutoCAD 2021 does).
@@ -5267,6 +5827,30 @@ namespace OpenCAD2D
                 foreach (DxfEntity part in parts)
                 {
                     points.AddRange(Meet(curve, part, false, along, null, knownCurveZ));
+                }
+
+                return points;
+            }
+
+            // The words of a block reference, which the library meets nothing of, by their frames.
+            if (
+                cache?.Document is CadDocument drawing
+                && IsBlockEdge(other)
+                && ExplodedEdgeParts(other, cache).Any(IsWords)
+            )
+            {
+                var points = new List<GeoPoint3>();
+
+                foreach (DxfEntity part in ExplodedEdgeParts(other, cache))
+                {
+                    foreach (
+                        DxfEntity edge in IsWords(part)
+                            ? EdgeFrameOfWords(drawing, part, true, !lengthening)
+                            : new[] { part }
+                    )
+                    {
+                        points.AddRange(Meet(curve, edge, extendOther, along, null, knownCurveZ));
+                    }
                 }
 
                 return points;

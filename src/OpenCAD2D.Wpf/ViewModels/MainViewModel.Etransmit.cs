@@ -130,8 +130,8 @@ namespace OpenCAD2D.Wpf
             ChangeSettings(_ => { }, "The transmittal setups");
         }
 
-        /// <summary>The long part of a typed -ETRANSMIT, run so that Esc stops it.</summary>
-        private void OnEtransmitRunRequested(CadUiRequestEventArgs e)
+        /// <summary>The long part of a typed -ETRANSMIT or of STLOUT, run under a meter so that Esc stops it.</summary>
+        private void OnStoppableRunRequested(CadUiRequestEventArgs e, string title)
         {
             if (RunStoppable == null || !(e.Payload is Action<IProgress<double>, CancellationToken> work))
             {
@@ -140,7 +140,7 @@ namespace OpenCAD2D.Wpf
 
             e.Handled = true;
 
-            using (CadProgressMeter meter = Progress.Start("Creating the transmittal"))
+            using (CadProgressMeter meter = Progress.Start(title))
             {
                 RunStoppable(work, meter);
             }

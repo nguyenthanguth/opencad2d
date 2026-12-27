@@ -631,6 +631,15 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <inheritdoc/>
+        protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+        {
+            base.OnDpiChanged(oldDpi, newDpi);
+
+            // The pictures of the tiles are made in the pixels of the monitor: made again in those of the one come to.
+            InvalidateVisual();
+        }
+
+        /// <inheritdoc/>
         protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
         {
             base.OnRenderSizeChanged(sizeInfo);

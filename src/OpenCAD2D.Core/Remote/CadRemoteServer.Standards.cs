@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using GeometryHelper;
 using OpenCAD2D.Remote;
 
@@ -7,6 +8,36 @@ namespace OpenCAD2D
     /// <summary>A drawing checked against a drawing standard, asked from outside.</summary>
     public sealed partial class CadRemoteServer
     {
+        /// <summary>Answers a <c>cadStandards</c>: the drawing's standards files, their check and its fixes.</summary>
+        private static JsonObject CadStandardsOf(CadDocument document, JsonObject request)
+        {
+            var files = new List<string>();
+
+            foreach (object each in request.GetArray("files"))
+            {
+                files.Add(each as string ?? throw new Refusal("A file is a text."));
+            }
+
+            try
+            {
+                return new JsonObject().Set(
+                    "report",
+                    CadDwsCheck.Act(
+                        document,
+                        TextMember(request, "action") ?? "report",
+                        files,
+                        request.GetInt("number"),
+                        TextMember(request, "replacement"),
+                        Environment.UserName
+                    )
+                );
+            }
+            catch (ArgumentException exception)
+            {
+                throw new Refusal(FirstLine(exception));
+            }
+        }
+
         /// <summary>Answers a <c>check</c>: the scores and the violations of <see cref="CadStandards.Check"/>.</summary>
         private static JsonObject CheckStandard(CadDocument document, JsonObject request)
         {

@@ -756,7 +756,8 @@ namespace OpenCAD2D
                         c.Session.WorkView?.VisibleBox,
                         null,
                         gap,
-                        GapPixel(c)
+                        GapPixel(c),
+                        climb: ClimbAllowed(c.Session)
                     );
 
                     if (loops == null)

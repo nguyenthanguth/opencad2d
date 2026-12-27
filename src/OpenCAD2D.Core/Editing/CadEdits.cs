@@ -103,6 +103,7 @@ namespace OpenCAD2D
                     var redrawDimensions = new List<DxfDimension>();
                     var transformed = new List<DxfEntity>();
                     Dictionary<string, CadCommands.ReadableMirror> readAhead = ReadAhead(s, handles, copy, readable);
+                    var shared = new Lazy<HashSet<string>>(() => CadPropertyEditor.SharedPictures(s.Database));
 
                     // The copies of arrays list their actions at once.
                     using (CadCenterMarks.Gather(s.Database.File))
@@ -175,6 +176,7 @@ namespace OpenCAD2D
                             else
                             {
                                 GeoTransform3 applied = kept?.Transform ?? transform;
+                                bool anew = false;
 
                                 if (entity is DxfOle2Frame ole)
                                 {
@@ -183,6 +185,10 @@ namespace OpenCAD2D
                                 else
                                 {
                                     double? way = (entity as DxfOrdinateDimension)?.HorizontalRotation;
+                                    // Before the move: a picture that is drawn anew whatever is not turned first.
+                                    anew =
+                                        kept == null
+                                        && CadCommands.EmptyToDrawAnew(entity, applied, Tolerance.Default, shared);
 
                                     using (Mirroring(kept))
                                     {
@@ -201,7 +207,11 @@ namespace OpenCAD2D
 
                                 kept?.Finish(entity);
 
-                                if (kept == null)
+                                if (anew)
+                                {
+                                    redrawDimensions.Add((DxfDimension)entity);
+                                }
+                                else if (kept == null)
                                 {
                                     CadCommands.CollectTurnedDimension(
                                         entity,
@@ -395,11 +405,18 @@ namespace OpenCAD2D
                 plan.Made.Clear();
                 CadSpace space = s.Document.FindSpace(handle);
 
+                var copies = new List<DxfEntity>();
+
                 foreach (DxfCurve copy in CadCommands.OffsetCopies(made, layer))
                 {
                     s.Append(space, copy);
                     plan.Made.Add(copy.Handle);
+                    copies.Add(copy);
                 }
+
+                var places = new CadDrawPlaces(space, CadDrawPlaces.Inherits(session), once: true);
+                places.Above(s.Document.FindEntity(handle), copies);
+                places.Finish(s);
 
                 if (erase && !s.IsHandled(handle))
                 {

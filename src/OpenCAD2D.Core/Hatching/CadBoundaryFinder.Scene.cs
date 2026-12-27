@@ -31,7 +31,8 @@ namespace OpenCAD2D
                 double gap,
                 double pixel,
                 bool includeText,
-                bool reused
+                bool reused,
+                double climb
             )
             {
                 if (document == null)
@@ -50,6 +51,7 @@ namespace OpenCAD2D
                 Gap = gap;
                 Pixel = pixel;
                 Reused = reused;
+                Climb = climb;
                 Tol = Math.Max(tolerance.EqualPoint, 1E-9);
                 TextEntities = includeText ? new List<(DxfEntity Entity, string Source)>() : null;
                 Hidden = new HashSet<string>(
@@ -65,6 +67,7 @@ namespace OpenCAD2D
                     space,
                     within,
                     tolerance,
+                    climb,
                     Tol,
                     candidates,
                     Hidden,
@@ -85,8 +88,9 @@ namespace OpenCAD2D
                 IReadOnlyCollection<string> candidates,
                 double gap,
                 double pixel,
-                bool includeText
-            ) => new Scene(document, space, tolerance, within, candidates, gap, pixel, includeText, false);
+                bool includeText,
+                double climb
+            ) => new Scene(document, space, tolerance, within, candidates, gap, pixel, includeText, false, climb);
 
             /// <summary>Gathers the objects for searches for point after point, which leave them as they were.</summary>
             internal static Scene ForPoints(
@@ -97,8 +101,9 @@ namespace OpenCAD2D
                 IReadOnlyCollection<string> candidates,
                 double gap,
                 double pixel,
-                bool includeText
-            ) => new Scene(document, space, tolerance, within, candidates, gap, pixel, includeText, true);
+                bool includeText,
+                double climb = 0.0
+            ) => new Scene(document, space, tolerance, within, candidates, gap, pixel, includeText, true, climb);
 
             internal CadDocument Document { get; }
 
@@ -109,6 +114,9 @@ namespace OpenCAD2D
             internal double Gap { get; }
 
             internal double Pixel { get; }
+
+            /// <summary>The rise a line is taken within, the half pixel of the view; nought where there is no view.</summary>
+            internal double Climb { get; }
 
             internal double Tol { get; }
 
@@ -162,6 +170,7 @@ namespace OpenCAD2D
                             Hidden,
                             Within,
                             Tolerance,
+                            Climb,
                             Tol,
                             raws,
                             curves,

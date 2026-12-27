@@ -131,7 +131,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row01d_ZoomExtentsInPaperSpace_FitsPaperObjectsOnly_AndEmptyFallsBackToPaperLimits()
         {
-            CadDocument document = Blank();
+            CadDocument document = InchBlank();
             CadCommandSession session = Session(document);
             Run(session, "TILEMODE", "0");
             // Layout1 default sheet is (-0.25,-0.25)..(10.75,8.25) -> 11 x 8.5.
@@ -158,7 +158,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row01e_ZoomScalePlainNumber_ScalesLimitsAndKeepsViewCenter()
         {
-            CadDocument document = Blank();
+            CadDocument document = InchBlank();
             CadCommandSession session = Session(document);
             Run(session, "LIMITS", "0,0", "12,9");
             Run(session, "LINE", "10,20", "110,70", Enter);

@@ -17,7 +17,79 @@
     local:CadDialogFit.IsOn="True"
 >
     <Window.Resources>
-        <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- The frame of the tile the keyboard is at. -->
+            <Style x:Key="TileFocus">
+                <Setter Property="Control.Template">
+                    <Setter.Value>
+                        <ControlTemplate>
+                            <Border
+                                Margin="0,0,8,8"
+                                BorderBrush="{StaticResource GhAccent}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                            />
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- One right-click menu for every tile, filled as it opens. -->
+            <ContextMenu x:Key="TileMenu" />
+
+            <!-- A star, 20 square: outline while the block is no favorite, filled in the warning colour while it is. -->
+            <Style x:Key="StarButton" TargetType="ToggleButton">
+                <Setter Property="Width" Value="20" />
+                <Setter Property="Height" Value="20" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border Background="#D91A1E24" CornerRadius="3">
+                                <Path
+                                    x:Name="Star"
+                                    Data="M12 2.8l2.8 5.9 6.3.8-4.6 4.4 1.2 6.3L12 17.1l-5.7 3.1 1.2-6.3L2.9 9.5l6.3-.8z"
+                                    Stroke="#C9D1DB"
+                                    StrokeThickness="1.4"
+                                    StrokeLineJoin="Round"
+                                    Width="14"
+                                    Height="14"
+                                    Stretch="Uniform"
+                                />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Star" Property="Fill" Value="{StaticResource GhWarn}" />
+                                    <Setter TargetName="Star" Property="Stroke" Value="{StaticResource GhWarn}" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="Star" Property="Opacity" Value="0.4" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- The star of a tile, hidden until the tile's triggers show it: what it says is read only then, so that the many
+                 tiles with no star shown are not slowed by it. -->
+            <Style x:Key="TileStar" TargetType="ToggleButton" BasedOn="{StaticResource StarButton}">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+                <Style.Triggers>
+                    <Trigger Property="Visibility" Value="Visible">
+                        <Setter Property="IsChecked" Value="{Binding IsFavorite, Mode=OneWay}" />
+                        <Setter Property="IsEnabled" Value="{Binding CanStar}" />
+                        <Setter Property="ToolTip" Value="{Binding StarTip}" />
+                        <Setter Property="AutomationProperties.Name" Value="{Binding StarTip}" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+        </ResourceDictionary>
     </Window.Resources>
 
     <shell:WindowChrome.WindowChrome>
@@ -90,6 +162,13 @@
                         Checked="OnTab"
                     />
                     <RadioButton
+                        x:Name="FavoritesTab"
+                        Style="{StaticResource StyleTab}"
+                        GroupName="Source"
+                        Content="Favorites"
+                        Checked="OnTab"
+                    />
+                    <RadioButton
                         x:Name="OtherTab"
                         Style="{StaticResource StyleTab}"
                         GroupName="Source"
@@ -133,12 +212,37 @@
                 </Border>
             </DockPanel>
 
-            <TextBlock
-                DockPanel.Dock="Top"
-                Text="{Binding SourceText}"
-                Foreground="{StaticResource GhTextMuted}"
-                Margin="12,0,12,4"
-            />
+            <!-- Where the tiles come from; the folder's star on Other drawing, the link back from a favorite folder. -->
+            <DockPanel DockPanel.Dock="Top" Margin="12,0,12,4" MinHeight="20">
+                <ToggleButton
+                    x:Name="FolderStar"
+                    DockPanel.Dock="Right"
+                    Style="{StaticResource StarButton}"
+                    Click="OnFolderStar"
+                    IsEnabled="{Binding CanStarFolder}"
+                    ToolTip="{Binding FolderStarTip}"
+                    ToolTipService.ShowOnDisabled="True"
+                    AutomationProperties.Name="{Binding FolderStarTip}"
+                    IsChecked="{Binding IsFolderFavorite, Mode=OneWay}"
+                    Visibility="{Binding IsOtherDrawing, Converter={StaticResource Shown}}"
+                />
+                <Button
+                    x:Name="FavoritesLink"
+                    DockPanel.Dock="Right"
+                    Style="{StaticResource GhFlatButton}"
+                    Foreground="{StaticResource GhAccent}"
+                    Content="Favorites"
+                    Padding="4,0"
+                    Click="OnFavoritesLink"
+                    Visibility="{Binding IsFavoriteFolderShown, Converter={StaticResource Shown}}"
+                />
+                <TextBlock
+                    Text="{Binding SourceText}"
+                    Foreground="{StaticResource GhTextMuted}"
+                    TextTrimming="CharacterEllipsis"
+                    VerticalAlignment="Center"
+                />
+            </DockPanel>
 
             <ScrollViewer
                 x:Name="BodyScroll"
@@ -160,6 +264,7 @@
                         VirtualizingPanel.IsVirtualizing="True"
                         VirtualizingPanel.VirtualizationMode="Recycling"
                         VirtualizingPanel.ScrollUnit="Pixel"
+                        KeyboardNavigation.DirectionalNavigation="Contained"
                     >
                         <ItemsControl.Template>
                             <ControlTemplate TargetType="ItemsControl">
@@ -182,46 +287,167 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <ItemsControl ItemsSource="{Binding}" Focusable="False">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <UniformGrid Rows="1" Columns="3" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate DataType="{x:Type local:BlockTileViewModel}">
-                                            <Button
-                                                Style="{StaticResource BlockTile}"
-                                                Click="OnTile"
-                                                ToolTip="{Binding Description}"
-                                            >
-                                                <StackPanel>
-                                                    <Border
-                                                        Width="72"
-                                                        Height="56"
-                                                        Background="Black"
-                                                        CornerRadius="2"
-                                                        HorizontalAlignment="Center"
+                                <StackPanel>
+                                    <TextBlock
+                                        x:Name="Heading"
+                                        Text="{Binding Heading}"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        FontSize="11"
+                                        FontWeight="SemiBold"
+                                        Margin="0,2,0,6"
+                                    />
+                                    <ItemsControl ItemsSource="{Binding}" Focusable="False">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Rows="1" Columns="3" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type local:BlockTileViewModel}">
+                                                <Grid x:Name="Cell">
+                                                    <Button
+                                                        x:Name="Tile"
+                                                        Style="{StaticResource BlockTile}"
+                                                        FocusVisualStyle="{StaticResource TileFocus}"
+                                                        Click="OnTile"
+                                                        KeyDown="OnTileKey"
+                                                        ContextMenu="{StaticResource TileMenu}"
+                                                        ContextMenuOpening="OnTileMenu"
+                                                        ToolTip="{Binding Description}"
                                                     >
-                                                        <Image Source="{Binding LoadedPicture}" Stretch="Uniform" />
-                                                    </Border>
-                                                    <TextBlock
-                                                        Text="{Binding DisplayName}"
-                                                        FontSize="11"
-                                                        FontWeight="Medium"
-                                                        TextTrimming="CharacterEllipsis"
-                                                        HorizontalAlignment="Center"
-                                                        Margin="0,4,0,0"
-                                                        MaxWidth="110"
+                                                        <StackPanel>
+                                                            <Border
+                                                                x:Name="Picture"
+                                                                Width="72"
+                                                                Height="56"
+                                                                Background="Black"
+                                                                CornerRadius="2"
+                                                                HorizontalAlignment="Center"
+                                                            >
+                                                                <Image
+                                                                    Source="{Binding LoadedPicture}"
+                                                                    Stretch="Uniform"
+                                                                />
+                                                            </Border>
+                                                            <TextBlock
+                                                                Text="{Binding DisplayName}"
+                                                                FontSize="11"
+                                                                FontWeight="Medium"
+                                                                TextTrimming="CharacterEllipsis"
+                                                                HorizontalAlignment="Center"
+                                                                Margin="0,4,0,0"
+                                                                MaxWidth="110"
+                                                            />
+                                                            <TextBlock
+                                                                x:Name="Place"
+                                                                Text="{Binding Place}"
+                                                                FontSize="11"
+                                                                Foreground="{StaticResource GhTextMuted}"
+                                                                TextTrimming="CharacterEllipsis"
+                                                                HorizontalAlignment="Center"
+                                                                MaxWidth="110"
+                                                            />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <ToggleButton
+                                                        x:Name="Star"
+                                                        Style="{StaticResource TileStar}"
+                                                        HorizontalAlignment="Right"
+                                                        VerticalAlignment="Top"
+                                                        Margin="0,3,11,0"
+                                                        Click="OnStar"
                                                     />
-                                                </StackPanel>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                                </Grid>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding Place}" Value="{x:Null}">
+                                                        <Setter
+                                                            TargetName="Place"
+                                                            Property="Visibility"
+                                                            Value="Collapsed"
+                                                        />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                        <Setter
+                                                            TargetName="Picture"
+                                                            Property="Background"
+                                                            Value="{StaticResource GhBorder}"
+                                                        />
+                                                        <Setter TargetName="Picture" Property="Opacity" Value="0.5" />
+                                                    </DataTrigger>
+                                                    <Trigger SourceName="Cell" Property="IsMouseOver" Value="True">
+                                                        <Setter
+                                                            TargetName="Star"
+                                                            Property="Visibility"
+                                                            Value="Visible"
+                                                        />
+                                                    </Trigger>
+                                                    <Trigger
+                                                        SourceName="Tile"
+                                                        Property="IsKeyboardFocused"
+                                                        Value="True"
+                                                    >
+                                                        <Setter
+                                                            TargetName="Star"
+                                                            Property="Visibility"
+                                                            Value="Visible"
+                                                        />
+                                                    </Trigger>
+                                                    <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                                        <Setter
+                                                            TargetName="Star"
+                                                            Property="Visibility"
+                                                            Value="Visible"
+                                                        />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding HasStar}" Value="False">
+                                                        <Setter
+                                                            TargetName="Star"
+                                                            Property="Visibility"
+                                                            Value="Collapsed"
+                                                        />
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Heading}" Value="{x:Null}">
+                                        <Setter TargetName="Heading" Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+
+                    <!-- Favorites with nothing in them say how to add one. -->
+                    <StackPanel
+                        Grid.Row="0"
+                        VerticalAlignment="Center"
+                        Margin="32,0"
+                        Visibility="{Binding HasNoFavorites, Converter={StaticResource Shown}}"
+                    >
+                        <Path
+                            Data="M12 2.8l2.8 5.9 6.3.8-4.6 4.4 1.2 6.3L12 17.1l-5.7 3.1 1.2-6.3L2.9 9.5l6.3-.8z"
+                            Stroke="{StaticResource GhTextMuted}"
+                            StrokeThickness="1.4"
+                            Width="32"
+                            Height="32"
+                            Stretch="Uniform"
+                        />
+                        <TextBlock
+                            Text="No favorites yet"
+                            FontWeight="SemiBold"
+                            HorizontalAlignment="Center"
+                            Margin="0,10,0,4"
+                        />
+                        <TextBlock
+                            Text="Point at a block, or at the folder line of Other drawing, and click its star. It is then listed here in every drawing."
+                            Foreground="{StaticResource GhTextMuted}"
+                            TextWrapping="Wrap"
+                            TextAlignment="Center"
+                        />
+                    </StackPanel>
 
                     <Border
                         Grid.Row="1"

@@ -592,8 +592,14 @@ namespace OpenCAD2D
                     DxfPolyline polyline = polylines[handle];
                     polyline.SetPropertiesFrom(curve);
                     CadSpace space = s.Document.FindSpace(handle);
+                    DxfEntity converted = s.Append(space, OfPlineType(c, polyline));
+                    made.Add(converted.Handle);
+
+                    // AutoCAD 2021 gives the polyline the line's place at every DRAWORDERCTL.
+                    var places = new CadDrawPlaces(space, true, once: true);
+                    places.Above(curve, new[] { converted });
+                    places.Finish(s);
                     curve.Erase();
-                    made.Add(s.Append(space, OfPlineType(c, polyline)).Handle);
                 }
             });
 

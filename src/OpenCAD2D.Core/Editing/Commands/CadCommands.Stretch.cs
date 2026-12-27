@@ -336,15 +336,15 @@ namespace OpenCAD2D
                     || inside(P3(Foot(second, P2(line), along, oblique)));
             }
 
-            // Under DIMTMOVE 0 the words go with their line, and a window about the words alone, put by hand or not, takes
-            // them; under 1 and 2 words put by hand move where the window holds their own point.
+            // A window about the words alone takes them, put by hand or not: under DIMTMOVE 0 they go with their line, under 1
+            // and 2 they move by themselves.
             if (shown?.Placed ?? !dimension.UsingDefaultTextPosition)
             {
                 held[3] = held[2] && dimension.Dimtmove == 0 || inside(shown?.Words ?? dimension.TextPosition);
             }
             else
             {
-                held[3] = held[2] || dimension.Dimtmove == 0 && inside(P3(CadGrips.WordsAt(dimension)));
+                held[3] = held[2] || inside(P3(CadGrips.WordsAt(dimension)));
             }
         }
 
@@ -469,6 +469,16 @@ namespace OpenCAD2D
 
                     return held;
                 }
+                case DxfPolyline3d solid:
+                    // Every vertex, of a spline-fitted one those of its frame, as AutoCAD 2021 stretches them.
+                    return CadGrips.FrameOf(solid).Select(v => inside(v.Position)).ToArray();
+                case DxfFace face:
+                    return Enumerable.Range(0, 4).Select(i => inside(face.GetVertexAt((short)i))).ToArray();
+                case DxfPolygonMesh mesh when mesh.PolyMeshType == DxfPolyMeshType.SimpleMesh:
+                    // A smoothed mesh is left to its box: AutoCAD 2021 moves no point of it, and takes it whole only.
+                    return mesh.Select(v => inside(v.Position)).ToArray();
+                case DxfPolyFaceMesh mesh:
+                    return mesh.OfType<DxfPolyFaceMeshVertex>().Select(v => inside(v.Position)).ToArray();
                 case DxfSpline spline when !spline.IsNull:
                 {
                     int count = CadGrips.SplineGripCount(spline);
@@ -539,7 +549,7 @@ namespace OpenCAD2D
                     // The stretch points of a region are the start of each curve of its loops (the centre of a whole circle or
                     // ellipse); AutoCAD moves the whole region where any one lies in a window, as it moves a circle by its centre.
                     return new[] { shape.Loops.SelectMany(l => l.Curves).Any(curve => inside(StretchPoint(curve))) };
-                case DxfUnknownEntity body when CadSolids.Is(body):
+                case DxfUnknownEntity body when CadSolids.Is(body) || body.DxfName == "REGION":
                     // AutoCAD moves the whole body where any of its stretch points lies in a window.
                     return new[] { CadSolids.PointsOf(body).Any(inside) };
                 default:
@@ -730,6 +740,75 @@ namespace OpenCAD2D
                     StretchSpline(spline, held, by);
                     break;
 
+                case DxfPolyline3d solid:
+                {
+                    // Its z moves too, and a spline-fitted one is fitted again about its frame (AutoCAD 2021).
+                    DxfPoly3dType type = solid.PolyType;
+
+                    if (type != DxfPoly3dType.SimplePoly)
+                    {
+                        solid.Straighten();
+                    }
+
+                    List<DxfPolylineVertex3d> frame = CadGrips.FrameOf(solid);
+
+                    for (int i = 0; i < held.Length && i < frame.Count; i++)
+                    {
+                        if (held[i])
+                        {
+                            frame[i].Position = frame[i].Position + by;
+                        }
+                    }
+
+                    if (type != DxfPoly3dType.SimplePoly)
+                    {
+                        solid.ConvertToPolyType(type);
+                    }
+
+                    break;
+                }
+
+                case DxfFace face:
+                    for (short i = 0; i < 4 && i < held.Length; i++)
+                    {
+                        if (held[i])
+                        {
+                            face.SetVertexAt(i, face.GetVertexAt(i) + by);
+                        }
+                    }
+
+                    break;
+
+                case DxfPolygonMesh mesh:
+                {
+                    List<DxfPolygonMeshVertex> points = mesh.ToList();
+
+                    for (int i = 0; i < held.Length && i < points.Count; i++)
+                    {
+                        if (held[i])
+                        {
+                            points[i].Position = points[i].Position + by;
+                        }
+                    }
+
+                    break;
+                }
+
+                case DxfPolyFaceMesh mesh:
+                {
+                    List<DxfPolyFaceMeshVertex> points = mesh.OfType<DxfPolyFaceMeshVertex>().ToList();
+
+                    for (int i = 0; i < held.Length && i < points.Count; i++)
+                    {
+                        if (held[i])
+                        {
+                            points[i].Position = points[i].Position + by;
+                        }
+                    }
+
+                    break;
+                }
+
                 case DxfDimension measured when HeldByPoints(measured):
                     StretchMeasured(measured, held, new GeoVector2(by.X, by.Y));
                     break;
@@ -842,9 +921,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether STRETCH takes a dimension by its definition points: an angle, a radius, a diameter or an ordinate seen
-        /// in plan. A linear or aligned one is held by <see cref="HoldLineAndWords"/>; an arc length or a jogged radius moves
-        /// whole or not at all.
+        /// Whether STRETCH takes a dimension by its definition points: an angle, an arc length, a radius, jogged or not, a
+        /// diameter or an ordinate seen in plan. A linear or aligned one is held by <see cref="HoldLineAndWords"/>.
         /// </summary>
         private static bool HeldByPoints(DxfDimension dimension) =>
             (
@@ -853,6 +931,8 @@ namespace OpenCAD2D
                 || dimension is DxfRadialDimension
                 || dimension is DxfDiametricDimension
                 || dimension is DxfOrdinateDimension
+                || dimension is DxfArcDimension
+                || dimension is DxfRadialDimensionLarge
             )
             && CadGrips.Of(dimension).Count > 0;
 
@@ -870,6 +950,18 @@ namespace OpenCAD2D
             int points = held.Length - 1;
             int taken = held.Take(points).Count(h => h);
             bool round = dimension is DxfRadialDimension || dimension is DxfDiametricDimension;
+
+            // AutoCAD 2021 takes an arc length by the ends of its arc alone, and a jogged radius by the centre it is drawn from,
+            // moving it whole where the window holds its chord point.
+            if (dimension is DxfRadialDimensionLarge)
+            {
+                return held[0] ? null : new[] { false, held[1], false, false };
+            }
+
+            if (dimension is DxfArcDimension)
+            {
+                return held[0] && held[1] && held[2] ? null : new[] { false, held[1], held[2], false, false };
+            }
 
             if (taken == points || round && held.Count(h => h) > 1)
             {
@@ -914,6 +1006,15 @@ namespace OpenCAD2D
                 CadGrips.MoveDimensionPoint(dimension, i, grips[i].Point + by);
             }
 
+            // A jogged radius whose drawn centre was taken has its jog halfway from there to its chord point, as AutoCAD 2021
+            // puts it.
+            if (dimension is DxfRadialDimensionLarge jogged && held[1])
+            {
+                GeoPoint3 over = jogged.OverrideCenter;
+                GeoPoint3 chord = jogged.ChordPoint;
+                jogged.JogPoint = new GeoPoint3((over.X + chord.X) / 2.0, (over.Y + chord.Y) / 2.0, jogged.JogPoint.Z);
+            }
+
             if (dimension is DxfOrdinateDimension)
             {
                 // Words put by hand stay where they are when the feature moves, and the leader is run to them anew.
@@ -935,6 +1036,14 @@ namespace OpenCAD2D
                 if (dimension is DxfPoint3AngularDimension angle)
                 {
                     KeepArcPoint(angle);
+                }
+                else if (dimension is DxfArcDimension length && held.Take(words).Any(h => h))
+                {
+                    KeepArcPoint(length);
+                }
+                else if (dimension is DxfLineAngularDimension2 lines && held.Take(words).Any(h => h))
+                {
+                    KeepArcPoint(lines);
                 }
             }
         }
@@ -968,10 +1077,60 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Writes the arc point of an arc length whose ends STRETCH moved a third of the way round its arc from the first
+        /// end, as far from the centre as it was, as AutoCAD 2021 writes it.
+        /// </summary>
+        private static void KeepArcPoint(DxfArcDimension length)
+        {
+            GeoPoint2 center = P2(length.CenterPoint);
+            GeoVector2 first = P2(length.XLine1Point) - center;
+            GeoVector2 second = P2(length.XLine2Point) - center;
+            double from = Math.Atan2(first.Y, first.X);
+            double sweep = (Math.Atan2(second.Y, second.X) - from + 4.0 * Math.PI) % (2.0 * Math.PI);
+            double at = from + sweep / 3.0;
+            double radius = (P2(length.ArcPoint) - center).Length;
+            GeoPoint2 point = center + new GeoVector2(Math.Cos(at), Math.Sin(at)) * radius;
+            length.ArcPoint = new GeoPoint3(point.X, point.Y, length.ArcPoint.Z);
+        }
+
+        /// <summary>
+        /// Writes the arc point of a 2-line angle whose lines STRETCH moved where AutoCAD 2021 writes it: a third of the way
+        /// round the angle it measures, from the second line: lines at 99 and 261 degrees have it at 153.
+        /// </summary>
+        private static void KeepArcPoint(DxfLineAngularDimension2 angle)
+        {
+            GeoPoint2 a = P2(angle.XLine1Start);
+            GeoVector2 first = P2(angle.XLine1End) - a;
+            GeoPoint2 b = P2(angle.XLine2Start);
+            GeoVector2 second = P2(angle.XLine2End) - b;
+            double cross = first.X * second.Y - first.Y * second.X;
+
+            if (Math.Abs(cross) <= Tolerance.Default.EqualVector * first.Length * second.Length)
+            {
+                return;
+            }
+
+            GeoPoint2 vertex = a + first * (((b.X - a.X) * second.Y - (b.Y - a.Y) * second.X) / cross);
+            GeoVector2 arc = P2(angle.ArcPoint) - vertex;
+
+            // Each line's ray on the arc point's side of the other line: the two the angle holding it lies between.
+            double firstSide = (arc.X * second.Y - arc.Y * second.X) / cross;
+            double secondSide = (first.X * arc.Y - first.Y * arc.X) / cross;
+            GeoVector2 one = firstSide < 0.0 ? -first : first;
+            GeoVector2 two = secondSide < 0.0 ? -second : second;
+            double from = Math.Atan2(two.Y, two.X);
+            double sweep = Math.IEEERemainder(Math.Atan2(one.Y, one.X) - from, 2.0 * Math.PI);
+            double at = from + sweep / 3.0;
+            GeoPoint2 point = vertex + new GeoVector2(Math.Cos(at), Math.Sin(at)) * arc.Length;
+            angle.ArcPoint = new GeoPoint3(point.X, point.Y, angle.ArcPoint.Z);
+        }
+
+        /// <summary>
         /// Moves the words of a linear or aligned dimension put by hand with what STRETCH holds of them, and gives the point its
         /// line is to run through: under DIMTMOVE 0 the words, which the line goes with, as AutoCAD 2021 keeps it (a line 40 long
         /// with words put at 8 has its second origin and line end taken 20 on and its words at 28). Under DIMTMOVE 1 and 2 the
-        /// words move only where the window holds their own point, and the line stays.
+        /// words move only where the window holds their own point, and the line stays; words at their default place are then
+        /// put by hand, as AutoCAD 2021 writes them.
         /// </summary>
         private static GeoPoint3 StretchWords(DxfDimension dimension, bool[] held, GeoVector3 step, GeoPoint3 line)
         {
@@ -984,12 +1143,8 @@ namespace OpenCAD2D
 
             if (dimension.UsingDefaultTextPosition)
             {
-                if (!withLine)
-                {
-                    return line;
-                }
-
-                // Words the window holds where the dimension put them are put by hand from now, and take the line with them.
+                // Words the window holds where the dimension put them are put by hand from now; under DIMTMOVE 0 they take the
+                // line with them.
                 GeoPoint2 shown = CadGrips.WordsAt(dimension);
                 dimension.TextPosition = new GeoPoint3(shown.X, shown.Y, dimension.TextPosition.Z);
                 dimension.UsingDefaultTextPosition = false;

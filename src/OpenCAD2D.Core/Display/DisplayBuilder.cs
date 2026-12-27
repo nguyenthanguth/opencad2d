@@ -2002,6 +2002,8 @@ namespace OpenCAD2D
         /// gives it a sort handle that puts it there (<see cref="DrawOrderStamp.StandsLast"/>); a list drawn in any other order
         /// is not patched so, nor one in which an entity at the end of the block already has a run (an entity put back at its
         /// place by OOPS is counted as added), one named that has none, or two runs share the handle of an entity to draw again.
+        /// One write of the order is patched all the same: the one that put the entities added just above one entity
+        /// (<see cref="CadDocument.Placed"/>), whose runs are drawn after its run.
         /// </summary>
         private bool TryPatchInPlace(
             DxfBlockTableRecord space,
@@ -2023,10 +2025,30 @@ namespace OpenCAD2D
                 || !ReferenceEquals(older.SourceSpace, entities)
                 || !older.IsTiled
                 || older.UnnamedRuns != 0
-                || (table == null ? order != null : order == null || !order.Is(table))
             )
             {
                 return false;
+            }
+
+            CadDrawPlaced placed = null;
+
+            if (table == null ? order != null : order == null || !order.Is(table))
+            {
+                placed = _document.Placed;
+
+                if (
+                    table == null
+                    || placed == null
+                    || !ReferenceEquals(placed.Block, space)
+                    || !ReferenceEquals(placed.Before, order?.Lineage)
+                    || !ReferenceEquals(placed.After, DrawOrderStamp.LineageOf(table))
+                    || (placed.Before == null && !InHandleOrder(older))
+                )
+                {
+                    return false;
+                }
+
+                order = DrawOrderStamp.Of(table);
             }
 
             // Each entity added to the space or erased from it since the list was made moved the version by one, and an entity
@@ -2056,8 +2078,40 @@ namespace OpenCAD2D
                 return false;
             }
 
+            // The place of the run after which the entities added are drawn: that of the entity they were put above.
+            int above = -1;
+
+            if (placed != null)
+            {
+                if (
+                    added != placed.Made.Count
+                    || !_document.TryPeekKept(placed.Original, out DxfItem original)
+                    || original == null
+                )
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < added; i++)
+                {
+                    if (!SameHandle(HandleOf(entities[head + i]), placed.Made[i]))
+                    {
+                        return false;
+                    }
+                }
+
+                List<int> found = RunsOf(older, new List<DxfItem> { original }, true);
+
+                if (found == null || found.Count != 1)
+                {
+                    return false;
+                }
+
+                above = found[0];
+            }
+
             // In the order of a table an entity added stands last only where its sort handle puts it there.
-            for (int i = head; table != null && i < entities.Count; i++)
+            for (int i = head; table != null && placed == null && i < entities.Count; i++)
             {
                 if (!order.StandsLast(older, table, HandleOf(entities[i])))
                 {
@@ -2270,6 +2324,28 @@ namespace OpenCAD2D
             int taken = 0;
             int before = -1;
 
+            void DrawAdded()
+            {
+                for (int i = head; i < entities.Count; i++)
+                {
+                    DxfItem fresh = entities[i];
+                    DrawRun(null, fresh, HandleOf(fresh), root, list, false);
+                }
+            }
+
+            // The runs before a place, as they are; the entities put above one of them after its run.
+            void CopyTo(int end)
+            {
+                if (above >= taken && above < end)
+                {
+                    list.CopyRunsHiding(older, taken, above + 1 - taken, hidden, overflowHidden);
+                    DrawAdded();
+                    taken = above + 1;
+                }
+
+                list.CopyRunsHiding(older, taken, end - taken, hidden, overflowHidden);
+            }
+
             foreach (int run in dirty)
             {
                 if (run == before)
@@ -2278,7 +2354,7 @@ namespace OpenCAD2D
                 }
 
                 before = run;
-                list.CopyRunsHiding(older, taken, run - taken, hidden, overflowHidden);
+                CopyTo(run);
 
                 // Drawn again, or gone: its points are those it keeps now, none for an entity erased.
                 list.DropInsertions(older, run);
@@ -2301,15 +2377,19 @@ namespace OpenCAD2D
                 }
 
                 taken = run + 1;
+
+                if (run == above)
+                {
+                    DrawAdded();
+                }
             }
 
-            list.CopyRunsHiding(older, taken, older.RunCount - taken, hidden, overflowHidden);
+            CopyTo(older.RunCount);
 
-            // The entities added stand last, in the order they were added.
-            for (int i = head; i < entities.Count; i++)
+            // Any other entity added stands last, in the order they were added.
+            if (placed == null)
             {
-                DxfItem fresh = entities[i];
-                DrawRun(null, fresh, HandleOf(fresh), root, list, false);
+                DrawAdded();
             }
 
             if (list.IsTiled && list.RunCount == entities.Count)
@@ -2320,6 +2400,35 @@ namespace OpenCAD2D
 
             list.DrawOrder = order;
             list.PatchedInPlace = true;
+            return true;
+        }
+
+        /// <summary>
+        /// Whether the runs of a list stand in the order of their handles, as a table with no other order draws them: a list
+        /// drawn with no table follows the block, which a file may write otherwise.
+        /// </summary>
+        private static bool InHandleOrder(DisplayList2 list)
+        {
+            ulong last = 0UL;
+
+            for (int run = 0; run < list.RunCount; run++)
+            {
+                if (
+                    !ulong.TryParse(
+                        list.RunHandle(run),
+                        NumberStyles.AllowHexSpecifier,
+                        CultureInfo.InvariantCulture,
+                        out ulong handle
+                    )
+                    || handle <= last
+                )
+                {
+                    return false;
+                }
+
+                last = handle;
+            }
+
             return true;
         }
 
@@ -4264,6 +4373,11 @@ namespace OpenCAD2D
                             Draw(part, frame, list, handle, shown);
                         }
                     }
+                    else
+                    {
+                        // One the library gives no loops of, as a region edged by a spline, is drawn by its edges, as a solid.
+                        DrawSolid(region, frame, list, style, handle, layerName);
+                    }
 
                     return;
                 case DxfTolerance tolerance:
@@ -4318,6 +4432,17 @@ namespace OpenCAD2D
                     return;
                 }
 
+                case DxfEntity grid
+                    when (grid is DxfPolygonMesh || grid is DxfPolyFaceMesh)
+                        && TryExplode(grid, out IReadOnlyList<DxfEntity> cells):
+                    // A polygon mesh is drawn by the edges of its cells, of a smoothed one those of its surface; a polyface
+                    // mesh by those of its faces.
+                    foreach (DxfEntity part in cells)
+                    {
+                        Draw(part, frame, list, handle, shown);
+                    }
+
+                    return;
                 case DxfLeader leader when !AnnotativeVisible(leader, frame):
                     return;
                 case DxfLeader leader
@@ -6911,12 +7036,7 @@ namespace OpenCAD2D
 
         private void MeasureFit(DxfDBText text, FitMeasure measure)
         {
-            if (
-                text.IsDefaultAlignment
-                || text.IsMirroredInX
-                || text.IsMirroredInY
-                || IsVerticalShx(Style(measure.StyleName))
-            )
+            if (text.IsDefaultAlignment || IsVerticalShx(Style(measure.StyleName)))
             {
                 return;
             }
@@ -6946,6 +7066,10 @@ namespace OpenCAD2D
                 {
                     fitted.VerticalMode = DxfTextVerticalMode.TextBase;
                 }
+
+                // AutoCAD 2021 fits backwards and upside-down words too: their width is that of the words read straight.
+                fitted.IsMirroredInX = false;
+                fitted.IsMirroredInY = false;
 
                 if (fitted.IsMeasured)
                 {

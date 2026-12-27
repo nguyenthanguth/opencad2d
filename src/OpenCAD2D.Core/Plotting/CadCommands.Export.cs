@@ -185,7 +185,7 @@ namespace OpenCAD2D
                 case CadExportJob.DxxExtract:
                     return ExtractToDxx(c, file);
                 case CadExportJob.Lithography:
-                    return StlOut(c);
+                    return StlOut(c, file);
                 default:
                     return null;
             }

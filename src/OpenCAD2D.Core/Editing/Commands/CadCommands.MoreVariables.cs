@@ -158,6 +158,19 @@ namespace OpenCAD2D
             registry.AddVariable(
                 Flag("DISPSILH", s => s.Document.Database.DispSilh, (c, v) => c.Database.DispSilh = v, "$DISPSILH")
             );
+            // How finely STLOUT cuts curved faces into triangles, kept in a DWG; a DXF holds none, as AutoCAD's.
+            registry.AddVariable(
+                CadSystemVariable.Number(
+                    "FACETRES",
+                    true,
+                    CadSystemVariable.RealBound.Positive,
+                    false,
+                    s => s.Document.Database.Facetres,
+                    (c, v) => c.Database.Facetres = v,
+                    most: 10.0,
+                    check: v => v < 0.01 ? "Cannot set FACETRES to that value." : null
+                )
+            );
             registry.AddVariable(
                 CadSystemVariable.Number(
                     "ELEVATION",
@@ -878,23 +891,8 @@ namespace OpenCAD2D
             registry.AddVariable(
                 CadSystemVariable
                     .Angle("SNAPANG", true, SnapAngle, (c, v) =>
-                    {
-                        if (c.Document.ActiveViewport is DxfViewport active)
-                        {
-                            active.SnapAngle = v;
-                        }
-                        else if (CadViewportLayerEditor.SheetViewport(c.Space) is DxfViewport sheet)
-                        {
-                            sheet.SnapAngle = v;
-                        }
-                        else if (c.Space.IsModel)
-                        {
-                            foreach (DxfViewportTableRecord record in ActiveTiles(c.Database))
-                            {
-                                record.SnapAngle = v;
-                            }
-                        }
-                    })
+                        WriteDrafting(c, viewport => viewport.SnapAngle = v, tile => tile.SnapAngle = v)
+                    )
                     .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
@@ -1075,15 +1073,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>SNAPANG: the snap angle of the viewport worked in, in radians.</summary>
-        private static double SnapAngle(CadCommandSession session)
-        {
-            CadDocument document = session.Document;
-            DxfViewport viewport = document.ActiveViewport
-                ?? CadViewportLayerEditor.SheetViewport(document.CurrentSpace);
-            return viewport != null ? viewport.SnapAngle
-                : document.CurrentSpace.IsModel ? ActiveTiles(document.Database).FirstOrDefault()?.SnapAngle ?? 0.0
-                : 0.0;
-        }
+        private static double SnapAngle(CadCommandSession session) =>
+            ReadDrafting(session, viewport => viewport.SnapAngle, tile => tile.SnapAngle, 0.0);
 
         private static IEnumerable<DxfViewportTableRecord> ActiveTiles(DxfDatabase database) =>
             database.ViewportTable.Where(r => string.Equals(r.Name, "*Active", StringComparison.OrdinalIgnoreCase));
@@ -1128,6 +1119,17 @@ namespace OpenCAD2D
             CadView view = ActiveView(session);
             return view.Height / view.PixelsPerUnit;
         }
+
+        /// <summary>
+        /// The rise a line is taken within by a boundary picked in the view worked in, as AutoCAD 2021 takes it: half a pixel,
+        /// VIEWSIZE over the height of SCREENSIZE over 2 (0.187 in a view 200 high on a screen 534 pixels high). Through a
+        /// viewport of the window both are the viewport's, its own pixels and not the canvas's: 0.333 through one 300 pixels
+        /// high that shows 200.
+        /// </summary>
+        internal static double ClimbAllowed(CadCommandSession session) =>
+            session.Document.ActiveViewport != null && session.WorkView is CadView through
+                ? 0.5 / through.PixelsPerUnit
+                : ViewSize(session) / ActiveView(session).Height / 2.0;
 
         /// <summary>VIEWTWIST: the view twist angle of the current viewport, in radians.</summary>
         private static double ViewTwist(CadCommandSession session)

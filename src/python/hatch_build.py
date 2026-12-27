@@ -17,6 +17,7 @@ _INPUTS = (
     ("GeometryHelper-stubs/__init__.pyi", "tools/python/make-stubs.sh"),
     ("OpenCAD2D-stubs/__init__.pyi", "tools/python/make-stubs.sh"),
     ("LICENSE", "tools/python/build-wheel.sh"),
+    ("THIRD-PARTY-NOTICES.md", "tools/python/build-wheel.sh"),
 )
 
 

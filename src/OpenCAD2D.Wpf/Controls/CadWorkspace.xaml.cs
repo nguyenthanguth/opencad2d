@@ -1455,6 +1455,8 @@ namespace OpenCAD2D.Wpf
                 _model.ShowTextWindow = dialog => TextWindow.ShowText(Window.GetWindow(this), dialog);
                 _model.ShowCheckForUpdates = dialog =>
                     CheckForUpdatesWindow.ShowUpdates(Window.GetWindow(this), dialog);
+                _model.ShowAbout = dialog => AboutWindow.ShowAbout(Window.GetWindow(this), dialog);
+                _model.ShowLayoutWizard = dialog => LayoutWizardWindow.ShowWizard(Window.GetWindow(this), dialog);
                 _model.ShowOverkill = dialog => OverkillWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowConstraintSettings = dialog => ConstraintSettingsWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowParameters = (palette, show) =>
@@ -1531,6 +1533,26 @@ namespace OpenCAD2D.Wpf
                 _model.ShowPdfImportSettings = chosen => PdfImportSettingsWindow.Show(Window.GetWindow(this), chosen);
                 _model.ShowLayerWalk = dialog => LayerWalkWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowLayerTranslator = dialog => LayerTranslatorWindow.Show(Window.GetWindow(this), dialog);
+                _model.ShowConfigureStandards = dialog =>
+                {
+                    ConfigureStandardsWindow.Show(Window.GetWindow(this), dialog);
+                    return true;
+                };
+                _model.ShowCheckStandards = dialog =>
+                {
+                    CheckStandardsWindow.Show(Window.GetWindow(this), dialog);
+                    return true;
+                };
+                _model.ShowStandardsSettings = dialog => StandardsSettingsWindow.Show(Window.GetWindow(this), dialog);
+                _model.ShowStandardsAlert = dialog => StandardsAlertWindow.Show(Window.GetWindow(this), dialog);
+                _model.ConfirmAssociateStandards = () =>
+                    MessageBox.Show(
+                        Window.GetWindow(this),
+                        "There are no standards files associated with the current drawing.\n\nChoose OK to associate standards files with the drawing, or Cancel to dismiss this alert.",
+                        "Associate Standards",
+                        MessageBoxButton.OKCancel,
+                        MessageBoxImage.Information
+                    ) == MessageBoxResult.OK;
                 _model.ShowDesignCenter = palette =>
                 {
                     DesignCenterWindow window = DesignCenterWindow.Open(Window.GetWindow(this), shown, palette, w =>
@@ -1585,7 +1607,8 @@ namespace OpenCAD2D.Wpf
         {
             var dialog = new OpenFileDialog
             {
-                Filter = CadDrawingFile.OpenFilter,
+                // As AutoCAD's Open lists them: a standards file opens as a drawing.
+                Filter = "Drawing (*.dwg)|*.dwg|Standards (*.dws)|*.dws|DXF (*.dxf)|*.dxf|All files (*.*)|*.*",
                 Title = "Select File",
                 Multiselect = true,
             };

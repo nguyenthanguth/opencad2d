@@ -791,6 +791,29 @@ namespace OpenCAD2D
             );
         }
 
+        /// <summary>
+        /// As <see cref="RealignIfDriven"/> for a text whose font is not found, which the library's setters leave where it was:
+        /// it is placed by its picture, as the TEXT command places it. A measured one is left to them.
+        /// </summary>
+        internal static void RealignUnmeasured(CadDocument document, DxfDBText text, string keyBefore)
+        {
+            // A colour or a layer moves no words: nothing is measured for it.
+            if (string.Equals(StartKey(text), keyBefore, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            using (new Lisp.LispActiveX.MeasuringScope(document))
+            {
+                if (text.IsMeasured)
+                {
+                    return;
+                }
+            }
+
+            RealignMade(document, text);
+        }
+
         /// <summary>Gives the text <see cref="RealignMade"/> works out its first point for, when what <see cref="StartKey"/> read before a change has changed.</summary>
         internal static void RealignIfDriven(CadDocument document, DxfEntity entity, string keyBefore)
         {
@@ -877,6 +900,7 @@ namespace OpenCAD2D
             {
                 // The drawing's fonts do not measure it (none are set, or it is written backwards or upside down): as the picture is.
                 text.Position = start;
+                PlaceAtEveryScale(document, text);
             }
         }
 
@@ -923,15 +947,36 @@ namespace OpenCAD2D
         /// the text is written backwards or upside down): the text and a copy of it left on its baseline are drawn, and the start is
         /// the point the copy would stand at for its words to fill the box the held words fill, the copy being the same picture moved.
         /// An attribute definition is drawn by its tag. Only the pictures are made: no display list, no event, nothing told to the
-        /// drawing. False where nothing is drawn.
+        /// drawing. False where nothing is drawn. A text in a tilted plane, or seen from below, is drawn lying flat in the axes of
+        /// its plane, where its turn is measured, and the point found there taken back into the world.
         /// </summary>
-        private static bool TryMeasuredStart(CadDocument document, DxfDBText text, out GeoPoint3 start)
+        internal static bool TryMeasuredStart(CadDocument document, DxfDBText text, out GeoPoint3 start)
         {
             start = text.Position;
 
             if (!document.Database.TextStyleTable.Has(text.TextStyleName))
             {
                 return false;
+            }
+
+            GeoVector3 normal = text.Normal;
+            double slight = GeometryHelper.Tolerance.Default.EqualVector;
+
+            if (!(normal.Z > 0.0 && Math.Abs(normal.X) <= slight && Math.Abs(normal.Y) <= slight))
+            {
+                // Its numbers in its own plane are kept by the normal given.
+                DxfDBText flat = (DxfDBText)text.Clone();
+                flat.Item.CopiedContexts = null;
+                flat.Normal = new GeoVector3(0.0, 0.0, 1.0);
+
+                if (!TryMeasuredStart(document, flat, out GeoPoint3 on))
+                {
+                    return false;
+                }
+
+                GeoVector3 world = new DxfOcsTransform.Axes(normal).ToWorld(new GeoVector3(on.X, on.Y, on.Z));
+                start = new GeoPoint3(world.X, world.Y, world.Z);
+                return true;
             }
 
             DxfDBText held = (DxfDBText)CadDefinitionWords.Shown(text).Clone();
@@ -1392,6 +1437,109 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// What MTEXT draws while the opposite corner is asked: the frame from <paramref name="a"/> to the cursor turned by
+        /// <paramref name="angle"/> in the UCS; the letters "abc" of the style and height the text will have, held where the
+        /// justification holds the words; and an arrow the way the lines will follow one another, down from a top
+        /// justification, up from a bottom one and both ways from a middle one. A box 40 by 20 dragged down and right from
+        /// (0, 0) with TL and a height of 2.5 has "abc" in its top left corner and the arrow pointing down in its middle.
+        /// </summary>
+        private static IEnumerable<DxfEntity> MTextBoxPreview(
+            CadCommandContext c,
+            MTextBox box,
+            GeoPoint2 a,
+            GeoPoint2 cursor,
+            double angle,
+            string justified
+        )
+        {
+            CadUcs ucs = c.Session.Ucs;
+            GeoPoint2 from = ucs.ToUcs(a);
+            GeoVector2 way = ucs.ToUcs(cursor) - from;
+            var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
+            var up = new GeoVector2(-along.Y, along.X);
+            double w = way.X * along.X + way.Y * along.Y;
+            double h = way.X * up.X + way.Y * up.Y;
+
+            // A point of the frame, from its corner along the text and up across it.
+            GeoPoint2 At(double x, double y) => ucs.ToWorld(from + along * x + up * y);
+
+            var frame = new DxfPolyline();
+            frame.AddVertexAt(0, At(0.0, 0.0), 0.0, 0.0, 0.0);
+            frame.AddVertexAt(1, At(w, 0.0), 0.0, 0.0, 0.0);
+            frame.AddVertexAt(2, At(w, h), 0.0, 0.0, 0.0);
+            frame.AddVertexAt(3, At(0.0, h), 0.0, 0.0, 0.0);
+            frame.Closed = true;
+            var made = new List<DxfEntity> { Current(c, frame) };
+            double tolerance = c.Session.Tolerance.EqualPoint;
+
+            if (Math.Abs(w) <= tolerance || Math.Abs(h) <= tolerance || !(box.Height > 0.0))
+            {
+                return made;
+            }
+
+            int place = Math.Max(0, Array.IndexOf(MTextJustifications, justified));
+            int row = place / 3;
+            double left = Math.Min(0.0, w);
+            double bottom = Math.Min(0.0, h);
+            double width = Math.Abs(w);
+            double height = Math.Abs(h);
+            DxfTextStyleTableRecord record = StyleRecord(c, box.Style);
+            DxfAnnotationScale scale =
+                record != null && record.Annotative == DxfAnnotativeStates.True
+                    ? CurrentScale(c.Database, c.Space.IsModel)
+                    : null;
+            double letters = scale == null ? box.Height : box.Height / scale.Scale;
+            var sample = new DxfMText
+            {
+                Location = P3(At(left + width * (place % 3) / 2.0, bottom + height * (2 - row) / 2.0), 0.0),
+                TextHeight = letters,
+                Attachment = (DxfAttachmentPoint)(place + 1),
+                Rotation = Math.Atan2(At(1.0, 0.0).Y - At(0.0, 0.0).Y, At(1.0, 0.0).X - At(0.0, 0.0).X),
+                Contents = "abc",
+            };
+
+            if (box.Style != null)
+            {
+                sample.TextStyleName = box.Style;
+            }
+
+            made.Add(Current(c, sample));
+
+            // The arrow, in the middle of the frame's width: a shaft with a head at the end the lines go to.
+            double middle = left + width / 2.0;
+            double shaft = Math.Min(height / 2.0, 3.0 * letters);
+            double head = Math.Min(shaft / 3.0, width / 4.0);
+            // Its lower end: an eighth of the height off the far side, or about the middle.
+            double low =
+                row == 0 ? bottom + height / 8.0
+                : row == 2 ? bottom + height * 7.0 / 8.0 - shaft
+                : bottom + (height - shaft) / 2.0;
+
+            void Stroke(double x0, double y0, double x1, double y1) =>
+                made.Add(Current(c, new DxfLine(P3(At(x0, y0), 0.0), P3(At(x1, y1), 0.0))));
+
+            void Head(double tip, double back)
+            {
+                Stroke(middle, tip, middle - head / 2.0, tip + back);
+                Stroke(middle, tip, middle + head / 2.0, tip + back);
+            }
+
+            Stroke(middle, low, middle, low + shaft);
+
+            if (row != 2)
+            {
+                Head(low, head);
+            }
+
+            if (row != 0)
+            {
+                Head(low + shaft, -head);
+            }
+
+            return made;
+        }
+
+        /// <summary>
         /// Asks the opposite corner and MTEXT options ("Height", "Justify", "Line spacing", "Rotation", "Style", "Width",
         /// and optionally "Columns") starting from <paramref name="a"/>, filling <paramref name="box"/> with the resulting
         /// box geometry and settings. Shared by MTEXT and multiline -ATTDEF.
@@ -1413,27 +1561,15 @@ namespace OpenCAD2D
             while (true)
             {
                 // The frame of the text the opposite corner at the cursor would give, square to the text's rotation in the UCS,
-                // as AutoCAD 2021 draws it while the corner is asked.
+                // as AutoCAD 2021 draws it while the corner is asked, with sample letters in it and the way the text will flow.
                 double framed = box.Rotation;
+                string justified = attach;
                 yield return CadPrompt
                     .ForPoint("Specify opposite corner", a, options)
                     .Refusing("2D point or option keyword required.")
-                    .Previewing(CadPreview.MakingOne(c, input =>
-                        {
-                            GeoPoint2 from = ucs.ToUcs(a);
-                            GeoVector2 way = ucs.ToUcs(input.Point) - from;
-                            var along = new GeoVector2(Math.Cos(framed), Math.Sin(framed));
-                            var up = new GeoVector2(-along.Y, along.X);
-                            double w = way.X * along.X + way.Y * along.Y;
-                            double h = way.X * up.X + way.Y * up.Y;
-                            var frame = new DxfPolyline();
-                            frame.AddVertexAt(0, ucs.ToWorld(from), 0.0, 0.0, 0.0);
-                            frame.AddVertexAt(1, ucs.ToWorld(from + along * w), 0.0, 0.0, 0.0);
-                            frame.AddVertexAt(2, ucs.ToWorld(from + along * w + up * h), 0.0, 0.0, 0.0);
-                            frame.AddVertexAt(3, ucs.ToWorld(from + up * h), 0.0, 0.0, 0.0);
-                            frame.Closed = true;
-                            return Current(c, frame);
-                        }));
+                    .Previewing(
+                        CadPreview.Making(c, input => MTextBoxPreview(c, box, a, input.Point, framed, justified))
+                    );
 
                 if (c.Input.IsNone)
                 {

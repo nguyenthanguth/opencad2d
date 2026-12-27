@@ -90,7 +90,7 @@ namespace OpenCAD2D.UnitTest
             double[] first = Numbers(p[0]);
             double[] second = Numbers(p[1]);
             double[] where = Numbers(p[2]);
-            CadDocument document = Blank();
+            CadDocument document = InchBlank();
             DxfDimStyleTableRecord standard = document.Database.DimStyleTable["Standard"];
             standard.Dimtad = 1;
             standard.Dimexo = 0.0625;

@@ -335,6 +335,9 @@ namespace OpenCAD2D.Mcp
                 tolerance
             );
 
+        public string DwsStandards(string action, IReadOnlyList<string> files, int problem, string replacement) =>
+            Document.DwsStandards(action, files, problem, replacement);
+
         public StandardRows Check(string standard, double modelScale, double tolerance)
         {
             CadRemoteStandardResult result = Document.CheckStandard(standard, modelScale, tolerance);

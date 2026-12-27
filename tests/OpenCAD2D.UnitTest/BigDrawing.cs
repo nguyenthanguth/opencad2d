@@ -34,7 +34,13 @@ namespace OpenCAD2D.UnitTest
         /// </summary>
         public static void SaveState(DxfDatabase database, Stream stream) =>
             typeof(DxfDatabase)
-                .GetMethod("SaveState", BindingFlags.NonPublic | BindingFlags.Instance)
+                .GetMethod(
+                    "SaveState",
+                    BindingFlags.NonPublic | BindingFlags.Instance,
+                    null,
+                    new[] { typeof(Stream) },
+                    null
+                )
                 .Invoke(database, new object[] { stream });
 
         /// <summary>The text of the drawing: <paramref name="count"/> entities in model space, one in fifty an INSERT.</summary>

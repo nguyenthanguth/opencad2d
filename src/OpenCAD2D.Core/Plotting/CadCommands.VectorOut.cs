@@ -3,7 +3,12 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using GeometryHelper;
+using GeometryHelper.Dxf;
+using GeometryHelper.Export;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -11,7 +16,7 @@ namespace OpenCAD2D
     /// <summary>
     /// The writers of EXPORT that draw vectors, and the commands that stand for them. WMFOUT writes the objects selected as
     /// a Windows Metafile, PSOUT writes an area of the drawing as Encapsulated PostScript, as AutoCAD 2021's prompts and
-    /// messages (read from its resource strings) ask it; STLOUT is refused, as the presenter has no solids; SVGOUT writes the
+    /// messages (read from its resource strings) ask it; STLOUT writes 3D solids as triangles; SVGOUT writes the
     /// objects as an SVG, a command of the presenter's own. Each is also a type of EXPORT's Export Data dialog (Metafile,
     /// Encapsulated PS, Lithography). The files are written here, with no window: the picture is the display list of the space
     /// worked in (<see cref="CadVectorPicture"/>).
@@ -307,14 +312,18 @@ namespace OpenCAD2D
 
         // STLOUT
 
+        private static IEnumerable<CadPrompt> StlOut(CadCommandContext c) => StlOut(c, null);
+
         /// <summary>
-        /// STLOUT, refused, as AutoCAD 2021's console answers a drawing of no solids (probed): "Select solids or watertight meshes:"
-        /// asked again and again, Enter on no objects asking it once more, until Esc; what is selected, which can only be 2D
-        /// objects, is "1 was filtered out" or "2 were filtered out". No file is written.
+        /// STLOUT, as AutoCAD 2021's console asks it (probed): "Select solids or watertight meshes:", asked again while no
+        /// 3DSOLID is taken, anything else being "1 was filtered out"; then "Create a binary STL file? [Yes/No] &lt;Y&gt;:" and
+        /// the file, which <paramref name="file"/> gives where EXPORT has asked it already. Meshes are not written.
         /// </summary>
-        private static IEnumerable<CadPrompt> StlOut(CadCommandContext c)
+        private static IEnumerable<CadPrompt> StlOut(CadCommandContext c, string file)
         {
-            while (true)
+            var solids = new List<DxfUnknownEntity>();
+
+            while (solids.Count == 0)
             {
                 foreach (
                     CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select solids or watertight meshes"))
@@ -323,7 +332,17 @@ namespace OpenCAD2D
                     yield return prompt;
                 }
 
-                int removed = c.Input.Handles == null ? 0 : c.Input.Handles.Count;
+                IReadOnlyList<string> chosen = c.Input.Handles ?? Array.Empty<string>();
+
+                foreach (string handle in chosen)
+                {
+                    if (c.Document.FindEntity(handle) is DxfUnknownEntity solid && solid.DxfName == "3DSOLID")
+                    {
+                        solids.Add(solid);
+                    }
+                }
+
+                int removed = chosen.Count - solids.Count;
 
                 if (removed > 0)
                 {
@@ -334,6 +353,164 @@ namespace OpenCAD2D
                     );
                 }
             }
+
+            yield return CadPrompt.ForKeyword("Create a binary STL file?", new[] { "Yes", "No" }, "Y");
+            bool binary = !c.Input.Is("No");
+
+            if (file == null)
+            {
+                var asked = new OutFile();
+
+                foreach (
+                    CadPrompt prompt in AskOutFile(
+                        c,
+                        "STLOUT",
+                        "STL File",
+                        CadExportJob.Lithography,
+                        "Enter STL file name",
+                        asked
+                    )
+                )
+                {
+                    yield return prompt;
+                }
+
+                if (asked.Path == null)
+                {
+                    yield break;
+                }
+
+                file = asked.Path;
+            }
+
+            WriteStl(c, solids, file, binary);
+        }
+
+        /// <summary>
+        /// Writes the triangles of solids to an STL file. A chord stands off its surface by no more than the diagonal of the
+        /// box round all the solids over 2 000 times FACETRES, which is what AutoCAD 2021's STLOUT cuts a cylinder by: of radius
+        /// 5 and height 30 at FACETRES 0.5 it gives 28 segments, 108 triangles. Where the solids reach to nought or below along
+        /// an axis, they are moved along it to 0.000001, as AutoCAD moves them. A solid that cannot be cut into triangles is
+        /// named and no file written. Esc stops it in the window.
+        /// </summary>
+        private static void WriteStl(
+            CadCommandContext c,
+            IReadOnlyList<DxfUnknownEntity> solids,
+            string file,
+            bool binary
+        )
+        {
+            double facetres = c.Database.Facetres;
+            Tolerance tolerance = c.Session.Tolerance;
+            var triangles = new List<GeoTriangle3>();
+            GeoPoint3 least = default;
+            string refused = null;
+
+            void Cut(IProgress<double> share, CancellationToken stop)
+            {
+                // Copies are read, on a thread of their own, so that Esc leaves a solid that takes long behind at once.
+                List<DxfUnknownEntity> copies = solids.Select(s => (DxfUnknownEntity)s.Clone()).ToList();
+                var box = new double[6];
+
+                for (int k = 0; k < 6; k++)
+                {
+                    box[k] = k < 3 ? double.PositiveInfinity : double.NegativeInfinity;
+                }
+
+                for (int i = 0; i < copies.Count; i++)
+                {
+                    GeoAabb3 one = Read(copies[i], i, stop, () => copies[i].GeometricExtents);
+
+                    if (refused != null)
+                    {
+                        return;
+                    }
+
+                    box[0] = Math.Min(box[0], one.Min.X);
+                    box[1] = Math.Min(box[1], one.Min.Y);
+                    box[2] = Math.Min(box[2], one.Min.Z);
+                    box[3] = Math.Max(box[3], one.Max.X);
+                    box[4] = Math.Max(box[4], one.Max.Y);
+                    box[5] = Math.Max(box[5], one.Max.Z);
+                }
+
+                least = new GeoPoint3(box[0], box[1], box[2]);
+                double diagonal = new GeoVector3(box[3] - box[0], box[4] - box[1], box[5] - box[2]).Length;
+                double chord = Math.Max(diagonal / (2000.0 * facetres), tolerance.EqualPoint);
+
+                for (int i = 0; i < copies.Count; i++)
+                {
+                    GeoTriangle3[] cut = Read(copies[i], i, stop, () => copies[i].GetTriangles(chord, tolerance));
+
+                    if (refused != null)
+                    {
+                        return;
+                    }
+
+                    triangles.AddRange(cut);
+                    share?.Report((i + 1.0) / copies.Count);
+                }
+            }
+
+            T Read<T>(DxfUnknownEntity copy, int i, CancellationToken stop, Func<T> read)
+            {
+                stop.ThrowIfCancellationRequested();
+                Task<T> task = Task.Run(read);
+
+                try
+                {
+                    task.Wait(stop);
+                    return task.Result;
+                }
+                catch (AggregateException e)
+                    when (e.InnerException is NotSupportedException || e.InnerException is InvalidOperationException)
+                {
+                    refused = "3DSOLID " + solids[i].Handle + " cannot be written: " + e.InnerException.Message;
+                    return default;
+                }
+            }
+
+            try
+            {
+                Action<IProgress<double>, CancellationToken> work = Cut;
+
+                if (!c.Session.FileDialogs || !c.Session.Request("STLOUTRUN", c.Document, work))
+                {
+                    Cut(null, CancellationToken.None);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                c.Write("*Cancel*");
+                return;
+            }
+
+            if (refused != null)
+            {
+                c.Write(refused);
+                c.Write("No STL file was written.");
+                return;
+            }
+
+            var writer = new StlWriter().Add(MovedToPositiveSide(triangles, least, tolerance));
+            WriteOutFile(c, file, binary ? writer.ToBytes() : new UTF8Encoding(false).GetBytes(writer.ToString()));
+        }
+
+        /// <summary>
+        /// The triangles moved up along each axis where the solids reach to nought or below, the least value of the solids there
+        /// 0.000001. AutoCAD 2021 moves by the box of the solids, not of their triangles: the foot of a cylinder of radius 5
+        /// about (500, 0) cut into 55 has its centre at (500, 5.000), its lowest corner at 0.002.
+        /// </summary>
+        private static IEnumerable<GeoTriangle3> MovedToPositiveSide(
+            IReadOnlyList<GeoTriangle3> triangles,
+            GeoPoint3 least,
+            Tolerance tolerance
+        )
+        {
+            double Shift(double value) => value > tolerance.EqualPoint ? 0.0 : 1e-6 - value;
+
+            var shift = new GeoVector3(Shift(least.X), Shift(least.Y), Shift(least.Z));
+            return triangles.Select(t => new GeoTriangle3(t.A + shift, t.B + shift, t.C + shift));
         }
 
         // PSOUT

@@ -14,7 +14,9 @@ namespace OpenCAD2D.Wpf
     /// Puts the main window back where it was closed and notes where it stands as it closes: <see cref="Restore"/> before the
     /// window is shown, <see cref="Capture"/> as it closes. The rectangle is kept in pixels of the virtual screen and the
     /// monitors are read as work areas in the same pixels, so that a monitor removed, or a lower resolution, is seen (the fit is
-    /// <see cref="CadWindowFit"/>). The window itself is placed in device-independent units, the pixels divided by its scale.
+    /// <see cref="CadWindowFit"/>). The window itself is placed in device-independent units, the pixels divided by the scale it
+    /// has before it is shown, and once it has a handle the rectangle is given in pixels again, which a monitor of another scale
+    /// does not change.
     /// </summary>
     internal static class CadWindowPlacer
     {
@@ -94,6 +96,34 @@ namespace OpenCAD2D.Wpf
             window.Width = fitted.Width / scale;
             window.Height = fitted.Height / scale;
             window.WindowState = fitted.IsMaximized ? WindowState.Maximized : WindowState.Normal;
+
+            // The app is aware of each monitor's scale: a window that lands on a monitor of another scale than the one it was
+            // placed by is sized again by that scale. The rectangle is given in pixels once the window has a handle, twice, for
+            // the first may move it to the other monitor and have it sized for that one.
+            void Pin(object sender, EventArgs e)
+            {
+                window.SourceInitialized -= Pin;
+                IntPtr handle = new WindowInteropHelper(window).Handle;
+                WindowState state = window.WindowState;
+                window.WindowState = WindowState.Normal;
+
+                for (int i = 0; i < 2; i++)
+                {
+                    SetWindowPos(
+                        handle,
+                        IntPtr.Zero,
+                        fitted.Left,
+                        fitted.Top,
+                        fitted.Width,
+                        fitted.Height,
+                        NoZOrder | NoActivate
+                    );
+                }
+
+                window.WindowState = state;
+            }
+
+            window.SourceInitialized += Pin;
         }
 
         /// <summary>
@@ -210,7 +240,7 @@ namespace OpenCAD2D.Wpf
             scaleY = dpi.DpiScaleY > 0.0 ? dpi.DpiScaleY : 1.0;
         }
 
-        /// <summary>The system scale a window is laid out at: 1 for 96 dpi, 1.5 for 144 dpi (the app is system-DPI aware, so one scale for every monitor).</summary>
+        /// <summary>The scale a window is laid out at: 1 for 96 dpi, 1.5 for 144 dpi; before it is shown, that of the main monitor.</summary>
         private static double ScaleOf(Window window)
         {
             DpiScaleOf(window, out double scaleX, out _);
@@ -309,6 +339,8 @@ namespace OpenCAD2D.Wpf
             return areas;
         }
 
+        private const uint NoZOrder = 0x0004;
+        private const uint NoActivate = 0x0010;
         private const int PrimaryMonitor = 1;
         private const int MonitorDefaultToNearest = 2;
         private const int RestoreToMaximized = 2;
@@ -365,5 +397,17 @@ namespace OpenCAD2D.Wpf
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GetWindowPlacement(IntPtr window, ref WindowPlacement placement);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetWindowPos(
+            IntPtr window,
+            IntPtr after,
+            int left,
+            int top,
+            int width,
+            int height,
+            uint flags
+        );
     }
 }

@@ -166,6 +166,24 @@ namespace OpenCAD2D.Lisp
             return TryMeasureInk(document, level, out box) && box.Max.X > box.Min.X;
         }
 
+        /// <summary>
+        /// The box <c>(textbox)</c> gives of a TEXT of any font: of its words standing unturned and written forward at the
+        /// origin, its insertion point, the oblique angle kept. False where nothing with a width is measured.
+        /// </summary>
+        internal static bool TryMeasureStandingBox(CadDocument document, DxfDBText text, out GeoAabb3 box)
+        {
+            box = default;
+
+            if (!(text.Clone() is DxfDBText level))
+            {
+                return false;
+            }
+
+            NormalizeForTextBox(level);
+            return (TryMeasureInk(document, level, out box) || TryMeasureBox(document, level, out box))
+                && box.Max.X > box.Min.X;
+        }
+
         // What textbox gives of words standing unturned at the origin, where it is not the library's GeometricExtents: the box
         // of the ink of a TrueType font's letters without the spaces at either end (AutoCAD 2021: " AB " of arial.ttf 5 high
         // from -0.0102 to 8.9461, as "AB"), from the left of the first letter to the right of the last, the four corners

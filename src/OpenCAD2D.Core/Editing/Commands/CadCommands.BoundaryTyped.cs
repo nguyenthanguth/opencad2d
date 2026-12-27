@@ -86,7 +86,8 @@ namespace OpenCAD2D
                     run.Candidates,
                     0.0,
                     0.0,
-                    includeText: false
+                    includeText: false,
+                    climb: ClimbAllowed(c.Session)
                 );
 
                 if (found == null)
