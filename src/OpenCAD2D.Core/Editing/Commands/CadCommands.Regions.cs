@@ -104,17 +104,40 @@ namespace OpenCAD2D
             c.Write(Count(made, "Region", "Regions") + " created.");
         }
 
+        /// <summary>
+        /// The shape of a region of a loop the boundary finder traced, which crosses itself nowhere. The library refuses a
+        /// loop with a spline that comes back to within the tolerance of where it has been with a sharp turn between, as the
+        /// tip of a thin area or of the loop of a spline that crosses itself does: AutoCAD 2021 makes those regions, and they
+        /// are read once more at <see cref="TracedTolerance"/>.
+        /// </summary>
+        private static DxfRegionShape TracedShape(List<DxfCurve> outer, List<List<DxfCurve>> holes, Tolerance tolerance)
+        {
+            try
+            {
+                return DxfRegionShape.Create(outer, holes, tolerance);
+            }
+            catch (ArgumentException)
+                when (tolerance.EqualPoint > TracedTolerance.EqualPoint && outer.Exists(c => c is DxfSpline))
+            {
+                return DxfRegionShape.Create(outer, holes, TracedTolerance);
+            }
+        }
+
+        private static readonly Tolerance TracedTolerance = new Tolerance(1E-7, 1E-9);
+
         private static string RejectedReason(string label, int count) =>
             "    " + label.PadRight(39) + ": " + Count(count, "loop", "loops") + ".";
 
         /// <summary>
         /// Makes a region of each loop, the loops of the holes of it given with it, on the current layer, as one undo step; says why
-        /// where the drawing's version has no regions. How many were made.
+        /// where the drawing's version has no regions. How many were made. A loop without holes whose shape
+        /// <paramref name="shaped"/> holds is not shaped again.
         /// </summary>
         private static int MakeRegions(
             CadCommandContext c,
             IEnumerable<KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>> loops,
-            bool eraseSources = false
+            bool eraseSources = false,
+            IReadOnlyDictionary<List<DxfCurve>, DxfRegionShape> shaped = null
         ) =>
             MakeRegions(
                 c,
@@ -124,7 +147,8 @@ namespace OpenCAD2D
                 closedLoopCount: int.MaxValue,
                 out _,
                 out _,
-                out _
+                out _,
+                shaped
             );
 
         private static int MakeRegions(
@@ -135,7 +159,8 @@ namespace OpenCAD2D
             int closedLoopCount,
             out int selfIntersections,
             out int degreeGreaterThanTwo,
-            out int unableToCover
+            out int unableToCover,
+            IReadOnlyDictionary<List<DxfCurve>, DxfRegionShape> shaped = null
         )
         {
             selfIntersections = 0;
@@ -171,7 +196,12 @@ namespace OpenCAD2D
                 {
                     List<DxfCurve> outerCurves = ExpandForRegion(loop.Key);
                     List<List<DxfCurve>> holeCurves = loop.Value?.Select(ExpandForRegion).ToList();
-                    shapes.Add(DxfRegionShape.Create(outerCurves, holeCurves, tolerance));
+                    shapes.Add(
+                        checkSelfIntersection ? DxfRegionShape.Create(outerCurves, holeCurves, tolerance)
+                        : holeCurves == null && shaped != null && shaped.TryGetValue(loop.Key, out DxfRegionShape ready)
+                            ? ready
+                        : TracedShape(outerCurves, holeCurves, tolerance)
+                    );
 
                     if (eraseSources)
                     {

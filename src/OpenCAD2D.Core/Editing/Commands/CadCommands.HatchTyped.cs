@@ -869,7 +869,7 @@ namespace OpenCAD2D
 
             try
             {
-                DxfRegionShape shape = DxfRegionShape.Create(curves, null, c.Session.Tolerance);
+                DxfRegionShape shape = TracedShape(curves, null, c.Session.Tolerance);
                 return Current(c, DxfUnknownEntity.CreateRegion(shape, c.Database));
             }
             catch (Exception e) when (e is ArgumentException || e is NotSupportedException)

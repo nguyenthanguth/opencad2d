@@ -1392,7 +1392,7 @@ held by (one left, aligned or fitted by its first point), as AutoCAD 2021's prop
 not. Typed at the Command prompt, one U takes back the calls made since the last command
 together with it, as after `entmod`. Of several name and value pairs AutoCAD 2021 takes the first alone, and so
 does the presenter. The tables cover LINE, CIRCLE, ARC, ELLIPSE, SPLINE, POINT, LWPOLYLINE (with `Vertices`), TEXT,
-ATTDEF, ATTRIB, MTEXT, INSERT (with its attributes by tag), dimensions, HATCH, LEADER, multileaders, tables (`Rows`,
+ATTDEF, ATTRIB, MTEXT, INSERT (with its attributes by tag), dimensions, HATCH, LEADER, multileaders, REGION (`Area`, `Normal`, `Perimeter`, `TrimmedArea`, all read only), tables (`Rows`,
 `Columns`, `Cells` and the breaks), 3D solids, viewports, layers, text styles, linetypes and dimension styles. `dumpallproperties` prints as AutoCAD
 does, but lists only what the presenter has.
 
@@ -2607,6 +2607,7 @@ older `vlax-get-property`, `vlax-put-property` and `vlax-invoke-method`, and the
 | a point | `Coordinates` (writable) | |
 | an ellipse | `Center`, `MajorAxis`, `MajorRadius`, `MinorRadius`, `RadiusRatio`, `StartAngle`, `EndAngle` (writable), `MinorAxis`, `StartPoint`, `EndPoint`, `Area` | |
 | a spline | `ControlPoints`, `FitPoints` (writable), `Degree`, `Closed`, `Area`, `IsPeriodic`, `IsPlanar` | |
+| a region | `Area`, `Perimeter`, `Centroid` (two numbers in the UCS; `Region is not on the UCS plane` where it is off that plane), `Normal`, none writable | |
 | a text | `TextString`, `Height`, `Rotation`, `StyleName`, `InsertionPoint`, `TextAlignmentPoint`, `Alignment`, `ScaleFactor`, `ObliqueAngle` (all writable; `Rotation` read only on aligned and fitted words, as in `setpropertyvalue`) | `FieldCode` |
 | an MText | `TextString`, `Height`, `Rotation`, `StyleName`, `InsertionPoint`, `Width`, `AttachmentPoint` (all writable) | `FieldCode` |
 | a block reference | `Name`, `InsertionPoint`, `Rotation`, `XScaleFactor`, `YScaleFactor`, `ZScaleFactor` (all writable), `EffectiveName`, `HasAttributes`, `IsDynamicBlock` | `GetAttributes`, `GetConstantAttributes`, `GetDynamicBlockProperties`, `ResetBlock`, `ConvertToStaticBlock` |

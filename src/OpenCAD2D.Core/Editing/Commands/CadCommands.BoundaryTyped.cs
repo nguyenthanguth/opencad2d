@@ -44,6 +44,9 @@ namespace OpenCAD2D
             var picked = new List<IReadOnlyList<CadBoundaryLoop>>();
             var pendingLoops = new List<CadBoundaryLoop>();
             var pendingRegions = new List<KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>>();
+            // The shapes the loops were checked by, which their regions are made of: a shape of a wheel of 1,000 teeth takes
+            // over a second to make.
+            var shaped = new Dictionary<List<DxfCurve>, DxfRegionShape>();
 
             while (true)
             {
@@ -132,7 +135,7 @@ namespace OpenCAD2D
                         // Verify the curves form a valid region whose area agrees with the traced boundary loop.
                         try
                         {
-                            DxfRegionShape check = DxfRegionShape.Create(curves, null, c.Session.Tolerance);
+                            DxfRegionShape check = TracedShape(curves, null, c.Session.Tolerance);
                             double tol = Math.Max(c.Session.Tolerance.EqualPoint, 1E-9);
                             double areaTol = Math.Max(
                                 tol * tol + tol * Math.Sqrt(Math.Max(loop.Area, 1.0)) * 10.0,
@@ -150,6 +153,8 @@ namespace OpenCAD2D
                                 unsupported = true;
                                 break;
                             }
+
+                            shaped[curves] = check;
                         }
                         catch (ArgumentException)
                         {
@@ -173,7 +178,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    int made = MakeRegions(c, regionCurves);
+                    int made = MakeRegions(c, regionCurves, shaped: shaped);
                     c.Write(made > 0 ? "BOUNDARY created " + Count(made, "region", "regions") : "No region was made.");
                     continue;
                 }
@@ -205,7 +210,7 @@ namespace OpenCAD2D
             // Enter: the regions and the polylines of every area picked, each kind as one undo step.
             if (pendingRegions.Count > 0)
             {
-                int made = MakeRegions(c, pendingRegions);
+                int made = MakeRegions(c, pendingRegions, shaped: shaped);
                 c.Write(made > 0 ? "BOUNDARY created " + Count(made, "region", "regions") : "No region was made.");
             }
 
