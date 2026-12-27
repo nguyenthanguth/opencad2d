@@ -52,6 +52,36 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(made.Rotation, shown.Rotation, 6);
         }
 
+        // 1,000 texts drawn readable took 45 ms a cursor move: above 200 they are mirrored as they are.
+        [Theory]
+        [InlineData(200, 0, 200)]
+        [InlineData(201, 201, 0)]
+        public void AboveTheLimitTheWordsAreMirroredAsTheyAre(int count, int moved, int drawn)
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            database.Mirrtext = false;
+
+            for (int i = 0; i < count; i++)
+            {
+                database.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(10 * i, 0, 0),
+                        Height = 2.5,
+                        TextString = "A",
+                    }
+                );
+            }
+
+            CadCommandSession session = Session(CadDocument.From(database, "many.dxf"));
+            string[] words = database.ModelSpace.Select(e => e.Handle).ToArray();
+            Run(session, "MIRROR", words, Enter, P(0, 0));
+            CadPreview preview = session.Prompt.Preview;
+
+            Assert.Equal(moved, preview.Handles.Count);
+            Assert.Equal(drawn, preview.Items(P(0, 10)).OfType<DisplayText2>().Count());
+        }
+
         [Fact]
         public void WithMirrtextOneTheWordsAreMirroredWithTheRest()
         {

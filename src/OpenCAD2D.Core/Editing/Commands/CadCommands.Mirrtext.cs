@@ -41,9 +41,21 @@ namespace OpenCAD2D
                 : Readable(document, entity, mirror, tolerance);
         }
 
+        // What the readable picture of one object costs a cursor move, in that of a TEXT (about 0.05 ms): 3 for an MTEXT, 5 for
+        // an INSERT with attributes, 10 for a dimension or a multileader, whose picture is drawn anew; and the most drawn so.
+        private static int ReadableCost(DxfEntity entity) =>
+            entity is DxfDimension || entity is DxfMLeader ? 10
+            : entity is DxfBlockReference ? 5
+            : entity is DxfMText ? 3
+            : 1;
+
+        private const int ReadablePreviewLimit = 200;
+
         /// <summary>
         /// The preview of MIRROR, from the first point of its line to the cursor. With MIRRTEXT 0 the objects that hold words are
-        /// drawn as the command will make them, readable, and the rest mirrored as they are.
+        /// drawn as the command will make them, readable, and the rest mirrored as they are. Where they are more than a cursor
+        /// move can draw so within a frame, as 200 texts or 20 dimensions, all are mirrored as they are, as AutoCAD 2021 leaves
+        /// out what drags too slowly.
         /// </summary>
         private static CadPreview MirrorPreview(CadCommandContext c, GeoPoint2 first)
         {
@@ -54,6 +66,7 @@ namespace OpenCAD2D
 
             var plain = new List<string>();
             var words = new List<string>();
+            int cost = 0;
 
             foreach (string handle in c.Selected)
             {
@@ -65,7 +78,21 @@ namespace OpenCAD2D
                     || entity is DxfMLeader
                     || entity is DxfTolerance
                     || (entity is DxfBlockReference insert && insert.Attributes().Count > 0);
-                (held && !c.Database.Mirrtext ? words : plain).Add(handle);
+                if (held && !c.Database.Mirrtext)
+                {
+                    words.Add(handle);
+                    cost += ReadableCost(entity);
+                }
+                else
+                {
+                    plain.Add(handle);
+                }
+            }
+
+            if (cost > ReadablePreviewLimit)
+            {
+                plain.AddRange(words);
+                words.Clear();
             }
 
             return words.Count == 0

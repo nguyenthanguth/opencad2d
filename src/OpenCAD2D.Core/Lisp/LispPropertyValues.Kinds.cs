@@ -1558,7 +1558,12 @@ namespace OpenCAD2D.Lisp
                     DxfDimStyleTableRecord style = Document.Database.DimStyleTable.FirstOrDefault(r =>
                         Same(r.Handle, v)
                     ) ?? throw Fail();
-                    Redraw<DxfDimension>("Dim style", x => x.DimensionStyleName = style.Name);
+                    // AutoCAD 2021 drops the overrides, given the style the dimension has too.
+                    Redraw<DxfDimension>("Dim style", x =>
+                    {
+                        x.DimensionStyleName = style.Name;
+                        x.SetFromStyle();
+                    });
                 }
             );
             t.Point(

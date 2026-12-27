@@ -292,41 +292,47 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ARoutineThatRunsACommandThatChangedNothing_IsAStepWorded_GroupAndItsName()
+        public void ARoutineThatRunsACommandThatChangedNothing_LeavesItsGroupOpen()
         {
             CadDocument document = Blank();
             CadCommandSession session = Start(document);
             session.Feed("(defun c:te () (command \"DIST\" \"0,0\" \"1,1\") (princ))");
             session.Feed("(defun c:tn () (princ))");
-            Run(session, "TN");
             Run(session, "TE");
+            Run(session, "TN");
 
-            // AutoCAD 2021 (l1, l2): TE is a step "GROUP TE", for U and for REDO; TN, which ran no command, is none.
+            // AutoCAD 2021's console: U writes "TE" and takes the word alone, so REDO has nothing; the next U writes "GROUP".
+            // TN, run after it, is no step.
             Run(session, "U");
-            Assert.Equal("GROUP TE", Said(session));
+            Assert.Equal("TE", Said(session));
             Run(session, "REDO");
-            Assert.Equal("Everything has been redone", Said(session));
-            Assert.Equal("GROUP TE", SaidBefore(session));
+            Assert.Equal("Nothing to redo", Said(session));
             Run(session, "U");
+            Assert.Equal("GROUP", Said(session));
             Run(session, "U");
             Assert.Equal("Everything has been undone", Said(session));
         }
 
         [Fact]
-        public void ACommandTypedAsAForm_IsAStepWorded_GroupAndTheLispExpression()
+        public void ACommandTypedAsAForm_LeavesItsGroupOpen()
         {
             CadDocument document = Blank();
             CadCommandSession session = Start(document);
             int position = document.UndoPosition;
 
-            // AutoCAD 2021 (l5, l8, l9): (command "ID" "2,2") typed is a step "GROUP (Lisp Expression)"; (princ "x") is none.
+            // AutoCAD 2021's console: (command "ID" "2,2") typed is one step, U writes "(Lisp Expression)" and the next U
+            // "GROUP"; (princ "x") is none.
             session.Feed("(princ \"x\")");
             Assert.Equal(position, document.UndoPosition);
             session.Feed("(command \"ID\" \"2,2\")");
             Assert.Equal(position + 1, document.UndoPosition);
             Run(session, "U");
+            Assert.Equal("(Lisp Expression)", Said(session));
+            Run(session, "U");
+            Assert.Equal("GROUP", Said(session));
+            Run(session, "U");
 
-            Assert.Equal("GROUP (Lisp Expression)", Said(session));
+            Assert.Equal("Everything has been undone", Said(session));
         }
 
         [Fact]

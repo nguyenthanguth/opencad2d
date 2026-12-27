@@ -322,7 +322,7 @@ namespace OpenCAD2D
                     && !string.Equals(Current.Name, "AUDIT", StringComparison.OrdinalIgnoreCase);
                 bool alone = Document.GroupLeftOpen != null || Document.IsUndoGroupOpen;
 
-                if (leaves && alone)
+                if (leaves && (alone || Document.UndoControl == CadUndoControl.One))
                 {
                     last.StandsAlone = true;
                 }

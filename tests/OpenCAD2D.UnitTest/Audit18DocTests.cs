@@ -394,7 +394,7 @@ namespace OpenCAD2D.UnitTest
             block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
             CadDocument doc = CadDocument.From(db, "bm.dxf");
 
-            // 1) Discard reverts in-memory setting (PDFFRAME) and layer history.
+            // 1) Discard keeps a variable of the drawing (PDFFRAME), as AutoCAD 2021's keeps DIMTXT, and reverts layer history.
             Assert.Equal(1, doc.PdfFrame);
             Assert.True(doc.OpenBlockEditor("B1").Succeeded);
             Start(doc, "PDFFRAME", "0");
@@ -402,7 +402,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(CadLayerEditor.SetColor(doc, "0", 1).Succeeded);
 
             Assert.True(doc.CloseBlockEditor(false).Succeeded);
-            Assert.Equal(1, doc.PdfFrame);
+            Assert.Equal(0, doc.PdfFrame);
             Assert.False(doc.RestorePreviousLayers(new List<string>()).Succeeded);
 
             // 2) Merge (BSAVE) preserves LayerHistory on Undo of BEDIT.

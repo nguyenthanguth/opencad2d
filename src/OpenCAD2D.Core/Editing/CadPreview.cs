@@ -893,6 +893,10 @@ namespace OpenCAD2D
             GeoPoint2? last = null;
             IReadOnlyList<DisplayItem2> drawn = NoItems;
 
+            // The copies erased stay in their drawing: past this many it is made anew.
+            const int Spent = 5000;
+            int erased = 0;
+
             var preview = new CadPreview(c.Session, null, Sorted(plain), OneMove(move), true)
             {
                 _forget = () =>
@@ -917,8 +921,9 @@ namespace OpenCAD2D
                         return drawn;
                     }
 
-                    if (copy == null)
+                    if (copy == null || erased > Spent)
                     {
+                        erased = 0;
                         originals = words.Select(document.FindEntity).Where(e => e != null).ToArray();
                         copy = new DxfDatabase(document.Database.Version);
                         pristine = document.Database.WblockCloneObjects(originals, copy.ModelSpace);
@@ -937,6 +942,8 @@ namespace OpenCAD2D
                         {
                             gone.Erase();
                         }
+
+                        erased += shown.Length;
                     }
 
                     shown = new DxfEntity[originals.Length];

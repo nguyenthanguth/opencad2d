@@ -58,6 +58,63 @@ namespace OpenCAD2D.UnitTest
         private static bool HasOverrides(DxfEntity entity) =>
             entity.GetXDataForApplication("ACAD")?.Any(x => x.Value as string == "DSTYLE") == true;
 
+        // AutoCAD 2021 (setpropertyvalue DimensionStyle): a dimension loses its overrides, the style it has given again too.
+        [Fact]
+        public void SetpropertyvalueOfADimensionsStyleDropsItsOverrides()
+        {
+            CadCommandSession session = Start();
+            Run(session, "DIMLINEAR", P(0, 0), P(100, 0), P(50, 20));
+            Run(session, "(command \"_.DIMOVERRIDE\" \"DIMTXT\" \"4\" \"\" (entlast) \"\")");
+
+            Say(session, "(setpropertyvalue (entlast) \"DimensionStyle\" (tblobjname \"DIMSTYLE\" \"BIG\"))");
+
+            DxfDimension dimension = session.Document.ModelSpace.Block.OfType<DxfDimension>().Single();
+            Assert.Equal("BIG", dimension.DimensionStyleName);
+            Assert.False(HasOverrides(dimension));
+            Assert.Contains(dimension.DimBlock.OfType<DxfMText>(), t => Math.Abs(t.TextHeight - 7.0) < 1e-9);
+        }
+
+        [Fact]
+        public void AToleranceReadsAndTakesItsStyle()
+        {
+            CadCommandSession session = Start();
+            Say(
+                session,
+                "(entmake '((0 . \"TOLERANCE\") (100 . \"AcDbEntity\") (100 . \"AcDbFcf\") (3 . \"Standard\") (10 0.0 0.0 0.0) (1 . \"0.1\")))"
+            );
+
+            Assert.Equal("\"Standard\"", Say(session, "(vla-get-StyleName " + Object + ")"));
+            Say(session, "(vla-put-StyleName " + Object + " \"big\")");
+
+            Assert.Equal("\"BIG\"", Say(session, "(vla-get-StyleName " + Object + ")"));
+        }
+
+        // AutoCAD 2021: rows grow to the words of the new style, a cell's own height stays.
+        [Fact]
+        public void ATableIsDrawnInTheStyleItIsGiven()
+        {
+            CadCommandSession session = Start();
+            CadTableStyleEditor.Add(session.Document, "BIGT", "Standard");
+            CadTableStyleEditor.Find(session.Document.Database, "BIGT").SetTextHeight(9.0, DxfRowType.DataRow);
+            Run(session, "-TABLE", "3", "3", P(0, 100), Esc);
+            DxfTable table = session.Document.ModelSpace.Block.OfType<DxfTable>().Single();
+            double height = table.Height;
+
+            Say(session, "(vla-put-StyleName " + Object + " \"BIGT\")");
+
+            table = session.Document.ModelSpace.Block.OfType<DxfTable>().Single(t => !t.IsErased);
+            Assert.True(table.Height > height + 1.0, table.Height + " was " + height);
+            double grown = table.Height;
+
+            // What a form changes after a command is one step with it: U takes the table too, REDO puts both back.
+            Run(session, "U");
+            Assert.DoesNotContain(session.Document.ModelSpace.Block.OfType<DxfTable>(), t => !t.IsErased);
+            Run(session, "REDO");
+            table = session.Document.ModelSpace.Block.OfType<DxfTable>().Single(t => !t.IsErased);
+            Assert.Equal("BIGT", table.TableStyleName);
+            Assert.Equal(grown, table.Height, 6);
+        }
+
         [Fact]
         public void AStyleTheDrawingHasNotIsKeyNotFound()
         {

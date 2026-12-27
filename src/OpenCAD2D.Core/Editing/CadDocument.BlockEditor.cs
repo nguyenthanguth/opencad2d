@@ -489,7 +489,9 @@ namespace OpenCAD2D
 
             RestoreDiscardState(editor);
             RestoreSessionStart(editor);
-            Discard(target);
+
+            // The block opened goes back as closing without saving puts it, what else was made in the editor kept.
+            DiscardBlock(editor, name);
             editor.Space.IsBlockEditor = false;
             CadEditResult result = ApplyEdit(
                 "BSAVEAS",
@@ -504,6 +506,9 @@ namespace OpenCAD2D
                 {
                     if (savedSteps != null)
                     {
+                        // The step that kept the rest goes with it.
+                        _steps.RemoveRange(target, _steps.Count - target);
+                        _states.RemoveRange(target + 1, _states.Count - target - 1);
                         _steps.AddRange(savedSteps);
                         _states.AddRange(savedStates);
                         _position = _steps.Count;
@@ -951,12 +956,12 @@ namespace OpenCAD2D
             );
 
         /// <summary>
-        /// BCLOSE with Discard: the block's definition alone goes back, as AutoCAD 2021 takes it back. The styles, layers, blocks
-        /// and variables made or changed in the editor stay (<see cref="CadBlockRestore"/>), as one step "BEDIT" that U takes
-        /// back; where the session changed the block alone, the drawing is read back and no step stays. Model space open as
-        /// &lt;Current Drawing&gt; is read back whole.
+        /// BCLOSE with Discard, and BSAVEAS for the block it was opened on: that block's definition alone goes back, as AutoCAD
+        /// 2021 takes it back. The styles, layers, blocks and variables made or changed in the editor stay
+        /// (<see cref="CadBlockRestore"/>), as one step "BEDIT" that U takes back; where the session changed the block alone, the
+        /// drawing is read back and no step stays. Model space open as &lt;Current Drawing&gt; is read back whole.
         /// </summary>
-        private void DiscardBlock(CadBlockEditor editor)
+        private void DiscardBlock(CadBlockEditor editor, string saveAs = null)
         {
             int target = editor.DiscardTarget;
             byte[] kept = null;
@@ -969,7 +974,7 @@ namespace OpenCAD2D
 
                 if (block != null)
                 {
-                    kept = CadBlockRestore.Restore(Snapshot().Unpack(), _states[target].Bytes.Unpack(), block);
+                    kept = CadBlockRestore.Restore(Snapshot().Unpack(), _states[target].Bytes.Unpack(), block, saveAs);
                 }
             }
 

@@ -695,7 +695,7 @@ namespace OpenCAD2D
         private static string RoutineLabel(CadUndoStep step, bool redo) =>
             step.Routine == null ? step.Name
             : step.WordedAsGroup ? "GROUP"
-            : step.StandsAlone && !redo ? step.Routine
+            : step.StandsAlone ? step.Routine
             : redo || step.IsEmpty ? "GROUP " + step.Routine
             : step.Routine + " GROUP";
 

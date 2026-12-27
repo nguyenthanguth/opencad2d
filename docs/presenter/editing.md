@@ -322,7 +322,8 @@ and IMAGECLIP, MVIEW, a unit cell) draws the rectangle of the two corners, in th
 the first corner to the cursor. A prompt that draws a preview of its own (RECTANG, MTEXT, TABLE) draws that alone.
 
 EXPLODE of a mirrored INSERT leaves its TEXT as MIRRTEXT says, as AutoCAD 2021 does: readable at 0, the justified ones
-and a TEXT on the left of its baseline too, and backwards at 1. MIRROR follows the drawing's MIRRTEXT, as AutoCAD 2021 does, in its preview too. At 0, AutoCAD's default, a TEXT, an MTEXT and the attributes
+and a TEXT on the left of its baseline too, and backwards at 1. MIRROR follows the drawing's MIRRTEXT, as AutoCAD 2021 does, in its preview too (a selection of more than 200 texts, or
+20 dimensions, is previewed mirrored as it is, so that the cursor keeps up). At 0, AutoCAD's default, a TEXT, an MTEXT and the attributes
 of an INSERT stay readable: the box of their words is mirrored, and they read within the half of the circle they read in
 before. "ABC" 2.5 high turned 30 degrees at the origin, mirrored across the line y = 10, reads at 330 degrees from
 (-1.25, 17.835); turned 120 degrees and mirrored across an upright, it reads at 240. A text aligned between (0, 0) and
@@ -3775,8 +3776,9 @@ copies of the rest, and for a panel of that one action reset its Width to 100, a
 and goes on with it, the one opened left as it was. BCLOSE (BC) asks `Save changes to DOOR? [Save/Discard/Cancel]
 <Save>:` of a block with changes not saved; Discard puts the block's definition back as it stood when the block was opened
 or last saved, so a new block never saved is not made, and leaves the rest of the drawing as it stands, as AutoCAD 2021
-does: a layer, a text style or DIMTXT set in the editor stays, as one step `BEDIT` that U takes back. Model space open as
-`<Current Drawing>` is read back whole. A door of one line given a second and saved shows both in every INSERT,
+does: a layer, a text style or DIMTXT set in the editor stays, as one step `BEDIT` that U takes back. A layer, linetype,
+style or block the definition as opened needs comes back with it where the editor purged it, and one renamed there keeps
+its new name. BSAVEAS keeps the rest the same way. Model space open as `<Current Drawing>` is read back whole. A door of one line given a second and saved shows both in every INSERT,
 and one undo after BCLOSE takes the session back. Commands that leave the block or work on another space (BEDIT, -BEDIT,
 REFEDIT, -REFEDIT, REFSET, REFCLOSE, XREF, -XREF, XATTACH, IMAGEATTACH, PDFATTACH, -PDFATTACH, EXTERNALREFERENCES, LAYOUT,
 PLOT, -PLOT, PREVIEW, PAGESETUP, -PAGESETUP, EXPORTPDF, PUBLISH, -PUBLISH, MSPACE, PSPACE, MVIEW, VPORTS, -VPORTS, QSAVE,
@@ -4136,7 +4138,9 @@ AutoLISP form, or a routine, whose `(command ...)` changed nothing and selected 
 nothing, a command cancelled) leaves a group of its own open until the next command, as AutoCAD 2021 does, and UNDOCTL
 reads 13: after LINE, LINE and `(command "_.REGEN")`, `UNDO 3` and UNDO Back write `(Lisp Expression)` and stop with
 `Start of Group encountered.` with both lines left, U writes `(Lisp Expression)`, the next U `GROUP`, neither taking
-anything visible, and the third takes the line. A mark UNDO Mark sets while such a group is open goes with it. A second
+anything visible, and the third takes the line. A mark UNDO Mark sets while such a group is open goes with it. The next
+such form closes the group and is a step by itself, which U and REDO write as `(Lisp Expression)` alone; under UNDO
+Control One, which keeps no group, the form's own step is written so. A second
 BEgin closes the group open and starts a new
 one; End with no group open says nothing. Control asks `Enter an UNDO control option [All/None/One/Combine/Layer] <All>:`:
 None turns U off (`U command disabled.  Use UNDO command to turn it on`), REDO off (`REDO command disabled. Use UNDO C to

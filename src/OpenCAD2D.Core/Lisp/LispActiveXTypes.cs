@@ -958,13 +958,15 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// <c>StyleName</c> of a dimension, a leader, a multileader and a table, as AutoCAD 2021 has it: a dimension is drawn in
-        /// the style with its overrides gone, even given the style it has; a leader and a multileader keep what they override.
+        /// <c>StyleName</c> of a dimension, a leader, a tolerance, a multileader and a table, as AutoCAD 2021 has it: a dimension
+        /// is drawn in the style with its overrides gone, even given the style it has; a leader, a tolerance and a multileader keep
+        /// what they override.
         /// </summary>
         private void RegisterStyleNameMembers()
         {
             Func<LispVlaObject, bool> dimension = Dimensions();
             Func<LispVlaObject, bool> leader = OfInterfaces("IAcadLeader");
+            Func<LispVlaObject, bool> tolerance = OfInterfaces("IAcadTolerance");
             Func<LispVlaObject, bool> mleader = OfInterfaces("IAcadMLeader");
             Func<LispVlaObject, bool> table = OfInterfaces("IAcadTable");
 
@@ -1010,6 +1012,18 @@ namespace OpenCAD2D.Lisp
                     Set<DxfLeader>(o, "Dim style", e => e.DimensionStyleName = style);
                 }
             );
+            // AutoCAD 2021 keeps the overrides of a tolerance, as it does a leader's.
+            Property(
+                "StyleName",
+                tolerance,
+                o => As<DxfTolerance>(o).DimensionStyleName,
+                LispAxType.String,
+                (o, v) =>
+                {
+                    string style = DimensionStyle(v);
+                    Set<DxfTolerance>(o, "Dim style", e => e.DimensionStyleName = style);
+                }
+            );
             Property(
                 "StyleName",
                 mleader,
@@ -1031,7 +1045,13 @@ namespace OpenCAD2D.Lisp
                 {
                     DxfTableStyle style = CadTableStyleEditor.Find(Document.Database, (string)v)
                         ?? throw Automation("Key not found");
-                    Set<DxfTable>(o, "Table style", e => e.TableStyle = style);
+                    Set<DxfTable>(o, "Table style", e =>
+                    {
+                        e.TableStyle = style;
+
+                        // Its picture drawn in the style, its rows grown to the words, as setpropertyvalue draws it.
+                        CadTableEditor.Redraw(e, CadDocument.Showing(Document.Database));
+                    });
                 }
             );
         }
