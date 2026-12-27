@@ -282,7 +282,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The boundary entities of an in-memory <see cref="CadBoundaryLoop"/> (for HPBOUNDRETAIN fallback when ACIS
-        /// region creation is unavailable, such as closed splines or R12 drawings).
+        /// region creation is unavailable, such as R12 drawings).
         /// </summary>
         internal static List<DxfEntity> BoundaryEntitiesOfLoop(CadBoundaryLoop loop, Tolerance tolerance)
         {
@@ -604,11 +604,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The boundary curves of loop <paramref name="loopIndex"/> of <paramref name="hatch"/> suitable for
-        /// <see cref="DxfRegionShape.Create"/> (polylines, lines, arcs, whole ellipses and partial elliptic arcs);
-        /// null when the hatch is tilted or the loop contains a spline edge (not supported in ACIS region creation by
-        /// GeometryHelper).
+        /// <see cref="DxfRegionShape.Create"/> (polylines, lines, arcs, whole ellipses, partial elliptic arcs and splines);
+        /// null when the hatch is tilted or the loop holds an edge of another kind.
         /// </summary>
-        internal static List<DxfCurve> RegionCurvesOf(DxfHatch hatch, int loopIndex)
+        internal static List<DxfCurve> RegionCurvesOf(DxfHatch hatch, int loopIndex, Tolerance tolerance)
         {
             if (!IsFlatPlan(hatch))
             {
@@ -667,6 +666,9 @@ namespace OpenCAD2D
                         break;
                     case GeoEdge3 edge:
                         curves.Add(EdgePolyline(edge));
+                        break;
+                    case GeoSpline3 spline:
+                        curves.Add(SplineOf(spline, tolerance));
                         break;
                     default:
                         return null;

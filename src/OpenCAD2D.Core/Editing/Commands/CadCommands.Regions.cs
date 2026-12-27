@@ -14,12 +14,12 @@ namespace OpenCAD2D
     internal static partial class CadCommands
     {
         /// <summary>
-        /// REGION: "Select objects:", then every closed loop the objects make: a circle, a whole ellipse or a closed polyline
-        /// (lightweight or heavy 2D, including curve-fitted and spline-fitted) alone, and coplanar lines, arcs, elliptical arcs
-        /// and open polylines that close simple planar faces after pruning dangling tails, each loop a region of its own (a
+        /// REGION: "Select objects:", then every closed loop the objects make: a circle, a whole ellipse, a closed spline or a
+        /// closed polyline (lightweight or heavy 2D, including curve-fitted and spline-fitted) alone, and coplanar lines, arcs,
+        /// elliptical arcs, open splines and open polylines that close simple planar faces after pruning dangling tails, each loop a region of its own (a
         /// circle inside a rectangle is a second region, not a hole), with AutoCAD 2021's loop extraction and rejection counts,
-        /// the regions made as one undo step. Objects that close no loop, and a closed spline, which ACIS holds as a spline
-        /// surface the presenter does not write, make none.
+        /// the regions made as one undo step. Objects that close no loop, and a closed spline that crosses itself or has a
+        /// cusp, make none.
         /// </summary>
         private static IEnumerable<CadPrompt> Region(CadCommandContext c)
         {
@@ -43,6 +43,17 @@ namespace OpenCAD2D
                 out int closedLoopCount
             );
 
+            if (splines > 0)
+            {
+                c.Write(
+                    Count(
+                        splines,
+                        "closed, degenerate or unsupported object",
+                        "closed, degenerate or unsupported objects"
+                    ) + " rejected."
+                );
+            }
+
             if (allOpenCollinear)
             {
                 c.Write("All open edges cannot be colinear.");
@@ -55,15 +66,6 @@ namespace OpenCAD2D
             else
             {
                 c.Write(Count(loops.Count, "loop", "loops") + " extracted.");
-            }
-
-            if (splines > 0)
-            {
-                c.Write(
-                    Count(splines, "closed spline", "closed splines")
-                        + (splines == 1 ? " was" : " were")
-                        + " not made a region: the presenter does not write the spline surfaces of ACIS."
-                );
             }
 
             int made = MakeRegions(
@@ -257,7 +259,7 @@ namespace OpenCAD2D
         /// <param name="document">The document.</param>
         /// <param name="handles">The handles of the objects.</param>
         /// <param name="tolerance">The tolerance: ends within its point tolerance meet.</param>
-        /// <param name="splines">How many closed splines were passed over.</param>
+        /// <param name="splines">How many splines closed on themselves bound no region, as one that crosses itself.</param>
         internal static List<List<DxfCurve>> RegionLoops(
             CadDocument document,
             IEnumerable<string> handles,
@@ -296,8 +298,20 @@ namespace OpenCAD2D
                     case DxfPolyline2d old when old.Closed && old.Cast<DxfVertex2d>().Skip(1).Any():
                         loops.Add(new List<DxfCurve> { old });
                         break;
-                    case DxfSpline spline when spline.Closed:
-                        splines++;
+                    case DxfSpline spline when spline.Closed || spline.StartPoint.IsEqualTo(spline.EndPoint, tolerance):
+                        // A spline closed on itself is a loop of its own, where it makes one: one that crosses itself does not.
+                        if (BoundsRegion(spline, tolerance))
+                        {
+                            loops.Add(new List<DxfCurve> { spline });
+                        }
+                        else
+                        {
+                            splines++;
+                        }
+
+                        break;
+                    case DxfSpline curve:
+                        open.Add(curve);
                         break;
                     case DxfLine line:
                         // A line whose ends meet bounds nothing, and both its ends at one corner would make that corner a meeting of
@@ -341,6 +355,20 @@ namespace OpenCAD2D
             return loops;
         }
 
+        /// <summary>Whether the library makes a region of the spline alone; a spline that crosses itself or has a cusp makes none.</summary>
+        private static bool BoundsRegion(DxfSpline spline, Tolerance tolerance)
+        {
+            try
+            {
+                DxfRegionShape.Create(new[] { spline }, null, tolerance);
+                return true;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
+
         /// <summary>
         /// Expands spline-fitted or curve-fitted heavy 2D polylines into their drawn <see cref="DxfLine"/> and <see cref="DxfArc"/>
         /// segments so <see cref="DxfRegionShape.Create"/> accepts them (its converter rejects spline-fitted heavy polylines).
@@ -365,16 +393,16 @@ namespace OpenCAD2D
             return expanded;
         }
 
-        /// <summary>True when there is at least one curve and every curve is a <see cref="DxfLine"/> on one 3D line.</summary>
+        /// <summary>True when there is at least one curve and every curve is a <see cref="DxfLine"/> or a spline on one 3D line.</summary>
         private static bool AllCollinearLines(IReadOnlyList<DxfCurve> open, Tolerance tolerance)
         {
-            if (open.Count == 0 || !(open[0] is DxfLine first))
+            if (open.Count == 0 || !(open[0] is DxfLine || open[0] is DxfSpline))
             {
                 return false;
             }
 
-            GeoPoint3 origin = first.StartPoint;
-            GeoVector3 span = first.EndPoint - origin;
+            GeoPoint3 origin = open[0].StartPoint;
+            GeoVector3 span = open[0].EndPoint - origin;
             double length = span.Length;
 
             if (!(length > tolerance.EqualPoint))
@@ -386,15 +414,17 @@ namespace OpenCAD2D
 
             foreach (DxfCurve curve in open)
             {
-                if (!(curve is DxfLine line))
+                if (!(curve is DxfLine || curve is DxfSpline))
                 {
                     return false;
                 }
 
-                if (
-                    (line.StartPoint - origin).CrossProduct(dir).Length > tolerance.EqualPoint
-                    || (line.EndPoint - origin).CrossProduct(dir).Length > tolerance.EqualPoint
-                )
+                // A spline is on the line where its control points are.
+                IEnumerable<GeoPoint3> points = curve is DxfSpline spline
+                    ? spline.ControlPoints
+                    : new[] { curve.StartPoint, curve.EndPoint };
+
+                if (points.Any(p => (p - origin).CrossProduct(dir).Length > tolerance.EqualPoint))
                 {
                     return false;
                 }
@@ -464,6 +494,11 @@ namespace OpenCAD2D
                 {
                     pts.Add(curve.StartPoint);
                     pts.Add(curve.EndPoint);
+
+                    if (curve is DxfSpline spline)
+                    {
+                        pts.AddRange(spline.ControlPoints);
+                    }
                 }
 
                 origin = pts[0];
@@ -546,6 +581,13 @@ namespace OpenCAD2D
                             || !InPlane(ellipse.EndPoint)
                             || !SameNormal(ellipse.Normal)
                         )
+                        {
+                            return false;
+                        }
+
+                        break;
+                    case DxfSpline spline:
+                        if (!spline.ControlPoints.All(InPlane))
                         {
                             return false;
                         }
