@@ -4,6 +4,20 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** A typed AutoLISP form, or a routine, whose `(command ...)` changed nothing (REGEN, DIST, ID, an ERASE of
+nothing, a command cancelled) leaves its undo group open until the next command, as AutoCAD 2021 does: `UNDO 2` and more
+and UNDO Back stop there with "Start of Group encountered.", U writes "(Lisp Expression)" and then "GROUP" and takes
+nothing visible with either, and UNDOCTL reads 13. After LINE, LINE and `(command "_.REGEN")`, `UNDO 3` took both lines.
+
+**CHANGED.** BCLOSE with Discard takes back the block's definition alone, as AutoCAD 2021 does: layers, styles and
+variables made or changed in the Block Editor stay, as one step that U takes back. It took back the whole drawing.
+
+**NEW.** `vla-get-StyleName` and `vla-put-StyleName` of a dimension, a leader, a multileader and a table. A dimension is
+drawn in the style with its overrides gone, even given the style it has; a leader keeps its overrides, and a multileader
+the values it has of its own while it takes the rest from the new style.
+
+**FIXED.** MIRROR's preview keeps words readable with MIRRTEXT 0, as the result does; it showed them mirrored.
+
 **CHANGED.** U, UNDO, REDO and MREDO let go of the objects selected before them, as AutoCAD 2021 does: after `SELECT L`
 and U, ERASE asks "Select objects:"; it took the object SELECT had taken.
 

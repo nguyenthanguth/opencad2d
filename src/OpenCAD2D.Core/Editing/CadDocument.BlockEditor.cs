@@ -15,8 +15,8 @@ namespace OpenCAD2D
     /// <remarks>
     /// The edits are written into the block at once and each is a step of undo, as in AutoCAD; undo stops at the state the
     /// block was opened or last saved in. Save Block (BSAVE) makes them final: the steps of the session so far become one,
-    /// "BEDIT", and every INSERT of the block is drawn anew; closing without saving reads the drawing back as it stood when the
-    /// block was opened or last saved. After the editor closes, one undo takes back the whole session. A door of 4 objects
+    /// "BEDIT", and every INSERT of the block is drawn anew; closing without saving puts the block's definition back as it
+    /// stood when the block was opened or last saved, and keeps the layers, styles and variables set in the editor. After the editor closes, one undo takes back the whole session. A door of 4 objects
     /// opened, given a fifth line and saved, is one step "BEDIT" that every INSERT of the door shows with its five; a dynamic
     /// panel given a circle and saved has each INSERT of Width 150 or 200 placing a new *U block, stretched to its width,
     /// with the circle.
@@ -569,8 +569,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Closes the Block Editor, as BCLOSE: the block saved first (<see cref="SaveBlock"/>) where asked, else read back as it
-        /// was opened or last saved (a new block never saved not made at all); the space shown before BEDIT shown again.
+        /// Closes the Block Editor, as BCLOSE: the block saved first (<see cref="SaveBlock"/>) where asked, else its definition put
+        /// back as it was opened or last saved (a new block never saved not made at all), the rest of the drawing kept as it
+        /// stands: a layer made in the editor stays, as one step "BEDIT". The space shown before BEDIT is shown again.
         /// </summary>
         /// <param name="save">Whether the changes are saved; false discards them.</param>
         /// <returns>What came of it: refused where the editor is not open or a command's group of edits is.</returns>
@@ -595,7 +596,7 @@ namespace OpenCAD2D
             {
                 RestoreDiscardState(editor);
                 RestoreSessionStart(editor);
-                Discard(editor.DiscardTarget);
+                DiscardBlock(editor);
             }
 
             Leave(editor, save);
@@ -947,6 +948,68 @@ namespace OpenCAD2D
             _undoLimit = Math.Max(
                 0,
                 Math.Min(_undoLimit, _position - (merged && _undoControl == CadUndoControl.One ? 1 : 0))
+            );
+
+        /// <summary>
+        /// BCLOSE with Discard: the block's definition alone goes back, as AutoCAD 2021 takes it back. The styles, layers, blocks
+        /// and variables made or changed in the editor stay (<see cref="CadBlockRestore"/>), as one step "BEDIT" that U takes
+        /// back; where the session changed the block alone, the drawing is read back and no step stays. Model space open as
+        /// &lt;Current Drawing&gt; is read back whole.
+        /// </summary>
+        private void DiscardBlock(CadBlockEditor editor)
+        {
+            int target = editor.DiscardTarget;
+            byte[] kept = null;
+            var records = new List<CadEditRecord>();
+
+            if (!editor.IsCurrentDrawing && _states[target] != null && !_steps.Skip(target).All(EditsEntitiesAlone))
+            {
+                // A drawing written with no handles (R12) is read back whole: its records cannot be told apart.
+                string block = Database.BlockTable[editor.Name].Handle;
+
+                if (block != null)
+                {
+                    kept = CadBlockRestore.Restore(Snapshot().Unpack(), _states[target].Bytes.Unpack(), block);
+                }
+            }
+
+            Discard(target);
+
+            if (kept == null || _position != target)
+            {
+                return;
+            }
+
+            EnsureStart();
+            records.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Keep changes", null, editor.Name));
+            object unread = Database.UnreadState;
+            Rebind(DxfDatabase.Open(kept, kept.Length), records);
+            Database.UnreadState = unread;
+            // In a group UNDO BEgin opened before BEDIT it is a step of the group; one opened in the editor stays
+            // after it.
+            _steps.Add(new CadUndoStep("BEDIT", records) { GroupId = _groupBegunAt > target ? 0 : _undoGroup });
+            _states.Add(Keep());
+            _position++;
+            _modifiedSinceSave = true;
+            LimitUndo();
+            Announce(CadChangeKind.Edit, "BCLOSE", records);
+        }
+
+        // Whether a step holds nothing but changes of entities, which in the editor are the block's: a session of such steps
+        // alone is read back as it is, with nothing to keep.
+        private static bool EditsEntitiesAlone(CadUndoStep step) =>
+            step.IsEmpty
+            || (
+                step.Records.Count > 0
+                && step.Records.All(r =>
+                    // A value the session keeps in memory goes with the step, as before.
+                    (r.InMemory && !r.MarksModified)
+                    || (
+                        r.Handle != null
+                        && r.Kind != CadEditRecordKind.TableChanged
+                        && r.Kind != CadEditRecordKind.SettingChanged
+                    )
+                )
             );
 
         /// <summary>Reads the drawing back as it stood after a step, the steps after it forgotten, as the Block Editor's changes discarded.</summary>

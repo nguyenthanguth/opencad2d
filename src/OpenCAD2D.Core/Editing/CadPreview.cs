@@ -872,6 +872,100 @@ namespace OpenCAD2D
         private static Func<CadInput, IReadOnlyList<Affine2>> OneMove(Func<CadInput, Affine2?> move) =>
             input => move(input) is Affine2 m ? new[] { m } : NoMoves;
 
+        /// <summary>
+        /// A preview of a mirror that keeps words readable: <paramref name="plain"/> moved as <see cref="MovingOne"/> draws them,
+        /// and <paramref name="words"/> drawn from copies mirrored as MIRROR with MIRRTEXT 0 writes them
+        /// (<see cref="CadCommands.MirrorReadable"/>). The copies are made in a drawing of their own at the first cursor point
+        /// and mirrored anew from those at each point after it.
+        /// </summary>
+        internal static CadPreview Mirroring(
+            CadCommandContext c,
+            IReadOnlyList<string> plain,
+            IReadOnlyList<string> words,
+            Func<CadInput, Affine2?> move,
+            Func<CadInput, GeoTransform3> across
+        )
+        {
+            DxfDatabase copy = null;
+            DxfEntity[] originals = null;
+            IReadOnlyList<DxfEntity> pristine = null;
+            DxfEntity[] shown = null;
+            GeoPoint2? last = null;
+            IReadOnlyList<DisplayItem2> drawn = NoItems;
+
+            var preview = new CadPreview(c.Session, null, Sorted(plain), OneMove(move), true)
+            {
+                _forget = () =>
+                {
+                    copy = null;
+                    last = null;
+                },
+                _drawn = input =>
+                {
+                    if (last.HasValue && last.Value.IsEqualTo(input.Point, Exactly))
+                    {
+                        return drawn;
+                    }
+
+                    last = input.Point;
+                    drawn = NoItems;
+                    CadDocument document = c.Document;
+                    GeoTransform3 mirror = across(input);
+
+                    if (mirror == null)
+                    {
+                        return drawn;
+                    }
+
+                    if (copy == null)
+                    {
+                        originals = words.Select(document.FindEntity).Where(e => e != null).ToArray();
+                        copy = new DxfDatabase(document.Database.Version);
+                        pristine = document.Database.WblockCloneObjects(originals, copy.ModelSpace);
+                        shown = null;
+
+                        if (pristine.Count != originals.Length)
+                        {
+                            return drawn;
+                        }
+                    }
+
+                    // The pristine copies are not drawn; each point draws fresh ones of them.
+                    if (shown != null)
+                    {
+                        foreach (DxfEntity gone in shown)
+                        {
+                            gone.Erase();
+                        }
+                    }
+
+                    shown = new DxfEntity[originals.Length];
+
+                    using (new Lisp.LispActiveX.MeasuringScope(document))
+                    {
+                        Func<DxfEntity, CadCommands.ReadableMirror> readable = CadCommands.MirrorReadable(
+                            c.Session,
+                            mirror
+                        );
+
+                        for (int i = 0; i < originals.Length; i++)
+                        {
+                            var made = (DxfEntity)pristine[i].Clone();
+                            copy.ModelSpace.AppendEntity(made);
+                            CadCommands.ReadableMirror how = readable(originals[i]);
+                            made.TransformBy(how?.Transform ?? mirror);
+                            how?.Finish(made);
+                            shown[i] = made;
+                        }
+                    }
+
+                    drawn = new DisplayBuilder(copy, document).AsOnSheetOf(document).BuildLoose(shown);
+                    return drawn;
+                },
+            };
+            return preview;
+        }
+
         /// <summary>The transformation of the plane a transformation of space makes, its Z left out.</summary>
         internal static Affine2 Flat(GeoTransform3 t) =>
             new Affine2(t[0, 0], t[1, 0], t[0, 1], t[1, 1], t[0, 3], t[1, 3]);

@@ -25,6 +25,7 @@ namespace OpenCAD2D.Lisp
             RegisterEllipseMembers();
             RegisterSplineMembers();
             RegisterTextMembers();
+            RegisterStyleNameMembers();
             RegisterMTextMembers();
             RegisterReferenceMembers();
             RegisterDynamicBlockMembers();
@@ -954,6 +955,158 @@ namespace OpenCAD2D.Lisp
         {
             DxfTextStyleTable styles = Document.Database.TextStyleTable;
             return styles.Has(name) ? styles[name].Name : throw Automation("Key not found");
+        }
+
+        /// <summary>
+        /// <c>StyleName</c> of a dimension, a leader, a multileader and a table, as AutoCAD 2021 has it: a dimension is drawn in
+        /// the style with its overrides gone, even given the style it has; a leader and a multileader keep what they override.
+        /// </summary>
+        private void RegisterStyleNameMembers()
+        {
+            Func<LispVlaObject, bool> dimension = Dimensions();
+            Func<LispVlaObject, bool> leader = OfInterfaces("IAcadLeader");
+            Func<LispVlaObject, bool> mleader = OfInterfaces("IAcadMLeader");
+            Func<LispVlaObject, bool> table = OfInterfaces("IAcadTable");
+
+            string DimensionStyle(object name)
+            {
+                DxfDimStyleTable styles = Document.Database.DimStyleTable;
+                return styles.Has((string)name) ? styles[(string)name].Name : throw Automation("Key not found");
+            }
+
+            string Held(IEnumerable<string> names, object name) =>
+                names.FirstOrDefault(n => string.Equals(n, (string)name, StringComparison.OrdinalIgnoreCase))
+                ?? throw Automation("Key not found");
+
+            Property(
+                "StyleName",
+                dimension,
+                o => As<DxfDimension>(o).DimensionStyleName,
+                LispAxType.String,
+                (o, v) =>
+                {
+                    string style = DimensionStyle(v);
+                    Set<DxfDimension>(o, "Dim style", d =>
+                    {
+                        d.DimensionStyleName = style;
+                        d.SetFromStyle();
+
+                        // Its picture drawn in the style, as setpropertyvalue draws it.
+                        if (d.DimBlock != null && d.DimBlock.IsAnonymous && !CadCommands.Redraw(d, Document.Database))
+                        {
+                            throw new InvalidOperationException("The dimension cannot be drawn.");
+                        }
+                    });
+                }
+            );
+            Property(
+                "StyleName",
+                leader,
+                o => As<DxfLeader>(o).DimensionStyleName,
+                LispAxType.String,
+                (o, v) =>
+                {
+                    string style = DimensionStyle(v);
+                    Set<DxfLeader>(o, "Dim style", e => e.DimensionStyleName = style);
+                }
+            );
+            Property(
+                "StyleName",
+                mleader,
+                o => As<DxfMLeader>(o).MLeaderStyle,
+                LispAxType.String,
+                (o, v) =>
+                {
+                    var names = (IEnumerable<DxfDBDictionaryEntry>)Document.Database.MLeaderStyleDictionary;
+                    string style = Held(names?.Select(e => e.Key) ?? Enumerable.Empty<string>(), v);
+                    Set<DxfMLeader>(o, "Multileader style", e => TakeStyle(e, style));
+                }
+            );
+            Property(
+                "StyleName",
+                table,
+                o => As<DxfTable>(o).TableStyleName,
+                LispAxType.String,
+                (o, v) =>
+                {
+                    DxfTableStyle style = CadTableStyleEditor.Find(Document.Database, (string)v)
+                        ?? throw Automation("Key not found");
+                    Set<DxfTable>(o, "Table style", e => e.TableStyle = style);
+                }
+            );
+        }
+
+        // AutoCAD 2021 gives a multileader put in a style that style's values, but for those it has of its own: its words 1.5
+        // high and arrows 0.5 stay over a style of words 8 high, whose landing distance of 1 it takes. What differs from the
+        // style it leaves is its own.
+        private void TakeStyle(DxfMLeader mleader, string name)
+        {
+            DxfDBDictionaryEntry left = (
+                (IEnumerable<DxfDBDictionaryEntry>)Document.Database.MLeaderStyleDictionary
+            ).FirstOrDefault(e => string.Equals(e.Key, mleader.MLeaderStyle, StringComparison.OrdinalIgnoreCase));
+            var old = left.Value as DxfMLeaderStyle;
+
+            if (old == null)
+            {
+                mleader.MLeaderStyle = name;
+                return;
+            }
+
+            var own = new DxfMLeaderStyle();
+            mleader.GetOverridedMLeaderStyle(own);
+            mleader.MLeaderStyle = name;
+            mleader.SetFromStyle();
+            bool Differs(double a, double b) => Math.Abs(a - b) > Session.Tolerance.EqualPoint;
+
+            if (Differs(own.TextHeight, old.TextHeight))
+            {
+                mleader.TextHeight = own.TextHeight;
+            }
+
+            if (Differs(own.ArrowSize, old.ArrowSize))
+            {
+                mleader.ArrowSize = own.ArrowSize;
+            }
+
+            if (Differs(own.DoglegLength, old.DoglegLength))
+            {
+                mleader.DoglegLength = own.DoglegLength;
+            }
+
+            if (Differs(own.LandingGap, old.LandingGap))
+            {
+                mleader.LandingGap = own.LandingGap;
+            }
+
+            if (!own.TextColor.Equals(old.TextColor))
+            {
+                mleader.TextColor = own.TextColor;
+            }
+
+            if (!own.LeaderLineColor.Equals(old.LeaderLineColor))
+            {
+                mleader.LeaderLineColor = own.LeaderLineColor;
+            }
+
+            if (own.LeaderLineType != old.LeaderLineType)
+            {
+                mleader.LeaderLineType = own.LeaderLineType;
+            }
+
+            if (own.LeaderLineWeight != old.LeaderLineWeight)
+            {
+                mleader.LeaderLineWeight = own.LeaderLineWeight;
+            }
+
+            if (own.EnableLanding != old.EnableLanding)
+            {
+                mleader.EnableLanding = own.EnableLanding;
+            }
+
+            if (own.EnableDogleg != old.EnableDogleg)
+            {
+                mleader.EnableDogleg = own.EnableDogleg;
+            }
         }
 
         /// <summary>The value AutoCAD's <c>Alignment</c> gives for a text: 0 left, 1 centre, 2 right, 3 aligned, 4 middle, 5 fit, then the nine of a height: 6 to 8 top, 9 to 11 middle, 12 to 14 bottom.</summary>

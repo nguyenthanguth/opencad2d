@@ -678,17 +678,7 @@ namespace OpenCAD2D
                     .ForPoint("Specify second point of mirror line", first)
                     .Refusing("Invalid 2D point.")
                     .RefusingEmpty()
-                    .Previewing(
-                        CadPreview.MovingOne(
-                            c,
-                            c.Selected,
-                            input =>
-                                CadEdits.MirrorAcross(first, input.Point, c.Session.Tolerance) is GeoTransform3 across
-                                    ? CadPreview.Flat(across)
-                                    : (Affine2?)null,
-                            true
-                        )
-                    );
+                    .Previewing(MirrorPreview(c, first));
 
                 if (!c.Input.IsPoint)
                 {
@@ -3012,7 +3002,13 @@ namespace OpenCAD2D
             {
                 c.Session.CloseGroup();
                 c.Session.RaiseUndoOption("Mark");
-                c.Document.MarkUndo();
+
+                // A mark set while a form's group is open goes with the group (AutoCAD 2021: U and UNDO pass it).
+                if (!c.Document.IsGroupLeftOpen)
+                {
+                    c.Document.MarkUndo();
+                }
+
                 yield break;
             }
 
@@ -3023,7 +3019,7 @@ namespace OpenCAD2D
                 bool grouped = c.Document.IsUndoGroupOpen;
                 bool marked = c.Document.PeekUndoMark(out int mark) && (!grouped || c.Document.HasGroupUndoMark);
 
-                if (!marked && !grouped)
+                if (!marked && !grouped && !c.Document.IsGroupLeftOpen)
                 {
                     yield return ConfirmYesNo("This will undo everything. OK?", "Y");
 
@@ -3048,11 +3044,24 @@ namespace OpenCAD2D
             int ops = 0;
 
             bool tookBase = false;
+            bool leftOpen = false;
 
             c.Document.TakeTogether(true, () =>
             {
                 while (c.Document.UndoPosition > mark && !c.Document.IsAtUndoGroupStart)
                 {
+                    // UNDO Back goes to the start of a group a form left open: it takes the command's word and stops.
+                    if (c.Document.IsAtGroupLeftOpen)
+                    {
+                        if (!c.Document.GroupLeftOpen.WordedAsGroup)
+                        {
+                            names.Add(c.Document.TakeGroupLeftOpen());
+                        }
+
+                        leftOpen = true;
+                        break;
+                    }
+
                     string name = c.Document.NextUndoLabel;
 
                     if (name == null || !c.Document.Undo())
@@ -3097,7 +3106,7 @@ namespace OpenCAD2D
                 c.Write(string.Join(" ", names));
             }
 
-            if (!marked && c.Document.IsUndoGroupOpen)
+            if (leftOpen || (!marked && c.Document.IsUndoGroupOpen))
             {
                 StoppedAtGroupStart(c, ops);
             }
@@ -3169,6 +3178,7 @@ namespace OpenCAD2D
             bool ranOut = false;
             bool hitMark = false;
             bool atGroupStart = false;
+            bool tookWord = false;
 
             bool tookBase = false;
 
@@ -3180,6 +3190,29 @@ namespace OpenCAD2D
                     {
                         atGroupStart = true;
                         break;
+                    }
+
+                    // A group a form left open: U takes the command's word off it and nothing else; UNDO 2 and more stop there.
+                    if (c.Document.IsAtGroupLeftOpen)
+                    {
+                        bool worded = c.Document.GroupLeftOpen.WordedAsGroup;
+
+                        if (!worded)
+                        {
+                            names.Add(c.Document.TakeGroupLeftOpen());
+                            tookWord = true;
+                        }
+
+                        if (count > 1)
+                        {
+                            atGroupStart = true;
+                            break;
+                        }
+
+                        if (!worded)
+                        {
+                            break;
+                        }
                     }
 
                     if (c.Document.UndoMarkAtPosition())
@@ -3222,6 +3255,12 @@ namespace OpenCAD2D
             if (ops > 0)
             {
                 c.Document.LastUndoBatch = ops;
+                c.Document.UndoTookNothingAt = -1;
+            }
+            else if (tookWord)
+            {
+                // The word alone taken: REDO says "Nothing to redo".
+                c.Document.LastUndoBatch = 0;
                 c.Document.UndoTookNothingAt = -1;
             }
             else

@@ -42,6 +42,38 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The preview of MIRROR, from the first point of its line to the cursor. With MIRRTEXT 0 the objects that hold words are
+        /// drawn as the command will make them, readable, and the rest mirrored as they are.
+        /// </summary>
+        private static CadPreview MirrorPreview(CadCommandContext c, GeoPoint2 first)
+        {
+            GeoTransform3 Across(CadInput input) => CadEdits.MirrorAcross(first, input.Point, c.Session.Tolerance);
+
+            Affine2? Move(CadInput input) =>
+                Across(input) is GeoTransform3 across ? CadPreview.Flat(across) : (Affine2?)null;
+
+            var plain = new List<string>();
+            var words = new List<string>();
+
+            foreach (string handle in c.Selected)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+                bool held =
+                    entity is DxfDBText
+                    || entity is DxfMText
+                    || entity is DxfDimension
+                    || entity is DxfMLeader
+                    || entity is DxfTolerance
+                    || (entity is DxfBlockReference insert && insert.Attributes().Count > 0);
+                (held && !c.Database.Mirrtext ? words : plain).Add(handle);
+            }
+
+            return words.Count == 0
+                ? CadPreview.MovingOne(c, plain, Move, true)
+                : CadPreview.Mirroring(c, plain, words, Move, Across);
+        }
+
+        /// <summary>
         /// Writes the words of a mirrored block exploded as MIRROR writes them under MIRRTEXT, as AutoCAD 2021's EXPLODE does:
         /// their normal up the Z axis, readable with 0, backwards with 1. A block placed at (100, 50) scaled -1 by 1 with a
         /// middle centred text at (10, 0) gives one at (90, 50), readable or written backwards.

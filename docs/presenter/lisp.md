@@ -2613,6 +2613,7 @@ older `vlax-get-property`, `vlax-put-property` and `vlax-invoke-method`, and the
 | a property of a dynamic block reference | `PropertyName`, `Description`, `ReadOnly`, `Show`, `UnitsType`, `AllowedValues`, `Value` (writable) | |
 | an attribute of a reference | `TagString`, `TextString`, `Height`, `Rotation`, `InsertionPoint`, `StyleName`, `Invisible` (all writable), `Constant` | |
 | an attribute definition | the same, and `PromptString` (writable) | |
+| a dimension, a leader, a multileader, a table | `StyleName` (writable): a dimension is drawn in the style given with its overrides gone, even the style it has; a leader keeps its overrides, and a multileader its own values while it takes the rest from the new style; a style the drawing has not is `Key not found` | |
 
 An ellipse given a `MajorRadius` below its minor radius, or a `MinorRadius` above its major one, is refused with `Automation Error. General modeling failure` and left as it was (AutoCAD 2021, measured in acad.exe: a 10 by 5 ellipse given `MajorRadius` 3 or `MinorRadius` 12, whole or an arc, stays 10 by 5); a radius equal to the other makes a circle, and one over it by no more than 1E-7 of it is taken as equal (`MajorRadius` 4.9999999 gives 4.9999999 by 4.9999999, 4.999999 is refused). A radius of 0 or less is `Automation Error. Description was not provided.`; a `RadiusRatio` over 1 + 1E-7 or under 0 is `Automation Error. Invalid input`, 0 is `Automation Error. Degenerate geometry`, one up to 1 + 1E-7 is 1. `MajorRadius` and `MinorRadius` keep the angles (`StartAngle`, `EndAngle`) of an arc and move its parameters (`MinorRadius` 2 on the arc of parameters 0.5 to 2 of a 10 by 5 ellipse along (8, 6) keeps the angles 0.266647 and 2.312009 and gives the parameters 0.938788 and 1.751855), where `RadiusRatio` keeps the parameters and moves the angles.
 
@@ -3275,6 +3276,10 @@ one of them is not defined, or where its name is defined for another object, it 
 
 Where the presenter differs from the full AutoCAD 2021 that measured it:
 
+- A typed form, or a routine, whose `(command ...)` changed nothing leaves its undo group open until the next command, as
+  AutoCAD 2021 (see the editing guide). Not as there: in a script the group closes at the next command of the script,
+  where AutoCAD keeps it until the script ends, and a command a form ran that did change something is worded as that
+  command (`SETVAR`), where AutoCAD writes `(Lisp Expression) GROUP`.
 - `vla-put-Length` and its like are defined for the writable members of the objects listed above only; AutoCAD defines a
   `vla-put-` name once any object has a writable member of it, so `(type vla-put-Length)` is `SUBR` there and `nil` here.
 - `Item` of a model space or a block takes an integer; AutoCAD also takes a handle in a string.
