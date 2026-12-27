@@ -93,7 +93,7 @@ namespace OpenCAD2D
                 using CadProgressMeter meter = c.LongWork("Recovering " + CadSettingsFile.FileNameOf(name));
                 CadDocument opened = null;
                 DxfRepairReport found = null;
-                RunHeard(c, meter, stop => opened = CadRecovery.Open(name, stop, out found));
+                RunHeard(c, meter, stop => opened = CadRecovery.Open(name, meter.Part(0.0, 1.0), stop, out found));
                 (recovered, report) = (opened, found);
             }
             catch (Exception exception)
@@ -263,7 +263,9 @@ namespace OpenCAD2D
 
             using (CadProgressMeter meter = c.LongWork("Auditing " + c.Document.Title))
             {
-                RunHeard(c, meter, stop => report = c.Database.Audit(false));
+                // With Yes the drawing is audited twice, each half of the meter: to see what there is, then to fix it.
+                double first = fix ? 0.5 : 1.0;
+                RunHeard(c, meter, stop => report = c.Database.Audit(false, meter.Part(0.0, first), stop));
 
                 // Only what the audit fixes in place makes an undo step: an INSERT of no block, a handle two records have and the
                 // like are told, and RECOVER fixes the second.
@@ -281,7 +283,7 @@ namespace OpenCAD2D
                         new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Audit", null, null) },
                         s =>
                         {
-                            report = s.Database.Audit(true);
+                            report = s.Database.Audit(true, meter.Part(first, 1.0), meter.Token);
                             meter.ThrowIfCancelled();
                         }
                     );

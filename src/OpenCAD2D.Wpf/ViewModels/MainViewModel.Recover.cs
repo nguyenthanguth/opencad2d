@@ -23,17 +23,48 @@ namespace OpenCAD2D.Wpf
         // Set while OPEN, asked for its file on the command line, opens it: no question is put.
         private bool _openUnasked;
 
-        /// <summary>What recovers the file of an opening on its worker; a test waits there for Esc.</summary>
+        /// <summary>What recovers the file of an opening on its worker in place of <see cref="Recover(string, IProgress{double}, CancellationToken)"/>; a test waits there for Esc.</summary>
         internal Func<
             string,
             CancellationToken,
             (CadDocument Document, DxfRepairReport Report)
-        > RecoverOpening { get; set; } =
-            (path, stop) =>
+        > RecoverOpening { get; set; }
+
+        private static (CadDocument Document, DxfRepairReport Report) Recover(
+            string path,
+            IProgress<double> progress,
+            CancellationToken stop
+        )
+        {
+            CadDocument document = CadRecovery.Open(path, progress, stop, out DxfRepairReport report);
+            return (document, report);
+        }
+
+        // A file recovered while the window waits, under a meter that shows how far it is and that Esc stops: off the
+        // window's thread where the window can run it so. Throws where it was stopped, and nothing is opened.
+        private CadDocument RecoverHeld(string path, out DxfRepairReport report)
+        {
+            string label = "Recovering " + CadSettingsFile.FileNameOf(path);
+
+            using (CadProgressMeter meter = Progress.Start(label, null, true))
             {
-                CadDocument document = CadRecovery.Open(path, stop, out DxfRepairReport report);
-                return (document, report);
-            };
+                (CadDocument Document, DxfRepairReport Report) found = default;
+                void Work() => found = Recover(path, meter.Part(0.0, 1.0), meter.Token);
+
+                if (RunStoppable == null)
+                {
+                    Work();
+                }
+                else
+                {
+                    RunHeld((share, stop) => Work(), meter);
+                }
+
+                meter.ThrowIfCancelled();
+                report = found.Report;
+                return found.Document;
+            }
+        }
 
         /// <summary>
         /// Opens what can be recovered of a file that could not be read as it is, as a document "plan.dxf (recovered)" of no file
@@ -70,7 +101,12 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                document = CadRecovery.Open(full, out report);
+                document = RecoverHeld(full, out report);
+            }
+            catch (OperationCanceledException)
+            {
+                Say("Opening " + name + " stopped.");
+                return false;
             }
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
@@ -214,7 +250,12 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                recovered = CadRecovery.Open(name, out report);
+                recovered = RecoverHeld(name, out report);
+            }
+            catch (OperationCanceledException)
+            {
+                Say("*Cancel*");
+                return;
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {

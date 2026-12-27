@@ -245,7 +245,10 @@ namespace OpenCAD2D.Wpf
                     {
                         if (started.Recover)
                         {
-                            var recovered = RecoverOpening(full, stop);
+                            var recovered =
+                                RecoverOpening != null
+                                    ? RecoverOpening(full, stop)
+                                    : Recover(full, started.Reading, stop);
                             started.Repairs = recovered.Report;
                             return recovered.Document;
                         }
