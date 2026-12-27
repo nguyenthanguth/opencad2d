@@ -1052,9 +1052,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// The corners of the range, then of the table, for the canvas to draw; then the points where the lines between columns
         /// meet the table's top edge, its left and right corners first and last, and those where the lines between rows meet its
-        /// left edge, so that the bands of letters and numbers are drawn a column and a row at a time. Of a broken table the
-        /// bands are its first piece's, the range is its part in the first piece that holds some of it, then comes its part in
-        /// the first piece (empty where it has none) and its part in each later piece.
+        /// left edge, so that the bands of letters and numbers are drawn a column and a row at a time. Of a broken table these
+        /// are its first piece's (<see cref="LaterBands"/> gives the others'), the range is its part in the first piece that
+        /// holds some of it, then comes its part in the first piece (empty where it has none) and its part in each later piece.
         /// </summary>
         internal GeoPoint2[][] Outline()
         {
@@ -1100,6 +1100,82 @@ namespace OpenCAD2D.Wpf
             };
             outline.AddRange(parts.Skip(1));
             return outline.ToArray();
+        }
+
+        /// <summary>
+        /// The pieces of a broken table after its first, each with what its bands of letters and numbers are drawn from, its
+        /// rows numbered on from those of the piece before; none for a table that is not broken.
+        /// </summary>
+        internal TableBandPiece[] LaterBands()
+        {
+            DxfTable table = Table;
+
+            if (table == null)
+            {
+                return new TableBandPiece[0];
+            }
+
+            List<CadTableEditor.TablePiece> pieces = CadTableEditor.Pieces(table);
+            GeoPoint2[] first = CadTableEditor.Corners(table, new DxfCellRange(0, 0, 0, 0));
+            GeoVector2 across = first[1] - first[0];
+            GeoVector2 down = first[3] - first[0];
+            across = across.Length > 0.0 ? across / across.Length : new GeoVector2(1.0, 0.0);
+            down = down.Length > 0.0 ? down / down.Length : new GeoVector2(0.0, -1.0);
+            var found = new TableBandPiece[pieces.Count - 1];
+
+            for (int k = 1; k < pieces.Count; k++)
+            {
+                CadTableEditor.TablePiece piece = pieces[k];
+                var columns = new GeoPoint2[table.NumColumns + 1];
+                double width = 0.0;
+
+                for (int c = 0; c <= table.NumColumns; c++)
+                {
+                    columns[c] = piece.TopLeft + across * width;
+                    width += c < table.NumColumns ? table.ColumnWidth(c) : 0.0;
+                }
+
+                // The labels repeated above the piece's own rows, then those rows.
+                var rows = new List<GeoPoint2> { piece.TopLeft };
+                var numbers = new List<int>();
+                double at = 0.0;
+
+                for (
+                    int r = pieces[0].First > 0 ? 0 : piece.First;
+                    r <= piece.Last;
+                    r = r + 1 == pieces[0].First ? piece.First : r + 1
+                )
+                {
+                    at += table.RowHeight(r);
+                    rows.Add(piece.TopLeft + down * at);
+                    numbers.Add(r < pieces[0].First ? 0 : r + 1);
+                }
+
+                int top = Math.Max(_range.TopRow, piece.First),
+                    bottom = Math.Min(_range.BottomRow, piece.Last);
+                found[k - 1] = new TableBandPiece(
+                    new[]
+                    {
+                        columns[0],
+                        columns[table.NumColumns],
+                        rows[rows.Count - 1] + across * width,
+                        rows[rows.Count - 1],
+                    },
+                    columns,
+                    rows.ToArray(),
+                    numbers.ToArray(),
+                    top <= bottom
+                        ? CadTableEditor.Corners(
+                            table,
+                            new DxfCellRange(top, _range.LeftColumn, bottom, _range.RightColumn)
+                        )
+                        : new GeoPoint2[0],
+                    piece.First,
+                    piece.Last
+                );
+            }
+
+            return found;
         }
 
         /// <summary>The alignment every cell of the range shares, by its name; null where they differ.</summary>

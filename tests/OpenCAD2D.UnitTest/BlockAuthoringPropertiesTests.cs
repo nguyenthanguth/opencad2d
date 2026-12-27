@@ -71,7 +71,6 @@ namespace OpenCAD2D.UnitTest
                 P(90, -10),
                 P(110, 60),
                 lines.Take(3).ToArray(),
-                Enter,
                 Enter
             );
             return session;
@@ -163,7 +162,7 @@ namespace OpenCAD2D.UnitTest
             CadSelectionInfo stretch = Describe(document, 1);
 
             Assert.Equal("Stretch action (1)", stretch.Label);
-            Assert.Equal("3", Row(stretch, "Number of objects"));
+            Assert.Equal("3 objects", Row(stretch, "Selection set"));
             Assert.Equal("1.0000", Row(stretch, "Distance multiplier"));
             Assert.Equal("0.0000", Row(stretch, "Angle offset"));
 
@@ -225,7 +224,7 @@ namespace OpenCAD2D.UnitTest
                 session.PromptText
             );
 
-            Run(session, picked ? (object)P(5, 0) : "sTart", new[] { lines[0] }, Enter, Enter);
+            Run(session, picked ? (object)P(5, 0) : "sTart", new[] { lines[0] }, Enter);
             Assert.Equal("Move action", Of(document, 1).TypeName);
         }
 

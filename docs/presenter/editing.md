@@ -3030,7 +3030,11 @@ footers, folder monitoring, an xref's own objects, the notifications of out-of-d
 While cells are selected the table is framed by its column letters (A, B ... Z, AA) and row numbers, those of the
 selection on amber, as AutoCAD 2021 draws them with TABLEINDICATOR 1; TABLEINDICATOR 0 hides them, and the variable is
 kept on the machine, as AutoCAD keeps it in the registry. Their fill is Table Indicator Color, on the right-click menu of
-a whole table and in Options › OpenCAD2D › Colours. A press in a cell dragged across others selects the range from it to
+a whole table and in Options › OpenCAD2D › Colours. A broken table has the letters and numbers on every piece, the
+numbers going on from piece to piece (no number beside a label repeated above a later piece). A click on a letter picks
+that column of the piece it stands over, a click on a number that row, and Shift+click takes in the cells selected
+before; as any range, it grows to the merged cells it meets, so that a column of the piece holding the title takes every
+column. A press in a cell dragged across others selects the range from it to
 the cell under the cursor, held at the table's edge off it and grown to every merged block it meets, so that a range
 touching the title takes every column. The cells carry a grip at the middle of each side and the autofill diamond at
 their bottom right corner. An edge grip moves that line of the table: the column left of it (or the row above it)
@@ -3856,8 +3860,9 @@ The Block Editor authors dynamic blocks as AutoCAD 2021's does, through the libr
 `Enter parameter type [Alignment/Base/pOint/Linear/Polar/Xy/Rotation/Flip/Visibility/looKup] <Linear>:` and then the prompts
 of the kind: a Linear parameter asks `Specify start point or [Name/Label/Chain/Description/Base/Palette/Value set]:`, the endpoint
 and the label location (Base asks `Enter base location [Startpoint/Midpoint] <Startpoint>:`; with Midpoint a value set on an
-INSERT moves both ends, each by half, so that 100 set to 140 moves the start 20 back and the end 20 on); Polar asks the same
-(a value of a polar parameter measured from its midpoint cannot be set on an INSERT here yet), and XY asks `Specify base point or [Name/Label/Chain/Description/Palette/Value set]:`, the endpoint and the label location; Rotation the base point, the radius of the parameter and the default
+INSERT moves both ends, each by half, so that 100 set to 140 moves the start 20 back and the end 20 on); Polar asks
+`Specify base point or [Name/Label/Chain/Description/Palette/Value set]:`, the endpoint and the label location, and has no
+Base location, as in AutoCAD; XY asks the same as Polar; Rotation the base point, the radius of the parameter and the default
 rotation angle (`Specify default rotation angle or [Base angle] <0>:`; Base angle asks `Specify base angle <0>:`, and the
 default angle is counted from it); Flip the base point and the endpoint of the reflection line; Point, Visibility and Base the one location;
 Alignment the base point and the direction. Name, Label, Description, Chain and Palette set the element's name, the label
@@ -3922,24 +3927,27 @@ one. A lookup action
 and a visibility, alignment, base point or block table parameter are not copied: the command copies the rest and names
 what it left out (`Not copied: Lookup1, Visibility State.`).
 
-A Scale or Rotate action's location is asked as `Specify action location or [Base type]:`; Base type asks
-`Enter base point type [Dependent/Independent] <Dependent>:` and, Independent, `Specify base point location:`: the action
-then scales or turns about that point of the block and not about the parameter's. A Move action of an XY parameter offers
-XY too, `Enter XY distance to apply to action [X/Y/XY] <XY>:`: with X it follows the horizontal distance alone, so that a
-parameter set from 100 by 50 to 150 by 80 moves the objects 50 to the right and not up. Properties of the Block Editor has
-them as Base location, Base angle, Base type (with Base X and Base Y) and Distance type.
+BACTION asks no location of an action and none of its options, as AutoCAD 2021: the command ends at the objects, and
+Properties of the Block Editor has them under Overrides. A new action stands a tenth of the block's size off the point of its
+parameter, and each further one there as far again, so that each is picked by its own bolt.
+A Scale or Rotate action has Base type (Dependent or
+Independent) with Base offset X and Base offset Y: Independent scales or turns about that point of the block and not about
+the parameter's; the offsets are read only while Dependent. A Move action of an XY parameter has Distance type: with X
+Distance it follows the horizontal distance alone, so that a parameter set from 100 by 50 to 150 by 80 moves the objects
+50 to the right and not up. A Move and a Stretch have Distance multiplier and Angle offset, and a Scale action of an XY
+parameter has Scale type (XY scale, read only). Every action has Action name, Action type and Selection set (`1
+objects`) under Misc. A Linear parameter has Base location, a Rotation parameter Base angle.
 
 BACTION asks `Enter action type [Array/Lookup/Flip/Move/Rotate/Scale/sTretch/Polar stretch] <Move>:`, `Select parameter:`
 (a pick near the parameter's glyph; one the action cannot follow is refused in AutoCAD's words, `Invalid selection.  Action
 requires a Rotation parameter.`), for a move, a stretch and an array `Specify parameter point to associate with action or
-enter [sTart point/Second point] <Second point>:` (of an XY parameter `[Base point/Second point/Xcorner/Ycorner]`), then
+enter [sTart point/Second point] <Second point>:` (a Move of a Polar parameter offers `<Start>:`, Enter taking the start
+point; of an XY parameter `[Base point/Second point/Xcorner/Ycorner] <Second>:`), then
 the objects (a stretch asks `Specify first corner of stretch frame or [CPolygon]:` and the opposite corner first, or with
 CPolygon the points of a crossing polygon, Enter ending it once there are three, a point whose side would cross another
 refused with `Invalid point, polygon segments cannot intersect.`; a
 polar stretch the objects to turn only as well; an array asks the distance between rows or a two-point unit cell for an
-XY parameter and between columns) and, for Move, Stretch and Polar stretch,
-`Specify action location or [Multiplier/Offset]:` (Scale, Rotate and Flip ask `Specify action location:` without
-`[Multiplier/Offset]`, and Array asks no action location). A move and a stretch follow the point answered, by its
+XY parameter and between columns). A move and a stretch follow the point answered, by its
 keyword or by a pick nearest it: the end, the start point, or a corner of an XY parameter (Xcorner is x of the second point
 and y of the base point, Ycorner the other way), so that the top left corner of a panel given Ycorner follows the vertical
 distance alone. A stretch of the start point moves when the start grip is dragged and stays when the distance is typed, as
@@ -6477,6 +6485,11 @@ alike, sets Block Table1 to its index and Width with it. The right-click menu of
 selection holding a dynamic block offers Reset Block, which runs RESETBLOCK. AutoCAD 2021 read every value the presenter set
 so on the library's dynamic samples as the library reads it (96 values, 61 grip edits and 6 resets), and AUDIT found no
 error.
+
+A linear parameter measured from its midpoint is dragged from both ends at once, as AutoCAD 2021 drags it: the end grip
+of a Width of 100 dragged 20 on sets 140, the start 20 back and the end 20 on, taken to the value set (in steps of 30, 130);
+its base grip, where it has one, does the same the other way. The grips of a polar parameter measured from its midpoint are
+not moved yet.
 
 A flip that carries the block's base point moves the INSERT, as AutoCAD 2021 moves it: its Door at x 0 flipped about the
 middle of an opening 750 wide stands at x 750, its attributes where they were. Of such an INSERT a flip grip works, and a

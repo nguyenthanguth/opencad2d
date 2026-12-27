@@ -117,10 +117,10 @@ namespace OpenCAD2D
                     }
                 );
 
-            Add("Misc", "Name", element.Name, (e, text) => DxfBlockAuthoring.Rename(e, text));
-
             if (element.IsParameter)
             {
+                Add("Misc", "Name", element.Name, (e, text) => DxfBlockAuthoring.Rename(e, text));
+
                 if (element.Kind != DxfBlockElementKind.Alignment && element.Kind != DxfBlockElementKind.BasePoint)
                 {
                     Add(
@@ -154,7 +154,8 @@ namespace OpenCAD2D
                 );
                 Geometry(rows, element);
 
-                if (element.Kind == DxfBlockElementKind.Linear || element.Kind == DxfBlockElementKind.Polar)
+                // AutoCAD 2021 gives a polar parameter no Base location.
+                if (element.Kind == DxfBlockElementKind.Linear)
                 {
                     Add(
                         "Misc",
@@ -216,7 +217,7 @@ namespace OpenCAD2D
             }
             else
             {
-                Add("Misc", "Number of objects", element.Entities.Count.ToString(CultureInfo.InvariantCulture));
+                // As AutoCAD 2021's palette: what the action does under Overrides, then its name, type and objects under Misc.
                 ActionOptionRows(element, Add);
 
                 if (
@@ -225,7 +226,7 @@ namespace OpenCAD2D
                     || element.Kind == DxfBlockElementKind.PolarStretch
                 )
                 {
-                    Add("Action", "Distance multiplier", Number(element.Multiplier), (e, text) =>
+                    Add("Overrides", "Distance multiplier", Number(element.Multiplier), (e, text) =>
                     {
                         if (!TryNumber(text, out double value) || value == 0.0)
                         {
@@ -234,7 +235,7 @@ namespace OpenCAD2D
 
                         DxfBlockAuthoring.SetMultiplier(e, value);
                     });
-                    Add("Action", "Angle offset", Degrees(element.AngleOffset), (e, text) =>
+                    Add("Overrides", "Angle offset", Degrees(element.AngleOffset), (e, text) =>
                     {
                         if (!TryNumber(text, out double value))
                         {
@@ -247,21 +248,36 @@ namespace OpenCAD2D
 
                 if (element.Kind == DxfBlockElementKind.Array)
                 {
-                    Add("Action", "Column spacing", Number(element.ColumnSpacing), (e, text) =>
+                    Add("Overrides", "Column spacing", Number(element.ColumnSpacing), (e, text) =>
                         DxfBlockAuthoring.SetSpacing(e, false, TryNumber(text, out double value) ? value : -1.0)
                     );
 
                     if (element.RowSpacing != 0.0 || element.ParameterNode >= 0)
                     {
-                        Add("Action", "Row spacing", Number(element.RowSpacing), (e, text) =>
+                        Add("Overrides", "Row spacing", Number(element.RowSpacing), (e, text) =>
                             DxfBlockAuthoring.SetSpacing(e, true, TryNumber(text, out double value) ? value : -1.0)
                         );
                     }
                 }
+
+                Add("Misc", "Action name", element.Name, (e, text) => DxfBlockAuthoring.Rename(e, text));
+                Add("Misc", "Action type", ActionType(element.Kind));
+                Add(
+                    "Misc",
+                    "Selection set",
+                    element.Entities.Count.ToString(CultureInfo.InvariantCulture) + " objects"
+                );
             }
 
             return rows;
         }
+
+        /// <summary>The word of the Action type row: Move, Scale, Stretch, Polar Stretch, Array, Rotate, Flip, Lookup.</summary>
+        private static string ActionType(DxfBlockElementKind kind) =>
+            kind == DxfBlockElementKind.PolarStretch ? "Polar Stretch"
+            : kind == DxfBlockElementKind.FlipAction ? "Flip"
+            : kind == DxfBlockElementKind.LookupAction ? "Lookup"
+            : kind.ToString();
 
         private static readonly string[] BaseLocations = { "Startpoint", "Midpoint" };
         private static readonly string[] BaseTypes = { "Dependent", "Independent" };
@@ -275,7 +291,8 @@ namespace OpenCAD2D
             return at >= 0 ? at : throw new ArgumentException("Requires " + string.Join(" or ", choices) + ".");
         }
 
-        // The base point type of a scale or rotate action, and the distance type of a move of an XY parameter.
+        // The scale type of a scale action of an XY parameter, the base point type of a scale or rotate action with its offset,
+        // and the distance type of a move of an XY parameter.
         private static void ActionOptionRows(
             DxfBlockElement element,
             Action<string, string, string, Action<DxfBlockElement, string>, IReadOnlyList<string>> add
@@ -284,11 +301,17 @@ namespace OpenCAD2D
             DxfBlockElement Parameter(DxfBlockElement action) =>
                 DxfBlockAuthoring.Elements(action.Block).Find(p => p.Node == action.ParameterNode);
 
+            // Read only: the library works a scale of both distances, and writes no other.
+            if (element.Kind == DxfBlockElementKind.Scale && Parameter(element)?.Kind == DxfBlockElementKind.XY)
+            {
+                add("Overrides", "Scale type", "XY scale", null, null);
+            }
+
             if (element.Kind == DxfBlockElementKind.Scale || element.Kind == DxfBlockElementKind.Rotate)
             {
                 GeoPoint3? own = DxfBlockAuthoring.IndependentBasePoint(element);
                 add(
-                    "Action",
+                    "Overrides",
                     "Base type",
                     BaseTypes[own.HasValue ? 1 : 0],
                     (e, text) =>
@@ -301,37 +324,35 @@ namespace OpenCAD2D
                     BaseTypes
                 );
 
-                if (own.HasValue)
+                // Listed while Dependent too, as AutoCAD does; a dependent action works about its parameter's base point, so
+                // there is nothing to set then.
+                foreach (char axis in "XY")
                 {
-                    foreach (char axis in "XY")
+                    Action<DxfBlockElement, string> move = (e, text) =>
                     {
-                        add(
-                            "Action",
-                            "Base " + axis,
-                            Number(axis == 'X' ? own.Value.X : own.Value.Y),
-                            (e, text) =>
-                            {
-                                if (!TryNumber(text, out double value))
-                                {
-                                    throw new ArgumentException("Requires a number.");
-                                }
+                        if (!TryNumber(text, out double value))
+                        {
+                            throw new ArgumentException("Requires a number.");
+                        }
 
-                                GeoPoint3 at = DxfBlockAuthoring.IndependentBasePoint(e).Value;
-                                DxfBlockAuthoring.SetIndependentBasePoint(
-                                    e,
-                                    new GeoPoint3(axis == 'X' ? value : at.X, axis == 'Y' ? value : at.Y, at.Z)
-                                );
-                            },
-                            null
+                        GeoPoint3 at = DxfBlockAuthoring.IndependentBasePoint(e).Value;
+                        DxfBlockAuthoring.SetIndependentBasePoint(
+                            e,
+                            new GeoPoint3(axis == 'X' ? value : at.X, axis == 'Y' ? value : at.Y, at.Z)
                         );
-                    }
+                    };
+                    double offset =
+                        !own.HasValue ? 0.0
+                        : axis == 'X' ? own.Value.X
+                        : own.Value.Y;
+                    add("Overrides", "Base offset " + axis, Number(offset), own.HasValue ? move : null, null);
                 }
             }
 
             if (element.Kind == DxfBlockElementKind.Move && Parameter(element)?.Kind == DxfBlockElementKind.XY)
             {
                 add(
-                    "Action",
+                    "Overrides",
                     "Distance type",
                     DistanceTypes[(int)DxfBlockAuthoring.DistanceType(element)],
                     (e, text) => DxfBlockAuthoring.SetDistanceType(e, (DxfMoveDistanceType)Choice(text, DistanceTypes)),

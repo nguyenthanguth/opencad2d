@@ -23,7 +23,6 @@ namespace OpenCAD2D.UnitTest
                 P(90, -10),
                 P(110, 60),
                 lines.Take(3).ToArray(),
-                Enter,
                 Enter
             );
             SaveAndClose(session);
