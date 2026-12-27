@@ -15,6 +15,16 @@ helixes; reversed, it starts where it ended; joined, it and what meets it are a 
 unevenly was drawn, snapped and gripped beside where it stands (in the measured case 14 off for a helix 40 high), and END
 of a helix in a plain block gave a wrong height (16.19 for 40).
 
+**FIXED.** A snap in a block whose objects lie at several heights could take another object's height (END of a line at 5
+with an ellipse, a solid or a leader at 20 over it gave 20), or in a tilted block miss the plane of a polyline by the
+height of its first vertex.
+
+**FIXED.** BREAK and BREAKATPOINT cut a sloping line, 3D polyline or spline where the typed point is seen from above, as
+AutoCAD 2021: the line from (0, 0, 0) to (100, 0, 100) broken at `80,0` was cut at (40, 0, 40).
+
+**BREAKING.** A routine's `(command "_.JOIN" ...)` takes its first object as the source, as AutoCAD 2021: a line source
+takes lines only, and `(command "_.JOIN" set "")` joins nothing. Typed, JOIN still joins what is picked at once.
+
 **FIXED.** The words of a dimension with a letter its font lacks (U+4E2D in Arial) stood 1.875 above the line in the
 app; AutoCAD 2021 and now the app set them 2.2661 up.
 **CHANGED.** U, UNDO, REDO and MREDO let go of the objects selected before them, as AutoCAD 2021 does: after `SELECT L`

@@ -139,7 +139,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
-        [InlineData("(command \"_.JOIN\" h \"\" m \"\")", "SPLINE")]
+        [InlineData("(command \"_.JOIN\" h m \"\")", "SPLINE")]
         [InlineData("(command \"_.JOIN\" m \"\" h \"\")", "HELIX,LINE")]
         public void APickedHelixAndALineAreANewSpline(string command, string left)
         {

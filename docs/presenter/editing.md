@@ -780,7 +780,9 @@ BREAK of a closed polyline or spline takes out the stretch between the two point
 whichever point is picked first, so the stretch that runs through its first vertex stays: on a rectangle 1 000 by 500 from
 (0, 0), BREAK at (800, 0) then (200, 0), or (200, 0) then (800, 0), leaves (800, 0), (1 000, 0), (1 000, 500), (0, 500),
 (0, 0), (200, 0); a circle or an ellipse loses the arc counter-clockwise from the first point to the second (AutoCAD 2021's
-console). EXPLODE of an external reference says `1 was an external reference.` at "Select objects:" and `None found.` at Enter; XPLODE counts it
+console). BREAK and BREAKATPOINT take each point where the curve is nearest to it as seen from above, whatever height the
+point was typed with: the line from (0, 0, 0) to (100, 0, 100) broken at `80,0` or `80,0,20` is cut at (80, 0, 80), and a
+3D polyline and a spline likewise, as AutoCAD 2021 cuts them. EXPLODE of an external reference says `1 was an external reference.` at "Select objects:" and `None found.` at Enter; XPLODE counts it
 invalid (`1 objects found. 1 invalid.`) and asks for no option.
 
 **Solids.** EXPLODE breaks a 3D solid as AutoCAD 2021 does: a flat face into a REGION and a curved one into a SURFACE, with
@@ -2670,6 +2672,9 @@ into a polyline without the question, and Multiple's `Convert Lines, Arcs and Sp
 asked. PLINETYPE 0 makes PLINE, POLYGON, DONUT and PEDIT's lines and arcs old-style POLYLINEs and leaves a POLYLINE
 edited alone one, as AutoCAD 2021 does at 0: PLINE from (0, 100) to (100, 100) and, 2 to 4 wide, to (100, 200) is a
 POLYLINE whose second vertex has widths 2 and 4. RECTANG and REVCLOUD make LWPOLYLINEs whatever it is, as AutoCAD's do.
+A routine's `(command "_.JOIN" ...)` is asked `Select source object` and nothing else first, as AutoCAD 2021's is, so its
+first object is the source whatever its kind: `(command "_.JOIN" line helix "")` joins nothing, a line taking lines only,
+and `(command "_.JOIN" set "")` joins nothing either; `(command "_.JOIN" first set "")` joins the set to the first.
 JOIN takes a POLYLINE as it takes a LWPOLYLINE, and what it does to one is what AutoCAD 2021's console did: a line joined
 into the POLYLINE PLINE drew at PLINETYPE 0 leaves it a POLYLINE at 0 and makes it a LWPOLYLINE of its handle at 1 and 2,
 and a LWPOLYLINE stays one at 0. Objects picked at once are joined into a LWPOLYLINE at every PLINETYPE, as AutoCAD's console
@@ -6072,6 +6077,9 @@ A HELIX of a DXF or DWG file is drawn as its spline (there is no HELIX command).
   `Unable to fillet curves.`).
 - In a block tilted out of the plan, mirrored or scaled unevenly, a helix and a spline of points at several heights are
   drawn, snapped and gripped (GRIPBLOCK 1) where the block puts them.
+- A snap in a block whose objects lie at several heights takes the height of the object it is on: the END of a line at 5
+  is at 5 with an ellipse, a solid or a leader at 20 lying over that point, and an arc or a polyline of a tilted block is
+  snapped to on its own plane.
 
 ## Solids, surfaces and regions
 

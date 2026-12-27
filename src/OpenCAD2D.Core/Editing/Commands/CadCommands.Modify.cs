@@ -2593,10 +2593,21 @@ namespace OpenCAD2D
             }
         }
 
-        // Where a point of the plan breaks a curve: a helix where it is seen from above, a raised one too, any other at its
-        // nearest point.
-        private static GeoPoint3 BreakPoint(DxfCurve curve, GeoPoint3 at) =>
-            curve is DxfHelix ? NearestToPick(curve, at) : curve.GetClosestPointTo(at, false);
+        // Where a point of the plan breaks a curve: where it is nearest as seen from above, whatever the height the point was
+        // typed with, as AutoCAD 2021's BREAK takes it: a line from (0, 0, 0) to (100, 0, 100) broken at "80,0,0" is cut at
+        // (80, 0, 80), not at (40, 0, 40), which is nearer in space.
+        private static GeoPoint3 BreakPoint(DxfCurve curve, GeoPoint3 at)
+        {
+            if (curve is DxfSpline spline && !TryConstantZ(spline, out _))
+            {
+                DxfSpline flat = Flattened((DxfSpline)spline.Clone());
+                return spline.GetPointAtParameter(flat.GetParameterAtPoint(flat.GetClosestPointTo(Down(at), false)));
+            }
+
+            return curve is DxfHelix || curve is DxfLine || curve is DxfPolyline3d
+                ? NearestToPick(curve, at)
+                : curve.GetClosestPointTo(at, false);
+        }
 
         /// <summary>
         /// Breaks an object between two points, or in two at one. Given a list to preview into, it adds the pieces the break
@@ -2756,17 +2767,26 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Join(CadCommandContext c)
         {
-            foreach (
-                CadPrompt prompt in c.SelectFirst(
-                    CadPrompt
-                        .ForSelection("Select source object or multiple objects to join at once")
-                        .WhenFound(c.ReportLocked)
-                        .LeavingOutLocked()
-                        .ThenAsking("Select objects to join")
-                )
-            )
+            // AutoCAD 2021 asks a routine's (command "_.JOIN" ...) for the source alone, "Select source object:", for every
+            // kind: (command "_.JOIN" line helix "") joins nothing, a line source taking lines only.
+            if (c.Session.RunsForLisp)
             {
-                yield return prompt;
+                yield return CadPrompt.ForEntity("Select source object");
+            }
+            else
+            {
+                foreach (
+                    CadPrompt prompt in c.SelectFirst(
+                        CadPrompt
+                            .ForSelection("Select source object or multiple objects to join at once")
+                            .WhenFound(c.ReportLocked)
+                            .LeavingOutLocked()
+                            .ThenAsking("Select objects to join")
+                    )
+                )
+                {
+                    yield return prompt;
+                }
             }
 
             if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
@@ -6242,10 +6262,11 @@ namespace OpenCAD2D
         }
 
         // The spline of a helix laid on z = 0, its parameters as the helix's own.
-        private static DxfSpline Flattened(DxfHelix helix)
-        {
-            DxfSpline flat = helix.Spline;
+        private static DxfSpline Flattened(DxfHelix helix) => Flattened(helix.Spline);
 
+        // A spline of no one's laid on z = 0, its parameters as they were.
+        private static DxfSpline Flattened(DxfSpline flat)
+        {
             for (int i = 0; i < flat.NumControlPoints; i++)
             {
                 flat.SetControlPointAt(i, Down(flat.GetControlPointAt(i)));
