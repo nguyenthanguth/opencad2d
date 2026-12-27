@@ -232,7 +232,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             ImageSource[] seen = new ImageSource[8];
             Task[] readers = Enumerable
                 .Range(0, 8)
-                .Select(i => Task.Run(() => seen[i] = i % 2 == 0 ? tile.Picture : WaitFor(tile)))
+                .Select(i => OwnThread.Run(() => seen[i] = i % 2 == 0 ? tile.Picture : WaitFor(tile)))
                 .ToArray();
             await Task.WhenAll(readers);
 

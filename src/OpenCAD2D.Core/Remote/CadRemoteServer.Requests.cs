@@ -129,6 +129,7 @@ namespace OpenCAD2D
                     try
                     {
                         RefuseWhileDialogIsUp();
+                        _working = connection;
                         answer =
                             op == RemoteOps.Command ? RunCommand(request, changes)
                             : op == RemoteOps.Pick ? RunPick(request)
@@ -136,6 +137,7 @@ namespace OpenCAD2D
                     }
                     finally
                     {
+                        _working = null;
                         Monitor.Exit(_requests);
                     }
                 }
@@ -265,12 +267,17 @@ namespace OpenCAD2D
         [ThreadStatic]
         internal static bool IsServing;
 
+        // The client whose request this thread is doing, one of those done one at a time.
+        [ThreadStatic]
+        private static Connection _working;
+
         /// <summary>Runs a function on the dispatcher's thread, an exception it throws thrown again on this one.</summary>
         private T Dispatch<T>(Func<T> work)
         {
             T result = default(T);
             Exception failure = null;
             bool ran = false;
+            Connection client = _working;
             _dispatcher.Invoke(() =>
             {
                 try
@@ -280,6 +287,13 @@ namespace OpenCAD2D
                     // A drawing the host listed since the last request is listened to before the work runs, and one the work makes after it.
                     _events.Sync();
                     IsServing = true;
+
+                    // A long work done for a client that goes away stops.
+                    if (client != null)
+                    {
+                        CadProgress.StopAsked = () => CadRemotePipe.IsGone(client.Pipe);
+                    }
+
                     result = work();
                     _events.Sync();
                 }
@@ -290,6 +304,7 @@ namespace OpenCAD2D
                 finally
                 {
                     IsServing = false;
+                    CadProgress.StopAsked = null;
                 }
             });
 

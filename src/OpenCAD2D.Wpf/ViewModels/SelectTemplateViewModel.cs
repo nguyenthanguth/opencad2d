@@ -84,6 +84,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the folder holds no template.</summary>
         public bool IsEmpty => Templates.Count == 0;
 
+        /// <summary>Gets what the list says where it holds no template.</summary>
+        public string EmptyText { get; internal set; } =
+            "No template in this folder. Save a drawing as a .dwt (SAVEAS, Files of type: Drawing Template) and put it here, browse for another, or open with no template.";
+
         /// <summary>Gets or sets the template selected in the list; the first at the start, null where there is none.</summary>
         public SelectTemplateRow SelectedTemplate
         {

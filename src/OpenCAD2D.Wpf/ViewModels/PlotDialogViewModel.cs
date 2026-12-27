@@ -439,7 +439,11 @@ namespace OpenCAD2D.Wpf
         internal static List<string> StyleSheetsOf(string plotStyleFolder, bool plotsByName, string currentStyleSheet)
         {
             var list = new List<string> { NoStyleSheet };
-            list.AddRange(CadPlotStyleFolder.Names(plotStyleFolder, plotsByName));
+            // A folder on a share that does not answer lists nothing rather than hold the dialog.
+            if (CadShareProbe.Shared.Answers(plotStyleFolder))
+            {
+                list.AddRange(CadPlotStyleFolder.Names(plotStyleFolder, plotsByName));
+            }
 
             if (
                 !string.IsNullOrEmpty(currentStyleSheet)

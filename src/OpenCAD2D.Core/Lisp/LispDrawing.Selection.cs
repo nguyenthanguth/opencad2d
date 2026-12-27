@@ -193,6 +193,12 @@ namespace OpenCAD2D.Lisp
             internal List<GeoPoint2> Points { get; set; }
 
             internal LispSelectionFilter Filter { get; set; }
+
+            /// <summary>Whether the members of a group and the boundaries of a hatch come with what is found, as PICKSTYLE says.</summary>
+            internal bool Groups { get; set; }
+
+            /// <summary>The handles that came with what was found, which <c>ssnamex</c> numbers 9.</summary>
+            internal HashSet<string> Added { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
 
         private static object SsGet(LispInterpreter lisp, CadCommandSession session, DrawingState state, object[] a)
@@ -242,6 +248,7 @@ namespace OpenCAD2D.Lisp
 
             return lisp.OnOwner(() =>
             {
+                request.Groups = (session.Document.PickStyle & 3) != 0;
                 List<string> found = Find(session, request);
                 return Taken(session, found, HowTaken(session, request, found));
             });
@@ -333,7 +340,7 @@ namespace OpenCAD2D.Lisp
             List<string> handles
         )
         {
-            CadSelectionHow how;
+            CadSelectionHow how = null;
 
             switch (request.Mode)
             {
@@ -362,14 +369,25 @@ namespace OpenCAD2D.Lisp
                 case "P":
                     return session.PreviousHow;
                 default:
-                    return null;
+                    break;
+            }
+
+            if (how == null && request.Added.Count == 0)
+            {
+                return null;
             }
 
             var record = new Dictionary<string, CadSelectionHow>(handles.Count, StringComparer.OrdinalIgnoreCase);
+            var with = new CadSelectionHow(9, Array.Empty<GeoPoint2>());
 
             foreach (string handle in handles)
             {
-                record[handle] = how;
+                CadSelectionHow taken = request.Added.Contains(handle) ? with : how;
+
+                if (taken != null)
+                {
+                    record[handle] = taken;
+                }
             }
 
             return record;
@@ -1319,9 +1337,13 @@ namespace OpenCAD2D.Lisp
                             .Pick(at.X, at.Y, session.PickAperture)
                     )
                     {
-                        if (request.Filter == null || Accepted(session, request.Filter, handle))
+                        // The members of its group come first and the filter then: a pick of a line not red takes the red
+                        // line of its group.
+                        IReadOnlyList<string> with = WithItsOwn(document, request, new[] { handle });
+
+                        if (request.Filter == null || with.Any(h => Accepted(session, request.Filter, h)))
                         {
-                            found.Add(handle);
+                            found.AddRange(with);
                             break;
                         }
                     }
@@ -1386,6 +1408,18 @@ namespace OpenCAD2D.Lisp
                     break;
             }
 
+            if (
+                request.Mode == "W"
+                || request.Mode == "C"
+                || request.Mode == "WP"
+                || request.Mode == "CP"
+                || request.Mode == "F"
+                || request.Mode == "L"
+            )
+            {
+                found = new List<string>(WithItsOwn(document, request, found));
+            }
+
             if (request.Filter == null)
             {
                 return found;
@@ -1402,6 +1436,24 @@ namespace OpenCAD2D.Lisp
             }
 
             return kept;
+        }
+
+        // What is found with the members of its groups and the boundaries of its hatches, where asked for, those noted.
+        private static IReadOnlyList<string> WithItsOwn(
+            CadDocument document,
+            Request request,
+            IReadOnlyList<string> found
+        )
+        {
+            if (!request.Groups || found.Count == 0)
+            {
+                return found;
+            }
+
+            IReadOnlyList<string> with = document.WithGroups(found);
+            var given = new HashSet<string>(found, StringComparer.OrdinalIgnoreCase);
+            request.Added.UnionWith(with.Where(h => !given.Contains(h)));
+            return with;
         }
 
         private static bool IsColonPairSequence(string mode, string allowedLetters)

@@ -507,12 +507,26 @@ namespace OpenCAD2D
             return answer != null && Refeed(answer);
         }
 
+        // Whether the selection being fed is the value of a form typed at the prompt: AutoCAD 2021 leaves the objects of
+        // another space out of it, as out of what (command) gives.
+        private bool _fedValue;
+
         /// <summary>Feeds a selection set or entity name returned by an AutoLISP form without duplicating the prompt line already echoed.</summary>
         private bool FeedLispSelection(IEnumerable<string> handles)
         {
             string promptText = Prompt?.Text;
             int mark = _history.Count;
-            bool took = FeedSelection(handles);
+            bool took;
+            _fedValue = true;
+
+            try
+            {
+                took = FeedSelection(handles);
+            }
+            finally
+            {
+                _fedValue = false;
+            }
 
             if (promptText != null && _history.Count > mark && _history[mark] == promptText)
             {

@@ -268,7 +268,7 @@ refuses the request in words.
 | `PlotPdf(path, overwrite, CadRemotePlotRequest)` | `plotPdf` | a layout plotted to a PDF of one page, as PLOT to the PDF plotter does (a Display layout plots the live view shown on screen when open, falling back to viewport 1's saved view): its own page setup, or `Paper`, `Scale` or `Fit` for this plot alone, or the `Box` window, or `PlotStyle` (a table of the app's plot style folder, or `none`; feature `plotStyle`); the answer gives the file and the sheet, scale and area of the page |
 | `PublishPdf(path, overwrite, sheets)` | `publishPdf` | 1 to 100 sheets to one PDF, a page each, as PUBLISH does (a Display sheet of the open drawing plots its live view); every sheet is checked before the file or its folder is made. The request also accepts an optional top-level `plotStyle` member, which the app validates so an unknown call-level plot style table name is refused even when every sheet sets its own `plotStyle` |
 | `SaveCopy(path, format, version, overwrite)` | `saveCopy` | a copy of the drawing as a DXF or DWG (`AC1027` and so on) written by the app, the open drawing left as it is; the answer lists what a DWG could not hold; the drawing's save events hear of it, vlr-beginSave and vlr-saveComplete with the copy's path, as of AutoCAD's SAVE to another name |
-| `Audit()` | `audit` | how many errors AUDIT finds, by kind, and the sentences of the first 20; nothing is fixed |
+| `Audit()` | `audit` | how many errors AUDIT finds, by kind, and the sentences of the first 20; nothing is fixed; the app shows how far it is, and Esc or the program going away stops it |
 | `Timings("regen" or "render", layout, runs)` | `timings` | the time of each of 1 to 20 runs in the app, in milliseconds, the request and the pipe not in it |
 | `ExportToFile(what, layout, tolerance, path, overwrite)` and `ExportToFile(what, layout, tolerance, maxEdges, path, overwrite)` | `exportPath` (`path` and optional `maxEdges` of `export`) | the JSON or graph of the drawing (optionally capped at `maxEdges` edges) written to a `.json` file by the app, as UTF-8; a text of any size never crosses the pipe |
 
@@ -664,6 +664,8 @@ since a command works on the drawing the user sees. A command that asks the user
 the result says so, and the command goes on in the app; type the answer with another `SendCommand`, or let the user give it.
 Where Esc stops a long work the text started, the words and lines of the text after it are dropped, not typed at the
 `Command:` prompt.
+A program that goes away while the app works for it, its process ended or its connection closed, stops a long work that can
+be stopped, an AUDIT or a RECOVER among them: the app takes it back as at Esc, with no undo step.
 `drawing.Save()` and `drawing.SaveAs(path, version)` write the file (`SaveAs("A-101.dwg", "AC1024")` writes a DWG of
 AutoCAD 2010); `SaveAs` makes the new path the drawing's name from then on. While the drawing remains open, the `command`
 answer also includes its updated `document` entry so `Name`, `Path`, `IsActive` and `IsModified` reflect commands such as

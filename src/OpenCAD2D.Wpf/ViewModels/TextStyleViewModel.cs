@@ -1172,7 +1172,11 @@ namespace OpenCAD2D.Wpf
         {
             var found = new SortedDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (string folder in folders.Where(f => !string.IsNullOrEmpty(f) && Directory.Exists(f)))
+            foreach (
+                string folder in folders.Where(f =>
+                    !string.IsNullOrEmpty(f) && CadShareProbe.Shared.Answers(f) && Directory.Exists(f)
+                )
+            )
             {
                 try
                 {

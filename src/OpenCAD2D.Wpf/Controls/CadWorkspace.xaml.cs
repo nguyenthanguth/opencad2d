@@ -1660,7 +1660,7 @@ namespace OpenCAD2D.Wpf
             };
             CadGetFileDialog.ApplyInitialPath(dialog, name);
 
-            if (folder != null && Directory.Exists(folder))
+            if (folder != null && CadShareProbe.Shared.Answers(folder) && Directory.Exists(folder))
             {
                 dialog.InitialDirectory = folder;
             }
@@ -1691,7 +1691,7 @@ namespace OpenCAD2D.Wpf
             };
             CadGetFileDialog.ApplyInitialPath(dialog, name);
 
-            if (folder != null && Directory.Exists(folder))
+            if (folder != null && CadShareProbe.Shared.Answers(folder) && Directory.Exists(folder))
             {
                 dialog.InitialDirectory = folder;
             }

@@ -403,7 +403,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 // Reply asynchronously as soon as the snap question is sent.
                 link.OnSend = line =>
-                    Task.Run(() =>
+                    OwnThread.Run(() =>
                     {
                         link.Reply(
                             ((JsonObject)RemoteJson.Parse(line)).GetLong("id"),
@@ -493,7 +493,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     Dispatcher ui = Dispatcher.CurrentDispatcher;
                     bool pumped = false;
-                    Task worker = Task.Run(() =>
+                    Task worker = OwnThread.Run(() =>
                     {
                         ui.Invoke(() => pumped = true);
                         throw new InvalidOperationException("simulated publish failure");
@@ -523,7 +523,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         bool closed = false;
                         window.Closed += (s, e) => closed = true;
 
-                        Task run = Task.Run(() => Thread.Sleep(15));
+                        Task run = OwnThread.Run(() => Thread.Sleep(15));
                         run.ContinueWith(
                             _ => window.Dispatcher.BeginInvoke(new Action(window.FinishPublish)),
                             TaskScheduler.Default

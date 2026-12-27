@@ -22,8 +22,17 @@ namespace OpenCAD2D
         /// <summary>Analytical spline curve for MID, PER, TAN and NEA snaps.</summary>
         public DisplaySnapSpline Spline { get; set; }
 
-        /// <summary>The CEN snap of a helix: the centre of its base, from any point of it.</summary>
-        public GeoPoint2? HelixCenter { get; set; }
+        /// <summary>
+        /// The CEN snap of a curve drawn in pieces, from any point of it: the centre of a helix's base. That of a circle drawn
+        /// as an ellipse is read from its points (<see cref="DisplayPolyline2.IsOval"/>), and an arc's is in <see cref="Arcs"/>.
+        /// </summary>
+        public GeoPoint2? CurveCenter { get; set; }
+
+        /// <summary>
+        /// The arcs of a chain drawn in pieces, an ARC's one or those of a polyline, in their order, each with its END, MID,
+        /// CEN and QUA; the segments of the chain that are of none are straight ones of the polyline. Null where it has none.
+        /// </summary>
+        public DisplaySnapArc[] Arcs { get; set; }
 
         /// <summary>Returns a copy shifted by (<paramref name="dx"/>, <paramref name="dy"/>).</summary>
         public DisplaySnapMeta Moved(double dx, double dy) =>
@@ -33,9 +42,10 @@ namespace OpenCAD2D
                     ? new GeoPoint2(GeometricCenter.Value.X + dx, GeometricCenter.Value.Y + dy)
                     : (GeoPoint2?)null,
                 Ellipse = Ellipse?.Moved(dx, dy),
-                HelixCenter = HelixCenter.HasValue
-                    ? new GeoPoint2(HelixCenter.Value.X + dx, HelixCenter.Value.Y + dy)
+                CurveCenter = CurveCenter.HasValue
+                    ? new GeoPoint2(CurveCenter.Value.X + dx, CurveCenter.Value.Y + dy)
                     : (GeoPoint2?)null,
+                Arcs = Arcs == null ? null : Array.ConvertAll(Arcs, arc => arc.Moved(dx, dy)),
                 Spline = Spline?.Moved(dx, dy),
             };
 
@@ -249,6 +259,47 @@ namespace OpenCAD2D
     }
 
     /// <summary>
+    /// An arc drawn in pieces: the pieces it is, its centre, the point half way round its angle, and its quadrants where
+    /// AutoCAD 2021 gives them, in a reference tilted and uniformly scaled.
+    /// </summary>
+    internal sealed class DisplaySnapArc
+    {
+        public DisplaySnapArc(
+            int firstSegment,
+            int lastSegment,
+            GeoPoint2 center,
+            GeoPoint2 middle,
+            GeoPoint2[] quadrants
+        )
+        {
+            FirstSegment = firstSegment;
+            LastSegment = lastSegment;
+            Center = center;
+            Middle = middle;
+            Quadrants = quadrants;
+        }
+
+        public int FirstSegment { get; }
+
+        public int LastSegment { get; }
+
+        public GeoPoint2 Center { get; }
+
+        public GeoPoint2 Middle { get; }
+
+        public GeoPoint2[] Quadrants { get; }
+
+        public DisplaySnapArc Moved(double dx, double dy) =>
+            new DisplaySnapArc(
+                FirstSegment,
+                LastSegment,
+                new GeoPoint2(Center.X + dx, Center.Y + dy),
+                new GeoPoint2(Middle.X + dx, Middle.Y + dy),
+                Quadrants == null ? null : Array.ConvertAll(Quadrants, q => new GeoPoint2(q.X + dx, q.Y + dy))
+            );
+    }
+
+    /// <summary>
     /// 2D parametric ellipse <c>P(t) = Center + U * cos(t) + V * sin(t)</c> for <c>t</c> in [<see cref="StartParam"/>, <see cref="EndParam"/>].
     /// Supports exact Center, Quadrant (at axis parameters 0, pi/2, pi, 3*pi/2), Endpoint, arc-length Midpoint,
     /// closed-form Tangent, Perpendicular, and Nearest snaps.
@@ -329,8 +380,14 @@ namespace OpenCAD2D
 
         public bool IsClosed { get; }
 
+        /// <summary>Whether it gives no QUA: that of a reference not uniformly scaled, as AutoCAD 2021 gives none.</summary>
+        public bool HasNoQuadrants { get; set; }
+
         public DisplaySnapEllipse Moved(double dx, double dy) =>
-            new DisplaySnapEllipse(new GeoPoint2(Center.X + dx, Center.Y + dy), U, V, StartParam, EndParam, IsClosed);
+            new DisplaySnapEllipse(new GeoPoint2(Center.X + dx, Center.Y + dy), U, V, StartParam, EndParam, IsClosed)
+            {
+                HasNoQuadrants = HasNoQuadrants,
+            };
 
         public GeoPoint2 PointAt(double t)
         {
@@ -419,7 +476,7 @@ namespace OpenCAD2D
         {
             var result = new List<GeoPoint2>(4);
 
-            for (int q = 0; q < 4; q++)
+            for (int q = 0; q < 4 && !HasNoQuadrants; q++)
             {
                 double t = q * Math.PI * 0.5;
 
