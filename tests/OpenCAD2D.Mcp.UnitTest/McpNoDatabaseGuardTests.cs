@@ -540,6 +540,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["app_screenshot"] = () => new (string, object)[] { ("max_side", 256) },
                 ["audit"] = () => new (string, object)[] { ("fix", false) },
                 ["bounds"] = () => new (string, object)[] { ("page", 1), ("page_size", 5) },
+                ["cad_standards"] = () => new (string, object)[] { ("action", "report") },
                 ["check_standard"] = () => new (string, object)[] { ("standard", JsonNode.Parse(StandardJson)) },
                 ["command_history"] = () => new (string, object)[] { ("count", 10) },
                 ["compare_drawings"] = () => new (string, object)[] { ("a", drawingPath), ("b", "current") },

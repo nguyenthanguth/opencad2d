@@ -360,6 +360,9 @@ namespace OpenCAD2D.Mcp
                 new Tolerance(tolerance, 1e-5)
             );
 
+        public string DwsStandards(string action, IReadOnlyList<string> files, int problem, string replacement) =>
+            CadDwsCheck.ActText(Document, action, files, problem, replacement, Environment.UserName);
+
         public StandardRows Check(string standard, double modelScale, double tolerance)
         {
             CadStandardResult result = CadStandards.Check(

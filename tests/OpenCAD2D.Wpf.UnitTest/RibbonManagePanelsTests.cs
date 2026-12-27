@@ -178,7 +178,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void CadStandardsHoldsLayerTranslatorCheckAndConfigure_InThatOrder_TheLastTwoGreyedAsNotBuiltYet()
+        public void CadStandardsHoldsLayerTranslatorCheckAndConfigure_InThatOrder_EachStartingItsCommand()
         {
             OnTab(
                 m => m.ManageTab,
@@ -188,17 +188,17 @@ namespace OpenCAD2D.Wpf.UnitTest
                     RibbonPanel standards = Panel(strip, "CAD Standards");
                     List<FrameworkElement> controls = BodyControls(standards);
 
-                    AssertControls(new[] { "Layer Translator|LAYTRANS", "Check|", "Configure|" }, controls);
+                    AssertControls(
+                        new[] { "Layer Translator|LAYTRANS", "Check|CHECKSTANDARDS", "Configure|STANDARDS" },
+                        controls
+                    );
                     Assert.All(controls, c => Assert.True(HasText(c), NameOf(c) + " shows no text."));
                     Assert.All(controls, c => Assert.Equal(TileHeight, c.ActualHeight, 0.5));
                     Assert.Equal(Pitch, Top(controls[1], standards.Body) - Top(controls[0], standards.Body), 0.5);
                     Assert.Equal(Pitch, Top(controls[2], standards.Body) - Top(controls[1], standards.Body), 0.5);
 
-                    // Layer Translator runs; Check and Configure are greyed, and their tips say they are not built yet.
-                    Assert.True(controls[0].IsEnabled);
-                    Assert.Same(model.StartCommandCommand, ((ButtonBase)controls[0]).Command);
-                    Assert.All(controls.Skip(1), c => Assert.False(c.IsEnabled, NameOf(c) + " is enabled."));
-                    Assert.All(controls.Skip(1), c => Assert.Contains("not built yet", Words(c)));
+                    Assert.All(controls, c => Assert.True(c.IsEnabled, NameOf(c) + " is greyed."));
+                    Assert.All(controls, c => Assert.Same(model.StartCommandCommand, ((ButtonBase)c).Command));
                     Assert.Contains("CHECKSTANDARDS", Words(controls[1]));
                     Assert.Contains("STANDARDS", Words(controls[2]));
                 }

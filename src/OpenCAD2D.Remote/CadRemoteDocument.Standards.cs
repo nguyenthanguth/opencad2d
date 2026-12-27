@@ -7,6 +7,52 @@ namespace OpenCAD2D.Remote
     public sealed partial class CadRemoteDocument
     {
         /// <summary>
+        /// Asks of the drawing's CAD standards, its .dws files, as STANDARDS and CHECKSTANDARDS do, and answers with the report
+        /// afterwards as JSON: the files, the problems with their numbers, recommended replacements and differences, and
+        /// <c>fixed</c>, how many were fixed. The action is <c>report</c>; <c>associate</c>, the files of
+        /// <paramref name="files"/> in place of those the drawing has; <c>fix</c>, the problem of a number with the replacement
+        /// named, or the recommended one; <c>fix_all</c>, every recommended fix; <c>ignore</c> or <c>unignore</c>, a problem by its
+        /// number of the report that lists the ignored ones.
+        /// </summary>
+        /// <param name="action">The action.</param>
+        /// <param name="files">The .dws files of <c>associate</c>; null for none.</param>
+        /// <param name="problem">The problem's number, from 1; 0 where the action takes none.</param>
+        /// <param name="replacement">The replacement's name of <c>fix</c>; null for the recommended one.</param>
+        /// <returns>The report as JSON.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the action is null.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the drawing is closed, or the action is refused.</exception>
+        public string DwsStandards(
+            string action,
+            IEnumerable<string> files = null,
+            int problem = 0,
+            string replacement = null
+        )
+        {
+            if (action == null)
+            {
+                throw new ArgumentNullException(nameof(action));
+            }
+
+            var paths = new JsonArray();
+
+            foreach (string file in files ?? Array.Empty<string>())
+            {
+                paths.Add(file);
+            }
+
+            JsonObject answer = Ask(RemoteOps.CadStandards, request =>
+                request
+                    .Set("action", action)
+                    .Set("files", paths)
+                    .Set("number", (long)problem)
+                    .Set("replacement", replacement)
+            );
+            JsonObject report = answer.GetObject("report")
+                ?? throw new CadRemoteException("The app sent an incomplete CAD standards answer.");
+            return RemoteJson.Write(report);
+        }
+
+        /// <summary>
         /// Checks the drawing against a drawing standard and scores it, as the app does: a score for each rule the standard runs, a
         /// total and the violations with their places. The standard is the text of a file of the schema
         /// <c>docs/schemas/opencad2d-standard-v1.schema.json</c>.

@@ -69,6 +69,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "audit",
                 "bounds",
                 "break_at",
+                "cad_standards",
                 "chamfer",
                 "check_standard",
                 "close_block_editor",

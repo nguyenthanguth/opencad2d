@@ -364,6 +364,8 @@ namespace OpenCAD2D
             ["SKTOLERANCE"] = "How closely a SKETCH spline follows the lines drawn, in drawing units.",
             ["SPLINETYPE"] = "The kind of curve PEDIT Spline makes: 5 quadratic, 6 cubic.",
             ["SPLINESEGS"] = "The pieces each spline-fit polyline segment is cut into.",
+            ["STANDARDSVIOLATION"] =
+                "How a standards violation is told while drawing: 0 not at all, 1 an alert, 2 the status bar icon and balloon.",
             ["SPLFRAME"] =
                 "1 shows the control frame of a spline-fit polyline, 0 hides it. OpenCAD2D keeps the value but does not act on it.",
             ["SPLDEGREE"] = "The degree a new spline gets, 1 to 10: 3 is a cubic curve.",

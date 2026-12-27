@@ -5319,17 +5319,19 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 Style="{StaticResource SmallButton}"
                                 Tag="{StaticResource GhIconStandardsCheck.Color}"
                                 Content="Check"
-                                IsEnabled="False"
-                                ToolTipService.ShowOnDisabled="True"
-                                ToolTip="Check (CHECKSTANDARDS): CAD standards are not built yet"
+                                IsEnabled="{Binding Model.HasDocument}"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="CHECKSTANDARDS"
+                                ToolTip="Check (CHECKSTANDARDS): check the drawing against its standards files"
                             />
                             <Button
                                 Style="{StaticResource SmallButton}"
                                 Tag="{StaticResource GhIconStandardsConfigure.Color}"
                                 Content="Configure"
-                                IsEnabled="False"
-                                ToolTipService.ShowOnDisabled="True"
-                                ToolTip="Configure (STANDARDS): CAD standards are not built yet"
+                                IsEnabled="{Binding Model.HasDocument}"
+                                Command="{Binding Model.StartCommandCommand}"
+                                CommandParameter="STANDARDS"
+                                ToolTip="Configure (STANDARDS): associate standards files with the drawing"
                             />
                         </WrapPanel>
                     </local:RibbonPanel>
@@ -11976,76 +11978,143 @@ widths are those of the content: no panel has a floor of its own.
                             </Border>
                         </Popup>
                         <!-- The notice of a newer release, found by the check at start: bottom right of the drawing area, 12 px from its right edge and 10 px above the command line (above the status bar where the command line is hidden). It takes no focus, so the command line keeps the keyboard. -->
-                        <Border
-                            Grid.Row="0"
-                            Grid.RowSpan="2"
-                            Width="300"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Bottom"
-                            Margin="0,0,12,10"
-                            Padding="12,10,8,10"
-                            Background="{StaticResource GhPanel}"
-                            BorderBrush="{StaticResource GhBorder}"
-                            BorderThickness="1"
-                            CornerRadius="4"
-                            Focusable="False"
-                            Visibility="{Binding HasUpdateNotice, Converter={StaticResource Shown}}"
-                        >
-                            <Border.Effect>
-                                <DropShadowEffect BlurRadius="16" ShadowDepth="6" Opacity="0.5" Color="Black" />
-                            </Border.Effect>
-                            <DockPanel>
-                                <Button
-                                    DockPanel.Dock="Right"
-                                    Style="{StaticResource GhFlatButton}"
-                                    Width="22"
-                                    Height="22"
-                                    VerticalAlignment="Top"
-                                    Command="{Binding UpdateNotice.CloseCommand}"
-                                    Focusable="False"
-                                    ToolTip="Close"
-                                    AutomationProperties.Name="Close"
-                                >
-                                    <local:IconView
-                                        Size="12"
-                                        StrokeThickness="2"
-                                        Stroke="{StaticResource GhTextMuted}"
-                                        Data="M6 6l12 12M18 6 6 18"
-                                    />
-                                </Button>
-                                <local:IconView
-                                    DockPanel.Dock="Left"
-                                    Size="20"
-                                    StrokeThickness="1.8"
-                                    Stroke="{StaticResource GhAccent}"
-                                    Data="M12 3v12M7 10l5 5 5-5M4 20h16"
-                                    VerticalAlignment="Top"
-                                    Margin="0,0,10,0"
-                                />
-                                <StackPanel>
-                                    <TextBlock
-                                        FontWeight="SemiBold"
-                                        TextWrapping="Wrap"
-                                        Text="{Binding UpdateNotice.Headline}"
-                                    />
-                                    <TextBlock
-                                        Margin="0,6,0,0"
-                                        Foreground="{StaticResource GhTextMuted}"
-                                        Text="{Binding UpdateNotice.Detail}"
-                                    />
+                        <StackPanel Grid.Row="0" Grid.RowSpan="2" VerticalAlignment="Bottom">
+                            <Border
+                                Width="320"
+                                HorizontalAlignment="Right"
+                                Padding="12,10,8,10"
+                                Margin="0,0,12,10"
+                                Background="{StaticResource GhPanel}"
+                                BorderBrush="{StaticResource GhBorder}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Focusable="False"
+                                AutomationProperties.Name="Standards notice"
+                                Visibility="{Binding HasStandardsNotice, Converter={StaticResource Shown}}"
+                            >
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="16" ShadowDepth="6" Opacity="0.5" Color="Black" />
+                                </Border.Effect>
+                                <DockPanel>
                                     <Button
-                                        Margin="0,6,0,0"
-                                        HorizontalAlignment="Left"
-                                        Style="{StaticResource GhDialogButton}"
-                                        Padding="14,5"
-                                        MinWidth="75"
-                                        Content="Details"
-                                        Command="{Binding UpdateNotice.DetailsCommand}"
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource GhFlatButton}"
+                                        Width="22"
+                                        Height="22"
+                                        VerticalAlignment="Top"
+                                        Command="{Binding StandardsNotice.CloseCommand}"
                                         Focusable="False"
+                                        ToolTip="Close"
+                                        AutomationProperties.Name="Close"
+                                    >
+                                        <local:IconView
+                                            Size="12"
+                                            StrokeThickness="2"
+                                            Stroke="{StaticResource GhTextMuted}"
+                                            Data="M6 6l12 12M18 6 6 18"
+                                        />
+                                    </Button>
+                                    <local:IconView
+                                        DockPanel.Dock="Left"
+                                        Size="20"
+                                        StrokeThickness="1.6"
+                                        Stroke="#D29922"
+                                        Data="M12 3 2 20h20zM12 10v4M12 17h.01"
+                                        VerticalAlignment="Top"
+                                        Margin="0,0,10,0"
                                     />
-                                </StackPanel>
-                            </DockPanel>
-                        </Border>
+                                    <StackPanel>
+                                        <TextBlock
+                                            FontWeight="SemiBold"
+                                            TextWrapping="Wrap"
+                                            Text="{Binding StandardsNotice.Title}"
+                                        />
+                                        <TextBlock
+                                            Margin="0,6,0,0"
+                                            Foreground="{StaticResource GhTextMuted}"
+                                            TextWrapping="Wrap"
+                                            Text="{Binding StandardsNotice.Detail}"
+                                        />
+                                        <TextBlock Margin="0,6,0,0">
+                                            <Hyperlink
+                                                Command="{Binding StandardsNotice.RunCommand}"
+                                                Focusable="False"
+                                                Foreground="{StaticResource GhAccent}"
+                                            >
+                                                <Run Text="{Binding StandardsNotice.ActionText, Mode=OneWay}" />
+                                            </Hyperlink>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <Border
+                                Width="300"
+                                HorizontalAlignment="Right"
+                                Margin="0,0,12,10"
+                                Padding="12,10,8,10"
+                                Background="{StaticResource GhPanel}"
+                                BorderBrush="{StaticResource GhBorder}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Focusable="False"
+                                Visibility="{Binding HasUpdateNotice, Converter={StaticResource Shown}}"
+                            >
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="16" ShadowDepth="6" Opacity="0.5" Color="Black" />
+                                </Border.Effect>
+                                <DockPanel>
+                                    <Button
+                                        DockPanel.Dock="Right"
+                                        Style="{StaticResource GhFlatButton}"
+                                        Width="22"
+                                        Height="22"
+                                        VerticalAlignment="Top"
+                                        Command="{Binding UpdateNotice.CloseCommand}"
+                                        Focusable="False"
+                                        ToolTip="Close"
+                                        AutomationProperties.Name="Close"
+                                    >
+                                        <local:IconView
+                                            Size="12"
+                                            StrokeThickness="2"
+                                            Stroke="{StaticResource GhTextMuted}"
+                                            Data="M6 6l12 12M18 6 6 18"
+                                        />
+                                    </Button>
+                                    <local:IconView
+                                        DockPanel.Dock="Left"
+                                        Size="20"
+                                        StrokeThickness="1.8"
+                                        Stroke="{StaticResource GhAccent}"
+                                        Data="M12 3v12M7 10l5 5 5-5M4 20h16"
+                                        VerticalAlignment="Top"
+                                        Margin="0,0,10,0"
+                                    />
+                                    <StackPanel>
+                                        <TextBlock
+                                            FontWeight="SemiBold"
+                                            TextWrapping="Wrap"
+                                            Text="{Binding UpdateNotice.Headline}"
+                                        />
+                                        <TextBlock
+                                            Margin="0,6,0,0"
+                                            Foreground="{StaticResource GhTextMuted}"
+                                            Text="{Binding UpdateNotice.Detail}"
+                                        />
+                                        <Button
+                                            Margin="0,6,0,0"
+                                            HorizontalAlignment="Left"
+                                            Style="{StaticResource GhDialogButton}"
+                                            Padding="14,5"
+                                            MinWidth="75"
+                                            Content="Details"
+                                            Command="{Binding UpdateNotice.DetailsCommand}"
+                                            Focusable="False"
+                                        />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </StackPanel>
                     </Grid>
                 </Grid>
             </DockPanel>
@@ -13021,6 +13090,61 @@ widths are those of the content: no panel has a floor of its own.
                             VerticalAlignment="Center"
                             HorizontalAlignment="Center"
                         />
+                    </Button>
+                    <Button
+                        x:Name="StandardsStatusButton"
+                        Width="24"
+                        Height="20"
+                        Margin="4,0,0,0"
+                        Style="{StaticResource GhFlatButton}"
+                        Padding="0"
+                        Focusable="False"
+                        Command="{Binding StandardsIconCommand}"
+                        ToolTip="{Binding StandardsIconToolTip}"
+                        AutomationProperties.Name="CAD standards"
+                        Visibility="{Binding HasStandardsIcon, Converter={StaticResource Shown}}"
+                    >
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Configure Standards…" Command="{Binding ConfigureStandardsCommand}" />
+                                <MenuItem Header="Check Standards…" Command="{Binding StandardsIconCommand}" />
+                                <MenuItem Header="Settings…" Command="{Binding StandardsSettingsCommand}" />
+                                <Separator />
+                                <MenuItem
+                                    Header="Enable standards notifications"
+                                    IsCheckable="True"
+                                    IsChecked="{Binding StandardsNotificationsEnabled, Mode=TwoWay}"
+                                />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                        <Grid>
+                            <local:IconView
+                                Size="14"
+                                StrokeThickness="1.8"
+                                Stroke="{StaticResource GhTextMuted}"
+                                Data="M6 3h9l4 4v14H6zM15 3v4h4"
+                            />
+                            <local:IconView
+                                x:Name="StandardsTick"
+                                Size="10"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Bottom"
+                                StrokeThickness="3"
+                                Stroke="#3FB950"
+                                Data="M5 12l5 5 9-10"
+                                Visibility="{Binding IsStandardsViolated, Converter={StaticResource Hidden}}"
+                            />
+                            <local:IconView
+                                x:Name="StandardsMark"
+                                Size="10"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Bottom"
+                                StrokeThickness="3.5"
+                                Stroke="#D29922"
+                                Data="M12 4v10M12 19v.01"
+                                Visibility="{Binding IsStandardsViolated, Converter={StaticResource Shown}}"
+                            />
+                        </Grid>
                     </Button>
                 </StackPanel>
             </Grid>
