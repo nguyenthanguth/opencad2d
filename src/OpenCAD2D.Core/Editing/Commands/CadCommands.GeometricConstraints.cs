@@ -83,15 +83,17 @@ namespace OpenCAD2D
             CadCommandContext c,
             CadConstraints.Work work,
             bool point,
-            out CadRef reference
-        ) => PickedRef(c, work, point, out reference, out _);
+            out CadRef reference,
+            bool arcs = false
+        ) => PickedRef(c, work, point, out reference, out _, arcs);
 
         private static bool PickedRef(
             CadCommandContext c,
             CadConstraints.Work work,
             bool point,
             out CadRef reference,
-            out CadPart pickedEnd
+            out CadPart pickedEnd,
+            bool arcs = false
         )
         {
             reference = null;
@@ -121,7 +123,8 @@ namespace OpenCAD2D
 
             if (!point)
             {
-                if (shape.IsArc(segment))
+                // An arc segment is taken by the commands that constrain an arc.
+                if (!arcs && shape.IsArc(segment))
                 {
                     c.Write("Invalid selection. Select a line, circle, arc or straight polyline segment.");
                     return false;
@@ -138,14 +141,21 @@ namespace OpenCAD2D
                 : parts[0];
             reference = new CadRef(entity.Handle, segment, best.Key);
 
-            // A vertex picked on an arc segment is taken as the end of the straight segment beside it, which is worked out.
-            // A pick out on the arc itself, further from the vertex than a quarter of its chord, is of the arc.
+            // A vertex picked on an arc segment is taken as the end of the straight segment beside it, where there is one, as
+            // AutoCAD 2021 takes it; a pick out on the arc itself, further from the vertex than a quarter of its chord, is of
+            // the arc.
             double chord = shape.IsArc(segment) ? (parts[1].Value - parts[0].Value).Length : 0.0;
 
-            if (
+            bool nearVertex = at.HasValue && (at.Value - best.Value).Length <= chord / 4.0;
+
+            // AutoCAD 2021 takes the middle of an arc's curve too, which is not worked out here.
+            bool ofMiddle =
                 shape.IsArc(segment)
-                && (!at.HasValue || (at.Value - best.Value).Length > chord / 4.0 || !StraightAt(shape, ref reference))
-            )
+                && at.HasValue
+                && CadConstraintShapes.ArcMiddle(shape, segment) is GeoPoint2 middle
+                && (at.Value - middle).Length < (at.Value - best.Value).Length;
+
+            if (shape.IsArc(segment) && (ofMiddle || ((!nearVertex || !StraightAt(shape, ref reference)) && !arcs)))
             {
                 c.Write("Invalid selection. Select a line, circle, arc or straight polyline segment.");
                 return false;
@@ -154,15 +164,15 @@ namespace OpenCAD2D
             return true;
         }
 
-        // The same vertex of a polyline as an end of a straight segment, where the one named is an arc; false where both sides
-        // of it are arcs, or it has no other side.
+        // The same vertex of a polyline as an end of a straight segment, where the one named is an arc; kept as it is where
+        // both sides of it are arcs, or it has no other side, or it is the arc's centre.
         private static bool StraightAt(CadShape shape, ref CadRef reference)
         {
             bool atStart = reference.Part == CadPart.Start;
             int beside = reference.Segment + (atStart ? -1 : 1);
             beside = shape.Closed ? (beside + shape.Segments) % shape.Segments : beside;
 
-            if (beside < 0 || beside >= shape.Segments || shape.IsArc(beside))
+            if (reference.Part == CadPart.Center || beside < 0 || beside >= shape.Segments || shape.IsArc(beside))
             {
                 return false;
             }
@@ -256,29 +266,35 @@ namespace OpenCAD2D
         private static bool IsLine(CadConstraints.Work work, CadRef r) =>
             r != null
             && !r.IsPoint
-            && (work.Shapes[r.Handle].Kind == CadShapeKind.Line || work.Shapes[r.Handle].Kind == CadShapeKind.Polyline);
+            && (
+                work.Shapes[r.Handle].Kind == CadShapeKind.Line
+                || (work.Shapes[r.Handle].Kind == CadShapeKind.Polyline && !work.Shapes[r.Handle].IsArc(r.Segment))
+            );
 
         private static bool IsAxis(CadConstraints.Work work, CadRef r) =>
             r != null
             && !r.IsPoint
             && (
                 work.Shapes[r.Handle].Kind == CadShapeKind.Line
-                || work.Shapes[r.Handle].Kind == CadShapeKind.Polyline
+                || (work.Shapes[r.Handle].Kind == CadShapeKind.Polyline && !work.Shapes[r.Handle].IsArc(r.Segment))
                 || work.Shapes[r.Handle].Kind == CadShapeKind.Text
                 || work.Shapes[r.Handle].Kind == CadShapeKind.Ellipse
             );
 
+        // The object picked as the solver rounds it: an arc segment of a polyline as its arc.
+        private static CadShape RoundOrOwn(CadConstraints.Work work, CadRef r) => work.Shapes[r.Handle].RoundOf(r);
+
         private static bool IsRound(CadConstraints.Work work, CadRef r) =>
             r != null
             && !r.IsPoint
-            && (work.Shapes[r.Handle].Kind == CadShapeKind.Circle || work.Shapes[r.Handle].Kind == CadShapeKind.Arc);
+            && (RoundOrOwn(work, r).Kind == CadShapeKind.Circle || RoundOrOwn(work, r).Kind == CadShapeKind.Arc);
 
         private static bool IsCenterable(CadConstraints.Work work, CadRef r) =>
             r != null
             && !r.IsPoint
             && (
-                work.Shapes[r.Handle].Kind == CadShapeKind.Circle
-                || work.Shapes[r.Handle].Kind == CadShapeKind.Arc
+                RoundOrOwn(work, r).Kind == CadShapeKind.Circle
+                || RoundOrOwn(work, r).Kind == CadShapeKind.Arc
                 || work.Shapes[r.Handle].Kind == CadShapeKind.Ellipse
             );
 
@@ -288,7 +304,7 @@ namespace OpenCAD2D
             && (
                 work.Shapes[r.Handle].Kind == CadShapeKind.Spline
                 || work.Shapes[r.Handle].Kind == CadShapeKind.Line
-                || work.Shapes[r.Handle].Kind == CadShapeKind.Polyline
+                || (work.Shapes[r.Handle].Kind == CadShapeKind.Polyline && !work.Shapes[r.Handle].IsArc(r.Segment))
                 || work.Shapes[r.Handle].Kind == CadShapeKind.Arc
             );
 
@@ -334,6 +350,17 @@ namespace OpenCAD2D
             }
 
             string anchor = anchorOverride ?? (constraint.Refs.Count > 0 ? constraint.Refs[0].Handle : null);
+
+            // An arc segment touching what is fixed moves as a body: held as the first object, only its bulge would change.
+            if (
+                constraint.Kind == CadGeoKind.Tangent
+                && work.Shapes[constraint.Refs[0].Handle].IsArc(constraint.Refs[0].Segment)
+                && IsHeldByFixes(c, work, constraint.Refs[1], false)
+            )
+            {
+                anchor = null;
+            }
+
             var held =
                 constraint.Kind == CadGeoKind.Symmetric
                     ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) { constraint.Refs[2].Handle }
@@ -374,7 +401,24 @@ namespace OpenCAD2D
                     work.Shapes[moved.Key] = moved.Value;
                 }
 
-                result = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars, keepRadii: radii);
+                // A circle or an arc that touches others already stays where it was carried to, and they follow, as AutoCAD
+                // 2021 closes a ring of three circles.
+                result = null;
+
+                if (
+                    carried is KeyValuePair<string, CadShape> first
+                    && constraint.Kind == CadGeoKind.Tangent
+                    && work.Set.Geometric.Any(g => g != constraint && g.Refs.Any(r => SameHandle(r.Handle, first.Key)))
+                )
+                {
+                    var stays = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { first.Key };
+                    result = CadConstraints.Solve(work, stays, anchor, keepRadii: radii);
+                }
+
+                if (result == null || !result.Succeeded)
+                {
+                    result = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars, keepRadii: radii);
+                }
 
                 // Where that vertex cannot move, a dimension on its segment holding it, the first object gives way.
                 if (!result.Succeeded && freed != null)
@@ -572,6 +616,8 @@ namespace OpenCAD2D
             return held;
         }
 
+        private static bool SameHandle(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
         private static bool IsPointFix(CadGeoConstraint g) => g.Kind == CadGeoKind.Fix && g.Refs[0].IsPoint;
 
         // The second object of GCCOINCIDENT of two points moved bodily so that its point meets the first, as AutoCAD 2021 moves
@@ -626,7 +672,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < values.Length; i++)
             {
-                int axis = CadConstraintSolver.Axis(shape.Kind, i);
+                int axis = CadConstraintSolver.Axis(shape, i);
 
                 if (
                     axis >= 0
@@ -694,7 +740,11 @@ namespace OpenCAD2D
             if (
                 Fixed(mover)
                 || mover.SameObject(still)
-                || work.Set.Geometric.Any(g => g != constraint && g.Refs.Any(r => r.SameObject(mover)))
+                || work.Set.Geometric.Any(g =>
+                    g != constraint
+                    && g.Refs.Any(r => r.SameObject(mover))
+                    && !(g.Kind == CadGeoKind.Tangent && g.Refs.All(r => IsRound(work, r)))
+                )
                 || work.Set.Dimensional.Any(d => d.Refs.Any(r => r.SameObject(mover)))
             )
             {
@@ -702,7 +752,7 @@ namespace OpenCAD2D
             }
 
             CadShape moving = work.Shapes[mover.Handle];
-            CadShape held = work.Shapes[still.Handle];
+            CadShape held = RoundOrOwn(work, still);
             int side = constraint.Side >= 0 ? 1 : -1;
             double dx;
             double dy;
@@ -766,6 +816,30 @@ namespace OpenCAD2D
                 dx = step * outX;
                 dy = step * outY;
             }
+            else if (
+                work.Set.Geometric.Any(g => g != constraint && g.Refs.Any(r => r.SameObject(mover)))
+                && (moving.Kind == CadShapeKind.Circle || moving.Kind == CadShapeKind.Arc)
+                && (held.Kind == CadShapeKind.Circle || held.Kind == CadShapeKind.Arc)
+            )
+            {
+                // A circle that touches others already is moved straight towards the one picked, or away from it. Without
+                // others the solver goes that way of itself.
+                double ox = moving.Values[0] - held.Values[0];
+                double oy = moving.Values[1] - held.Values[1];
+                double apart = Math.Sqrt(ox * ox + oy * oy);
+
+                if (!(apart > 0.0))
+                {
+                    return null;
+                }
+
+                double wanted =
+                    side == 1 && constraint.Side != 0 || constraint.Side == 0
+                        ? moving.Values[2] + held.Values[2]
+                        : Math.Abs(moving.Values[2] - held.Values[2]);
+                dx = ox * (wanted / apart - 1.0);
+                dy = oy * (wanted / apart - 1.0);
+            }
             else
             {
                 return null;
@@ -775,7 +849,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < values.Length; i++)
             {
-                int axis = CadConstraintSolver.Axis(moving.Kind, i);
+                int axis = CadConstraintSolver.Axis(moving, i);
 
                 if (axis >= 0)
                 {
@@ -808,7 +882,7 @@ namespace OpenCAD2D
         // ends, a circle or an arc fixed whole.
         private static bool IsHeldByFixes(CadCommandContext c, CadConstraints.Work work, CadRef r, bool pointsAlone)
         {
-            CadShape shape = work.Shapes[r.Handle];
+            CadShape shape = RoundOrOwn(work, r);
             bool round = shape.Kind == CadShapeKind.Circle || shape.Kind == CadShapeKind.Arc;
 
             if (!round && shape.Kind != CadShapeKind.Line && shape.Kind != CadShapeKind.Polyline)
@@ -1073,8 +1147,8 @@ namespace OpenCAD2D
                 return;
             }
 
-            CadShape a = work.Shapes[constraint.Refs[0].Handle];
-            CadShape b = work.Shapes[constraint.Refs[1].Handle];
+            CadShape a = RoundOrOwn(work, constraint.Refs[0]);
+            CadShape b = RoundOrOwn(work, constraint.Refs[1]);
 
             // A circle outside an ellipse stands on side 1, inside it on -1; a line by the side of its normal the centre is on.
             if (a.Kind == CadShapeKind.Ellipse || b.Kind == CadShapeKind.Ellipse)
@@ -1168,7 +1242,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (PickedRef(c, work, false, out curve))
+                    if (PickedRef(c, work, false, out curve, arcs: true))
                     {
                         break;
                     }
@@ -1193,7 +1267,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (!PickedRef(c, work, true, out CadRef onIt) || !onIt.IsPoint)
+                    if (!PickedRef(c, work, true, out CadRef onIt, arcs: true) || !onIt.IsPoint)
                     {
                         continue;
                     }
@@ -1219,7 +1293,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (c.Input.Kind != CadInputKind.Selection || !PickedRef(c, work, true, out CadRef first))
+            if (c.Input.Kind != CadInputKind.Selection || !PickedRef(c, work, true, out CadRef first, arcs: true))
             {
                 yield break;
             }
@@ -1239,7 +1313,7 @@ namespace OpenCAD2D
                             yield break;
                         }
 
-                        if (PickedRef(c, work, false, out CadRef curve2))
+                        if (PickedRef(c, work, false, out CadRef curve2, arcs: true))
                         {
                             ApplyGeometric(
                                 c,
@@ -1299,7 +1373,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (!PickedRef(c, work, false, out first, out firstEnd))
+                if (!PickedRef(c, work, false, out first, out firstEnd, arcs: true))
                 {
                     continue;
                 }
@@ -1321,7 +1395,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (!PickedRef(c, work, false, out CadRef second, out CadPart secondEnd))
+                if (!PickedRef(c, work, false, out CadRef second, out CadPart secondEnd, arcs: true))
                 {
                     continue;
                 }
@@ -1581,7 +1655,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (!PickedRef(c, work, false, out CadRef picked))
+                if (!PickedRef(c, work, false, out CadRef picked, arcs: true))
                 {
                     continue;
                 }
@@ -1615,7 +1689,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (!PickedRef(c, work, false, out CadRef second))
+                if (!PickedRef(c, work, false, out CadRef second, arcs: true))
                 {
                     continue;
                 }
@@ -1689,7 +1763,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (!PickedRef(c, work, false, out CadRef whole))
+                    if (!PickedRef(c, work, false, out CadRef whole, arcs: true))
                     {
                         continue;
                     }

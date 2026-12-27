@@ -4,6 +4,23 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** Geometric constraints on an arc segment of a polyline, as AutoCAD 2021: GCTANGENT, GCCONCENTRIC, GCEQUAL,
+GCFIX and GCCOINCIDENT take the arc, its ends and its centre, the drawing is written with them and read back, and ERASE,
+MOVE, STRETCH and the grips keep or take them. With the arc from (100, 0) to (140, 30) at a bulge of 0.5, GCTANGENT of a
+circle of 20 about (0, 0) and then the arc moves the arc to (40.65, -16.37)-(80.65, 13.63). A drawing of AutoCAD's with
+such a constraint was kept unsolved. The middle of an arc segment is not taken yet.
+
+**FIXED.** MOVE of constrained objects takes what is joined to them along, as AutoCAD 2021 does: of two lines joined end
+to start, moving the first moves the whole of the second, where it dragged the shared end alone. Of 100 drawings with a
+polyline, two lines and a circle, the geometry after MOVE equals AutoCAD's in all 100 (it did in 50).
+
+**FIXED.** STRETCH and the grips keep the lengths of constrained lines, as AutoCAD 2021 does: a level line from (20, 30)
+to (90, 30) with its right end stretched by (4, 7) ends at (19.67, 37)-(94, 37); it ended at (20, 37). Of the same 100
+drawings, 73 equal AutoCAD's after STRETCH (47 did).
+
+**FIXED.** GCFIX holds an ellipse; GCCONCENTRIC moves an ellipse bodily, where it moved its centre and left the end of
+its axis behind; three circles made tangent in a ring close as AutoCAD 2021 closes them.
+
 **CHANGED.** U, UNDO, REDO and MREDO let go of the objects selected before them, as AutoCAD 2021 does: after `SELECT L`
 and U, ERASE asks "Select objects:"; it took the object SELECT had taken.
 
