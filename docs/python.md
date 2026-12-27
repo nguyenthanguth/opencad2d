@@ -758,7 +758,7 @@ for `to_graph` on .NET 8 (0.2 s and 0.4 s on .NET Framework 4.8), and a script g
   of their handles read as numbers, so the same drawing gives the same text every time, on both runtimes. Numbers are rounded to
   a nanometre. Every entity has `box` whatever its `kind`: the box it is drawn in, the one `entity.bounds` gives (a word by its
   letters, a dimension by its picture, a polyline by its width), and for a piece of a block, which the drawing does not draw on
-  its own, and for an object that draws nothing (on a frozen layer), the library's extents; LINE, CIRCLE, ARC, ELLIPSE, LWPOLYLINE, POLYLINE, SPLINE,
+  its own, and for an object that draws nothing (on a frozen layer), the library's extents; LINE, CIRCLE, ARC, ELLIPSE, LWPOLYLINE, POLYLINE, SPLINE, HELIX,
   POINT, TEXT, ATTRIB, MTEXT, DIMENSION, LEADER, MULTILEADER, HATCH, SOLID, TRACE and 3DFACE carry their geometry and words as well.
   The JSON Schema is [`docs/schemas/opencad2d-drawing-v1.schema.json`](https://github.com/nguyenthanguth/OpenCAD2D/blob/main/docs/schemas/opencad2d-drawing-v1.schema.json),
   and a test validates the text against it.

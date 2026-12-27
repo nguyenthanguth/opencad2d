@@ -855,6 +855,7 @@ namespace OpenCAD2D
                 && target != null
                 && (
                     IsPlanLinearDimension(target)
+                    || target is DxfHelix
                     || !(target is DxfCurve || CadMlineEdit.IsMline(target) || CanCutDimension(target, false))
                 );
             return refused ? PickFate.CannotTrim : PickFate.Cut;
@@ -3924,7 +3925,7 @@ namespace OpenCAD2D
             // AutoCAD 2021's own words for a multiline and for an object that is no curve, a text.
             DxfEntity picked = c.Document.FindEntity(handle);
 
-            if (picked != null && (CadMlineEdit.IsMline(picked) || !(picked is DxfCurve)))
+            if (picked != null && (CadMlineEdit.IsMline(picked) || picked is DxfHelix || !(picked is DxfCurve)))
             {
                 c.Write("Cannot LENGTHEN this object.");
                 return null;
@@ -4404,6 +4405,17 @@ namespace OpenCAD2D
                     done == "extended" ? "Cannot EXTEND this object."
                     : done == "trimmed" ? "Cannot TRIM this object."
                     : "This " + CadOwnerEditGate.Describe(entity) + " cannot be " + done + "."
+                );
+                return false;
+            }
+
+            // A helix is not split or run on by the library; as a cutting edge or a boundary it serves as any curve.
+            if (entity is DxfHelix && (done == "trimmed" || done == "extended" || done == "broken"))
+            {
+                c.Write(
+                    done == "extended" ? "Cannot EXTEND this object."
+                    : done == "trimmed" ? "Cannot TRIM this object."
+                    : "This helix cannot be broken."
                 );
                 return false;
             }

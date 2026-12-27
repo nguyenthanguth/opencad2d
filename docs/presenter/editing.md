@@ -4204,7 +4204,7 @@ to its start; a polyline has its vertices in the other order, each bulge turned 
 closed one too: the square (0, 0), (10, 0), (10, 10) becomes (10, 10), (10, 0), (0, 0), as AutoCAD 2021's REVERSE and PEDIT
 Reverse made it (PEDIT Reverse of a closed polyline kept its first vertex before, as the library's `ReverseCurve` does; it
 does not now); a 3D polyline and a spline are turned the same way, and a linetype drawn along the object starts from its
-other end. A helix is not read by the presenter, so one is passed over. One undo step.
+other end. A helix, which AutoCAD 2021 reverses, is left as it is: `A helix cannot be reversed here.` One undo step.
 
 SETBYLAYER asks as AutoCAD 2021 does, in the words of its own string table. It writes `Current active settings: Color
 Linetype Lineweight Transparency Material` (PlotStyle too in a drawing of named plot styles), asks `Select objects or
@@ -5975,6 +5975,32 @@ As AutoCAD 2021 does, measured in its console:
   scale in the world runs at 45 degrees again. A change of layer, colour or island style, MOVE and ROTATE keep the lines.
 - **Origin.** HATCHSETORIGIN and -HATCHEDIT Origin move the lines of every annotation scale of an annotative hatch, and a
   change of scale or angle in Properties keeps the origin of a pattern whose first line starts off it (AR-CONC).
+
+## Helixes
+
+A HELIX of a DXF or DWG file is drawn as its spline (there is no HELIX command). One of base radius 30, top radius 10,
+3 turns and 40 high about (0, 0):
+
+- **Snaps**, as AutoCAD 2021: END at (30, 0, 0) and (10, 0, 40), MID half way along its length, (13.05, 18.12, 15.34), CEN
+  at the centre of its base from any point of it, NEA and PER; no QUA.
+- **Grips and STRETCH** take it by its start and its end. The start takes the base radius with it and scales the top radius
+  alike, the end sets the top radius, and the centre stays: a window over the whole helix moved by (5, 7) leaves a base
+  radius of 35.69 and a top radius of 19.10. MOVE, COPY, ROTATE, SCALE, MIRROR and ARRAY carry it as a helix.
+- **Properties** (`getpropertyvalue` too) show Position, Height, Turns (500 at most), Turn Height, Turn Slope (read only,
+  -26.565 degrees here), Base Radius, Top Radius, Counterclockwise, Constrain (Turn Height, Turns or Height), Total length,
+  Start and End. Turns set to 5 keeps the height of 40 where Constrain is Turns; with Turn Height it keeps 13.33 a turn.
+  `entmod` of the helix's own groups stores them and leaves the spline as it was, as AutoCAD 2021 does.
+  A Height below nought turns the axis round and is that high the other way: -5 makes this one 5 high down the Z axis.
+  An axis set by `setpropertyvalue` is kept of length one, (1, 1, 1) as (0.5774, 0.5774, 0.5774), and the helix is made
+  again about it at once, starting in the plane of its base at (20, -10, -10); AutoCAD 2021 draws the old curve until
+  another value is set.
+- **AREA** and `vlax-curve-getArea` take a flat one, closed by the chord: 4084.07 from radius 30 to 10 in 3 turns (AutoCAD
+  2021 says 4080.55). A raised one has no area.
+- **EXPLODE** makes its SPLINE. **OFFSET** takes a flat one (height 0) and makes a SPLINE; a raised one is refused:
+  `Cannot offset that object.` **BLEND** joins it to another curve. TRIM, EXTEND and EXTRIM cut and reach by it.
+- It is not itself broken, trimmed, extended, lengthened, filleted, chamfered or reversed here, and the command says so
+  (`This helix cannot be broken.`, `Cannot TRIM this object.`, `Unable to fillet curves.`). AutoCAD 2021 breaks one into
+  helixes, trims a flat one and reverses one. JOIN does not take it.
 
 ## Solids, surfaces and regions
 

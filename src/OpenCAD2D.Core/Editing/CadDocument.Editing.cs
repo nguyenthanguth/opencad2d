@@ -638,6 +638,9 @@ namespace OpenCAD2D
                 // the edit back as well, where it used to reach the caller with the edit kept.
                 try
                 {
+                    // The pictures the edit fills, of blocks made in code, are kept unplaced until something reads them: 100
+                    // lines added one by one to a block are placed once. Ended with the try, before a failed edit is taken back.
+                    using IDisposable together = Database.PlaceTogether();
                     Dictionary<string, CadHatchAssociation.BlockBefore> insertBefore =
                         CadHatchAssociation.CaptureBlocks(this, planned);
                     HashSet<string> closedPolylinesBefore = CadHatchAssociation.CaptureClosedPolylines(this, planned);
