@@ -748,6 +748,7 @@ namespace OpenCAD2D
             _displays.Remove(space);
             _stale.Remove(space);
             _indexes.Remove(space);
+            ForgetPreviewDisplay();
         }
 
         /// <summary>Lets go of one <see cref="MinimizedForOutput"/>; the last maximizes the layouts again.</summary>

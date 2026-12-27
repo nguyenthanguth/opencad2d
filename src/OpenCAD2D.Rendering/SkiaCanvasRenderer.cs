@@ -2939,10 +2939,16 @@ namespace OpenCAD2D.Wpf
             );
             // The screen's list carries transparency only with TRANSPARENCYDISPLAY on; a preview of a transparent plot takes
             // the plot's list where it is off.
-            DisplayList2 list =
-                options.PlotPreview != null && options.PlotPreviewTransparency && !document.TransparencyDisplay
-                    ? document.GetPlotDisplay(space, true, null)
-                    : document.GetDisplay(space);
+            bool ownList =
+                options.PlotPreview != null && options.PlotPreviewTransparency && !document.TransparencyDisplay;
+
+            // The list kept for such previews is let go by any other picture: the drawing is held twice no longer than they last.
+            if (!ownList)
+            {
+                document.ForgetPreviewDisplay();
+            }
+
+            DisplayList2 list = ownList ? document.GetPreviewDisplay(space) : document.GetDisplay(space);
             Affine2 m = view.DrawingToScreen;
 
             if (!space.IsModel && options.IdOf == null)

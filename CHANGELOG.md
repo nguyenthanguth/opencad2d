@@ -4,6 +4,16 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A template, plot style, font or other support folder on a share that is gone no longer holds the window. The ▾
+beside New on the Start tab opens at once, says `Reading the template folder…` and fills in when the folder answers (it
+opened after 21 s, and a second click did nothing meanwhile). Select Template, the plot style lists, STYLE, the hatch
+patterns, DesignCenter, the tool palettes and the file dialogs wait half a second for a server, once, and leave its folders
+out while it is silent.
+
+**FIXED.** A PNG or SVG preview with plot styles displayed and Plot transparency on, TRANSPARENCYDISPLAY off, makes its
+display list once for previews that follow one another: 300,000 lines took about 400 ms a picture and take about 210 from the
+second on. The list is let go at the next change of the drawing and at the next picture that is no such preview.
+
 **BREAKING.** BACTION and BACTIONTOOL ask no action location and no option of an action, as AutoCAD 2021: the command ends
 at the objects. The prompts `Specify action location or [Multiplier/Offset/Base type/XY]:`, `Enter base point type
 [Dependent/Independent]:` and `Enter XY distance to apply to action [X/Y/XY]:` are gone. A script, routine or program that

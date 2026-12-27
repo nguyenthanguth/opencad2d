@@ -99,7 +99,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 string defaultValue = null
             )
             {
-                Task<CadRemoteAnswer> pending = Task.Run(() =>
+                Task<CadRemoteAnswer> pending = OwnThread.Run(() =>
                     Joined.Ask(kind, message, basePoint, keywords, defaultValue)
                 );
                 await WaitForQuestion();
@@ -136,7 +136,7 @@ namespace OpenCAD2D.Remote.UnitTest
             using (var scene = new Scene())
             {
                 scene.Begin();
-                Task<CadRemoteAnswer> pending = Task.Run(() =>
+                Task<CadRemoteAnswer> pending = OwnThread.Run(() =>
                     scene.Joined.Ask(CadAskKind.Point, "Specify the first step")
                 );
                 await scene.WaitForQuestion();
@@ -199,7 +199,7 @@ namespace OpenCAD2D.Remote.UnitTest
             using (var scene = new Scene())
             {
                 scene.Begin();
-                Task<CadRemoteAnswer> pending = Task.Run(() => scene.Joined.Ask(CadAskKind.Real, "Scale factor"));
+                Task<CadRemoteAnswer> pending = OwnThread.Run(() => scene.Joined.Ask(CadAskKind.Real, "Scale factor"));
                 await scene.WaitForQuestion();
 
                 scene.OnApp(() => scene.Session.Feed("wide"));
@@ -220,14 +220,16 @@ namespace OpenCAD2D.Remote.UnitTest
             using (var scene = new Scene())
             {
                 scene.Begin();
-                Task<CadRemoteAnswer> keyword = Task.Run(() =>
+                Task<CadRemoteAnswer> keyword = OwnThread.Run(() =>
                     scene.Joined.Ask(CadAskKind.Keyword, "Mode", null, new[] { "Yes", "No" }, "No")
                 );
                 await scene.WaitForQuestion();
                 scene.OnApp(() => scene.Session.Enter());
                 CadRemoteAnswer defaulted = await keyword;
 
-                Task<CadRemoteAnswer> point = Task.Run(() => scene.Joined.Ask(CadAskKind.Point, "Specify the corner"));
+                Task<CadRemoteAnswer> point = OwnThread.Run(() =>
+                    scene.Joined.Ask(CadAskKind.Point, "Specify the corner")
+                );
                 await scene.WaitForQuestion();
                 scene.OnApp(() => scene.Session.Enter());
                 CadRemoteAnswer nothing = await point;
@@ -245,7 +247,9 @@ namespace OpenCAD2D.Remote.UnitTest
             {
                 scene.Begin();
                 DxfEntity second = scene.Document.Database.ModelSpace.Skip(1).First();
-                Task<CadRemoteAnswer> pending = Task.Run(() => scene.Joined.Ask(CadAskKind.Entity, "Select the plate"));
+                Task<CadRemoteAnswer> pending = OwnThread.Run(() =>
+                    scene.Joined.Ask(CadAskKind.Entity, "Select the plate")
+                );
                 await scene.WaitForQuestion();
 
                 Assert.Equal("Select the plate:", scene.OnApp(() => scene.Session.PromptText));
@@ -267,7 +271,7 @@ namespace OpenCAD2D.Remote.UnitTest
             {
                 scene.Begin();
                 List<string> handles = scene.Document.Database.ModelSpace.Select(e => e.Handle).ToList();
-                Task<CadRemoteAnswer> pending = Task.Run(() =>
+                Task<CadRemoteAnswer> pending = OwnThread.Run(() =>
                     scene.Joined.Ask(CadAskKind.Selection, "Select the bars")
                 );
                 await scene.WaitForQuestion();
@@ -291,7 +295,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 scene.OnApp(() => scene.Document.Selection.Set(new[] { first }));
                 scene.Begin();
 
-                CadRemoteAnswer answer = await Task.Run(() =>
+                CadRemoteAnswer answer = await OwnThread.Run(() =>
                     scene.Joined.Ask(CadAskKind.Selection, "Select the bars")
                 );
 
@@ -307,7 +311,7 @@ namespace OpenCAD2D.Remote.UnitTest
             using (var scene = new Scene())
             {
                 scene.Begin();
-                Task<CadRemoteAnswer> pending = Task.Run(() =>
+                Task<CadRemoteAnswer> pending = OwnThread.Run(() =>
                     scene.Joined.Ask(CadAskKind.Point, "Specify the first step")
                 );
                 await scene.WaitForQuestion();
@@ -338,7 +342,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 scene.Harness.Serve(scene.Host);
                 CadApplication app = scene.Harness.Connect();
                 scene.Begin();
-                Task<CadRemoteAnswer> pending = Task.Run(() =>
+                Task<CadRemoteAnswer> pending = OwnThread.Run(() =>
                     scene.Joined.Ask(CadAskKind.Point, "Specify the first step")
                 );
                 await scene.WaitForQuestion();
@@ -391,7 +395,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 scene.Begin();
                 scene.Drawing.Insert(Line(0, 100, 100, 100));
                 scene.Drawing.CommitChanges();
-                Task<CadRemoteAnswer> pending = Task.Run(() =>
+                Task<CadRemoteAnswer> pending = OwnThread.Run(() =>
                     scene.Joined.Ask(CadAskKind.Point, "Specify the first step")
                 );
                 await scene.WaitForQuestion();
@@ -677,7 +681,7 @@ namespace OpenCAD2D.Remote.UnitTest
             using (var scene = new Scene())
             {
                 scene.Begin();
-                Task<CadRemoteAnswer> first = Task.Run(() => scene.Joined.Ask(CadAskKind.Point, "First"));
+                Task<CadRemoteAnswer> first = OwnThread.Run(() => scene.Joined.Ask(CadAskKind.Point, "First"));
                 await scene.WaitForQuestion();
                 CadApplication second = scene.Harness.ConnectTool(scene.Tools, scene.Token);
                 CadRemoteRun joined = second.JoinRun(scene.Run.Id);

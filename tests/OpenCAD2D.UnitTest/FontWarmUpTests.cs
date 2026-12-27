@@ -97,7 +97,7 @@ namespace OpenCAD2D.UnitTest
             Task warm = CadTrueTypeFonts.WarmUp();
             var askers = Enumerable
                 .Range(0, 4)
-                .Select(i => Task.Run(() => CadTrueTypeFonts.Families.ToList()))
+                .Select(i => OwnThread.Run(() => CadTrueTypeFonts.Families.ToList()))
                 .ToArray();
 
             await Done(Task.WhenAll(askers));

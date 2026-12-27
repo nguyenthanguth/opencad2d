@@ -546,7 +546,7 @@ namespace OpenCAD2D.UnitTest
                 int maxConcurrent = 0;
                 int denialCalls = 0;
 
-                Task holder = Task.Run(() =>
+                Task holder = OwnThread.Run(() =>
                 {
                     try
                     {
@@ -580,7 +580,7 @@ namespace OpenCAD2D.UnitTest
 
                 Assert.True(deletePendingReady.Wait(30000));
 
-                Task taskB = Task.Run(() =>
+                Task taskB = OwnThread.Run(() =>
                 {
                     CadSettingsFile.WithLockCore(
                         path,
@@ -635,7 +635,7 @@ namespace OpenCAD2D.UnitTest
                     releaseAvHandle.Set();
                     await holder;
 
-                    Task taskC = Task.Run(() =>
+                    Task taskC = OwnThread.Run(() =>
                     {
                         cStarting.Set();
                         CadSettingsFile.WithLock(path, () =>

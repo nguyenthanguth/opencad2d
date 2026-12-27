@@ -171,7 +171,7 @@ namespace OpenCAD2D.Remote.UnitTest
                         CadRemoteDocument fromA = null;
                         CadRemoteDocument fromB = null;
 
-                        Task a = Task.Run(() =>
+                        Task a = OwnThread.Run(() =>
                         {
                             try
                             {
@@ -187,7 +187,7 @@ namespace OpenCAD2D.Remote.UnitTest
                             }
                         });
 
-                        Task b = Task.Run(() =>
+                        Task b = OwnThread.Run(() =>
                         {
                             try
                             {
@@ -248,7 +248,7 @@ namespace OpenCAD2D.Remote.UnitTest
                     connection.Request(new JsonObject().Set("op", RemoteOps.Hello));
                     connection.ReadTimeout = 150;
 
-                    Task<Exception> hung = Task.Run(() =>
+                    Task<Exception> hung = OwnThread.Run(() =>
                         Record.Exception(() => connection.Request(new JsonObject().Set("op", RemoteOps.Hello)))
                     );
 

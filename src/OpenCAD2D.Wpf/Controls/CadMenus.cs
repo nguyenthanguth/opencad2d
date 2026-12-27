@@ -51,6 +51,15 @@ namespace OpenCAD2D.Wpf
             return menu;
         }
 
+        /// <summary>Puts items in the place of those of a menu <see cref="Make"/> made, open or not.</summary>
+        /// <param name="menu">The menu.</param>
+        /// <param name="items">The items.</param>
+        internal static void Refill(ContextMenu menu, IEnumerable<CadMenuItemViewModel> items)
+        {
+            menu.Items.Clear();
+            Fill(menu, items);
+        }
+
         /// <summary>Adds the items to a menu or to an item's own menu, as "Point Filters" opens the six filters.</summary>
         private static void Fill(ItemsControl menu, IEnumerable<CadMenuItemViewModel> items)
         {

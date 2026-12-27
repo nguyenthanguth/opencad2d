@@ -395,7 +395,9 @@ namespace OpenCAD2D.Wpf
         public DesignCenterViewModel(MainViewModel model, IEnumerable<string> roots)
         {
             _model = model ?? throw new ArgumentNullException(nameof(model));
-            _roots = (roots ?? throw new ArgumentNullException(nameof(roots))).Where(Directory.Exists).ToList();
+            _roots = (roots ?? throw new ArgumentNullException(nameof(roots)))
+                .Where(r => CadShareProbe.Shared.Answers(r) && Directory.Exists(r))
+                .ToList();
             LoadCommand = new DelegateCommand(_ => LoadRequested?.Invoke(this, EventArgs.Empty));
             BackCommand = new DelegateCommand(_ => Back(), _ => _back.Count > 0);
             ForwardCommand = new DelegateCommand(_ => Forward(), _ => _forward.Count > 0);
