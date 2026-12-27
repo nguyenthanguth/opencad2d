@@ -301,7 +301,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Puts every dynamic property of the dynamic INSERTs among entities back to the block's own, as AutoCAD's RESETBLOCK:
+        /// Puts every dynamic property of the dynamic INSERTs among entities back to the block's own, as AutoCAD's RESETBLOCK, an
+        /// INSERT scaled unlike along its axes among them:
         /// each INSERT places its dynamic block again (<see cref="DxfBlockReference.ResetBlock"/>), keeping its place and scale and
         /// the words of its attributes; an attribute whose definition has Lock position goes back to its place in the block, one
         /// that a Width of 35 took to (35, 3) to (30, 3) again. One undo step.
@@ -331,7 +332,7 @@ namespace OpenCAD2D
             {
                 if (
                     !(document.FindEntity(handle) is DxfBlockReference insert)
-                    || !IsDynamic(insert)
+                    || !IsOfDynamicBlock(insert)
                     || planned.Exists(r => string.Equals(r.Handle, handle, StringComparison.OrdinalIgnoreCase))
                 )
                 {
@@ -1025,7 +1026,7 @@ namespace OpenCAD2D
         {
             try
             {
-                return insert.GetDynamicGrips();
+                return WithoutPolarFromMiddle(insert, insert.GetDynamicGrips());
             }
             catch (Exception exception)
                 when (exception is NotSupportedException
@@ -1042,6 +1043,32 @@ namespace OpenCAD2D
                 );
                 return Array.Empty<DxfDynamicBlockGrip>();
             }
+        }
+
+        // The grips of a polar parameter measured from its middle are not ones the library moves, so none is offered.
+        private static IReadOnlyList<DxfDynamicBlockGrip> WithoutPolarFromMiddle(
+            DxfBlockReference insert,
+            IReadOnlyList<DxfDynamicBlockGrip> grips
+        )
+        {
+            if (!grips.Any(g => g.GripType == DxfDynamicBlockGripType.Polar))
+            {
+                return grips;
+            }
+
+            var held = new HashSet<string>(
+                DxfBlockAuthoring
+                    .Elements(insert.DynamicBlockTableRecord)
+                    .Where(e => e.Parameter is DxfBlockPolarParameter && DxfBlockAuthoring.BaseLocationIsMidpoint(e))
+                    .Select(e => ((DxfBlockPolarParameter)e.Parameter).DistanceName),
+                StringComparer.Ordinal
+            );
+
+            return held.Count == 0
+                ? grips
+                : grips
+                    .Where(g => g.GripType != DxfDynamicBlockGripType.Polar || !held.Contains(g.PropertyNames[0]))
+                    .ToArray();
         }
 
         /// <summary>The kind of grip a custom grip is drawn and worked as.</summary>
@@ -1087,6 +1114,24 @@ namespace OpenCAD2D
                 when (exception is NotSupportedException || exception is InvalidOperationException)
             {
                 return insert.Name;
+            }
+        }
+
+        // Whether the block an INSERT places is dynamic, which IsDynamicBlock of the INSERT does not say of one scaled unlike
+        // along its axes; AutoCAD 2021's RESETBLOCK puts such a one back too.
+        private static bool IsOfDynamicBlock(DxfBlockReference insert)
+        {
+            try
+            {
+                return insert.DynamicBlockTableRecord?.IsDynamicBlock == true;
+            }
+            catch (Exception exception)
+                when (exception is NotSupportedException
+                    || exception is InvalidOperationException
+                    || exception is FormatException
+                )
+            {
+                return false;
             }
         }
 

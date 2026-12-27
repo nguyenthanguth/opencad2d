@@ -164,6 +164,42 @@ namespace OpenCAD2D
             return true;
         }
 
+        /// <summary>
+        /// Flags 16 the layers and linetypes of a DXF named after an external reference it holds, as xr|WALL with the reference
+        /// xr, whose flags another program left off. AutoCAD 2021 discards such a DXF, so the record can only be the reference's;
+        /// in a DWG it keeps one as the drawing's own, and this is not asked of a DWG.
+        /// </summary>
+        internal static void FlagUnflagged(DxfDatabase host)
+        {
+            List<DxfLayerTableRecord> layers = host
+                .LayerTable.Where(l => !l.IsDependent && l.Name.IndexOf('|') > 0)
+                .ToList();
+            List<DxfLinetypeTableRecord> linetypes = host
+                .LinetypeTable.Where(l => !l.IsDependent && l.Name.IndexOf('|') > 0)
+                .ToList();
+
+            if (layers.Count == 0 && linetypes.Count == 0)
+            {
+                return;
+            }
+
+            var references = new HashSet<string>(
+                host.BlockTable.Where(b => b.IsFromExternalReference).Select(b => b.Name),
+                StringComparer.OrdinalIgnoreCase
+            );
+            bool Of(string name) => references.Contains(name.Substring(0, name.LastIndexOf('|')));
+
+            foreach (DxfLinetypeTableRecord linetype in linetypes.Where(l => Of(l.Name)))
+            {
+                linetype.SetDependent(true, linetype.IsResolved);
+            }
+
+            foreach (DxfLayerTableRecord layer in layers.Where(l => Of(l.Name)))
+            {
+                layer.SetDependent(true, layer.IsResolved);
+            }
+        }
+
         // The records of the drawing a reference names, those of the references it places not included.
         private static bool BringOwn(DxfDatabase host, string xref, DxfDatabase referenced, bool write)
         {
@@ -183,6 +219,13 @@ namespace OpenCAD2D
                 if (host.LinetypeTable.Has(name))
                 {
                     DxfLinetypeTableRecord kept = host.LinetypeTable[name];
+
+                    // One of the drawing's own with the reference's name stays its own, as AutoCAD 2021 keeps an own x|zl.
+                    if (!kept.IsDependent)
+                    {
+                        continue;
+                    }
+
                     changes |= !kept.IsResolved;
 
                     if (write)
@@ -232,6 +275,12 @@ namespace OpenCAD2D
                 if (host.LayerTable.Has(name))
                 {
                     DxfLayerTableRecord kept = host.LayerTable[name];
+
+                    if (!kept.IsDependent)
+                    {
+                        continue;
+                    }
+
                     changes |= !kept.IsResolved;
 
                     if (write)

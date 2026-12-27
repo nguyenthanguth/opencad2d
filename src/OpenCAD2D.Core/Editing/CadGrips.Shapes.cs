@@ -169,8 +169,9 @@ namespace OpenCAD2D
                 case DxfLeader _:
                     return Reshape(document, handle, property, was, went, () =>
                     {
-                        var l = (DxfLeader)document.FindEntity(handle);
-                        return l.SetVertexAt(gripIndex, new GeoPoint3(to.X, to.Y, l.VertexAt(gripIndex).Z));
+                        return CadAnnotativeLeaders.Edit((DxfLeader)document.FindEntity(handle), l =>
+                            l.SetVertexAt(gripIndex, new GeoPoint3(to.X, to.Y, l.VertexAt(gripIndex).Z))
+                        );
                     });
                 case DxfWipeout wipeout:
                     return DragWipeout(document, wipeout, handle, gripIndex, to, property, was, went);

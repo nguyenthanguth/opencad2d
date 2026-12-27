@@ -870,6 +870,25 @@ Esc in the middle of MLINE makes nothing: AutoCAD 2021 adds the multiline to the
 drawing holds no entity while MLINE asks the next point), and the presenter does the same; the console cannot send Esc, so this
 is read from that and not seen.
 
+**Annotative leaders.** A LEADER is made annotative and plain again in Properties, by CHPROP and CHANGE and by
+`setpropertyvalue`, and LEADER and QLEADER make one, its words annotative with it, where the current dimension style is
+annotative. It is drawn, plotted, exploded and dragged by the points of its context at the annotation scale shown: an arrow of
+2.5 is 125 long at 1:50 and 250 at 1:100, and its hook as long. A grip dragged changes the scale shown alone. Taken out of
+annotation at 1:100 it keeps what it shows there, with DIMSCALE 100. The words have their own annotation scales, as in AutoCAD:
+a scale given to the leader is not given to them.
+
+STRETCH moves the vertices of a leader that lie in the crossing window, annotative or not, and the hook goes with the last
+of them; an annotative one is changed at the scale shown alone. MOVE, ROTATE, SCALE and MIRROR take every scale with them, and
+so does the arrow when the object it is tied to moves. A dimension style given in Properties or by -DIMSTYLE Apply makes a
+leader annotative or not as the style is, and MATCHPROP passes Annotative on from one leader to another, as AutoCAD 2021
+does. A leader does not yet follow its note when the note alone is moved.
+
+In OFFSET Multiple each offset is of the object picked, as many distances from it as picks have gone to that side: a circle of
+100 offset by 10 outside, outside, inside and outside gives 110, 120, 90 and 130, and a spline that comes apart is offset at
+twice the distance, not from one of its pieces. Through goes through each point picked. A pick that makes nothing says
+`Cannot offset that object.` and asks for the next object. With Erase on, the object goes when the next one is asked for;
+Exit leaves it. Undo takes back the last offset and asks for an object again.
+
 In OFFSET Multiple, `Undo` takes back the last offset and returns to `Select object to offset or [Exit/Undo] <Exit>:`, as
 AutoCAD 2021 does. `OFFSET` honours `OFFSETGAPTYPE` (`0` extends polyline corners, `1` fillets them with an arc of the offset
 radius, `2` chamfers them at the offset distance; `0`–`2`, kept in app settings and undone by `U`) and preserves per-vertex
@@ -3610,10 +3629,12 @@ not write the records again from the file when it opens a drawing of VISRETAIN 0
 `"grid|X" is an invalid layer name.` (-LAYER New). A linetype of a reference, `grid|DASHED`, is drawn but
 not given to an object or a layer of the drawing, nor made current, as AutoCAD 2021 refuses it: `Invalid linetype name.`
 (-LINETYPE Set, -LAYER Ltype, CHPROP and CHANGE), `Cannot set CELTYPE to that value.` (CELTYPE typed), and `setvar`, `entmod`
-and `entmake` refuse it too. DIMLTYPE takes it, as AutoCAD's does. A drawing that holds such a name where AutoCAD does not take it is saved so that AutoCAD opens the file, the drawing
+and `entmake` refuse it too. A name with a | that no reference brought, a layer `x|z` or a linetype `x|zl` of the drawing's own,
+is kept in a DWG, by WBLOCK and by an xref `x` attached, detached or bound; PURGE purges it, and SETVAR and CELTYPE take the
+linetype, while a name typed at CHPROP, -LINETYPE or -LAYER is refused, as AutoCAD 2021 refuses it. DIMLTYPE takes it, as AutoCAD's does. A drawing that holds such a name where AutoCAD does not take it is saved so that AutoCAD opens the file, the drawing
 open unchanged: the file is written from a copy in which a current linetype `grid|DASHED` is ByLayer, the linetype of a layer
-of the drawing is Continuous and that of an object ByLayer; a record `grid|NAME` not marked as a reference's, and in a DXF
-every dimension style of such a name, is bound as `grid$0$NAME`; and a dimension or text in a style that has no record is in
+of the drawing is Continuous and that of an object ByLayer; in a DXF a record `grid|NAME` not marked as a reference's, and
+every dimension style of such a name, is bound as `grid$0$NAME` (a DWG keeps the drawing's own); and a dimension or text in a style that has no record is in
 Standard, or in the first style of the drawing where it has no Standard. -LAYER Make asks `Enter name for new layer (becomes the current layer) <0>:` and makes the layer where the drawing has none, as a routine's `(command "layer" "m" "T1" "c" "3" "" "")` types it; Color asks `New color [Truecolor/COlorbook] :` (a space before the colon, as AutoCAD 2021 writes it) (a number 1 to 255 or a name from red to white, else `A color number or standard color name is required.` or `Invalid color number.` and the question again), then `Enter name list of layer(s) for color 3 (green) <T1>:`; Ltype asks `Enter loaded linetype name or [?] <Continuous>:`, loads one the presenter's own set has (HIDDEN, CENTER and the rest of OpenCAD2D.lin, whose names AutoCAD users type have AutoCAD's dash lengths: HIDDEN is `6.35, -3.175` in a metric drawing and `0.25, -0.125` in one whose MEASUREMENT is 0) and asks `Enter name list of layer(s) for linetype "HIDDEN" <T1>:`, one no set has being `Linetype "zzz" not found.  Use LINETYPE command to load it.`; Set asks `Enter layer name to make current or <select object>:` and Enter picks an object whose layer it takes; Esc at any prompt after the option (the name or the object at Set, the selection after OFF and a corner of its Window, the value of Color) writes `*Cancel*` and goes back to `Enter an option [...]:`, as AutoCAD 2021 does, and Esc there ends -LAYER (a routine that waits at the prompt with PAUSE, or started the command with `command`, is cancelled by Esc instead); a name that is not valid at Set, Make or Rename (it holds a back quote, `*`, `?` or another character a layer name cannot) is `Invalid layer name.` and the same prompt again, and a valid name the drawing lacks is `Cannot find layer "nosuch".` and the prompt again. A name list (Freeze, Thaw, ON, OFF, LOck, Unlock, Color, Ltype, LWeight, TRansparency, Plot, PStyle and Description; not New, Make, Set or Rename, which take one name as typed) is a list of `wcmatch` patterns in any case, `*`, `?`, `#`, `@`, `.`, `~` and `[...]`, with a back quote before a character that makes it itself: `-LAYER Thaw *` thaws every layer and `Unlock *` unlocks them all, and a layer named `Pl#1.b@[2]~` is ``Pl`#1`.b`@`[2]`~`` in a list, as AutoCAD reads it (typed as it is, `Pl#1.b@[2]~` is a pattern that matches nothing). A name that matches no layer is passed over, and `No matching layer names found.` is said once where none of them matches; the layer a prompt offers, the current one, is taken by its name as it is. Freeze, OFF, LOck and Unlock offer `<select objects>` (`Enter name list of layer(s) to freeze or <select objects>:`): Enter there asks `Select objects:` and takes the layers of the objects selected, each by its name; Thaw and ON do not. OFF of the current layer, by name or by its objects, first asks `Really want layer "0" (the CURRENT layer) off? <N>`, and N or Enter leaves it on. Description accepts Enter for an empty description and, when any listed layer already has a description, asks `Replace existing description(s)? [Yes/No] <N>:` (No or Enter leaves every listed layer unchanged, Yes replaces or clears them). Rename asks `Enter old layer name:` and `Enter new layer name:`, each asked again for a name that is not valid or an old name the drawing lacks, LWeight `Enter lineweight (0.0mm - 2.11mm):` and `Enter name list of layers(s) for lineweight 0.30mm <T1>:`, with the "(s)" as AutoCAD spells it. The list offers all of AutoCAD 2021's words: `?` asks `Enter layer name(s) to list <*>:` and prints the matching layers in alphabetical order with AutoCAD 2021's five columns (`Layer name`, `State`, `Color`, `Linetype`, `Lineweight`) followed by `Current layer: "..."` (or `No matching layer names found.`), while MATerial, rEconcile and Xref say they are not available here (the Layer manager reconciles the layers). -STYLE asks as AutoCAD 2021's console words it: `Enter name of text style or [?] <Standard>:`, `New style.` or `Existing style.` (`Existing style. Full font name = Arial` for a style with a TrueType font), `Specify font name or font filename (for SHX) <txt>:` (the same words for a TrueType default), `Specify height of text or [Annotative] <0.0000>:`, `Specify width factor <1.0000>:`, `Specify obliquing angle <0>:`, the two Yes/No questions for backwards and upside down and, for an SHX font, `Vertical? [Yes/No] <No>:` (Annotative is described below). IMAGEATTACH
 and -IMAGE Attach place a picture of any of AutoCAD 2021's raster types at its size (refusing zero or negative scale factors with `Value must be positive and nonzero.` and asking again): BMP, DIB, RLE, GIF, JPEG, PCX, PNG,
 TGA and TIFF (see Raster types below). `-IMAGE Attach` remembers the last attached image definition as `<last>` (cleared when detached), accepts an existing definition name to place another instance, re-prompts on missing, unsupported (`Invalid or unsupported image file.`) or colliding names (`*Invalid*`), initializes `RASTERVARIABLES` group 72 from `$INSUNITS` on first attach (mapping AutoCAD 2021 raster units including microinches, mils and angstroms through parsecs, except that INSUNITS 22 to 24 write 0 where AutoCAD writes 68, 110 and 109; kept equal to `$INSUNITS` on open, `SETVAR`, `UNITS` and after `-INSERT` brings in an image definition), and offers `[Unit]` (`MM/Centimeter/Meter/Kilometer/Inch/Foot/Yard/MILe/Unitless`) at the scale prompt when the image has resolution, setting `$INSUNITS` (and group 72 with it) immediately (kept even if cancelled at the scale prompt) and recalculating the base size. `IMAGEATTACH`, `-IMAGE Attach`, the Attach Image dialog and Properties `Scale` all size raster images from `$INSUNITS`. 40 by 30 pixels saved at 3 779 pixels a metre are
@@ -3802,7 +3823,8 @@ when the block opens, and another chosen (`CadDocument.SetBlockEditorVisibilityS
 it does not, which is then neither drawn nor picked; an object drawn in the editor joins every state. Choosing a state is a
 view of the block, no undo step. RESETBLOCK puts the dynamic block references selected back to their blocks' own values,
 their locked attributes back at their places in the block (those of a mirrored reference stay), one undo step, and says
-`2 blocks reset.`, counting every block reference selected as AutoCAD 2021 counts them.
+`2 blocks reset.`, counting every block reference selected as AutoCAD 2021 counts them. A reference scaled unlike along its
+axes is put back too.
 
 BCPARAMETER (and -BCPARAMETER, which asks the same) makes a constraint parameter in the Block Editor: a dimensional
 constraint of the block with a name, grips and a value set, which is a property of every block reference. It asks
@@ -4278,8 +4300,8 @@ Each prompt offers the value shared by the selected objects (or `<varies>`), and
 asks `Make Annotative? [Yes/No] <No>:` (or `<Yes>` when any selected object is already annotative) and sets or clears
 annotative state (scale contexts, `AcadAnnotative` flag `1` or `0`, `DSTYLE` `DIMSCALE` `1.0` when turning a dimension
 off, and `EnableAnnotationScale` on multileaders) on TEXT, MTEXT, ATTDEF, HATCH, DIMENSION and MLEADER without showing
-AutoCAD's modal warning box on `No`. `LEADER` and `TOLERANCE` print `Annotative LEADER/TOLERANCE are not supported yet.`
-without changing (their Properties `Annotative` row stays read-only), while other non-annotative kinds (such as LINE and
+AutoCAD's modal warning box on `No`. A `LEADER` is made and unmade too (see Annotative leaders, below); `TOLERANCE` prints
+`Annotative LEADER/TOLERANCE are not supported yet.` without changing (its Properties `Annotative` row stays read-only), while other non-annotative kinds (such as LINE and
 INSERT) are skipped silently as AutoCAD 2021 does. One undo step.
 
 **CHPROP, REVERSE, SETBYLAYER, CHSPACE, BURST, TXTEXP and XLINE Offset.** CHPROP asks `Select objects:` and then `Enter

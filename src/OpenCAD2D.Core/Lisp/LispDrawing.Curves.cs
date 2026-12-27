@@ -296,10 +296,11 @@ namespace OpenCAD2D.Lisp
                 double y = 0.0;
                 double z = 0.0;
 
+                // About the first point: about (0, 0) a spline ten kilometres off was a fifth of a square unit out.
                 for (int i = 0; i < vertices.Count; i++)
                 {
-                    GeoPoint3 a = vertices[i];
-                    GeoPoint3 b = vertices[(i + 1) % vertices.Count];
+                    GeoVector3 a = vertices[i] - vertices[0];
+                    GeoVector3 b = vertices[(i + 1) % vertices.Count] - vertices[0];
                     x += a.Y * b.Z - a.Z * b.Y;
                     y += a.Z * b.X - a.X * b.Z;
                     z += a.X * b.Y - a.Y * b.X;

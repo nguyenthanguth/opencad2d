@@ -193,19 +193,19 @@ namespace OpenCAD2D
         }
 
         /// <summary>The pieces of a table, one of every row where it is not broken.</summary>
-        internal static List<TablePiece> Pieces(DxfTable table) => Pieces(table, table.BreakPieces());
+        internal static List<TablePiece> Pieces(DxfTable table) => Pieces(table, table.GetBreakPieces());
 
         // As the other, of pieces the library has laid out already.
-        internal static List<TablePiece> Pieces(DxfTable table, List<DxfTable.BreakPiece> broken)
+        internal static List<TablePiece> Pieces(DxfTable table, IReadOnlyList<DxfTableBreakPiece> broken)
         {
             GeoPoint2 origin = Corners(table, new DxfCellRange(0, 0, 0, 0))[0];
-            double labelled = Height(table, 0, broken[0].First);
+            double labelled = Height(table, 0, broken[0].FirstRow);
             return broken
                 .Select(p => new TablePiece(
                     origin + new GeoVector2(p.Offset.X, p.Offset.Y),
-                    labelled + Height(table, p.First, p.Last + 1),
-                    p.First,
-                    p.Last
+                    labelled + Height(table, p.FirstRow, p.LastRow + 1),
+                    p.FirstRow,
+                    p.LastRow
                 ))
                 .ToList();
         }
@@ -213,14 +213,14 @@ namespace OpenCAD2D
         /// <summary>A range of cells as it stands in plan: the corners of its part in each piece that holds some of its rows.</summary>
         internal static List<GeoPoint2[]> Parts(DxfTable table, DxfCellRange range)
         {
-            var broken = table.BreakPieces();
+            var broken = table.GetBreakPieces();
             var parts = new List<GeoPoint2[]>(1);
 
             for (int k = 0; k < broken.Count && broken.Count > 1; k++)
             {
                 // The first piece holds the labels too; those a later piece repeats are the first's.
-                int top = Math.Max(range.TopRow, k == 0 ? 0 : broken[k].First);
-                int bottom = Math.Min(range.BottomRow, broken[k].Last);
+                int top = Math.Max(range.TopRow, k == 0 ? 0 : broken[k].FirstRow);
+                int bottom = Math.Min(range.BottomRow, broken[k].LastRow);
 
                 if (top <= bottom)
                 {

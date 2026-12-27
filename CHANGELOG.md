@@ -82,6 +82,36 @@ overrides, and a multileader the values it has of its own while it takes the res
 
 **FIXED.** MIRROR's preview keeps words readable with MIRRTEXT 0, as the result does; it showed them mirrored. A
 selection too large to draw so under the cursor (above 200 texts, or 20 dimensions) is previewed mirrored as before.
+**NEW.** A LEADER can be annotative: Properties, CHPROP, CHANGE and `setpropertyvalue` make and unmake it, and LEADER and
+QLEADER of an annotative dimension style draw one. It is drawn, plotted, exploded and dragged by grips at the scale shown.
+
+**NEW.** STRETCH moves the vertices of a LEADER in the crossing window; it moved a leader only where the whole of it was
+inside. An annotative leader is stretched at the scale shown alone.
+
+**NEW.** A dimension style given to a LEADER in Properties or by -DIMSTYLE Apply makes it annotative or not as the style is,
+and MATCHPROP passes Annotative from one leader to another, as AutoCAD 2021 does.
+
+**FIXED.** An annotative leader of a drawing AutoCAD made was drawn with an arrow of DIMASZ alone, 2.5 where 125 belongs at
+1:50.
+
+**CHANGED.** OFFSET Multiple offsets the object picked, at one distance more for each pick on that side, as AutoCAD 2021
+does, not the copy made last: after a pick outside a circle, a pick inside gives the circle inside it, not the circle again. A
+pick that makes nothing ends the object, and with Erase on the object is erased when the next one is asked for.
+
+**FIXED.** A layer, linetype, text style or dimension style with a | of the drawing's own is kept in a DWG and by WBLOCK,
+purged by PURGE, taken by SETVAR CELTYPE, and left alone by an xref of the same name; it was renamed `x$0$z`. Such a layer
+is not made current yet: LAYMCUR says `Cannot set CLAYER to that value.`, and LAYISO of it turns the other layers off.
+
+**FIXED.** A layer or linetype of an attached reference that a DXF of another program holds without the flag of a reference
+is the reference's again, and goes with it when it is detached. In a DWG it stays the drawing's own, as in AutoCAD 2021.
+
+**FIXED.** MASSPROP closes a gap between the curves of a region by its chord, and the quick area of MEASUREGEOM of a room ten
+kilometres from the origin is that of the room at the origin, as is what `vlax-curve-getArea` says of a spline there.
+
+**NEW.** A scale action follows a polar parameter (BACTION and dynamic blocks made by a program).
+
+**FIXED.** RESETBLOCK puts back a block reference scaled unlike along its axes. No grip is offered of a polar parameter measured
+from its middle, which could not be dragged.
 
 **NEW.** AUDIT and RECOVER show how far they are, a percent and a bar on the panel of the long work, and Esc stops them
 inside the reading: a stopped AUDIT leaves drawing, undo and redo as they were, a stopped RECOVER, OPEN of a damaged

@@ -1710,16 +1710,16 @@ namespace OpenCAD2D
 
             // Mirrored and the like, a table stands where no turn puts the other's cells. A broken table's last cell is in another
             // piece: its first piece's cells are compared, and where each piece stands.
-            var mine = drawn.BreakPieces();
-            var theirs = table.BreakPieces();
+            var mine = drawn.GetBreakPieces();
+            var theirs = table.GetBreakPieces();
 
             if (
                 mine.Count != theirs.Count
                 || Enumerable
                     .Range(0, mine.Count)
                     .Any(k =>
-                        mine[k].First != theirs[k].First
-                        || mine[k].Last != theirs[k].Last
+                        mine[k].FirstRow != theirs[k].FirstRow
+                        || mine[k].LastRow != theirs[k].LastRow
                         || !turn.Transform(mine[k].Offset).IsEqualTo(theirs[k].Offset, Tolerance.Default)
                     )
             )
@@ -1729,7 +1729,7 @@ namespace OpenCAD2D
 
             IEnumerable<GeoVector3> Corners(DxfTable t) =>
                 t.GetCellExtents(0, 0, false)
-                    .Concat(t.GetCellExtents(mine[0].Last, columns - 1, false))
+                    .Concat(t.GetCellExtents(mine[0].LastRow, columns - 1, false))
                     .Select(p => p - t.Position);
 
             if (

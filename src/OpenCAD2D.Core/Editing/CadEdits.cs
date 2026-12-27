@@ -387,9 +387,20 @@ namespace OpenCAD2D
             double distance,
             bool erase,
             string layer
+        ) => Offset(session, handle, side, distance, erase, layer, null);
+
+        // As the other, for a pick of Multiple that has had picks on its side before.
+        internal static CadEditPlan Offset(
+            CadCommandSession session,
+            string handle,
+            GeoPoint2 side,
+            double distance,
+            bool erase,
+            string layer,
+            CadCommands.OffsetSides sides
         )
         {
-            IReadOnlyList<DxfCurve> made = CadCommands.OffsetCurves(session, handle, side, distance);
+            IReadOnlyList<DxfCurve> made = CadCommands.OffsetCurves(session, handle, side, distance, sides: sides);
 
             if (made == null || made.Count == 0)
             {

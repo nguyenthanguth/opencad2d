@@ -631,7 +631,7 @@ namespace OpenCAD2D
         // INSERT, which is turned back as a whole, has not.
         private bool _attributeMatchesPaper;
 
-        private static double ScaleRatioOf(DxfAnnotationScale scale)
+        internal static double ScaleRatioOf(DxfAnnotationScale scale)
         {
             if (scale == null || !(scale.PaperUnits > 0.0) || !(scale.DrawingUnits > 0.0))
             {
@@ -4446,7 +4446,7 @@ namespace OpenCAD2D
                 case DxfLeader leader when !AnnotativeVisible(leader, frame):
                     return;
                 case DxfLeader leader
-                    when ReadAnnotation(leader) && TryExplode(leader, out IReadOnlyList<DxfEntity> parts):
+                    when ReadAnnotation(leader) && TryExplode(Sized(leader, frame), out IReadOnlyList<DxfEntity> parts):
                     // A leader is drawn as AutoCAD breaks it: its arrowhead, then its line or spline.
                     foreach (DxfEntity part in parts)
                     {
@@ -4642,6 +4642,12 @@ namespace OpenCAD2D
 
             _inBlock = false;
         }
+
+        // An annotative leader is drawn by its points at the scale of the space, its arrow and hook as large as that scale asks.
+        private DxfLeader Sized(DxfLeader leader, Frame frame) =>
+            _annotationScale != null && AtSpaceLevel(frame)
+                ? CadAnnotativeLeaders.At(leader, ScaleForEntity(leader), allVisible: true)
+                : leader;
 
         /// <summary>Notes the words a leader points to, whose place and width its hook runs on by; always true.</summary>
         private bool ReadAnnotation(DxfLeader leader)
