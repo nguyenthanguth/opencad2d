@@ -139,7 +139,7 @@ namespace OpenCAD2D.UnitTest
         // --- H6: Five entity kinds with 0 grips + DxfDimension with Normal.Z < 0 ---
 
         [Fact]
-        public void H6_ArcDimension_HasGripsAtCenterXLinesArcAndText_AndDraggingUpdatesMeasurement()
+        public void H6_ArcDimension_HasGripsAtXLinesArcAndText_AndDraggingUpdatesMeasurement()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -154,18 +154,17 @@ namespace OpenCAD2D.UnitTest
                 {
                     CadGripKind.DefinitionPoint,
                     CadGripKind.DefinitionPoint,
-                    CadGripKind.DefinitionPoint,
                     CadGripKind.DimensionLine,
                     CadGripKind.Text,
                 },
                 grips.Select(g => g.Kind)
             );
-            Near(P(0, 0), grips[0].Point, 1E-6);
-            Near(P(20, 0), grips[1].Point, 1E-6);
-            Near(P(0, 20), grips[2].Point, 1E-6);
+            // AutoCAD 2021 has none at the centre.
+            Near(P(20, 0), grips[0].Point, 1E-6);
+            Near(P(0, 20), grips[1].Point, 1E-6);
 
             // Drag XLine1 from (20, 0) to (25, 0) -> radius becomes 25, arc length = 25 * pi / 2.
-            CadEditResult result = document.GripDrag(arcDim.Handle, 1, P(25, 0));
+            CadEditResult result = document.GripDrag(arcDim.Handle, 0, P(25, 0));
             Assert.True(result.Succeeded);
             DxfArcDimension updated = Entity<DxfArcDimension>(document, arcDim.Handle);
             Near(new GeoPoint3(25, 0, 0), updated.XLine1Point, 1E-6);

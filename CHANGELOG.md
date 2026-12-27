@@ -45,6 +45,30 @@ just as the server stopped: its pipe was closed only after the server had stoppe
 **FIXED.** A PNG or SVG preview with plot styles displayed and Plot transparency on, TRANSPARENCYDISPLAY off, makes its
 display list once for previews that follow one another: 300,000 lines took about 400 ms a picture and take about 210 from the
 second on. The list is let go at the next change of the drawing and at the next picture that is no such preview.
+**FIXED.** A grip of a definition point or of the arc of an angle or an arc length leaves the dimension's arc point a
+third of the way round its arc (two thirds where the words go outside), as AutoCAD 2021 writes it, and words placed by
+hand go back to their place: the angle of (40, 0) and (20, 30) about (0, 0), its first origin dragged to (33, 4), has
+its arc point at (20.525, 8.872). Words of a radius or a diameter dragged inside the circle are recorded where they are
+drawn. An ordinate dimension's leader runs toward words placed by hand, whichever side of the point they are on. The
+centre drawn of a jogged radius dragged puts the jog half way to the rim. Several hot grips leave the arc point as one
+does, and the leader end of an ordinate dragged under DIMTMOVE 2 leaves its words.
+
+**FIXED.** DIMJUST 3 and 4 put an angle's words over an extension line, as AutoCAD 2021 does; they stood in the middle
+of the arc. Words by a ray (DIMJUST 1 and 2) stand where AutoCAD puts them, on the arc or level, and read as words in
+the middle of the arc would.
+
+**CHANGED.** An arc length has no grip at the centre of its arc, as AutoCAD 2021 has none.
+
+**FIXED.** DIMLINEAR and DIMALIGNED of a picked line, arc or polyline segment start at the end nearer the pick, as
+AutoCAD 2021 does; a pick at the middle keeps the object's start. They always started at the object's start.
+
+**FIXED.** A dimension with one half of its line suppressed (DIMSD1, DIMSD2), its arrowheads outside and its words put
+free under DIMTMOVE 2 keeps the piece of line AutoCAD 2021 draws past the arrowhead left; some short ones still differ.
+
+**FIXED.** Ties of dimensions to 3D polylines are kept through BREAK, BLOCK with EXPLODE, WBLOCK and the Clipboard's
+paste, and a vertex of a
+3D polyline inside a block at a height is tied, as AutoCAD 2021 keeps them. BREAK ties a point still on a vertex to the
+piece that holds it, takes an end that was cut off to the break point, and unties a vertex cut out.
 
 **BREAKING.** BACTION and BACTIONTOOL ask no action location and no option of an action, as AutoCAD 2021: the command ends
 at the objects. The prompts `Specify action location or [Multiplier/Offset/Base type/XY]:`, `Enter base point type
