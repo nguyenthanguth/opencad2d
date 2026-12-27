@@ -1964,12 +1964,39 @@ namespace OpenCAD2D.Lisp
                 };
             }
 
+            // AutoCAD 2021 sets the row or column named and every one after it, and reads the last, whatever the index.
             string handle = e.Item.Handle;
-            Sizes("Rows", "AcRow", "Height", e.NumRows, e.RowHeight, (i, size) =>
-                Edit(() => CadTableEditor.SetRowHeights(Document, handle, i, new[] { size }))
+            Sizes(
+                "Rows",
+                "AcRow",
+                "Height",
+                e.NumRows,
+                _ => e.RowHeight(e.NumRows - 1),
+                (i, size) =>
+                    Edit(() =>
+                        CadTableEditor.SetRowHeights(
+                            Document,
+                            handle,
+                            i,
+                            Enumerable.Repeat(size, e.NumRows - i).ToArray()
+                        )
+                    )
             );
-            Sizes("Columns", "AcColumn", "Width", e.NumColumns, e.ColumnWidth, (i, size) =>
-                Edit(() => CadTableEditor.SetColumnWidths(Document, handle, i, new[] { size }))
+            Sizes(
+                "Columns",
+                "AcColumn",
+                "Width",
+                e.NumColumns,
+                _ => e.ColumnWidth(e.NumColumns - 1),
+                (i, size) =>
+                    Edit(() =>
+                        CadTableEditor.SetColumnWidths(
+                            Document,
+                            handle,
+                            i,
+                            Enumerable.Repeat(size, e.NumColumns - i).ToArray()
+                        )
+                    )
             );
 
             // The words of a cell are read; AutoCAD 2021 refused to set them. An empty cell, and one that is not there, is nil.

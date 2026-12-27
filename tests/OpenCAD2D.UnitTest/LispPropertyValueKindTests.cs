@@ -79,5 +79,45 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("T", Value(session, "(equal (getpropertyvalue tb \"Height\") (* 2.0 h) 1e-6)"));
             Assert.DoesNotContain("error", Value(session, "(dumpallproperties tb)"));
         }
+
+        /// <summary>
+        /// As AutoCAD 2021 (accoreconsole, a table of 4 columns 10 wide): <c>"Columns" i "Width"</c> sets column i and every
+        /// column after it, and reads the width of the last, whatever i; rows the same.
+        /// </summary>
+        [Theory]
+        [InlineData("Columns", "Width", 142, 30.0, 40.0)]
+        [InlineData("Rows", "Height", 141, 13.0, 17.0)]
+        public void AColumnOrRowSetSetsThoseAfterItAndTheLastIsRead(
+            string collection,
+            string member,
+            int code,
+            double first,
+            double second
+        )
+        {
+            CadCommandSession session = Objects();
+            string One(int i) => "\"" + collection + "\" " + i + " \"" + member + "\"";
+            double[] Stored() =>
+                Value(session, "(mapcar 'cdr (vl-remove-if-not '(lambda (p) (= (car p) " + code + ")) (entget tb)))")
+                    .Trim('(', ')')
+                    .Split(' ')
+                    .Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture))
+                    .ToArray();
+            double[] before = Stored();
+            int count = before.Length;
+
+            Value(session, "(setpropertyvalue tb " + One(1) + " " + first.ToString("0.0") + ")");
+
+            double[] after = Stored();
+            Assert.Equal(before[0], after[0]);
+            Assert.All(after.Skip(1), v => Assert.Equal(first, v));
+
+            Value(session, "(setpropertyvalue tb " + One(count - 1) + " " + second.ToString("0.0") + ")");
+
+            Assert.Equal(first, Stored()[count - 2]);
+            Assert.Equal(second.ToString("0.0"), Value(session, "(getpropertyvalue tb " + One(0) + ")"));
+            Assert.Equal(second.ToString("0.0"), Value(session, "(getpropertyvalue tb " + One(count - 1) + ")"));
+            Assert.Equal("nil", Value(session, "(getpropertyvalue tb " + One(count) + ")"));
+        }
     }
 }

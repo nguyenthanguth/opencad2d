@@ -409,11 +409,21 @@ namespace OpenCAD2D
         /// </summary>
         internal bool IsGroupTakenBack => _groupFailed;
 
+        // The depth of the group a routine's step opened (1 where it is the outermost), 0 where no routine's step is open.
+        private int _routineDepth;
+
         /// <summary>
-        /// Gets or sets whether the group open is that of a routine's step (<c>OpenLispStep</c>), where a value the library
-        /// refuses before it writes anything costs that edit alone.
+        /// Notes that the group just opened is that of a routine's step (<c>OpenLispStep</c>): until it closes, a value the
+        /// library refuses before it writes anything costs that edit alone. A group of a program around it keeps what
+        /// <see cref="BeginGroup"/> says once the routine's step is closed.
         /// </summary>
-        internal bool GroupOfRoutine { get; set; }
+        internal void GroupIsOfRoutine()
+        {
+            if (_routineDepth == 0)
+            {
+                _routineDepth = _groupDepth;
+            }
+        }
 
         /// <summary>
         /// Applies one edit: the one way the presenter changes the drawing. The gate (<see cref="EditGate"/>) is asked about
@@ -715,14 +725,15 @@ namespace OpenCAD2D
                 // A value the library refused before it wrote anything costs that edit alone: the routine's other edits stay
                 // and it may go on, as AutoCAD 2021 refuses a value and keeps what the routine did before it.
                 if (
-                    GroupOfRoutine
-                    && _groupDepth > 0
+                    _routineDepth > 0
                     && failed is ArgumentException
                     && ReferenceEquals(Database.File, file)
                     && file.EditCount == edits
                     && scope.Records.Count == 0
                 )
                 {
+                    // A fault of ours would come the same way, so each one is said.
+                    GeometryHelperLog.Warn("CadDocument: the edit " + name + " was refused.", failed);
                     return CadEditResult.Fail(failed);
                 }
 
@@ -1075,7 +1086,7 @@ namespace OpenCAD2D
                 _groupName = name;
                 _groupRecords = new List<CadEditRecord>();
                 _groupFailed = false;
-                GroupOfRoutine = false;
+                _routineDepth = 0;
             }
         }
 
@@ -1114,7 +1125,12 @@ namespace OpenCAD2D
                 throw new InvalidOperationException("No group of edits is open.");
             }
 
-            if (--_groupDepth > 0)
+            if (--_groupDepth < _routineDepth)
+            {
+                _routineDepth = 0;
+            }
+
+            if (_groupDepth > 0)
             {
                 return false;
             }
@@ -1208,6 +1224,7 @@ namespace OpenCAD2D
             List<CadEditRecord> records = _groupRecords;
             string name = _groupName;
             _groupDepth = 0;
+            _routineDepth = 0;
             _layerBefore = _layerSetDepth == 0 ? null : _layerBefore;
             _groupRecords = null;
             _groupName = null;

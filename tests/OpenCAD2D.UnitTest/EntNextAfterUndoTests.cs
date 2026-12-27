@@ -78,5 +78,57 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("(1 2 3 4 9)", Value(session, "(walk)"));
             Assert.Equal("9", Value(session, "(x (entlast))"));
         }
+
+        /// <summary>
+        /// A DXF of another program may hold its objects with handles in no order. The walk goes in the order of the file,
+        /// before an UNDO and after it, not in that of the handles (AutoCAD 2021, lines at x = 1 to 6 of handles A0, 50,
+        /// 70, 60, B0 and 40).
+        /// </summary>
+        [Fact]
+        public void TheWalkAfterUndoKeepsTheOrderOfAFileWhoseHandlesAreInNone()
+        {
+            string[] handles = { "A0", "50", "70", "60", "B0", "40" };
+            string[] lines = handles
+                .Select(
+                    (h, i) =>
+                        TestDrawings.Entity(
+                            "LINE",
+                            "0",
+                            256,
+                            h,
+                            "100",
+                            "AcDbLine",
+                            "10",
+                            i + 1.0,
+                            "20",
+                            0.0,
+                            "11",
+                            i + 1.0,
+                            "21",
+                            1.0
+                        )
+                )
+                .ToArray();
+            CadCommandSession session = Session(CadDocument.From(TestDrawings.Drawing(null, null, lines), "d.dxf"));
+            Value(session, "(defun x (e) (if e (fix (cadr (assoc 10 (entget e)))) 0))");
+            Value(session, "(progn (setq a (handent \"A0\") b (handent \"70\") c (handent \"40\")) (princ))");
+
+            Value(session, "(command \"_.ERASE\" a \"\")");
+            Value(session, "(command \"_.ERASE\" b \"\")");
+            Value(session, "(command \"_.U\")");
+
+            Assert.Equal("2", Value(session, "(x (entnext a))"));
+            Assert.Equal("4", Value(session, "(x (entnext b))"));
+            Assert.Equal("0", Value(session, "(x (entnext c))"));
+
+            // One made since the drawing was read again follows the last of those that were there.
+            Value(session, "(entmake '((0 . \"LINE\") (10 7.0 0.0) (11 7.0 1.0)))");
+            Assert.Equal("7", Value(session, "(x (entnext c))"));
+            Assert.Equal("2", Value(session, "(x (entnext a))"));
+
+            Value(session, "(command \"_.U\")");
+            Value(session, "(command \"_.U\")");
+            Assert.Equal("2", Value(session, "(x (entnext a))"));
+        }
     }
 }

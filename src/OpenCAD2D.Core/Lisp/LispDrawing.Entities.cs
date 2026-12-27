@@ -1711,7 +1711,7 @@ namespace OpenCAD2D.Lisp
 
             if (!blocks.Has(gone.Block.Name) || !ReferenceEquals(blocks[gone.Block.Name], gone.Block))
             {
-                return NextByHandle(document, gone);
+                return NextAfterReading(document, gone);
             }
 
             DxfBlockTableRecord model = document.ModelSpace.Block;
@@ -1800,9 +1800,11 @@ namespace OpenCAD2D.Lisp
                 : model;
         }
 
-        // Of a drawing read again, the living object of the walk with the lowest handle above the erased one's, those of the
-        // layouts where it stood in a layout: handles rise in the order objects are made, and the walk keeps that order.
-        private static object NextByHandle(CadDocument document, ErasedPlace gone)
+        // Of a drawing read again, the object of the walk that stood next after the erased one in the reading it was noted
+        // in and lives still: the walk keeps its order through a reading, whatever the handles (a DXF of another program may
+        // give them in none). Where none does, the first made since, by its handle. Those of both layouts where it stood in
+        // a layout.
+        private static object NextAfterReading(CadDocument document, ErasedPlace gone)
         {
             string owner = gone.Block.Handle;
             DxfBlockTableRecord model = document.ModelSpace.Block;
@@ -1823,19 +1825,56 @@ namespace OpenCAD2D.Lisp
                 walked = new List<DxfBlockTableRecord> { paper, model };
             }
 
-            string found = null;
-            ulong best = ulong.MaxValue;
+            // The living of the layouts, by handle.
+            var living = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (DxfBlockTableRecord each in walked)
             {
                 foreach (DxfItem item in IndexOf(each).Items)
                 {
-                    ulong handle = IsLive(item) ? HandleNumber(item.Handle) : 0UL;
-
-                    if (handle > gone.Handle && handle < best)
+                    if (IsLive(item))
                     {
-                        best = handle;
-                        found = item.Handle;
+                        living.Add(item.Handle);
+                    }
+                }
+            }
+
+            (int, ulong) at = (gone.First < 0 ? 1 : 0, gone.First < 0 ? gone.Handle : (ulong)gone.First);
+            (int, ulong) best = (int.MaxValue, ulong.MaxValue);
+            var then = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string found = null;
+
+            // The items of the reading before, those erased from it among them.
+            foreach (DxfItem item in gone.Block.WalkedItems(out _, out _, out _))
+            {
+                if (string.IsNullOrEmpty(item.Handle))
+                {
+                    continue;
+                }
+
+                then.Add(item.Handle);
+                (int, ulong) place = item.First < 0 ? (1, HandleNumber(item.Handle)) : (0, (ulong)item.First);
+
+                if (place.CompareTo(at) > 0 && place.CompareTo(best) < 0 && living.Contains(item.Handle))
+                {
+                    best = place;
+                    found = item.Handle;
+                }
+            }
+
+            if (found == null)
+            {
+                // Handles of two living objects differ, so the order of the set decides nothing.
+                ulong lowest = ulong.MaxValue;
+
+                foreach (string handle in living)
+                {
+                    ulong number = HandleNumber(handle);
+
+                    if (number > gone.Handle && number < lowest && !then.Contains(handle))
+                    {
+                        lowest = number;
+                        found = handle;
                     }
                 }
             }
