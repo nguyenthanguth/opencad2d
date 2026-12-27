@@ -60,37 +60,38 @@ namespace OpenCAD2D.Lisp
                 StringComparer.OrdinalIgnoreCase
             );
 
-            /// <summary>The handle an object has now: an entity brought back by <c>entdel</c> has a new one, and the name it had still reaches it.</summary>
-            /// <summary>Gives back what entdel kept of an erased object, as it is now, to a caller that brings it back for a while.</summary>
-            internal Action Keep(string handle)
+            /// <summary>
+            /// Takes over, as what is kept of an erased object, what entdel kept when it erased again the copy it had brought
+            /// back for a while, and forgets the copy's handle.
+            /// </summary>
+            internal void TakeBackCopy(string handle, string made)
             {
-                KeyValuePair<CadClipboardData, string> kept = Erased[handle];
-                bool hasExtension = Extensions.TryGetValue(handle, out string extension);
-                bool hasNote = Notes.TryGetValue(handle, out string note);
-                return () =>
+                if (Erased.TryGetValue(made, out KeyValuePair<CadClipboardData, string> kept))
                 {
                     Erased[handle] = kept;
+                }
 
-                    if (hasExtension)
-                    {
-                        Extensions[handle] = extension;
-                    }
+                if (Extensions.TryGetValue(made, out string extension))
+                {
+                    Extensions[handle] = extension;
+                }
 
-                    if (hasNote)
-                    {
-                        Notes[handle] = note;
-                    }
-                };
-            }
+                if (Notes.TryGetValue(made, out string note))
+                {
+                    Notes[handle] = note;
+                }
 
-            /// <summary>Forgets that an object brought back for a while took a handle of its own.</summary>
-            internal void Forget(string handle, string made)
-            {
                 _renamed.Remove(handle);
+                _renamedFrom.Remove(made);
                 BroughtBack.Remove(made);
+                BroughtBackAs.Remove(made);
+                Gone.Remove(made);
                 Erased.Remove(made);
+                Extensions.Remove(made);
+                Notes.Remove(made);
             }
 
+            /// <summary>The handle an object has now: an entity brought back by <c>entdel</c> has a new one, and the name it had still reaches it.</summary>
             internal string Resolve(string handle, CadDocument document = null)
             {
                 if (string.IsNullOrEmpty(handle))
@@ -231,7 +232,7 @@ namespace OpenCAD2D.Lisp
             lisp.Define("ENTDEL", 1, 1, a => EntDel(lisp, session, state, a[0]));
             RegisterMenuFunctions(lisp, session);
             lisp.Define("ENTNEXT", 0, 1, a => EntNext(lisp, session, state, a));
-            lisp.Define("ENTLAST", 0, 0, a => lisp.OnOwner(() => EntLast(session)));
+            lisp.Define("ENTLAST", 0, 0, a => lisp.OnOwner(() => EntLast(session, state)));
             lisp.Define("ENTUPD", 1, 1, a => EntUpd(lisp, session, state, a[0]));
             lisp.Define("HANDENT", 1, 1, a => HandEnt(lisp, session, state, LispInterpreter.Str(a[0])));
         }
@@ -1196,7 +1197,7 @@ namespace OpenCAD2D.Lisp
         /// (session-added entities in ascending handle order after file-loaded entities in active paper then model list
         /// order, matching AutoCAD 2021); nil for none.
         /// </summary>
-        private static object EntLast(CadCommandSession session)
+        private static object EntLast(CadCommandSession session, DrawingState state)
         {
             CadDocument document = session.Document;
 
@@ -1229,7 +1230,59 @@ namespace OpenCAD2D.Lisp
                 chosen = model?.LastLoaded ?? paper?.LastLoaded;
             }
 
+            // The record added last may be one entdel brought back, which the walk has where it stood and not at its end.
+            if (
+                chosen != null
+                && state.BroughtBack.ContainsKey(chosen.Handle)
+                && StillWhereStood(document, state) is Dictionary<string, ErasedPlace> moved
+                && moved.ContainsKey(chosen.Handle)
+            )
+            {
+                return LastOfWalk(document, moved);
+            }
+
             return chosen == null ? null : new LispEntityName(chosen.Handle);
+        }
+
+        // The last of the walk where one brought back was the record added last: a look at every object of the layouts, which
+        // the next one made ends.
+        private static object LastOfWalk(CadDocument document, Dictionary<string, ErasedPlace> moved)
+        {
+            DxfBlockTableRecord paper = document.ActivePaperSpace()?.Block;
+            (int, ulong) best = (-1, 0UL);
+            string found = null;
+
+            foreach (DxfBlockTableRecord block in new[] { paper, document.ModelSpace.Block })
+            {
+                if (block == null)
+                {
+                    continue;
+                }
+
+                foreach (DxfItem item in IndexOf(block).Items)
+                {
+                    if (!IsLive(item))
+                    {
+                        continue;
+                    }
+
+                    if (!moved.TryGetValue(item.Handle, out ErasedPlace place))
+                    {
+                        place = new ErasedPlace(block, item.First, HandleNumber(item.Handle));
+                    }
+
+                    (int, ulong) at = WalkPlace(place, paper);
+
+                    // The places of two differ.
+                    if (at.CompareTo(best) > 0)
+                    {
+                        best = at;
+                        found = item.Handle;
+                    }
+                }
+            }
+
+            return found == null ? null : new LispEntityName(found);
         }
 
         private static object EntNext(LispInterpreter lisp, CadCommandSession session, DrawingState state, object[] a)
@@ -1262,18 +1315,32 @@ namespace OpenCAD2D.Lisp
                 CadSpace paperSpace = document.ActivePaperSpace();
                 BlockIndex paperIndex = paperSpace != null ? IndexOf(paperSpace.Block) : null;
 
-                DxfItem first = FirstLoaded(paperIndex) ?? FirstLoaded(modelIndex);
+                DxfItem first = FirstLoaded(paperIndex);
+                DxfBlockTableRecord firstIn = paperSpace?.Block;
 
                 if (first == null)
                 {
-                    // Of those added, one brought back stands where it stood.
-                    if (StillWhereStood(document, state) is Dictionary<string, ErasedPlace> moved)
+                    first = FirstLoaded(modelIndex);
+                    firstIn = document.ModelSpace.Block;
+                }
+
+                // One brought back stands where it stood: before the first read from the file, or among those added.
+                if (StillWhereStood(document, state) is Dictionary<string, ErasedPlace> moved)
+                {
+                    if (first == null)
                     {
                         return WalkOn(document, state, new ErasedPlace(document.ModelSpace.Block, -1, 0UL), moved);
                     }
 
-                    first = FirstAddedAcrossSpaces(modelIndex, paperIndex);
+                    if (
+                        FirstBefore(moved, new ErasedPlace(firstIn, first.First, 0UL), paperSpace?.Block) is string back
+                    )
+                    {
+                        return new LispEntityName(back);
+                    }
                 }
+
+                first = first ?? FirstAddedAcrossSpaces(modelIndex, paperIndex);
 
                 return first == null ? null : new LispEntityName(first.Handle);
             }
@@ -1532,8 +1599,16 @@ namespace OpenCAD2D.Lisp
             return lisp.OnOwner(() => EntDel(session, state, name));
         }
 
-        /// <summary>Erases the entity; where it is erased already and was erased by this function, brings it back.</summary>
-        internal static object EntDel(CadCommandSession session, DrawingState state, LispEntityName name)
+        /// <summary>
+        /// Erases the entity; where it is erased already and was erased by this function, brings it back.
+        /// <paramref name="evenLocked"/> erases on a locked layer too, for a copy this library brought back for a while.
+        /// </summary>
+        internal static object EntDel(
+            CadCommandSession session,
+            DrawingState state,
+            LispEntityName name,
+            bool evenLocked = false
+        )
         {
             CadDocument document = session.Document;
             string handle = state.Resolve(name.Handle, document);
@@ -1552,7 +1627,7 @@ namespace OpenCAD2D.Lisp
             }
 
             // An entity on a locked layer is not erased (AutoCAD 2021, review V6 probe p1: nil, the line stays).
-            if (OnLockedLayer(document, entity))
+            if (!evenLocked && OnLockedLayer(document, entity))
             {
                 return null;
             }
@@ -1815,6 +1890,31 @@ namespace OpenCAD2D.Lisp
             return WalkOn(document, state, gone, state.BroughtBack);
         }
 
+        // The one brought back that stood earliest of those before a place; null where none did.
+        private static string FirstBefore(
+            Dictionary<string, ErasedPlace> moved,
+            ErasedPlace read,
+            DxfBlockTableRecord paper
+        )
+        {
+            (int, ulong) best = WalkPlace(read, paper);
+            string found = null;
+
+            // The places of two differ, so the order of the dictionary decides nothing.
+            foreach (KeyValuePair<string, ErasedPlace> back in moved)
+            {
+                (int, ulong) at = WalkPlace(back.Value, paper);
+
+                if (at.CompareTo(best) < 0)
+                {
+                    best = at;
+                    found = back.Key;
+                }
+            }
+
+            return found;
+        }
+
         // Whether one brought back stood between a place and a record read from the file after it, in the same block.
         private static bool AnyBetween(
             Dictionary<string, ErasedPlace> moved,
@@ -1900,7 +2000,8 @@ namespace OpenCAD2D.Lisp
             }
 
             // One brought back whose old place lies between the erased one and what was found.
-            (int, ulong) at = WalkPlace(gone, paper);
+            // No object has the handle 0: the start of the walk, before those read from the file too.
+            (int, ulong) at = gone.First < 0 && gone.Handle == 0UL ? (-1, 0UL) : WalkPlace(gone, paper);
             (int, ulong) best =
                 next == null
                     ? (int.MaxValue, ulong.MaxValue)

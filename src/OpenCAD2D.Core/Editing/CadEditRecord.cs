@@ -344,9 +344,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets or sets whether the step is what AutoLISP changed before the drawing had a step or a mark: AutoCAD 2021 counts
-        /// it with the drawing as opened, so the U that takes it writes "Everything has been undone" alone and nothing is redone
-        /// (an <c>entmake</c> typed on a drawing just opened, then U and REDO: "REDO must immediately follow the U or UNDO
-        /// command.").
+        /// it with the drawing as opened, so the U that takes it writes "Everything has been undone" alone and counts it as no
+        /// operation. An <c>entmake</c> typed on a drawing just opened, then U and REDO: "REDO must immediately follow the U or
+        /// UNDO command.". Nothing is lost: MREDO puts it again, together with the step after it, and so does the REDO of an
+        /// UNDO 10 or UNDO Back that took other steps with it.
         /// </summary>
         internal bool IsBase { get; set; }
 

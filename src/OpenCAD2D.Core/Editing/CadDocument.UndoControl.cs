@@ -630,6 +630,9 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Whether the step REDO puts again next is what was changed before the first step (<see cref="CadUndoStep.IsBase"/>).</summary>
+        internal bool IsNextRedoBase => _position < _steps.Count && _steps[_position].IsBase;
+
         /// <summary>What UNDO and REDO write for the next redo, oldest first for a group ("GROUP LINE CIRCLE ARC"); null where there is nothing to redo.</summary>
         internal string NextRedoLabel => CanRedo ? LabelOf(StepsToRedo(out _), true) : null;
 

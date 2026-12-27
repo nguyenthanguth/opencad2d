@@ -1336,7 +1336,7 @@ namespace OpenCAD2D
         /// <summary>Gets how many times <see cref="Undo"/> took steps back: a window tells whether its Undo took one back by it, since the Esc that ends a command first can add a step of no edits that the undo then takes back.</summary>
         internal int UndoneCount { get; private set; }
 
-        /// <summary>Gets whether the last <see cref="Undo"/> took what was changed before the drawing had a step (<see cref="CadUndoStep.IsBase"/>), which U does not name and does not redo.</summary>
+        /// <summary>Gets whether the last <see cref="Undo"/> took what was changed before the drawing had a step (<see cref="CadUndoStep.IsBase"/>), which U does not name and does not count.</summary>
         internal bool UndoneWasBase { get; private set; }
 
         /// <summary>Gets how many times <see cref="Redo"/> put steps again; see <see cref="UndoneCount"/>.</summary>

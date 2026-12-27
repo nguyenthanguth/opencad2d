@@ -238,6 +238,91 @@ namespace OpenCAD2D.UnitTest
         private static double Numbers(string text) =>
             double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
 
+        [Theory]
+        [InlineData("(progn (entdel a) (princ))", "(progn (entdel a) (princ))", "1 2 3")]
+        [InlineData("(progn (entdel a) (entdel a) (entdel b) (princ))", "(progn (entdel b) (princ))", "1 2 3")]
+        public void AWriteToAnErasedObjectLeavesTheWalkAsItWas(string erase, string back, string walk)
+        {
+            CadCommandSession session = Start();
+            Line(session, "a", 1.0);
+            Line(session, "b", 2.0);
+            Line(session, "c", 3.0);
+            Feed(session, erase);
+            Feed(session, "(progn (setpropertyvalue a \"Color\" 3) (setpropertyvalue b \"Color\" 4) (princ))");
+            Feed(session, back);
+
+            Assert.Equal(
+                "(" + walk + ")",
+                Feed(
+                    session,
+                    "(progn (setq e (entnext) r nil) (while e (setq r (cons (fix (cadr (assoc 10 (entget e)))) r))"
+                        + " (setq e (entnext e))) (reverse r))"
+                )
+            );
+        }
+
+        [Fact]
+        public void TheOnlyObjectOfAFileBroughtBackIsStillTheFirstOfTheWalk()
+        {
+            var drawn = new DxfDatabase("AC1027");
+            drawn.ModelSpace.AppendEntity(
+                new DxfLine { StartPoint = new GeoPoint3(7, 0, 0), EndPoint = new GeoPoint3(7, 5, 0) }
+            );
+            drawn.Save(At("one.dxf"));
+            CadCommandSession session = Session(CadDocument.Open(At("one.dxf")));
+            Feed(session, "(setq a (entnext))");
+            Feed(session, "(progn (entdel a) (entdel a) (princ))");
+
+            Assert.Equal("7.0", Feed(session, "(cadr (assoc 10 (entget (entnext))))"));
+        }
+
+        [Fact]
+        public void EntlastIsTheLastOfTheWalkWhereAnEarlierOneWasBroughtBack()
+        {
+            CadCommandSession session = Start();
+            Line(session, "a", 1.0);
+            Line(session, "b", 2.0);
+            Feed(session, "(progn (entdel a) (entdel a) (princ))");
+
+            Assert.Equal("2.0", Feed(session, "(cadr (assoc 10 (entget (entlast))))"));
+            Line(session, "c", 3.0);
+            Assert.Equal("3.0", Feed(session, "(cadr (assoc 10 (entget (entlast))))"));
+        }
+
+        [Fact]
+        public void TheFirstObjectOfAFileBroughtBackIsStillTheFirstOfTheWalk()
+        {
+            var drawn = new DxfDatabase("AC1027");
+
+            foreach (double x in new[] { 7.0, 8.0 })
+            {
+                drawn.ModelSpace.AppendEntity(
+                    new DxfLine { StartPoint = new GeoPoint3(x, 0, 0), EndPoint = new GeoPoint3(x, 5, 0) }
+                );
+            }
+
+            drawn.Save(At("two.dxf"));
+            CadCommandSession session = Session(CadDocument.Open(At("two.dxf")));
+            Feed(session, "(setq a (entnext))");
+            Feed(session, "(progn (entdel a) (entdel a) (princ))");
+
+            Assert.Equal("7.0", Feed(session, "(cadr (assoc 10 (entget (entnext))))"));
+            Assert.Equal("8.0", Feed(session, "(cadr (assoc 10 (entget (entnext (entnext)))))"));
+        }
+
+        [Fact]
+        public void AWriteToAnErasedObjectOnALayerSinceLockedLeavesItErased()
+        {
+            CadCommandSession session = Start();
+            Line(session, "a", 1.0);
+            Feed(session, "(progn (entdel a) (princ))");
+            Run(session, "_.-LAYER", "_LOck", "0", Enter);
+
+            Feed(session, "(setq r (vl-catch-all-apply 'setpropertyvalue (list a \"Color\" 3)))");
+
+            Assert.Empty(session.Document.ModelSpace.Block);
+        }
+
         #endregion
 
         #region Undo of typed forms
@@ -268,6 +353,91 @@ namespace OpenCAD2D.UnitTest
             Feed(session, form);
 
             Assert.Equal(said, Feed(session, "REDO"));
+        }
+
+        // The x of the lines of the drawing, in the order they were made, as the probes of AutoCAD read them.
+        private static string Xs(CadCommandSession session) =>
+            string.Join(
+                " ",
+                session
+                    .Document.ModelSpace.Block.OfType<DxfLine>()
+                    .Select(l => l.StartPoint.X.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+            );
+
+        private static void MRedo(CadCommandSession session, string count)
+        {
+            Feed(session, "MREDO");
+            Feed(session, count);
+        }
+
+        private static CadCommandSession TypedThenDrawn(params double[] drawn)
+        {
+            CadCommandSession session = Start();
+            Line(session, "l", 9.0);
+
+            foreach (double x in drawn)
+            {
+                Run(session, "_.LINE", P(x, 0), P(x, 5), Enter);
+            }
+
+            return session;
+        }
+
+        [Fact]
+        public void UndoPastWhatWasTypedFirstKeepsEveryRedo()
+        {
+            CadCommandSession session = TypedThenDrawn(1, 2);
+            Feed(session, "U");
+            Feed(session, "U");
+
+            Assert.Equal("Everything has been undone", Feed(session, "U"));
+            Assert.Equal("REDO must immediately follow the U or UNDO command.", Feed(session, "REDO"));
+            Assert.Equal("Nothing to undo", Feed(session, "U"));
+            MRedo(session, "A");
+            Assert.Equal("9 1 2", Xs(session));
+        }
+
+        [Fact]
+        public void TheFirstMRedoPutsBackWhatWasTypedFirstWithTheStepAfterIt()
+        {
+            CadCommandSession session = TypedThenDrawn(1, 2);
+            Feed(session, "U");
+            Feed(session, "U");
+            Feed(session, "U");
+
+            MRedo(session, "1");
+            Assert.Equal("9 1", Xs(session));
+            MRedo(session, "1");
+            Assert.Equal("9 1 2", Xs(session));
+        }
+
+        [Theory]
+        [InlineData("UNDO 10")]
+        [InlineData("UNDO B Y")]
+        public void RedoPutsBackAllThatOneUndoTookWithWhatWasTypedFirst(string undo)
+        {
+            CadCommandSession session = TypedThenDrawn(1, 2);
+
+            foreach (string part in undo.Split(' '))
+            {
+                Feed(session, part);
+            }
+
+            Assert.Equal("", Xs(session));
+            Feed(session, "REDO");
+            Assert.Equal("9 1 2", Xs(session));
+        }
+
+        [Fact]
+        public void WhatIsTypedAfterAllWasUndoneIsSaidToBeUndone()
+        {
+            CadCommandSession session = TypedThenDrawn();
+            Feed(session, "U");
+            Line(session, "m", 7.0);
+
+            Assert.Equal("Everything has been undone", Feed(session, "U"));
+            MRedo(session, "A");
+            Assert.Equal("7", Xs(session));
         }
 
         #endregion

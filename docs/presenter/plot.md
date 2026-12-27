@@ -703,7 +703,9 @@ font, a letter above code 255 then `?` (`\077`).
 `Select solids or watertight meshes:`, asked again while no 3DSOLID and no watertight MESH is taken, anything else being
 `1 was filtered out` (`2 were filtered out`), a surface, a region and an open MESH too; then `Create a binary STL file? [Yes/No] <Y>:` and the file (`Enter STL file name <plan.stl>:`, or
 the window's dialog). A MESH is written as its faces, turned outwards, as AutoCAD writes one at SMOOTHMESHCONVERT 2 or 3
-(a cube of side 10 is 12 triangles; AutoCAD's default, 0, rounds it). A smoothed MESH is not written yet: `A smoothed mesh
+(a cube of side 10 is 12 triangles; AutoCAD's default, 0, rounds it). A mesh is watertight here where each edge of its faces,
+taken by where its ends are, is shared by two; AutoCAD also leaves out one whose parts touch at a corner, one whose faces
+each have corners of their own and one with a face that names a corner twice, all of which are written here. A smoothed MESH is not written yet: `A smoothed mesh
 is not written: lower its smoothness to none.` A chord of a curved edge stands off it by no more than the diagonal of the
 box round all the solids over 2 000 times FACETRES (0.01 to 10, 0.5 where the drawing gives none; kept in a DWG, a DXF holds
 none, as AutoCAD's): a cylinder of radius 5 and height 30 has 28 segments round at 0.5, 55 at 2 and 122 at 10, as AutoCAD

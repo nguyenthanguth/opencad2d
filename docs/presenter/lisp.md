@@ -1194,7 +1194,8 @@ the group `0`, is `nil`. This is what a routine needs that picks an attribute wi
 `(entmake list)` gives the list, or `nil` for a type the presenter cannot make or a required group that is missing:
 `(entmake '((0 . "LINE") (10 0.0 0.0)))` is `nil`, a LINE with no end. The defaults are AutoCAD's (a TEXT is made with
 rotation 0, width factor 1, style Standard, justification left, and the normal `(0 0 1)`), a height of 0 or below of a
-TEXT, MTEXT or ATTDEF is TEXTSIZE, a layer that is missing is made (one named `x|y` too), the entity goes into the current space (or into the layout group `410` names, see below), and `(entlast)` is it. A list with no group `6` takes the drawing's CELTYPE, so a LINE made on a blank drawing has `(6 . "Continuous")`, and
+TEXT, MTEXT or ATTDEF is TEXTSIZE, a layer that is missing is made (one named `x|y` too, which a saved DXF or DWG holds
+as `x_y`: AutoCAD 2021 cannot open again the DXF it writes itself with such a layer), the entity goes into the current space (or into the layout group `410` names, see below), and `(entlast)` is it. A list with no group `6` takes the drawing's CELTYPE, so a LINE made on a blank drawing has `(6 . "Continuous")`, and
 none where CELTYPE is ByLayer, and a list with no group `62` takes CECOLOR, `(62 . 1)` for colour 1 and `(62 . 0)` for
 ByBlock, listed before the `6` (AutoCAD 2021, console, probe ph); a `(6 . "ByLayer")` or `(62 . 256)` the list gives is
 dropped, as AutoCAD drops it, and the entity lists neither; a true colour `(420 . rgb)` always writes its nearest ACI
@@ -3157,8 +3158,13 @@ command that changes nothing, `REGEN` for one, leaves a step of no edits, as Aut
 that step: REGEN, `entmake` and `U` take the `REGEN` and the `entmake` together. A command that changes nothing and that AutoLISP ran with `command` is the exception: the form
 after it is a step of its own. `U` and `REDO` make no step: the forms typed after them
 join the step that is last again, and the next `U` takes both. What forms change before the drawing has a step or an UNDO
-Mark belongs to the drawing as it was opened: `U` takes it back, writes `Everything has been undone`, and nothing is
-redone. `setvar`, of any variable and of the value it has already, leaves nothing to redo. `StartUndoMark` and `EndUndoMark` around forms make one step
+Mark belongs to the drawing as it was opened: `U` takes it back and writes `Everything has been undone`, and `REDO`
+typed after that `U` answers `REDO must immediately follow the U or UNDO command.`. Nothing is lost: the Redo button and
+Ctrl+Y (`MREDO 1`) and `MREDO All` put it back, the first of them together with the step undone before it, and so does the
+`REDO` of an `UNDO 10` or an `UNDO Back` that took commands with it (AutoCAD 2021). `setvar` in AutoLISP, of any variable
+and of the value it has already, does leave nothing to redo, as there: after `U`, a routine, a reactor or a typed form
+that calls `setvar` takes the Redo with it. Commands, the ribbon and the palettes call no `setvar`, so drawing with the
+mouse alone never loses a Redo this way. `StartUndoMark` and `EndUndoMark` around forms make one step
 of those too. A form that changes nothing between two forms does not separate them. What a `c:` command changes outside any command, and the forms typed after it, join the steps before them in the same way.
 
 ```text

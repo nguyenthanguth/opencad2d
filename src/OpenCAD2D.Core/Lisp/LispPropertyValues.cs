@@ -126,10 +126,11 @@ namespace OpenCAD2D.Lisp
             }
         }
 
-        // AutoCAD 2021 writes to an erased object, and U takes it back. The object is brought back under a savepoint of the
-        // step, written, copied as entdel keeps it, and the savepoint read back, so that the drawing, the object's handle and
-        // its place in the walk are as before; what entdel brings back and what getpropertyvalue reads go with the step. One a
-        // command erased, which entdel does not bring back here, takes the write to no end.
+        // AutoCAD 2021 writes to an erased object, and U takes it back. A copy of the object is brought back, written and
+        // erased again, what entdel keeps of it then taken for the object's: nothing is read again, so the object keeps its
+        // handle and its place in the walk of entnext, and so does every other. What entdel brings back and what
+        // getpropertyvalue reads go with the step. One a command erased, which entdel does not bring back here, takes the
+        // write to no end.
         private void SetErased(LispEntityName name, Table gone, object[] a)
         {
             Property property = gone.Find(a[1]);
@@ -151,36 +152,30 @@ namespace OpenCAD2D.Lisp
             DxfEntity old = state.ErasedAs.TryGetValue(handle, out DxfEntity read)
                 ? read
                 : LispDrawing.ErasedEntity(document, handle);
-            _session.OpenLispStep();
-            CadGroupMark mark = document.MarkGroup();
-            Action putBack = state.Keep(handle);
-            CadClipboardData written;
-            string made = null;
+
+            if (LispDrawing.EntDel(_session, state, name) == null)
+            {
+                throw Fail();
+            }
+
+            string made = state.Resolve(name.Handle, document);
 
             try
             {
-                if (LispDrawing.EntDel(_session, state, name) == null)
-                {
-                    throw Fail();
-                }
-
-                made = state.Resolve(name.Handle, document);
                 Set(TableOf(name), a);
-                written = CadCommands.CopyToClipboard(document, new[] { made }, null) ?? throw Fail();
             }
             finally
             {
-                document.BackTo(mark);
-                putBack();
-
-                if (made != null)
-                {
-                    state.Forget(handle, made);
-                }
+                LispDrawing.EntDel(_session, state, new LispEntityName(made), evenLocked: true);
+                state.TakeBackCopy(handle, made);
             }
 
-            var after = new KeyValuePair<CadClipboardData, string>(written, before.Value);
-            DxfEntity now = DxfDatabase.Parse(written.Drawing).ModelSpace.Cast<DxfEntity>().FirstOrDefault();
+            if (!state.Erased.TryGetValue(handle, out KeyValuePair<CadClipboardData, string> after))
+            {
+                return;
+            }
+
+            DxfEntity now = DxfDatabase.Parse(after.Key.Drawing).ModelSpace.Cast<DxfEntity>().FirstOrDefault();
             document.RecordSetting(
                 "ERASE",
                 "Erased object " + handle,

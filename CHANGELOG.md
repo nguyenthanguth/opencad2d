@@ -5,7 +5,7 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 **FIXED.** What AutoLISP writes that AutoCAD 2021 takes is taken: `entmod` and `entmake` to a layer named with a `|`
-(`x|y` is made; `entmod` did nothing and said nothing); `entmake` of a TEXT, MTEXT or ATTDEF of height 0 or below takes
+(`x|y` is made, and saved as `x_y`; `entmod` did nothing and said nothing); `entmake` of a TEXT, MTEXT or ATTDEF of height 0 or below takes
 TEXTSIZE; `setpropertyvalue` takes a layer's `Color` -1 to -255 (the layer is off), a `LineWeight` of nil, T or a point,
 a table's `Rotation` (the table stays), `ScaleFactors` of 1e300 on a reference with attributes, and writes to an erased
 object, which `entdel` brings back changed and U takes back.
@@ -13,10 +13,11 @@ object, which `entdel` brings back changed and U takes back.
 **FIXED.** `entget` of a spline in one plane gives its normal (group 210) where the record holds none.
 
 **FIXED.** `entnext` walks an object `entdel` brought back where it stood, before those made while it was erased; it was
-last.
+last. `entlast` gives the last of that walk.
 
 **CHANGED.** Undo of typed forms is AutoCAD 2021's: what a form changes before the drawing has a step is taken back by U
-and UNDO with "Everything has been undone" and not redone; `setvar` in AutoLISP, of any variable, leaves nothing to redo.
+and UNDO with "Everything has been undone" and REDO does not follow that U (MREDO, the Redo button and Ctrl+Y put it
+back); `setvar` in AutoLISP, of any variable, leaves nothing to redo.
 
 **FIXED.** An MTEXT of width 0 takes no indents (`\pxi3,l3;` set each line 3 heights to the right), and a right justified
 or centred line that the indents start past the right edge ends where it starts: 20 wide and 2 high, `\pxi6,l3,r3,qr;`
