@@ -1055,10 +1055,12 @@ and the box at the cursor shows 0.50 alone, not a distance and an angle.
 While a prompt waits for the point that finishes an object, the canvas draws the object that point would make, as
 AutoCAD 2021 drags it, in the colour of the current layer: RECTANG asking its other corner, the cursor 30 by 20 from the
 first, draws the rectangle 30 by 20, not a line to the cursor. CIRCLE, ARC, ELLIPSE, POLYGON, DONUT, XLINE, RAY, PLINE
-(each segment with its widths), REVCLOUD, OFFSET (the copy on the cursor's side), the frame of MTEXT and the
+(each segment with its widths), REVCLOUD, OFFSET (the copy on the cursor's side), the frame of MTEXT (with the sample
+letters "abc" at the text's height, held where the justification holds the words, and an arrow the way the lines will
+follow: down from a top justification, up from a bottom one, both ways from a middle one) and the
 dimensions (DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER, DIMANGULAR, DIMORDINATE, DIMCONTINUE, DIMBASELINE, the whole
 dimension at the cursor) do the same. The preview is made by the code that makes the object, so it is what a click there
-gives; where AutoCAD shows a radius or an angle with it, as CIRCLE does, the rubber band is drawn too. STRETCH makes only the
+gives, and it is kept while the cursor and the view stand still; where AutoCAD shows a radius or an angle with it, as CIRCLE does, the rubber band is drawn too. STRETCH makes only the
 objects its window cuts this way, a polyline held at one vertex drawn stretched; what it moves whole (a block reference
 whose insertion point is in the window, an object selected before the command) is drawn as MOVE draws it, in its own
 colours where the cursor puts it, none made anew at each mouse move: hatches, solids and wipeouts show as outlines and,
@@ -1603,6 +1605,12 @@ do, as any button does): click ORTHO and press Space, and the last command repea
 combo box of the ribbon (the layer, colour, linetype and lineweight boxes) gives the keyboard back to the canvas once its list closes
 or Esc is pressed in it, unless the keyboard has gone to another box meanwhile (the command line, a value of Properties) or the Text
 Editor tab is up, so that the letters typed next reach the command line and are no longer taken by the combo as a search of its list.
+
+### Monitors of different scales
+
+The app is aware of each monitor's own scale (PerMonitorV2): a window carried to a monitor at another scale is drawn
+sharp, not stretched, and the drawing keeps showing the same part. A maximised window keeps its workspace inside the
+screen by the width of its resize border, 8 units at 96 dots per inch.
 
 ### Where the window opens
 

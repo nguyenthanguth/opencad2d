@@ -34,6 +34,29 @@ turned on or unlocked only what LAYISO had changed, those of every LAYISO since 
 its state back too.
 
 **FIXED.** A hatch pick in a room beside 20,000 blocks that each hold a RAY takes 0.39 s instead of 0.86 s.
+**CHANGED.** HATCH and BOUNDARY at a picked point take a climbing line as AutoCAD 2021 does, by the view: one that rises no
+more than half a pixel (VIEWSIZE over the height of SCREENSIZE over 2), whatever its length, where it was one that climbs
+no more than 1.42E-3 of its run. In a view 200 high on a screen 534 high a side of 100 that rises 0.187 now closes its
+area and one that rises 0.19 no longer does. Each segment of a 3D polyline is measured on its own. A circle, an arc or a
+polyline that leans more than 1E-10 and a flat spline tilted by more than 1E-6 are left out. An associative hatch is looked
+for again in the view of the change. Select objects and the finder asked by code with no view are as before.
+
+**CHANGED.** DRAWORDERCTL is acted on. With 2 or 3 (3 as it comes) what BREAK, TRIM, OFFSET, EXPLODE, FILLET and CHAMFER
+make takes the place of its original in the draw order, as AutoCAD 2021 does; it was drawn on top. With 0 or 1 HATCH no
+longer follows HPDRAWORDER, as in AutoCAD. PEDIT turns a line into a polyline in its place.
+
+**FIXED.** EXTEND's preview over blocks is quick: hovering a line that runs into 200 INSERTs of a block of 30,000 lines
+took 11 to 18 seconds at each move of the cursor, and takes under 100 ms once the first has answered.
+
+**NEW.** MTEXT's frame shows the sample letters "abc" at the text's height and the way its lines will follow one another
+while the opposite corner is asked.
+
+**FIXED.** The app is aware of each monitor's scale: a window on a second monitor of another scale is drawn sharp, is put
+back where it was closed in pixels, and keeps its workspace inside the screen when maximised by the width of its resize
+border.
+
+**CHANGED.** A preview is made once for a cursor that stands still, not again at each repaint.
+
 **FIXED.** A preview of a drawing file that cannot be made (External References, DesignCenter, tool palettes) always says
 why in the log, with the exception's type and stack; a failure outside the reading itself was logged nowhere.
 

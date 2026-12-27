@@ -372,6 +372,7 @@ namespace OpenCAD2D
         /// <param name="arguments">What changed.</param>
         private void RaiseChanged(CadDocumentChangedEventArgs arguments)
         {
+            ChangeCount++;
             EventHandler<CadDocumentChangedEventArgs> handlers = Changed;
 
             if (handlers == null)
@@ -391,6 +392,9 @@ namespace OpenCAD2D
                 }
             }
         }
+
+        /// <summary>How many times the drawing has been told as changed, by which a preview kept knows it is still of the drawing as it stands.</summary>
+        internal long ChangeCount { get; private set; }
 
         /// <summary>Calls each handler of an object event, or of <see cref="Changed"/>, in the order they were added; one that throws is written to the log and to the command line, and the next is called.</summary>
         private void RunObjectHandlers<T>(Delegate[] handlers, string name, T arguments)

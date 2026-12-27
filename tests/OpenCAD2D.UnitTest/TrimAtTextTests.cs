@@ -329,6 +329,59 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(-13.23, ((DxfLine)document.FindEntity(below.Handle)).EndPoint.Y, 1);
         }
 
+        // The frame of a block's words reaches past what the block draws: a line that passes between the two must not skip
+        // the reference, nor one reference farther off be met first, where a drawing has two references or more. Scaled 2 and
+        // turned over, nested, and scaled unevenly.
+        [Theory]
+        [InlineData(1.0, 1.0, false)]
+        [InlineData(2.0, 2.0, false)]
+        [InlineData(-1.0, 1.0, false)]
+        [InlineData(1.0, 1.0, true)]
+        [InlineData(1.0, 2.0, false)]
+        public void A_line_past_the_ink_of_a_blocks_words_meets_their_frame_beside_other_references(
+            double x,
+            double y,
+            bool nested
+        )
+        {
+            double End(int references)
+            {
+                CadDocument document = Blank();
+                document.Database.TextStyleTable["Standard"].FileName = "arial.ttf";
+                var block = new DxfBlockTableRecord { Name = "TB" };
+                document.Database.BlockTable.Add(block);
+                block.AppendEntity(Text("ABCDEFGH"));
+
+                if (nested)
+                {
+                    var outer = new DxfBlockTableRecord { Name = "OUT" };
+                    document.Database.BlockTable.Add(outer);
+                    outer.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), block));
+                    block = outer;
+                }
+
+                for (int i = 0; i < references; i++)
+                {
+                    document.Database.ModelSpace.AppendEntity(
+                        new DxfBlockReference(new GeoPoint3(300.0 * i, 0, 0), block)
+                        {
+                            ScaleFactors = new GeoVector3(x, y, 1.0),
+                        }
+                    );
+                }
+
+                // 1.2 of the 2.585 of the frame above the letters.
+                DxfLine line = Line(document, -400, 11.4 * y, -380, 11.4 * y);
+                CadCommandSession s = Session(document);
+                Run(s, "SETVAR", "TRIMEXTENDMODE", "1", "EXTEND", P(-382, 11.4 * y), Enter);
+                return line.EndPoint.X;
+            }
+
+            double alone = End(1);
+            Assert.InRange(alone, -300.0, 0.0);
+            Assert.Equal(alone, End(3), 9);
+        }
+
         // An attribute shown of an inserted block cuts as a TEXT; an invisible one does not.
         [Theory]
         [InlineData(false, -2.61)]

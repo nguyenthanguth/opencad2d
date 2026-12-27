@@ -395,11 +395,18 @@ namespace OpenCAD2D
                 plan.Made.Clear();
                 CadSpace space = s.Document.FindSpace(handle);
 
+                var copies = new List<DxfEntity>();
+
                 foreach (DxfCurve copy in CadCommands.OffsetCopies(made, layer))
                 {
                     s.Append(space, copy);
                     plan.Made.Add(copy.Handle);
+                    copies.Add(copy);
                 }
+
+                var places = new CadDrawPlaces(space, CadDrawPlaces.Inherits(session), once: true);
+                places.Above(s.Document.FindEntity(handle), copies);
+                places.Finish(s);
 
                 if (erase && !s.IsHandled(handle))
                 {

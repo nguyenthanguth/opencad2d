@@ -2282,6 +2282,14 @@ namespace OpenCAD2D.Wpf
         protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
         {
             base.OnDpiChanged(oldDpi, newDpi);
+
+            // The canvas holds more or fewer pixels for the same size on screen: the view takes as many more or fewer to the
+            // unit, so that a window carried to a monitor of another scale shows the same part of the drawing.
+            if (View is CadView view && oldDpi.DpiScaleX > 0.0 && newDpi.DpiScaleX > 0.0)
+            {
+                view.ZoomAt(view.Width / 2.0, view.Height / 2.0, newDpi.DpiScaleX / oldDpi.DpiScaleX);
+            }
+
             RequestRender();
         }
 

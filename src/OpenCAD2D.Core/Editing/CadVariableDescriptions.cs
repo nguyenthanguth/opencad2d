@@ -371,7 +371,7 @@ namespace OpenCAD2D
             ["SORTENTS"] =
                 "Which operations draw objects in the order they were made, as a sum of bits. 127 sorts for all of them.",
             ["DRAWORDERCTL"] =
-                "Controls draw order display and inheritance for edited objects (0 to 3; 3 enables full draw order). OpenCAD2D keeps the value but does not act on it.",
+                "The draw order of edited objects, 0 to 3. With 2 or 3, what BREAK, TRIM, OFFSET, EXPLODE, FILLET and CHAMFER make takes the place of its original, and HATCH follows HPDRAWORDER.",
             ["IMAGEFRAME"] = "Whether the frames of attached images are shown (1) or hidden (0).",
             ["IMAGEHLT"] =
                 "Whether selecting a raster image highlights the entire image (1) or only its frame (0). OpenCAD2D keeps the value.",

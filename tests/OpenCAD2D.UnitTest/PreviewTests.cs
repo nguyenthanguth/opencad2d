@@ -611,9 +611,10 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Started("MTEXT", P(10, 10));
             Assert.StartsWith("Specify opposite corner", session.PromptText);
 
-            Assert.Equal(
+            // The sample letters and the arrow drawn inside the frame are read by MTextFramePreviewTests.
+            Assert.Contains(
                 "DisplayPolyline2 closed 10.000000 10.000000 60.000000 10.000000 60.000000 40.000000 10.000000 40.000000",
-                Assert.Single(Shapes(session.Prompt.Preview.Items(P(60, 40))))
+                Shapes(session.Prompt.Preview.Items(P(60, 40)))
             );
         }
 

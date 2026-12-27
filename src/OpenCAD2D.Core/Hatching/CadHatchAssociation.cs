@@ -762,7 +762,8 @@ namespace OpenCAD2D
                             new[] { handle },
                             tolerance,
                             isPickedLoop,
-                            out _
+                            out _,
+                            isPickedLoop ? ClimbOf(document) : 0.0
                         );
                         reread.Add(key, now);
                     }
@@ -1399,6 +1400,13 @@ namespace OpenCAD2D
             hatch.NumSeedPoints == 0 ? (GeoPoint2?)null : hatch.GetSeedPointAt(Math.Min(loop, hatch.NumSeedPoints - 1));
 
         /// <summary>
+        /// The rise a line is taken within as a picked boundary is looked for again, by the view of the edit at work, as
+        /// AutoCAD 2021 looks again: a square picked with a side that rises 0.1 follows a MOVE made in a view 200 high and
+        /// stays behind, no longer associative, at one made in a view 20 high. Nought where there is no view.
+        /// </summary>
+        private static double ClimbOf(CadDocument document) => document.EditClimb?.Invoke() ?? 0.0;
+
+        /// <summary>
         /// The area of a block reference a picked point fills after its properties were set, as AutoCAD 2021 takes it: the one
         /// the point lies in, else the one nearest it. A door's leaf that a flip mirrored away from the point is followed.
         /// </summary>
@@ -1418,13 +1426,21 @@ namespace OpenCAD2D
                 null,
                 new HashSet<string>(StringComparer.OrdinalIgnoreCase) { handle },
                 Math.Max(document.HatchSettings.GapTolerance, 0.0),
-                Math.Max(document.EditGapPixel, 0.0)
+                Math.Max(document.EditGapPixel, 0.0),
+                climb: ClimbOf(document)
             );
 
             return found != null && found.Count > 0
                 ? found[0]
                 : Nearest(
-                    CadBoundaryFinder.LoopsOfObjects(document, new[] { handle }, tolerance, true, out _),
+                    CadBoundaryFinder.LoopsOfObjects(
+                        document,
+                        new[] { handle },
+                        tolerance,
+                        true,
+                        out _,
+                        ClimbOf(document)
+                    ),
                     seed,
                     null
                 );
@@ -1957,7 +1973,8 @@ namespace OpenCAD2D
                 candidateHandles,
                 gap,
                 gapPixel,
-                true
+                true,
+                ClimbOf(document)
             );
 
             // Priority 1 & 2: probe from points that stay in the hatched region (the hatch's seed points and the old

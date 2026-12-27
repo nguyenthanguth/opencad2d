@@ -30,6 +30,13 @@ namespace OpenCAD2D
         private bool _fades;
         private bool _swaps;
         private bool _result;
+
+        // What Items and Moves last gave, and what they were given for (StateAt).
+        private IReadOnlyList<DisplayItem2> _items;
+        private object _itemsAt;
+        private CadHatchSettings _hatchedBy;
+        private IReadOnlyList<Affine2> _moved;
+        private object _movedAt;
         private DisplayBuilder _builder;
         private DxfDatabase _database;
 
@@ -123,9 +130,45 @@ namespace OpenCAD2D
         /// 2.6 pixels wide, a HIDDEN line dashed. Empty where the point makes nothing, as a second corner in line with the
         /// first makes no rectangle.
         /// </summary>
+        /// <remarks>Kept for the cursor: a canvas drawn again with nothing changed is given the same list, not made anew.</remarks>
         /// <param name="cursor">The cursor, in drawing units.</param>
         /// <returns>The items.</returns>
         public IReadOnlyList<DisplayItem2> Items(GeoPoint2 cursor)
+        {
+            object state = StateAt(cursor);
+
+            // The Hatch tab writes the settings of the next hatch with no edit and no answer: they are compared as they stand.
+            CadHatchSettings hatched = _session.Document.HatchSettings;
+
+            if (_items == null || !state.Equals(_itemsAt) || !hatched.SameAs(_hatchedBy))
+            {
+                _items = MadeAt(cursor);
+                _itemsAt = state;
+                _hatchedBy = hatched.Clone();
+            }
+
+            return _items;
+        }
+
+        /// <summary>
+        /// All that what a preview gives depends on: the cursor, Shift, the text typed and the path dragged; the view and the
+        /// pick box; and the drawing and the session as they stand, told by the count of the changes of the one and of the
+        /// prompts of the other.
+        /// </summary>
+        private object StateAt(GeoPoint2 cursor)
+        {
+            CadView view = _session.View;
+            CadDocument document = _session.Document;
+            int dragged = Dragged?.Count ?? 0;
+
+            return (
+                (cursor.X, cursor.Y, Shift, Typed, dragged, dragged > 0 ? Dragged[dragged - 1] : default),
+                (view?.CenterX, view?.CenterY, view?.PixelsPerUnit, view?.Width, view?.Height, view?.Twist),
+                (_session.PickAperture, document, document.ChangeCount, _session.PromptCount, document.ActiveViewport)
+            );
+        }
+
+        private IReadOnlyList<DisplayItem2> MadeAt(GeoPoint2 cursor)
         {
             if (_drawn != null)
             {
@@ -200,6 +243,19 @@ namespace OpenCAD2D
                 return NoMoves;
             }
 
+            object state = StateAt(cursor);
+
+            if (_moved == null || !state.Equals(_movedAt))
+            {
+                _moved = MovesAt(cursor);
+                _movedAt = state;
+            }
+
+            return _moved;
+        }
+
+        private IReadOnlyList<Affine2> MovesAt(GeoPoint2 cursor)
+        {
             try
             {
                 return _moves(Answer(cursor)) ?? NoMoves;
@@ -756,7 +812,12 @@ namespace OpenCAD2D
         /// Drops the drawing a <see cref="Reshaping"/> preview kept for the last cursor point, for the next to be made anew: the
         /// drawing or the base point it was made from has changed while the cursor stood still. Does nothing for another preview.
         /// </summary>
-        internal void Forget() => _forget?.Invoke();
+        internal void Forget()
+        {
+            _items = null;
+            _moved = null;
+            _forget?.Invoke();
+        }
 
         /// <summary>A preview of one entity made from the answer a point picked at the cursor gives; null from the maker previews nothing.</summary>
         internal static CadPreview MakingOne(CadCommandContext c, Func<CadInput, DxfEntity> make, bool band = false) =>

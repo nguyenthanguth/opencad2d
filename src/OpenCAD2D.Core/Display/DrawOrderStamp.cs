@@ -39,6 +39,13 @@ namespace OpenCAD2D
             return TryLineage(table, out object lineage) ? new DrawOrderStamp(lineage) : null;
         }
 
+        /// <summary>The token of the order the stamp was made of.</summary>
+        internal object Lineage => _lineage;
+
+        /// <summary>The token of a table's order as it stands now; null for no table or one that cannot be read.</summary>
+        internal static object LineageOf(DxfDrawOrderTable table) =>
+            TryLineage(table, out object lineage) ? lineage : null;
+
         /// <summary>Whether a table is the table this stamp was made of, its order not written since: entities erased from it do not count.</summary>
         internal bool Is(DxfDrawOrderTable table) =>
             TryLineage(table, out object lineage) && ReferenceEquals(lineage, _lineage);
