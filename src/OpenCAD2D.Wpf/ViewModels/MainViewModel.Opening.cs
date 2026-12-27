@@ -395,6 +395,8 @@ namespace OpenCAD2D.Wpf
             document.Fonts = _settings.ToFonts(SkiaCanvasRenderer.HasFamily);
             document.SupportFolders = _settings.SupportSearchFolders;
             document.PlotStyleFolder = PlotStyleFolder;
+            // Set before the display is made: set as the drawing is shown, it would draw the whole drawing a second time there.
+            document.TransparencyDisplay = _settings.TransparencyDisplay;
             var said = new List<string>();
             EventHandler<CadFontMissingEventArgs> keep = (s, e) =>
             {

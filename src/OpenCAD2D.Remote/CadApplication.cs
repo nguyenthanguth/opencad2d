@@ -380,7 +380,7 @@ namespace OpenCAD2D.Remote
             }
         }
 
-        /// <summary>Gets the drawing the user works in, or null when the app has none open.</summary>
+        /// <summary>Gets the drawing the user works in, or null when the app shows none: none open, or its Start tab in front.</summary>
         public CadRemoteDocument ActiveDocument
         {
             get

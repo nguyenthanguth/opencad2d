@@ -657,7 +657,8 @@ namespace OpenCAD2D
                 !substituted && !isFamily,
                 styleBold,
                 styleItalic,
-                !isFamily || substituted
+                !isFamily || substituted,
+                installedOnly: !isFamily && !substituted && Replacement.Length > 0
             );
 
             // A style's font of no extension with no SHX file of the name is the typeface of the name.
@@ -820,7 +821,8 @@ namespace OpenCAD2D
             bool shxOnly,
             bool bold,
             bool italic,
-            bool shxFirst = true
+            bool shxFirst = true,
+            bool installedOnly = false
         )
         {
             if (IsBuiltIn(name))
@@ -834,6 +836,16 @@ namespace OpenCAD2D
             {
                 string path = Locate(name, drawingFolder);
                 string bare = BareNameOf(name);
+
+                // AutoCAD 2021 draws a TrueType file Windows has not installed in its replacement, though it lies beside the
+                // drawing, and the library measures it so: it is not drawn from the file, only in an installed family of its name.
+                if (installedOnly && path != null && !IsInstalled(path))
+                {
+                    return _familyExists?.Invoke(bare) == true
+                        ? new CadFontFace(name, null, null, null, bold, italic)
+                        : null;
+                }
+
                 return path != null ? new CadFontFace(path, null, null, null, bold, italic)
                     : HasFamily(bare) ? new CadFontFace(name, null, null, null, bold, italic)
                     : null;
@@ -870,6 +882,18 @@ namespace OpenCAD2D
             return !shxOnly && family && extension != ".shx" && HasFamily(name)
                 ? new CadFontFace(name, null, null, null, bold, italic)
                 : null;
+        }
+
+        // Whether Windows has installed a font file, by its name alone: in its Fonts folder or the user's own. True where there
+        // is no such folder, outside Windows.
+        internal static bool IsInstalled(string path)
+        {
+            string machine = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+            string user = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string file = Path.GetFileName(path);
+            return machine.Length == 0
+                || File.Exists(Path.Combine(machine, file))
+                || (user.Length > 0 && File.Exists(Path.Combine(user, "Microsoft", "Windows", "Fonts", file)));
         }
 
         internal static bool IsTrueTypeFile(string extension) =>

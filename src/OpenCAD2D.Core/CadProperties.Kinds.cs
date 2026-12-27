@@ -17,6 +17,9 @@ namespace OpenCAD2D
     {
         private static readonly string[] LeaderPathChoices = { "Straight", "Spline" };
 
+        /// <summary>What the Constrain row of a helix offers, in the order of <see cref="DxfHelixConstraint"/>.</summary>
+        internal static readonly string[] HelixConstraintChoices = { "Turn Height", "Turns", "Height" };
+
         private static CadPropertyRow Shown(string label, Func<string> value, bool isReadOnly = false) =>
             new CadPropertyRow(label, RowText(label, value), isReadOnly);
 
@@ -57,6 +60,33 @@ namespace OpenCAD2D
             yield return Shown(name + " X", () => Length(point().X), isReadOnly);
             yield return Shown(name + " Y", () => Length(point().Y), isReadOnly);
             yield return Shown(name + " Z", () => Length(point().Z), isReadOnly);
+        }
+
+        /// <summary>
+        /// The Geometry rows of a helix, named as AutoCAD 2021's <c>dumpallproperties</c> names them: one of radii 30 and 10,
+        /// 3 turns and 40 high has a Turn Height of 13.3333 and a Turn Slope of -26.565 degrees.
+        /// </summary>
+        private static CadPropertyGroup HelixGroup(DxfHelix helix, Formats f)
+        {
+            var rows = new List<CadPropertyRow>(Coordinates("Position", () => f.Point(helix.AxisBasePoint), false))
+            {
+                Shown("Height", () => Length(helix.Height)),
+                Shown("Turns", () => Factor(helix.Turns)),
+                Shown("Turn Height", () => Length(helix.TurnHeight)),
+                Shown(
+                    "Turn Slope",
+                    () => f.Degrees(Math.Atan2(helix.TopRadius - helix.BaseRadius, helix.Height)),
+                    true
+                ),
+                Shown("Base Radius", () => Length(helix.BaseRadius)),
+                Shown("Top Radius", () => Length(helix.TopRadius)),
+                Chosen("Counterclockwise", () => YesNo(helix.CounterClockwise), YesNoChoices),
+                Chosen("Constrain", () => HelixConstraintChoices[(int)helix.Constrain], HelixConstraintChoices),
+                Shown("Total length", () => Length(helix.GetDistanceAtParameter(helix.EndParam)), true),
+            };
+            rows.AddRange(Coordinates("Start", () => f.Point(helix.StartPoint), true));
+            rows.AddRange(Coordinates("End", () => f.Point(helix.EndPoint), true));
+            return new CadPropertyGroup("Geometry", rows);
         }
 
         /// <summary>The zero-based index of a one-based vertex number clamped to a vertex count.</summary>
@@ -222,6 +252,9 @@ namespace OpenCAD2D
                     break;
                 case DxfUnknownEntity unknown when MlineOf(unknown) is DxfMlineBuilder mline:
                     yield return MlineGroup(mline);
+                    break;
+                case DxfHelix helix:
+                    yield return HelixGroup(helix, f);
                     break;
                 case DxfSpline spline:
                     yield return new CadPropertyGroup(

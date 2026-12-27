@@ -83,7 +83,11 @@ namespace OpenCAD2D
             ["LAYOUTREGENCTL"] =
                 "How the display list is cached when switching tabs: 0 regenerates each switch, 1 caches Model and the last layout, 2 caches Model and all layouts. OpenCAD2D keeps the value but does not act on it: a tab is shown from what is already drawn.",
             ["LAYOUTTAB"] = "1 shows the Model and layout tabs at the foot of the drawing area, 0 hides them.",
-            ["FILETABSTATE"] = "1 while the list of open drawings (FILETAB) is shown, 0 while it is hidden; read only.",
+            ["FILETABSTATE"] = "1 while the file tabs (FILETAB) are shown, 0 while they are hidden; read only.",
+            ["FILETABPREVIEW"] = "1 shows pictures of a drawing's spaces over its file tab, 0 their names.",
+            ["FILETABTHUMBHOVER"] = "0: hovering a preview does not show the drawing on the canvas; read only.",
+            ["STARTMODE"] = "1 shows the Start tab first among the file tabs, 0 leaves it out.",
+            ["TRANSPARENCYDISPLAY"] = "1 draws the transparency of objects, layers and viewports on screen.",
             ["MAXACTVP"] =
                 "The maximum number of viewports that can be active at one time in a layout, 2 to 64. OpenCAD2D keeps the value but does not act on it: every viewport that is on is drawn.",
             ["TILEMODE"] = "1 shows model space, 0 shows a layout.",

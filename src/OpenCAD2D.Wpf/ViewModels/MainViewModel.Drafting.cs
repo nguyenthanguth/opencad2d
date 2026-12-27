@@ -253,6 +253,7 @@ namespace OpenCAD2D.Wpf
             var state = new DraftingState { Grid = _settings.Grid, LineWeights = _settings.ShowLineWeights };
             DxfViewportTableRecord active = ActiveViewport(document);
             document.DefaultLineWeight = _settings.DefaultLineweight / 100.0;
+            document.TransparencyDisplay = _settings.TransparencyDisplay;
 
             if (active != null)
             {
@@ -285,6 +286,8 @@ namespace OpenCAD2D.Wpf
                 file.Document.DefaultLineWeight = weight;
                 file.Document.Regen();
             }
+
+            file.Document.TransparencyDisplay = _settings.TransparencyDisplay;
 
             if (ActiveViewport(file.Document) == null)
             {

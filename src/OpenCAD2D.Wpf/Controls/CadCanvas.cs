@@ -6663,6 +6663,19 @@ namespace OpenCAD2D.Wpf
 
             System.Windows.Controls.ContextMenu menu = CadMenus.Make(items);
 
+            // The row under the cursor, or chosen by the arrow keys, highlights its object, as AutoCAD 2021's list does.
+            for (int i = 0; i < menu.Items.Count && i < handles.Count; i++)
+            {
+                if (menu.Items[i] is System.Windows.Controls.MenuItem row)
+                {
+                    string shown = handles[i];
+                    row.MouseEnter += (_, __) => SetHover(shown);
+                    row.GotKeyboardFocus += (_, __) => SetHover(shown);
+                }
+            }
+
+            menu.Closed += (_, __) => ClearPreview();
+
             if (SelectionCyclingTitleBar)
             {
                 var borderFactory = new FrameworkElementFactory(typeof(System.Windows.Controls.Border));

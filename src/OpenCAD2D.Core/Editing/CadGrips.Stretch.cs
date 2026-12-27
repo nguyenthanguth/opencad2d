@@ -264,6 +264,19 @@ namespace OpenCAD2D
                         return true;
                     });
 
+                case DxfHelix helix:
+                {
+                    var by = new GeoVector3(offset.X, offset.Y, 0.0);
+
+                    if (!CanStretch((DxfHelix)helix.Clone(), unique, by))
+                    {
+                        return CadEditResult.Refuse("The helix cannot be stretched there.");
+                    }
+
+                    return Reshape(document, handle, property, was, went, () =>
+                        CanStretch((DxfHelix)document.FindEntity(handle), unique, by)
+                    );
+                }
                 case DxfSpline spline:
                     if (!ApplySplineMany(spline.Clone(), unique, offset))
                     {

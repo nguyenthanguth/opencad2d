@@ -248,6 +248,11 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            if (curve is DxfHelix helix)
+            {
+                curve = helix.Spline;
+            }
+
             if ((curve is DxfPolyline3d || curve is DxfSpline) && !IsPlanarCurve(curve))
             {
                 return null;

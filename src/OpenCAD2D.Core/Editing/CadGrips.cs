@@ -270,7 +270,8 @@ namespace OpenCAD2D
         /// point has one grip at its place. An xline has its base point and one grip each side of it along the line, 100 from it,
         /// a ray its start and one grip along it (<see cref="CadGripKind.End"/>): the line has no end to put them at, so they stand
         /// 60 pixels from the base point as the canvas shows the line (100 drawing units where no view is known). A 2D solid has one at each corner, in the order of its corners (three for a triangle), a leader one at
-        /// each vertex, and a wipeout one at each corner of its polygon, the first not repeated; a leader, a multileader, a
+        /// each vertex, and a wipeout one at each corner of its polygon, the first not repeated; a helix has one at its start and
+        /// one at its end, as STRETCH takes it. A leader, a multileader, a
         /// wipeout, an ellipse or a solid not in the plan has none. A multileader has, for each
         /// leader in turn, a vertex grip on the own vertices of each of its lines (the arrowhead first), one where the leader
         /// lands, an end grip at the far end of its landing where one is drawn, and last, at the words' location or the block's
@@ -280,6 +281,20 @@ namespace OpenCAD2D
         /// <returns>The grips in the order of their indices; empty for an entity with none.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the entity is null.</exception>
         public static IReadOnlyList<CadGrip> Of(DxfEntity entity) => OfAt(entity, 0.0);
+
+        // Moves points of a helix as STRETCH does; false where that leaves no helix (both radii nought).
+        private static bool CanStretch(DxfHelix helix, IReadOnlyList<int> points, GeoVector3 by)
+        {
+            try
+            {
+                helix.MoveStretchPointsAt(points, by);
+                return true;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
 
         /// <summary>
         /// The grips of an entity as <see cref="Of"/> gives them, those of an xline or a ray standing as far from its
@@ -393,6 +408,14 @@ namespace OpenCAD2D
                     foreach (DxfPolylineVertex3d vertex in FrameOf(poly3d))
                     {
                         Add(CadGripKind.Vertex, vertex.Position.X, vertex.Position.Y);
+                    }
+
+                    break;
+                case DxfHelix helix:
+                    // Its two ends, the points STRETCH takes it by.
+                    foreach (GeoPoint3 point in CadHelix.Ends(helix))
+                    {
+                        Add(CadGripKind.End, point.X, point.Y);
                     }
 
                     break;
@@ -1006,6 +1029,20 @@ namespace OpenCAD2D
                     return DragPolyline2d(document, heavy, handle, grip, gripIndex, to, property, was, went);
                 case DxfHatch hatch:
                     return DragHatchBoundary(document, hatch, handle, gripIndex, grip, to, property, was, went);
+                case DxfHelix helix:
+                {
+                    var one = new[] { gripIndex };
+                    var by = new GeoVector3(to.X - grip.Point.X, to.Y - grip.Point.Y, 0.0);
+
+                    if (!CanStretch((DxfHelix)helix.Clone(), one, by))
+                    {
+                        return CadEditResult.Refuse("The helix cannot be stretched there.");
+                    }
+
+                    return Reshape(document, handle, property, was, went, () =>
+                        CanStretch((DxfHelix)document.FindEntity(handle), one, by)
+                    );
+                }
                 case DxfSpline spline:
                     if (!SplineStretchAt(spline.Clone(), gripIndex, to))
                     {
