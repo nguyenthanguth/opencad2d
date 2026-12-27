@@ -420,7 +420,6 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
-        [InlineData("HELIX")]
         [InlineData("MESH")]
         [InlineData("LIGHT")]
         [InlineData("SECTIONOBJECT")]

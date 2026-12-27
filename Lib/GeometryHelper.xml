@@ -47876,6 +47876,13 @@
         <member name="M:GeometryHelper.Dwg.DwgDrawing.SayWhereSilent(System.String,System.Int32,System.Int32)">
             <summary>Gives the header the variable <paramref name="name"/> where it has none.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.BringKeptVariables(System.String)">
+            <summary>
+            Gives the header of a drawing written in a later version the variables the earlier one keeps elsewhere (a
+            DICTIONARYVAR, or an XRECORD of <c>ACAD_2007HEADERVARS_RT</c>), as AutoCAD reads them there: a drawing of R2000
+            saved as R2018 has no converter in between.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.HeaderText(System.String,System.String)">
             <summary>The first value of the header variable <paramref name="name"/>; <paramref name="otherwise"/> where the file has none.</summary>
         </member>
@@ -53807,9 +53814,6 @@
         <member name="M:GeometryHelper.Dxf.AcisMesh2.Delaunay">
             <summary>Turns edges until the triangles are Delaunay where the boundary lets them be.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.AcisMesh2.Insert(System.Int32)">
-            <summary>Makes a corner within a triangle of one, cutting it in three; a corner outside every triangle is left.</summary>
-        </member>
         <member name="M:GeometryHelper.Dxf.AcisMesh2.Holds(System.Int32,System.Int32,System.Int32)">
             <summary>Whether a corner lies so that splitting an edge at it leaves all four triangles the right way round.</summary>
         </member>
@@ -58595,7 +58599,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDatabase.FreeGroupName(GeometryHelper.Dxf.DxfDBDictionary,System.String)">
             <summary>A name for a group copied into a dictionary: its own where the dictionary has none of it, else the first of it and <c>_1</c>, <c>_2</c> and on it has not.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.Completed(System.Int32,System.Boolean,System.Int32)">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Completed(System.Int32,System.Boolean,System.Int32,System.Threading.CancellationToken)">
             <summary>
             The drawing's file as it is saved when it holds tables or table styles written in this session that AutoCAD 2021 would
             have to build the round trip of when it reads the file, or embedded multiline attributes downgraded for pre-R2018
@@ -58648,8 +58652,8 @@
             helper entities and cleaning up the round-trip XRECORDs, as AutoCAD 2021 does on opening.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.Complete">
-            <summary>The copy of the file with the content of its tables and styles made, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Completed(System.Int32,System.Boolean,System.Int32)"/> describes it; null where there is nothing to make.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Complete(System.Threading.CancellationToken)">
+            <summary>The copy of the file with the content of its tables and styles made, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Completed(System.Int32,System.Boolean,System.Int32,System.Threading.CancellationToken)"/> describes it; null where there is nothing to make.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.WrittenTables(System.Collections.Generic.List{System.String})">
             <summary>
@@ -58756,6 +58760,16 @@
             <param name="stop">What stops the opening.</param>
             <returns>The drawing, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Open(System.Byte[],System.Int32)"/> gives it.</returns>
             <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before the walk is done.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.PlaceTogether">
+            <summary>
+            Lets the entities appended to blocks added in code be put into the file's records together, for as long as the
+            returned scope lives: the pictures of 2 000 dimensions drawn anew, ten entities a block. The blocks added in code
+            share one list of records, so that each entity put in alone moves all that stand after its block; held, they go in
+            in one pass. What the drawing gives and saves is the same, byte for byte, and it may be read, saved and changed
+            inside the scope. A scope inside another does nothing.
+            </summary>
+            <returns>The scope; dispose it to end the holding.</returns>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Parse(System.String)">
             <summary>
@@ -60010,7 +60024,10 @@
             own: with <paramref name="bareNamesAreShx"/> the name of one of AutoCAD's own SHX fonts ("txt", "romans") with no
             extension is that font's alone, as one ending .shx, and is not measured in the family of that name, where AutoCAD
             has put its txt.ttf into the Fonts folder of Windows. Any other name of no extension ("Tahoma", "arial") is
-            measured in the family AutoCAD 2021 draws it in. A typeface a style names is looked for as ever.
+            measured in the family AutoCAD 2021 draws it in. A typeface a style names is looked for as ever. A TrueType file of
+            a style that Windows has not installed is taken as missing, though a folder has it, as AutoCAD 2021 draws it in its
+            replacement: arial.ttf under another name beside the drawing is not measured, where <see cref="M:GeometryHelper.Dxf.DxfDatabase.BorrowFonts(System.String)"/>
+            measures it in the file supplied.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDatabase.FontScope">
@@ -61537,8 +61554,9 @@
         <member name="M:GeometryHelper.Dxf.DxfDatabase.SaveState(System.IO.Stream,System.Threading.CancellationToken)">
             <summary>
             Writes the drawing as <see cref="M:GeometryHelper.Dxf.DxfDatabase.SaveState(System.IO.Stream)"/> does, giving it up with an
-            <see cref="T:System.OperationCanceledException"/> when the token says so: before it starts, and between the runs of bytes,
-            none longer than a mebibyte, the stream is handed. What the stream holds then is no drawing.
+            <see cref="T:System.OperationCanceledException"/> when the token says so: before it starts, between one table made whole
+            and the next, and between the runs of bytes, none longer than a mebibyte, the stream is handed. What the stream
+            holds then is no drawing.
             </summary>
             <param name="stream">The stream; it is written to and left open.</param>
             <param name="stop">The token.</param>
@@ -65058,6 +65076,27 @@
         <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.Write(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.List{System.String},System.UInt64[])">
             <summary>Gives the sort handles out again in the order given: each place has the sort handles of the block in order, written only where an entity's differs from its own handle.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.ListedAsKept">
+            <summary>The entities of the order kept of the table, the back first, a new list; null where none can be kept.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.Kept">
+            <summary>
+            The order kept of the table, brought up to the entities of the block: those erased since left out, those added since put
+            on top, where they are drawn. Null where none is kept, or where the block changed in another way.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.Read">
+            <summary>
+            The order of the table read from its record as it stands, and kept; null where the block's entities cannot be kept
+            track of, or the record is not one the order can be written back into.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDrawOrderTable.Move(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.SortentsOrder,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfEntity,System.Boolean)">
+            <summary>
+            Moves entities in the order kept as <see cref="M:GeometryHelper.Dxf.DxfDrawOrderTable.Reorder(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfEntity,System.Boolean)"/> moves them; false where nothing moves and the record is not
+            what the order writes (it still lists what was erased, or lists in another order), which writing it anew puts right.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfEndCap">
             <summary>
             How the ends of a wide line are drawn, as AutoCAD's <c>EndCap</c> numbers them (<c>$ENDCAPS</c>, group 280).
@@ -66733,8 +66772,9 @@
             Gets or sets the lineweight of the layer (group 370); <see cref="F:GeometryHelper.Dxf.DxfLineWeight.ByLineWeightDefault"/> where the
             record gives none.
             </summary>
-            <value>Set, one of AutoCAD's weights or the default; a layer takes no weight by layer or by block.</value>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the weight set is by layer, by block, or not one of AutoCAD's.</exception>
+            <value>Set, one of AutoCAD's weights, the default, or by layer or by block, which AutoCAD 2021 takes of a layer
+            too and writes as -1 and -2.</value>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the weight set is not one of AutoCAD's.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when set in a file older than R2000 (AC1015), which has no lineweights.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfLayerTableRecord.IsOff">
@@ -67335,7 +67375,7 @@
         <member name="P:GeometryHelper.Dxf.DxfLinetypeTableRecord.AsciiDescription">
             <summary>Gets or sets the description of the linetype (group 3), as AutoCAD's <c>AsciiDescription</c>: <c>__ __ __</c>; empty where the record gives none.</summary>
             <exception cref="T:System.ArgumentNullException">Thrown when the description set is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the description set has a line break in it.</exception>
+            <value>Set, the description; a line break, which AutoCAD 2021 takes, is written <c>^J</c>.</value>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfLinetypeTableRecord.Comments">
             <summary>
@@ -67343,7 +67383,13 @@
             as <see cref="P:GeometryHelper.Dxf.DxfLinetypeTableRecord.AsciiDescription"/> (group 3): the one is the other.
             </summary>
             <exception cref="T:System.ArgumentNullException">Thrown when the description set is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the description set has a line break in it.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfLinetypeTableRecord.IsScaledToFit">
+            <summary>
+            Gets or sets whether the pattern is scaled to fit its line (group 72, the alignment code: 83 for S, 65 for A), as
+            AutoCAD's <c>IsScaledToFit</c>.
+            </summary>
+            <exception cref="T:System.InvalidOperationException">Thrown when the linetype is erased.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.SetDependent(System.Boolean,System.Boolean)">
             <summary>
@@ -70588,7 +70634,7 @@
         <member name="P:GeometryHelper.Dxf.DxfTextStyleTableRecord.FileName">
             <summary>Gets or sets the file of the style's font (group 3), as AutoCAD's <c>FileName</c>: <c>romans.shx</c>, <c>arial.ttf</c>; empty where the record gives none.</summary>
             <exception cref="T:System.ArgumentNullException">Thrown when the name set is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the name set has a line break in it.</exception>
+            <value>Set, the file's name; a line break is written <c>^J</c>, as AutoCAD 2021 writes one.</value>
             <exception cref="T:System.InvalidOperationException">Thrown when the style is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTextStyleTableRecord.BigFontFileName">
@@ -70644,7 +70690,16 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the style is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTextStyleTableRecord.IsShapeFile">
-            <summary>Gets whether the style is of shapes, not letters (flag 1 of group 70), as AutoCAD's <c>IsShapeFile</c>.</summary>
+            <summary>
+            Gets or sets whether the style is of shapes, not letters (flag 1 of group 70), as AutoCAD's <c>IsShapeFile</c>.
+            </summary>
+            <value>Set, the flag, and the name with it: a style made one of shapes is written without a name, as AutoCAD 2021
+            writes it, which refuses a DXF holding a style of shapes under a name, and one holding a style of letters under
+            none. Set back to false, the style has its name again: <c>S1</c> made of shapes reads an empty
+            <see cref="P:GeometryHelper.Dxf.DxfSymbolTableRecord.Name"/>, and <c>S1</c> once more when it is of letters again. A text written in it
+            goes on naming <c>S1</c>, as AutoCAD 2021 writes it. A style not yet added keeps its name until it is added.</value>
+            <exception cref="T:System.InvalidOperationException">Thrown when the style is erased; or when it is set to false and has no
+            name to go back to, as one read of a file without one, or its name is another style's by now.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTextStyleTableRecord.IsVertical">
             <summary>Gets or sets whether the style's texts run down (flag 4 of group 70), as AutoCAD's <c>IsVertical</c>.</summary>
@@ -71828,6 +71883,18 @@
         <member name="M:GeometryHelper.Dxf.DxfBinary.Same(System.Byte[],System.Byte[])">
             <summary>Whether two runs of bytes are the same, byte for byte.</summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfMoveDistanceType">
+            <summary>Which of the two distances of an XY parameter a move action follows, as BACTION's Distance type (280).</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfMoveDistanceType.XY">
+            <summary>Both, the default.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfMoveDistanceType.X">
+            <summary>The one along x alone.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfMoveDistanceType.Y">
+            <summary>The one along y alone.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfBlockElementKind">
             <summary>The kinds of parameter and action a dynamic block's evaluation graph holds, as AutoCAD's Block Editor shows them.</summary>
         </member>
@@ -72033,13 +72100,73 @@
             (1010 of its AcDbBlockAction). An alignment and a base point parameter have none, as AutoCAD writes them.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.BaseLocationIsMidpoint(GeometryHelper.Dxf.DxfBlockElement)">
+            <summary>
+            Whether a linear or polar parameter's distance is measured from the middle between its two points (177 of 1),
+            not from its start point.
+            </summary>
+            <exception cref="T:System.NotSupportedException">Thrown when the element is neither a linear nor a polar parameter.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetBaseLocation(GeometryHelper.Dxf.DxfBlockElement,System.Boolean)">
             <summary>
-            Sets where a linear parameter's distance is measured from, as BPARAMETER's Base option does (177): its start point,
-            the default, or the midpoint between its two points, so that a value set on an INSERT moves both ends, each by
-            half: a distance of 100 set to 140 moves the base point 20 back and the end point 20 on.
+            Sets where a linear or polar parameter's distance is measured from, as BPARAMETER's Base option does (177): its
+            start point, the default, or the midpoint between its two points, so that a value set on an INSERT moves both
+            ends, each by half: a distance of 100 set to 140 moves the base point 20 back and the end point 20 on. The library
+            works out the INSERTs of a linear one only.
             </summary>
-            <exception cref="T:System.NotSupportedException">Thrown when the element is not a linear parameter.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when the element is neither a linear nor a polar parameter.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.BaseAngle(GeometryHelper.Dxf.DxfBlockElement)">
+            <summary>
+            The base angle of a rotation parameter, in radians: the direction from its base point to its base angle point, from
+            which its Angle is counted. AutoCAD 2021 reads an Angle of -90 degrees on a parameter drawn at nought whose base
+            angle is 90.
+            </summary>
+            <exception cref="T:System.NotSupportedException">Thrown when the element is not a rotation parameter.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetBaseAngle(GeometryHelper.Dxf.DxfBlockElement,System.Double)">
+            <summary>Sets the base angle of a rotation parameter, as BPARAMETER's Base angle option does: its point, as far from the base point as the end point is.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number is not finite.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when the element is not a rotation parameter.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.AlignmentIsPerpendicular(GeometryHelper.Dxf.DxfBlockElement)">
+            <summary>
+            Whether an alignment parameter's alignment type (280) is 1, taken for BPARAMETER's Perpendicular and 0 for its
+            Tangent. Not measured: no console or .NET call of AutoCAD 2021 shows the type, and every alignment parameter of its
+            sample blocks holds 1, as that of its Door, whose line runs along the wall it is laid in.
+            </summary>
+            <exception cref="T:System.NotSupportedException">Thrown when the element is not an alignment parameter.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetAlignmentPerpendicular(GeometryHelper.Dxf.DxfBlockElement,System.Boolean)">
+            <summary>Sets an alignment parameter's type, as BPARAMETER's Type option does (280).</summary>
+            <exception cref="T:System.NotSupportedException">Thrown when the element is not an alignment parameter.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.IndependentBasePoint(GeometryHelper.Dxf.DxfBlockElement)">
+            <summary>
+            The base point of a scale or rotate action whose base point type is Independent (280 of 0, its point 1011 and 1012
+            together), in the block's coordinates; null where it is Dependent, its base the parameter's.
+            </summary>
+            <exception cref="T:System.NotSupportedException">Thrown when the element is neither a scale nor a rotate action.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetIndependentBasePoint(GeometryHelper.Dxf.DxfBlockElement,System.Nullable{GeometryHelper.Geometry.GeoPoint3})">
+            <summary>
+            Sets a scale or rotate action's base point type, as BACTION's Base option does: Independent about a point of the
+            block (AutoCAD 2021 scaled a line from (30, 20) by 2 about (5, 0) to (55, 40), and turned one from (30, 0) by a
+            quarter about it to (5, 25)), or Dependent on the parameter for null.
+            </summary>
+            <exception cref="T:System.ArgumentException">Thrown when the point is not finite.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when the element is neither a scale nor a rotate action.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.DistanceType(GeometryHelper.Dxf.DxfBlockElement)">
+            <summary>Which distance of an XY parameter a move action follows, as BACTION's Distance type (280).</summary>
+            <exception cref="T:System.NotSupportedException">Thrown when the element is not a move action.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetDistanceType(GeometryHelper.Dxf.DxfBlockElement,GeometryHelper.Dxf.DxfMoveDistanceType)">
+            <summary>
+            Sets which distance of an XY parameter a move action follows: AutoCAD 2021 moved a line at (100, 50), Wide set from
+            100 to 150 and Deep from 50 to 80, to (150, 80) of XY, (150, 50) of X and (100, 80) of Y.
+            </summary>
+            <exception cref="T:System.NotSupportedException">Thrown when the element is not a move action of an XY parameter.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockAuthoring.SetShowProperties(GeometryHelper.Dxf.DxfBlockElement,System.Boolean)">
             <summary>Sets whether the parameter's property shows in the Properties palette of an INSERT (280).</summary>
@@ -74027,8 +74154,12 @@
             its code in a part of the list, its <see cref="P:GeometryHelper.Dxf.DxfDimGroups.Base"/> or its <see cref="P:GeometryHelper.Dxf.DxfDimGroups.Sub"/>, not by the first of its code.
             </remarks>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDimGroups.#ctor(GeometryHelper.Dxf.DxfItem)">
+        <member name="M:GeometryHelper.Dxf.DxfDimGroups.#ctor(GeometryHelper.Dxf.DxfItem,System.Boolean)">
             <summary>The own groups of a record of a file, or of an object made in code that holds its record in a file of its own.</summary>
+            <remarks>
+            Read to be kept (<paramref name="kept"/>), the groups are not written back, and hold nothing of what a writing
+            compares them with: a drawing keeps one such list for each dimension it has read.
+            </remarks>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimGroups.#ctor(GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfDimGroups)">
             <summary>
@@ -78873,11 +79004,24 @@
             one at a time, and once together. Nothing is held for a block read from a file.
             </summary>
             <param name="block">The block the entities are put into.</param>
-            <returns>Whether pieces are held now, for <see cref="M:GeometryHelper.Dxf.DxfFile.EndBulkPlace"/> to put in: not for a block read from a file, nor
+            <returns>Whether pieces are held now, until <see cref="M:GeometryHelper.Dxf.DxfFile.StopBulkPlace"/>: not for a block read from a file, nor
             where another call holds some already.</returns>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.BeginBulkPlace">
+            <summary>
+            <see cref="M:GeometryHelper.Dxf.DxfFile.BeginBulkPlace(GeometryHelper.Dxf.DxfFileBlock)"/> for every block added in code at once, as for the pictures of 2 000
+            dimensions drawn anew: each block's pieces are held, and all of them go into the shared list in one pass over it.
+            </summary>
+            <returns>Whether pieces are held now, until <see cref="M:GeometryHelper.Dxf.DxfFile.StopBulkPlace"/>: not where another call holds some already.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.StopBulkPlace">
+            <summary>Puts the pieces held into the list and ends the holding begun by <c>BeginBulkPlace</c>.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.EndBulkPlace">
-            <summary>Puts the pieces held since <see cref="M:GeometryHelper.Dxf.DxfFile.BeginBulkPlace(GeometryHelper.Dxf.DxfFileBlock)"/> into the list of their block, before its end.</summary>
+            <summary>
+            Puts the pieces held since <c>BeginBulkPlace</c> into the lists of their blocks, each before its end; what comes
+            after is held still. Whoever reads the list, or takes a piece out of it by looking for it, calls this first.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.EndOf(GeometryHelper.Dxf.DxfFileBlock)">
             <summary>
@@ -79624,6 +79768,89 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.SameBytes(GeometryHelper.Dxf.DxfFile.Rec,GeometryHelper.Dxf.DxfFile.Rec)">
             <summary>Whether two records hold the same bytes.</summary>
         </member>
+        <member name="F:GeometryHelper.Dxf.DxfFile._drawOrders">
+            <summary>The draw orders kept of the tables read or moved, by the table: see <see cref="T:GeometryHelper.Dxf.DxfDrawOrderTable"/>.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.DrawOrdersLock">
+            <summary>
+            Held while an order kept is found, brought up to its block and listed: a read does that, and the drawing is read
+            by several threads while it is left as it is. A record's own lock is taken inside it, never the other way round.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.SortentsEntry">
+            <summary>
+            One entity of an order kept: its item, its handle as a number, and as it is written where that is not the number in
+            hexadecimal (else null, so that the record is made of the numbers, with no string reached for each entity).
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.SortentsOrder">
+            <summary>
+            The order of the entities of a block as its table gives it: the entities, the back first, and the sort handle of
+            each place, ascending, so that the table lists every entity whose sort handle is not its own. A move changes the
+            entities where they are and leaves the sort handles as they stand.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfFile.SortentsOrder.Space">
+            <summary>The space of the block, and its version when the entities were last matched with it.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfFile.SortentsOrder.Top">
+            <summary>The greatest handle an entity of the order has had: one above it is an entity added since.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfFile.SortentsOrder.RecordDiffers">
+            <summary>Whether the record may not be what the order writes: it lists an entity since taken out, or in another order.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfFile.SortentsOrder.Written">
+            <summary>The record as last made or to be made.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.PendingSortents">
+            <summary>
+            The record of a draw order table still to be made of the order kept: the groups before the pairs, a pair for each
+            entity whose sort handle is not its own, and the groups after them.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingSortents.Made">
+            <summary>The record made, once it has been; <see cref="P:GeometryHelper.Dxf.DxfFile.PendingSortents.IsMade"/> says whether.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PendingSortents.Keep(GeometryHelper.Dxf.DxfFile.Rec)">
+            <summary>A record already as the order stands, nothing left to be made.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.PendingSortents.Base">
+            <inheritdoc/>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PendingSortents.Settle(GeometryHelper.Dxf.DxfFile.Rec)">
+            <inheritdoc/>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PendingSortents.Bytes">
+            <summary>The bytes of the record the order makes.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.AsKept(System.String,System.UInt64)">
+            <summary>The handle as an order keeps it: null where the number in hexadecimal writes it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.DrawOrderOf(GeometryHelper.Dxf.DxfItem)">
+            <summary>The order kept of a table; null where there is none, or where its record was written by another since.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ReadDrawOrder(GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfSpace,GeometryHelper.Dxf.DxfItem[],System.Collections.Generic.IReadOnlyList{System.Int32})">
+            <summary>
+            Reads the order of a table from its record and keeps it: each entity of the block has the sort handle the record
+            lists for it, or its own. Nothing is kept, and null given, where the pairs of the record do not stand in one run, two
+            entities share a sort handle, one lies above every entity's handle, or an entity has no handle.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.DrawOrderChanged(GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfFile.SortentsOrder)">
+            <summary>
+            Leaves the record of a table to be made of its order when it is next read, and sees to what its writing would; called
+            with the lock of the record last to be made held, the order having been changed under it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.FollowDrawOrder(GeometryHelper.Dxf.DxfFile.Rec,GeometryHelper.Dxf.DxfFile.Rec)">
+            <summary>
+            A table the cleaning wrote again, with what was erased taken out of it, goes on as the record of its order where only
+            its pairs are others.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ForgetDrawOrders(GeometryHelper.Dxf.DxfSpace)">
+            <summary>Forgets the orders kept of the tables of a space, or all of them where none is named.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.Copies">
             <summary>
             While <c>DxfDatabase.Insert</c> copies another drawing into this one, or <c>WblockCloneObjects</c> copies entities of
@@ -79840,6 +80067,13 @@
         </member>
         <member name="F:GeometryHelper.Dxf.DxfFile.Piece.Joined">
             <summary>The piece's records as a save for an undo list joined them with their neighbours'; null before one has.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfFile.Piece.OneJoined">
+            <summary>
+            The same for a piece of one record, as nearly every entity made in code is, kept in the piece itself: the record it
+            was joined from and where its bytes lie in the joined array. An image of its own for each of 300 000 pieces, with
+            a list of one record, took the first state 100 ms of collections.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.Piece.Records">
             <summary>
@@ -80499,6 +80733,9 @@
             Where a draw order table (SORTENTSTABLE) stands in the file, by its handle, and the token that stands for the order it
             gives: see <see cref="M:GeometryHelper.Dxf.DxfFile.OrderLineageOf(GeometryHelper.Dxf.DxfItem)"/>.
             </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfFile.OrderLineage.Moved">
+            <summary>The record still to be made that the token was given for; null where it was given for a record.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.OrderLineageOf(GeometryHelper.Dxf.DxfItem)">
             <summary>
@@ -81185,7 +81422,8 @@
             Saves the file to <paramref name="path"/> while streaming out paired dictionary entries (name 3 + pointer
             350/360 in OBJECTS) and persistent reactor entries (330 in <c>{ACAD_REACTORS</c>, dropping the brace group when
             emptied) that point at handles in <paramref name="skipped"/> held by no live record, without copying or
-            modifying the in-memory file. XData (including 1005 handles) is left verbatim.
+            modifying the in-memory file. A handle of extended data (1005) that names one is written as nought, as AutoCAD
+            2021's AUDIT would set it.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.SaveWithoutSkipped(System.IO.Stream,System.Collections.Generic.HashSet{System.UInt64})">
@@ -81195,10 +81433,11 @@
             describes it.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.ToTextWithoutSkipped(System.Collections.Generic.HashSet{System.UInt64})">
+        <member name="M:GeometryHelper.Dxf.DxfFile.ToTextWithoutSkipped(System.Collections.Generic.HashSet{System.UInt64},System.Boolean)">
             <summary>
             Gets the decoded text of the file as <see cref="M:GeometryHelper.Dxf.DxfFile.SaveWithoutSkipped(System.IO.Stream,System.Collections.Generic.HashSet{System.UInt64})"/> writes it,
-            without modifying the in-memory file.
+            without modifying the in-memory file; where <paramref name="zeroData"/> is false the handles of extended data stay,
+            as a step of an undo list keeps them.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.SkippedOriginals">
@@ -81246,7 +81485,7 @@
             while no edit has written another in its place; only the records written since are read.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.EachSliceWithoutSkipped(System.Int32,System.Collections.Generic.HashSet{System.UInt64},System.Collections.Generic.HashSet{System.UInt64},System.Action{System.Byte[],System.Int32,System.Int32})">
+        <member name="M:GeometryHelper.Dxf.DxfFile.EachSliceWithoutSkipped(System.Int32,System.Collections.Generic.HashSet{System.UInt64},System.Collections.Generic.HashSet{System.UInt64},System.Action{System.Byte[],System.Int32,System.Int32},System.Boolean)">
             <summary>
             Walks the byte slices of the file from <paramref name="from"/> as <see cref="M:GeometryHelper.Dxf.DxfFile.EachSlice(System.Int32,System.Action{System.Byte[],System.Int32,System.Int32})"/> does, omitting
             skipped dictionary entries (in OBJECTS) and skipped persistent reactors (<c>{ACAD_REACTORS</c>) as each
@@ -81255,14 +81494,14 @@
             them is one slice.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.CollectSkippedDrops(GeometryHelper.Dxf.DxfFile.Rec,System.Boolean,System.Collections.Generic.HashSet{System.UInt64},System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.ByteRange}@)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.CollectSkippedDrops(GeometryHelper.Dxf.DxfFile.Rec,System.Boolean,System.Collections.Generic.HashSet{System.UInt64},System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.ByteRange}@)">
             <summary>
             Finds the exact byte ranges of pairs to omit from <paramref name="record"/>: paired dictionary entries
             (name 3 + pointer 350/360) in OBJECTS and <c>330</c> reactor entries inside <c>{ACAD_REACTORS</c> (plus the
             opening and closing 102 lines when emptied) pointing at handles in <paramref name="absent"/>, and the value of the
             history pointer (350) of a 3DSOLID that names one, which is written as 0: AutoCAD reads no solid without the group,
-            and EXPLODE of a block gave nothing for one that named a history the file lacked. Stops at group
-            1001 so extended data (including 1005 handles) is never altered.
+            and EXPLODE of a block gave nothing for one that named a history the file lacked. From group 1001 on, the extended
+            data, only the value of a handle (1005) that names one is written as 0, and only where <paramref name="zeroData"/>.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.WalkDictionaryEntries(GeometryHelper.Dxf.DxfFile.Rec,System.String@,System.Action{System.Int32,System.Int32,System.String,System.String})">
@@ -82000,6 +82239,12 @@
             <see cref="M:GeometryHelper.Dxf.DxfTrueTypeFont.IsFace(System.String,System.Boolean,System.Boolean)"/> tells; null where none is, or the file cannot be read.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFonts.IsInstalled(System.String)">
+            <summary>
+            Whether a font's file is one Windows has installed, by its name alone, whatever folder it is written with: in its
+            Fonts folder or the user's own. True where there is no such folder, outside Windows.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFonts.IsMissing(System.String)">
             <summary>Whether no folder has the file a style names: not whether the file is read, and not for a style that names none.</summary>
         </member>
@@ -82024,6 +82269,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFonts.FaceAt(System.String,System.Int32)">
             <summary>The font of a face of a file, read once; null where it cannot be read.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfFonts.Listing">
+            <summary>
+            What lists a folder's files, the full path of each: replaced by the tests of a program that draws with the library,
+            which hide some of them so as to see the drawing as a machine without them shows it.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFonts.FilesOf(System.String)">
             <summary>The files of a folder, by name; none where it cannot be listed.</summary>
@@ -82181,6 +82432,12 @@
             <summary>
             The number <see cref="T:GeometryHelper.Dxf.DxfFonts.Letter"/> gives a tab in the words of a table's cell, which moves the pen to the next tab stop;
             a tab of an MTEXT elsewhere is a letter of its font, as before.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfFonts.Diameter">
+            <summary>
+            The number <see cref="T:GeometryHelper.Dxf.DxfFonts.Letter"/> gives the %%c of an MTEXT that AutoCAD 2021 draws with a diameter sign of its own,
+            no letter of any font: in a TrueType font that has no U+2205 and whose family Windows links other fonts to.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFonts.StackWords">
@@ -83375,12 +83632,18 @@
             <remarks>
             The point and its derivatives are worked out by de Boor's basis functions and their derivatives (Piegl and Tiller,
             The NURBS Book, A2.1, A2.3 and A4.2); the length by Gauss-Legendre quadrature of 20 points over each knot span, halved
-            until the halves agree with the whole to 1E-15 of it, as the oracle's own integration is.
+            until the halves agree with the whole to 1E-13 of it, or to 1E-14 of the spline's size. The speed integrated is that of
+            the control points measured from the middle of their box, so that a spline 1.5E6 from the origin is integrated as one at
+            the origin: measured from the origin, the derivative is a difference of numbers a million times its size, the halves
+            never agreed, and the length of one cubic took seconds.
             </remarks>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfNurbs.#ctor(System.Int32,System.Collections.Generic.IReadOnlyList{System.Double},System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.IReadOnlyList{System.Double})">
             <summary>The spline of a degree, knots, control points and weights (null for a spline that is not rational).</summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the counts do not make a spline: fewer control points than the degree and one, or knots not that count and the degree and one, or weights not one to each point, or knots that go down.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfNurbs.SameAs(GeometryHelper.Dxf.DxfNurbs)">
+            <summary>Whether another spline has this one's degree, knots, control points and weights, number for number.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfNurbs.Start">
             <summary>The parameter at the start: the knot of index degree.</summary>
@@ -84545,6 +84808,9 @@
         <member name="P:GeometryHelper.Dxf.DxfRecovery.RecordEdit.Repairs">
             <summary>The places in the repairs of <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/> of the findings this edit fixes: they are not fixed where it is not applied.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfRecovery.RecordEdit.LostData">
+            <summary>The handles of the record's extended data (1005) that name nothing, each to be written as nought.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfRecovery.RecordEdit.Pointers">
             <summary>
             The handles the record points at with 360, the 350 of a DICTIONARY or a reactor, each to be written as another:
@@ -85341,6 +85607,19 @@
             height below the baseline, the line over it a fifth above its height, as AutoCAD 2021 measures an MTEXT (check F4).
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTextLine.EndRun">
+            <summary>
+            Ends the run of the letters so far: a space of another look does not go with the Hebrew or Arabic letters before it,
+            and is not counted in the width of their line.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTextLine.IsRightToLeft(System.Int32)">
+            <summary>
+            Whether a letter is one of Hebrew or Arabic, the digits and marks of their blocks and the Arabic presentation forms
+            B among them, or the right-to-left mark. Not the Hebrew presentation forms and the Arabic forms A, which AutoCAD 2021
+            measures by their ink: U+FB1D alone in Arial 100 high 13.302 wide, U+FDF2 103.479.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfTextLine.StackReach">
             <summary>How high the tallest stack of the line reaches above its baseline; nought where the line holds none.</summary>
         </member>
@@ -85400,7 +85679,10 @@
             txt "   ABC" 22.667. Of a TrueType font, ink left of the start of the line is not counted (check F1a): Arial "A" 4
             high is 3.735 wide, from 0 to its ink's right; nor of a line drawn beside a big font (check F3): whgdtxt.shx's
             "한국어" 4 high 14.083 wide, though inked from -0.208. Of a TrueType font the ink is the first letter's on the left and
-            the last letter's on the right, as <see cref="M:GeometryHelper.Dxf.DxfTextLine.Box(System.Double@,System.Double@,System.Double@,System.Double@)"/> takes them: the letters between are not asked.
+            the last letter's on the right, as <see cref="M:GeometryHelper.Dxf.DxfTextLine.Box(System.Double@,System.Double@,System.Double@,System.Double@)"/> takes them: the letters between are not asked. An end of a
+            TrueType line that is of Hebrew or Arabic letters is taken by the pen instead: three letters of Hebrew in Arial 100
+            high are 210.095 wide, though inked from 7.162 to 205.116, "abc " before them makes 469.1, and a space after them,
+            of their look, is counted, 248.909; a mark inked past the pen there is counted to its ink.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTextLine.ActualHeight">
@@ -85571,6 +85853,23 @@
         </member>
         <member name="T:GeometryHelper.Dxf.DxfTrueTypeFont.Tables">
             <summary>What the tables of a face give the font, gathered as they are read.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfTrueTypeFont.IsLinked">
+            <summary>Whether Windows links other fonts to the font's family: it has a <c>SystemLink</c> list.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.OwnDiameter">
+            <summary>
+            The diameter sign AutoCAD 2021 draws for the %%c of an MTEXT in a linked font with no U+2205, in this font's units:
+            of a regular face inked from 0.1 to 0.8 of the height of its A and moving the pen on 0.9 of it, so that in Tahoma,
+            Segoe UI and Microsoft Sans Serif "%%c" is 70 wide at 100 and "%%c%%c" 160; a bold one's is 70.99 wide, and that of
+            an italic face inked from 25.08 to 95.08.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.OwnDiameterSpread(System.Double@,System.Double@)">
+            <summary>
+            What tracking (\T) spreads <see cref="M:GeometryHelper.Dxf.DxfTrueTypeFont.OwnDiameter"/> by: its average width in units of its own, and one of those
+            units in this font's.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTrueTypeFont.TextGlyphOf(System.Int32)">
             <summary>
@@ -86115,6 +86414,49 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.WithoutDimensions(System.String,System.Int32)">
             <summary>The text of an empty drawing with no dimension variable but the current style's name.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfVersionConverter.RoundTripVariables">
+            <summary>The dictionary AutoCAD keeps the dimension variables of R2007 in, saved to R2000 or R2004.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfVersionConverter.KeptVariable.Name">
+            <summary>The header variable, without its <c>$</c>.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfVersionConverter.KeptVariable.Code">
+            <summary>The group code of the header.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfVersionConverter.KeptVariable.Unsaid">
+            <summary>The value AutoCAD writes no record for, since it reads it where there is none; null where it always writes one.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfVersionConverter.KeptVariable.XrecordCode">
+            <summary>The group of the XRECORD; nought for a DICTIONARYVAR.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.KeepVariablesGoingDown(GeometryHelper.Dxf.DxfVersionConverter.Section)">
+            <summary>
+            Going to a version that has no place in the header for a variable the drawing gives, keeps it where AutoCAD 2021 does:
+            in a DICTIONARYVAR, or, for the dimension variables, materials and visual styles R2007 brought, in an XRECORD of
+            <c>ACAD_2007HEADERVARS_RT</c>. A DICTIONARYVAR the drawing holds for it already takes the header's value. The variable
+            AutoCAD writes no record for, where it has the value read without one, gets none. A variable the header does not
+            give is read as AutoCAD 2021 reads it there, whatever a record of the drawing says: the record is taken away, but
+            hidden texts and associative dimensions, which the earlier version reads otherwise, are written as the later one
+            reads them (1 and 2).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.DropEntry(GeometryHelper.Dxf.DxfVersionConverter.Record,System.String)">
+            <summary>Takes the object a dictionary holds under a name, and its entry, out of the drawing.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.BringVariablesBack(GeometryHelper.Dxf.DxfVersionConverter.Section)">
+            <summary>
+            Going to a version that has a place in the header for a variable the drawing keeps elsewhere, gives the header the
+            value of its DICTIONARYVAR or XRECORD; the dictionary <c>ACAD_2007HEADERVARS_RT</c> is taken away from R2007 on, as
+            AutoCAD does, the DICTIONARYVARs stay. A drawing from before R2004 that says nothing of hidden texts or of
+            associative dimensions gets what was read of it (0 and 1), which a later version does not read by itself.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.EntryOf(GeometryHelper.Dxf.DxfVersionConverter.Record,System.String)">
+            <summary>The object a dictionary holds under a name; null where it holds none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AddObject(GeometryHelper.Dxf.DxfVersionConverter.Record,System.String,System.String,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfVersionConverter.Group})">
+            <summary>Makes an object of the drawing owned by a dictionary, under a name; null where the header has no seed.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IsMTextAttributeEntity(System.String)">
             <summary>Whether <paramref name="entityType"/> is an attribute entity (<c>ATTDEF</c> or <c>ATTRIB</c>) that can hold an inline embedded MTEXT.</summary>
@@ -89179,7 +89521,7 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.LostByExplode(System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean})">
             <summary>
             What exploding would leave out, counted by DXF name, in the block and in the blocks of it that are exploded in their
-            turn: what the library cannot place as the INSERT places its block, an entity it does not read, such as a HELIX, a
+            turn: what the library cannot place as the INSERT places its block, an entity it does not read, such as a
             MESH or a 3DSOLID of a DXF, an MLINE with no style, a REGION or an OLE2FRAME turned or scaled so that it cannot be
             moved, a MULTILEADER or an ACAD_TABLE under a placing it does not hold; and the entities of a DWG kept as it held
             them. An INSERT that stays one keeps what its block has. An entity that makes nothing for having nothing to show, as
@@ -91066,6 +91408,25 @@
             <exception cref="T:System.ArgumentException">Thrown when the direction set has no length or is not finite.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the text is erased.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.SetPlacement(GeometryHelper.Geometry.GeoVector3,System.Double,System.Double,System.Boolean,System.Boolean,GeometryHelper.Geometry.GeoPoint3,System.Nullable{GeometryHelper.Geometry.GeoPoint3})">
+            <summary>
+            Gives the text its normal, turn, lean, writing flags and both points at once, its words measured once: the values
+            it has after setting <see cref="P:GeometryHelper.Dxf.DxfDBText.Normal"/>, <see cref="P:GeometryHelper.Dxf.DxfDBText.Oblique"/>, <see cref="P:GeometryHelper.Dxf.DxfDBText.IsMirroredInX"/>,
+            <see cref="P:GeometryHelper.Dxf.DxfDBText.IsMirroredInY"/>, <see cref="P:GeometryHelper.Dxf.DxfDBText.Rotation"/>, <see cref="P:GeometryHelper.Dxf.DxfDBText.Position"/> and <see cref="P:GeometryHelper.Dxf.DxfDBText.AlignmentPoint"/> one by
+            one in that order, to the bit, each of which measures the words again where the text is held by a second point.
+            </summary>
+            <param name="normal">The normal of the text's plane, as <see cref="P:GeometryHelper.Dxf.DxfDBText.Normal"/> takes it.</param>
+            <param name="rotation">How far the text is turned, in radians, as <see cref="P:GeometryHelper.Dxf.DxfDBText.Rotation"/> takes it.</param>
+            <param name="oblique">How far its letters lean, in radians, as <see cref="P:GeometryHelper.Dxf.DxfDBText.Oblique"/> takes it.</param>
+            <param name="mirroredInX">Whether the text is written backwards.</param>
+            <param name="mirroredInY">Whether the text is written upside down.</param>
+            <param name="position">Where the text stands, as <see cref="P:GeometryHelper.Dxf.DxfDBText.Position"/> takes it; one held by a second point that
+            moves stands where its words measured from that point say.</param>
+            <param name="alignmentPoint">The second point, as <see cref="P:GeometryHelper.Dxf.DxfDBText.AlignmentPoint"/> takes it; null leaves it as it is.</param>
+            <exception cref="T:System.ArgumentException">Thrown when the normal has no length, or a coordinate is not a finite number.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when an angle is not a finite number.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the text is erased.</exception>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDBText.Thickness">
             <summary>
             Gets or sets how far the text stands up along its <see cref="P:GeometryHelper.Dxf.DxfDBText.Normal"/> (group 39), as AutoCAD's <c>Thickness</c>;
@@ -92683,7 +93044,15 @@
             <summary>The flags of group 70 of AcDbDimension: the kind in its four low bits, 32, 64 and 128.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.Own">
-            <summary>The own groups of the record, read anew.</summary>
+            <summary>
+            The own groups of the record, to be read: parsed once and kept while the record stands, since a dimension's every
+            property reads them (a ROTATE of 2 000 dimensions parsed their records for 0.35 s of its 0.9 s). Every change of a
+            record writes it anew, into bytes of its own, so that the bytes and the place in them tell. Not to be changed:
+            <see cref="M:GeometryHelper.Dxf.DxfDimension.Edit"/> gives a list that is.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.Edit">
+            <summary>The own groups of the record, read anew, to be changed and written back.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.Write(System.Action{GeometryHelper.Dxf.DxfDimGroups})">
             <summary>Changes the own groups and writes them in one writing, where they differ.</summary>
@@ -95585,7 +95954,7 @@
             Fills the HATCH with a gradient, as AutoCAD's <c>SetGradient</c>: filled solid (70 of 1) with the pattern SOLID, its
             pattern's angle, scale and lines taken out, and its gradient data (450 of 1 on) of the name given; the angle, shift,
             tint and colours it has kept, or, where it had no gradient data, nought and AutoCAD's colours of a new gradient, blue
-            (0, 0, 255) to a pale yellow (255, 255, 153), as the variables GFCLR1 and GFCLR2 start.
+            (0, 0, 255), the index colour 5, to a pale yellow (255, 255, 153).
             </summary>
             <param name="gradientType">Where the gradient comes from: one of AutoCAD's nine, or one of another name.</param>
             <param name="gradientName">The name: LINEAR, CYLINDER, INVCYLINDER, SPHERICAL, INVSPHERICAL, HEMISPHERICAL,
@@ -96178,6 +96547,12 @@
         <member name="M:GeometryHelper.Dxf.DxfHatch.PatternCurve.At(System.Double)">
             <summary>Its point at a parameter.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfHatch.PatternCurve.Touches(System.Double,System.Double,System.Double)">
+            <summary>
+            Whether at a parameter a conic runs along a direction and on to the same side of it on both hands: a turn of an
+            arc within it, or the seam of a whole circle or ellipse that lies there.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfHatch.PatternCurve.Breaks(System.Double,System.Double)">
             <summary>
             The parameters it is cut at so that each piece between two runs one way across the lines of a direction: a line
@@ -96310,7 +96685,8 @@
             is filled 80 000 square units, and a HATCH of loose loops alone gives nothing. The outer style and the one ignoring
             islands fill the loops they take by their flags, as <see cref="M:GeometryHelper.Dxf.DxfHatch.Explode"/> says, by the even-odd rule. A loop of a
             polyline that is not closed and not flagged so is filled without its last vertex, as AutoCAD 2021 fills one: the
-            vertices (50, 50), (150, 50), (150, 150), (50, 150) give the triangle of the first three, 5 000 square units.
+            vertices (50, 50), (150, 50), (150, 150), (50, 150) give the triangle of the first three, 5 000 square units. Loops
+            that run through one another are filled together by the even-odd rule, as AutoCAD 2021 fills them.
             </summary>
             <returns>The SOLIDs, then the LINEs, in no file.</returns>
             <exception cref="T:System.InvalidOperationException">Thrown when a loop has an edge that is no shape.</exception>
@@ -96882,13 +97258,26 @@
         <member name="P:GeometryHelper.Dxf.DxfHatchStrips.Edge.BottomPointed">
             <summary>Whether the corner at the bottom is one where the area is pointed inwards, a corner two edges leave upwards.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfHatchStrips.Cut(System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2}},GeometryHelper.Tolerance)">
+        <member name="M:GeometryHelper.Dxf.DxfHatchStrips.Cut(System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2}},GeometryHelper.Tolerance,System.Collections.Generic.IReadOnlyList{System.Double})">
             <summary>
             Cuts the area inside the loops, as the even-odd rule counts it, into trapezoids; sort what several areas give with <see cref="M:GeometryHelper.Dxf.DxfHatchStrips.Compare(GeometryHelper.Dxf.DxfHatchStrips.Trapezoid,GeometryHelper.Dxf.DxfHatchStrips.Trapezoid)"/> for the order AutoCAD writes them in.
             </summary>
             <param name="loops">The loops, each a closed run of corners (the first not written again); the first is the outer one, and the others the holes in it.</param>
             <param name="tolerance">What is the same height or place.</param>
+            <param name="crossings">The heights at which sides cross (<see cref="M:GeometryHelper.Dxf.DxfHatchStrips.CrossingHeights(System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2}},System.Double)"/>): levels of their own, so that none cross within a strip; none where the loops do not.</param>
             <returns>The trapezoids, in no order.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHatchStrips.CrossingHeights(System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2}},System.Double)">
+            <summary>
+            The heights at which a side of one loop runs through a side of another, or of its own: each passes from one side of the
+            other to the other side by more than the tolerance, so loops that only touch give none. A loop may also run through
+            another at a corner of either, a diamond over the top of a rectangle through two of its own corners: of the loops that
+            meet so, one with a stretch inside the other and a stretch outside gives the height of such a corner. Sorted along the
+            axis the sides reach least far along, so that a hatch of thousands of chords is not tried pair by pair.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHatchStrips.Banded.In(System.Int32)">
+            <summary>The sides, by the index of their first corner, that reach into a band.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfHatchStrips.MarkPointed(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2},System.Double,System.Double,System.Collections.Generic.List{GeometryHelper.Dxf.DxfHatchStrips.Edge},System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.DxfHatchStrips.Edge,System.Double}},System.Boolean)">
             <summary>Marks the edges that leave a corner where the area is pointed inwards: two edges that both go down, or both go up, from a corner the area wraps round.</summary>
@@ -96926,6 +97315,158 @@
         </member>
         <member name="F:GeometryHelper.Dxf.DxfHatchStyle.Ignore">
             <summary>All of the area within the outer loops, the islands ignored, 2.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfHelixConstraint">
+            <summary>What a <see cref="T:GeometryHelper.Dxf.DxfHelix"/> keeps when its turns, turn height or height is set (group 280), as AutoCAD's Constrain.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfHelixConstraint.TurnHeight">
+            <summary>The height of one turn.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfHelixConstraint.Turns">
+            <summary>The number of turns.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfHelixConstraint.Height">
+            <summary>The height of the helix.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfHelix">
+            <summary>
+            A HELIX, as AutoCAD's <c>Helix</c>: a spline (AcDbSpline) with what it was made from (AcDbHelix), the point of the
+            base of its axis, the point it starts at, the axis, its top radius, turns, turn height, handedness and what stays when
+            one of them is set. A helix of 3 turns from a radius of 30 to one of 10, 40 high, has a turn height of 13.33.
+            Setting one of these makes the spline again; a move, turn, mirror or a scale alike along every axis carries the spline
+            as it is, but for a scale of a helix that keeps its turn height, which gains turns.
+            </summary>
+            <remarks>
+            The spline made here is a cubic of a piece for every eighth of a turn at most, C1 at its knots, its parameter the angle
+            turned in radians, within 5E-6 of the radius of the true helix where the two radii are equal; one that widens lies
+            further off, 1.5E-5 of 30 from radii 30 to 10 in 3 turns. AutoCAD 2021's own has other pieces.
+            </remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.#ctor(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoVector3,System.Double,System.Double,System.Double,System.Boolean)">
+            <summary>
+            Makes a helix, on layer 0 in no file until it is added to one, with its spline: as AutoCAD's HELIX command, from
+            the centre of its base and the point it starts at, whose distance from the axis is the base radius.
+            </summary>
+            <param name="axisBasePoint">The centre of the base.</param>
+            <param name="startPoint">The point the helix starts at, at its base radius from the axis, in the plane of the base.</param>
+            <param name="axisVector">The way the helix rises.</param>
+            <param name="topRadius">The radius at the top, nought or more.</param>
+            <param name="turns">The number of turns, above nought.</param>
+            <param name="turnHeight">The height of one turn, nought for a flat spiral.</param>
+            <param name="counterClockwise">Whether it turns counter-clockwise seen from where the axis points, AutoCAD's Twist CCW.</param>
+            <exception cref="T:System.ArgumentException">Thrown when a point or number is not finite, the axis has no length, or both
+            radii are nought.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the top radius or the turn height is below nought, or the
+            turns are not above nought.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.AxisBasePoint">
+            <summary>Gets or sets the centre of the base (group 10 of AcDbHelix); set, the helix moves with it.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.StartPoint">
+            <summary>Gets or sets the point the helix starts at (group 11 of AcDbHelix), which gives the base radius and where it starts.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.AxisVector">
+            <summary>Gets or sets the way the helix rises (group 12 of AcDbHelix); a scale stretches it, as AutoCAD 2021 writes it.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.BaseRadius">
+            <summary>Gets or sets the radius at the base, the distance of the start point from the axis; the start moves along its own way out.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.TopRadius">
+            <summary>Gets or sets the radius at the top (group 40 of AcDbHelix).</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.Turns">
+            <summary>
+            Gets or sets the number of turns (group 41 of AcDbHelix). Set, the turn height stays where
+            <see cref="P:GeometryHelper.Dxf.DxfHelix.Constrain"/> is the turn height, the height otherwise, as AutoCAD 2021 keeps them: 3 turns 40 high made
+            5 keeps 40, its turns 8 high.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.TurnHeight">
+            <summary>
+            Gets or sets the height of one turn (group 42 of AcDbHelix). Set, the turns stay where <see cref="P:GeometryHelper.Dxf.DxfHelix.Constrain"/> is
+            the turns, the height otherwise.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.Height">
+            <summary>
+            Gets or sets the height, the turns times the turn height. Set, the turn height stays where <see cref="P:GeometryHelper.Dxf.DxfHelix.Constrain"/>
+            is the turn height (the turns change), the turns otherwise.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.CounterClockwise">
+            <summary>Gets or sets whether it turns counter-clockwise seen from where the axis points (group 290), as AutoCAD's Twist CCW.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.Constrain">
+            <summary>Gets or sets what stays when the turns, turn height or height is set (group 280); the spline is not changed.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.GetStretchPoints">
+            <summary>
+            Gets the points AutoCAD 2021's STRETCH takes a helix by: the point it starts at, and the point it ends at, at its
+            top radius. Its centre is none of them: a window round it alone moves nothing. A helix that starts on its axis has
+            the second on the axis, at its height.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.MoveStretchPointsAt(System.Collections.Generic.IReadOnlyList{System.Int32},GeometryHelper.Geometry.GeoVector3)">
+            <summary>
+            Moves points of <see cref="M:GeometryHelper.Dxf.DxfHelix.GetStretchPoints"/> as AutoCAD 2021's STRETCH moves them: the start point takes the
+            base radius with it and scales the top radius alike; the top point sets the top radius to its distance from the
+            axis. A helix of radii 30 and 10 whose start moved by (5, 7) has a base radius of 35.69 and a top radius of 11.9;
+            its top point alone moved so, a top radius of 16.55; both, 19.1. The start moves in the plane of the base only: by
+            what of the offset lies square to the axis.
+            </summary>
+            <param name="indices">Which points, 0 the start and 1 the end.</param>
+            <param name="offset">How far they move.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when the indices are null.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when an index is neither 0 nor 1.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.Spline">
+            <summary>Gets the spline of the helix, a new one in no file with its look.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.StartParam">
+            <inheritdoc />
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.EndParam">
+            <inheritdoc />
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.EndPoint">
+            <inheritdoc />
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.Closed">
+            <inheritdoc />
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.GetPointAtParameter(System.Double)">
+            <inheritdoc />
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.GetParameterAtPoint(GeometryHelper.Geometry.GeoPoint3)">
+            <inheritdoc />
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.GetDistanceAtParameter(System.Double)">
+            <inheritdoc />
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.GetParameterAtDistance(System.Double)">
+            <inheritdoc />
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.GetDistAtPoint(GeometryHelper.Geometry.GeoPoint3)">
+            <inheritdoc />
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.GetPointAtDist(System.Double)">
+            <inheritdoc />
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.GetClosestPointTo(GeometryHelper.Geometry.GeoPoint3,System.Boolean)">
+            <inheritdoc />
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.GetFirstDerivative(System.Double)">
+            <inheritdoc />
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.TransformEntity(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Carries the helix by a transformation that scales alike in every direction, its spline as it is and what it is made
+            from with it; a mirror turns it the other way round, and a scale stretches the axis vector and the turn height, as
+            AutoCAD 2021 writes them. A scale of a helix whose turn height stays (<see cref="P:GeometryHelper.Dxf.DxfHelix.Constrain"/>) keeps the turn height
+            and gives it turns for the new height, its spline made again: 3 turns 40 high scaled by 2.5 are 7.5 turns.
+            </summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the transformation is null.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when the transformation scales more one way than another, or shears.</exception>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfImageDisplayOptions">
             <summary>
@@ -106395,6 +106936,19 @@
         <member name="P:GeometryHelper.Dxf.DxfSpline.HasFitData">
             <summary>Gets whether the spline has fit points, as AutoCAD's <c>HasFitData</c>: <see cref="P:GeometryHelper.Dxf.DxfSpline.NumFitPoints"/> above nought.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfSpline.DisplayCVFrame">
+            <summary>
+            Gets or sets whether the control frame of the spline is shown, "Display CV frame", as AutoCAD's <c>CVSHOW</c> and
+            <c>CVHIDE</c> set it: the flag 512 of group 70, in a DXF and in a DWG of R2013 and later. A DWG of an older version
+            has no place for it.
+            </summary>
+            <value>
+            False unless set. AutoCAD 2021 writes the flag to a DXF while it shows the frame (70 1576 for a spline of fit points
+            of 70 1064) and shows it on a spline of a DWG of R2018 the library writes; it takes none from a DXF, and its own
+            SAVEAS to DWG in the console kept none.
+            </value>
+            <exception cref="T:System.InvalidOperationException">Thrown when set on a spline that is erased.</exception>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfSpline.IsNull">
             <summary>Gets whether the spline has neither control points nor fit points, as AutoCAD's <c>IsNull</c>.</summary>
         </member>
@@ -109359,6 +109913,10 @@
             <c>FlowDirection</c>: <see cref="F:GeometryHelper.Dxf.DxfFlowDirection.TopToBottom"/> or <see cref="F:GeometryHelper.Dxf.DxfFlowDirection.BottomToTop"/>; where
             the table gives none of its own, its table style's, and down where it has no style.
             </summary>
+            <value>Set, the table's own, or none of its own where that is its style's, as AutoCAD 2021 leaves one mirrored
+            twice. The block the table is drawn with stays as it is until <see cref="M:GeometryHelper.Dxf.DxfTable.RecomputeTableBlock"/>.</value>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the direction set is not top to bottom or bottom to top.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the table is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTable.HorizontalCellMargin">
             <summary>
@@ -116658,11 +117216,15 @@
             AutoCAD ends it there: <c>x^Iy^@z</c> is x, a tab and y. A caret that ends the text is kept.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfReader.InCaretForm(System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfReader.WithLineBreaks(System.String)">
             <summary>
             Words as a text of a DXF holds them, the inverse of <see cref="M:GeometryHelper.Dxf.DxfReader.Carets(System.String)"/>, as AutoCAD writes them: a caret as ^ and a
             space and a control character in caret form, a tab as ^I.
             </summary>
+            <summary>A value with its line breaks written as AutoCAD writes them in a file, <c>^J</c> and <c>^M</c>, the rest as it is.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.LineBreaks(System.String)">
+            <summary>A value of a file with its <c>^J</c> and <c>^M</c> read as line breaks, the rest as it is.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.OneLine(System.String)">
             <summary>The words of a TEXT on one line: a line feed a space, a carriage return left out.</summary>
@@ -117177,7 +117739,9 @@
             <para>
             Every shape added is drawn on a layer, named as given and made on first use in the colour AutoCAD calls white, with
             the continuous line; none given means layer 0. CAD colours by layer, so there is no colour to pass. The drawing is
-            in millimetres. Numbers are written exactly, as a text that reads back to the same double on .NET Framework and on .NET 10
+            in millimetres, which the header says by <c>$INSUNITS</c> and <c>$MEASUREMENT</c> 1 (AutoCAD 2021 opens a file that gives no
+            <c>$MEASUREMENT</c> as one of inches, so that a hatch pattern or a dashed linetype added there comes out 25.4 times
+            too large). Numbers are written exactly, as a text that reads back to the same double on .NET Framework and on .NET 10
             alike (the digits may differ between the two). A shape with a number in it that is not finite (NaN or infinity) is refused with an
             <see cref="T:System.ArgumentException"/> before anything of it is written.
             </para>
