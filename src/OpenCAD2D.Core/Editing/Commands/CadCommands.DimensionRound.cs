@@ -1755,7 +1755,8 @@ namespace OpenCAD2D
             out bool wordsOutside,
             out bool wordsFirst,
             bool arcLength = false,
-            double over = 0.0
+            double over = 0.0,
+            double? twoLines = null
         )
         {
             wordsFirst = false;
@@ -1780,6 +1781,7 @@ namespace OpenCAD2D
             // The middle of the points measured, where the extension lines start, from the vertex: words of DIMTAD 2 stand on
             // the side of the arc away from it.
             var measured = new GeoVector2(0.0, 0.0);
+            var extensions = new DxfLine[2];
 
             for (int i = 0; i < 2; i++)
             {
@@ -1813,7 +1815,10 @@ namespace OpenCAD2D
                         picture.Add(
                             Tag(
                                 Lined(
-                                    new DxfLine(P3(vertex + ray * start), P3(vertex + ray * (radius + beyond))),
+                                    extensions[i] = new DxfLine(
+                                        P3(vertex + ray * start),
+                                        P3(vertex + ray * (radius + beyond))
+                                    ),
                                     style.Dimclre,
                                     style.Dimlwe,
                                     i == 0 ? style.Dimltex1 : style.Dimltex2
@@ -1831,7 +1836,7 @@ namespace OpenCAD2D
                     picture.Add(
                         Tag(
                             Lined(
-                                new DxfLine(
+                                extensions[i] = new DxfLine(
                                     P3(
                                         vertex
                                             + ray * (near[i] - ExtensionStart(style, scale, offset, near[i] - radius))
@@ -2041,6 +2046,8 @@ namespace OpenCAD2D
             bool textInside;
             bool arrowsInside;
             bool arrowsLeftOut = false;
+            // DIMJUST 3 and 4 put an angle's words over an extension line, not on the arc; words put by hand stay where put.
+            bool overExtension = !arcLength && !placed.HasValue && (style.Dimjust == 3 || style.Dimjust == 4);
 
             // Words put by DIMTEDIT leave the arrowheads where words at their default place would (AutoCAD 2021: an angle of 60
             // degrees 10.6 out keeps them outside, the words and the arrowheads being too long for it), and so do words put under
@@ -2056,6 +2063,11 @@ namespace OpenCAD2D
                 bool arrowsFit = needArrows <= room;
                 arrowsInside = !arcLength || !onInside || arrowsFit;
                 arrowsLeftOut = (arcLength ? !arrowsFit : needBoth > room) && style.Dimsoxd;
+            }
+            else if (overExtension)
+            {
+                textInside = true;
+                arrowsInside = needArrows <= room;
             }
             else if ((needInBetween + bothExtra <= roomBetween) || pastBoth)
             {
@@ -2327,6 +2339,56 @@ namespace OpenCAD2D
                     }
                 }
             }
+            else if (overExtension)
+            {
+                // Over the first extension line (DIMJUST 3) or the second, along it past the arc by DIMEXE, DIMGAP and half the
+                // words, on the side a linear dimension has them with the chord between the arrow tips for its line, and the
+                // extension line run on to their far end, as AutoCAD 2021 draws them: "90%%d" 4.9 wide over the first ray of an
+                // angle of 90 at 30, its points at 60, stands 4.33 nearer the vertex than the arc and 1.90 into the angle, the
+                // line run 6.78 past the arc.
+                int side = style.Dimjust - 3;
+                var ray = Heading(side == 0 ? from : to);
+                GeoPoint2 foot = vertex + ray * radius;
+                // Away from the points the line comes from: toward the vertex where the arc is short of them. Within the line of an
+                // angle of two lines, the way its first line was drawn (13 to 14) for DIMJUST 3, the other way for 4.
+                GeoVector2 unit =
+                    radius < near[side] - NearZero ? -ray
+                    : radius > far[side] + NearZero || !twoLines.HasValue ? ray
+                    : ray * (side == 0 ? twoLines.Value : -twoLines.Value);
+                double readable = Readable(Math.Atan2(unit.Y, unit.X));
+                GeoVector2 beside = BesideExtension(
+                    readable,
+                    (Heading(to) - Heading(from)) * radius,
+                    // Under DIMTAD 2 from the vertex for an angle of two lines, from its points for one of three.
+                    twoLines.HasValue
+                        ? ray
+                        : unit,
+                    tad,
+                    false
+                );
+
+                bool onIt = tad == 0 || turned.HasValue;
+                // Words moved off the arc by DIMATFIT 0 under DIMTMOVE 1 and 2, the arrowheads outside, stand on the line.
+                double off =
+                    onIt || (!arrowsInside && style.Dimtmove != 0 && style.Dimatfit == 0) ? 0.0
+                    : tad == 4 ? -lift
+                    : lift;
+                textAngle = turned ?? readable;
+                at = foot + unit * (beyond + gap + width / 2.0) + beside * off;
+                wordsFirst = side == 0;
+
+                if (extensions[side] is DxfLine extension && !onIt)
+                {
+                    GeoPoint2 past = foot + unit * (beyond + width + gap);
+                    extension.EndPoint = P3(past);
+
+                    // Under DIMFXLON a line run on to the words keeps DIMFXL short of its new end.
+                    if (style.DimfxlenOn && style.Dimfxlen * scale < (past - P2(extension.StartPoint)).Length)
+                    {
+                        extension.StartPoint = P3(past - unit * (style.Dimfxlen * scale));
+                    }
+                }
+            }
             else if (textInside)
             {
                 // In the middle of the arc, or next to a ray for DIMJUST 1 and 2 where the words fit there.
@@ -2342,18 +2404,20 @@ namespace OpenCAD2D
                 // Aligned words above or below the arc (DIMTAD 1 and the like) leave no gap round them at all.
                 double placeNeed = needText;
 
-                if (arcLength && !turned.HasValue && !levelInside && !onInside)
+                // An angle's level words off the arc leave none either (DIMJUST 1 and 2).
+                if (!turned.HasValue && (!levelInside || !arcLength) && !onInside)
                 {
                     placeNeed = needText - 2.0 * gap;
                 }
 
-                double along = arcLength ? arrow + gap + placeNeed / 2.0 : arrow + gap + width / 2.0;
+                double along = arrow + gap + placeNeed / 2.0;
                 double side =
                     arcLength ? Math.Min(along / radius, Math.PI)
-                    : 2.0 * along <= chord ? ChordTurn(radius, along)
+                    // An angle's words stand by their ray where the arc beside them is too short for both ends as well.
+                    : along < 2.0 * radius ? ChordTurn(radius, along)
                     : 0.0;
 
-                if (arcLength && side < Math.PI && (style.Dimjust == 1 || style.Dimjust == 2))
+                if (side > 0.0 && side < Math.PI && (style.Dimjust == 1 || style.Dimjust == 2))
                 {
                     // AutoCAD 2021 lays the arrowhead and the half of the words' box next to it by chords, not arcs, so the words
                     // stand a cube of each over 24 radii squared further along: the arc of 3 through 40 degrees put 2.4 out, DIMJUST
@@ -2383,7 +2447,7 @@ namespace OpenCAD2D
                         + (rest > 0.0 ? ChordTurn(radius, rest) : 0.0);
 
                     if (
-                        onInside
+                        (onInside || !arcLength)
                         && Math.Max(Math.Max(arrow, gap), Math.Max(piece, rest)) < 2.0 * radius
                         && chords < Math.PI
                     )
@@ -2403,7 +2467,7 @@ namespace OpenCAD2D
                 wordsFirst = theta < middle - 1E-9;
                 double tangent = Readable(theta + Math.PI / 2.0);
 
-                if (arcLength && (style.Dimjust == 1 || style.Dimjust == 2))
+                if (style.Dimjust == 1 || style.Dimjust == 2)
                 {
                     // Words by a ray read the way those in the middle of the arc would, whichever way their own tangent points:
                     // "3.6652" aligned by the second ray of an arc of 3 from 135 to 205 degrees, its tangent there at 276 degrees,
@@ -2419,6 +2483,12 @@ namespace OpenCAD2D
                 var up = new GeoVector2(-Math.Sin(tangent), Math.Cos(tangent));
                 double upSide =
                     tad == 4 ? -1.0
+                    // For an angle's words by a ray, the side of the arc away from the point measured on that ray.
+                    : tad == 2 && !arcLength && side > 0.0 && (style.Dimjust == 1 || style.Dimjust == 2)
+                        ? Sign(
+                            Dot(up, Heading(theta))
+                                * (radius < near[style.Dimjust == 1 ? 1 : 0] - NearZero ? -1.0 : 1.0)
+                        )
                     : tad == 2 ? Sign(Dot(up, away))
                     : 1.0;
 
@@ -2434,9 +2504,11 @@ namespace OpenCAD2D
                     // Words off the arc (DIMTAD 2 and 3) stand with the symbol clear of it too, so half of its room more along the
                     // box: the symbol before words put at 4 degrees stands 0.165 further out, 0.013 at 94; over the words (half of
                     // its 0.054) 0.027 at 94 degrees and 0.002 at 4 (probed).
+                    // An angle's words by a ray stand as far off the arc as those in the middle of it would.
+                    double lean = arcLength ? tangent : middle + Math.PI / 2.0;
                     double off =
-                        ((width + before) / 2.0 + gap) * Math.Abs(Math.Sin(tangent))
-                        + ((height + over) / 2.0 + gap) * Math.Abs(Math.Cos(tangent));
+                        ((width + before) / 2.0 + gap) * Math.Abs(Math.Sin(lean))
+                        + ((height + over) / 2.0 + gap) * Math.Abs(Math.Cos(lean));
                     at = onInside ? point : point + up * (upSide * off);
                 }
                 else
@@ -2472,8 +2544,7 @@ namespace OpenCAD2D
                     // its box just where the arrowhead's back is, and AutoCAD 2021 draws the arrowheads outside from 80 degrees of
                     // sweep (the arrowhead in at 75, the break ending 2.9 degrees short of it).
                     if (
-                        arcLength
-                        && ((!turned.HasValue && (style.Dimjust == 1 || style.Dimjust == 2)) || style.Dimtix)
+                        ((!turned.HasValue && (style.Dimjust == 1 || style.Dimjust == 2)) || arcLength && style.Dimtix)
                         && CutsArrows(
                             breakFrom,
                             breakTo,
@@ -2718,8 +2789,10 @@ namespace OpenCAD2D
 
             // DIMSD1 and DIMSD2 take their own side away where the words stand between the extension lines, or were put by hand
             // with the arrowheads in; where the fit moved the words out, and with the arrowheads out under words put by hand,
-            // only the two together take anything, as AutoCAD 2021 draws it.
-            bool sided = textInside ? arrowsInside || !placed.HasValue : arrowsInside && placed.HasValue;
+            // only the two together take anything, as AutoCAD 2021 draws it. Under words over an extension line one alone takes
+            // nothing.
+            bool sided =
+                !overExtension && (textInside ? arrowsInside || !placed.HasValue : arrowsInside && placed.HasValue);
             bool dropFirst = style.Dimsd1 && (style.Dimsd2 || sided);
             bool dropSecond = style.Dimsd2 && (style.Dimsd1 || sided);
 
@@ -2809,7 +2882,7 @@ namespace OpenCAD2D
                     else if (b > a + 1E-12)
                     {
                         double underHalf =
-                            textInside && !onInside && !turned.HasValue && radius > 1E-12
+                            textInside && !overExtension && !onInside && !turned.HasValue && radius > 1E-12
                                 ? ((width + before) / 2.0 + gap) / radius
                                 : 0.0;
 

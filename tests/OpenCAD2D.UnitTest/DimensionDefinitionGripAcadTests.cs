@@ -121,6 +121,31 @@ namespace OpenCAD2D.UnitTest
             Near(x, y, arc.ArcPoint);
         }
 
+        [Fact]
+        public void StretchOfAnEndOfAnArcLength_MovesThatEndAlone()
+        {
+            (CadDocument document, DxfArcDimension arc) = ArcLength();
+            GeoPoint3 first = arc.XLine1Point;
+            GeoPoint3 second = arc.XLine2Point;
+            GeoPoint3 center = arc.CenterPoint;
+
+            Run(
+                Session(document),
+                "STRETCH",
+                "C",
+                P(first.X - 1, first.Y - 1),
+                P(first.X + 1, first.Y + 1),
+                Enter,
+                P(0, 0),
+                P(-7, 4)
+            );
+
+            arc = Last<DxfArcDimension>(document);
+            Near(first.X - 7, first.Y + 4, arc.XLine1Point);
+            Near(second.X, second.Y, arc.XLine2Point);
+            Near(center.X, center.Y, arc.CenterPoint);
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
@@ -209,6 +234,48 @@ namespace OpenCAD2D.UnitTest
 
             Near(first, 0, dimension.XLine1Point);
             Near(second, 0, dimension.XLine2Point);
+        }
+
+        [Theory]
+        // Two of an angle's grips hot together and moved by (5, -8): the origins, one origin and the vertex, one and the arc.
+        [InlineData(50, 0, 25, 43.30127, 29.462, 5.743)]
+        [InlineData(50, 0, 0, 0, 32.205, 3.492)]
+        [InlineData(25, 43.30127, 28.2064, 10.2663, 31.905, 9.479)]
+        public void SeveralHotGripsOfAnAngle_LeaveItsArcPointAThirdRound(
+            double ax,
+            double ay,
+            double bx,
+            double by,
+            double x,
+            double y
+        )
+        {
+            CadDocument document = Blank();
+            Run(Session(document), "DIMANGULAR", Enter, P(0, 0), P(50, 0), P(25, 43.30127), P(26, 15));
+            DxfPoint3AngularDimension angle = Last<DxfPoint3AngularDimension>(document);
+            IReadOnlyList<CadGrip> grips = CadGrips.Of(angle);
+            int[] hot = new[] { P(ax, ay), P(bx, by) }
+                .Select(at => Enumerable.Range(0, grips.Count).OrderBy(i => (grips[i].Point - at).Length).First())
+                .ToArray();
+
+            Assert.True(CadGrips.DragMany(document, angle.Handle, hot, new GeoVector2(5, -8)).Succeeded);
+
+            Near(x, y, Last<DxfPoint3AngularDimension>(document).ArcPoint);
+        }
+
+        [Fact]
+        public void TheLeaderEndOfAnOrdinateDragged_LeavesWordsPlacedFreeUnderDimtmoveTwo()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Run(Session(document), "DIMTMOVE", "2");
+            Run(session, "DIMORDINATE", P(10, 5), P(12, 30));
+            Run(session, "DIMTEDIT", new[] { Last<DxfOrdinateDimension>(document).Handle }, P(55, 45));
+            DxfOrdinateDimension ordinate = Last<DxfOrdinateDimension>(document);
+            GeoPoint2 end = Flat(ordinate.LeaderEndPoint);
+
+            Drag(document, ordinate, end, P(end.X + 3, end.Y + 2));
+
+            Near(55, 45, Last<DxfOrdinateDimension>(document).TextPosition);
         }
     }
 }

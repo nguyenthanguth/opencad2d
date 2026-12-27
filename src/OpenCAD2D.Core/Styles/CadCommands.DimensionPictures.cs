@@ -1725,7 +1725,8 @@ namespace OpenCAD2D
                 0.0,
                 ExplicitTextRotation(dimension),
                 out bool outside,
-                out _
+                out _,
+                twoLines: FirstLineWay(dimension, vertex)
             );
 
             // Kept for Redraw and annotative scale contexts, whose arc point depends on whether the words fit.
@@ -1737,9 +1738,9 @@ namespace OpenCAD2D
                 double twoThirdsAngle = from + sweep * 2.0 / 3.0;
                 bool twoThirds = outside;
 
-                // Words justified to an extension line (DIMJUST 1 and 2) take the arc point to the other side of the angle,
+                // Words justified to an extension line (DIMJUST 1 to 4) take the arc point to the other side of the angle,
                 // whether they fit or not, as AutoCAD 2021 writes it: two thirds round for words by the first ray.
-                if (style.Dimjust == 1 || style.Dimjust == 2)
+                if (style.Dimjust != 0)
                 {
                     double around = Math.Atan2(words.Location.Y - vertex.Y, words.Location.X - vertex.X);
                     twoThirds = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, from + sweep);

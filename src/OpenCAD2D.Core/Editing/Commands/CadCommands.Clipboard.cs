@@ -633,6 +633,9 @@ namespace OpenCAD2D
                     made?.Add(copy.Handle);
                 }
 
+                // The ties to 3D polylines are by their vertices, which the copy does not carry over.
+                CadDimAssociation.TieVertexCopies(held, copies);
+
                 // Last, as a clipped one is fitted to its boundary where that has been turned to.
                 foreach (DxfViewport viewport in viewports)
                 {
@@ -685,6 +688,8 @@ namespace OpenCAD2D
                     block = s.Database.Insert(name, fragment, true);
                     leftOut = s.Database.CopyWarnings;
                 }
+
+                CadDimAssociation.TieVertexCopies(new List<DxfEntity>(fragment.ModelSpace), new List<DxfEntity>(block));
                 var insert = new DxfBlockReference(P3(at, elevation), block);
                 Current(c, insert);
 

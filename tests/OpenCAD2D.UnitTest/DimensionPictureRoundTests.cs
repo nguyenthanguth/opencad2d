@@ -389,7 +389,10 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = Metric(s => s.Dimjust = 1);
             Run(session, "DAN", Enter, P(0, 0), P(40, 0), Polar(90, 40), Polar(45, 30));
-            double off = 2 * Math.Asin((Arrow + Gap + 3 * Letter / 2) / 60.0) * 180 / Math.PI;
+            // The arrowhead, the gap and half the words, each by a chord of its own: AutoCAD 2021 puts "90%%d" of txt, 5.4167
+            // wide, at (6.16148, 31.27382), 11.145 degrees from the second ray.
+            static double Turn(double chord) => 2 * Math.Asin(chord / 60.0) * 180 / Math.PI;
+            double off = Turn(Arrow) + Turn(Gap) + Turn(3 * Letter / 2);
             Near(Polar(90 - off, 30 + Lift), P2(Words(Made(session)).Location), 1E-9);
 
             session = Metric(s => s.Dimjust = 2);

@@ -124,9 +124,9 @@ namespace OpenCAD2D.UnitTest
             Break(session, "0,0,0", "60,0,6");
 
             Assert.Equal("2 2 2", string.Join(" ", made.Select(Ties)));
-            // Wherever BREAK cut, near (60, 0, 6): the point goes to the piece's new first vertex.
+            // The point goes to the piece's new first vertex, where AutoCAD 2021 cuts.
             GeoPoint3 cut = document.ModelSpace.Block.OfType<DxfPolyline3d>().Single(p => !p.IsErased).First().Position;
-            Assert.InRange(cut.X, 59.0, 61.0);
+            Near(60, 0, 6, cut);
             Near(cut.X, cut.Y, cut.Z, made[0].XLine1Point);
             Lift(session, document);
             Near(cut.X, cut.Y + 5, cut.Z, made[0].XLine1Point);
@@ -191,6 +191,58 @@ namespace OpenCAD2D.UnitTest
             {
                 File.Delete(file);
             }
+        }
+
+        [Theory]
+        [InlineData("COPYCLIP")]
+        [InlineData("COPYBASE")]
+        public void CopiedAndPastedIntoAnotherDrawing_KeepsTheTies(string copy)
+        {
+            (CadDocument document, CadCommandSession session, string path) = Start();
+            DxfAlignedDimension[] made = Sides(session);
+            var clipboard = new CadMemoryClipboard();
+            session.Clipboard = clipboard;
+            string[] all = new[] { path }.Concat(made.Select(d => d.Handle)).ToArray();
+
+            if (copy == "COPYBASE")
+            {
+                Run(session, copy, "0,0,0", all, Enter);
+            }
+            else
+            {
+                Run(session, copy, all, Enter);
+            }
+
+            CadDocument other = Blank();
+            CadCommandSession there = Session(other);
+            there.Clipboard = clipboard;
+            Run(there, "PASTECLIP", "20,10");
+
+            DxfAlignedDimension[] three = Dimensions(other);
+            Assert.Equal("2 2 2", string.Join(" ", three.Select(Ties)));
+            GeoPoint3 first = three[0].XLine1Point;
+            Lift(there, other);
+            Near(first.X, first.Y + 5, first.Z, three[0].XLine1Point);
+        }
+
+        [Fact]
+        public void PastedAsABlockAndExploded_KeepsTheTies()
+        {
+            (CadDocument document, CadCommandSession session, string path) = Start();
+            DxfAlignedDimension[] made = Sides(session);
+            var clipboard = new CadMemoryClipboard();
+            session.Clipboard = clipboard;
+            Run(session, "COPYBASE", "0,0,0", new[] { path }.Concat(made.Select(d => d.Handle)).ToArray(), Enter);
+            CadDocument other = Blank();
+            CadCommandSession there = Session(other);
+            there.Clipboard = clipboard;
+            Run(there, "PASTEBLOCK", "10,20");
+            Run(there, "EXPLODE", new[] { other.ModelSpace.Block.OfType<DxfBlockReference>().Single().Handle }, Enter);
+
+            DxfAlignedDimension[] three = Dimensions(other);
+            Assert.Equal("2 2 2", string.Join(" ", three.Select(Ties)));
+            Lift(there, other);
+            Near(10, 25, 0, three[0].XLine1Point);
         }
 
         [Fact]

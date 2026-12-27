@@ -100,7 +100,7 @@ namespace OpenCAD2D
                 // An arc length's words dragged leave its arc point where they put it.
                 case DxfPoint3AngularDimension _:
                 case DxfLineAngularDimension2 _:
-                case DxfArcDimension _ when gripIndex <= 3:
+                case DxfArcDimension _ when gripIndex <= 2:
                 {
                     DxfMText words = dimension.DimBlock?.OfType<DxfMText>().FirstOrDefault(m => !m.IsErased);
 

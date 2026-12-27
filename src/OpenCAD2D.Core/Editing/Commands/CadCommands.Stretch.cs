@@ -952,9 +952,10 @@ namespace OpenCAD2D
                 return held[0] ? null : new[] { false, held[1], false, false };
             }
 
-            if (dimension is DxfArcDimension)
+            if (dimension is DxfArcDimension arc)
             {
-                return held[0] && held[1] && held[2] ? null : new[] { false, held[1], held[2], false, false };
+                // The centre has no grip: with it and both ends held the dimension moves whole.
+                return held[0] && held[1] && inside(arc.CenterPoint) ? null : new[] { held[0], held[1], false, false };
             }
 
             if (taken == points || round && held.Count(h => h) > 1)

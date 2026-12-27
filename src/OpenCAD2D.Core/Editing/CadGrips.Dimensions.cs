@@ -76,8 +76,8 @@ namespace OpenCAD2D
                     add(CadGripKind.DimensionLine, Shown(16, two.ArcPoint));
                     add(CadGripKind.Text, Words());
                     break;
+                // AutoCAD 2021 has no grip at the centre of the arc measured.
                 case DxfArcDimension arc:
-                    add(CadGripKind.DefinitionPoint, P2(arc.CenterPoint));
                     add(CadGripKind.DefinitionPoint, P2(arc.XLine1Point));
                     add(CadGripKind.DefinitionPoint, P2(arc.XLine2Point));
                     add(CadGripKind.DimensionLine, Shown(10, arc.ArcPoint));
@@ -178,7 +178,7 @@ namespace OpenCAD2D
                 CadCommands.OwnPicture(s.Database, changed);
                 CadCommands.AtShownScale(s.Document, changed, () =>
                 {
-                    MoveDimensionPoint(changed, gripIndex, to);
+                    MoveDimensionPoint(changed, gripIndex, to, grip: true);
                     CadCommands.LeadOrdinate(changed, gripIndex);
                 });
 
@@ -218,10 +218,7 @@ namespace OpenCAD2D
                 case DxfRadialDimensionLarge jogged when gripIndex == 0 || gripIndex == 3:
                     return (to - P2(jogged.Center)).Length > least;
                 case DxfArcDimension arc:
-                    return gripIndex == 0
-                            ? (P2(arc.XLine1Point) - to).Length > least && (P2(arc.XLine2Point) - to).Length > least
-                        : gripIndex <= 3 ? (to - P2(arc.CenterPoint)).Length > least
-                        : true;
+                    return gripIndex > 2 || (to - P2(arc.CenterPoint)).Length > least;
                 case DxfOrdinateDimension ordinate when gripIndex <= 1:
                     return ((gripIndex == 0 ? P2(ordinate.LeaderEndPoint) : P2(ordinate.DefiningPoint)) - to).Length
                         > least;
@@ -230,15 +227,18 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Writes into a dimension what dragging one of its grips to a point does.</summary>
-        internal static void MoveDimensionPoint(DxfDimension dimension, int gripIndex, GeoPoint2 to)
+        /// <summary>
+        /// Writes into a dimension what dragging one of its grips to a point does. <paramref name="grip"/> is false where
+        /// STRETCH moves the point, which takes words put free of an ordinate's leader along where a grip leaves them.
+        /// </summary>
+        internal static void MoveDimensionPoint(DxfDimension dimension, int gripIndex, GeoPoint2 to, bool grip = false)
         {
             // Words put by hand on an angle or an arc length go back to their place once a point of it moves, as AutoCAD 2021
             // puts them; its own grip of the words, the last one, keeps them.
             int points =
                 dimension is DxfPoint3AngularDimension ? 4
                 : dimension is DxfLineAngularDimension2 ? 5
-                : dimension is DxfArcDimension ? 4
+                : dimension is DxfArcDimension ? 3
                 : 0;
 
             if (gripIndex < points)
@@ -364,15 +364,12 @@ namespace OpenCAD2D
                     switch (gripIndex)
                     {
                         case 0:
-                            arc.CenterPoint = At(to, arc.CenterPoint);
-                            break;
-                        case 1:
                             arc.XLine1Point = At(to, arc.XLine1Point);
                             break;
-                        case 2:
+                        case 1:
                             arc.XLine2Point = At(to, arc.XLine2Point);
                             break;
-                        case 3:
+                        case 2:
                             arc.ArcPoint = At(to, arc.ArcPoint);
                             break;
                         default:
@@ -389,10 +386,15 @@ namespace OpenCAD2D
                             break;
                         case 1:
                         {
-                            // Words the user placed go with the leader's end.
+                            // Words the user placed go with the leader's end; a grip of it leaves those DIMTMOVE 2 left free of it.
                             GeoVector2 shift = to - P2(ordinate.LeaderEndPoint);
                             ordinate.LeaderEndPoint = At(to, ordinate.LeaderEndPoint);
-                            Shift(dimension, shift);
+
+                            if (!grip || ordinate.GetDimstyleData().Dimtmove != 2)
+                            {
+                                Shift(dimension, shift);
+                            }
+
                             break;
                         }
                         case 2:
