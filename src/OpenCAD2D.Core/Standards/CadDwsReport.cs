@@ -103,7 +103,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets the report as JSON: the drawing, the files with whether each was found, the number ignored and the problems, each
-        /// with its number, type (<c>dimstyle</c>, <c>layer</c>, <c>linetype</c>, <c>textstyle</c>), name, problem (<c>name</c> or
+        /// with its number, type (<c>dimstyle</c>, <c>layer</c>, <c>linetype</c>, <c>mleaderstyle</c>, <c>textstyle</c>), name, problem (<c>name</c> or
         /// <c>properties</c>), message, recommended replacement (null for none), replacements and the differences from the
         /// recommended one.
         /// </summary>
@@ -154,7 +154,12 @@ namespace OpenCAD2D
                 problems.Add(
                     new JsonObject()
                         .Set("number", (long)problem.Number)
-                        .Set("type", CadDwsCheck.KindName(problem.Kind).ToLowerInvariant())
+                        .Set(
+                            "type",
+                            problem.Kind == CadDwsKind.MultileaderStyle
+                                ? "mleaderstyle"
+                                : CadDwsCheck.KindName(problem.Kind).ToLowerInvariant()
+                        )
                         .Set("name", problem.Name)
                         .Set("problem", problem.IsNameProblem ? "name" : "properties")
                         .Set("message", problem.Message)

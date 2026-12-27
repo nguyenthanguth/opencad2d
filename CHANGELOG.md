@@ -5,7 +5,7 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 **NEW.** CAD standards: **STANDARDS** associates standards files (`.dws`) with a drawing, kept as AutoCAD keeps them, and
-**CHECKSTANDARDS** checks layers, linetypes, text styles and dimension styles against them, one problem at a time, with
+**CHECKSTANDARDS** checks layers, linetypes, text styles, dimension styles and multileader styles against them, one problem at a time, with
 AutoCAD's replacements, preview, Fix, Next and ignore marks, and Check Complete; `-STANDARDS` and `-CHECKSTANDARDS`
 (report as text or JSON, fix one, fix all recommended, ignore) do it with no window, as do the `cad_standards` MCP tool and
 `CadRemoteDocument.DwsStandards`. A status bar icon, a balloon or an alert (`STANDARDSVIOLATION` 0 to 2) tell a violation as

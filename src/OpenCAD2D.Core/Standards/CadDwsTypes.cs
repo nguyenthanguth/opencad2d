@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace OpenCAD2D
 {
-    /// <summary>A kind of named object CHECKSTANDARDS compares, as AutoCAD's four plug-ins of the same names.</summary>
+    /// <summary>A kind of named object CHECKSTANDARDS compares, as AutoCAD's five plug-ins of the same names.</summary>
     public enum CadDwsKind
     {
         /// <summary>Dimension styles.</summary>
@@ -17,6 +17,9 @@ namespace OpenCAD2D
 
         /// <summary>Text styles.</summary>
         TextStyle,
+
+        /// <summary>Multileader styles.</summary>
+        MultileaderStyle,
     }
 
     /// <summary>A standards file (.dws) associated with a drawing, as the drawing keeps it.</summary>
@@ -64,6 +67,10 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether the two differ.</summary>
         public bool Differs { get; }
+
+        /// <summary>Gives the row in words: <c>Color: current 30, standard white</c>.</summary>
+        /// <returns>The words.</returns>
+        public override string ToString() => Property + ": current " + Current + ", standard " + Standard;
     }
 
     /// <summary>A named object of a standards file that a problem's object can be replaced with.</summary>
@@ -89,6 +96,16 @@ namespace OpenCAD2D
         internal object Record { get; }
 
         internal GeometryHelper.Dxf.DxfDatabase Source { get; }
+
+        // Every standards file read, in order: a dimension style's child may be in another file than its parent.
+        internal IReadOnlyList<GeometryHelper.Dxf.DxfDatabase> Standards { get; set; } =
+            Array.Empty<GeometryHelper.Dxf.DxfDatabase>();
+
+        // The child dimension styles of each of those, by name; null for the other kinds.
+        internal IReadOnlyList<System.Collections.Generic.Dictionary<
+            string,
+            GeometryHelper.Dxf.DxfDimStyleTableRecord
+        >> Children { get; set; }
     }
 
     /// <summary>
@@ -145,7 +162,8 @@ namespace OpenCAD2D
             + "' "
             + (IsNameProblem ? "Name is non-standard" : "Properties are non-standard");
 
-        internal string Signature { get; set; }
+        // What the object holds of the compared properties, worked out only where asked: the watch asks, a check does not.
+        internal Func<string> Signature { get; set; }
 
         internal Func<CadDwsReplacement, IReadOnlyList<CadDwsDifference>> Compare { get; set; }
 

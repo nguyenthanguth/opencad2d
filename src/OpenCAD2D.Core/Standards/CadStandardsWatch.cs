@@ -31,6 +31,7 @@ namespace OpenCAD2D
         private List<string> _paths = new List<string>();
         private HashSet<string> _known = new HashSet<string>(StringComparer.Ordinal);
         private CadDwsCheck.Standards _standards;
+        private string _found = string.Empty;
 
         /// <summary>Begins to watch a drawing.</summary>
         /// <param name="document">The drawing.</param>
@@ -84,6 +85,7 @@ namespace OpenCAD2D
         {
             _paths = CadDwsCheck.Paths(Document.Database);
             _standards = null;
+            _found = string.Empty;
             _known = new HashSet<string>(StringComparer.Ordinal);
 
             if (_paths.Count > 0)
@@ -97,12 +99,13 @@ namespace OpenCAD2D
 
         private IReadOnlyList<CadDwsProblem> Violations()
         {
-            _standards = CadDwsCheck.Load(CadDwsCheck.Files(Document), _cache);
+            _standards = CadDwsCheck.Load(CadDwsCheck.Files(Document, false), _cache);
+            _found = string.Join("|", _standards.Files.Where(f => f.Found).Select(f => f.FullPath));
             return CadDwsCheck.Check(Document, new CadDwsOptions { Kinds = Kinds }, _standards).Problems;
         }
 
         private static string Key(CadDwsProblem problem) =>
-            (int)problem.Kind + "\u0001" + problem.Name.ToUpperInvariant() + "\u0001" + problem.Signature;
+            (int)problem.Kind + "\u0001" + problem.Name.ToUpperInvariant() + "\u0001" + problem.Signature();
 
         private void OnChanged(object sender, CadDocumentChangedEventArgs e)
         {
@@ -110,6 +113,8 @@ namespace OpenCAD2D
                 e.Kind == CadChangeKind.Regen
                 || e.Kind == CadChangeKind.Saved
                 || (e.Kind == CadChangeKind.Edit && !e.TablesChanged)
+                // What a dry run makes is taken back again.
+                || Document.IsDryRun
             )
             {
                 return;
@@ -135,8 +140,12 @@ namespace OpenCAD2D
                 return;
             }
 
+            string found = _found;
             IReadOnlyList<CadDwsProblem> problems = Violations();
-            List<CadDwsProblem> made = problems.Where(p => !_known.Contains(Key(p))).ToList();
+
+            // A file that came or went (a share that answered at last) changes what breaks it: nothing the edit did.
+            List<CadDwsProblem> made =
+                found == _found ? problems.Where(p => !_known.Contains(Key(p))).ToList() : new List<CadDwsProblem>();
             _known = new HashSet<string>(problems.Select(Key), StringComparer.Ordinal);
 
             if (made.Count > 0)

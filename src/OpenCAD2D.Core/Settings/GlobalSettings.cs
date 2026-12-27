@@ -2734,6 +2734,7 @@ namespace OpenCAD2D
                 Flag("standards", "checkDimensionStyles", v => _s.StandardsCheckDimensionStyles = v);
                 Flag("standards", "checkLayers", v => _s.StandardsCheckLayers = v);
                 Flag("standards", "checkLinetypes", v => _s.StandardsCheckLinetypes = v);
+                Flag("standards", "checkMultileaderStyles", v => _s.StandardsCheckMultileaderStyles = v);
                 Flag("standards", "checkTextStyles", v => _s.StandardsCheckTextStyles = v);
                 Flag("options", "showToolTips", v => _s.ShowToolTips = v);
                 Flag("options", "showShortcutKeysInToolTips", v => _s.ShowShortcutKeysInToolTips = v);

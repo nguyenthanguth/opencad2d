@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 
@@ -10,8 +12,8 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// A drawing checked against its CAD standards files (.dws), as AutoCAD 2021's CHECKSTANDARDS checks one: its layers,
-    /// linetypes, text styles and dimension styles, each compared by name with those of the files associated with the drawing
-    /// (<see cref="Files"/>). A name the files have not is a problem; so is a name they have with other properties. The first
+    /// linetypes, multileader styles, text styles and dimension styles, each compared by name with those of the files associated with the drawing
+    /// (<see cref="Files(CadDocument)"/>). A name the files have not is a problem; so is a name they have with other properties. The first
     /// file that has a name decides. A layer WALLS1 is told as <c>Layer 'WALLS1' Name is non-standard</c>. Layer Defpoints and
     /// what belongs to an external reference are not checked. <see cref="CadStandards.Check"/> is another thing: it scores a
     /// drawing against OpenCAD2D's own rules in JSON.
@@ -34,11 +36,20 @@ namespace OpenCAD2D
         public static IReadOnlyList<CadDwsFile> Files(CadDocument document)
         {
             Guard(document);
+            return Files(document, true);
+        }
+
+        /// <summary>
+        /// <see cref="Files(CadDocument)"/>; without <paramref name="wait"/> a file of a network share that does not answer at
+        /// once is told as not found, as the window that watches a drawing cannot wait for it.
+        /// </summary>
+        internal static IReadOnlyList<CadDwsFile> Files(CadDocument document, bool wait)
+        {
             var files = new List<CadDwsFile>();
 
             foreach (string path in Paths(document.Database))
             {
-                string full = Resolve(document, path);
+                string full = Resolve(document, path, wait);
                 files.Add(new CadDwsFile(path, full ?? path, full != null));
             }
 
@@ -85,13 +96,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>The file a kept path names: itself where absolute, else one beside the drawing; null where there is none.</summary>
-        internal static string Resolve(CadDocument document, string path)
+        internal static string Resolve(CadDocument document, string path, bool wait = true)
         {
             try
             {
                 if (Path.IsPathRooted(path))
                 {
-                    return File.Exists(path) ? path : null;
+                    return Exists(path, wait) ? path : null;
                 }
 
                 if (document.FileName != null && Path.IsPathRooted(document.FileName))
@@ -99,7 +110,7 @@ namespace OpenCAD2D
                     string beside = Path.GetFullPath(
                         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(document.FileName)), path)
                     );
-                    return File.Exists(beside) ? beside : null;
+                    return Exists(beside, wait) ? beside : null;
                 }
 
                 return null;
@@ -107,6 +118,50 @@ namespace OpenCAD2D
             catch (Exception exception) when (exception is ArgumentException || exception is NotSupportedException)
             {
                 return null;
+            }
+        }
+
+        // The last question asked of each file on a network share, and when.
+        private static readonly ConcurrentDictionary<string, KeyValuePair<DateTime, Task<bool>>> Shares =
+            new ConcurrentDictionary<string, KeyValuePair<DateTime, Task<bool>>>(StringComparer.OrdinalIgnoreCase);
+
+        // Windows takes some 20 seconds to say that a computer which is gone has no file. Where the caller does not wait, the
+        // share is asked on another thread and given 200 ms; a later call takes its answer, and asks again after half a minute.
+        private static bool Exists(string path, bool wait)
+        {
+            if (wait || !IsOnNetwork(path))
+            {
+                return File.Exists(path);
+            }
+
+            KeyValuePair<DateTime, Task<bool>> asked = Shares.AddOrUpdate(
+                path,
+                p => new KeyValuePair<DateTime, Task<bool>>(DateTime.UtcNow, Task.Run(() => File.Exists(p))),
+                (p, before) =>
+                    before.Value.IsCompleted && (DateTime.UtcNow - before.Key).TotalSeconds > 30.0
+                        ? new KeyValuePair<DateTime, Task<bool>>(DateTime.UtcNow, Task.Run(() => File.Exists(p)))
+                        : before
+            );
+
+            // Only a question just asked is waited for: one that has had its time is not waited for again.
+            int left = 200 - (int)(DateTime.UtcNow - asked.Key).TotalMilliseconds;
+            return asked.Value.Wait(Math.Max(left, 0)) && asked.Value.Result;
+        }
+
+        private static bool IsOnNetwork(string path)
+        {
+            if (path.StartsWith("\\\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            try
+            {
+                return new DriveInfo(Path.GetPathRoot(path)).DriveType == DriveType.Network;
+            }
+            catch (ArgumentException)
+            {
+                return false;
             }
         }
 
@@ -188,6 +243,8 @@ namespace OpenCAD2D
         {
             switch (kind)
             {
+                case CadDwsKind.MultileaderStyle:
+                    return "Multileader Style";
                 case CadDwsKind.Layer:
                     return "Layer";
                 case CadDwsKind.Linetype:
@@ -209,7 +266,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Checks a drawing against the standards files associated with it: the problems found, dimension styles first, then
-        /// layers, linetypes and text styles, each in the order of the drawing's table. A file that is not found or cannot be read
+        /// layers, linetypes, multileader styles and text styles, each in the order of the drawing's table. A file that is not found or cannot be read
         /// is left out and named in the report.
         /// </summary>
         /// <param name="document">The drawing.</param>
@@ -305,6 +362,7 @@ namespace OpenCAD2D
                         CadDwsKind.DimensionStyle,
                         CadDwsKind.Layer,
                         CadDwsKind.Linetype,
+                        CadDwsKind.MultileaderStyle,
                         CadDwsKind.TextStyle,
                     }
                 )
@@ -338,11 +396,19 @@ namespace OpenCAD2D
         }
 
         /// <summary>The named objects of a kind that are checked, or that a standards file offers, in the order of the table.</summary>
-        private static IEnumerable<KeyValuePair<string, DxfSymbolTableRecord>> Named(
-            DxfDatabase database,
-            CadDwsKind kind
-        )
+        private static IEnumerable<KeyValuePair<string, DxfDBObject>> Named(DxfDatabase database, CadDwsKind kind)
         {
+            if (kind == CadDwsKind.MultileaderStyle)
+            {
+                // Those of a dictionary have no order of their own: by name, as AutoCAD lists them.
+                return (database.MLeaderStyleDictionary ?? Enumerable.Empty<DxfDBDictionaryEntry>())
+                    .Where(e => e.Value is DxfMLeaderStyle && e.Key.IndexOf('|') < 0 && e.Key[0] != '*')
+                    .OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(e => e.Key, StringComparer.Ordinal)
+                    .Select(e => new KeyValuePair<string, DxfDBObject>(e.Key, e.Value))
+                    .ToList();
+            }
+
             IEnumerable<DxfSymbolTableRecord> records;
 
             switch (kind)
@@ -368,7 +434,7 @@ namespace OpenCAD2D
 
             return records
                 .Where(r => !string.IsNullOrEmpty(r.Name) && !r.IsDependent && r.Name[0] != '*')
-                .Select(r => new KeyValuePair<string, DxfSymbolTableRecord>(r.Name, r));
+                .Select(r => new KeyValuePair<string, DxfDBObject>(r.Name, r));
         }
 
         private static IEnumerable<CadDwsProblem> Problems(DxfDatabase drawing, CadDwsKind kind, Standards standards)
@@ -378,7 +444,7 @@ namespace OpenCAD2D
 
             foreach (KeyValuePair<string, DxfDatabase> file in standards.Databases)
             {
-                foreach (KeyValuePair<string, DxfSymbolTableRecord> one in Named(file.Value, kind))
+                foreach (KeyValuePair<string, DxfDBObject> one in Named(file.Value, kind))
                 {
                     if (!byName.ContainsKey(one.Key))
                     {
@@ -388,28 +454,66 @@ namespace OpenCAD2D
                 }
             }
 
-            foreach (KeyValuePair<string, DxfSymbolTableRecord> own in Named(drawing, kind))
+            if (kind == CadDwsKind.MultileaderStyle)
             {
-                DxfSymbolTableRecord record = own.Value;
+                offered = offered
+                    .OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(r => r.Name, StringComparer.Ordinal)
+                    .ToList();
+
+                for (int i = 0; i < offered.Count; i++)
+                {
+                    byName[offered[i].Name] = i;
+                }
+            }
+
+            List<DxfDatabase> databases = standards.Databases.Select(f => f.Value).ToList();
+
+            bool families = kind == CadDwsKind.DimensionStyle;
+            List<Dictionary<string, DxfDimStyleTableRecord>> children = families
+                ? databases.Select(ChildStylesOf).ToList()
+                : null;
+            Dictionary<string, DxfDimStyleTableRecord> mine = families ? ChildStylesOf(drawing) : null;
+
+            foreach (CadDwsReplacement replacement in offered)
+            {
+                replacement.Standards = databases;
+                replacement.Children = children;
+            }
+
+            foreach (KeyValuePair<string, DxfDBObject> own in Named(drawing, kind))
+            {
+                DxfDBObject record = own.Value;
                 int same = byName.TryGetValue(own.Key, out int at) ? at : -1;
                 List<Row> rows = null;
 
                 if (same >= 0)
                 {
-                    rows = Rows(drawing, record, offered[same], kind);
+                    rows = Rows(drawing, mine, own.Key, record, offered[same], kind);
 
-                    if (rows.All(r => !r.Differs))
+                    if (rows.All(r => !r.Changed))
                     {
                         continue;
                     }
                 }
 
-                var problem = new CadDwsProblem(kind, own.Key, offered, same)
+                // AutoCAD offers layer 0 and the multileader style Standard no other name.
+                bool alone =
+                    (kind == CadDwsKind.Layer && own.Key == "0")
+                    || (kind == CadDwsKind.MultileaderStyle && Is(own.Key, "Standard"));
+                var problem = new CadDwsProblem(
+                    kind,
+                    own.Key,
+                    !alone ? offered
+                        : same < 0 ? new List<CadDwsReplacement>()
+                        : new List<CadDwsReplacement> { offered[same] },
+                    alone && same >= 0 ? 0 : same
+                )
                 {
-                    Signature = Signature(drawing, record, kind),
+                    Signature = () => Signature(drawing, mine, own.Key, record, kind),
                 };
                 problem.Compare = replacement =>
-                    Differences(kind, own.Key, replacement, Rows(drawing, record, replacement, kind));
+                    Differences(kind, own.Key, replacement, Rows(drawing, mine, own.Key, record, replacement, kind));
                 yield return problem;
             }
         }
@@ -428,20 +532,36 @@ namespace OpenCAD2D
                 list.Add(new CadDwsDifference("Name", name, replacement.Name, true));
             }
 
-            list.AddRange(
-                rows.Where(r => r.Differs || kind != CadDwsKind.DimensionStyle)
-                    .Select(r => new CadDwsDifference(r.Property, r.Current, r.Standard, r.Differs))
-            );
+            // By the words of the property, as AutoCAD lists them; those of a dimension style come so, child by child.
+            IEnumerable<Row> shown =
+                kind == CadDwsKind.DimensionStyle
+                    ? rows.Where(r => r.Property != null && r.Differs)
+                    : rows.OrderBy(r => r.Property, StringComparer.Ordinal);
+            list.AddRange(shown.Select(r => new CadDwsDifference(r.Property, r.Current, r.Standard, r.Differs)));
             return list;
         }
 
-        /// <summary>A compared property: its name, its two values as AutoCAD writes them, whether they differ.</summary>
+        /// <summary>
+        /// A compared property: its name and its two values as AutoCAD writes them. A problem is told where a value differs
+        /// (<see cref="Changed"/>: a height of 2.5000001 against 2.5), and a difference is shown where the words do
+        /// (<see cref="Differs"/>: not for those heights, both written 2.5000). One of no name is a difference of no row.
+        /// </summary>
         private struct Row
         {
             public string Property;
             public string Current;
             public string Standard;
-            public bool Differs;
+            public bool Changed;
+
+            // A font's name in other letters of the same case-blind spelling is no difference to show.
+            public bool AnyCase;
+
+            public bool Differs =>
+                !string.Equals(
+                    Current,
+                    Standard,
+                    AnyCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal
+                );
         }
 
         private static Row Words(string property, string current, string standard, bool ignoreCase = false) =>
@@ -450,7 +570,7 @@ namespace OpenCAD2D
                 Property = property,
                 Current = current,
                 Standard = standard,
-                Differs = !string.Equals(
+                Changed = !string.Equals(
                     current,
                     standard,
                     ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal
@@ -463,12 +583,14 @@ namespace OpenCAD2D
                 Property = property,
                 Current = current.ToString(format, CultureInfo.InvariantCulture),
                 Standard = standard.ToString(format, CultureInfo.InvariantCulture),
-                Differs = Math.Abs(current - standard) > Values.EqualPoint,
+                Changed = Math.Abs(current - standard) > Values.EqualPoint,
             };
 
         private static List<Row> Rows(
             DxfDatabase drawing,
-            DxfSymbolTableRecord own,
+            Dictionary<string, DxfDimStyleTableRecord> children,
+            string name,
+            DxfDBObject own,
             CadDwsReplacement replacement,
             CadDwsKind kind
         )
@@ -486,8 +608,11 @@ namespace OpenCAD2D
                 case CadDwsKind.TextStyle:
                     TextRows(rows, (DxfTextStyleTableRecord)own, (DxfTextStyleTableRecord)replacement.Record);
                     break;
+                case CadDwsKind.MultileaderStyle:
+                    MultileaderRows(rows, (DxfMLeaderStyle)own, (DxfMLeaderStyle)replacement.Record);
+                    break;
                 default:
-                    DimensionRows(rows, (DxfDimStyleTableRecord)own, (DxfDimStyleTableRecord)replacement.Record);
+                    FamilyRows(rows, children, name, (DxfDimStyleTableRecord)own, replacement);
                     break;
             }
 
@@ -495,12 +620,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>What a record holds of the compared properties, so that a later change of it can be seen.</summary>
-        private static string Signature(DxfDatabase drawing, DxfSymbolTableRecord record, CadDwsKind kind) =>
-            string.Join(
-                "\u0001",
-                Rows(drawing, record, new CadDwsReplacement(record.Name, string.Empty, record, drawing), kind)
-                    .Select(r => r.Current)
-            );
+        private static string Signature(
+            DxfDatabase drawing,
+            Dictionary<string, DxfDimStyleTableRecord> children,
+            string name,
+            DxfDBObject record,
+            CadDwsKind kind
+        )
+        {
+            var self = new CadDwsReplacement(name, string.Empty, record, drawing)
+            {
+                Standards = new[] { drawing },
+                Children = new[] { children },
+            };
+            return string.Join("\u0001", Rows(drawing, children, name, record, self, kind).Select(r => r.Current));
+        }
 
         private static void LayerRows(
             List<Row> rows,
@@ -535,7 +669,7 @@ namespace OpenCAD2D
                     Property = "Implementation",
                     Current = same ? "Standard" : "Non-standard",
                     Standard = "Standard",
-                    Differs = !same,
+                    Changed = !same,
                 }
             );
         }
@@ -559,7 +693,7 @@ namespace OpenCAD2D
                 int shapeA = a.ShapeNumberAt(i);
                 int shapeB = b.ShapeNumberAt(i);
 
-                if (textA != textB || shapeA != shapeB)
+                if (!string.Equals(textA, textB, StringComparison.OrdinalIgnoreCase) || shapeA != shapeB)
                 {
                     return false;
                 }
@@ -602,7 +736,7 @@ namespace OpenCAD2D
                 rows.Add(Words("Paper Orientation", Orientation(own), Orientation(standard)));
             }
 
-            rows.Add(FontRow("Font Name", own.FileName, standard.FileName));
+            rows.Add(TypefaceRow(own, standard));
             rows.Add(FontRow("Big Font", own.BigFontFileName, standard.BigFontFileName));
             rows.Add(Words("Font Style", Style(own), Style(standard)));
             rows.Add(Number("Fixed Height", own.TextSize, standard.TextSize, "0.0000"));
@@ -610,6 +744,9 @@ namespace OpenCAD2D
             Row oblique = Number("Oblique Angle", own.ObliquingAngle, standard.ObliquingAngle, "R");
             oblique.Current = Degrees(own.ObliquingAngle);
             oblique.Standard = Degrees(standard.ObliquingAngle);
+            oblique.Changed =
+                Math.Abs(Math.IEEERemainder(own.ObliquingAngle - standard.ObliquingAngle, 2.0 * Math.PI))
+                > Values.EqualPoint;
             rows.Add(oblique);
             rows.Add(Words("Backwards", YesNo((own.FlagBits & 2) != 0), YesNo((standard.FlagBits & 2) != 0)));
             rows.Add(Words("Upside Down", YesNo((own.FlagBits & 4) != 0), YesNo((standard.FlagBits & 4) != 0)));
@@ -620,7 +757,8 @@ namespace OpenCAD2D
         private static Row FontRow(string property, string current, string standard)
         {
             Row row = Words(property, current ?? string.Empty, standard ?? string.Empty);
-            row.Differs = !string.Equals(FontName(current), FontName(standard), StringComparison.OrdinalIgnoreCase);
+            row.Changed = !string.Equals(FontName(current), FontName(standard), StringComparison.OrdinalIgnoreCase);
+            row.AnyCase = true;
             return row;
         }
 
@@ -632,9 +770,41 @@ namespace OpenCAD2D
                 : name;
         }
 
+        // A TrueType style is told by its typeface, Arial, as AutoCAD words it; the others by their font files.
+        private static Row TypefaceRow(DxfTextStyleTableRecord own, DxfTextStyleTableRecord standard)
+        {
+            string mine = own.Font.TypeFace;
+            string theirs = standard.Font.TypeFace;
+
+            if (mine.Length > 0 && theirs.Length > 0)
+            {
+                Row typeface = Words("Font Name", mine, theirs, true);
+                typeface.AnyCase = true;
+                return typeface;
+            }
+
+            Row row = FontRow("Font Name", own.FileName, standard.FileName);
+            row.Current = mine.Length > 0 ? mine : row.Current;
+            row.Standard = theirs.Length > 0 ? theirs : row.Standard;
+            return row;
+        }
+
+        // Nothing for a shape font (.shx), which has no bold or italic.
         private static string Style(DxfTextStyleTableRecord record)
         {
             DxfFontDescriptor font = record.Font;
+            string file = record.FileName ?? string.Empty;
+
+            if (
+                font.TypeFace.Length == 0
+                && !file.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)
+                && !file.EndsWith(".ttc", StringComparison.OrdinalIgnoreCase)
+                && !file.EndsWith(".otf", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return string.Empty;
+            }
+
             return font.Bold
                 ? font.Italic
                     ? "Bold Italic"
@@ -649,8 +819,9 @@ namespace OpenCAD2D
                 ? "Disable"
                 : YesNo(record.PaperOrientation == DxfPaperOrientationStates.True);
 
+        // From 0 to 360, as AutoCAD writes it: -11 degrees is 349.
         private static string Degrees(double radians) =>
-            Math.Round(radians * 180.0 / Math.PI).ToString(CultureInfo.InvariantCulture);
+            (((Math.Round(radians * 180.0 / Math.PI) % 360.0) + 360.0) % 360.0).ToString(CultureInfo.InvariantCulture);
 
         private static string YesNo(bool value) => value ? "Yes" : "No";
 
@@ -768,14 +939,111 @@ namespace OpenCAD2D
         private static KeyValuePair<string, string> Variable(string name, string words) =>
             new KeyValuePair<string, string>(name, words);
 
-        private static void DimensionRows(List<Row> rows, DxfDimStyleTableRecord own, DxfDimStyleTableRecord standard)
+        // The kinds of dimension a child style is kept for (ISO-25$0 of ISO-25), as AutoCAD words them, in the order of the words.
+        private static readonly KeyValuePair<string, CadDimStyleKind>[] Children =
         {
+            new KeyValuePair<string, CadDimStyleKind>("Angular ", CadDimStyleKind.Angular),
+            new KeyValuePair<string, CadDimStyleKind>("Diameter ", CadDimStyleKind.Diameter),
+            new KeyValuePair<string, CadDimStyleKind>("Leader ", CadDimStyleKind.Leader),
+            new KeyValuePair<string, CadDimStyleKind>("Linear ", CadDimStyleKind.Linear),
+            new KeyValuePair<string, CadDimStyleKind>("Ordinate ", CadDimStyleKind.Ordinate),
+            new KeyValuePair<string, CadDimStyleKind>("Radial ", CadDimStyleKind.Radius),
+        };
+
+        private static string ChildName(string parent, CadDimStyleKind kind) =>
+            parent + "$" + ((int)kind).ToString(CultureInfo.InvariantCulture);
+
+        private static DxfDimStyleTableRecord Child(DxfDatabase database, string parent, CadDimStyleKind kind)
+        {
+            string name = ChildName(parent, kind);
+            return database.DimStyleTable.Has(name) ? database.DimStyleTable[name] : null;
+        }
+
+        // The children of a drawing's dimension styles by their names, read once: a table looked through for each of the six
+        // kinds of each style took 544 ms for 100 styles and three files, and 119 so.
+        private static Dictionary<string, DxfDimStyleTableRecord> ChildStylesOf(DxfDatabase database)
+        {
+            var children = new Dictionary<string, DxfDimStyleTableRecord>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfDimStyleTableRecord style in database.DimStyleTable)
+            {
+                if (CadDimStyleEditor.ParentStyleName(style.Name) != null)
+                {
+                    children[style.Name] = style;
+                }
+            }
+
+            return children;
+        }
+
+        // The standard's child of a kind: that of the first file which has one of the name, its parent's file or not.
+        private static KeyValuePair<DxfDatabase, DxfDimStyleTableRecord> StandardChild(
+            CadDwsReplacement replacement,
+            CadDimStyleKind kind
+        )
+        {
+            string name = ChildName(replacement.Name, kind);
+
+            for (int i = 0; i < replacement.Standards.Count; i++)
+            {
+                if (replacement.Children[i].TryGetValue(name, out DxfDimStyleTableRecord child))
+                {
+                    return new KeyValuePair<DxfDatabase, DxfDimStyleTableRecord>(replacement.Standards[i], child);
+                }
+            }
+
+            return default;
+        }
+
+        // A style and its children are one object, as AutoCAD compares them: a child one side alone has is a difference too.
+        private static void FamilyRows(
+            List<Row> rows,
+            Dictionary<string, DxfDimStyleTableRecord> children,
+            string name,
+            DxfDimStyleTableRecord own,
+            CadDwsReplacement replacement
+        )
+        {
+            var standard = (DxfDimStyleTableRecord)replacement.Record;
+            DimensionRows(rows, own, standard, string.Empty);
+
+            foreach (KeyValuePair<string, CadDimStyleKind> kind in Children)
+            {
+                children.TryGetValue(ChildName(name, kind.Value), out DxfDimStyleTableRecord mine);
+                DxfDimStyleTableRecord theirs = StandardChild(replacement, kind.Value).Value;
+
+                if (mine != null && theirs != null)
+                {
+                    DimensionRows(rows, mine, theirs, kind.Key + " ");
+                }
+                else if (mine != null || theirs != null)
+                {
+                    rows.Add(
+                        new Row
+                        {
+                            Current = kind.Key,
+                            Standard = kind.Key,
+                            Changed = true,
+                        }
+                    );
+                }
+            }
+        }
+
+        private static void DimensionRows(
+            List<Row> rows,
+            DxfDimStyleTableRecord own,
+            DxfDimStyleTableRecord standard,
+            string prefix
+        )
+        {
+            var found = new List<Row>();
             bool mine = own.Annotative == DxfAnnotativeStates.True;
             bool theirs = standard.Annotative == DxfAnnotativeStates.True;
 
             if (mine || theirs)
             {
-                rows.Add(Words("Annotative", YesNo(mine), YesNo(theirs)));
+                found.Add(Words("Annotative", YesNo(mine), YesNo(theirs)));
             }
 
             SortedDictionary<string, object> a = CadDimStyleEditor.Read(own);
@@ -788,36 +1056,38 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                Row row = Words(variable.Value, DimensionText(x), DimensionText(y), true);
-
-                if (x is double first && y is double second)
-                {
-                    row.Differs = !Close(first, second);
-                }
-
-                rows.Add(row);
+                // The values decide, not their words: DIMZIN 1 and 5 read alike and differ.
+                bool differs =
+                    x is double first && y is double second
+                        ? !Close(first, second)
+                        : !string.Equals(
+                            CadDimStyleEditor.Text(x),
+                            CadDimStyleEditor.Text(y),
+                            StringComparison.OrdinalIgnoreCase
+                        );
+                found.Add(
+                    new Row
+                    {
+                        Property = variable.Value,
+                        Current = DimensionText(variable.Key, x, a),
+                        Standard = DimensionText(variable.Key, y, b),
+                        Changed = differs,
+                    }
+                );
             }
-        }
 
-        private static string DimensionText(object value)
-        {
-            switch (value)
+            foreach (Row row in found.OrderBy(r => r.Property, StringComparer.Ordinal))
             {
-                case bool flag:
-                    return flag ? "On" : "Off";
-                case DxfColor color:
-                    return ColorText(color);
-                case DxfLineWeight weight:
-                    return WeightText(weight);
-                default:
-                    return CadDimStyleEditor.Text(value);
+                Row kept = row;
+                kept.Property = prefix + row.Property;
+                rows.Add(kept);
             }
         }
 
         /// <summary>The ignore mark AutoCAD keeps on an object, in its extension dictionary.</summary>
         private static void Mark(DxfDatabase database, CadDwsProblem problem)
         {
-            DxfSymbolTableRecord record = Record(database, problem.Kind, problem.Name);
+            DxfDBObject record = Record(database, problem.Kind, problem.Name);
             DxfDBDictionary held =
                 record?.ExtensionDictionary != null && record.ExtensionDictionary.Contains(DictionaryKey)
                     ? record.ExtensionDictionary.GetAt(DictionaryKey) as DxfDBDictionary
@@ -845,10 +1115,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>The record of a name of a kind; null where the drawing has none.</summary>
-        internal static DxfSymbolTableRecord Record(DxfDatabase database, CadDwsKind kind, string name)
+        internal static DxfDBObject Record(DxfDatabase database, CadDwsKind kind, string name)
         {
             switch (kind)
             {
+                case CadDwsKind.MultileaderStyle:
+                    return database.MLeaderStyleDictionary?.Contains(name) == true
+                        ? database.MLeaderStyleDictionary.GetAt(name)
+                        : null;
                 case CadDwsKind.Layer:
                     return database.LayerTable.Has(name) ? database.LayerTable[name] : null;
                 case CadDwsKind.Linetype:

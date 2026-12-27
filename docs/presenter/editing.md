@@ -7381,15 +7381,15 @@ has Layer Translator, Check (CHECKSTANDARDS) and Configure (STANDARDS). Without 
 ### CAD standards: STANDARDS, CHECKSTANDARDS, -STANDARDS and -CHECKSTANDARDS
 
 A drawing can be checked against **standards files** (`.dws`, a drawing saved with SAVEAS Standards): its layers,
-linetypes, text styles and dimension styles are compared by name with those of the files associated with it. The files are
+linetypes, text styles, dimension styles and multileader styles are compared by name with those of the files associated with it. The files are
 kept in the drawing as AutoCAD keeps them (the `AcStStandard` dictionary), each path as it was given, absolute or relative
 to the drawing's folder; where two files have the same name of a layer, the file listed first decides. A drawing AutoCAD
 2021 associated with `office.dws` opens with it here, and the other way about.
 
 **STANDARDS** shows **Configure Standards**. The *Standards* tab lists the files (**Add** F3, **Remove** Del, **Move Up**,
 **Move Down**) with the file, the date it was saved, its format and what it holds; a file that is not there stays listed, in
-orange, with `File not found`. The *Plug-ins* tab ticks which of Dimension Styles, Layers, Linetypes and Text Styles are
-checked; the ticks are kept with your settings. **Check Standards…** takes the list and runs CHECKSTANDARDS; **Settings…**
+orange, with `File not found`. The *Plug-ins* tab ticks which of Dimension Styles, Layers, Linetypes, Multileader Styles and
+Text Styles are checked; the ticks are kept with your settings. **Check Standards…** takes the list and runs CHECKSTANDARDS; **Settings…**
 shows the CAD Standards Settings. With no window, **-STANDARDS** does the same: `?` lists the files, **Add**, **Remove**,
 **Up** and **Down** change them.
 
@@ -7402,9 +7402,16 @@ unless *Show ignored problems* is on. **Check Complete** counts what was found, 
 and left. Every fix of one check is one step of Undo.
 
 A fix by the same name gives the object the standard's compared properties. A fix by another name takes its place: the
-objects of a layer (those in blocks, on locked and frozen layers too), of a linetype, text style or dimension style go to
-the replacement, which is made from the standards file where the drawing has none of the name, and the old one is removed.
-Dimensions are drawn anew. What belongs to an external reference is left alone.
+objects of a layer (those in blocks, on locked and frozen layers too), of a linetype, text style, dimension style or
+multileader style go to the replacement, which is made from the standards file where the drawing has none of the name, and
+the old one is removed. What else names a replaced text style or linetype moves with it: dimension overrides, multileader,
+table and multiline styles, and table cells; a layer state's entry is renamed to the replacement. Dimensions are drawn
+anew. Layer 0 and the multileader style Standard are offered no other name, and the current multileader style is not
+merged into another (`Unable to merge MLeader Styles.`). What belongs to an external reference is left alone.
+
+A dimension style and the children AutoCAD keeps for one kind of dimension (`Arch$0` of `Arch`) are one object: a child
+that differs, is missing or is one too many is told on `Arch`, a row as `Linear  Text height (DIMTXT)`, and the fix makes
+the children those of the standard.
 
 What is compared, measured with AutoCAD 2021's own comparers:
 
@@ -7412,11 +7419,13 @@ What is compared, measured with AutoCAD 2021's own comparers:
 |---|---|
 | Layer | color, linetype, lineweight, plot style (named plot styles only). Not: plot, on/off, frozen, locked, description, transparency |
 | Linetype | description, pattern |
-| Text style | font, big font, font style, height, width factor, oblique angle, backwards, upside down, vertical, annotative, paper orientation |
-| Dimension style | the DIM variables AutoCAD checks (not DIMTFILL, DIMFXL, DIMARCSYM, DIMJOGANG, DIMLTYPE or DIMTXTDIRECTION) and annotative |
+| Text style | font (a TrueType one by its typeface), big font, font style, height, width factor, oblique angle, backwards, upside down, vertical, annotative, paper orientation |
+| Dimension style | the DIM variables AutoCAD checks (not DIMTFILL, DIMFXL, DIMARCSYM, DIMJOGANG, DIMLTYPE or DIMTXTDIRECTION) and annotative, with those of its children |
+| Multileader style | leader type, color, linetype and lineweight, content type, landing, arrowhead, break size, angles, scale, annotative, text style, angle, color, height, frame, alignment and attachments, source block, block color, scale, rotation and attachment |
 
-Layer Defpoints and what belongs to an external reference are not checked. A font's `.shx` and the case of letters do not
-matter.
+Layer Defpoints and what belongs to an external reference are not checked. A font's `.shx`, the case of the letters of a
+font or of a linetype's text, and a whole turn of an oblique angle do not matter. The values are written as AutoCAD writes
+them (DIMDEC 4 as `0.0000`, DIMTAD 1 as `Above`), so two heights of 2.5000001 and 2.5 are a problem with no row to show.
 
 **-CHECKSTANDARDS** is the check without a window. **Report** writes the problems, their recommended fixes and the
 differing values as text or JSON, to the screen or a file:
@@ -7442,10 +7451,13 @@ recommended fix, **Ignore** marks a problem or takes its mark off. A program rea
 
 **Notification.** While a drawing has standards files, a standards icon stands at the right end of the status bar (green
 tick; amber mark after a violation); a click runs CHECKSTANDARDS and a right click offers Configure Standards, Check
-Standards, Settings and *Enable standards notifications*. A layer, linetype, text style or dimension style made, renamed or
-changed so that it breaks a file brings a balloon above the status bar (`STANDARDSVIOLATION` 2, the default) or, with 1, an
+Standards, Settings and *Enable standards notifications*. A layer, linetype, text style, dimension style or multileader style made,
+renamed or changed so that it breaks a file brings a balloon above the status bar (`STANDARDSVIOLATION` 2, the default) or, with 1, an
 alert once the command has ended (**Fix…** opens Check Standards at that problem, **Don't Fix** leaves it). 0 tells
-nothing. Opening, XREF and Undo tell nothing, and a session with no window has no notice.
+nothing. Opening, XREF, Undo and a dry run tell nothing, and a session with no window has no notice. No alert stops a
+program: what an AutoLISP routine, a script, a Remote client or an MCP tool does marks the icon and no more. A standards
+file on a network share that does not answer is told as missing while drawing, without holding the window; CHECKSTANDARDS
+waits for it.
 
 The **Settings** are kept with your settings, not in the drawing: the notification (the `STANDARDSVIOLATION` variable),
 *Automatically fix non-standard properties* (a fix is made without asking where the names agree), *Show ignored problems*

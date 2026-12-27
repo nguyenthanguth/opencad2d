@@ -30,6 +30,11 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the file's name without its folder and extension.</summary>
         public string Title => System.IO.Path.GetFileNameWithoutExtension(Path);
+
+        /// <summary>Gives the row in words, as a screen reader names it.</summary>
+        /// <returns>The words.</returns>
+        public override string ToString() =>
+            Number.ToString(CultureInfo.InvariantCulture) + ", " + Title + (Found ? string.Empty : ", file not found");
     }
 
     /// <summary>A line of the description beside a list: a muted label and its value.</summary>
@@ -46,9 +51,13 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the value.</summary>
         public string Value { get; }
+
+        /// <summary>Gives the row in words, as a screen reader names it.</summary>
+        /// <returns>The words.</returns>
+        public override string ToString() => Label + ": " + Value;
     }
 
-    /// <summary>A plug-in of the Plug-ins tab: one of the four kinds CHECKSTANDARDS checks, ticked to check it.</summary>
+    /// <summary>A plug-in of the Plug-ins tab: one of the five kinds CHECKSTANDARDS checks, ticked to check it.</summary>
     public sealed class StandardsPluginViewModel : ObservableObject
     {
         private bool _on;
@@ -76,6 +85,10 @@ namespace OpenCAD2D.Wpf
             get => _on;
             set => Set(ref _on, value);
         }
+
+        /// <summary>Gives the row in words, as a screen reader names it.</summary>
+        /// <returns>The words.</returns>
+        public override string ToString() => Name;
     }
 
     /// <summary>
@@ -130,6 +143,12 @@ namespace OpenCAD2D.Wpf
                     settings.StandardsCheckLinetypes
                 ),
                 new StandardsPluginViewModel(
+                    CadDwsKind.MultileaderStyle,
+                    "Multileader Styles",
+                    "Checks that each multileader style of the drawing is in a standards file, and that its properties are those given there.",
+                    settings.StandardsCheckMultileaderStyles
+                ),
+                new StandardsPluginViewModel(
                     CadDwsKind.TextStyle,
                     "Text Styles",
                     "Checks that each text style of the drawing is in a standards file, and that its fonts, height, width factor, oblique angle and effects are those given there.",
@@ -168,7 +187,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the standards files listed.</summary>
         public ObservableCollection<StandardsFileRowViewModel> Files { get; }
 
-        /// <summary>Gets the four plug-ins.</summary>
+        /// <summary>Gets the five plug-ins.</summary>
         public IReadOnlyList<StandardsPluginViewModel> Plugins { get; }
 
         /// <summary>Gets or sets the tab shown: 0 Standards, 1 Plug-ins.</summary>
@@ -307,7 +326,8 @@ namespace OpenCAD2D.Wpf
             settings.StandardsCheckDimensionStyles = Plugins[0].IsOn;
             settings.StandardsCheckLayers = Plugins[1].IsOn;
             settings.StandardsCheckLinetypes = Plugins[2].IsOn;
-            settings.StandardsCheckTextStyles = Plugins[3].IsOn;
+            settings.StandardsCheckMultileaderStyles = Plugins[3].IsOn;
+            settings.StandardsCheckTextStyles = Plugins[4].IsOn;
         }
 
         private void Add()
@@ -348,7 +368,11 @@ namespace OpenCAD2D.Wpf
             {
                 string path = _request.Paths[i];
                 Files.Add(
-                    new StandardsFileRowViewModel(i + 1, path, CadDwsCheck.Resolve(_request.Document, path) != null)
+                    new StandardsFileRowViewModel(
+                        i + 1,
+                        path,
+                        CadDwsCheck.Resolve(_request.Document, path, false) != null
+                    )
                 );
             }
 
@@ -377,7 +401,7 @@ namespace OpenCAD2D.Wpf
             }
 
             string path = Files[_selected].Path;
-            string full = CadDwsCheck.Resolve(_request.Document, path);
+            string full = CadDwsCheck.Resolve(_request.Document, path, false);
             facts.Add(new StandardsFactViewModel("File", full ?? path));
 
             if (full == null)
@@ -461,6 +485,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the standards file's name.</summary>
         public string File => Replacement.FileTitle;
+
+        /// <summary>Gives the row in words, as a screen reader names it.</summary>
+        /// <returns>The words.</returns>
+        public override string ToString() => Name + ", " + File + (IsRecommended ? ", recommended" : string.Empty);
     }
 
     /// <summary>
@@ -658,6 +686,11 @@ namespace OpenCAD2D.Wpf
                 kinds.Add(CadDwsKind.Linetype);
             }
 
+            if (Settings.StandardsCheckMultileaderStyles)
+            {
+                kinds.Add(CadDwsKind.MultileaderStyle);
+            }
+
             if (Settings.StandardsCheckTextStyles)
             {
                 kinds.Add(CadDwsKind.TextStyle);
@@ -790,6 +823,8 @@ namespace OpenCAD2D.Wpf
                     return "Linetype";
                 case CadDwsKind.TextStyle:
                     return "Text style";
+                case CadDwsKind.MultileaderStyle:
+                    return "Multileader style";
                 default:
                     return "Dimension style";
             }
@@ -818,6 +853,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets whether the row is the one in bold, Problems found.</summary>
         public bool IsBold { get; }
+
+        /// <summary>Gives the row in words, as a screen reader names it.</summary>
+        /// <returns>The words.</returns>
+        public override string ToString() => Label + " " + Count.ToString(CultureInfo.InvariantCulture) + " " + Names;
     }
 
     /// <summary>
@@ -965,6 +1004,7 @@ namespace OpenCAD2D.Wpf
                 problem.Kind == CadDwsKind.Layer ? "Layer"
                 : problem.Kind == CadDwsKind.Linetype ? "Linetype"
                 : problem.Kind == CadDwsKind.TextStyle ? "Text style"
+                : problem.Kind == CadDwsKind.MultileaderStyle ? "Multileader style"
                 : "Dimension style";
             return kind + " " + problem.Name;
         }

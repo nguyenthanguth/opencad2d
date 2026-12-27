@@ -161,6 +161,11 @@ namespace OpenCAD2D.Wpf
                 kinds.Add(CadDwsKind.Linetype);
             }
 
+            if (_settings.StandardsCheckMultileaderStyles)
+            {
+                kinds.Add(CadDwsKind.MultileaderStyle);
+            }
+
             if (_settings.StandardsCheckTextStyles)
             {
                 kinds.Add(CadDwsKind.TextStyle);
@@ -198,7 +203,7 @@ namespace OpenCAD2D.Wpf
                     "CHECKSTANDARDS"
                 );
             }
-            else if (_settings.StandardsNotification == 1)
+            else if (_settings.StandardsNotification == 1 && !IsUnattended(file))
             {
                 _standardsAlertDue = problems;
 
@@ -208,6 +213,14 @@ namespace OpenCAD2D.Wpf
                 }
             }
         }
+
+        // Whether a routine, a script or a program is at work, which no alert is to stop; the icon still tells of it.
+        private static bool IsUnattended(KnownFile file) =>
+            CadRemoteServer.IsServing
+            || file.Session.RunsForLisp
+            || file.Session.IsLispFeeding
+            || file.Session.IsScriptRunning
+            || file.Session.IsProgramFeeding;
 
         // Once, when the command that made the violation has ended.
         private void AlertViolation(KnownFile file)
@@ -298,6 +311,12 @@ namespace OpenCAD2D.Wpf
         {
             if (!request.HasFiles)
             {
+                if (_current != null && IsUnattended(_current))
+                {
+                    _current.Session.Write("There are no standards files associated with the current drawing.");
+                    return true;
+                }
+
                 if (ConfirmAssociateStandards?.Invoke() == true && ShowConfigureStandards != null)
                 {
                     var configure = new CadStandardsConfigureRequest(request.Document);

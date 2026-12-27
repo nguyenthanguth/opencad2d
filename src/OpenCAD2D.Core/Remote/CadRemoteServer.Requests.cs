@@ -261,6 +261,10 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Whether this thread is doing a program's request now, which nothing modal is to stop.</summary>
+        [ThreadStatic]
+        internal static bool IsServing;
+
         /// <summary>Runs a function on the dispatcher's thread, an exception it throws thrown again on this one.</summary>
         private T Dispatch<T>(Func<T> work)
         {
@@ -275,12 +279,17 @@ namespace OpenCAD2D
 
                     // A drawing the host listed since the last request is listened to before the work runs, and one the work makes after it.
                     _events.Sync();
+                    IsServing = true;
                     result = work();
                     _events.Sync();
                 }
                 catch (Exception ex) when (!(ex is OutOfMemoryException))
                 {
                     failure = ex;
+                }
+                finally
+                {
+                    IsServing = false;
                 }
             });
 

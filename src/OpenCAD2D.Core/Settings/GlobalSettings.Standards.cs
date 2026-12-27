@@ -42,6 +42,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether CHECKSTANDARDS checks the linetypes: on by default.</summary>
         public bool StandardsCheckLinetypes { get; set; } = true;
 
+        /// <summary>Gets or sets whether CHECKSTANDARDS checks the multileader styles: on by default.</summary>
+        public bool StandardsCheckMultileaderStyles { get; set; } = true;
+
         /// <summary>Gets or sets whether CHECKSTANDARDS checks the text styles: on by default.</summary>
         public bool StandardsCheckTextStyles { get; set; } = true;
 
@@ -55,6 +58,7 @@ namespace OpenCAD2D
             w.Value("checkDimensionStyles", StandardsCheckDimensionStyles);
             w.Value("checkLayers", StandardsCheckLayers);
             w.Value("checkLinetypes", StandardsCheckLinetypes);
+            w.Value("checkMultileaderStyles", StandardsCheckMultileaderStyles);
             w.Value("checkTextStyles", StandardsCheckTextStyles);
             w.Close();
         }

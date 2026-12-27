@@ -128,7 +128,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.True(shown.IsComplete);
                     Assert.Equal("The check of plan.dxf is complete.", shown.CompleteTitle);
                     Assert.Equal(
-                        "1 standards file, 4 plug-ins. The changes are one step of Undo.",
+                        "1 standards file, 5 plug-ins. The changes are one step of Undo.",
                         shown.CompleteDetail
                     );
                     Assert.Equal(
@@ -278,6 +278,63 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(1, asked);
                 Assert.False(model.StandardsNotificationsEnabled);
                 Assert.True(document.Database.LayerTable.Has("Floor"));
+            }
+        }
+
+        [Fact]
+        public void TheAlert_IsNotShownForWhatARoutineOrAProgramDoes()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Plan(folder, out CadDocument document);
+                var due = new Queue<Action>();
+                model.StandardsPost = due.Enqueue;
+                model.ShowStandardsAlert = alert => throw new InvalidOperationException("An alert stops a program.");
+                model.ConfirmAssociateStandards = () =>
+                    throw new InvalidOperationException("An alert stops a program.");
+                model.Execute("STANDARDSVIOLATION");
+                model.Execute("1");
+
+                model.Execute("(command \"_.-LAYER\" \"_New\" \"Roof\" \"\")");
+                model.Session.FeedForProgram(() =>
+                {
+                    model.Execute("-LAYER");
+                    model.Execute("New");
+                    model.Execute("Floor");
+                    model.Execute("");
+                    return true;
+                });
+
+                Assert.True(document.Database.LayerTable.Has("Roof"));
+                Assert.True(document.Database.LayerTable.Has("Floor"));
+                Assert.Empty(due);
+                Assert.True(model.IsStandardsViolated);
+            }
+        }
+
+        [Fact]
+        public void StandardsAndCheckStandards_Cancelled_LeaveTheDrawingAsItWas()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Plan(folder, out CadDocument document);
+                model.ShowConfigureStandards = shown =>
+                {
+                    shown.UpCommand.Execute(null);
+                    shown.RemoveCommand.Execute(null);
+                    shown.CancelCommand.Execute(null);
+                    return true;
+                };
+                model.ShowCheckStandards = shown => true;
+                bool modified = document.IsModified;
+
+                model.Execute("STANDARDS");
+                model.Execute("CHECKSTANDARDS");
+
+                // Each command is a step of Undo of no edits, as AutoCAD 2021 has it, and none leaves the drawing changed.
+                Assert.Equal(modified, document.IsModified);
+                Assert.Single(CadDwsCheck.Files(document));
+                Assert.Equal(30, document.Database.LayerTable["WALL"].ColorIndex);
             }
         }
 

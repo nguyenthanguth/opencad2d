@@ -332,7 +332,7 @@ namespace OpenCAD2D.UnitTest
                 Rows(CadDwsKind.Linetype, "DASHED")
             );
             Assert.Equal(
-                "Fixed Height 2.5000 > 0.0000; Width Factor 0.8000 > 1.0000; Oblique Angle 11 > 0",
+                "Fixed Height 2.5000 > 0.0000; Font Name ROMANS > romans.shx; Oblique Angle 11 > 0; Width Factor 0.8000 > 1.0000",
                 Rows(CadDwsKind.TextStyle, "Notes")
             );
             Assert.Equal(
