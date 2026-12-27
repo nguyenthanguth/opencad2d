@@ -99,6 +99,7 @@ namespace OpenCAD2D
     /// <item><term>edit_text</term><description><c>handle</c> of a TEXT or an MTEXT and any of <c>contents</c> (the spaces at its ends are kept, as TEXT keeps them; words of spaces alone are refused), <c>height</c>, <c>rotation</c> (degrees counter-clockwise from east, whatever ANGBASE and ANGDIR are), <c>style</c>, <c>justify</c> (as <c>MiddleCenter</c>); the handle.</description></item>
     /// <item><term>table_cells</term><description><c>handle</c> of a table, <c>cells</c> (rows of texts from the top left cell; an empty text leaves its cell); the handle.</description></item>
     /// <item><term>page_setup</term><description><c>layout</c>, <c>paper</c> (a sheet of <see cref="CadPaper.Standard"/> as <c>ISO A3</c>, or <c>420x297</c> in millimetres), <c>landscape</c>; the layout's name.</description></item>
+    /// <item><term>layout_wizard</term><description><c>name</c> of a new layout and any of <c>paper</c> (as <c>page_setup</c> takes it), <c>landscape</c> (true where left out), <c>inches</c>, <c>device</c>, <c>title_block</c> (a DWG or DXF file), <c>xref</c>, <c>viewports</c> (<c>none</c>, <c>single</c>, <c>engineering</c> or <c>array</c>; single where left out), <c>scale</c> (<c>fit</c> where left out, or as <c>1:50</c>), <c>rows</c>, <c>columns</c>, <c>row_spacing</c> and <c>column_spacing</c>: the layout the Create Layout wizard makes (<see cref="CadLayoutWizard.Create"/>), shown, in one undo step; its name.</description></item>
     /// <item><term>rename_layout</term><description><c>name</c> of a layout, <c>new_name</c>, as LAYOUT Rename does; not Model, not a name the drawing has; the new name.</description></item>
     /// <item><term>delete_layout</term><description><c>name</c> of a layout, as LAYOUT Delete does, with what is drawn in it; not Model and not the layout shown; where it was the last sheet a new empty layout on the next tab, named as AutoCAD names it (Layout2 after Layout1), takes its place; the name.</description></item>
     /// <item><term>rename_layer</term><description><c>name</c>, <c>new_name</c>; the new name.</description></item>
@@ -170,6 +171,8 @@ namespace OpenCAD2D
                     return TableCells(document, args);
                 case "page_setup":
                     return PageSetup(document, args);
+                case "layout_wizard":
+                    return LayoutWizard(document, args);
                 case "rename_layout":
                     return RenameLayout(document, args);
                 case "delete_layout":
@@ -1227,6 +1230,49 @@ namespace OpenCAD2D
 
             Check(CadLayerEditor.Add(document, targetLayer));
             return document.Database.LayerTable[targetLayer].Name;
+        }
+
+        private static IReadOnlyList<string> LayoutWizard(CadDocument document, CadMakeArgs args)
+        {
+            var setup = new CadLayoutSetup
+            {
+                Name = Required(args, "name"),
+                Device = args.Text("device") ?? CadPlotSettings.PdfDevice,
+                Landscape = args.Flag("landscape", true),
+                Inches = args.Flag("inches"),
+                TitleBlock = args.Text("title_block"),
+                TitleBlockAsXref = args.Flag("xref"),
+                Scale = args.Text("scale") ?? "fit",
+                RowSpacing = args.Number("row_spacing") ?? 5.0,
+                ColumnSpacing = args.Number("column_spacing") ?? 5.0,
+            };
+
+            if (args.Text("paper") is string paper)
+            {
+                setup.Paper = Paper(paper);
+            }
+
+            setup.Rows = Count(args, "rows", setup.Rows);
+            setup.Columns = Count(args, "columns", setup.Columns);
+            string viewports = args.Text("viewports")?.Trim().ToLowerInvariant() ?? "single";
+            setup.Viewports =
+                viewports == "none" ? CadWizardViewports.None
+                : viewports == "single" ? CadWizardViewports.Single
+                : viewports == "engineering" ? CadWizardViewports.EngineeringViews
+                : viewports == "array" ? CadWizardViewports.Array
+                : throw new ArgumentException(
+                    "viewports is none, single, engineering or array, not " + viewports + "."
+                );
+            return new[] { CadLayoutWizard.Create(document, setup).Name };
+        }
+
+        private static int Count(CadMakeArgs args, string name, int fallback)
+        {
+            double? given = args.Number(name);
+            return !given.HasValue ? fallback
+                : given.Value >= 1.0 && given.Value <= 100.0 && given.Value == Math.Floor(given.Value)
+                    ? (int)given.Value
+                : throw new ArgumentException(name + " is a whole number from 1 to 100.");
         }
 
         private static IReadOnlyList<string> InsertBlock(CadDocument document, CadMakeArgs args)

@@ -319,6 +319,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["set_viewport_scale"] = 85,
                 ["lock_viewport"] = 86,
                 ["delete_layout"] = 87,
+                ["layout_wizard"] = 80,
                 // Undo / redo right after a fresh line
                 ["add_line"] = 90,
                 ["undo"] = 91,
@@ -641,6 +642,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["set_viewport_scale"] = () => new (string, object)[] { ("handle", viewport), ("scale", 10.0) },
                 ["lock_viewport"] = () => new (string, object)[] { ("handle", viewport), ("locked", false) },
                 ["delete_layout"] = () => new (string, object)[] { ("name", "Extra2") },
+                ["layout_wizard"] = () => new (string, object)[] { ("name", "Wizard") },
                 ["define_block"] = () =>
                     new (string, object)[]
                     {

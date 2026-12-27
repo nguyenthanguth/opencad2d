@@ -1,0 +1,169 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.AboutWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
+    Title="About OpenCAD2D"
+    Width="520"
+    Height="580"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    Background="#262B33"
+    local:CadDialogFit.IsOn="True"
+>
+    <!-- About OpenCAD2D (ABOUT and the Help menu): the mark, the versions, the licence and the third-party notices in a list that scrolls, Copy and OK. -->
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <BooleanToVisibilityConverter x:Key="Show" />
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border
+        x:Name="Root"
+        Background="{StaticResource GhPanel}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.FontSize="12"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <DockPanel>
+            <!-- Header: the title, dragged to move the dialog, and the close button, which is no tab stop. -->
+            <Border
+                DockPanel.Dock="Top"
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                MouseLeftButtonDown="OnHeaderDown"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource GhTitleCloseButton}"
+                        Click="OnOk"
+                        IsTabStop="False"
+                        ToolTip="Close"
+                    />
+                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Left"
+                        Style="{StaticResource GhDialogButton}"
+                        Content="Copy"
+                        Width="80"
+                        Padding="0,5"
+                        Click="OnCopy"
+                        TabIndex="1"
+                    />
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource StylePrimaryButton}"
+                        Content="OK"
+                        Width="80"
+                        Padding="0,5"
+                        Click="OnOk"
+                        IsDefault="True"
+                        IsCancel="True"
+                        TabIndex="2"
+                    />
+                    <TextBlock
+                        Text="Copied"
+                        Foreground="#3FB950"
+                        Margin="8,0,0,0"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Left"
+                        Visibility="{Binding IsCopied, Converter={StaticResource Show}}"
+                    />
+                </DockPanel>
+            </Border>
+
+            <Grid Margin="16,14">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Orientation="Horizontal">
+                    <!-- The mark of the app, the drawing of Icons\make-icons.ps1 in units of 256: the white tile, the O, the C and AD. -->
+                    <Viewbox Width="48" Height="48" AutomationProperties.Name="OpenCAD2D">
+                        <Canvas Width="256" Height="256">
+                            <Path Fill="White" Stroke="#D5DBE3" StrokeThickness="4">
+                                <Path.Data>
+                                    <RectangleGeometry Rect="18,18,220,220" RadiusX="42" RadiusY="42" />
+                                </Path.Data>
+                            </Path>
+                            <Path Stroke="#1F6FD6" StrokeThickness="24">
+                                <Path.Data>
+                                    <EllipseGeometry Center="128,128" RadiusX="84" RadiusY="84" />
+                                </Path.Data>
+                            </Path>
+                            <Path Data="M165.2,94.5 A50,50 0 1 0 165.2,161.5" Stroke="#1F6FD6" StrokeThickness="20" />
+                            <Path
+                                Fill="#1F6FD6"
+                                Data="M114.05,145.5 L123.25,110.5 H134.75 L143.95,145.5 H137.15 L135.25,137.8 H122.75 L120.85,145.5 Z M124.3,131.7 H133.7 L129.45,114.65 H128.55 Z M145.15,145.5 V139.7 H149.75 V116.3 H145.15 V110.5 H159.55 Q166.6,110.5 170.28,114.08 Q173.95,117.65 173.95,124.7 V131.3 Q173.95,138.35 170.28,141.93 Q166.6,145.5 159.55,145.5 Z M156.35,139.5 H159.65 Q163.65,139.5 165.5,137.4 Q167.35,135.3 167.35,131.5 V124.5 Q167.35,120.65 165.5,118.58 Q163.65,116.5 159.65,116.5 H156.35 Z"
+                            />
+                        </Canvas>
+                    </Viewbox>
+                    <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="OpenCAD2D" FontSize="20" FontWeight="Bold" />
+                        <TextBlock Text="2D CAD for Windows" Foreground="{StaticResource GhTextMuted}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding Rows}" Margin="0,12,0,0" IsTabStop="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type local:AboutRow}">
+                            <Grid Margin="0,3">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="28*" />
+                                    <ColumnDefinition Width="72*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Name}" Foreground="{StaticResource GhTextMuted}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock
+                    Grid.Row="2"
+                    Text="Licence and third-party notices"
+                    FontWeight="SemiBold"
+                    Margin="0,12,0,12"
+                />
+
+                <TextBox
+                    x:Name="Notices"
+                    Grid.Row="3"
+                    Style="{StaticResource BlockBox}"
+                    Text="{Binding Text, Mode=OneWay}"
+                    IsReadOnly="True"
+                    AcceptsReturn="True"
+                    TextWrapping="Wrap"
+                    VerticalScrollBarVisibility="Visible"
+                    VerticalContentAlignment="Top"
+                    Height="Auto"
+                    Padding="10,8,4,8"
+                    FontSize="11"
+                    Foreground="#C9D1DB"
+                    TabIndex="0"
+                    AutomationProperties.Name="Licence and third-party notices"
+                />
+            </Grid>
+        </DockPanel>
+    </Border>
+</Window>

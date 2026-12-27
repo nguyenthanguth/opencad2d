@@ -4,6 +4,20 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** ABOUT, and **About OpenCAD2D** in the Help menu: the versions, the licence and the third-party notices, with Copy.
+
+**FIXED.** `THIRD-PARTY-NOTICES.md` names everything the setup and the packages carry: SkiaSharp with Skia and HarfBuzz,
+Roslyn, the .NET runtime and libraries, the code of Clipper2 and ACadSharp inside GeometryHelper and the scripts of the help
+pages; the `OpenCAD2D.Core` package carries the file.
+
+**NEW.** Publish has **Copy Selected Sheets**, and its list takes several sheets for Remove, Move Up and Move Down.
+
+**NEW.** The Blocks palette has **Favorites**: a star on a block and on a folder, a tab of them in every drawing, and Insert,
+Redefine and Remove from Favorites on each.
+
+**NEW.** LAYOUTWIZARD, the Create Layout wizard: plotter, sheet, a title block as a block or an Xref, one viewport, the four
+engineering views or an array, and their place; two title blocks of OpenCAD2D's own, A3 and A1.
+
 **FIXED.** A preview of a drawing file that cannot be made (External References, DesignCenter, tool palettes) always says
 why in the log, with the exception's type and stack; a failure outside the reading itself was logged nowhere.
 

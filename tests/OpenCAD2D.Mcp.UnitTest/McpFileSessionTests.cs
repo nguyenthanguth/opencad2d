@@ -114,6 +114,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "insert_block_with_attributes",
                 "join",
                 "last_errors",
+                "layout_wizard",
                 "lengthen",
                 "list_blocks",
                 "list_dimension_styles",

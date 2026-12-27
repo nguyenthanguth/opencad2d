@@ -41,6 +41,41 @@ namespace OpenCAD2D
     }
 
     /// <summary>
+    /// A block marked as a favorite of the Blocks palette: the drawing it is in and its name, <c>D:\Library\Doors.dwg</c> and
+    /// <c>DOOR_900</c>. It is no copy: the drawing is read again when the block is shown or inserted.
+    /// </summary>
+    public sealed class GlobalFavoriteBlock
+    {
+        /// <summary>Makes a favorite block.</summary>
+        /// <param name="path">The full path of the drawing.</param>
+        /// <param name="block">The name of the block.</param>
+        /// <exception cref="ArgumentException">Thrown when the path or the name is empty.</exception>
+        public GlobalFavoriteBlock(string path, string block)
+        {
+            Path = string.IsNullOrWhiteSpace(path)
+                ? throw new ArgumentException("A favorite block needs the drawing it is in.", nameof(path))
+                : path.Trim();
+            Block = string.IsNullOrWhiteSpace(block)
+                ? throw new ArgumentException("A favorite block needs a name.", nameof(block))
+                : block.Trim();
+        }
+
+        /// <summary>Gets the full path of the drawing the block is in.</summary>
+        public string Path { get; }
+
+        /// <summary>Gets the name of the block.</summary>
+        public string Block { get; }
+
+        /// <summary>Gets whether this is the block of a drawing, letters of either case alike.</summary>
+        internal bool Is(string path, string block) =>
+            string.Equals(Path, path?.Trim(), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Block, block?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        /// <inheritdoc/>
+        public override string ToString() => Block + " (" + Path + ")";
+    }
+
+    /// <summary>
     /// A command name typed wrongly and the command typed next, with how many times that has happened: once it has happened
     /// <see cref="GlobalSettings.AutoCorrectAfter"/> times, the command line offers the command first when the misspelling is
     /// typed again, as AutoCAD's AutoCorrect does. LIEN typed three times, each followed by LINE, has LINE offered for LIEN.
@@ -606,6 +641,137 @@ namespace OpenCAD2D
             copy._pixelSizes = new List<CadPaper>(_pixelSizes);
             copy._lastUpdateCheck = _lastUpdateCheck;
             copy._skippedUpdateVersion = _skippedUpdateVersion;
+            copy._favoriteBlocks = new List<GlobalFavoriteBlock>(_favoriteBlocks);
+            copy._favoriteFolders = new List<string>(_favoriteFolders);
+        }
+
+        private List<GlobalFavoriteBlock> _favoriteBlocks = new List<GlobalFavoriteBlock>();
+        private List<string> _favoriteFolders = new List<string>();
+
+        /// <summary>
+        /// Gets the favorite blocks of the Blocks palette, in the order they were added. The app keeps them as it keeps the
+        /// recent files: Global settings' Reset to defaults and Import do not touch them.
+        /// </summary>
+        public IReadOnlyList<GlobalFavoriteBlock> FavoriteBlocks => _favoriteBlocks.AsReadOnly();
+
+        /// <summary>Gets the favorite folders of drawings of the Blocks palette, in the order they were added; kept as <see cref="FavoriteBlocks"/> are.</summary>
+        public IReadOnlyList<string> FavoriteFolders => _favoriteFolders.AsReadOnly();
+
+        /// <summary>Gets whether a block of a drawing is a favorite, letters of either case alike.</summary>
+        /// <param name="path">The full path of the drawing.</param>
+        /// <param name="block">The name of the block.</param>
+        /// <returns>Whether it is listed.</returns>
+        public bool IsFavoriteBlock(string path, string block) => _favoriteBlocks.Any(f => f.Is(path, block));
+
+        /// <summary>Lists a block of a drawing as a favorite, last; one listed already stays where it is.</summary>
+        /// <param name="path">The full path of the drawing.</param>
+        /// <param name="block">The name of the block.</param>
+        /// <exception cref="ArgumentException">Thrown when the path or the name is empty.</exception>
+        public void AddFavoriteBlock(string path, string block)
+        {
+            var favorite = new GlobalFavoriteBlock(path, block);
+
+            if (!IsFavoriteBlock(favorite.Path, favorite.Block))
+            {
+                _favoriteBlocks.Add(favorite);
+            }
+        }
+
+        /// <summary>Takes a block of a drawing off the favorites.</summary>
+        /// <param name="path">The full path of the drawing.</param>
+        /// <param name="block">The name of the block.</param>
+        /// <returns>Whether it was listed.</returns>
+        public bool RemoveFavoriteBlock(string path, string block) =>
+            _favoriteBlocks.RemoveAll(f => f.Is(path, block)) > 0;
+
+        /// <summary>Gets whether a folder is a favorite, letters of either case alike.</summary>
+        /// <param name="folder">The full path of the folder.</param>
+        /// <returns>Whether it is listed.</returns>
+        public bool IsFavoriteFolder(string folder) =>
+            _favoriteFolders.Contains(folder?.Trim(), StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Lists a folder of drawings as a favorite, last; one listed already stays where it is.</summary>
+        /// <param name="folder">The full path of the folder.</param>
+        /// <exception cref="ArgumentException">Thrown when the path is empty.</exception>
+        public void AddFavoriteFolder(string folder)
+        {
+            if (string.IsNullOrWhiteSpace(folder))
+            {
+                throw new ArgumentException("A favorite folder needs a path.", nameof(folder));
+            }
+
+            if (!IsFavoriteFolder(folder))
+            {
+                _favoriteFolders.Add(folder.Trim());
+            }
+        }
+
+        /// <summary>Takes a folder off the favorites.</summary>
+        /// <param name="folder">The full path of the folder.</param>
+        /// <returns>Whether it was listed.</returns>
+        public bool RemoveFavoriteFolder(string folder) =>
+            _favoriteFolders.RemoveAll(f => string.Equals(f, folder?.Trim(), StringComparison.OrdinalIgnoreCase)) > 0;
+
+        private void WriteFavorites(JsonText w)
+        {
+            w.OpenList("favoriteBlocks");
+
+            foreach (GlobalFavoriteBlock favorite in _favoriteBlocks)
+            {
+                w.Open(null);
+                w.Value("path", favorite.Path);
+                w.Value("block", favorite.Block);
+                w.Close();
+            }
+
+            w.CloseList();
+            w.OpenList("favoriteFolders");
+
+            foreach (string folder in _favoriteFolders)
+            {
+                w.Value(null, folder);
+            }
+
+            w.CloseList();
+        }
+
+        private void ReadFavorites(JsonObject root, string path)
+        {
+            if (root.Get("favoriteBlocks") is JsonArray blocks)
+            {
+                foreach (object entry in blocks)
+                {
+                    var item = entry as JsonObject;
+
+                    if (
+                        item != null
+                        && TryScalarText(item.Get("path"), out string file)
+                        && TryScalarText(item.Get("block"), out string block)
+                        && !string.IsNullOrWhiteSpace(file)
+                        && !string.IsNullOrWhiteSpace(block)
+                    )
+                    {
+                        AddFavoriteBlock(file, block);
+                    }
+                    else
+                    {
+                        GeometryHelperLog.Warn(
+                            "GlobalSettings: a favorite block of " + path + " is not valid; it is left out."
+                        );
+                    }
+                }
+            }
+
+            if (root.Get("favoriteFolders") is JsonArray folders)
+            {
+                foreach (object entry in folders)
+                {
+                    if (TryScalarText(entry, out string folder) && !string.IsNullOrWhiteSpace(folder))
+                    {
+                        AddFavoriteFolder(folder);
+                    }
+                }
+            }
         }
 
         private int IndexOfRecent(string path)
@@ -629,6 +795,7 @@ namespace OpenCAD2D
 
         private void WriteInputAndRecords(JsonText w)
         {
+            WriteFavorites(w);
             w.Open("input");
             w.Value("autoComplete", AutoComplete);
             w.Value("autoCorrect", AutoCorrect);
@@ -857,6 +1024,7 @@ namespace OpenCAD2D
             }
 
             OrderRecent();
+            ReadFavorites(root, path);
 
             // The content types of Input Search Options: the list read whole, or left at its default with a Warn.
             if (root.ContainsKey("contentTypes"))

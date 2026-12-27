@@ -1048,6 +1048,8 @@ namespace OpenCAD2D.Wpf
             ["PARAMETERS"] = "Parameters Manager palette",
             ["PARAMETERSCLOSE"] = "Close the Parameters Manager palette",
             ["CHAMFER"] = "Bevel the corner of two lines",
+            ["LAYOUTWIZARD"] = "Make a layout step by step: sheet, title block, viewports",
+            ["ABOUT"] = "Versions, licence and third-party notices",
             ["CHECKUPDATES"] = "Check for a newer OpenCAD2D, download and install it",
             ["CHANGE"] = "Change points or properties of objects",
             ["CLASSICGROUP"] = "Object Grouping dialog",

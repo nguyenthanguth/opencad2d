@@ -33,6 +33,8 @@ namespace OpenCAD2D.Wpf
             InitializeComponent();
             DataContext = model;
             ShowTab(tab);
+            // A drawing saved since the tiles were listed has a file now: its blocks can be favorites.
+            Root.MouseEnter += (sender, e) => Model.Restar();
         }
 
         /// <summary>Gets the view model.</summary>
@@ -123,6 +125,7 @@ namespace OpenCAD2D.Wpf
         {
             CurrentTab.IsChecked = tab == "Current drawing";
             RecentTab.IsChecked = tab == "Recent";
+            FavoritesTab.IsChecked = tab == "Favorites";
             OtherTab.IsChecked = tab == "Other drawing";
             Model.Tab = tab;
         }
@@ -246,7 +249,19 @@ namespace OpenCAD2D.Wpf
 
         private void OnTile(object sender, RoutedEventArgs e)
         {
-            if (((FrameworkElement)sender).DataContext is BlockTileViewModel tile && Model.Choose(tile))
+            if (((FrameworkElement)sender).DataContext is BlockTileViewModel tile)
+            {
+                Take(tile);
+            }
+        }
+
+        // A tile clicked, or Insert of its menu: a block is inserted; a folder or a drawing is shown.
+        private void Take(BlockTileViewModel tile)
+        {
+            bool chosen = Model.Choose(tile);
+            OtherTab.IsChecked = Model.Tab == "Other drawing";
+
+            if (chosen)
             {
                 _main?.InsertFromPalette(Model.Request);
                 Model.RefreshRecent();
@@ -254,6 +269,77 @@ namespace OpenCAD2D.Wpf
                 // The command goes on at the drawing: the window's command line and the canvas take what is typed next.
                 Owner?.Activate();
                 CadPaletteFrame.Of(Root)?.ReturnKeyboard?.Invoke();
+            }
+        }
+
+        private void OnStar(object sender, RoutedEventArgs e) =>
+            Model.ToggleFavorite(((FrameworkElement)sender).DataContext as BlockTileViewModel);
+
+        private void OnFolderStar(object sender, RoutedEventArgs e) => Model.ToggleFolderFavorite();
+
+        private void OnFavoritesLink(object sender, RoutedEventArgs e) => Model.ShowFavorites();
+
+        // S is the tile's star; Del takes a favorite off the Favorites tab. The menu key opens the menu by itself.
+        private void OnTileKey(object sender, KeyEventArgs e)
+        {
+            if (!(((FrameworkElement)sender).DataContext is BlockTileViewModel tile))
+            {
+                return;
+            }
+
+            if (
+                Keyboard.Modifiers == ModifierKeys.None
+                && (e.Key == Key.S || (e.Key == Key.Delete && Model.IsFavorites && tile.IsFavorite))
+            )
+            {
+                Model.ToggleFavorite(tile);
+                e.Handled = true;
+            }
+        }
+
+        private void OnTileMenu(object sender, ContextMenuEventArgs e)
+        {
+            var button = (Button)sender;
+
+            if (button.DataContext is BlockTileViewModel tile)
+            {
+                Fill(button.ContextMenu, tile);
+                e.Handled = button.ContextMenu.Items.Count == 0;
+            }
+        }
+
+        /// <summary>Fills a tile's right-click menu for the tab shown.</summary>
+        internal void Fill(ContextMenu menu, BlockTileViewModel tile)
+        {
+            menu.Items.Clear();
+
+            void Add(string header, Action click, bool enabled = true)
+            {
+                var item = new MenuItem { Header = header, IsEnabled = enabled };
+                item.Click += (s, e) => click();
+                menu.Items.Add(item);
+            }
+
+            if (tile.Kind == BlockTileKind.Drawing)
+            {
+                Add("Open", () => Take(tile));
+                return;
+            }
+
+            Add(tile.Kind == BlockTileKind.Folder ? "Open" : "Insert", () => Take(tile), !tile.IsMissing);
+
+            if (Model.IsFavorites && tile.Kind == BlockTileKind.Block)
+            {
+                Add("Redefine", () => _main?.RedefineFromFavorite(tile.Path, tile.Name), Model.CanRedefine(tile));
+            }
+
+            if (tile.HasStar)
+            {
+                Add(
+                    tile.IsFavorite ? "Remove from Favorites" : "Add to Favorites",
+                    () => Model.ToggleFavorite(tile),
+                    tile.CanStar
+                );
             }
         }
 

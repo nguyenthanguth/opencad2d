@@ -30,13 +30,18 @@
         />
     </ItemGroup>
 
+    <!-- The notices go with every copy of what they cover, the English word list inside this DLL among it. -->
+    <ItemGroup>
+        <None Include="THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+
     <!--
     The default support folders, beside OpenCAD2D.Core.dll in the output of every project that uses it; in the package as
     content files that a project referencing it copies to its output the same way.
   -->
     <ItemGroup>
         <None
-            Update="Fonts\**;Hatches\**;Linetypes\**;Lisps\**;Pythons\**;Plugins\**;DrawingTemplates\**;SheetSetExamples\**"
+            Update="Fonts\**;Hatches\**;Linetypes\**;Lisps\**;Pythons\**;Plugins\**;DrawingTemplates\**;SheetSetExamples\**;TitleBlocks\**"
             CopyToOutputDirectory="PreserveNewest"
             Pack="true"
             PackageCopyToOutput="true"

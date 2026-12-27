@@ -1941,6 +1941,13 @@ them again, after asking. Silent installs take the same switches as any
 Inno Setup: `OpenCAD2D-Setup-5.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
 association and no desktop shortcut.
 
+### ABOUT
+
+**ABOUT**, or **About OpenCAD2D** in the Help menu of the title bar, shows the versions of the app, of GeometryHelper (with
+the commit it was built from), of .NET and of Windows, the licence, and the whole text of the licence and of the third-party
+notices, which the setup also installs beside `OpenCAD2D.exe` as `THIRD-PARTY-NOTICES.md`. **Copy** puts those rows, as
+`Product: OpenCAD2D 5.1.0` lines, and the whole text on the clipboard. ABOUT needs no drawing open.
+
 ### Updates
 
 OpenCAD2D can look for a newer release and, when you say so, download and install it. It asks GitHub for the latest

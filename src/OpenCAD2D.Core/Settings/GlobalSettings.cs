@@ -2122,6 +2122,12 @@ namespace OpenCAD2D
         {
             if (entry is JsonObject item)
             {
+                // Several favorite blocks are of one drawing.
+                if (list == "favoriteBlocks")
+                {
+                    return (item.Get("path") + "\n" + item.Get("block")).ToUpperInvariant();
+                }
+
                 string named = item.Get("name") as string ?? item.Get("path") as string;
                 return (named ?? item.Get("typed") + "\n" + item.Get("command")).ToUpperInvariant();
             }

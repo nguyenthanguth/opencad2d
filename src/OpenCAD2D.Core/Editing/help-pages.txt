@@ -69,6 +69,7 @@
 -XLIST editing.html#breakline-exoffset-xlist--xlist-dimex-dimim-blocktoxref--blocktoxref-layoutmerge--layoutmerge-and-revert
 -XREF editing.html#the-commands
 3DPOLY editing.html#the-commands
+ABOUT app.html#about
 ADCCLOSE editing.html#the-commands
 ADCENTER editing.html#the-commands
 ADDSELECTED editing.html#copys-options-selectsimilar-addselected-and-the-text-window
@@ -310,6 +311,7 @@ LAYOFF editing.html#the-commands
 LAYON editing.html#the-commands
 LAYOUT editing.html#the-commands
 LAYOUTMERGE editing.html#breakline-exoffset-xlist--xlist-dimex-dimim-blocktoxref--blocktoxref-layoutmerge--layoutmerge-and-revert
+LAYOUTWIZARD plot.html#layoutwizard
 LAYTHW editing.html#the-commands
 LAYTRANS editing.html#laywalk-and-laytrans
 LAYULK editing.html#the-commands

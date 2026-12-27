@@ -132,6 +132,9 @@ namespace OpenCAD2D.Wpf
                 case "CHECKUPDATES":
                     OpenCheckForUpdates();
                     return true;
+                case "ABOUT":
+                    OpenAbout();
+                    return true;
                 case "HELP":
                     HelpWithoutDocument();
                     return true;
