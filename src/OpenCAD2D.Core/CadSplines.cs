@@ -169,6 +169,36 @@ namespace OpenCAD2D
             return true;
         }
 
+        /// <summary>
+        /// The parameters a spline is worked through piece by piece from <paramref name="from"/> to <paramref name="to"/>: the
+        /// two ends and every knot between them, each once, in the order they are passed. A cubic of the knots 0, 0, 0, 0, 10,
+        /// 25, 25, 25, 25 run from 0 to 25 gives 0, 10 and 25; within one span the spline is one polynomial (or rational).
+        /// </summary>
+        internal static List<double> KnotBreaks(DxfSpline spline, double from, double to)
+        {
+            double slack = Math.Abs(to - from) * 1E-9;
+            double low = Math.Min(from, to) + slack;
+            double high = Math.Max(from, to) - slack;
+            var breaks = new List<double> { Math.Min(from, to) };
+
+            foreach (double knot in spline.Knots)
+            {
+                if (knot > low && knot < high && knot - breaks[breaks.Count - 1] > slack)
+                {
+                    breaks.Add(knot);
+                }
+            }
+
+            breaks.Add(Math.Max(from, to));
+
+            if (to < from)
+            {
+                breaks.Reverse();
+            }
+
+            return breaks;
+        }
+
         // The first and the last knot stand once more than the degree.
         private static bool Clamped(List<double> knots, int degree) =>
             degree > 0

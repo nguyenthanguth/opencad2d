@@ -51861,6 +51861,30 @@
             </para>
             </remarks>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgReader.Recover(System.String,System.IProgress{System.Double},System.Threading.CancellationToken,GeometryHelper.Dxf.DxfRepairReport@)">
+            <summary>
+            Opens a damaged DWG file from a path as <see cref="M:GeometryHelper.Dwg.DwgReader.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)"/> does, telling how far it
+            has got and giving it up when a token says so.
+            </summary>
+            <param name="path">The path of the file.</param>
+            <param name="progress">
+            Told how far the recovery has got, a share from 0 to 1 in thousandths, never going back, and 1 once the drawing is
+            recovered; null tells no one. It is told one call at a time, not always on the thread of the call: the objects of
+            a large file are read on several threads, each of which tells. What it throws comes out of the call, which then
+            gives no drawing.
+            </param>
+            <param name="stop">
+            What stops the recovery. It is looked at as the file is unpacked, read, repaired and audited; a stopped recovery
+            gives no drawing.
+            </param>
+            <param name="report">What was found wrong and what was done, in the order it was found.</param>
+            <returns>The drawing; never null. It has no file name of its own, and saving it writes a DXF.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the path is null.</exception>
+            <exception cref="T:System.IO.IOException">Thrown when the file cannot be read.</exception>
+            <exception cref="T:System.FormatException">Thrown when the data is not a DWG, or not one object of the drawing can be read.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when the DWG is of a version that is not read, or is protected by a password.</exception>
+            <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before the drawing is recovered.</exception>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgReader.Recover(System.IO.Stream,GeometryHelper.Dxf.DxfRepairReport@)">
             <summary>
             Opens a damaged DWG file from a stream, from where the stream stands to its end, as
@@ -51873,10 +51897,32 @@
             <exception cref="T:System.FormatException">Thrown when the data is not a DWG, or not one object of the drawing can be read.</exception>
             <exception cref="T:System.NotSupportedException">Thrown when the DWG is of a version that is not read, or is protected by a password.</exception>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgReader.Recover(System.IO.Stream,System.IProgress{System.Double},System.Threading.CancellationToken,GeometryHelper.Dxf.DxfRepairReport@)">
+            <summary>
+            Opens a damaged DWG file from a stream as <see cref="M:GeometryHelper.Dwg.DwgReader.Recover(System.IO.Stream,GeometryHelper.Dxf.DxfRepairReport@)"/> does, telling how far
+            it has got and giving it up when a token says so, as
+            <see cref="M:GeometryHelper.Dwg.DwgReader.Recover(System.String,System.IProgress{System.Double},System.Threading.CancellationToken,GeometryHelper.Dxf.DxfRepairReport@)"/> does.
+            </summary>
+            <param name="stream">The stream; it is read to its end and left open.</param>
+            <param name="progress">Told how far the recovery has got, a share from 0 to 1; null tells no one.</param>
+            <param name="stop">What stops the recovery; a stopped one gives no drawing.</param>
+            <param name="report">What was found wrong and what was done, in the order it was found.</param>
+            <returns>The drawing; never null. It has no file name of its own, and saving it writes a DXF.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the stream is null.</exception>
+            <exception cref="T:System.FormatException">Thrown when the data is not a DWG, or not one object of the drawing can be read.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when the DWG is of a version that is not read, or is protected by a password.</exception>
+            <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before the drawing is recovered.</exception>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgReader.Recover(System.Byte[],System.String,GeometryHelper.Dxf.DxfReadOptions,System.Threading.CancellationToken,GeometryHelper.Dxf.DxfRepairReport@)">
             <summary>
             Recovers a DWG as <see cref="M:GeometryHelper.Dwg.DwgReader.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)"/> does, reading it with
             <paramref name="options"/> and giving it up with an <see cref="T:System.OperationCanceledException"/> when the token says so.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgReader.Recover(System.Byte[],System.String,GeometryHelper.Dxf.DxfReadOptions,System.IProgress{System.Double},System.Threading.CancellationToken,GeometryHelper.Dxf.DxfRepairReport@)">
+            <summary>
+            As <see cref="M:GeometryHelper.Dwg.DwgReader.Recover(System.Byte[],System.String,GeometryHelper.Dxf.DxfReadOptions,System.Threading.CancellationToken,GeometryHelper.Dxf.DxfRepairReport@)"/>, telling how far
+            it has got.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgRecord">
@@ -52041,6 +52087,21 @@
             What the recovery of a DWG file found and did: each thing as a <see cref="T:GeometryHelper.Dxf.DxfRepair"/>, in the order it was found, and
             the stop the recovery obeys.
             </summary>
+        </member>
+        <member name="P:GeometryHelper.Dwg.DwgSalvage.WalkLooks">
+            <summary>How often the walk over the objects has looked at the token.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dwg.DwgSalvage.MapLooks">
+            <summary>How often the loops over the map of the objects have looked at the token.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSalvage.LookInWalk">
+            <summary>A look at the token from the walk over the objects.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgSalvage.LookInMap">
+            <summary>A look at the token from a loop over the map of the objects.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dwg.DwgSalvage.Steps">
+            <summary>Where the walk over the objects tells how far it is; null for no one.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgSalvage.WrongCheckSum(System.String)">
             <summary>A part whose check sum is wrong, read past it.</summary>
@@ -53342,7 +53403,7 @@
         <member name="T:GeometryHelper.Dwg.DwgTranscoder.DwgSalvaged">
             <summary>A damaged file on its way to DXF: what is found wrong is told to the log it carries.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgTranscoder.Recovered(GeometryHelper.Dwg.DwgContainer,GeometryHelper.Dwg.DwgSalvage,System.Threading.CancellationToken,System.Int32@,GeometryHelper.Dxf.DxfColor@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject}@,System.Collections.Generic.IReadOnlyDictionary{System.String,System.Int32}@,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfUnread}@,System.Int32@,System.Collections.Generic.Dictionary{System.UInt64,GeometryHelper.Dwg.DwgMTextSize}@,System.Collections.Generic.IList{System.String})">
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.Recovered(GeometryHelper.Dwg.DwgContainer,GeometryHelper.Dwg.DwgSalvage,System.Threading.CancellationToken,System.Int32@,GeometryHelper.Dxf.DxfColor@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.List{GeometryHelper.Dwg.DwgRawObject}@,System.Collections.Generic.IReadOnlyDictionary{System.String,System.Int32}@,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfUnread}@,System.Int32@,System.Collections.Generic.Dictionary{System.UInt64,GeometryHelper.Dwg.DwgMTextSize}@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps)">
             <summary>
             The DXF of the parts of a file for its recovery: of a damaged one, what is found told to <paramref name="log"/>;
             where that is null, of a sound one.
@@ -53575,6 +53636,15 @@
             <see cref="M:GeometryHelper.Geometry.GeoPolygonArc2.IsSimple(GeometryHelper.Tolerance)"/>, <see cref="T:GeometryHelper.Core.ArcChain2"/> and <see cref="T:GeometryHelper.Core.Ellipse2"/>.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.AcisBody.CheckSimpleChords(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},GeometryHelper.Dxf.AcisVec,System.Double,System.String,System.String)">
+            <summary>
+            Refuses a loop with a spline that crosses itself, or comes back to within the tolerance of where it has been, as
+            AutoCAD's REGION refuses a self-intersection and a vertex of degree greater than two. The loop is walked as chords
+            that stray from it by half the tolerance at most; two chords that cross are a fault, and two that only come near
+            are one where the loop turns by more than a quarter turn between them, so that a spline that leaves a line or
+            another spline smoothly is not one.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.AcisBody.Turn(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.AcisCurve})">
             <summary>The area vector of a closed loop, counter-clockwise positive along the direction it points.</summary>
         </member>
@@ -53587,7 +53657,7 @@
         <member name="M:GeometryHelper.Dxf.AcisBody.Centre(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},GeometryHelper.Dxf.AcisVec)">
             <summary>A point of the plane near the middle of a loop: the bounding box midpoint of its ends (or centre for a whole ellipse), projected onto the plane.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.AcisBody.Chain(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Double,System.String)">
+        <member name="M:GeometryHelper.Dxf.AcisBody.Follow(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Double)">
             <summary>
             Orders edges into one closed loop: from the first, each next edge is the one that starts (or, turned over, ends) where
             the last stopped, until the loop returns to its first point. A whole ellipse is a loop of itself.
@@ -53599,6 +53669,13 @@
             shell of its own (AutoCAD keeps two separate faces, as the two pieces of a union of regions far apart, each in a lump)
             holding the face on its plane, and for each loop its coedges, their edges and curves, and the vertices and points,
             numbered as ASM numbers them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisBody.SplineText(GeometryHelper.Dxf.AcisCurve)">
+            <summary>
+            The data of an intcurve of a spline as AutoCAD 2021 writes it for an exact curve, one line of words: the curve, no
+            surfaces and no parameter curves, then where its first, second and third derivatives jump, the knots of the degree's
+            multiplicity down to two less.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.AcisBody.EdgeEnds">
@@ -53613,7 +53690,7 @@
         <member name="T:GeometryHelper.Dxf.AcisBoolean">
             <summary>
             The union, difference and intersection of planar bodies (regions in one plane), keeping arcs and ellipses as arcs and
-            ellipses where it can.
+            ellipses where it can, and splines as the pieces of them.
             </summary>
             <remarks>
             <para>
@@ -53623,6 +53700,9 @@
             chord, and so the curve, it lies on. A run of edges on one curve is one line, arc or ellipse again, its ends the exact
             meeting of the two curves it lies between (found by Newton's method from the point the booleans gave) or the end of an
             input curve where it is within the point tolerance of one. A whole circle or ellipse that no cut touched stays one edge.
+            A spline is cut where <see cref="T:GeometryHelper.Dxf.AcisFlat"/> says, each chord knowing its parameters; a run on it is the piece of the
+            spline between the two meetings, cut by putting knots in. As AutoCAD does, a closed spline is left in two where the
+            answer goes over its seam.
             </para>
             <para>
             An edge that lies on no chord (the booleans moved a point further than the tolerance) is kept straight.
@@ -53638,8 +53718,14 @@
         <member name="T:GeometryHelper.Dxf.AcisBoolean.Chord">
             <summary>A straight piece of an input curve: the two points and the curve it lies on.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.AcisBoolean.Chord.From">
+            <summary>The parameters of the two points on a spline.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.AcisBoolean.Sources">
             <summary>Everything the pieces of the answer are traced back to: the input curves, their chords and an index over the chords.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.AcisBoolean.Sources.SplineChords">
+            <summary>The first chord of each spline and the one after its last, by the number of its curve.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.AcisBoolean.Sources.Index(System.Double)">
             <summary>Builds a multi-scale grid index over the chords so both fine arcs and medium/long polygon edges resolve in O(1) cell lookups.</summary>
@@ -53678,6 +53764,13 @@
         <member name="T:GeometryHelper.Dxf.AcisBoolean.Piece">
             <summary>One edge of a loop of the answer: where it runs from and to (the loop's points), the curve it lies on (-1 for none) and whether it runs with that chord.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.AcisBoolean.Followed(GeometryHelper.Geometry.GeoFace2,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve}},System.Double)">
+            <summary>
+            The face of the edges traced back where splines are among the curves, checked against the face of chords they were
+            traced from: each side of it is within the tolerance of its curve, so their areas are within the tolerance along
+            the outline of each other. An answer that is not is refused rather than given with a wrong area.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.AcisBoolean.Corner(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2})">
             <summary>The lower left corner of the box of a loop.</summary>
         </member>
@@ -53687,13 +53780,19 @@
             input curve is that curve between the two points the run ends at, a side on none a line.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.AcisBoolean.Part(GeometryHelper.Dxf.AcisCurve,GeometryHelper.Dxf.AcisBoolean.Piece,GeometryHelper.Dxf.AcisBoolean.Piece,GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec,System.Boolean,GeometryHelper.Dxf.AcisBoolean.Sources)">
+            <summary>
+            The piece of an input spline a run of sides follows, between two points: from the parameter of the first to that of
+            the second, found near the sides at the run's ends.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.AcisBoolean.Arc(GeometryHelper.Dxf.AcisCurve,System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint2},System.Int32[],GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisBoolean.Frame)">
             <summary>
             The arc of an input ellipse a run of sides follows, between two points: from the parameter of the first to that of the
             second, turning as the sides do (the sweep nearest the sum of the sides' own turns).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.AcisBoolean.Meet(GeometryHelper.Dxf.AcisVec,System.Int32,System.Int32,GeometryHelper.Dxf.AcisBoolean.Sources,System.Double)">
+        <member name="M:GeometryHelper.Dxf.AcisBoolean.Meet(GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec,System.Int32,System.Int32,GeometryHelper.Dxf.AcisBoolean.Sources,System.Double,System.Int32,System.Int32)">
             <summary>
             Where two runs meet: the end of an input curve within half the point tolerance of the point the booleans gave, else the
             meeting of the two curves nearest that point, else the point as it is.
@@ -53701,7 +53800,8 @@
         </member>
         <member name="T:GeometryHelper.Dxf.AcisCurve">
             <summary>
-            One edge of a planar body: a line, or an arc of an ellipse (a circle is the ellipse of ratio 1), as ACIS holds it. The
+            One edge of a planar body: a line, an arc of an ellipse (a circle is the ellipse of ratio 1) or a spline, as ACIS holds
+            it. A spline runs from <see cref="P:GeometryHelper.Dxf.AcisCurve.T0"/> to <see cref="P:GeometryHelper.Dxf.AcisCurve.T1"/>, the ends of its own knots. The
             ellipse is its <see cref="P:GeometryHelper.Dxf.AcisCurve.Center"/>, its <see cref="P:GeometryHelper.Dxf.AcisCurve.Normal"/>, its <see cref="P:GeometryHelper.Dxf.AcisCurve.Major"/> axis (the vector to the
             farthest point, its length the major radius) and its <see cref="P:GeometryHelper.Dxf.AcisCurve.Ratio"/> of minor to major; the point at the parameter
             t is <c>Center + Major cos t + (Normal x Major) Ratio sin t</c>, so the curve runs counter-clockwise about its normal as
@@ -53713,9 +53813,22 @@
         </member>
         <member name="P:GeometryHelper.Dxf.AcisCurve.AgainstEdge">
             <summary>
-            For a line, whether its loop runs against the direction of its edge (the coedge is reversed): AutoCAD's Explode gives the
-            line in the direction of its edge, so a box whose loop runs up a side its edge runs down is exploded to a line down it.
+            For a line or a spline, whether its loop runs against the direction of its edge (the coedge is reversed): AutoCAD's
+            Explode gives the line in the direction of its edge, so a box whose loop runs up a side its edge runs down is exploded
+            to a line down it. A spline turned over is turned over in this too, so that the edge keeps its direction.
             </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisCurve.Spline">
+            <summary>The spline of a spline edge, run as the loop runs; null for a line and an ellipse.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisCurve.IsSpline">
+            <summary>Whether the edge is a spline.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisCurve.IsConic">
+            <summary>Whether the edge is a line or an ellipse's arc, which have a closed form for everything asked of them.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisCurve.Closure">
+            <summary>For a spline, how ACIS has it: 0 open, 1 closed, 2 periodic.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.AcisCurve.Start">
             <summary>The first point of a line; of an ellipse its point at <see cref="P:GeometryHelper.Dxf.AcisCurve.T0"/>.</summary>
@@ -53731,6 +53844,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.AcisCurve.Line(GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec)">
             <summary>A line from one point to another.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisCurve.FromSpline(GeometryHelper.Dxf.AcisSpline,System.Int32,System.Boolean)">
+            <summary>A spline edge, run as its spline runs; <paramref name="closure"/> as ACIS has it, 0 open, 1 closed, 2 periodic.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.AcisCurve.Arc(GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec,System.Double)">
             <summary>
@@ -53828,13 +53944,26 @@
         <member name="M:GeometryHelper.Dxf.AcisMesh2.Split(System.Int32,System.Int32,System.Int32)">
             <summary>Splits an edge between two triangles at a corner in its middle; the edges made or turned.</summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.AcisFlat">
+            <summary>
+            The points a spline edge is cut at to be walked as chords. They lie at its knots and at multiples of powers of two of
+            its parameter, the power chosen by how the curve bends there, so that two splines that are pieces of one curve are cut
+            at the same points where both run, but by their ends.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisFlat.Parameters(GeometryHelper.Dxf.AcisSpline,System.Double)">
+            <summary>The parameters a spline is cut at, both its ends among them, the chords straying from it by <paramref name="sagitta"/> at most.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisFlat.Points(GeometryHelper.Dxf.AcisCurve,System.Double)">
+            <summary>The points of an edge's chords: a line its ends, a spline at <see cref="M:GeometryHelper.Dxf.AcisFlat.Parameters(GeometryHelper.Dxf.AcisSpline,System.Double)"/>, an arc by its own turn.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.AcisInput">
             <summary>The edges of a loop made from the entities of a drawing.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.AcisInput.From(GeometryHelper.Dxf.DxfCurve)">
             <summary>
             The edges of an entity, in the order it runs: a line one, an arc one, a circle or a whole ellipse one closed edge, a
-            polyline one for each segment.
+            polyline one for each segment, a spline one, closed where its ends meet.
             </summary>
             <exception cref="T:System.ArgumentException">Thrown for an entity that cannot be an edge of a flat loop.</exception>
         </member>
@@ -53887,6 +54016,9 @@
         <member name="M:GeometryHelper.Dxf.AcisRecord.Flag(System.Boolean,System.String,System.String)">
             <summary>A flag with the two words SAT gives it, the first for false: <c>forward</c> and <c>reversed</c>.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.AcisRecord.Raw(System.String)">
+            <summary>Words written into the SAT as they are: the data of a spline between its braces. Only SAT is written so.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.AcisRecord.Bound(System.Nullable{System.Double})">
             <summary>A bound of a curve or a surface: <c>I</c> where it has none, else <c>F</c> and its value.</summary>
         </member>
@@ -53894,7 +54026,7 @@
             <summary>A value of a record of ACIS data, of the kind its first letter gives.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.AcisField.#ctor(System.Char,GeometryHelper.Dxf.AcisRecord,System.Int64,System.Double,GeometryHelper.Dxf.AcisVec,System.String,System.String,System.String)">
-            <summary>p a pointer, i a whole number, d a real, P a position, V a direction, b a flag, s a text, B a bound.</summary>
+            <summary>p a pointer, i a whole number, d a real, P a position, V a direction, b a flag, s a text, r words as they are, B a bound.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.AcisWriter">
             <summary>
@@ -53930,8 +54062,8 @@
         <member name="T:GeometryHelper.Dxf.AcisReader">
             <summary>
             Reads the ACIS data of a REGION, as SAT text or as SAB bytes, into the planar body it holds: the faces on planes, their
-            loops of lines and arcs of ellipses. Anything else (a face on a cone or a spline, an edge that is a spline) is not read:
-            the data gives no body.
+            loops of lines, arcs of ellipses and splines. Anything else (a face on a cone or a spline) is not read: the data gives
+            no body.
             </summary>
             <content>
             The faces and edges of a body of any surfaces, read as far as they can be: what is not read is counted by name.
@@ -54075,6 +54207,16 @@
         </member>
         <member name="P:GeometryHelper.Dxf.AcisSpline.Weights">
             <summary>One weight to each point; null for a spline that is not rational.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisSpline.Length">
+            <summary>The length of the spline.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisSpline.AreaVector">
+            <summary>
+            Half the integral of the position crossed with its step along the spline, as <see cref="M:GeometryHelper.Dxf.AcisCurve.AreaVector"/> gives
+            it: span by span, by Gauss-Legendre of eight points, which is exact to a degree of eight, a rational span halved until
+            the halves agree with the whole.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.AcisSpline.ParameterOf(GeometryHelper.Dxf.AcisVec)">
             <summary>The parameter of the point of the spline nearest a point.</summary>
@@ -57789,7 +57931,7 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockTable.IsAnonymousName(System.String)">
             <summary>Whether a name is <c>*U</c>, <c>*D</c> or <c>*T</c>, letters of either case, which AutoCAD takes for an anonymous block it names itself.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Load">
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Load(System.Threading.CancellationToken)">
             <summary>Reads the table as the drawing is opened, so that model space and paper space stand for their records from the first.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTable.Adopted(GeometryHelper.Dxf.DxfFileBlock,GeometryHelper.Dxf.DxfItem)">
@@ -57820,7 +57962,7 @@
             at each time, as erasing that INSERT gives it back too.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Read">
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.Read(System.Threading.CancellationToken)">
             <summary>
             The blocks, read once: the BLOCK_RECORDs in their order, each with its block of the BLOCKS section, then the blocks
             no BLOCK_RECORD names; model space and paper space first where neither names them.
@@ -58806,8 +58948,11 @@
             Lets the entities appended to blocks added in code be put into the file's records together, for as long as the
             returned scope lives: the pictures of 2 000 dimensions drawn anew, ten entities a block. The blocks added in code
             share one list of records, so that each entity put in alone moves all that stand after its block; held, they go in
-            in one pass. What the drawing gives and saves is the same, byte for byte, and it may be read, saved and changed
-            inside the scope. A scope inside another does nothing.
+            in one pass. What the drawing gives and saves is the same, byte for byte, as with no scope, whatever is done inside it:
+            entities appended, erased, brought back by <see cref="M:GeometryHelper.Dxf.DxfDatabase.UneraseObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/>, moved, ordered, cloned, inserted or purged,
+            blocks added, renamed or erased, the drawing read, audited or saved, so that a caller need not end the scope for
+            any of them. A scope inside another does nothing. The drawing is for one thread while the scope lives, as a read
+            may then put what is held in place.
             </summary>
             <returns>The scope; dispose it to end the holding.</returns>
         </member>
@@ -61078,6 +61223,28 @@
             </para>
             </remarks>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,System.IProgress{System.Double},System.Threading.CancellationToken,GeometryHelper.Dxf.DxfRepairReport@)">
+            <summary>
+            Opens a damaged DXF file from a path as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)"/> does, telling how far it
+            has got and giving it up when a token says so.
+            </summary>
+            <param name="path">The path of the file.</param>
+            <param name="progress">
+            Told how far the recovery has got, a share from 0 to 1 in thousandths, never going back, and 1 once the drawing is
+            recovered; on the thread of the call; null tells no one. What it throws comes out of the call, which then gives no
+            drawing.
+            </param>
+            <param name="stop">
+            What stops the recovery. It is looked at as the file is read, repaired, opened and audited, so that a file of
+            1 000 000 entities is given up within 0.25 s; a stopped recovery gives no drawing.
+            </param>
+            <param name="report">What was found wrong and what was done, in the order it was found.</param>
+            <returns>The drawing; never null.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the path is null.</exception>
+            <exception cref="T:System.IO.IOException">Thrown when the file cannot be read.</exception>
+            <exception cref="T:System.FormatException">Thrown for a binary DXF.</exception>
+            <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before the drawing is recovered.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.IO.Stream,GeometryHelper.Dxf.DxfRepairReport@)">
             <summary>
             Opens a damaged DXF file from a stream, from where the stream stands to its end, as
@@ -61088,6 +61255,21 @@
             <returns>The drawing; never null.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the stream is null.</exception>
             <exception cref="T:System.FormatException">Thrown for a binary DXF.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.IO.Stream,System.IProgress{System.Double},System.Threading.CancellationToken,GeometryHelper.Dxf.DxfRepairReport@)">
+            <summary>
+            Opens a damaged DXF file from a stream as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.IO.Stream,GeometryHelper.Dxf.DxfRepairReport@)"/> does, telling how far
+            it has got and giving it up when a token says so, as
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,System.IProgress{System.Double},System.Threading.CancellationToken,GeometryHelper.Dxf.DxfRepairReport@)"/> does.
+            </summary>
+            <param name="stream">The stream; it is read to its end and left open.</param>
+            <param name="progress">Told how far the recovery has got, a share from 0 to 1; null tells no one.</param>
+            <param name="stop">What stops the recovery; a stopped one gives no drawing.</param>
+            <param name="report">What was found wrong and what was done, in the order it was found.</param>
+            <returns>The drawing; never null.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the stream is null.</exception>
+            <exception cref="T:System.FormatException">Thrown for a binary DXF.</exception>
+            <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before the drawing is recovered.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)">
             <summary>
@@ -61130,6 +61312,32 @@
             </para>
             </remarks>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean,System.IProgress{System.Double},System.Threading.CancellationToken)">
+            <summary>
+            Checks the drawing as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> does, telling how far it has got and giving it up when a token says
+            so.
+            </summary>
+            <param name="fix">Whether to fix what can be fixed in the drawing as it stands, as AUDIT's answer Yes.</param>
+            <param name="progress">
+            Told how far the audit has got, a share from 0 to 1 in thousandths, never going back, and 1 once it has ended; on
+            the thread of the call; null tells no one. It may read the drawing but must not change it. What it throws comes out
+            of the call: before the first change the audit gives up and the drawing is as it was, after it the audit ends first,
+            so that the drawing is never half fixed; either way the callback is not called again.
+            </param>
+            <param name="stop">
+            What stops the audit. It is looked at while the drawing is read and searched, so that a drawing of 1 000 000
+            entities is given up within 0.25 s; not once the drawing is being changed, which is then done to the end.
+            </param>
+            <returns>What was found, each fixed or not, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> gives it.</returns>
+            <remarks>
+            <para>
+            A stopped audit leaves the drawing as it was: it saves byte for byte as before the call, fixing or not. An audit
+            that fixes looks at the token a last time before its first change, after which it cannot be stopped and goes on
+            telling how far it is; what is left then grows with what is wrong, and with the named objects where something is.
+            </para>
+            </remarks>
+            <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before anything was changed.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.RenumberHandlesGivenTwice">
             <summary>
             Gives the later records of a handle given to more than one a new handle, as
@@ -61145,26 +61353,26 @@
             given records other handles, which a lookup made before it would not find.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.RecoverText(System.Byte[],System.Int32,System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Boolean,System.Action{GeometryHelper.Dxf.DxfDatabase},GeometryHelper.Dxf.DxfRepairReport@)">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.RecoverText(System.Byte[],System.Int32,System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Boolean,System.Action{GeometryHelper.Dxf.DxfDatabase},GeometryHelper.Dxf.DxfRepairReport@,GeometryHelper.ProgressSteps)">
             <summary>
             The drawing of the text of a DXF, repaired and audited, what is found added after <paramref name="repairs"/>: a
             damaged DXF, or, <paramref name="ofDwg"/>, the DXF made of what was read of a damaged DWG.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.Repaired(GeometryHelper.Dxf.DxfRecovery,System.String,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair})">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Repaired(GeometryHelper.Dxf.DxfRecovery,System.String,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Threading.CancellationToken)">
             <summary>
             The drawing of the repaired bytes; where they still cannot be read, the code page of the header set to ANSI_1252,
             then the entities alone, then an empty drawing, each said in the report.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.AuditObjects(System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair})">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.AuditObjects(System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},GeometryHelper.ProgressSteps)">
             <summary>
             Audits the objects of the drawing: the numbers of each entity, the names its tables should list, the block of an
             INSERT and the type; then the entries of the dictionaries, against the handles of the file. What is fixed is fixed
             after every entity was read.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.AuditBlockLoops(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockTableRecord},System.Collections.Generic.List{System.Tuple{System.Int32,GeometryHelper.Dxf.DxfBlockReference,System.String}},System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair})">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.AuditBlockLoops(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockTableRecord},System.Collections.Generic.List{System.Tuple{System.Int32,GeometryHelper.Dxf.DxfBlockReference,System.String}},System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},GeometryHelper.ProgressSteps)">
             <summary>
             Audits the blocks for one that inserts itself, directly or through others, as AUDIT's "Blocks are self referencing"
             does: one finding for each loop, the path of blocks as it was walked from the block that found it; where fixing, the
@@ -78133,7 +78341,7 @@
             the million entities of a drawing with a few looks did. A look not among them is read from the record's groups
             and shared as before; the handle is the one string made. The same walk over the record settles whether the entity is
             hidden, as <see cref="M:GeometryHelper.Dxf.DxfFile.IsHidden(GeometryHelper.Dxf.DxfItem)"/> reads it, which every entity drawn is asked, so that the record is walked once and
-            not twice.
+            not twice; and whether the part all entities have holds a transparency (440), which every entity drawn is asked too.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.LookOf(GeometryHelper.Dxf.DxfItem,System.String@,System.Boolean@)">
@@ -78147,12 +78355,13 @@
             with no 62 in <c>AcDbEntity</c> and 62 inside <c>AcDbTable</c> reads as ByLayer.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.LookOf(GeometryHelper.Dxf.DxfItem,System.String@,System.Boolean@,System.Boolean,System.Boolean@)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.LookOf(GeometryHelper.Dxf.DxfItem,System.String@,System.Boolean@,System.Boolean,System.Boolean@,System.Boolean@)">
             <summary>
             As <see cref="M:GeometryHelper.Dxf.DxfFile.LookOf(GeometryHelper.Dxf.DxfItem,System.String@,System.Boolean@)"/>; for a drawing, which asks what else of the record it is about to
             draw (<paramref name="display"/>), the same walk of the record settles what the question of each would walk it for: of
             a LWPOLYLINE whether it has no width (<paramref name="noWidth"/>, see <see cref="M:GeometryHelper.Dxf.DxfFile.HasWidthOf(GeometryHelper.Dxf.DxfItem)"/>), which every polyline
-            drawn is asked, again at every REGEN.
+            drawn is asked, again at every REGEN. <paramref name="transparent"/> says whether a group 440 stands where
+            <see cref="M:GeometryHelper.Dxf.DxfFile.CommonValueOf(GeometryHelper.Dxf.DxfItem,System.Int32)"/> looks for one.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.HandleOf(GeometryHelper.Dxf.DxfItem)">
@@ -78273,6 +78482,15 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.InPaperSpace(GeometryHelper.Dxf.DxfFile.Rec)">
             <summary>Whether a record is in paper space: its first group 67 is 1, as the reader reads it.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.BlockLooks">
+            <summary>How often <see cref="M:GeometryHelper.Dxf.DxfFile.ReadBlocksAhead(System.Threading.CancellationToken)"/> has looked at its token.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ReadBlocksAhead(System.Threading.CancellationToken)">
+            <summary>
+            Reads the blocks before they are first asked for, looking at the token as they are read: 100 000 of them take some
+            0.5 s. Given up, nothing of them is kept.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Items(System.Int32,System.Int32,System.String,System.Threading.CancellationToken)">
             <summary>
@@ -79450,7 +79668,7 @@
             (from the group after the first where it has none) to its extended data, with no list of its groups made and no group
             made a string but the widths themselves, where the typed values of every coordinate were made and dropped by the
             question asked of every polyline a drawing draws. The answer no is kept on the item (<see cref="P:GeometryHelper.Dxf.DxfItem.KnownWithoutWidth"/>),
-            where the look found it in its own walk of the record (<see cref="M:GeometryHelper.Dxf.DxfFile.LookOf(GeometryHelper.Dxf.DxfItem,System.String@,System.Boolean@,System.Boolean,System.Boolean@)"/>) or
+            where the look found it in its own walk of the record (<see cref="M:GeometryHelper.Dxf.DxfFile.LookOf(GeometryHelper.Dxf.DxfItem,System.String@,System.Boolean@,System.Boolean,System.Boolean@,System.Boolean@)"/>) or
             this one did, so that a REGEN does not walk each polyline again to be told it.
             </summary>
         </member>
@@ -81479,7 +81697,7 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.HasSection(System.String)">
             <summary>Whether the file read has a section of the name, as <c>BLOCKS</c>.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.Recovered(System.Byte[],System.Int32,System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.Recovered(System.Byte[],System.Int32,System.String,System.Threading.CancellationToken)">
             <summary>A file read from bytes <see cref="T:GeometryHelper.Dxf.DxfRecovery"/> has repaired, said in the log as from where they came.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.Audited">
@@ -81503,7 +81721,7 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.ClassNames">
             <summary>The names the CLASSES section gives the entities and objects it declares (group 1), letters of either case the same.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.BrokenEntries">
+        <member name="M:GeometryHelper.Dxf.DxfFile.BrokenEntries(GeometryHelper.ProgressSteps)">
             <summary>
             The entries of the dictionaries of the OBJECTS section that are broken: a name (3) with no pointer (350 or 360) after
             it, a pointer with no name before it, a pointer that is not a handle (not hexadecimal, or nought), or a pointer to a
@@ -81611,7 +81829,7 @@
             record's own handle (group 5).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.LiveHandles(System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.LiveHandles(System.Boolean,GeometryHelper.ProgressSteps)">
             <summary>The non-zero handles of every live record across TABLES, BLOCKS, ENTITIES and OBJECTS, optionally including handles of unread DWG object types left out by <see cref="T:GeometryHelper.Dwg.DwgReader"/>.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.SectionOf(System.String,System.Int32)">
@@ -81623,7 +81841,7 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.ApplyAuditRepairs(System.Collections.Generic.List{GeometryHelper.Dxf.DxfRecovery.RecordEdit},System.UInt64,System.UInt64)">
             <summary>
-            Applies the handle, owner and <c>$HANDSEED</c> repairs computed by <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/> directly to
+            Applies the handle, owner and <c>$HANDSEED</c> repairs computed by <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64},GeometryHelper.ProgressSteps)"/> directly to
             this open file in place, updating cached items and handle indexes. Gives the edits it did not apply: those of a section
             the file as read has not, or of a record it has no place for.
             </summary>
@@ -83096,6 +83314,13 @@
             walk over the record, and kept as the look is, to be read again when the record is written anew.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfItem.MayHoldTransparency">
+            <summary>
+            Whether the record may hold a transparency, a group 440 in the part all entities have: where it says no,
+            <see cref="P:GeometryHelper.Dxf.DxfEntity.Transparency"/> is ByLayer with nothing read, which a drawing asks of every entity it draws.
+            Found with the look, as <see cref="P:GeometryHelper.Dxf.DxfItem.IsHidden"/> is; a record that follows an entity keeps none and says yes.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfItem.Extra">
             <summary>The state few entities have, made when one is first set.</summary>
         </member>
@@ -83266,7 +83491,7 @@
         <member name="M:GeometryHelper.Dxf.DxfJoin.Piece(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfJoin.Nurbs@)">
             <summary>
             The spline of a piece a SPLINE takes, clamped, in homogeneous form; null with why where it takes none: a line, an
-            arc, an elliptical arc, a polyline or a spline, open, as AutoCAD's JOIN names them; a line is the spline of degree 1
+            arc, an elliptical arc, a helix, a polyline or a spline, open, as AutoCAD's JOIN takes them; a line is the spline of degree 1
             over one step of knot.
             </summary>
         </member>
@@ -84896,7 +85121,7 @@
             <summary>Whether a type is one of AutoCAD's own entities.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfRecovery.RecordEdit">
-            <summary>An in-place handle and/or owner edit computed for one record of a section during <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/>.</summary>
+            <summary>An in-place handle and/or owner edit computed for one record of a section during <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64},GeometryHelper.ProgressSteps)"/>.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRecovery.RecordEdit.SectionName">
             <summary>
@@ -84906,7 +85131,7 @@
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRecovery.RecordEdit.Repairs">
-            <summary>The places in the repairs of <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/> of the findings this edit fixes: they are not fixed where it is not applied.</summary>
+            <summary>The places in the repairs of <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64},GeometryHelper.ProgressSteps)"/> of the findings this edit fixes: they are not fixed where it is not applied.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRecovery.RecordEdit.LostData">
             <summary>The handles of the record's extended data (1005) that name nothing, each to be written as nought.</summary>
@@ -84921,10 +85146,10 @@
             <summary>The handles of the records as the file stands after the repairs, to tell whether a pointer names a record.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRecovery.RecordEdits">
-            <summary>The in-place record handle/owner edits collected by <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/> when <c>fix</c> is true.</summary>
+            <summary>The in-place record handle/owner edits collected by <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64},GeometryHelper.ProgressSteps)"/> when <c>fix</c> is true.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRecovery.NewHandseed">
-            <summary>The <c>$HANDSEED</c> target computed by <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/> when <c>fix</c> is true; 0 where unchanged.</summary>
+            <summary>The <c>$HANDSEED</c> target computed by <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64},GeometryHelper.ProgressSteps)"/> when <c>fix</c> is true; 0 where unchanged.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRecovery.MaxHandle">
             <summary>The greatest handle in the file after repairs.</summary>
@@ -84935,14 +85160,14 @@
         <member name="P:GeometryHelper.Dxf.DxfRecovery.Length">
             <summary>How many of <see cref="P:GeometryHelper.Dxf.DxfRecovery.Bytes"/> are the file.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfRecovery.Run(System.Byte[],System.Int32,System.Boolean,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair})">
+        <member name="M:GeometryHelper.Dxf.DxfRecovery.Run(System.Byte[],System.Int32,System.Boolean,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},GeometryHelper.ProgressSteps)">
             <summary>
             Reads a file tolerantly and adds what it found to the repairs, each fixed or only found; the bytes written again where
             anything was fixed. The numbers are looked at only where asked, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> looks at those of
             the entities itself.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})">
+        <member name="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64},GeometryHelper.ProgressSteps)">
             <summary>
             Checks an already-open drawing's handles, owners and <c>$HANDSEED</c> for <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/>; when
             <paramref name="fix"/> is true, records the in-place edits (<see cref="P:GeometryHelper.Dxf.DxfRecovery.RecordEdits"/> and <see cref="P:GeometryHelper.Dxf.DxfRecovery.NewHandseed"/>)
@@ -84954,7 +85179,7 @@
         <member name="M:GeometryHelper.Dxf.DxfRecovery.NotFixed(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfRecovery.RecordEdit})">
             <summary>
             Makes the findings of the edits that were not applied (<see cref="M:GeometryHelper.Dxf.DxfFile.ApplyAuditRepairs(System.Collections.Generic.List{GeometryHelper.Dxf.DxfRecovery.RecordEdit},System.UInt64,System.UInt64)"/> gives them) findings
-            only, in the repairs <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/> was given: not fixed, and with no new handle said to be given.
+            only, in the repairs <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64},GeometryHelper.ProgressSteps)"/> was given: not fixed, and with no new handle said to be given.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfRecovery.Find(GeometryHelper.Dxf.DxfRecovery.Record,System.Int32,System.Boolean)">
@@ -94719,7 +94944,8 @@
             <see cref="T:GeometryHelper.Dxf.DxfBlockReference"/> gives the entities of its block placed where it puts them, a MINSERT those of every cell;
             a polyline its lines and arcs; a polyface and a polygon mesh a 3DFACE for each face; an MTEXT a TEXT for each line; a
             dimension and a table the entities of the block they are drawn with, placed; a LEADER its lines, or its spline, and its
-            arrowhead; a MULTILEADER its words or block, its leader lines and arrows; an MLINE its lines and caps; a HATCH of a
+            arrowhead; a MULTILEADER its words or block, its leader lines and arrows; an MLINE its lines and caps; a HELIX its
+            spline; a HATCH of a
             pattern the dashes of its pattern cut by its loops. Any other entity refuses, as AutoCAD answers <c>eNotApplicable</c>
             for one that does not break, a LINE or a CIRCLE; and so do a HATCH filled solid or with a gradient, a MESH, and a
             BODY and a surface, which AutoCAD breaks with its solid modeler, each saying why.
@@ -94756,7 +94982,7 @@
             (10, 10) with a bulge of 1 on its second vertex. A <see cref="T:GeometryHelper.Dxf.DxfPolyline3d"/> takes lines, 3D polylines and polylines
             of the plane with no arc, in any plane; a curved one is refused, as AutoCAD's JOIN makes a spline of a 3D polyline
             joined to a curve, which a POLYLINE does not become in place. A <see cref="T:GeometryHelper.Dxf.DxfSpline"/> takes lines, arcs, elliptical
-            arcs, polylines and splines, each as the spline that is exactly it (<see cref="P:GeometryHelper.Dxf.DxfCurve.Spline"/>, a polyline fitted
+            arcs, helixes, polylines and splines, each as the spline that is exactly it (<see cref="P:GeometryHelper.Dxf.DxfCurve.Spline"/>, a polyline fitted
             with a spline as the one of the vertices it is drawn through), all raised to the
             highest degree among them and joined with their knots run on one from the other, the spline's own kept (an arc run on
             by its angle, a polyline by 1 a segment and a line by 1, as AutoCAD 2021 ran them on a spline of knots 0 to 56.57); it is
@@ -97440,12 +97666,15 @@
             base of its axis, the point it starts at, the axis, its top radius, turns, turn height, handedness and what stays when
             one of them is set. A helix of 3 turns from a radius of 30 to one of 10, 40 high, has a turn height of 13.33.
             Setting one of these makes the spline again; a move, turn, mirror or a scale alike along every axis carries the spline
-            as it is, but for a scale of a helix that keeps its turn height, which gains turns.
+            as it is, but for a scale of a helix that keeps its turn height, which gains turns. Cut by
+            <see cref="M:GeometryHelper.Dxf.DxfHelix.GetSplitCurves(System.Collections.Generic.IReadOnlyList{System.Double})"/> or turned round by <see cref="M:GeometryHelper.Dxf.DxfHelix.ReverseCurve"/> it stays a helix, as AutoCAD's BREAK and
+            REVERSE leave it.
             </summary>
             <remarks>
             The spline made here is a cubic of a piece for every eighth of a turn at most, C1 at its knots, its parameter the angle
             turned in radians, within 5E-6 of the radius of the true helix where the two radii are equal; one that widens lies
-            further off, 1.5E-5 of 30 from radii 30 to 10 in 3 turns. AutoCAD 2021's own has other pieces.
+            further off, 1.5E-5 of 30 from radii 30 to 10 in 3 turns. AutoCAD 2021's own has other pieces, and lies further off: its
+            lengths differ from these by up to 0.022 on 72, half a turn from a radius of 30 to the axis.
             </remarks>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfHelix.#ctor(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoVector3,System.Double,System.Double,System.Double,System.Boolean)">
@@ -97455,7 +97684,7 @@
             </summary>
             <param name="axisBasePoint">The centre of the base.</param>
             <param name="startPoint">The point the helix starts at, at its base radius from the axis, in the plane of the base.</param>
-            <param name="axisVector">The way the helix rises.</param>
+            <param name="axisVector">The way the helix rises, of any length: it is written of unit length.</param>
             <param name="topRadius">The radius at the top, nought or more.</param>
             <param name="turns">The number of turns, above nought.</param>
             <param name="turnHeight">The height of one turn, nought for a flat spiral.</param>
@@ -97472,7 +97701,11 @@
             <summary>Gets or sets the point the helix starts at (group 11 of AcDbHelix), which gives the base radius and where it starts.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfHelix.AxisVector">
-            <summary>Gets or sets the way the helix rises (group 12 of AcDbHelix); a scale stretches it, as AutoCAD 2021 writes it.</summary>
+            <summary>
+            Gets or sets the way the helix rises (group 12 of AcDbHelix); a scale stretches it, as AutoCAD 2021 writes it. Set, it
+            is made of unit length, and the start is put into the plane of the base square to it, as AutoCAD 2021 does both: the
+            axis (2, 2, 2) set on a helix from (30, 0, 0) is written (0.577, 0.577, 0.577) and starts it at (20, -10, -10).
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfHelix.BaseRadius">
             <summary>Gets or sets the radius at the base, the distance of the start point from the axis; the start moves along its own way out.</summary>
@@ -97484,20 +97717,26 @@
             <summary>
             Gets or sets the number of turns (group 41 of AcDbHelix). Set, the turn height stays where
             <see cref="P:GeometryHelper.Dxf.DxfHelix.Constrain"/> is the turn height, the height otherwise, as AutoCAD 2021 keeps them: 3 turns 40 high made
-            5 keeps 40, its turns 8 high.
+            5 keeps 40, its turns 8 high. Nought is taken, as AutoCAD 2021's Properties take it: the helix then has no shape,
+            its spline four control points at the start.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfHelix.TurnHeight">
             <summary>
             Gets or sets the height of one turn (group 42 of AcDbHelix). Set, the turns stay where <see cref="P:GeometryHelper.Dxf.DxfHelix.Constrain"/> is
-            the turns, the height otherwise.
+            the turns, the height otherwise. Nought is taken where the turns stay, which leaves a flat spiral, and of a flat helix,
+            which keeps no turns where they do not stay, as AutoCAD 2021 has it.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfHelix.Height">
             <summary>
             Gets or sets the height, the turns times the turn height. Set, the turn height stays where <see cref="P:GeometryHelper.Dxf.DxfHelix.Constrain"/>
-            is the turn height (the turns change), the turns otherwise.
+            is the turn height (the turns change), the turns otherwise. Below nought it turns the axis over and sets that height,
+            as AutoCAD 2021 does: -5 is 5 along (0, 0, -1) of a helix that rose along (0, 0, 1). Nought leaves no turns where the
+            turn height stays, and a flat spiral where it does not.
             </summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the value is not finite, or is above nought for a flat
+            helix whose turn height stays, or for one of no turns whose turns or height stay.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfHelix.CounterClockwise">
             <summary>Gets or sets whether it turns counter-clockwise seen from where the axis points (group 290), as AutoCAD's Twist CCW.</summary>
@@ -97535,7 +97774,10 @@
             <inheritdoc />
         </member>
         <member name="P:GeometryHelper.Dxf.DxfHelix.EndPoint">
-            <inheritdoc />
+            <summary>
+            Gets the point the helix ends at; its start point for one of no turns, which has no shape, as AutoCAD 2021 gives
+            it: a helix from (30, 0, 0) set to no turns ends at (30, 0, 0).
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfHelix.Closed">
             <inheritdoc />
@@ -97563,6 +97805,41 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfHelix.GetFirstDerivative(System.Double)">
             <inheritdoc />
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfHelix.Area">
+            <summary>
+            Gets the area a flat helix closes, as <see cref="P:GeometryHelper.Dxf.DxfSpline.Area"/> gives its spline's: closed by the chord from its end
+            to its start, a part counted as often as the turns go round it. The flat one of radii 30 to 10 in 3 turns gives
+            4084.07, 1300 pi; AutoCAD 2021, measuring its own spline of it, gives 4080.55. Nought for one that rises.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.Explode">
+            <summary>Gets the spline of the helix, one entity, as AutoCAD's EXPLODE breaks it.</summary>
+            <returns>The spline, a new one in no file with its look.</returns>
+            <exception cref="T:System.InvalidOperationException">Thrown when the helix has no shape, as one of no turns.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.GetSplitCurves(System.Collections.Generic.IReadOnlyList{System.Double})">
+            <summary>
+            Gets the pieces the helix is cut into at parameters, as AutoCAD 2021's BREAK and TRIM cut one: helixes of its look in no
+            file, each of its turn height, handedness and constraint, based where its axis is at the height it starts at, with the
+            turns it covers and the radius at its own end. A helix of radii 30 to 10, 40 high in 3 turns cut in the middle gives two
+            of 1.5 turns, the second based at (0, 0, 20) with a top radius of 10. A parameter at an end or within the point tolerance
+            along it of another cuts nothing.
+            </summary>
+            <param name="parameters">The parameters to cut at, from <see cref="P:GeometryHelper.Dxf.DxfCurve.StartParam"/> to <see cref="P:GeometryHelper.Dxf.DxfCurve.EndParam"/>.</param>
+            <returns>The pieces, in the order of the helix; a copy of it where nothing cuts it.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the parameters are null.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when a parameter is past either end.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the helix has no shape, as one of no turns.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHelix.ReverseCurve">
+            <summary>
+            Turns the helix to run from its end to its start, as AutoCAD 2021's <c>ReverseCurve</c>: based where its axis ended, the
+            axis turned over, started where it ended, its two radii swapped, its turns, turn height, handedness and constraint as
+            they were. A helix of radii 30 to 10, 40 high, is then based at (0, 0, 40) along (0, 0, -1), from radius 10 to 30.
+            </summary>
+            <exception cref="T:System.InvalidOperationException">Thrown when the helix is erased.</exception>
+            <exception cref="T:System.NotSupportedException">Thrown when the record holds no data of a helix.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfHelix.TransformEntity(GeometryHelper.Geometry.GeoTransform3)">
             <summary>
@@ -106530,7 +106807,8 @@
             <remarks>
             An outer loop runs counter-clockwise about the normal of its region and a hole clockwise. A whole circle or ellipse is one
             <see cref="T:GeometryHelper.Dxf.DxfCircle"/> or <see cref="T:GeometryHelper.Dxf.DxfEllipse"/>; each straight piece is a <see cref="T:GeometryHelper.Dxf.DxfLine"/>, each piece of a circle
-            a <see cref="T:GeometryHelper.Dxf.DxfArc"/>, each piece of an ellipse a <see cref="T:GeometryHelper.Dxf.DxfEllipse"/> of the parameters it spans. The curves are in no
+            a <see cref="T:GeometryHelper.Dxf.DxfArc"/>, each piece of an ellipse a <see cref="T:GeometryHelper.Dxf.DxfEllipse"/> of the parameters it spans, and each piece of a
+            spline a <see cref="T:GeometryHelper.Dxf.DxfSpline"/> of control points over the knots it spans, running as its edge does. The curves are in no
             drawing: <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AppendEntity(GeometryHelper.Dxf.DxfEntity)"/> adds them to one.
             </remarks>
         </member>
@@ -106560,12 +106838,18 @@
             <para>
             A box 40 by 30 with a circular hole of radius 5 in its middle has two loops, the circle first, a hole, then the box, and
             area 1 121.46 (1 200 less 78.54) and perimeter 171.42 (140 and 31.42). <see cref="M:GeometryHelper.Dxf.DxfRegionShape.Create(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfCurve},System.Collections.Generic.IEnumerable{System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfCurve}},GeometryHelper.Tolerance)"/> makes the shape of closed loops
-            of lines, arcs, circles, ellipses and polylines with bulges; <see cref="M:GeometryHelper.Dxf.DxfUnknownEntity.GetRegionShape"/> reads the
+            of lines, arcs, circles, ellipses, splines and polylines with bulges; <see cref="M:GeometryHelper.Dxf.DxfUnknownEntity.GetRegionShape"/> reads the
             shape of a REGION that AutoCAD or this library wrote, and <see cref="M:GeometryHelper.Dxf.DxfUnknownEntity.CreateRegion(GeometryHelper.Dxf.DxfRegionShape,GeometryHelper.Dxf.DxfDatabase)"/> makes a REGION of
             one.
             </para>
             <para>
-            A region of AutoCAD whose ACIS body holds a face that is not flat, or an edge that is a spline, has no shape here.
+            A spline edge is the spline itself, never a run of chords: its area and length are integrals along it, the booleans cut
+            it at the parameters where it meets another curve, and ACIS data keeps its knots and control points. The closed spline
+            through (0, 0), (20, 5), (25, 20), (10, 30) and (-5, 15) is a region of area 741.6562 and perimeter 97.4076, as
+            AutoCAD 2021 has it.
+            </para>
+            <para>
+            A region of AutoCAD whose ACIS body holds a face that is not flat has no shape here.
             </para>
             </remarks>
         </member>
@@ -106589,13 +106873,16 @@
             normal of its plane (+Z for a loop that lies flat on the XY plane) and a hole clockwise.
             </summary>
             <param name="outer">The curves of the outer loop: <see cref="T:GeometryHelper.Dxf.DxfLine"/>, <see cref="T:GeometryHelper.Dxf.DxfArc"/>, <see cref="T:GeometryHelper.Dxf.DxfCircle"/>,
-            <see cref="T:GeometryHelper.Dxf.DxfEllipse"/>, <see cref="T:GeometryHelper.Dxf.DxfPolyline"/> or <see cref="T:GeometryHelper.Dxf.DxfPolyline2d"/>, the polylines with their bulges.</param>
+            <see cref="T:GeometryHelper.Dxf.DxfEllipse"/>, <see cref="T:GeometryHelper.Dxf.DxfSpline"/> (one of fit points alone is the cubic through them),
+            <see cref="T:GeometryHelper.Dxf.DxfPolyline"/> or <see cref="T:GeometryHelper.Dxf.DxfPolyline2d"/>, the polylines with their bulges.</param>
             <param name="holes">The curves of each hole, or null for none. A hole is not checked to lie inside the outer loop.</param>
             <param name="tolerance">The tolerance: two ends within its point tolerance meet, and a point within it of the plane lies in it.</param>
             <returns>The shape.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the outer curves or a curve is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when a curve is of a type that cannot bound a region (a spline, a ray, a
-            polyline of one vertex), a loop does not close, a loop intersects itself, or the loops do not lie in one plane.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when a curve is of a type that cannot bound a region (a ray, a polyline of
+            one vertex, a spline whose data makes no curve or breaks apart), a loop does not close, a loop intersects itself, or
+            the loops do not lie in one plane. A spline with a cusp is refused too, as a loop that intersects itself: AutoCAD
+            approximates such a curve.</exception>
             <example>
             A box 40 by 30 with a hole of radius 5: <c>DxfRegionShape.Create(new[] { box }, new[] { new[] { circle } },
             Tolerance.Default)</c> has area 1 121.46.
@@ -106618,12 +106905,13 @@
             <returns>The shape; two that lie far apart are one shape of two faces (a region of two lumps, as AutoCAD keeps them), a box
             and a circle inside it the box; null where nothing is covered.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the shapes or one of them is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when there is no shape, or the shapes do not lie in one plane.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when there is no shape, or the shapes do not lie in one plane, or an answer
+            with splines cannot be traced back to them.</exception>
             <remarks>
             The library's booleans work on straight edges, so each curve is cut into chords, the booleans are run on them, and each
-            edge of the answer is traced back to the curve it lies on: a line, an arc or an ellipse of the answer is that curve
-            between exact ends (the meeting of two curves, or the end of one of the shapes' edges), as AutoCAD's solid modeler
-            gives them, not a run of chords.
+            edge of the answer is traced back to the curve it lies on: a line, an arc, an ellipse or a spline of the answer is that
+            curve between exact ends (the meeting of two curves, or the end of one of the shapes' edges), as AutoCAD's solid
+            modeler gives them, not a run of chords. A closed spline the answer goes round over its seam is two splines there.
             </remarks>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfRegionShape.Subtract(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfRegionShape},System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfRegionShape},GeometryHelper.Tolerance)">
@@ -106637,7 +106925,8 @@
             <param name="tolerance">The tolerance, as <see cref="M:GeometryHelper.Dxf.DxfRegionShape.Unite(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfRegionShape},GeometryHelper.Tolerance)"/> says.</param>
             <returns>The shape; null where nothing is left.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the shapes, the tools or one of them is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when there is no shape to take from, or the shapes and tools do not lie in one plane.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when there is no shape to take from, or the shapes and tools do not lie in one
+            plane, or an answer with splines cannot be traced back to them.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfRegionShape.Intersect(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfRegionShape},GeometryHelper.Tolerance)">
             <summary>
@@ -106648,10 +106937,11 @@
             <param name="tolerance">The tolerance, as <see cref="M:GeometryHelper.Dxf.DxfRegionShape.Unite(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfRegionShape},GeometryHelper.Tolerance)"/> says.</param>
             <returns>The shape; null where they have nothing in common.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the shapes or one of them is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when there is no shape, or the shapes do not lie in one plane.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when there is no shape, or the shapes do not lie in one plane, or an answer
+            with splines cannot be traced back to them.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfRegionShape.ToEntity(GeometryHelper.Dxf.AcisCurve,GeometryHelper.Dxf.AcisVec)">
-            <summary>The entity of a curve of a loop: a line, a whole circle or ellipse about the face's normal, an arc, or an elliptical arc.</summary>
+            <summary>The entity of a curve of a loop: a line, a whole circle or ellipse about the face's normal, an arc, an elliptical arc, or a spline.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfRotatedDimension">
             <summary>
@@ -114692,7 +114982,7 @@
             <summary>
             Gets the shape of a REGION: its loops and its area and perimeter, read from the ACIS data it holds, the SAT text of its
             groups or the SAB of the data store of its file (the section ACDSDATA); null for an entity of another type, for a REGION
-            whose data is not there or not readable, and for one whose body is not flat faces of lines and arcs of ellipses.
+            whose data is not there or not readable, and for one whose body is not flat faces of lines, arcs of ellipses and splines.
             </summary>
             <returns>The shape, or null.</returns>
             <remarks>
@@ -185657,11 +185947,58 @@
             <summary>
             How far a long reading or writing has got, told to an <see cref="T:System.IProgress`1"/> as a share from 0 to 1: the work cut
             into stages, each a span of that share, and the share told only when it has grown by a thousandth, so that a loop over
-            a million records tells it a thousand times at most and the share told never goes back.
+            a million records tells it a thousand times at most and the share told never goes back. Work that may be given up
+            carries its token here too, looked at where the loops tell how far they are (<see cref="M:GeometryHelper.ProgressSteps.At(System.Int32,System.Int32)"/>). Such work
+            (an audit, a recovery) also keeps what the callback throws, for the catches on the way not to take it for a fault of
+            the drawing, and tells nothing once its token is stopped.
             </summary>
         </member>
         <member name="M:GeometryHelper.ProgressSteps.Of(System.IProgress{System.Double})">
             <summary>The steps of a progress; null for none, so that a caller with none pays only a test for null.</summary>
+        </member>
+        <member name="M:GeometryHelper.ProgressSteps.Of(System.IProgress{System.Double},System.Threading.CancellationToken)">
+            <summary>The steps of a progress and a token; null where there is neither.</summary>
+        </member>
+        <member name="P:GeometryHelper.ProgressSteps.Told">
+            <summary>The share of the whole told so far.</summary>
+        </member>
+        <member name="P:GeometryHelper.ProgressSteps.Stop">
+            <summary>The token; one that never stops where there is none, or after <see cref="M:GeometryHelper.ProgressSteps.Commit"/>.</summary>
+        </member>
+        <member name="P:GeometryHelper.ProgressSteps.Looks">
+            <summary>How often <see cref="M:GeometryHelper.ProgressSteps.Check"/> has looked.</summary>
+        </member>
+        <member name="M:GeometryHelper.ProgressSteps.Check">
+            <summary>
+            Throws an <see cref="T:System.OperationCanceledException"/> where the token is stopped, or where the callback has thrown
+            and nothing is changed yet (see <see cref="M:GeometryHelper.ProgressSteps.Rethrow"/>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.ProgressSteps.Rethrow">
+            <summary>
+            Throws what the callback threw, as it threw it; nothing where it threw nothing. For the public call to say on its
+            way out, whether it ended or gave up: within it, a throw would be taken for a fault of the drawing.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.ProgressSteps.Commit">
+            <summary>
+            Looks at the token a last time, and no more after: what follows changes the drawing and is not given up half done.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.ProgressSteps.At(System.Int32,System.Int32)">
+            <summary>
+            At the step <paramref name="index"/> of a loop of <paramref name="count"/>: every 1 024th looks at the token and
+            tells how far the stage is.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.ProgressSteps.At(System.Int32,System.Int64,System.Int64)">
+            <summary>As <see cref="M:GeometryHelper.ProgressSteps.At(System.Int32,System.Int32)"/>, how far told by another measure than the steps counted.</summary>
+        </member>
+        <member name="M:GeometryHelper.ProgressSteps.Rest">
+            <summary>
+            Puts the stages that follow within what is left of the whole: after a try that told some of it and is made again
+            another way.
+            </summary>
         </member>
         <member name="M:GeometryHelper.ProgressSteps.Within(System.Double,System.Double)">
             <summary>
@@ -185680,7 +186017,7 @@
             <summary>Tells the share of the stage done, 0 to 1.</summary>
         </member>
         <member name="M:GeometryHelper.ProgressSteps.Done">
-            <summary>Tells that the whole work is done: a share of 1.</summary>
+            <summary>Tells that the whole work is done: a share of 1, also where the token was stopped too late to be heard.</summary>
         </member>
         <member name="T:GeometryHelper.MassProperties3">
             <summary>

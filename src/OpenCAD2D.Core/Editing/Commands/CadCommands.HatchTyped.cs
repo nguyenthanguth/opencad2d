@@ -775,7 +775,7 @@ namespace OpenCAD2D
 
                             // AutoCAD 2021 derives a REGION when HPBOUND is 0, and also when a polyline cannot represent a
                             // picked ellipse/spline boundary, and associates the hatch with it; fall back to exact analytic
-                            // curve entities where ACIS region creation is unavailable (splines or R12 drawings), and to the
+                            // curve entities where no region is made (an R12 drawing, or a loop the library refuses), and to the
                             // polyline of a loop that has one where regions are not.
                             DxfUnknownEntity regionEntity = TryRetainCurveRegion(c, loop);
 

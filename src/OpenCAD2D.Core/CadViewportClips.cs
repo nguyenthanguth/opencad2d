@@ -168,7 +168,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The ring of a loop of a region: its curves joined end to end the way the loop runs, a line a straight edge, an arc an edge
-        /// with its bulge, a circle two half circles, a piece of an ellipse its points. The curves come as AutoCAD's Explode gives
+        /// with its bulge, a circle two half circles, a piece of an ellipse or a spline its points, a spline knot span by knot span. The curves come as AutoCAD's Explode gives
         /// them, arcs counter-clockwise whichever way the loop goes, so each is turned to start where the one before it ends.
         /// </summary>
         private static DisplayClip2 RingOfLoop(DxfRegionLoop loop)
@@ -199,6 +199,24 @@ namespace OpenCAD2D
                         for (int i = 0; i <= steps; i++)
                         {
                             points[i] = ellipse.GetPointAtParameter(ellipse.StartParam + span * i / steps);
+                        }
+
+                        edges.Add(new RegionEdge(points, 0.0));
+                        break;
+                    }
+
+                    case DxfSpline spline:
+                    {
+                        List<double> breaks = CadSplines.KnotBreaks(spline, spline.StartParam, spline.EndParam);
+                        int spans = breaks.Count - 1;
+                        int steps = Math.Max(8, (int)Math.Ceiling(SplineSegments / spans));
+                        var points = new GeoPoint3[spans * steps + 1];
+
+                        for (int i = 0; i < points.Length; i++)
+                        {
+                            int span = Math.Min(i / steps, spans - 1);
+                            double t = breaks[span] + (breaks[span + 1] - breaks[span]) * (i - span * steps) / steps;
+                            points[i] = spline.GetPointAtParameter(t);
                         }
 
                         edges.Add(new RegionEdge(points, 0.0));
