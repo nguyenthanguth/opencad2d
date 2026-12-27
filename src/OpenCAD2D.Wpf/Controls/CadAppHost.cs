@@ -165,6 +165,14 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Gets whether a start with these arguments hands its files to the app already running and so shows no window of its
+        /// own: it has files, and the app's launch channel is taken. No start-up window is made for one.
+        /// </summary>
+        internal static bool HandsOver(string[] args, string appName) =>
+            CadLaunchChannel.FilesToForward(args ?? Array.Empty<string>()).Count > 0
+            && CadLaunchChannel.IsClaimed(CadLaunchChannel.NameFor(appName));
+
+        /// <summary>
         /// Runs the app on the STA thread of its entry point: the window until it is closed, or the screenshot where the first
         /// argument is <c>--screenshot</c>, or the association of drawing files where it is <c>--register</c> or
         /// <c>--unregister</c>. Where the app already runs, a start with a file hands the file to it and returns 0 with no window
@@ -357,6 +365,7 @@ namespace OpenCAD2D.Wpf
                 plugins = new CadPluginManager(loader, AppPluginsFolder(), Path.Combine(PluginFolder, "plugins.json"));
                 // The question of SECURELOAD 1 is the window's: its workspace took it when the window was made, before the plugins of the start load.
                 plugins.LoadSecurity = model.LoadSecurity;
+                plugins.LoadingAtStart = steps.Plugin;
 #if NET8_0_OR_GREATER
                 loader.ConfirmDownload = (tool, packages) => ConfirmPackages(window, loader, tool, packages);
 #endif

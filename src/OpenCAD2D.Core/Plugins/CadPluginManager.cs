@@ -544,6 +544,9 @@ namespace OpenCAD2D.Plugins
             return false;
         }
 
+        /// <summary>What is told the name of each plugin <see cref="LoadAtStart"/> is about to load, for the start-up window; null for nothing.</summary>
+        internal Action<string> LoadingAtStart { get; set; }
+
         /// <summary>
         /// Loads what is loaded at every start: each .dll directly in the plugin folder, in ordinal order of the names (either
         /// case the same), then each folder below it that has a plugin.json or a .dll directly in it as one plugin, at any depth,
@@ -554,12 +557,16 @@ namespace OpenCAD2D.Plugins
         /// <returns>What came of each, in the order they were loaded.</returns>
         public IReadOnlyList<CadPluginResult> LoadAtStart()
         {
+            void Announce(string path) =>
+                LoadingAtStart?.Invoke(Path.GetFileNameWithoutExtension(path.TrimEnd('\\', '/')));
+
             var results = new List<CadPluginResult>();
 
             foreach (string path in InThePluginFolder())
             {
                 if (!IsLoaded(path))
                 {
+                    Announce(path);
                     results.Add(LoadFrom(path, CadPluginAction.Load, CadDownloadMode.Ask));
                 }
             }
@@ -568,6 +575,7 @@ namespace OpenCAD2D.Plugins
             {
                 if (!IsLoaded(path))
                 {
+                    Announce(path);
                     results.Add(LoadFrom(path, CadPluginAction.Load, CadDownloadMode.Ask));
                 }
             }

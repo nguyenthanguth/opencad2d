@@ -4,6 +4,33 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A value the drawing cannot hold, set in a routine (`setpropertyvalue`, `vla-put-...`, `entmod`, `setvar`: a
+line break in a text style's file name, a linetype's comments or `DIMPOST`), takes back that call alone; it took back
+everything the routine had done and refused what it did next.
+
+**NEW.** `setpropertyvalue` sets and `getpropertyvalue` reads: a text style's `BigFontFileName`, `IsShapeFile`,
+`IsVertical` and `Annotative`; a layer's `LineWeight` -1 and -2; a linetype's `IsScaledToFit`; a multileader's
+`ExtendLeaderToText` and its words' height, width, line spacing and background; a 3DFACE's edges; a table's position,
+direction, style, width and height. The properties of an erased object are read, as in AutoCAD 2021.
+
+**FIXED.** `dumpallproperties` of a table failed with an internal error.
+
+**FIXED.** MTEXT lines of a paragraph with a right indent and a first-line indent start where AutoCAD 2021 starts them.
+
+**FIXED.** `entnext` of an object erased before U and REDO gave an object no longer there, and `numberp: nil` after it.
+
+**FIXED.** OBJECTSCALE places the words of a justified TEXT at a new scale by their new height, as AutoCAD 2021 does;
+they started where those of the first scale did.
+
+**CHANGED.** A SPLINE read from a DXF, or made or changed by `entmake` and `entmod`, is read as AutoCAD 2021 reads it: the
+periodic flag is dropped from one of clamped knots (it stays a closed spline) and the planar flag is what its points say.
+A periodic spline made in OpenCAD2D and saved as DXF opens closed and not periodic; a DWG keeps it.
+
+**FIXED.** EATTEDIT's Select block took back values typed and not applied without asking; it asks whether to save them.
+
+**FIXED.** No start-up window flashes where a file opened from Explorer goes to the OpenCAD2D already running, and the
+window names each plugin as it loads.
+
 **FIXED.** STRETCH moves the vertices inside its window of 3D polylines, 3D faces and 3D meshes, as AutoCAD 2021 does (a
 spline-fitted one by its frame); they stayed where they were. A polygon mesh is drawn by the edges of its cells; only a dot
 showed. A 3D mesh has a grip at each point.

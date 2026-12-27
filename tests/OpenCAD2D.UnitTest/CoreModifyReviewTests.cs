@@ -88,11 +88,14 @@ namespace OpenCAD2D.UnitTest
         public void XlineOffsetTypedInFeetAndInches_IsReadInTheDrawingsUnits()
         {
             CadDocument document = Architectural();
-            AddLine(document, 0, 0, 10, 0);
+            DxfLine line = AddLine(document, 0, 0, 10, 0);
 
             CadCommandSession session = Start(document, "XLINE", "O", "1'6\"");
 
             Assert.Equal("Select a line object:", session.PromptText);
+            Run(session, new[] { line.Handle }, P(5, 30), Enter);
+            DxfXline offset = Assert.Single(All<DxfXline>(document.ModelSpace));
+            Assert.Equal(18.0, offset.BasePoint.Y, 9);
         }
 
         [Fact]
@@ -171,7 +174,8 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Contains("Unable to erase polyline.", session.History);
             Assert.NotNull(document.FindEntity(polyline.Handle));
-            Assert.Single(All<DxfWipeout>(document.ModelSpace));
+            // The wipeout is made on the current layer, not on the locked one of the polyline.
+            Assert.Equal("0", Assert.Single(All<DxfWipeout>(document.ModelSpace)).Layer);
         }
 
         [Fact]
@@ -226,6 +230,9 @@ namespace OpenCAD2D.UnitTest
             Assert.StartsWith("Specify total length", session.PromptText, System.StringComparison.Ordinal);
             Run(session, "140");
             Assert.Equal("Select an object to change or [Undo]:", session.PromptText);
+            Run(session, P(90, 0), Enter);
+            DxfLine totalled = Entity<DxfLine>(document, line.Handle);
+            Assert.Equal(140.0, totalled.StartPoint.DistanceTo(totalled.EndPoint), 9);
         }
     }
 }

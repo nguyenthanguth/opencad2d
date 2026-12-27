@@ -1200,13 +1200,72 @@ namespace OpenCAD2D
             private void Wrap(List<Atom> atoms, Format format, char align, bool startsColumn)
             {
                 int firstLine = _lines.Count;
-                Line line = Start(format, align, true, startsColumn);
+
+                if (_width > 0.0 && format.Right > 0.0 && format.Indent != 0.0)
+                {
+                    WrapInChunks(atoms, format, align, startsColumn);
+                }
+                else
+                {
+                    Lay(atoms, 0, format, align, startsColumn, true, true, false);
+                }
+
+                Line last = _lines[_lines.Count - 1];
+                last.Last = true;
+
+                if (firstLine == _lines.Count - 1 && atoms.Count == 0)
+                {
+                    // An empty paragraph is a line as high as the MTEXT's letters.
+                    last.Top = _h;
+                    last.BoxHigh = _h + (_h / 3.0);
+                }
+            }
+
+            /// <summary>
+            /// The lines of a paragraph with a right indent and a first-line indent, as AutoCAD 2021 breaks them: after the first
+            /// line the words go in chunks, each what a line at the left indent holds, and each chunk is then set as a first line
+            /// is, at the first-line indent, what does not fit beside it going to a line at the left indent. 40 wide and 2 high,
+            /// <c>\pxi3,r3;</c> and single letters give lines of 7 and 7 at 6, then 2 at 0, 7 at 6, 2 at 0.
+            /// </summary>
+            private void WrapInChunks(List<Atom> atoms, Format format, char align, bool startsColumn)
+            {
+                Format unindented = format.Copy();
+                unindented.Indent = 0.0;
+                int next = Lay(atoms, 0, format, align, startsColumn, true, true, true);
+
+                while (next < atoms.Count)
+                {
+                    // The chunk is measured by laying one line and taking it out again.
+                    int mark = _lines.Count;
+                    int end = Math.Max(next + 1, Lay(atoms, next, unindented, align, false, false, false, true));
+                    _lines.RemoveRange(mark, _lines.Count - mark);
+                    Lay(atoms.GetRange(next, end - next), 0, format, align, false, false, true, false);
+                    next = end;
+                }
+            }
+
+            /// <summary>
+            /// Lays the atoms from <paramref name="from"/> into lines, the first at the first-line indent where
+            /// <paramref name="indented"/>; with <paramref name="single"/> one line alone. Returns the atom the next line begins with.
+            /// </summary>
+            private int Lay(
+                List<Atom> atoms,
+                int from,
+                Format format,
+                char align,
+                bool startsColumn,
+                bool first,
+                bool indented,
+                bool single
+            )
+            {
+                Line line = Start(format, align, first, startsColumn, indented);
                 double right = _width - format.Right;
                 bool wraps = _width > 0.0;
                 double pen = line.Left;
                 double origin = line.Left;
                 bool any = false;
-                int i = 0;
+                int i = from;
 
                 // How far the stacks of ~ set in the line moved the pen past their widths: AutoCAD 2021 breaks as if they had not.
                 double moved = 0.0;
@@ -1360,7 +1419,13 @@ namespace OpenCAD2D
                             line.HasTab = true;
                             moved = 0.0;
                             End(line);
-                            line = Start(format, align, false, false);
+
+                            if (single)
+                            {
+                                return j;
+                            }
+
+                            line = Start(format, align, false, false, false);
                             pen = line.Left;
                             origin = line.Left;
                         }
@@ -1374,7 +1439,13 @@ namespace OpenCAD2D
                     {
                         moved = 0.0;
                         End(line);
-                        line = Start(format, align, false, false);
+
+                        if (single)
+                        {
+                            return i;
+                        }
+
+                        line = Start(format, align, false, false, false);
                         pen = line.Left;
                         origin = line.Left;
                         any = false;
@@ -1405,17 +1476,10 @@ namespace OpenCAD2D
                 }
 
                 End(line);
-                _lines[_lines.Count - 1].Last = true;
-
-                if (firstLine == _lines.Count - 1 && atoms.Count == 0)
-                {
-                    // An empty paragraph is a line as high as the MTEXT's letters.
-                    line.Top = _h;
-                    line.BoxHigh = _h + (_h / 3.0);
-                }
+                return atoms.Count;
             }
 
-            private Line Start(Format format, char align, bool first, bool startsColumn)
+            private Line Start(Format format, char align, bool first, bool startsColumn, bool indented)
             {
                 var line = new Line
                 {
@@ -1424,7 +1488,7 @@ namespace OpenCAD2D
                     First = first,
                     StartsColumn = startsColumn,
                 };
-                double leftEdge = format.Left + (first ? format.Indent : 0.0);
+                double leftEdge = format.Left + (indented ? format.Indent : 0.0);
                 line.Left = double.IsNaN(leftEdge) || double.IsInfinity(leftEdge) ? format.Left : leftEdge;
                 line.InkRight = line.Left;
                 _lines.Add(line);

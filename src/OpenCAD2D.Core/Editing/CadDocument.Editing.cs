@@ -410,6 +410,12 @@ namespace OpenCAD2D
         internal bool IsGroupTakenBack => _groupFailed;
 
         /// <summary>
+        /// Gets or sets whether the group open is that of a routine's step (<c>OpenLispStep</c>), where a value the library
+        /// refuses before it writes anything costs that edit alone.
+        /// </summary>
+        internal bool GroupOfRoutine { get; set; }
+
+        /// <summary>
         /// Applies one edit: the one way the presenter changes the drawing. The gate (<see cref="EditGate"/>) is asked about
         /// every planned change of an existing entity first, and one refusal refuses the whole edit with nothing written. Then
         /// <paramref name="apply"/> writes the change; if it throws, the drawing is read back as it stood before and the edit
@@ -613,6 +619,9 @@ namespace OpenCAD2D
             bool clearSelection = false;
             IReadOnlyList<string> reshaped = Array.Empty<string>();
 
+            DxfFile file = Database.File;
+            int edits = file.EditCount;
+
             lock (_handleLock)
             {
                 // The try covers the handle, layer and space bookkeeping after the edit too: a failure there now takes
@@ -703,6 +712,20 @@ namespace OpenCAD2D
 
             if (failed != null)
             {
+                // A value the library refused before it wrote anything costs that edit alone: the routine's other edits stay
+                // and it may go on, as AutoCAD 2021 refuses a value and keeps what the routine did before it.
+                if (
+                    GroupOfRoutine
+                    && _groupDepth > 0
+                    && failed is ArgumentException
+                    && ReferenceEquals(Database.File, file)
+                    && file.EditCount == edits
+                    && scope.Records.Count == 0
+                )
+                {
+                    return CadEditResult.Fail(failed);
+                }
+
                 GeometryHelperLog.Warn("CadDocument: the edit " + name + " failed and was taken back.", failed);
                 TakeBack();
                 return CadEditResult.Fail(failed);
@@ -1052,6 +1075,7 @@ namespace OpenCAD2D
                 _groupName = name;
                 _groupRecords = new List<CadEditRecord>();
                 _groupFailed = false;
+                GroupOfRoutine = false;
             }
         }
 
