@@ -243,7 +243,7 @@ namespace OpenCAD2D.Wpf
                 }
                 else
                 {
-                    result = CadPublisher.Publish(list, Printers());
+                    result = PublishHeard(list);
                 }
 
                 SayPublished(result, list);
@@ -252,6 +252,35 @@ namespace OpenCAD2D.Wpf
             {
                 GeometryHelperLog.Warn("MainViewModel: the sheet set publish was not carried out.", exception);
                 Say("The publish failed: " + exception.Message);
+            }
+        }
+
+        // A publish on the window's thread, told sheet by sheet on the meter; Esc stops it before the next sheet.
+        private CadPublishResult PublishHeard(CadPublishList list)
+        {
+            using (CadProgressMeter meter = Progress.Start("Publishing", "sheets", true))
+            {
+                return CadPublisher.Publish(list, Printers(), new SheetsOnMeter(meter), meter.Token);
+            }
+        }
+
+        private sealed class SheetsOnMeter : IProgress<CadPublishProgress>
+        {
+            private readonly CadProgressMeter _meter;
+
+            internal SheetsOnMeter(CadProgressMeter meter) => _meter = meter;
+
+            public void Report(CadPublishProgress value)
+            {
+                if (_meter.Limit != value.Count)
+                {
+                    _meter.SetLimit(value.Count);
+                }
+
+                _meter.Advance(value.Sheet - 1 - _meter.Position);
+
+                // The publisher takes it for a cancel, before the sheet told of is drawn.
+                _meter.ThrowIfCancelled();
             }
         }
 
@@ -285,7 +314,7 @@ namespace OpenCAD2D.Wpf
 
                 if (SavedBeforePublish(_current?.Session, publish.List))
                 {
-                    SayPublished(CadPublisher.Publish(publish.List, Printers()), publish.List);
+                    SayPublished(PublishHeard(publish.List), publish.List);
                 }
             }
             catch (Exception exception) when (IsSheetSetPublishFailure(exception))

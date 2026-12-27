@@ -4,7 +4,7 @@ using System.Threading;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// One meter of the status bar, started by <see cref="CadProgress.Start"/>, as AutoCAD's ProgressMeter: given a limit
+    /// One meter of the status bar, started by <see cref="CadProgress.Start(string)"/>, as AutoCAD's ProgressMeter: given a limit
     /// (<see cref="SetLimit"/>) and moved a step at a time (<see cref="MeterProgress"/>), or told a share of 0 to 1 as an
     /// <see cref="IProgress{T}"/> (<see cref="Report"/>), as <see cref="CadDocument.SaveAs(string, IProgress{double})"/> tells
     /// it; indeterminate, a sweep with no percent, until either. Stopping it, or disposing of it, takes it off the status
@@ -21,11 +21,109 @@ namespace OpenCAD2D
         private int _position;
         private int _percent = -1;
         private int _stopped;
+        private int _polled;
+        private readonly CancellationTokenSource _cancel = new CancellationTokenSource();
+        private CadProgressMeter _outer;
 
-        internal CadProgressMeter(CadProgress owner, string label)
+        // The meter of the work this thread runs, moved by loops deep inside it that are not handed one.
+        [ThreadStatic]
+        private static CadProgressMeter _current;
+
+        private const int PollEvery = 50;
+
+        internal CadProgressMeter(CadProgress owner, string label, string unit, bool canCancel)
         {
             _owner = owner;
             Label = label;
+            Unit = unit;
+            CanCancel = canCancel;
+            StartedAt = owner.Clock();
+            _polled = StartedAt;
+        }
+
+        /// <summary>Gets what is counted, as "objects"; empty where nothing is.</summary>
+        public string Unit { get; }
+
+        /// <summary>Gets whether the work can be stopped, as by Esc.</summary>
+        public bool CanCancel { get; }
+
+        /// <summary>Gets whether it was asked to stop (<see cref="Cancel"/>); the work ends at its next <see cref="ThrowIfCancelled"/>.</summary>
+        public bool IsCancelRequested => _cancel.IsCancellationRequested;
+
+        /// <summary>Gets a token cancelled by <see cref="Cancel"/>, for a part of the work that takes one.</summary>
+        public CancellationToken Token => _cancel.Token;
+
+        /// <summary>When it started, in the milliseconds of its owner's clock.</summary>
+        internal int StartedAt { get; }
+
+        /// <summary>The meter of the work the calling thread runs, or null.</summary>
+        internal static CadProgressMeter Current => _current;
+
+        /// <summary>Makes it the <see cref="Current"/> meter of the calling thread until it stops.</summary>
+        internal CadProgressMeter MakeCurrent()
+        {
+            _outer = _current;
+            _current = this;
+            return this;
+        }
+
+        /// <summary>Asks the work to stop; nothing where it cannot be stopped or has ended.</summary>
+        public void Cancel()
+        {
+            if (CanCancel && IsRunning && !IsCancelRequested)
+            {
+                _cancel.Cancel();
+                _owner.Moved(this);
+            }
+        }
+
+        /// <summary>
+        /// Throws where the work was asked to stop, the host asked first whether Esc went down. A loop asks at each step: the
+        /// question costs a few instructions, the host is asked 20 times a second at most.
+        /// </summary>
+        /// <exception cref="OperationCanceledException">Thrown when it was asked to stop.</exception>
+        public void ThrowIfCancelled()
+        {
+            Poll();
+            _cancel.Token.ThrowIfCancellationRequested();
+        }
+
+        private void Poll()
+        {
+            int now = _owner.Clock();
+
+            if (unchecked(now - _polled) < PollEvery || !IsRunning)
+            {
+                return;
+            }
+
+            _polled = now;
+
+            if (CanCancel && _owner.CancelPoll?.Invoke() == true)
+            {
+                Cancel();
+            }
+
+            _owner.Poll();
+        }
+
+        /// <summary>Counts steps at once, as that many calls of <see cref="MeterProgress"/>.</summary>
+        internal void Advance(int steps)
+        {
+            if (!IsRunning || steps <= 0)
+            {
+                return;
+            }
+
+            int limit = Volatile.Read(ref _limit);
+            int at = Interlocked.Add(ref _position, steps);
+
+            if (limit > 0)
+            {
+                Show((int)(Math.Min(at, limit) * 100L / limit));
+            }
+
+            Poll();
         }
 
         /// <summary>Gets what the status bar says of it, as "Saving plan.dwg".</summary>
@@ -72,8 +170,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Moves it one step of its limit, as AutoCAD's MeterProgress; a step past the limit leaves it at 100 %, and one with
-        /// no limit set does nothing.
+        /// Moves it one step of its limit, as AutoCAD's MeterProgress; a step past the limit leaves it at 100 %. With no limit
+        /// set it counts the step where the meter has a <see cref="Unit"/> and else does nothing.
         /// </summary>
         public void MeterProgress()
         {
@@ -86,11 +184,22 @@ namespace OpenCAD2D
 
             if (limit <= 0)
             {
+                if (Unit.Length > 0)
+                {
+                    Interlocked.Increment(ref _position);
+                    Poll();
+                }
+
                 return;
             }
 
             int at = Interlocked.Increment(ref _position);
             Show((int)(Math.Min(at, limit) * 100L / limit));
+
+            if (Unit.Length > 0 || CanCancel)
+            {
+                Poll();
+            }
         }
 
         /// <summary>
@@ -117,6 +226,11 @@ namespace OpenCAD2D
         {
             if (Interlocked.Exchange(ref _stopped, 1) == 0)
             {
+                if (_current == this)
+                {
+                    _current = _outer;
+                }
+
                 _owner.Stopped(this);
             }
         }

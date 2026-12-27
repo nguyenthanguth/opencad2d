@@ -204,6 +204,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // Letters still being composed are finished first, as a click outside the editor finishes them.
+            editor.Editor.CommitComposition();
             editor.WriteBox();
             CommitInPlace(editor.IsModified || editor.Edit.Handle == null ? editor.Editor.Contents : editor.Edit.Value);
         }

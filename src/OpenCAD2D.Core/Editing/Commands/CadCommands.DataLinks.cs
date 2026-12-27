@@ -841,7 +841,12 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            CadExtractionResult result = CadExtraction.Run(c.Document, settings);
+            CadExtractionResult result;
+
+            using (c.LongWork("Extracting data"))
+            {
+                result = CadExtraction.Run(c.Document, settings);
+            }
 
             foreach (string missing in result.MissingFiles)
             {

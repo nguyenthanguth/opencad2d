@@ -190,7 +190,19 @@ namespace OpenCAD2D
             // Verify = No: each pass finds what nothing uses and purges it, repeating until a pass purges nothing, so
             // nested blocks and layers referenced only by purged blocks are deleted in the same command.
             var found = new HashSet<string[]>();
-            List<KeyValuePair<string[], string>> purged = PurgePasses(c.Document, c.Apply, kinds, pattern, found);
+            List<KeyValuePair<string[], string>> purged;
+
+            using (CadProgressMeter meter = c.LongWork("Purging unused objects"))
+            {
+                purged = PurgePasses(c.Document, c.Apply, kinds, pattern, found);
+
+                // Stopped by Esc: the passes made are taken back with the one that was stopped, so none is told of.
+                if (meter.IsCancelRequested)
+                {
+                    meter.ThrowIfCancelled();
+                }
+            }
+
             WritePurged(c, kinds, purged, found, !verify);
         }
 
@@ -210,6 +222,7 @@ namespace OpenCAD2D
 
             while (true)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 var chosen = new List<KeyValuePair<string[], string>>();
 
                 List<List<KeyValuePair<string, DxfDBObject>>> unusedByKind = UnusedOfKinds(
@@ -312,6 +325,9 @@ namespace OpenCAD2D
 
                 foreach (KeyValuePair<string[], string> pair in chosen)
                 {
+                    CadProgressMeter.Current?.MeterProgress();
+                    CadProgressMeter.Current?.ThrowIfCancelled();
+
                     if (together.Contains(pair.Key[0] + "|" + pair.Value))
                     {
                         continue;

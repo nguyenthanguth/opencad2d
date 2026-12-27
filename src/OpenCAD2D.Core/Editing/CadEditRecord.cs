@@ -429,6 +429,12 @@ namespace OpenCAD2D
         /// </summary>
         internal static CadEditResult Fail(Exception exception)
         {
+            // Esc stopped the work: what AutoCAD writes of it, not the words of the exception.
+            if (exception is OperationCanceledException)
+            {
+                return Refuse("*Cancel*");
+            }
+
             string message = exception.Message;
 
             if (

@@ -121,6 +121,8 @@ namespace OpenCAD2D
             CadOverkillSettings settings
         )
         {
+            // Esc stops it from here on: nothing is written before the one edit, which takes itself back.
+            using CadProgressMeter meter = c.LongWork("Deleting duplicate objects");
             var chosen = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
             var entities = new List<DxfEntity>();
             HashSet<string> clippedBoundaries = null;
@@ -156,6 +158,7 @@ namespace OpenCAD2D
                 Settings = settings,
                 Half = tol / 2.0,
             };
+            meter.SetLimit(entities.Count);
             CollectAssociative(entities, clippedBoundaries, work);
             Plan(entities, work);
 
@@ -198,11 +201,18 @@ namespace OpenCAD2D
 
                         foreach (DxfEntity entity in work.Erase)
                         {
+                            meter.ThrowIfCancelled();
                             entity.Erase();
                         }
                     },
                     deferNotices: true
                 );
+
+                // Stopped by Esc: the edit is taken back and nothing is told of it.
+                if (meter.IsCancelRequested && !editResult.Succeeded)
+                {
+                    return null;
+                }
 
                 notices = CollectDisassociationNotices(editResult, erasedAssociativeHatch);
             }
@@ -325,6 +335,7 @@ namespace OpenCAD2D
 
             foreach (DxfEntity entity in entities)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 int at = order++;
                 string key = Key(w.Settings, entity);
 
@@ -775,6 +786,7 @@ namespace OpenCAD2D
 
                     foreach ((double lo, double hi, int idx) in items)
                     {
+                        CadProgressMeter.Current?.ThrowIfCancelled();
                         Piece p = pieces[idx];
                         int write = 0;
 
@@ -837,6 +849,7 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < n; i++)
                 {
+                    CadProgressMeter.Current?.ThrowIfCancelled();
                     Piece p = pieces[i];
 
                     if (
@@ -991,6 +1004,8 @@ namespace OpenCAD2D
 
         private static void Resolve(List<Piece> carrier, bool lines, Work w)
         {
+            CadProgressMeter.Current?.Advance(carrier.Count);
+            CadProgressMeter.Current?.ThrowIfCancelled();
             double half = w.Half;
             List<Piece> live = carrier.OrderBy(p => p.Order).ThenBy(p => p.Part).ToList();
 
@@ -1018,6 +1033,8 @@ namespace OpenCAD2D
 
             foreach (Piece x in live)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
+
                 if (Protected(x.Entity, w))
                 {
                     continue;
@@ -1056,6 +1073,8 @@ namespace OpenCAD2D
 
                 foreach (Piece x in live)
                 {
+                    CadProgressMeter.Current?.ThrowIfCancelled();
+
                     if (!CanGo(x, w))
                     {
                         continue;
@@ -1679,6 +1698,7 @@ namespace OpenCAD2D
             // Associative points first, then the last in drawing order stays, so each is compared with those after it.
             for (int i = ordered.Count - 1; i >= 0; i--)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 DxfDBPoint p = ordered[i];
                 GeoPoint3 at = p.Position;
                 string key = Key(w.Settings, p);
@@ -1848,6 +1868,7 @@ namespace OpenCAD2D
 
             for (int i = ordered.Count - 1; i >= 0; i--)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 Pline p = ordered[i];
                 GeoPoint2 mid = Middle(p);
                 string key = p.Key;
@@ -2352,6 +2373,7 @@ namespace OpenCAD2D
 
             for (int i = ordered.Count - 1; i >= 0; i--)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 OtherItem p = ordered[i];
                 bool same = false;
                 long a = 0,

@@ -737,7 +737,12 @@ namespace OpenCAD2D
                     return CadEditResult.Fail(failed);
                 }
 
-                GeometryHelperLog.Warn("CadDocument: the edit " + name + " failed and was taken back.", failed);
+                // A work stopped by Esc is no fault to be logged.
+                if (!(failed is OperationCanceledException))
+                {
+                    GeometryHelperLog.Warn("CadDocument: the edit " + name + " failed and was taken back.", failed);
+                }
+
                 TakeBack();
                 return CadEditResult.Fail(failed);
             }
@@ -2356,6 +2361,53 @@ namespace OpenCAD2D
         {
             _builder = NewScreenBuilder(Database);
             AgeKeptLayouts();
+            Regenerated(null, null);
+        }
+
+        /// <summary>
+        /// As <see cref="Regen()"/>, the list of the space shown made here and now, its share told to the meter, so that Esc
+        /// stops it: a REGEN stopped leaves every list as it was.
+        /// </summary>
+        internal void RegenHeard(CadProgressMeter meter, CadSpace shown)
+        {
+            DisplayBuilder builder = NewScreenBuilder(Database);
+            int total = 0;
+
+            foreach (DxfEntity _ in shown.Block)
+            {
+                total++;
+            }
+
+            meter.SetLimit(total);
+            builder.Cancellation = meter.Token;
+            builder.Progress = new ScaledProgress(share =>
+            {
+                meter.Advance((int)(share * total) - meter.Position);
+                meter.ThrowIfCancelled();
+            });
+            DisplayList2 model = null;
+
+            if (!shown.IsModel)
+            {
+                model = builder.Build(ModelSpace.Block, true);
+                builder.UseModel(model);
+            }
+
+            DisplayList2 list = builder.Build(shown.Block, shown.IsModel);
+            builder.Progress = null;
+            builder.Cancellation = System.Threading.CancellationToken.None;
+            _builder = builder;
+            AgeKeptLayouts();
+            Regenerated(shown, list);
+
+            if (model != null)
+            {
+                _displays[ModelSpace] = model;
+            }
+        }
+
+        private void Regenerated(CadSpace shown, DisplayList2 list)
+        {
             _displays.Clear();
             _indexes.Clear();
             _stale.Clear();
@@ -2365,6 +2417,12 @@ namespace OpenCAD2D
             ForgetBlockUsers();
             TableNamesVersion++;
             _entityCount = null;
+
+            if (shown != null)
+            {
+                _displays[shown] = list;
+            }
+
             RaiseChanged(
                 new CadDocumentChangedEventArgs(
                     CadChangeKind.Regen,

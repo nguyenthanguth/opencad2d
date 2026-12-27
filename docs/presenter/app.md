@@ -602,6 +602,34 @@ A command, a plugin or the host starts a meter of its own for any long work, as 
 then `SetLimit(n)` and `MeterProgress()` once a step, or `Report(share)` with a share of 0 to 1, and `Stop()` or a `using`
 block, which stops it even where the work throws. A meter given neither is indeterminate and sweeps.
 
+### Long work and Esc
+
+A work that can be stopped and runs over a second is shown in a panel in the middle of the canvas, 12 pixels above its
+lower edge, in the place of the status bar's meter: what runs, the percent, a bar, the count and "Press Esc to cancel".
+Where the amount is not known the bar sweeps (it stands still where Windows has animations off). Esc writes "Cancelling…",
+greys the bar, and the panel goes when the work has ended, after half a second at least.
+
+| Work | Esc leaves |
+|---|---|
+| OVERKILL, PURGE, DATAEXTRACTION | the drawing as before; no edit |
+| HATCH, while the boundary of a picked point is traced | no hatch |
+| REGEN | the drawing drawn as before |
+| AUDIT, RECOVER | the drawing as before; the part being read ends first, the library giving no way to stop inside it |
+| PUBLISH on the window's thread | the sheets already written; the rest not published |
+| opening a drawing | the drawing shown before |
+
+SAVE cannot be stopped and shows no panel. STLOUT has no panel yet.
+
+A plugin's work is shown the same way:
+
+```csharp
+using (CadProgressMeter meter = context.Progress.Start("Numbering", "objects", true))
+{
+    meter.SetLimit(things.Count);
+    foreach (var thing in things) { meter.ThrowIfCancelled(); Number(thing); meter.MeterProgress(); }
+}
+```
+
 ```csharp
 using (CadProgressMeter meter = context.Progress.Start("Checking blocks"))   // or model.Progress
 {
@@ -811,7 +839,7 @@ AutoCAD's `.dwt` is a DWG with that extension; a `.dwg` or a `.dxf` is as good a
   Enter taking the default, `acadiso` and `acad` standing for the built-in metric and imperial templates where no file of
   the name is found, and a period asking "Enter measurement [English/Metric] <Metric>:" for a drawing of no template. A file
   not found is said, `"office.dwt": Can't find file.`
-- **New from template** (the start screen's button right of New, and Ctrl+Shift+N, with no drawing open or with one) runs NEW
+- **New from template** (the start screen's ▾ › Browse templates…, and Ctrl+Shift+N, with no drawing open or with one) runs NEW
   with Select Template opened in the template folder, `DrawingTemplates` where none is named. The dialog is shown with one
   template there as with many, and with none it lists nothing and says how to make one (save a drawing as `.dwt` and put it
   there). The new drawing is Drawing1.dwg, untitled, with the template's layers, styles, blocks, layouts and units.
@@ -1544,18 +1572,19 @@ and the errors.
 
 ### The start screen
 
-With no drawing open the canvas shows the start screen: the name of the app, Open… (Ctrl+O), New, and Recent
-Documents with the same files and pins as the application menu, under PINNED and RECENT headings, each row with its
-preview, folder and when it was opened (`today 09:14`, `yesterday 16:40`, `2026-10-30`); the two buttons at its top right
-show the files as a list or as large pictures. When the start screen fits the canvas cell (such as at 1 920 × 1 050),
-it is vertically centred with no scrollbar; on shorter windows (such as 1 280 × 688 at 150 % scaling or 960 × 600), the
-title, subtitle and wrapping action buttons stay at the top while Recent Documents fills the remaining height and
-scrolls inside its box with a thin 8-pixel scrollbar. Margins and gaps tighten from 24 / 20 to 16 / 12 when the canvas
-cell is narrower than 700 or shorter than 360, and once the recent list reaches its 84-pixel minimum height (two rows)
-an outer scroll viewer takes over so Open remains reachable. Matching AutoCAD's Start tab, the Properties panel and the status bar's
+The Start tab (and the canvas with no drawing open) shows, at the left, the name of the app, **New** (Ctrl+N, QNEW) with a
+▾ beside it that lists the templates of the template folder, QNEW's own ticked, and **Browse templates…** (NEW with Select
+Template, Ctrl+Shift+N), then **Open…** (Ctrl+O) and **Open a Sheet Set…** (OPENSHEETSET). At the right are the Recent
+Documents with the same files and pins as the application menu, under Pinned and Recent: a search of names and folders
+(Esc empties it), the sorts **By date opened**, **By name** and **By size** (the pinned ones stay first; the sort is kept
+in the settings), and the two views, a list and large pictures. The pictures are those the files keep, read off the
+window's thread, so a file on a share that is gone holds nothing up; a file that keeps none shows a blank one. As many
+pictures stand in a row as are 200 pixels wide or more (four in 811). Tab goes through New, ▾, Open, Open a Sheet Set, the
+search, the sort, the views and the drawings; Enter opens one and P pins it. The right part scrolls and the left stays; on
+a canvas under 260 pixels high the line under the name goes and the whole scrolls. Matching AutoCAD's Start tab, the Properties panel and the status bar's
 cursor coordinates are hidden while no drawing is open (and View › Palettes › Properties, Ctrl+1 and typed `PROPERTIES` /
-`PROPERTIESCLOSE` are off there); when a drawing opens, Properties returns in the state it was last left in. OpenCAD2D, which has no extension, offers `New ·
-Ctrl+N` (QNEW), then `New from template · Ctrl+Shift+N` (Select Template in the `DrawingTemplates` folder), and says "Ctrl+O opens a drawing, Ctrl+N starts a new drawing." on the command line. An extension may offer a new
+`PROPERTIESCLOSE` are off there); when a drawing opens, Properties returns in the state it was last left in. OpenCAD2D, which has no extension, offers New ·
+Ctrl+N (QNEW) and its templates, and says "Ctrl+O opens a drawing, Ctrl+N starts a new drawing." on the command line. An extension may offer a new
 document of its own, a `CadNewDocumentOffer` (its menu name, button text, tooltip, start-screen line, welcome line and what
 running it does) returned by `CadWorkspaceExtension.NewDocumentOffer`: the start screen then adds its button and calls NEW
 "Blank drawing", the New entry of the application menu lists it, and Ctrl+N runs it. A host that makes model drawings offers "New
@@ -1568,8 +1597,7 @@ An extension may add a panel of its own between the DRAWINGS list and the canvas
 `SidePanelHeader` for the title above it. The window shows the panel of the first extension that has content
 (`MainViewModel.SidePanelExtension`, `IsSidePanelShown`), 320 pixels wide, with an edge the user drags to change the width
 (160 to 1 200 pixels); `IsSidePanelVisible` hides and shows it. An app with no such extension looks as it always did: the
-DRAWINGS list is 288 pixels wide and the canvas starts at 288. The start screen is 760 wide, or as wide as the canvas where
-that is less.
+DRAWINGS list is 288 pixels wide and the canvas starts at 288.
 
 ### What an extension adds to the menu, Properties and the DRAWINGS header
 

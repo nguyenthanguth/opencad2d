@@ -36,6 +36,7 @@ namespace OpenCAD2D.Wpf
                     _progress = new CadProgress();
                     _progressDispatcher = Dispatcher.CurrentDispatcher;
                     _progress.Changed += OnProgressChanged;
+                    HearEscape(_progress);
                 }
 
                 return _progress;
@@ -128,18 +129,34 @@ namespace OpenCAD2D.Wpf
             }
 
             ShowProgress();
-            Repaint();
+
+            // A work that can be stopped is drawn only once it has run long enough for the panel: a short one costs no more
+            // than before.
+            CadProgressMeter shown = _progress.Shown;
+
+            if (shown == null || !shown.CanCancel || IsLongWorkShown)
+            {
+                Repaint();
+            }
         }
 
         private void ShowProgress()
         {
             CadProgressMeter meter = _progress.Shown;
+
+            // The Esc a work saw is still in the window's queue: it is not to clear the selection after the work.
+            if (meter == null)
+            {
+                _escapePoll.Ended();
+            }
+
             IsProgressShown = meter != null;
             ProgressLabel = meter?.Label ?? string.Empty;
             int percent = meter?.Percent ?? -1;
             IsProgressIndeterminate = meter != null && percent < 0;
             ProgressPercent = Math.Max(0, percent);
             Raise(nameof(ProgressPercentText));
+            UpdateLongWork();
         }
 
         /// <summary>

@@ -3734,8 +3734,18 @@ namespace OpenCAD2D
 
         private void Fail(Exception exception)
         {
-            GeometryHelperLog.Warn("CadCommandSession: the command " + Current.Name + " failed.", exception);
-            Write("*Error* " + exception.Message);
+            // A long work stopped by Esc ends its command as cancelled, what it had done taken back.
+            bool stopped = exception is OperationCanceledException;
+
+            if (stopped)
+            {
+                Write("*Cancel*");
+            }
+            else
+            {
+                GeometryHelperLog.Warn("CadCommandSession: the command " + Current.Name + " failed.", exception);
+                Write("*Error* " + exception.Message);
+            }
 
             if (_grouped && !SharesGroup)
             {
@@ -3743,7 +3753,7 @@ namespace OpenCAD2D
                 _grouped = false;
             }
 
-            Finish(CadCommandOutcome.Failed);
+            Finish(stopped ? CadCommandOutcome.Cancelled : CadCommandOutcome.Failed);
         }
 
         // How many commands are ending: what a reactor sends from there is typed once the last one has ended.

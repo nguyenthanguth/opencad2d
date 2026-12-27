@@ -322,6 +322,11 @@ namespace OpenCAD2D
                     MaintainAssociativity = false,
                 }
             );
+            if (removed == null)
+            {
+                return;
+            }
+
             int count = removed.Duplicates + removed.Overlaps;
 
             if (count > 0)

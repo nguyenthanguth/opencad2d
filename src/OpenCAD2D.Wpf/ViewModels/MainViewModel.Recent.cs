@@ -49,6 +49,21 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the name of the file, as plan-level2.dxf.</summary>
         public string Name => CadSettingsFile.FileNameOf(Path);
 
+        /// <summary>Gets the folder of the file, as D:\Projects\House.</summary>
+        public string Folder
+        {
+            get
+            {
+                int at = Path.LastIndexOfAny(new[] { '\\', '/' });
+                return at > 0 ? Path.Substring(0, at) : string.Empty;
+            }
+        }
+
+        /// <summary>The bytes of the file, as read with <see cref="SizeText"/>; -1 until then and where it is gone.</summary>
+        internal long Length => System.Threading.Interlocked.Read(ref _length);
+
+        private long _length = -1;
+
         /// <summary>Gets whether the file is pinned.</summary>
         public bool IsPinned { get; }
 
@@ -201,6 +216,30 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        private static long LengthOf(string path, string modified)
+        {
+            if (modified == "not found" || modified == "unavailable")
+            {
+                return -1;
+            }
+
+            try
+            {
+                var info = new FileInfo(CadSettingsFile.LongIfNeeded(path));
+                return info.Exists ? info.Length : -1;
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is SecurityException
+                )
+            {
+                return -1;
+            }
+        }
+
         private static ImageSource DecodeThumbnail(byte[] bytes)
         {
             using (var stream = new MemoryStream(bytes))
@@ -258,6 +297,7 @@ namespace OpenCAD2D.Wpf
                         }
                     }
 
+                    System.Threading.Interlocked.Exchange(ref _length, LengthOf(Path, modifiedText));
                     _versionText = header.VersionText;
                     _modifiedText = modifiedText;
                     _sizeText = sizeText;
@@ -1113,6 +1153,12 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(HasPinnedDocuments));
             Raise(nameof(HasUnpinnedDocuments));
             Raise(nameof(HasRecentDocuments));
+            RaiseStartLists();
+
+            if (RecentSort == 2)
+            {
+                SortAgainOnceRead();
+            }
         }
 
         // The pinned files, then the others newest first, up to the count in all unless more are pinned.

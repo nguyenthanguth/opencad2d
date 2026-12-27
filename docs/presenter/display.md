@@ -756,6 +756,15 @@ drawing and closing the app all close the MTEXT editor keeping what was typed, a
 (Multiline Text - Unsaved Changes is for Esc only). The drawing then counts as changed: Ctrl+S writes the words into the file,
 and closing the drawing or the app asks "Save changes?" as it does for any change.
 
+An input method (Japanese, Chinese, Vietnamese) composes in the MTEXT editor and in a table cell: the letters being
+composed stand at the caret in the text's own font, height and colour, the words after them moved along, and are
+underlined, 2 pixels under the clause being converted, 1 pixel under converted letters, dashed under those not converted
+yet. They are no part of the text, its undo or its spelling check until finished. Esc drops them and leaves the editor
+open; Enter or Tab finishes them and stays in the cell; a click elsewhere finishes them first. In a cell they may widen
+past it until finished. The candidate list is Windows' own, put 4 pixels below the line at the first letter composed. A
+Vietnamese keyboard that sends finished letters and backspaces works as before. Over the canvas no input method
+composes, so commands are typed as letters.
+
 ### Solids and surfaces
 
 A 3DSOLID, a BODY and a surface are drawn as AutoCAD 2021 draws them in 2D Wireframe: every edge of their faces and `ISOLINES`

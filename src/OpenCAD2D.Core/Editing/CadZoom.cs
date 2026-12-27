@@ -2081,7 +2081,18 @@ namespace OpenCAD2D
             // The fields are evaluated again where FIELDEVAL has the regen bit.
             session.Document.UpdateFields(CadFieldContexts.Regen, CadCommands.VariableLookup(session));
             session.ClearTemporaryGraphics();
-            session.Document.Regen();
+
+            // With no window to hear Esc the lists are made as they are asked for, as before.
+            if (session.Progress.CancelPoll == null)
+            {
+                session.Document.Regen();
+                return;
+            }
+
+            using (CadProgressMeter meter = session.Progress.Start("Regenerating model", "objects", true))
+            {
+                session.Document.RegenHeard(meter, session.Document.WorkingSpace);
+            }
         }
     }
 }
