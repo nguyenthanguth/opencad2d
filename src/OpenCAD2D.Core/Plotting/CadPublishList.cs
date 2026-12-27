@@ -433,6 +433,49 @@ namespace OpenCAD2D
         private static bool NameIs(CadPublishSheet sheet, string name) =>
             string.Equals(sheet.Name, name, StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// Copy Selected Sheets: copies sheets of the list, each copy just below its original under the name AutoCAD gives it,
+        /// <c>plan-Layout1-Copy(1)</c>, then <c>-Copy(2)</c> and on where that is taken. A copy is of the same space, plotted
+        /// by the page setup its original has, and is then set on its own.
+        /// </summary>
+        /// <param name="sheets">The sheets to copy, in any order; one not in the list is passed over.</param>
+        /// <returns>The copies, in the order of their originals in the list.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the sheets are null.</exception>
+        public IReadOnlyList<CadPublishSheet> Copy(IEnumerable<CadPublishSheet> sheets)
+        {
+            var chosen = new HashSet<CadPublishSheet>(sheets ?? throw new ArgumentNullException(nameof(sheets)));
+            var copies = new List<CadPublishSheet>();
+
+            foreach (CadPublishSheet original in _sheets.Where(chosen.Contains).ToList())
+            {
+                int number = 1;
+                string name;
+
+                do
+                {
+                    name =
+                        original.Name
+                        + "-Copy("
+                        + number++.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        + ")";
+                } while (_sheets.Any(s => NameIs(s, name)));
+
+                var copy = new CadPublishSheet(name, original.DrawingFile, original.LayoutName)
+                {
+                    Document = original.Document,
+                    Space = original.Space,
+                    Status = original.Status,
+                    PageSetup = original.PageSetup,
+                    PageSetupFile = original.PageSetupFile,
+                    Adjust = original.Adjust,
+                };
+                _sheets.Insert(_sheets.IndexOf(original) + 1, copy);
+                copies.Add(copy);
+            }
+
+            return copies;
+        }
+
         /// <summary>Removes a sheet from the list.</summary>
         /// <param name="sheet">The sheet.</param>
         /// <returns>True where it was in the list.</returns>

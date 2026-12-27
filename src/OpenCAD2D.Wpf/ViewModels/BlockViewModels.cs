@@ -17,7 +17,7 @@ namespace OpenCAD2D.Wpf
     /// A block of a drawing as a tile of the Blocks palette: its name and its picture, drawn by the canvas's own renderer
     /// when first shown.
     /// </summary>
-    public sealed class BlockTileViewModel : ObservableObject
+    public sealed partial class BlockTileViewModel : ObservableObject
     {
         private readonly Func<string, ImageSource> _draw;
         private readonly BlockPictures _pictures;
@@ -750,7 +750,7 @@ namespace OpenCAD2D.Wpf
     /// canvas's own renderer, filtered by the words typed; and the insertion options. Clicking a tile chooses it and starts its
     /// insertion, the palette staying open.
     /// </summary>
-    public sealed class BlocksPaletteViewModel : ObservableObject
+    public sealed partial class BlocksPaletteViewModel : ObservableObject
     {
         private readonly IReadOnlyList<string> _recent;
         private readonly List<BlockTileViewModel> _current;
@@ -818,8 +818,9 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public bool BrowsesOnCommandLine => !Request.FileDialogs;
 
-        /// <summary>Gets the tabs: Current drawing, Recent and Other drawing.</summary>
-        public IReadOnlyList<string> Tabs { get; } = new[] { "Current drawing", "Recent", "Other drawing" };
+        /// <summary>Gets the tabs: Current drawing, Recent, Favorites and Other drawing.</summary>
+        public IReadOnlyList<string> Tabs { get; } =
+            new[] { "Current drawing", "Recent", "Favorites", "Other drawing" };
 
         /// <summary>Gets or sets the tab shown.</summary>
         public string Tab
@@ -829,6 +830,8 @@ namespace OpenCAD2D.Wpf
             {
                 if (Set(ref _tab, value ?? Tabs[0]))
                 {
+                    // The favorites are read again each time the tab is come to: a file may have changed or gone.
+                    _favoriteTiles = null;
                     Raise(nameof(IsOtherDrawing));
                     Refill();
                 }
@@ -859,6 +862,11 @@ namespace OpenCAD2D.Wpf
         {
             get
             {
+                if (IsFavorites)
+                {
+                    return FavoritesText();
+                }
+
                 string file = IsOtherDrawing
                     ? (
                         _otherSource != null ? _otherSource.Name
@@ -885,22 +893,10 @@ namespace OpenCAD2D.Wpf
         /// <returns>False, nothing changed, where the file cannot be read.</returns>
         public bool OpenOther(string path)
         {
-            DxfDatabase other;
+            DxfDatabase other = ReadDrawing(path);
 
-            try
+            if (other == null)
             {
-                other = CadDrawingFile.Open(path);
-            }
-            catch (Exception exception)
-                when (exception is IOException
-                    || exception is UnauthorizedAccessException
-                    || exception is ArgumentException
-                    || exception is NotSupportedException
-                    || exception is FormatException
-                    || exception is InvalidDataException
-                )
-            {
-                GeometryHelperLog.Warn("BlocksPaletteViewModel: the drawing " + path + " was not read.", exception);
                 return false;
             }
 
@@ -918,6 +914,26 @@ namespace OpenCAD2D.Wpf
             Tab = "Other drawing";
             Refill();
             return true;
+        }
+
+        private static DxfDatabase ReadDrawing(string path)
+        {
+            try
+            {
+                return CadDrawingFile.Open(path);
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is FormatException
+                    || exception is InvalidDataException
+                )
+            {
+                GeometryHelperLog.Warn("BlocksPaletteViewModel: the drawing " + path + " was not read.", exception);
+                return null;
+            }
         }
 
         /// <summary>
@@ -974,6 +990,8 @@ namespace OpenCAD2D.Wpf
                 previous._otherPictures = null;
             }
 
+            _favorites = previous._favorites;
+            _favoriteFolder = previous._favoriteFolder;
             Tab = asked != Tabs[0] ? asked : previous._tab;
             Refill();
         }
@@ -1085,6 +1103,11 @@ namespace OpenCAD2D.Wpf
             _currentPictures?.Stop();
             _madePictures?.Stop();
             _otherPictures?.Stop();
+
+            foreach (FavoriteSource source in _favoriteSources.Values)
+            {
+                source.Pictures.Stop();
+            }
         }
 
         /// <summary>Gets or sets whether the insertion point is asked on the canvas.</summary>
@@ -1204,7 +1227,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Chooses a tile: the request given its block, the scale (the one box, or X, Y and Z, by the kind) and rotation typed, and
-        /// OK; false where a number does not read or a scale is nought, a scale asked on the command line excepted (its
+        /// OK. A tile of a folder lists its drawings and one of a drawing opens it, nothing to insert. False where a number does not read or a scale is nought, a scale asked on the command line excepted (its
         /// boxes are not used, the request then holding 1, 1, 1 where they do not read).
         /// </summary>
         /// <param name="tile">The tile.</param>
@@ -1215,7 +1238,7 @@ namespace OpenCAD2D.Wpf
             double y = 1.0;
             double z = 1.0;
 
-            if (tile == null || !BlockNumbers.TryRead(_rotation, out double degrees))
+            if (tile == null || Entered(tile) || tile.IsMissing || !BlockNumbers.TryRead(_rotation, out double degrees))
             {
                 return false;
             }
@@ -1255,7 +1278,10 @@ namespace OpenCAD2D.Wpf
             }
 
             Request.Name = tile.Name;
-            Request.FileName = IsOtherDrawing ? _otherFile : null;
+            Request.FileName =
+                IsOtherDrawing ? _otherFile
+                : IsFavorites && !IsOwnFile(tile.Path) ? tile.Path
+                : null;
             Request.Source = IsOtherDrawing ? _otherSource : null;
             Request.Scale = new GeoVector3(x, y, z);
             Request.Rotation = degrees * Math.PI / 180.0;
@@ -1270,6 +1296,10 @@ namespace OpenCAD2D.Wpf
             if (IsOtherDrawing)
             {
                 source = _other;
+            }
+            else if (IsFavorites)
+            {
+                source = _favoriteFolder == null ? FavoriteTiles() : DrawingTiles(_favoriteFolder);
             }
             else if (_tab == "Recent")
             {
@@ -1300,21 +1330,30 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            var rows = new List<IReadOnlyList<BlockTileViewModel>>();
+            Star(Tiles);
+            var rows = new List<BlockTileRow>();
+            string group = null;
 
-            for (int i = 0; i < Tiles.Count; i++)
+            foreach (BlockTileViewModel tile in Tiles)
             {
-                if (i % 3 == 0)
+                string heading =
+                    !IsFavorites || _favoriteFolder != null ? null
+                    : tile.Kind == BlockTileKind.Folder ? "Folders"
+                    : "Blocks";
+
+                if (rows.Count == 0 || rows[rows.Count - 1].Count == 3 || heading != group)
                 {
-                    rows.Add(new List<BlockTileViewModel>(3));
+                    rows.Add(new BlockTileRow { Heading = heading == group ? null : heading });
+                    group = heading;
                 }
 
-                ((List<BlockTileViewModel>)rows[rows.Count - 1]).Add(Tiles[i]);
+                rows[rows.Count - 1].Add(tile);
             }
 
             _rows = rows;
             Raise(nameof(Rows));
             Raise(nameof(SourceText));
+            RaiseFavorites();
         }
     }
 
@@ -2232,6 +2271,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the % button (Insert field) can be used: the window shows a Field dialog.</summary>
         public bool CanInsertField => AskField != null;
 
+        /// <summary>
+        /// Gets or sets how Select block asks whether the changes not applied are saved, the block's name given: true to save
+        /// them; with none set they are taken back without asking.
+        /// </summary>
+        public Func<string, bool> AskSaveChanges { get; set; }
+
         /// <summary>Gets the request.</summary>
         public CadAttributeEditRequest Request { get; }
 
@@ -2348,6 +2393,17 @@ namespace OpenCAD2D.Wpf
             if (action != CadDialogAction.Cancel && !Check())
             {
                 return false;
+            }
+
+            // Another block is edited next: what was typed here and not applied is kept only if the answer is yes.
+            if (
+                action == CadDialogAction.SelectBlock
+                && Request.HasUnapplied
+                && AskSaveChanges != null
+                && AskSaveChanges(Request.Block)
+            )
+            {
+                Request.Apply();
             }
 
             Close(action);

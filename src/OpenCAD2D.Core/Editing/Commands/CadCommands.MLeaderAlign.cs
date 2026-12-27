@@ -1047,14 +1047,7 @@ namespace OpenCAD2D
 
             public MeasuringScope(CadDocument document)
             {
-                _borrowed = document.BorrowFonts(
-                    string.Join(
-                        ";",
-                        document.Fonts.FontFolders.Concat(
-                            new[] { Environment.GetFolderPath(Environment.SpecialFolder.Fonts) }
-                        )
-                    )
-                );
+                _borrowed = document.BorrowFonts(Lisp.LispActiveX.MeasuringScope.PathOf(document));
             }
 
             public void Dispose() => _borrowed.Dispose();

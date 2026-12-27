@@ -25,6 +25,9 @@ namespace OpenCAD2D.Wpf
         // Whether the INSERT started by the palette's Browse… is to ask the drawing on the command line (FILEDIA 0).
         private bool _paletteBrowse;
 
+        // Whether the INSERT running is Redefine of a favorite block.
+        private bool _redefining;
+
         /// <summary>Gets or sets how the workspace shows Block Definition; the action it closed with is in its request.</summary>
         public Func<BlockDefinitionViewModel, bool> ShowBlockDefinition { get; set; }
 
@@ -102,10 +105,53 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Makes the Blocks palette of the drawing shown, its Browse… by FILEDIA; there is a drawing shown.</summary>
         internal BlocksPaletteViewModel NewBlocksPalette() =>
-            new BlocksPaletteViewModel(
-                new CadInsertRequest(_current.Document) { FileDialogs = _current.Session.FileDialogs },
-                _recentBlocks
+            WithFavorites(
+                new BlocksPaletteViewModel(
+                    new CadInsertRequest(_current.Document) { FileDialogs = _current.Session.FileDialogs },
+                    _recentBlocks
+                )
             );
+
+        private BlocksPaletteViewModel WithFavorites(BlocksPaletteViewModel palette)
+        {
+            palette.KeepFavoritesIn(
+                () => _settings,
+                change => ChangeSettings(change, "a favorite of the Blocks palette")
+            );
+            return palette;
+        }
+
+        /// <summary>
+        /// Redefine of a favorite block: the drawing's block of the name takes the definition the block has in the file, and
+        /// nothing is placed. It is the palette's INSERT of that block, answered Yes where it asks whether to redefine and
+        /// ended at the insertion point, so that one UNDO takes it back.
+        /// </summary>
+        /// <param name="file">The drawing the favorite is in.</param>
+        /// <param name="block">The name of the block.</param>
+        internal void RedefineFromFavorite(string file, string block)
+        {
+            if (_current == null)
+            {
+                return;
+            }
+
+            _redefining = true;
+
+            try
+            {
+                InsertFromPalette(new CadInsertRequest(_current.Document) { Name = block, FileName = file });
+
+                if (_current.Session.IsRunning)
+                {
+                    _current.Session.Escape();
+                    SyncHistory();
+                }
+            }
+            finally
+            {
+                _redefining = false;
+            }
+        }
 
         /// <summary>
         /// Starts INSERT for the block a tile of the Blocks palette chose, with the palette's options, ending any command
@@ -229,7 +275,7 @@ namespace OpenCAD2D.Wpf
                     insert.Action = CadDialogAction.Ok;
                     e.Handled = true;
 
-                    if (!string.IsNullOrEmpty(insert.Name))
+                    if (!_redefining && !string.IsNullOrEmpty(insert.Name))
                     {
                         RememberInserted(insert.Name);
                     }
@@ -245,7 +291,7 @@ namespace OpenCAD2D.Wpf
                 // A script or a program has no one to click a palette: INSERT asks them -INSERT's prompts.
                 case CadInsertRequest insert
                     when ShowBlocksPalette != null && !session.IsScriptRunning && !session.IsProgramFeeding:
-                    var palette = new BlocksPaletteViewModel(insert, _recentBlocks);
+                    BlocksPaletteViewModel palette = WithFavorites(new BlocksPaletteViewModel(insert, _recentBlocks));
 
                     if (_paletteTab != null)
                     {
@@ -275,6 +321,10 @@ namespace OpenCAD2D.Wpf
                     break;
                 case CadAttributeEditRequest edit when ShowAttributeEditor != null:
                     e.Handled = ShowAttributeEditor(new AttributeEditorViewModel(edit) { AskField = AskFieldInDialog });
+                    break;
+                case string _ when e.Name == "REDEFINE" && _redefining:
+                    e.Answer = "Yes";
+                    e.Handled = true;
                     break;
                 case string block when e.Name == "REDEFINE" && AskRedefineBlock != null:
                     e.Answer = AskRedefineBlock(block) ? "Yes" : "No";

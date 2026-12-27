@@ -62,6 +62,17 @@ namespace OpenCAD2D.Wpf
         [DllImport("user32.dll")]
         private static extern bool AllowSetForegroundWindow(int processId);
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool WaitNamedPipe(string pipe, int timeout);
+
+        /// <summary>Whether some process holds the name, found without connecting to it.</summary>
+        /// <param name="name">The name of the channel, from <see cref="NameFor"/>.</param>
+        internal static bool IsClaimed(string name)
+        {
+            // 2 is ERROR_FILE_NOT_FOUND: no pipe of the name. A pipe whose instances are all busy is taken too.
+            return WaitNamedPipe(@"\\.\pipe\" + name, 1) || Marshal.GetLastWin32Error() != 2;
+        }
+
         /// <summary>
         /// The name of the channel of an app in this Windows session: <c>"OpenCAD2D.Open.1"</c> for the app OpenCAD2D in session 1.
         /// </summary>

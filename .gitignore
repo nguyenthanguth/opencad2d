@@ -124,6 +124,7 @@ src/python/opencad2d/lib/
 src/python/GeometryHelper-stubs/
 src/python/OpenCAD2D-stubs/
 src/python/LICENSE
+src/python/THIRD-PARTY-NOTICES.md
 src/python/dist/
 __pycache__/
 .pytest_cache/

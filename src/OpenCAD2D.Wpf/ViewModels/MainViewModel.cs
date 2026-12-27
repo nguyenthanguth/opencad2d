@@ -3515,6 +3515,12 @@ namespace OpenCAD2D.Wpf
                 case "CHECKUPDATES":
                     OnCheckForUpdatesRequested(e);
                     break;
+                case "ABOUT":
+                    OnAboutRequested(e);
+                    break;
+                case "LAYOUTWIZARD":
+                    OnLayoutWizardRequested(e);
+                    break;
                 case "GRAPHSCR":
                     OnGraphScreenRequested(e);
                     break;
@@ -3551,7 +3557,10 @@ namespace OpenCAD2D.Wpf
                     OnEtransmitSetupsRequested(e);
                     break;
                 case "ETRANSMITRUN":
-                    OnEtransmitRunRequested(e);
+                    OnStoppableRunRequested(e, "Creating the transmittal");
+                    break;
+                case "STLOUTRUN":
+                    OnStoppableRunRequested(e, "Writing the STL file");
                     break;
                 case "PDFIMPORTRUN":
                     OnPdfImportRunRequested(e);
@@ -3574,6 +3583,7 @@ namespace OpenCAD2D.Wpf
                 case "WMFIN":
                 case "WMFOUT":
                 case "PSOUT":
+                case "STLOUT":
                 case "SVGOUT":
                 case "DXFOUT":
                     OnExportFileRequested(e);
@@ -3635,6 +3645,10 @@ namespace OpenCAD2D.Wpf
                 case "PDFIMPORT":
                 case "PDFIMPORTSETTINGS":
                     OnXrefRequested(e);
+                    break;
+                case "STANDARDS":
+                case "CHECKSTANDARDS":
+                    OnStandardsRequested(e);
                     break;
                 case "LAYWALK":
                 case "LAYTRANS":
@@ -4115,6 +4129,8 @@ namespace OpenCAD2D.Wpf
             }
 
             _current = file;
+            DismissStandardsNotice();
+            WatchStandards(file);
             ShowHistoryOf(file);
             ForgetSelectedGeneral();
             LoadDrafting();
@@ -4908,6 +4924,9 @@ namespace OpenCAD2D.Wpf
             public CadDocument Document { get; set; }
 
             public CadCommandSession Session { get; set; }
+
+            /// <summary>The watch for standards violations of the drawing; null until it was shown.</summary>
+            public CadStandardsWatch Standards { get; set; }
 
             /// <summary>The handler attached to <see cref="CadTiledViewports.Changed"/> for this file; null until attached or after detached.</summary>
             public EventHandler TilesChangedHandler { get; set; }

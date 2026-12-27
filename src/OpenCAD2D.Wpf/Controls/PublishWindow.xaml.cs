@@ -1,6 +1,11 @@
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace OpenCAD2D.Wpf
 {
@@ -18,6 +23,14 @@ namespace OpenCAD2D.Wpf
             Model = model ?? throw new ArgumentNullException(nameof(model));
             InitializeComponent();
             DataContext = model;
+            model.PropertyChanged += OnModelChanged;
+            Closed += (sender, e) => model.PropertyChanged -= OnModelChanged;
+            ShowSelection();
+
+            if (model.EditName == null)
+            {
+                model.EditName = EditName;
+            }
 
             if (model.AskSheetFiles == null)
             {
@@ -135,13 +148,101 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>A box of a row taking the focus selects the row, as clicking beside it does.</summary>
+        /// <summary>A box of a row taking the focus selects the row, as clicking beside it does; one already selected keeps the others.</summary>
         private void OnRowFocus(object sender, KeyboardFocusChangedEventArgs e)
         {
-            if (((FrameworkElement)sender).DataContext is PublishSheetRow row)
+            if (((FrameworkElement)sender).DataContext is PublishSheetRow row && !Model.SelectedRows.Contains(row))
             {
                 Model.Selected = row;
             }
+        }
+
+        // The list and the model hold one selection: what is chosen in either is chosen in the other.
+        private bool _showing;
+
+        private void OnSheetsSelected(object sender, SelectionChangedEventArgs e)
+        {
+            // A combo box of a row raises the same event on its way up.
+            if (!_showing && ReferenceEquals(e.OriginalSource, Sheets))
+            {
+                Model.Select(Sheets.SelectedItems.OfType<PublishSheetRow>().ToList());
+            }
+        }
+
+        private void OnModelChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(PublishViewModel.SelectedRows))
+            {
+                ShowSelection();
+            }
+        }
+
+        private void ShowSelection()
+        {
+            IReadOnlyList<PublishSheetRow> chosen = Model.SelectedRows;
+
+            if (_showing || chosen.SequenceEqual(Sheets.SelectedItems.OfType<PublishSheetRow>()))
+            {
+                return;
+            }
+
+            _showing = true;
+
+            try
+            {
+                Sheets.SelectedItems.Clear();
+
+                foreach (PublishSheetRow row in chosen)
+                {
+                    Sheets.SelectedItems.Add(row);
+                }
+            }
+            finally
+            {
+                _showing = false;
+            }
+        }
+
+        // The name's box of the row, made first where the list has not shown it yet, takes the focus with its words chosen.
+        private void EditName(PublishSheetRow row)
+        {
+            if (row == null)
+            {
+                return;
+            }
+
+            Sheets.ScrollIntoView(row);
+            Sheets.UpdateLayout();
+
+            if (
+                Sheets.ItemContainerGenerator.ContainerFromItem(row) is DependencyObject item
+                && FirstTextBox(item) is TextBox box
+            )
+            {
+                box.Focus();
+                box.SelectAll();
+            }
+        }
+
+        private static TextBox FirstTextBox(DependencyObject parent)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+
+                if ((child as TextBox ?? FirstTextBox(child)) is TextBox found)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
+        private void OnCopySheets(object sender, RoutedEventArgs e)
+        {
+            CommitOnEnter.FlushFocusedText(this);
+            Model.CopySelected();
         }
 
         private void OnAddSheets(object sender, RoutedEventArgs e) => Model.AddSheets();

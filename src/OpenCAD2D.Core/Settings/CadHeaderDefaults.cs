@@ -13,14 +13,40 @@ namespace OpenCAD2D
     /// variables out reads the same imperial ones (measured in AutoCAD 2021's console on a blank drawing with each).
     /// </summary>
     /// <remarks>
-    /// The library reads a header variable that is left out as the metric drawing of ezdxf has it, which its own drawings
-    /// rely on (<see cref="CadTemplate"/> writes what differs), so the values are written into the header of a file read: each
-    /// variable it already has is left as it is, and only a value that differs from the library's is written (DIMDEC is 4 in
-    /// both for a file of R12). A drawing older than R2000 (R12, R13, R14) is given the dimension variables its version has
-    /// and the current dimension style too, and no MEASUREMENT or CELTYPE: an R12 file of LINEs alone reads DIMTXT 0.18.
+    /// The library reads MEASUREMENT and the dimension variables a header leaves out as AutoCAD does; they are written into the
+    /// header of a file read all the same, so that the drawing saved says them to a program that reads them otherwise, as ezdxf
+    /// takes a file without MEASUREMENT for a metric one. Each variable the header already has is left as it is. A drawing older
+    /// than R2000 (R12, R13, R14) is given the dimension variables its version has and the current dimension style, and no
+    /// MEASUREMENT or CELTYPE: an R12 file of LINEs alone reads DIMTXT 0.18.
     /// </remarks>
     internal static class CadHeaderDefaults
     {
+        // The dimension variables of AutoCAD's imperial drawing written into a header that leaves them out: the group code, the
+        // value, and the version the variable came with (1009 for R12, 1015 for R2000).
+        private static readonly (string Name, int Code, string Value, int Since)[] Dimensions =
+        {
+            ("$DIMASZ", 40, "0.18", 1009),
+            ("$DIMEXO", 40, "0.0625", 1009),
+            ("$DIMDLI", 40, "0.38", 1009),
+            ("$DIMEXE", 40, "0.18", 1009),
+            ("$DIMTXT", 40, "0.18", 1009),
+            ("$DIMCEN", 40, "0.09", 1009),
+            ("$DIMALTF", 40, "25.4", 1009),
+            ("$DIMGAP", 40, "0.09", 1009),
+            ("$DIMTIH", 70, "1", 1009),
+            ("$DIMTOH", 70, "1", 1009),
+            ("$DIMTAD", 70, "0", 1009),
+            ("$DIMZIN", 70, "0", 1009),
+            ("$DIMALTD", 70, "2", 1009),
+            ("$DIMTOFL", 70, "0", 1009),
+            ("$DIMDEC", 70, "4", 1015),
+            ("$DIMTDEC", 70, "4", 1015),
+            ("$DIMALTTD", 70, "2", 1015),
+            ("$DIMDSEP", 70, "46", 1015),
+            ("$DIMTOLJ", 70, "1", 1015),
+            ("$DIMTZIN", 70, "0", 1015),
+        };
+
         // The drawings whose MEASUREMENT the header left out and Apply wrote as 0: their list of scales follows INSUNITS (see
         // MeasurementWasLeftOut), which the 0 written in no longer says.
         private static readonly ConditionalWeakTable<DxfDatabase, object> LeftOut =
@@ -74,16 +100,22 @@ namespace OpenCAD2D
 
             if (later && database.GetHeader("$MEASUREMENT") == null)
             {
-                database.Measurement = DxfMeasurementValue.English;
+                database.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "0"));
                 LeftOut.Add(database, null);
             }
 
             // Only the variables the file's version has are written.
-            database.TakeLeftOutDimensions(new DxfDimStyleTableRecord());
+            foreach ((string name, int code, string value, int since) in Dimensions)
+            {
+                if (database.File.Supports(since) && database.GetHeader(name) == null)
+                {
+                    database.SetHeader(name, new DxfTypedValue(code, value));
+                }
+            }
 
             if (database.GetHeader("$DIMSTYLE") == null && database.DimStyleTable.Has("Standard"))
             {
-                database.Dimstyle = "Standard";
+                database.SetHeader("$DIMSTYLE", new DxfTypedValue(2, "Standard"));
             }
 
             if (!later)
@@ -93,7 +125,7 @@ namespace OpenCAD2D
 
             if (database.GetHeader("$CELTYPE") == null && database.LinetypeTable.Has("Continuous"))
             {
-                database.Celtype = "Continuous";
+                database.SetHeader("$CELTYPE", new DxfTypedValue(6, "Continuous"));
             }
         }
     }

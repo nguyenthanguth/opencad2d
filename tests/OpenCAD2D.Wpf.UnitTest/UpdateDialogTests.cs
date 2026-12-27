@@ -1701,10 +1701,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.False(menu.IsOpen);
 
                     List<Button> items = Logical(menu.Child).OfType<Button>().ToList();
-                    Assert.Equal(2, items.Count);
+                    Assert.Equal(3, items.Count);
                     Assert.Same(model.StartCommandCommand, items[0].Command);
                     Assert.Equal("HELP", items[0].CommandParameter);
                     Assert.Same(model.CheckForUpdatesCommand, items[1].Command);
+                    Assert.Same(model.AboutCommand, items[2].Command);
+                    Assert.Contains(Logical(items[2]).OfType<TextBlock>(), t => t.Text == "About OpenCAD2D");
                     Assert.Contains(Logical(items[0]).OfType<TextBlock>(), t => t.Text == "F1");
                     Assert.Contains(Logical(items[1]).OfType<TextBlock>(), t => t.Text == "Check for Updates...");
 

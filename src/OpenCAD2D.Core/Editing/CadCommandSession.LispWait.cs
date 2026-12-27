@@ -207,6 +207,7 @@ namespace OpenCAD2D
             if (!_grouped)
             {
                 Document.BeginGroup(_lispStepName ?? "(Lisp Expression)");
+                Document.GroupIsOfRoutine();
                 _grouped = true;
                 _lispStep = true;
             }

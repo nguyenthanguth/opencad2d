@@ -699,9 +699,16 @@ text with a letter above code 255, or one beyond ASCII in a TCVN (`.Vn...`) or V
 own font, filled (AutoCAD 2021 writes every text as geometry); only where that font cannot be read is it set in the base
 font, a letter above code 255 then `?` (`\077`).
 
-**STLOUT** asks `Select solids or watertight meshes:` and, as the presenter draws solids but writes none to an STL file,
-answers what is selected with `2 were filtered out` (`1 was filtered out`) and asks again, as AutoCAD 2021's console does
-for a drawing of no solids (probed); Enter on no objects asks again too, and only Esc ends it. Nothing is written. EXPORT of Lithography does the same.
+**STLOUT** writes 3D solids as triangles, with AutoCAD 2021's prompts (probed in its console): `Select solids or watertight
+meshes:`, asked again while no 3DSOLID is taken, anything else being `1 was filtered out` (`2 were filtered out`), a
+surface and a region too; then `Create a binary STL file? [Yes/No] <Y>:` and the file (`Enter STL file name <plan.stl>:`, or
+the window's dialog). Meshes are not written yet. A chord of a curved edge stands off it by no more than the diagonal of the
+box round all the solids over 2 000 times FACETRES (0.01 to 10, 0.5 where the drawing gives none; kept in a DWG, a DXF holds
+none, as AutoCAD's): a cylinder of radius 5 and height 30 has 28 segments round at 0.5, 55 at 2 and 122 at 10, as AutoCAD
+cuts it. Inside a face the triangles are not AutoCAD's: at 0.5 that cylinder is its 108 triangles, but at 2 it is cut along
+its height too, into 9 136 where AutoCAD writes 216. Where the solids reach to nought or below along an axis they are moved
+along it to 0.000001, as AutoCAD moves them. A solid that cannot be cut into triangles is named with the reason, and no file
+is written. Esc stops it in the window. EXPORT of Lithography does the same after its file.
 
 **SVGOUT** is the presenter's own: AutoCAD 2021 writes no SVG. It asks the file, then `Select objects or <all objects and
 viewports>:`, and writes an SVG 1.1 file in UTF-8 whose viewBox is the box of the objects in drawing units with y turned
@@ -788,7 +795,12 @@ one opened from a DXF of R12, which a save does not write over; the publish goes
   Model and layouts. The drawing that is open is used as it stands, with its edits not saved; a file that is not there, or
   cannot be read, says so under the list (`Drawing not found`, `Drawing failed to load: …`) and the others are added.
   **Include when adding sheets** Model and Layouts decide which spaces are listed.
-- **Remove**, **Remove All**, **Move Up** and **Move Down** change the list; sheets are published in its order.
+- **Remove**, **Remove All**, **Move Up** and **Move Down** change the list; sheets are published in its order. Several
+  sheets are chosen with Ctrl and Shift; Remove takes them all, and Move Up and Move Down move them as blocks.
+- **Copy Selected Sheets** (also on the list's right-click menu) copies each sheet chosen, just below it, under the name
+  AutoCAD 2021 gives: `plan-Layout1-Copy(1)`, then `-Copy(2)`. The copies are then the ones chosen, the first one's name
+  ready to type over. A copy starts with its original's page setup and takes its own from then on, so that one layout can be
+  published twice, as with two plot styles; a sheet list file (`.dsd`) keeps both.
 - **Page Setup** of a row is its own list: `<Default: None>` (the page setup its layout is set to, `<Default: A4 sheet>` where it
   has been set to one), the page setups of that sheet's drawing by name, and **Import…**, which asks another drawing and, where
   it holds several page setups, which one (Import Page Setups for Publishing); the row then reads `Imported: Big`. A sheet
@@ -996,6 +1008,29 @@ AutoCAD's strings list the corners Top left, Top right, Bottom left, Bottom righ
 since 0 is the lower left, and no file of another corner has been read, so codes 1 to 3 are not confirmed. A file AutoCAD
 wrote with several user fields has not been read either. With no confirmation from AutoCAD's own output, a stamp of several
 fields is one line a field.
+
+## LAYOUTWIZARD
+
+**LAYOUTWIZARD** is AutoCAD's Create Layout wizard: **Begin** (the name, offered as LAYOUT New offers it), **Printer**,
+**Paper Size** (with the units of the layout, millimetres or inches; pixels for PNG and JPG), **Orientation**, **Title Block**,
+**Define Viewports**, **Pick Location** and **Finish**. Nothing is written before Finish, which makes the layout, shows it and
+is one UNDO. The layout plots its own sheet at 1:1. In an imperial drawing (MEASUREMENT 0) the sheet is offered in
+inches, as AutoCAD 2021 makes a new layout there.
+
+- **Title Block** offers None and the `.dwg` and `.dxf` files of a folder: the template folder where it holds any, else the
+  `TitleBlocks` folder beside the program, with OpenCAD2D's own **A3 title block** and **A1 title block** (no title block of
+  Autodesk's is shipped). One larger than the sheet is marked `too large` and may still be chosen. It is inserted as a
+  **Block** or attached as an **Xref** at the lower left corner of the printable area, scaled from its units to the
+  drawing's as INSERT scales it (ours, in millimetres, by 1/25.4 in a drawing of inches). A file whose name no block can
+  have (`A3=v2.dwg`) is refused, and so is the drawing itself as an Xref.
+- **Define Viewports**: **None**; **Single**; **Std. 3D Engineering Views** (top at the upper left, south-east isometric at
+  the upper right, front at the lower left, right at the lower right); or an **Array** of rows and columns. The spacing is in
+  the layout's units, 5 mm or 0.2 in by default. The scale is **Scaled to Fit** (the model drawn fills each viewport) or a standard one.
+- **Pick Location**: **Select location** shows the new sheet and asks two corners for the viewports; without a pick they fill
+  the printable area, 410 by 263 on ISO A3.
+
+From code, `CadLayoutWizard.Create(document, new CadLayoutSetup { Name = "Plan", Viewports = CadWizardViewports.Array,
+Scale = "1:50" })` makes the same; a program attached over Remote and the MCP server reach it as `layout_wizard`.
 
 ## PDFSHX
 

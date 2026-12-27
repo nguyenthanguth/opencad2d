@@ -180,7 +180,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>The Publish to entry that writes PDF.</summary>
         public const string PdfEntry = "PDF";
 
-        private PublishSheetRow _selected;
+        private readonly List<PublishSheetRow> _chosen = new List<PublishSheetRow>();
+        private string _notice = string.Empty;
         private string _copiesText;
         private string _outputFolder;
         private string _fileName;
@@ -214,33 +215,89 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the rows of the sheet list, in the order the sheets are published.</summary>
         public ObservableCollection<PublishSheetRow> Rows { get; }
 
-        /// <summary>Gets or sets the row selected; null for none.</summary>
+        /// <summary>Gets or sets the row selected, the first where several are; null for none. Setting it selects that row alone.</summary>
         public PublishSheetRow Selected
         {
-            get => _selected;
+            get => _chosen.Count == 0 ? null : _chosen[0];
             set
             {
-                if (Set(ref _selected, value))
+                if (value == null ? _chosen.Count > 0 : _chosen.Count != 1 || !ReferenceEquals(_chosen[0], value))
                 {
-                    RaiseSelection();
+                    Select(value == null ? new PublishSheetRow[0] : new[] { value });
                 }
             }
         }
 
+        /// <summary>Gets the rows selected, in the order of the list.</summary>
+        public IReadOnlyList<PublishSheetRow> SelectedRows => _chosen.ToList();
+
+        /// <summary>Selects rows of the list, as Ctrl and Shift with a click do; any order.</summary>
+        /// <param name="rows">The rows; none for no selection.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the rows are null.</exception>
+        public void Select(IEnumerable<PublishSheetRow> rows)
+        {
+            var wanted = new HashSet<PublishSheetRow>(rows ?? throw new ArgumentNullException(nameof(rows)));
+            List<PublishSheetRow> next = Rows.Where(wanted.Contains).ToList();
+
+            if (next.SequenceEqual(_chosen))
+            {
+                return;
+            }
+
+            _chosen.Clear();
+            _chosen.AddRange(next);
+            Raise(nameof(Selected));
+            Raise(nameof(SelectedRows));
+            RaiseSelection();
+        }
+
         /// <summary>Gets whether a sheet is selected, so that Remove is offered.</summary>
-        public bool CanRemove => _selected != null;
+        public bool CanRemove => _chosen.Count > 0;
 
-        /// <summary>Gets whether the selected sheet can move up.</summary>
-        public bool CanMoveUp => _selected != null && Rows.IndexOf(_selected) > 0;
+        /// <summary>Gets whether a sheet is selected, so that Copy Selected Sheets is offered.</summary>
+        public bool CanCopy => _chosen.Count > 0;
 
-        /// <summary>Gets whether the selected sheet can move down.</summary>
-        public bool CanMoveDown => _selected != null && Rows.IndexOf(_selected) < Rows.Count - 1;
+        /// <summary>Gets whether a selected sheet has one not selected above it, to move past.</summary>
+        public bool CanMoveUp => _chosen.Any(r => Rows.IndexOf(r) > 0 && !_chosen.Contains(Rows[Rows.IndexOf(r) - 1]));
+
+        /// <summary>Gets whether a selected sheet has one not selected below it, to move past.</summary>
+        public bool CanMoveDown =>
+            _chosen.Any(r => Rows.IndexOf(r) < Rows.Count - 1 && !_chosen.Contains(Rows[Rows.IndexOf(r) + 1]));
+
+        /// <summary>Gets or sets how the window puts the name of a row ready to be typed over, after Copy Selected Sheets.</summary>
+        public Action<PublishSheetRow> EditName { get; set; }
+
+        /// <summary>
+        /// Copy Selected Sheets: copies the sheets selected (<see cref="CadPublishList.Copy"/>), selects the copies, puts the
+        /// name of the first ready to edit and says how many, <c>2 sheets copied, 6 sheets listed</c>.
+        /// </summary>
+        /// <returns>The number of sheets copied.</returns>
+        public int CopySelected()
+        {
+            IReadOnlyList<CadPublishSheet> copies = List.Copy(_chosen.Select(r => r.Sheet).ToList());
+
+            if (copies.Count == 0)
+            {
+                return 0;
+            }
+
+            Reload();
+            Say(null);
+            _notice = Count(copies.Count, "sheet") + " copied, " + Count(Rows.Count, "sheet") + " listed";
+            Raise(nameof(Message));
+            Select(Rows.Where(r => copies.Contains(r.Sheet)).ToList());
+            EditName?.Invoke(Selected);
+            return copies.Count;
+        }
 
         /// <summary>Gets whether the list has a sheet, so that Remove All and Save List are offered.</summary>
         public bool HasSheets => Rows.Count > 0;
 
         /// <summary>Gets the words under the list: what was refused or went wrong, or how many sheets are listed.</summary>
-        public string Message => _message.Length > 0 ? _message : Count(Rows.Count, "sheet") + " listed";
+        public string Message =>
+            _message.Length > 0 ? _message
+            : _notice.Length > 0 ? _notice
+            : Count(Rows.Count, "sheet") + " listed";
 
         /// <summary>Gets whether the last thing told is a refusal, which the dialog shows in its warning colour.</summary>
         public bool HasProblem => _message.Length > 0;
@@ -433,10 +490,12 @@ namespace OpenCAD2D.Wpf
             && copies >= 1
             && copies <= 99;
 
-        /// <summary>Makes the rows again from the list, keeping the sheet selected where it is still there.</summary>
+        /// <summary>Makes the rows again from the list, keeping selected the sheets that are still there.</summary>
         private void Reload()
         {
-            CadPublishSheet keep = _selected?.Sheet;
+            var keep = new HashSet<CadPublishSheet>(_chosen.Select(r => r.Sheet));
+            _notice = string.Empty;
+            _chosen.Clear();
             Rows.Clear();
 
             foreach (CadPublishSheet sheet in List.Sheets)
@@ -444,13 +503,16 @@ namespace OpenCAD2D.Wpf
                 Rows.Add(new PublishSheetRow(this, sheet));
             }
 
-            Selected = Rows.FirstOrDefault(r => ReferenceEquals(r.Sheet, keep));
+            _chosen.AddRange(Rows.Where(r => keep.Contains(r.Sheet)));
+            Raise(nameof(Selected));
+            Raise(nameof(SelectedRows));
             RaiseSelection();
         }
 
         private void RaiseSelection()
         {
             Raise(nameof(CanRemove));
+            Raise(nameof(CanCopy));
             Raise(nameof(CanMoveUp));
             Raise(nameof(CanMoveDown));
             Raise(nameof(HasSheets));
@@ -491,16 +553,21 @@ namespace OpenCAD2D.Wpf
             return added;
         }
 
-        /// <summary>Remove: takes the selected sheet out of the list; the sheet after it, or the last, is selected.</summary>
+        /// <summary>Remove: takes the selected sheets out of the list; the sheet after the first of them, or the last, is selected.</summary>
         public void Remove()
         {
-            if (_selected == null)
+            if (_chosen.Count == 0)
             {
                 return;
             }
 
-            int at = Rows.IndexOf(_selected);
-            List.Remove(_selected.Sheet);
+            int at = Rows.IndexOf(_chosen[0]);
+
+            foreach (PublishSheetRow row in _chosen)
+            {
+                List.Remove(row.Sheet);
+            }
+
             Reload();
             Selected = Rows.Count == 0 ? null : Rows[Math.Min(at, Rows.Count - 1)];
         }
@@ -512,15 +579,31 @@ namespace OpenCAD2D.Wpf
             Reload();
         }
 
-        /// <summary>Move Up: moves the selected sheet one place earlier.</summary>
-        public void MoveUp() => Move(List.MoveUp);
+        /// <summary>Move Up: moves each selected sheet one place earlier; those at the top already, together, stay.</summary>
+        public void MoveUp() => Move(List.MoveUp, _chosen.Select(r => r.Sheet).ToList(), 0);
 
-        /// <summary>Move Down: moves the selected sheet one place later.</summary>
-        public void MoveDown() => Move(List.MoveDown);
+        /// <summary>Move Down: moves each selected sheet one place later; those at the bottom already, together, stay.</summary>
+        public void MoveDown() =>
+            Move(List.MoveDown, _chosen.Select(r => r.Sheet).Reverse().ToList(), List.Sheets.Count - 1);
 
-        private void Move(Func<CadPublishSheet, bool> move)
+        // The sheets are taken from the end they move to; one that has reached it stays, and is the end for the next.
+        private void Move(Func<CadPublishSheet, bool> move, IReadOnlyList<CadPublishSheet> sheets, int end)
         {
-            if (_selected != null && move(_selected.Sheet))
+            bool moved = false;
+
+            foreach (CadPublishSheet sheet in sheets)
+            {
+                if (ReferenceEquals(List.Sheets[end], sheet))
+                {
+                    end += end == 0 ? 1 : -1;
+                }
+                else
+                {
+                    moved |= move(sheet);
+                }
+            }
+
+            if (moved)
             {
                 Reload();
             }

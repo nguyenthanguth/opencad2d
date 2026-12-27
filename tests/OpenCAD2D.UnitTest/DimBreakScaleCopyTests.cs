@@ -21,7 +21,7 @@ namespace OpenCAD2D.UnitTest
         /// <summary>A drawing with the style of AutoCAD's blank one, the words of no height and no gap, so that the lines run whole to the arrows.</summary>
         private static CadDocument Drawing(out CadCommandSession session)
         {
-            CadDocument document = Blank();
+            CadDocument document = InchBlank();
             DxfDimStyleTableRecord standard = document.Database.DimStyleTable["Standard"];
             standard.Dimtad = 1;
             standard.Dimexo = 0.0625;

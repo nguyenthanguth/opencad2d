@@ -109,7 +109,7 @@ namespace OpenCAD2D.UnitTest
             // TILEMODE 0, ZOOM C 100,50 200 -> VIEWSIZE 200.0, VIEWCTR (100.0 50.0 0.0)
             // MVIEW 10,10 60,30, MSPACE, ZOOM C 200,300 75 -> VIEWSIZE 75.0, VIEWCTR (200.0 300.0 0.0)
             // PSPACE -> VIEWSIZE 200.0, VIEWCTR (100.0 50.0 0.0)
-            CadCommandSession session = Session(Blank());
+            CadCommandSession session = Session(InchBlank());
             Assert.Null(session.View);
 
             Run(session, "TILEMODE", "0");

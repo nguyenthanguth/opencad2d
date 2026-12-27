@@ -226,6 +226,21 @@ namespace OpenCAD2D.Wpf
                     .Integer("DYNPROMPT", 0, 1, () => _settings.DynamicPrompt ? 1 : 0, SetDynamicPrompt)
                     .KeptIn(CadVariableStorage.App)
             );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer(
+                        "STANDARDSVIOLATION",
+                        0,
+                        2,
+                        () => _settings.StandardsNotification,
+                        v =>
+                        {
+                            ChangeSettings(s => s.StandardsNotification = v);
+                            RaiseStandards();
+                        }
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
             registry.AddVariable(QuickPropertiesVariable());
             registry.AddVariable(QuickPropertiesLocationVariable());
             registry.AddVariable(

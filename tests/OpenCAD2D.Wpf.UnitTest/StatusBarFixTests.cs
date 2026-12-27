@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using GeometryHelper.Dxf;
 using Xunit;
@@ -148,6 +149,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                     DxfDatabase room = TestFiles.Room(out _, out _);
                     room.Insunits = DxfUnits.Undefined;
                     room.Save(path);
+                    // A drawing made in code says it is metric: the file is left without that variable.
+                    string text = File.ReadAllText(path);
+                    string bare = Regex.Replace(text, "  9\r?\n\\$MEASUREMENT\r?\n *70\r?\n *1\r?\n", string.Empty);
+                    Assert.NotEqual(text.Length, bare.Length);
+                    File.WriteAllText(path, bare);
                     Assert.True(model.Open(path));
 
                     string[] names = model.ScaleMenu().Select(i => i.Header).ToArray();

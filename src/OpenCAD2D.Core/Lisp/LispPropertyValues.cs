@@ -139,7 +139,7 @@ namespace OpenCAD2D.Lisp
             foreach (Property property in listed)
             {
                 Line(text, property);
-                property.Items?.Dump(text);
+                property.Items?.Dump?.Invoke(text);
             }
 
             text.Append("End object dump\n");

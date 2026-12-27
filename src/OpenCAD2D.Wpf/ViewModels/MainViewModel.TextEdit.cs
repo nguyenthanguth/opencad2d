@@ -379,7 +379,7 @@ namespace OpenCAD2D.Wpf
             DxfTextStyleTableRecord record = Document.Database.TextStyleTable[
                 string.IsNullOrEmpty(styleName) ? "Standard" : styleName
             ];
-            string drawn = Document.Fonts.FaceOf(record.FileName, null, record.Font.TypeFace, null).Name;
+            string drawn = Document.Fonts.FaceOf(record.FileName, null, record.Font.TypeFace, Document.FontFolder).Name;
             return CadMTextEditBox.IsFileOfAFolder(drawn) ? drawn : font;
         }
 
