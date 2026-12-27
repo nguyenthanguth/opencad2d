@@ -233,9 +233,11 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the words under the list: "9 plot style tables in D:\Plot Styles".</summary>
         public string Summary =>
-            Items.Count.ToString(CultureInfo.InvariantCulture)
-            + (Items.Count == 1 ? " plot style table in " : " plot style tables in ")
-            + Folder;
+            !CadShareProbe.Shared.Answers(Folder)
+                ? "The folder has not answered yet: " + Folder
+                : Items.Count.ToString(CultureInfo.InvariantCulture)
+                    + (Items.Count == 1 ? " plot style table in " : " plot style tables in ")
+                    + Folder;
 
         // Nothing of a folder on a share that does not answer, rather than hold the dialog.
         private IEnumerable<string> NamesOf(bool named) =>

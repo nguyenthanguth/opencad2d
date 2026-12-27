@@ -275,6 +275,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public void Refresh()
         {
+            // The window asks each time it is activated: a set on a share that does not answer is left as it is shown.
+            if (_current != null && !CadShareProbe.Shared.Answers(_current.Path))
+            {
+                return;
+            }
+
             if (_current != null)
             {
                 try
@@ -669,11 +675,12 @@ namespace OpenCAD2D.Wpf
             string drawing = node.Found.DrawingFile;
             FileInfo info = null;
             bool exists = false;
+            bool answers = CadShareProbe.Shared.Answers(drawing);
 
             try
             {
                 info = new FileInfo(drawing);
-                exists = info.Exists;
+                exists = answers && info.Exists;
             }
             catch (Exception ex) when (IsFileProblem(ex))
             {
@@ -681,7 +688,9 @@ namespace OpenCAD2D.Wpf
             }
 
             Details.Add(
-                !exists ? new SheetSetDetailRow("Status", "Not found: the drawing does not exist.", SheetSetTone.Error)
+                !answers ? new SheetSetDetailRow("Status", "Its server has not answered yet.", SheetSetTone.Warn)
+                : !exists
+                    ? new SheetSetDetailRow("Status", "Not found: the drawing does not exist.", SheetSetTone.Error)
                 : node.IsOpen ? new SheetSetDetailRow("Status", "Open in this session", SheetSetTone.Ok)
                 : new SheetSetDetailRow("Status", "Available", SheetSetTone.Ok)
             );
@@ -799,7 +808,7 @@ namespace OpenCAD2D.Wpf
             {
                 var info = new FileInfo(path);
 
-                if (!info.Exists)
+                if (!CadShareProbe.Shared.Answers(path) || !info.Exists)
                 {
                     _previewKey = null;
                     Preview = null;

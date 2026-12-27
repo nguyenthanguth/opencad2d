@@ -88,6 +88,20 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AHandlerOfTheEditSeesTheEditInItsPreview()
+        {
+            CadDocument document = Faint(out CadCommandSession session);
+            Picture(document, true);
+            byte[] heard = null;
+            // Told before Changed, with the display lists already marked old.
+            document.ObjectAppended += (s, e) => heard = Picture(document, true);
+
+            Run(session, "LINE", P(0, 20), P(300, 20), Enter);
+
+            Assert.Equal(Picture(document, true), heard);
+        }
+
+        [Fact]
         public void ARegenerationLetsTheListGo()
         {
             CadDocument document = Faint(out _);

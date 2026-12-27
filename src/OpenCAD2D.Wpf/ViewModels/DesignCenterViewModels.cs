@@ -1212,7 +1212,11 @@ namespace OpenCAD2D.Wpf
 
                     break;
                 case "History":
-                    foreach (string path in _model.DesignCenterHistory.Where(File.Exists))
+                    foreach (
+                        string path in _model.DesignCenterHistory.Where(p =>
+                            CadShareProbe.Shared.Answers(p) && File.Exists(p)
+                        )
+                    )
                     {
                         Roots.Add(
                             new DesignCenterNode(this, null, DesignCenterNodeKind.Drawing, Path.GetFileName(path), path)

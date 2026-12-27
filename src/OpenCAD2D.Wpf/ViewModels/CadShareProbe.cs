@@ -11,7 +11,9 @@ namespace OpenCAD2D.Wpf
     /// Asks whether the server of a folder answers before the window looks into it: Windows gives up on a share that is gone
     /// after some 20 seconds, and a menu or a dialog that looks into such a folder holds the window so long. A path on a
     /// share or a network drive is asked on a thread of its own, which the window waits half a second for, once; while the
-    /// server has not answered, its folders count as absent and no second thread is started. A local path is not asked.
+    /// server has not answered, its folders count as absent and no second thread is started. A server that has answered
+    /// before is waited for half a second longer than it took then, 3 seconds at most: one that takes 600 milliseconds is
+    /// left out the first time only. A local path is not asked.
     /// </summary>
     internal sealed class CadShareProbe
     {
@@ -49,6 +51,7 @@ namespace OpenCAD2D.Wpf
             }
 
             Task<bool> asking;
+            int wait = 500;
 
             lock (_servers)
             {
@@ -65,30 +68,34 @@ namespace OpenCAD2D.Wpf
                         {
                             return true;
                         }
+
+                        wait = (int)Math.Min(3000L, 500L + asked.Took);
                     }
                 }
 
                 Func<string, bool> reach = Reach;
-                var since = new Stopwatch();
-                asking = Task.Factory.StartNew(
+                var made = new Asked();
+                made.Answer = asking = Task.Factory.StartNew(
                     () =>
                     {
+                        var clock = Stopwatch.StartNew();
                         bool there = reach(server);
+                        made.Took = clock.ElapsedMilliseconds;
 
                         // An answer stands from when it is given, however long the server took over it.
-                        since.Restart();
+                        made.Since = Stopwatch.StartNew();
                         return there;
                     },
                     CancellationToken.None,
                     TaskCreationOptions.LongRunning,
                     TaskScheduler.Default
                 );
-                _servers[server] = new Asked(asking, since);
+                _servers[server] = made;
             }
 
             try
             {
-                return asking.Wait(500) && asking.Result;
+                return asking.Wait(wait) && asking.Result;
             }
             catch (AggregateException)
             {
@@ -118,17 +125,14 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // Since and Took are written by the asking thread before the answer is complete, and read only after it is.
         private sealed class Asked
         {
-            public Asked(Task<bool> answer, Stopwatch since)
-            {
-                Answer = answer;
-                Since = since;
-            }
+            public Task<bool> Answer { get; set; }
 
-            public Task<bool> Answer { get; }
+            public Stopwatch Since { get; set; }
 
-            public Stopwatch Since { get; }
+            public long Took { get; set; }
         }
     }
 }

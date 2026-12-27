@@ -1585,8 +1585,11 @@ The Start tab (and the canvas with no drawing open) shows, at the left, the name
 Template, Ctrl+Shift+N). The menu opens at once: where the folder is not read within 200 ms (a slow share; one that is gone
 takes Windows some 20 s), it shows what was read last and "Reading the template folder…", and the list comes into the open
 menu when the folder has answered; clicking again starts no second read. The dialogs that look into a folder on a share or a
-network drive (Select Template, the plot style lists, STYLE's fonts, the hatch patterns, DesignCenter, the tool palettes and
-the file dialogs) wait half a second for its server, once, and show nothing of the folder while it does not answer. Then **Open…** (Ctrl+O) and **Open a Sheet Set…** (OPENSHEETSET). At the right are the Recent
+network drive (Select Template, the plot style lists and the Plot Styles folder, STYLE's fonts, the hatch patterns,
+DesignCenter and its History, the tool palettes and the file dialogs) wait half a second for its server and show nothing of
+the folder while it does not answer; Select Template and the Plot Styles folder say so. A server that has answered before is
+waited for half a second longer than it took then, 3 s at most. The Sheet Set Manager keeps its tree as it is while the
+share of the set does not answer. Then **Open…** (Ctrl+O) and **Open a Sheet Set…** (OPENSHEETSET). At the right are the Recent
 Documents with the same files and pins as the application menu, under Pinned and Recent: a search of names and folders
 (Esc empties it), the sorts **By date opened**, **By name** and **By size** (the pinned ones stay first; the sort is kept
 in the settings), and the two views, a list and large pictures. The picture of a drawing is the preview its file keeps; a file of 5 MB at most that

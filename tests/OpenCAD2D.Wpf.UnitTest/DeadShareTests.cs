@@ -4,6 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Controls;
+using OpenCAD2D;
+using OpenCAD2D.SheetSets;
 using OpenCAD2D.Wpf;
 using Xunit;
 
@@ -131,6 +134,49 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheMenuFilledAgainKeepsTheItemsThatStay()
+        {
+            // An item taken out of an open menu takes the keyboard focus and the chosen row with it.
+            Exception failed = null;
+            Thread thread = WpfTestSync.NewThread(() =>
+            {
+                try
+                {
+                    int ran = 0;
+                    CadMenuItemViewModel Item(string header, bool? ticked = null) =>
+                        new CadMenuItemViewModel(header, () => ran++, isChecked: ticked);
+
+                    ContextMenu menu = CadMenus.Make(new[] { Item("b.dwt"), Item("Reading"), Item("Browse") });
+                    object b = menu.Items[0],
+                        browse = menu.Items[2];
+
+                    CadMenus.Refill(
+                        menu,
+                        new[] { Item("a.dwt"), Item("b.dwt", true), CadMenuItemViewModel.Separator(), Item("Browse") }
+                    );
+
+                    Assert.Equal(
+                        new[] { "a.dwt", "b.dwt", null, "Browse" },
+                        menu.Items.Cast<object>().Select(i => (i as MenuItem)?.Header as string)
+                    );
+                    Assert.Same(b, menu.Items[1]);
+                    Assert.Same(browse, menu.Items[3]);
+                    Assert.True(((MenuItem)menu.Items[1]).IsChecked);
+                    ((MenuItem)menu.Items[3]).Command.Execute(null);
+                    Assert.Equal(1, ran);
+                }
+                catch (Exception exception)
+                {
+                    failed = exception;
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            WpfTestSync.JoinOrFail(thread);
+            Assert.Null(failed);
+        }
+
+        [Fact]
         public void APlotStyleListDoesNotWaitForASilentShare()
         {
             Put("office.ctb");
@@ -187,6 +233,104 @@ namespace OpenCAD2D.Wpf.UnitTest
             var palette = new DesignCenterViewModel(model, new[] { _share });
 
             Assert.DoesNotContain(palette.Roots, n => n.Path == _share);
+        }
+
+        [Fact]
+        public void AShareThatTookLongIsWaitedForLongerTheNextTime()
+        {
+            var probe = new CadShareProbe(TimeSpan.Zero) { ServerOf = p => "server" };
+            int asked = 0;
+            probe.Reach = s =>
+            {
+                Thread.Sleep(Interlocked.Increment(ref asked) == 1 ? 2000 : 900);
+                return true;
+            };
+
+            Assert.False(probe.Answers("a"));
+
+            // It answered in 2 s, so 900 ms is waited for: not left out for as long as it is slow.
+            Assert.True(SpinWait.SpinUntil(() => probe.Answers("b"), 30000));
+        }
+
+        [Fact]
+        public void SelectTemplateAndTheStylesManagerSayThatTheFolderHasNotAnswered()
+        {
+            var model = new MainViewModel { SettingsPath = Path.Combine(_folder, "settings.json") };
+            GlobalSettings settings = model.Settings.Clone();
+            settings.TemplateFolder = _share;
+            model.ApplySettings(settings);
+            SelectTemplateViewModel shown = null;
+            model.ShowSelectTemplate = dialog =>
+            {
+                shown = dialog;
+                return false;
+            };
+
+            model.NewDrawingChoosingTemplate();
+            var styles = new PlotStylesManagerViewModel(_share, false);
+
+            Assert.Contains("has not answered", shown.EmptyText);
+            Assert.Contains("has not answered", styles.Summary);
+            _answer.Set();
+            Assert.True(
+                SpinWait.SpinUntil(
+                    () =>
+                    {
+                        styles.Refresh();
+                        return !styles.Summary.Contains("has not answered");
+                    },
+                    30000
+                )
+            );
+            model.NewDrawingChoosingTemplate();
+            Assert.StartsWith("No template in this folder.", shown.EmptyText);
+        }
+
+        [Fact]
+        public void TheHistoryOfDesignCenterDoesNotWaitForASilentShare()
+        {
+            var model = new MainViewModel { SettingsPath = Path.Combine(_folder, "settings.json") };
+            model.NoteDesignCenterVisit(Put("visited.dxf"));
+            var palette = new DesignCenterViewModel(model, new string[0]);
+
+            palette.Tab = "History";
+
+            Assert.Empty(palette.Roots);
+        }
+
+        [Fact]
+        public void TheSheetSetPaletteKeepsItsTreeWhileItsShareIsSilent()
+        {
+            using (var kit = new SheetSetDialogKit())
+            {
+                CadSheetSetFile file = kit.Make();
+                var manager = new SheetSetManagerViewModel(new MainViewModel());
+                Assert.True(manager.OpenSet(file.Path));
+                SheetSetNodeViewModel sheet = manager.Rows.First(n => n.IsSheet && !n.IsMissing);
+                File.Delete(sheet.Found.DrawingFile);
+                Func<string, string> serverOf = CadShareProbe.Shared.ServerOf;
+                CadShareProbe.Shared.ServerOf = path =>
+                    path.StartsWith(kit.Folder, StringComparison.OrdinalIgnoreCase) ? _share : serverOf(path);
+
+                // As the window does each time it is activated, and as a click on a sheet does.
+                manager.Refresh();
+                sheet.IsSelected = true;
+
+                Assert.False(sheet.IsMissing);
+                Assert.DoesNotContain(manager.Details, d => d.Value.Contains("does not exist"));
+                Assert.Contains(manager.Details, d => d.Value.Contains("has not answered"));
+                _answer.Set();
+                Assert.True(
+                    SpinWait.SpinUntil(
+                        () =>
+                        {
+                            manager.Refresh();
+                            return sheet.IsMissing;
+                        },
+                        30000
+                    )
+                );
+            }
         }
 
         [Fact]

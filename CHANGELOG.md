@@ -7,8 +7,13 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **FIXED.** A template, plot style, font or other support folder on a share that is gone no longer holds the window. The ▾
 beside New on the Start tab opens at once, says `Reading the template folder…` and fills in when the folder answers (it
 opened after 21 s, and a second click did nothing meanwhile). Select Template, the plot style lists, STYLE, the hatch
-patterns, DesignCenter, the tool palettes and the file dialogs wait half a second for a server, once, and leave its folders
-out while it is silent.
+patterns, DesignCenter, the tool palettes and the file dialogs wait half a second for a server and leave its folders out
+while it is silent (half a second longer than it took the last time, 3 s at most, for one that has answered before); Select
+Template and the Plot Styles folder say that it has not answered. The Sheet Set Manager, which read its set again each time
+its window came to the front, keeps its tree as it is while the share of the set is silent.
+
+**FIXED.** Turning "Allow other programs to connect" off and on again could fail with `Windows error 5` where a program left
+just as the server stopped: its pipe was closed only after the server had stopped looking for it.
 
 **FIXED.** A PNG or SVG preview with plot styles displayed and Plot transparency on, TRANSPARENCYDISPLAY off, makes its
 display list once for previews that follow one another: 300,000 lines took about 400 ms a picture and take about 210 from the
