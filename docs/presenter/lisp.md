@@ -771,8 +771,8 @@ of AutoCAD's command-line forms the presenter did not have, and they were added 
 it current), UCS's hidden `E`, which aligns the UCS to an object, -PURGE's prompts and its line for each kind of object,
 REVCLOUD's Arc length with its minimum and maximum, and DIMLINEAR's `Non-associative dimension created.` A drawing whose
 DXF header leaves out the dimension variables, DIMSTYLE or CELTYPE, as AutoCAD's own blank drawing does, is read with the
-values AutoCAD reads for it (DIMASZ 0.18, DIMSTYLE Standard, CELTYPE Continuous), so that a routine sees the same settings
-in both programs. UNDO shows `Combine = No, Layer = No` in both, as AutoCAD 2021 reads them on the machine measured (UNDOCTL 5, and 13 inside
+values AutoCAD reads for it (DIMASZ 0.18, DIMSTYLE Standard, CELTYPE Continuous; CELTYPE ByLayer for a file with no HEADER
+section at all), so that a routine sees the same settings in both programs. UNDO shows `Combine = No, Layer = No` in both, as AutoCAD 2021 reads them on the machine measured (UNDOCTL 5, and 13 inside
 a group), where a profile without the settings starts with Yes and Yes.
 
 ### command-s
@@ -1193,8 +1193,9 @@ the group `0`, is `nil`. This is what a routine needs that picks an attribute wi
 
 `(entmake list)` gives the list, or `nil` for a type the presenter cannot make or a required group that is missing:
 `(entmake '((0 . "LINE") (10 0.0 0.0)))` is `nil`, a LINE with no end. The defaults are AutoCAD's (a TEXT is made with
-rotation 0, width factor 1, style Standard, justification left, and the normal `(0 0 1)`), a layer that is missing is
-made, the entity goes into the current space (or into the layout group `410` names, see below), and `(entlast)` is it. A list with no group `6` takes the drawing's CELTYPE, so a LINE made on a blank drawing has `(6 . "Continuous")`, and
+rotation 0, width factor 1, style Standard, justification left, and the normal `(0 0 1)`), a height of 0 or below of a
+TEXT, MTEXT or ATTDEF is TEXTSIZE, a layer that is missing is made (one named `x|y` too, which a saved DXF or DWG holds
+as `x_y`: AutoCAD 2021 cannot open again the DXF it writes itself with such a layer), the entity goes into the current space (or into the layout group `410` names, see below), and `(entlast)` is it. A list with no group `6` takes the drawing's CELTYPE, so a LINE made on a blank drawing has `(6 . "Continuous")`, and
 none where CELTYPE is ByLayer, and a list with no group `62` takes CECOLOR, `(62 . 1)` for colour 1 and `(62 . 0)` for
 ByBlock, listed before the `6` (AutoCAD 2021, console, probe ph); a `(6 . "ByLayer")` or `(62 . 256)` the list gives is
 dropped, as AutoCAD drops it, and the entity lists neither; a true colour `(420 . rgb)` always writes its nearest ACI
@@ -1330,7 +1331,8 @@ space's own list order (the current layout, then model space), followed by entit
 handle/creation order, so a space's order does not change when the other space goes from empty to non-empty (matching
 AutoCAD 2021). `(entnext e)` of an entity erased, by `entdel` or by ERASE (BLOCK, WBLOCK, EXPLODE and JOIN too), gives
 the one that follows where it stood, also after U, REDO and another erase, which read the drawing again: the walk keeps the order it had, that of the file,
-whatever the handles of a DXF another program wrote. `(entlast)` is the last main object in that walk, `(handent "1A")` the
+whatever the handles of a DXF another program wrote. An object `entdel` brought back is walked where it stood, before those
+made while it was erased, until U or REDO reads the drawing again. `(entlast)` is the last main object in that walk, `(handent "1A")` the
 name of the object with that handle (accepting optional leading ASCII spaces and leading zeros such as `"001A"`, and returning `nil` for trailing whitespace, tabs or non-hex input), or `nil`.
 
 ```text
@@ -1375,8 +1377,12 @@ Command: (getpropertyvalue (tblobjname "LAYER" "0") "Name")
 ```
 
 Every failure is `ADS request error`: a name the object has not, a value of the wrong kind or out of range, a read-only
-property, an object on a locked layer, and a value written to an erased object, which AutoCAD 2021 takes; the properties
-of an erased object are read, as there (an erased line 10 long still reads a `Length` of 10). Points are
+property, and an object on a locked layer. The properties of an erased object are read, as in AutoCAD 2021 (an erased line
+10 long still reads a `Length` of 10), and written: `entdel` brings the object back as written, and U takes the write back
+(one erased by a command takes the write to no end). A layer takes a `Color` of -1 to -255, and is off; a `LineWeight` of
+nil or T is ByLayer and of a point 0.00 mm; a table takes a number for `Rotation` and stays as it lies; `ScaleFactors` of
+1e300 on a reference with attributes are written and its attributes left where they stand. A layer's `Name` with a `|`
+and `Annotative` of a LEADER, which AutoCAD takes, are refused. Points are
 in the world, a polyline's vertex in the polyline's plane. A turn set is kept within a whole one (7 is read back as 0.7168),
 and a negative width of an MTEXT is 0. A TEXT given another `Justify` stays where it stands, held by the point it was
 held by (one left, aligned or fitted by its first point), as AutoCAD 2021's property does and `vla-put-Alignment` does
@@ -1384,8 +1390,17 @@ not. Typed at the Command prompt, one U takes back the calls made since the last
 together with it, as after `entmod`. Of several name and value pairs AutoCAD 2021 takes the first alone, and so
 does the presenter. The tables cover LINE, CIRCLE, ARC, ELLIPSE, SPLINE, POINT, LWPOLYLINE (with `Vertices`), TEXT,
 ATTDEF, ATTRIB, MTEXT, INSERT (with its attributes by tag), dimensions, HATCH, LEADER, multileaders, tables (`Rows`,
-`Columns`, `Cells`), viewports, layers, text styles, linetypes and dimension styles. `dumpallproperties` prints as AutoCAD
+`Columns`, `Cells` and the breaks), 3D solids, viewports, layers, text styles, linetypes and dimension styles. `dumpallproperties` prints as AutoCAD
 does, but lists only what the presenter has.
+
+A table's breaks are `BreakEnabled`, `BreakFlowDirection` (1 right, 2 down, 4 left), `BreakOptions`, `BreakSpacing`,
+`RepeatTopLabels`, `RepeatBottomLabels`, `AllowManualPositions`, `AllowManualHeights` and `TableBreakHeight`;
+`(setpropertyvalue e "TableBreakHeight" 40.0)` breaks a table's pieces at 40. ActiveX has them as `BreaksEnabled`,
+`TableBreakFlowDirection`, `TableBreakHeight`, `BreakSpacing`, the same four flags, `GetBreakHeight` and
+`SetBreakHeight`. A 3D solid that is still a primitive has `SolidType` (read only), `SolidPosition`, the sizes of its
+kind (`Length`, `Width`, `Height`, `Radius`, `BaseRadius`, `TopRadius`, `TorusRadius`, `TubeRadius`, `Sides`),
+`ShowHistory` and `RecordHistory`, and every 3D solid `IsPrimitive`: `(setpropertyvalue e "Height" 40.0)` makes a box 40
+high where it stands. An elliptical cylinder or cone shows no radius.
 
 A value the drawing cannot hold is refused by the library before anything is written, and the refusal costs that call
 alone: what a routine did before it stays and what it does after is done, whether the call is `setpropertyvalue`,
@@ -3151,7 +3166,14 @@ LINE, `entmake` and three `U` take the LINE and the `entmake` after it, then the
 command that changes nothing, `REGEN` for one, leaves a step of no edits, as AutoCAD counts it, and the form after it joins
 that step: REGEN, `entmake` and `U` take the `REGEN` and the `entmake` together. A command that changes nothing and that AutoLISP ran with `command` is the exception: the form
 after it is a step of its own. `U` and `REDO` make no step: the forms typed after them
-join the step that is last again, and the next `U` takes both. `StartUndoMark` and `EndUndoMark` around forms make one step
+join the step that is last again, and the next `U` takes both. What forms change before the drawing has a step or an UNDO
+Mark belongs to the drawing as it was opened: `U` takes it back and writes `Everything has been undone`, and `REDO`
+typed after that `U` answers `REDO must immediately follow the U or UNDO command.`. Nothing is lost: the Redo button and
+Ctrl+Y (`MREDO 1`) and `MREDO All` put it back, the first of them together with the step undone before it, and so does the
+`REDO` of an `UNDO 10` or an `UNDO Back` that took commands with it (AutoCAD 2021). `setvar` in AutoLISP, of any variable
+and of the value it has already, does leave nothing to redo, as there: after `U`, a routine, a reactor or a typed form
+that calls `setvar` takes the Redo with it. Commands, the ribbon and the palettes call no `setvar`, so drawing with the
+mouse alone never loses a Redo this way. `StartUndoMark` and `EndUndoMark` around forms make one step
 of those too. A form that changes nothing between two forms does not separate them. What a `c:` command changes outside any command, and the forms typed after it, join the steps before them in the same way.
 
 ```text

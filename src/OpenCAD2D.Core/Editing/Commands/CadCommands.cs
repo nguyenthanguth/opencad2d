@@ -421,7 +421,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> Regen(CadCommandContext c)
         {
             c.Write(c.Document.WorkingSpace.IsModel ? "Regenerating model." : "Regenerating layout.");
-            CadZoom.Regen(c.Session);
+            CadZoom.Regen(c.Session, stoppable: true);
             yield break;
         }
 
@@ -433,7 +433,7 @@ namespace OpenCAD2D
             }
 
             c.Write("Regenerating model.");
-            CadZoom.Regen(c.Session);
+            CadZoom.Regen(c.Session, stoppable: true);
             yield break;
         }
 

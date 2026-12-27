@@ -35,6 +35,8 @@ namespace OpenCAD2D
                     return MTextBox(document, label, text, mtext, number, v, out write, out error);
                 case DxfUnknownEntity mline when mline.DxfName == "MLINE":
                     return Mline(label, text, mline, number, v, out write, out error);
+                case DxfHelix helix:
+                    return Helix(label, text, helix, number, v, out write, out error);
                 case DxfSpline spline:
                     return Spline(label, text, spline, number, v, out write, out error);
                 case DxfTolerance _ when label == "Text override":
@@ -53,6 +55,14 @@ namespace OpenCAD2D
                     };
                     error = number ? null : label + " is a number.";
                     return true;
+                case DxfUnknownEntity body
+                    when body.DxfName == "3DSOLID" && CadSolids.PrimitiveOf(body) is DxfSolidPrimitive made:
+                {
+                    Action<DxfSolidPrimitive> change = CadSolids.RowChange(made, label, text, number, v, out error);
+                    write = change == null ? null : e => CadSolids.ChangePrimitive((DxfUnknownEntity)e, change);
+                    return change != null;
+                }
+
                 case DxfWipeout _:
                     return Wipeout(label, number, v, out write, out error);
                 case DxfSolid _ when label == "Elevation":
@@ -223,6 +233,73 @@ namespace OpenCAD2D
                 edit(own);
                 own.Rebuild(target);
             };
+            return true;
+        }
+
+        // The rows of a helix. A value is tried on a copy first, so that one the helix refuses is said before anything is
+        // changed.
+        private static bool Helix(
+            string label,
+            string text,
+            DxfHelix helix,
+            bool number,
+            double v,
+            out Action<DxfEntity> write,
+            out string error
+        )
+        {
+            write = null;
+            error = null;
+            Func<DxfHelix, bool> edit;
+
+            switch (label)
+            {
+                case "Position X":
+                case "Position Y":
+                case "Position Z":
+                    edit = h => CadHelix.TrySet(h, x => x.AxisBasePoint = Moved(x.AxisBasePoint, label, v));
+                    break;
+                case "Height":
+                    edit = h => CadHelix.TrySetHeight(h, v);
+                    break;
+                case "Turns":
+                    edit = h => CadHelix.TrySetTurns(h, v);
+                    break;
+                case "Turn Height":
+                    edit = h => CadHelix.TrySet(h, x => x.TurnHeight = v);
+                    break;
+                case "Base Radius":
+                    edit = h => CadHelix.TrySet(h, x => x.BaseRadius = v);
+                    break;
+                case "Top Radius":
+                    edit = h => CadHelix.TrySet(h, x => x.TopRadius = v);
+                    break;
+                case "Counterclockwise":
+                {
+                    bool yes = string.Equals(text, CadPropertyRow.YesText, StringComparison.OrdinalIgnoreCase);
+                    bool no = string.Equals(text, CadPropertyRow.NoText, StringComparison.OrdinalIgnoreCase);
+                    error = yes || no ? null : "Counterclockwise is Yes or No.";
+                    write = e => ((DxfHelix)e).CounterClockwise = yes;
+                    return true;
+                }
+                case "Constrain":
+                {
+                    int kind = Array.FindIndex(CadProperties.HelixConstraintChoices, c =>
+                        string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
+                    );
+                    error = kind >= 0 ? null : "Constrain is Turn Height, Turns or Height.";
+                    write = e => ((DxfHelix)e).Constrain = (DxfHelixConstraint)kind;
+                    return true;
+                }
+                default:
+                    return false;
+            }
+
+            error =
+                !number ? label + " is a number."
+                : edit((DxfHelix)helix.Clone()) ? null
+                : "The helix takes no " + label.ToLowerInvariant() + " of " + text + ".";
+            write = e => edit((DxfHelix)e);
             return true;
         }
 

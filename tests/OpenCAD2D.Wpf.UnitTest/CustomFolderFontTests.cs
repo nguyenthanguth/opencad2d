@@ -115,10 +115,15 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("Tahoma", document.Database.TextStyleTable["Bare"].FileName);
         }
 
+        // A file named by its file, which Windows has not installed, is drawn from the folder only with no replacement font.
         [Theory]
-        [InlineData("ghonsola.ttf", "")]
-        [InlineData("", "Ghonsola")]
-        public void TheTextBox_OfAStyleWhoseFontIsInAFolder_WritesInThatFile(string fileName, string typeface)
+        [InlineData("ghonsola.ttf", "", "")]
+        [InlineData("", "Ghonsola", CadFonts.BuiltInName)]
+        public void TheTextBox_OfAStyleWhoseFontIsInAFolder_WritesInThatFile(
+            string fileName,
+            string typeface,
+            string replacement
+        )
         {
             string path = OwnFont();
             var database = CadTemplate.CreateMetric();
@@ -136,7 +141,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.OpenDocument(document);
             document.Fonts = new CadFonts(
                 new[] { Path.GetDirectoryName(path) },
-                CadFonts.BuiltInName,
+                replacement,
                 null,
                 SkiaCanvasRenderer.HasFamily
             );
@@ -144,6 +149,58 @@ namespace OpenCAD2D.Wpf.UnitTest
             string family = model.TrueTypeFamilyOf("Own");
 
             Assert.Equal(path, FileOf(CadMTextEditBox.FontFamilyOf(family)), ignoreCase: true);
+        }
+
+        // FONTALT "." (no replacement): the canvas draws the file beside the drawing, so the dialog has the font.
+        [Fact]
+        public void TheTextStyleDialog_HasAFileOfAFolder_WhereThereIsNoReplacementFont()
+        {
+            // Under a name that is not its family's, so that only the file is found.
+            string path = Path.Combine(_folder.FullPath, "gh8.ttf");
+            File.Copy(OwnFont(), path);
+            File.Delete(Path.Combine(_folder.FullPath, "ghonsola.ttf"));
+            var database = CadTemplate.CreateMetric();
+            database.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "Own", FileName = "gh8.ttf" });
+            CadDocument document = CadDocument.From(database, "own.dxf");
+            document.Fonts = new CadFonts(
+                new[] { Path.GetDirectoryName(path) },
+                string.Empty,
+                null,
+                SkiaCanvasRenderer.HasFamily
+            );
+            var dialog = new TextStyleViewModel(document);
+
+            dialog.SelectedStyle = dialog.Styles.Single(s => s.Name == "Own");
+
+            Assert.Equal(string.Empty, dialog.SelectedFont.Hint);
+            Assert.False(dialog.IsDirty);
+        }
+
+        // A family held by a file beside the drawing: the dialog's preview is drawn from the file, as the canvas draws the
+        // drawing's words, not in the replacement font a drawing elsewhere gets.
+        [Fact]
+        public void ThePreviewOfTheTextStyleDialog_TakesAFontBesideTheDrawing()
+        {
+            string path = OwnFont();
+
+            byte[] Preview(string drawing)
+            {
+                var database = CadTemplate.CreateMetric();
+                database.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "Own", FileName = "Ghonsola" });
+                CadDocument document = CadDocument.From(database, drawing, true);
+                document.Fonts = new CadFonts(null, CadFonts.BuiltInName, null, SkiaCanvasRenderer.HasFamily);
+                var dialog = new TextStyleViewModel(document);
+                dialog.SelectedStyle = dialog.Styles.Single(s => s.Name == "Own");
+                var picture = (System.Windows.Media.Imaging.BitmapSource)dialog.Preview;
+                var pixels = new byte[picture.PixelWidth * picture.PixelHeight * 4];
+                picture.CopyPixels(pixels, picture.PixelWidth * 4, 0);
+                return pixels;
+            }
+
+            byte[] beside = Preview(Path.Combine(Path.GetDirectoryName(path), "own.dxf"));
+            byte[] elsewhere = Preview(Path.Combine(Path.GetDirectoryName(path), "none", "own.dxf"));
+
+            Assert.False(beside.SequenceEqual(elsewhere));
         }
     }
 }

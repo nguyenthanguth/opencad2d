@@ -208,10 +208,8 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "FILLET", "R", "0", P(-5, 0), P(5, 0.05));
 
             Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
-            Assert.Contains(
-                "Only two straight segments of a polyline next to each other are filleted here.",
-                session.History
-            );
+            // AutoCAD 2021 (accoreconsole, 2026-12-27).
+            Assert.Contains("Lines are parallel", session.History);
             var polyline = Entity<DxfPolyline>(document, "B1");
             Assert.Equal(3, polyline.NumberOfVertices);
 

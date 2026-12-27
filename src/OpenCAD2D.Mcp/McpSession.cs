@@ -290,7 +290,7 @@ namespace OpenCAD2D.Mcp
                         + ", which open_drawing or new_drawing chose, was closed in OpenCAD2D, so nothing was done. "
                         + (
                             shown == null
-                                ? "The app has no drawing open: call open_drawing or new_drawing."
+                                ? NoDrawingShown(open)
                                 : "Call again to work on the drawing shown there, "
                                     + shown.Name
                                     + ", or choose another with open_drawing."
@@ -299,12 +299,7 @@ namespace OpenCAD2D.Mcp
             }
 
             CadRemoteDocument document = chosen ?? open.FirstOrDefault(d => d.IsActive);
-            return new RemoteBackend(
-                document ?? throw new McpException("The app has no drawing open: call open_drawing or new_drawing.")
-            )
-            {
-                InPlan = PlanOpen,
-            };
+            return new RemoteBackend(document ?? throw new McpException(NoDrawingShown(open))) { InPlan = PlanOpen };
         }
 
         /// <summary>Opens a drawing file as the drawing the tools work on: in this process, or in the app for <c>--attach</c>.</summary>
@@ -551,6 +546,15 @@ namespace OpenCAD2D.Mcp
                 throw new McpException(tool + " is refused: this server was started with --read-only.");
             }
         }
+
+        // The app shows no drawing: none is open, or its Start tab is in front with drawings open behind it.
+        private static string NoDrawingShown(IReadOnlyList<CadRemoteDocument> open) =>
+            open.Count == 0
+                ? "The app has no drawing open: call open_drawing or new_drawing."
+                : "The app shows no drawing: its Start tab is in front, and "
+                    + open[0].Name
+                    + " is open behind it. Call open_drawing with the path of the drawing to work on, or ask the user to "
+                    + "click its tab.";
 
         // The app's drawing the tools work on: the one chosen, else the one shown.
         private CadRemoteDocument Current(IReadOnlyList<CadRemoteDocument> open) =>

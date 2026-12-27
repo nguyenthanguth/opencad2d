@@ -222,13 +222,15 @@ namespace OpenCAD2D.Wpf
             switch (grip)
             {
                 case 0:
-                    return CadTableDrag.Row(document, cell.Handle, range.TopRow);
+                    return CadTableDrag.Row(document, cell.Handle, range.TopRow)?.OnPieceOf(range.TopRow);
                 case 1:
-                    return CadTableDrag.Column(document, cell.Handle, range.RightColumn + 1, true);
+                    return CadTableDrag
+                        .Column(document, cell.Handle, range.RightColumn + 1, true)
+                        ?.OnPieceOf(range.TopRow);
                 case 2:
-                    return CadTableDrag.Row(document, cell.Handle, range.BottomRow + 1);
+                    return CadTableDrag.Row(document, cell.Handle, range.BottomRow + 1)?.OnPieceOf(range.BottomRow);
                 case 3:
-                    return CadTableDrag.Column(document, cell.Handle, range.LeftColumn, true);
+                    return CadTableDrag.Column(document, cell.Handle, range.LeftColumn, true)?.OnPieceOf(range.TopRow);
                 case 4:
                     return CadTableDrag.Autofill(document, cell.Handle, range);
                 default:

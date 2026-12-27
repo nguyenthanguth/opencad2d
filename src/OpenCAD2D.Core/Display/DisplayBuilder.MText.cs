@@ -212,10 +212,11 @@ namespace OpenCAD2D
             KeptLayout kept = cache && cacheKey != null ? _document?.KeptLayoutOf(cacheKey) : null;
             KeptLayout.Entry entry = kept?.Last;
 
-            if (
-                entry != null
-                && entry.IsFor(inputs, CadTrueTypeFonts.MeasureWidth, (font, shx) => FaceOf(styleFace, font, shx))
-            )
+            // Read before the words are laid out: a measure set from another thread meanwhile leaves the layout kept under the
+            // old one, and it is laid out again.
+            Func<string, bool, bool, string, double> measure = CadTrueTypeFonts.MeasureWidth;
+
+            if (entry != null && entry.IsFor(inputs, measure, (font, shx) => FaceOf(styleFace, font, shx)))
             {
                 return entry.Layout;
             }
@@ -231,7 +232,7 @@ namespace OpenCAD2D
 
             if (kept != null)
             {
-                kept.Last = new KeptLayout.Entry(inputs, CadTrueTypeFonts.MeasureWidth, faces, layout);
+                kept.Last = new KeptLayout.Entry(inputs, measure, faces, layout);
             }
 
             return layout;
@@ -255,6 +256,23 @@ namespace OpenCAD2D
                 WidthFactorOf(text.TextStyleName),
                 ObliqueOf(text.TextStyleName)
             );
+        }
+
+        // The TrueType font that shows letters being composed an SHX font has no shapes for; the canvas links to another
+        // for the letters it lacks itself, as kana.
+        private const string ComposingFont = "Arial";
+
+        /// <summary>
+        /// The look letters being composed are shown in: their own, but in a TrueType font where their SHX font would draw one
+        /// of them as a question mark, so that the user reads what is composed. What is kept once they are finished is the
+        /// letters alone, in the font they were typed in.
+        /// </summary>
+        internal CadMTextLook LookOfComposed(DxfMText text, string letters, CadMTextLook look)
+        {
+            CadFontFace face = look.Font == null ? FaceOf(text.TextStyleName) : FaceOfFont(look.Font, look.IsShx);
+            return face.Shx == null || ShxText.Draws(face, letters)
+                ? look
+                : look.WithTrueType(ComposingFont, false, false);
         }
 
         /// <summary>

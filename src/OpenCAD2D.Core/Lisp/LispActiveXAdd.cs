@@ -378,6 +378,7 @@ namespace OpenCAD2D.Lisp
         private void RegisterTableCellMembers()
         {
             Func<LispVlaObject, bool> table = OfInterfaces("IAcadTable");
+            RegisterTableBreakMembers(table);
             Property("Rows", table, o => As<DxfTable>(o).NumRows);
             Property("Columns", table, o => As<DxfTable>(o).NumColumns);
             Method("GetText", table, 2, new[] { LispAxType.Int, LispAxType.Int }, (o, a) =>
@@ -393,6 +394,85 @@ namespace OpenCAD2D.Lisp
                 Session.OpenLispStep();
                 CadEditResult result = CadTableEditor.SetText(Document, handle, (int)a[0], (int)a[1], (string)a[2]);
                 return result.Succeeded ? (object)null : throw Automation(result.Message);
+            });
+        }
+
+        /// <summary>
+        /// A table's breaks, by the names of AutoCAD 2021's <c>IAcadTable</c>: <c>BreaksEnabled</c>, <c>EnableBreak</c>,
+        /// <c>TableBreakFlowDirection</c> (1 right, 2 down, 4 left), <c>TableBreakHeight</c>, <c>BreakSpacing</c>, the two repeated
+        /// labels, the two manual flags, and <c>GetBreakHeight</c> and <c>SetBreakHeight</c> of a piece.
+        /// </summary>
+        private void RegisterTableBreakMembers(Func<LispVlaObject, bool> table)
+        {
+            void Set(LispVlaObject o, string name, object value, Action<DxfTable> change)
+            {
+                string handle = As<DxfTable>(o).Handle;
+                Session.OpenLispStep();
+                CadEditResult result = CadTableEditor.SetBreaks(Document, handle, name, value, change);
+
+                if (!result.Succeeded)
+                {
+                    throw Automation(result.Message);
+                }
+            }
+
+            void Flag(string name, Func<DxfTable, bool> get, Action<DxfTable, bool> set) =>
+                Property(
+                    name,
+                    table,
+                    o => get(As<DxfTable>(o)),
+                    LispAxType.Bool,
+                    (o, v) => Set(o, name, v, t => set(t, (bool)v))
+                );
+
+            void Length(string name, Func<DxfTable, double> get, Action<DxfTable, double> set) =>
+                Property(
+                    name,
+                    table,
+                    o => get(As<DxfTable>(o)),
+                    LispAxType.Double,
+                    (o, v) =>
+                    {
+                        double given = (double)v >= 0.0 ? (double)v : throw Automation("Invalid argument");
+                        Set(o, name, v, t => set(t, given));
+                    }
+                );
+
+            Flag("BreaksEnabled", t => t.BreakEnabled, (t, v) => t.BreakEnabled = v);
+            Flag("EnableBreak", t => t.BreakEnabled, (t, v) => t.BreakEnabled = v);
+            Flag("RepeatTopLabels", t => t.RepeatTopLabels, (t, v) => t.RepeatTopLabels = v);
+            Flag("RepeatBottomLabels", t => t.RepeatBottomLabels, (t, v) => t.RepeatBottomLabels = v);
+            Flag("AllowManualPositions", t => t.AllowManualPositions, (t, v) => t.AllowManualPositions = v);
+            Flag("AllowManualHeights", t => t.AllowManualHeights, (t, v) => t.AllowManualHeights = v);
+            Length("TableBreakHeight", t => t.TableBreakHeight, (t, v) => t.TableBreakHeight = v);
+            Length("BreakSpacing", t => t.BreakSpacing, (t, v) => t.BreakSpacing = v);
+            Property(
+                "TableBreakFlowDirection",
+                table,
+                o => CadTableEditor.FlowNumber(As<DxfTable>(o).BreakFlowDirection),
+                LispAxType.Int,
+                (o, v) =>
+                {
+                    DxfTableBreakFlowDirection way = CadTableEditor.FlowOf((int)v)
+                        ?? throw Automation("Invalid argument");
+                    Set(o, "TableBreakFlowDirection", v, t => t.BreakFlowDirection = way);
+                }
+            );
+            Method("GetBreakHeight", table, 1, new[] { LispAxType.Int }, (o, a) =>
+                (int)a[0] >= 0 ? As<DxfTable>(o).GetBreakHeight((int)a[0]) : throw Automation("Invalid argument")
+            );
+            Method("SetBreakHeight", table, 2, new[] { LispAxType.Int, LispAxType.Double }, (o, a) =>
+            {
+                int piece = (int)a[0];
+                double height = (double)a[1];
+
+                if (piece < 0 || piece >= As<DxfTable>(o).NumRows || !(height >= 0.0))
+                {
+                    throw Automation("Invalid argument");
+                }
+
+                Set(o, "SetBreakHeight", height, t => t.SetBreakHeight(piece, height));
+                return null;
             });
         }
 
@@ -445,10 +525,12 @@ namespace OpenCAD2D.Lisp
                 handles.Add((item is LispVlaObject given ? EntityOf(given)?.Handle : null) ?? throw Mismatch());
             }
 
-            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.FromObjects(
+            // The objects as they stand, as before: AppendOuterLoop is not Select objects.
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.LoopsOfObjects(
                 Document,
                 handles,
                 Session.Tolerance,
+                false,
                 out int passed
             );
 

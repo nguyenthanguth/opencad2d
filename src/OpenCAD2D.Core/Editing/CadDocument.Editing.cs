@@ -638,6 +638,9 @@ namespace OpenCAD2D
                 // the edit back as well, where it used to reach the caller with the edit kept.
                 try
                 {
+                    // The pictures the edit fills, of blocks made in code, are kept unplaced until something reads them: 100
+                    // lines added one by one to a block are placed once. Ended with the try, before a failed edit is taken back.
+                    using IDisposable together = Database.PlaceTogether();
                     Dictionary<string, CadHatchAssociation.BlockBefore> insertBefore =
                         CadHatchAssociation.CaptureBlocks(this, planned);
                     HashSet<string> closedPolylinesBefore = CadHatchAssociation.CaptureClosedPolylines(this, planned);
@@ -737,7 +740,12 @@ namespace OpenCAD2D
                     return CadEditResult.Fail(failed);
                 }
 
-                GeometryHelperLog.Warn("CadDocument: the edit " + name + " failed and was taken back.", failed);
+                // A work stopped by Esc is no fault to be logged.
+                if (!(failed is OperationCanceledException))
+                {
+                    GeometryHelperLog.Warn("CadDocument: the edit " + name + " failed and was taken back.", failed);
+                }
+
                 TakeBack();
                 return CadEditResult.Fail(failed);
             }
@@ -976,6 +984,13 @@ namespace OpenCAD2D
         private void Restore(PackedDrawing savepoint, int kept)
         {
             Reload(savepoint, null);
+
+            // Back at the state before the group.
+            if (ReferenceEquals(savepoint, _states[_position].Bytes))
+            {
+                NoteGroupStart();
+            }
+
             RestoreRolledBackLayerUsed(kept);
             SyncLayerFilter();
 
@@ -1087,7 +1102,19 @@ namespace OpenCAD2D
                 _groupRecords = new List<CadEditRecord>();
                 _groupFailed = false;
                 _routineDepth = 0;
+                NoteGroupStart();
             }
+        }
+
+        // The file of the drawing and the count of its writes where the open group still stands as the state before it, so that
+        // a savepoint tells an edit that wrote and left no record from a group that has done nothing.
+        private readonly WeakReference<DxfFile> _groupFile = new WeakReference<DxfFile>(null);
+        private int _groupEdits;
+
+        private void NoteGroupStart()
+        {
+            _groupFile.SetTarget(Database.File);
+            _groupEdits = Database.File.EditCount;
         }
 
         /// <summary>Gives the step of the group open now another name.</summary>
@@ -1272,7 +1299,13 @@ namespace OpenCAD2D
             EnsureStart();
             int kept = _groupRecords.Count;
 
-            if (kept == 0 && !HasSettingsRun())
+            if (
+                kept == 0
+                && !HasSettingsRun()
+                && _groupFile.TryGetTarget(out DxfFile started)
+                && ReferenceEquals(Database.File, started)
+                && started.EditCount == _groupEdits
+            )
             {
                 return new CadGroupMark(_states[_position].Bytes, kept);
             }
@@ -1310,6 +1343,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets how many times <see cref="Undo"/> took steps back: a window tells whether its Undo took one back by it, since the Esc that ends a command first can add a step of no edits that the undo then takes back.</summary>
         internal int UndoneCount { get; private set; }
+
+        /// <summary>Gets whether the last <see cref="Undo"/> took what was changed before the drawing had a step (<see cref="CadUndoStep.IsBase"/>), which U does not name and does not count.</summary>
+        internal bool UndoneWasBase { get; private set; }
 
         /// <summary>Gets how many times <see cref="Redo"/> put steps again; see <see cref="UndoneCount"/>.</summary>
         internal int RedoneCount { get; private set; }
@@ -1368,6 +1404,7 @@ namespace OpenCAD2D
 
             List<CadUndoStep> undone = StepsToUndo(out int position);
             _position = position;
+            UndoneWasBase = undone.Exists(s => s.IsBase);
             // Back at the start of a group still open, what is made next is in the group and no step with what came before it.
             if (position < _groupBegunAt || (position == _groupBegunAt && _undoGroup == 0))
             {
@@ -2327,11 +2364,82 @@ namespace OpenCAD2D
         /// </summary>
         public string LeftOutOfDwg { get; private set; } = string.Empty;
 
+        private bool _transparencyDisplay;
+
+        /// <summary>
+        /// Gets or sets whether the display lists of the screen carry the transparency of entities, layers, block references and
+        /// viewports, as AutoCAD's TRANSPARENCYDISPLAY 1: a circle of transparency 50 is then drawn with an alpha of 127 of 255.
+        /// False draws everything opaque. Changing it regenerates the drawing; plots are not touched. The app sets it from its
+        /// settings, where it is 1 by default; a document on its own starts at false.
+        /// </summary>
+        public bool TransparencyDisplay
+        {
+            get => _transparencyDisplay;
+            set
+            {
+                if (_transparencyDisplay != value)
+                {
+                    _transparencyDisplay = value;
+                    Regen();
+                }
+            }
+        }
+
+        private DisplayBuilder NewScreenBuilder(DxfDatabase database) =>
+            new DisplayBuilder(database, this, resolveAlpha: _transparencyDisplay);
+
         /// <summary>Drops every display list and pick index, so that each space is drawn again from the drawing, as REGEN does.</summary>
         public void Regen()
         {
-            _builder = new DisplayBuilder(Database, this);
+            _builder = NewScreenBuilder(Database);
             AgeKeptLayouts();
+            Regenerated(null, null);
+        }
+
+        /// <summary>
+        /// As <see cref="Regen()"/>, the list of the space shown made here and now, its share told to the meter, so that Esc
+        /// stops it: a REGEN stopped leaves every list as it was.
+        /// </summary>
+        internal void RegenHeard(CadProgressMeter meter, CadSpace shown)
+        {
+            DisplayBuilder builder = NewScreenBuilder(Database);
+            int total = 0;
+
+            foreach (DxfEntity _ in shown.Block)
+            {
+                total++;
+            }
+
+            meter.SetLimit(total);
+            builder.Cancellation = meter.Token;
+            builder.Progress = new ScaledProgress(share =>
+            {
+                meter.Advance((int)(share * total) - meter.Position);
+                meter.ThrowIfCancelled();
+            });
+            DisplayList2 model = null;
+
+            if (!shown.IsModel)
+            {
+                model = builder.Build(ModelSpace.Block, true);
+                builder.UseModel(model);
+            }
+
+            DisplayList2 list = builder.Build(shown.Block, shown.IsModel);
+            builder.Progress = null;
+            builder.Cancellation = System.Threading.CancellationToken.None;
+            _builder = builder;
+            AgeKeptLayouts();
+            Regenerated(shown, list);
+
+            if (model != null)
+            {
+                _displays[ModelSpace] = model;
+            }
+        }
+
+        private void Regenerated(CadSpace shown, DisplayList2 list)
+        {
             _displays.Clear();
             _indexes.Clear();
             _stale.Clear();
@@ -2341,6 +2449,12 @@ namespace OpenCAD2D
             ForgetBlockUsers();
             TableNamesVersion++;
             _entityCount = null;
+
+            if (shown != null)
+            {
+                _displays[shown] = list;
+            }
+
             RaiseChanged(
                 new CadDocumentChangedEventArgs(
                     CadChangeKind.Regen,
@@ -3439,7 +3553,7 @@ namespace OpenCAD2D
                 }
 
                 Database = database;
-                _builder = new DisplayBuilder(database, this);
+                _builder = NewScreenBuilder(database);
                 ForgetKeptLayouts();
                 ShowDatabase(database);
                 bool useRead =
@@ -4565,7 +4679,7 @@ namespace OpenCAD2D
                 )
                 {
                     // The builder reads the layers once; a layer switched off or given a colour needs a new one.
-                    _builder = new DisplayBuilder(Database, this);
+                    _builder = NewScreenBuilder(Database);
                 }
                 else
                 {

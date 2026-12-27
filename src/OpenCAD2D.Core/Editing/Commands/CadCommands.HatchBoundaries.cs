@@ -169,10 +169,11 @@ namespace OpenCAD2D
             // One closed loop is what it takes, so the loose lines of a block are joined into the area they close.
             IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.LoopsOfObjects(
                 c.Document,
-                c.Input.Handles.Where(h => !string.Equals(h, handle, StringComparison.OrdinalIgnoreCase)),
+                AsSelected(c.Input).Where(h => !string.Equals(h, handle, StringComparison.OrdinalIgnoreCase)),
                 c.Session.Tolerance,
                 true,
-                out int passed
+                out int passed,
+                plan: true
             );
 
             if (passed > 0)
@@ -748,17 +749,22 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
-                    IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.Find(
-                        c.Document,
-                        c.Space,
-                        c.Input.Point,
-                        c.Session.Tolerance,
-                        c.Session.WorkView?.VisibleBox,
-                        null,
-                        gap,
-                        GapPixel(c),
-                        climb: ClimbAllowed(c.Session)
-                    );
+                    IReadOnlyList<CadBoundaryLoop> loops;
+
+                    using (c.LongWork("Hatching"))
+                    {
+                        loops = CadBoundaryFinder.Find(
+                            c.Document,
+                            c.Space,
+                            c.Input.Point,
+                            c.Session.Tolerance,
+                            c.Session.WorkView?.VisibleBox,
+                            null,
+                            gap,
+                            GapPixel(c),
+                            climb: ClimbAllowed(c.Session)
+                        );
+                    }
 
                     if (loops == null)
                     {
@@ -772,9 +778,9 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Select objects"))
                 {
                     yield return CadPrompt.ForSelection();
-                    IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.FromObjects(
+                    IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.FromObjectsInPlan(
                         c.Document,
-                        c.Input.Handles.Where(h => !excluded.Contains(h)),
+                        AsSelected(c.Input).Where(h => !excluded.Contains(h)),
                         c.Session.Tolerance,
                         out int passed
                     );
@@ -814,9 +820,9 @@ namespace OpenCAD2D
             }
 
             var wanted = new HashSet<string>(c.Input.Handles, StringComparer.OrdinalIgnoreCase);
-            IReadOnlyList<CadBoundaryLoop> made = CadBoundaryFinder.FromObjects(
+            IReadOnlyList<CadBoundaryLoop> made = CadBoundaryFinder.FromObjectsInPlan(
                 c.Document,
-                c.Input.Handles,
+                AsSelected(c.Input),
                 c.Session.Tolerance,
                 out _
             );

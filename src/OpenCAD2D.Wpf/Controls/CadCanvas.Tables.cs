@@ -234,13 +234,6 @@ namespace OpenCAD2D.Wpf
             {
                 CadGripKind kind = _grips[_hotGrip].Grip.Kind;
 
-                if (kind == CadGripKind.TableBreak)
-                {
-                    // Drawn for parity: a press does nothing.
-                    _swallowUp = true;
-                    return true;
-                }
-
                 if (
                     kind == CadGripKind.TableColumn
                     || kind == CadGripKind.TableWidth
@@ -453,15 +446,16 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            GeoPoint2[] range = outline[0];
+            GeoPoint2[] range = GripCorners(outline);
 
             if (grip == 4)
             {
                 return range[2];
             }
 
-            GeoPoint2 a = range[grip],
-                b = range[(grip + 1) % 4];
+            GeoPoint2[] sides = grip == 1 || grip == 3 ? outline[0] : range;
+            GeoPoint2 a = sides[grip],
+                b = sides[(grip + 1) % 4];
             return new GeoPoint2((a.X + b.X) / 2.0, (a.Y + b.Y) / 2.0);
         }
 
@@ -481,6 +475,17 @@ namespace OpenCAD2D.Wpf
             InvalidateVisual();
         }
 
+        /// <summary>
+        /// The corners the grips of the cells selected stand by: of cells in two pieces of a broken table the top two of the
+        /// first part and the bottom two of the last.
+        /// </summary>
+        private static GeoPoint2[] GripCorners(GeoPoint2[][] outline)
+        {
+            GeoPoint2[] first = outline[0],
+                last = outline.Length > 5 ? outline[outline.Length - 1] : outline[0];
+            return new[] { first[0], first[1], last[2], last[3] };
+        }
+
         /// <summary>The grip of the cells selected under a point of the canvas: 0 to 3 the edges from the top round, 4 the autofill grip; -1 for none.</summary>
         private int CellGripAt(Point p)
         {
@@ -493,7 +498,7 @@ namespace OpenCAD2D.Wpf
             }
 
             double scale = PixelScale;
-            Point[] range = Array.ConvertAll(outline[0], q => ToScreen(view, q, scale));
+            Point[] range = Array.ConvertAll(GripCorners(outline), q => ToScreen(view, q, scale));
             double reach = GripSquare * 0.75;
 
             if (Math.Abs(range[2].X - p.X) + Math.Abs(range[2].Y - p.Y) <= DiamondReach + 2.0)
@@ -505,6 +510,12 @@ namespace OpenCAD2D.Wpf
             {
                 Point a = range[k],
                     b = range[(k + 1) % 4];
+
+                if (outline.Length > 5 && (k == 1 || k == 3))
+                {
+                    a = ToScreen(view, outline[0][k], scale);
+                    b = ToScreen(view, outline[0][(k + 1) % 4], scale);
+                }
 
                 if (Math.Abs((a.X + b.X) / 2.0 - p.X) <= reach && Math.Abs((a.Y + b.Y) / 2.0 - p.Y) <= reach)
                 {
@@ -530,9 +541,23 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            Point[] range = Array.ConvertAll(outline[0], p => ToScreen(view, p, scale));
             Point[] table = Array.ConvertAll(outline[1], p => ToScreen(view, p, scale));
-            dc.DrawGeometry(CellFill, CellPen, GripShapes.Polygon(range));
+            dc.DrawGeometry(
+                CellFill,
+                CellPen,
+                GripShapes.Polygon(Array.ConvertAll(outline[0], p => ToScreen(view, p, scale)))
+            );
+
+            for (int k = 5; k < outline.Length; k++)
+            {
+                dc.DrawGeometry(
+                    CellFill,
+                    CellPen,
+                    GripShapes.Polygon(Array.ConvertAll(outline[k], p => ToScreen(view, p, scale)))
+                );
+            }
+
+            Point[] range = Array.ConvertAll(GripCorners(outline), p => ToScreen(view, p, scale));
             bool gripsShown = !_cellDragging && (_tableDrag == null || _tableDrag.Kind != CadTableDragKind.Autofill);
 
             if (gripsShown)
@@ -541,8 +566,16 @@ namespace OpenCAD2D.Wpf
 
                 for (int k = 0; k < 4; k++)
                 {
+                    // The sides of the first part, but the bottom of the last: GripCorners joins the two.
                     Point a = range[k],
                         b = range[(k + 1) % 4];
+
+                    if (outline.Length > 5 && (k == 1 || k == 3))
+                    {
+                        a = ToScreen(view, outline[0][k], scale);
+                        b = ToScreen(view, outline[0][(k + 1) % 4], scale);
+                    }
+
                     dc.DrawRectangle(
                         k == _cellGripHot ? HoverGripBrush : CellBrush,
                         null,
@@ -555,7 +588,7 @@ namespace OpenCAD2D.Wpf
 
             if (TableIndicator)
             {
-                DrawBands(dc, view, scale, outline, range, table);
+                DrawBands(dc, view, scale, outline, table);
             }
         }
 
@@ -582,14 +615,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The bands of column letters over the table and row numbers left of it, with their corner box; the range's part on amber.</summary>
-        private void DrawBands(
-            DrawingContext dc,
-            CadView view,
-            double scale,
-            GeoPoint2[][] outline,
-            Point[] range,
-            Point[] table
-        )
+        private void DrawBands(DrawingContext dc, CadView view, double scale, GeoPoint2[][] outline, Point[] table)
         {
             Vector across = table[1] - table[0];
             Vector down = table[3] - table[0];
@@ -617,6 +643,10 @@ namespace OpenCAD2D.Wpf
                 GripShapes.Polygon(new[] { table[0] + up + left, table[0] + up, table[0], table[0] + left })
             );
 
+            // The range's part in the first piece, its part in the first one that holds some of it where the first has none.
+            bool inFirst = outline.Length < 5 || outline[4].Length == 4;
+            Point[] range = Array.ConvertAll(outline[0], p => ToScreen(view, p, scale));
+
             // A corner of the range carried onto the table's top (or left) edge.
             Point Along(Point p, Vector axis) => table[0] + axis * ((p - table[0]) * axis / axis.LengthSquared);
             Point c0 = Along(range[0], across),
@@ -624,7 +654,11 @@ namespace OpenCAD2D.Wpf
             Point w0 = Along(range[0], down),
                 w3 = Along(range[3], down);
             dc.DrawGeometry(BandHot, null, GripShapes.Polygon(new[] { c0 + up, c1 + up, c1, c0 }));
-            dc.DrawGeometry(BandHot, null, GripShapes.Polygon(new[] { w0 + left, w0, w3, w3 + left }));
+
+            if (inFirst)
+            {
+                dc.DrawGeometry(BandHot, null, GripShapes.Polygon(new[] { w0 + left, w0, w3, w3 + left }));
+            }
 
             if (outline.Length < 4)
             {

@@ -677,6 +677,8 @@ namespace OpenCAD2D.UnitTest
                 {
                     Location = new GeoPoint3(0, 0, 0),
                     TextHeight = 1.0,
+                    // An MTEXT of width 0 has no indents, as AutoCAD 2021 takes it.
+                    Width = 600.0,
                     Contents = "\\pi500;HELLO",
                 }
             );

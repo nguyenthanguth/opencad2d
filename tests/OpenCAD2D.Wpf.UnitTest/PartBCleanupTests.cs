@@ -79,7 +79,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.NotEmpty(names);
             Assert.All(names, n => Assert.DoesNotContain("from a model", n, StringComparison.OrdinalIgnoreCase));
             Assert.All(names, n => Assert.DoesNotContain("DRAWINGNEW", n, StringComparison.Ordinal));
-            Assert.Equal("Open and edit any 2D drawing. No file is open.", model.StartScreenText);
+            Assert.Equal("Start a drawing, open one, or go on with one you opened before.", model.StartScreenText);
             Assert.Equal(new[] { MainViewModel.NewDrawingWelcomeText }, model.RecentHistory);
         }
 

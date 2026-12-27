@@ -934,13 +934,13 @@ namespace OpenCAD2D
                         CadVariableKind.Point,
                         s =>
                         {
-                            CadView view = ActiveView(s);
-                            return CadSystemVariable.Show(new GeoPoint3(view.Width, view.Height, 0.0), false);
+                            GeoVector2 size = ScreenSize(s);
+                            return CadSystemVariable.Show(new GeoPoint3(size.X, size.Y, 0.0), false);
                         },
                         s =>
                         {
-                            CadView view = ActiveView(s);
-                            return new[] { view.Width, view.Height };
+                            GeoVector2 size = ScreenSize(s);
+                            return new[] { size.X, size.Y };
                         }
                     )
                     .InUnits()
@@ -1121,15 +1121,50 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// SCREENSIZE: the pixels of the view worked in; through a viewport of a layout the viewport's, its size on the paper
+        /// by the pixels the layout's view gives a unit, and no more than that view's: a viewport 250 by 200 in a view of
+        /// 1.798 pixels to the millimetre is 449 by 359, as AutoCAD 2021 answers to within its border of two pixels.
+        /// </summary>
+        private static GeoVector2 ScreenSize(CadCommandSession session)
+        {
+            if (!TryViewportPixels(session, out GeoVector2 pixels))
+            {
+                CadView view = ActiveView(session);
+                return new GeoVector2(view.Width, view.Height);
+            }
+
+            CadView paper = session.CommandView;
+            return new GeoVector2(Math.Min(pixels.X, paper.Width), Math.Min(pixels.Y, paper.Height));
+        }
+
+        // The pixels of the viewport worked in, whole ones, the part off the screen among them; false in no viewport.
+        private static bool TryViewportPixels(CadCommandSession session, out GeoVector2 pixels)
+        {
+            pixels = default;
+
+            if (!(session.Document.ActiveViewport is DxfViewport viewport))
+            {
+                return false;
+            }
+
+            double scale = session.CommandView.PixelsPerUnit;
+            pixels = new GeoVector2(
+                Math.Max(1.0, Math.Floor(viewport.Width * scale + 1E-6)),
+                Math.Max(1.0, Math.Floor(viewport.Height * scale + 1E-6))
+            );
+            return viewport.Width > 0.0 && viewport.Height > 0.0;
+        }
+
+        /// <summary>
         /// The rise a line is taken within by a boundary picked in the view worked in, as AutoCAD 2021 takes it: half a pixel,
         /// VIEWSIZE over the height of SCREENSIZE over 2 (0.187 in a view 200 high on a screen 534 pixels high). Through a
-        /// viewport of the window both are the viewport's, its own pixels and not the canvas's: 0.333 through one 300 pixels
-        /// high that shows 200.
+        /// viewport both are the viewport's, its own pixels and not the canvas's: 0.333 through one 300 pixels high that
+        /// shows 200.
         /// </summary>
         internal static double ClimbAllowed(CadCommandSession session) =>
-            session.Document.ActiveViewport != null && session.WorkView is CadView through
-                ? 0.5 / through.PixelsPerUnit
-                : ViewSize(session) / ActiveView(session).Height / 2.0;
+            ViewSize(session)
+            / (TryViewportPixels(session, out GeoVector2 pixels) ? pixels.Y : ActiveView(session).Height)
+            / 2.0;
 
         /// <summary>VIEWTWIST: the view twist angle of the current viewport, in radians.</summary>
         private static double ViewTwist(CadCommandSession session)

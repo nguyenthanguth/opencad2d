@@ -20,20 +20,19 @@ namespace OpenCAD2D.Lisp
             if (item == null)
             {
                 // AutoCAD 2021 reads the properties of an erased object; a value written to one is refused here.
-                DxfEntity gone = LispDrawing.ErasedEntity(Document, handle) ?? throw Fail();
+                DxfEntity gone = (
+                    _ax.State.ErasedAs.TryGetValue(handle, out DxfEntity read)
+                        ? read
+                        : LispDrawing.ErasedEntity(Document, handle)
+                ) ?? throw Fail();
                 string marker =
                     LispDrawing
                         .GroupsOf(Document, gone.Item)
                         .LastOrDefault(g => g.Key == 100 && g.Value is string)
                         .Value as string;
-                Table read = EntityTable(gone, marker ?? "AcDbEntity");
-
-                foreach (Property property in read.Properties)
-                {
-                    property.Set = null;
-                }
-
-                return read;
+                Table table = EntityTable(gone, marker ?? "AcDbEntity");
+                table.Erased = handle;
+                return table;
             }
 
             DxfDatabase database = Document.Database;
@@ -137,6 +136,9 @@ namespace OpenCAD2D.Lisp
                 case DxfEllipse ellipse:
                     Ellipse(table, ellipse);
                     break;
+                case DxfHelix helix:
+                    Helix(table, helix);
+                    break;
                 case DxfSpline spline:
                     Spline(table, spline);
                     break;
@@ -177,12 +179,16 @@ namespace OpenCAD2D.Lisp
                     break;
                 case DxfTable grid:
                     Grid(table, grid);
+                    Breaks(table, grid);
                     break;
                 case DxfFace face:
                     Face(table, face);
                     break;
                 case DxfViewport viewport:
                     Viewport(table, viewport);
+                    break;
+                case DxfUnknownEntity solid when solid.DxfName == "3DSOLID":
+                    Solid(table, solid);
                     break;
             }
 
@@ -251,7 +257,16 @@ namespace OpenCAD2D.Lisp
                 v =>
                 {
                     DxfLineWeight weight = WeightFrom(v);
-                    Change<DxfEntity>(e, "Lineweight", x => x.LineWeight = weight);
+                    Change<DxfEntity>(e, "Lineweight", x =>
+                    {
+                        x.LineWeight = weight;
+
+                        // As the color: by layer is no group 370.
+                        if (weight == DxfLineWeight.ByLayer)
+                        {
+                            x.Item.File.SetCommon(x.Item, 370, null);
+                        }
+                    });
                 }
             );
             t.Id(
@@ -554,6 +569,79 @@ namespace OpenCAD2D.Lisp
             t.Point("EndPoint", "End", () => Open(false));
             t.Real("Area", "Area", () => LispDrawing.AreaOf(e) ?? throw Fail());
             Plane(t, e, () => e.Normal, null, null);
+        }
+
+        // A helix, its properties named as AutoCAD 2021 dumps AcDbHelix; a value the helix refuses fails.
+        private void Helix(Table t, DxfHelix e)
+        {
+            void Set(string label, Func<DxfHelix, bool> edit)
+            {
+                if (!edit((DxfHelix)e.Clone()))
+                {
+                    throw Fail();
+                }
+
+                Change<DxfHelix>(e, label, x => edit(x));
+            }
+
+            void Value(string label, double v, Action<DxfHelix, double> set) =>
+                Set(label, h => CadHelix.TrySet(h, x => set(x, v)));
+
+            t.Point(
+                "AxisVector",
+                null,
+                () => new GeoPoint3(e.AxisVector.X, e.AxisVector.Y, e.AxisVector.Z),
+                p => Set("AxisVector", h => CadHelix.TrySetAxis(h, new GeoVector3(p.X, p.Y, p.Z)))
+            );
+            t.Real(
+                "BaseRadius",
+                "Base Radius",
+                () => e.BaseRadius,
+                v => Value("Base Radius", v, (x, n) => x.BaseRadius = n)
+            );
+            t.Add(
+                "Constrain",
+                "AcDbHelix::ConstrainType",
+                "Constrain",
+                () => (int)e.Constrain,
+                v =>
+                {
+                    int kind = Within(Whole(v), 0, 2);
+                    Change<DxfHelix>(e, "Constrain", x => x.Constrain = (DxfHelixConstraint)kind);
+                }
+            );
+            t.Real("Height", "Height", () => e.Height, v => Set("Height", h => CadHelix.TrySetHeight(h, v)));
+            t.Point(
+                "Position",
+                "Position",
+                () => e.AxisBasePoint,
+                p => Set("Position", h => CadHelix.TrySet(h, x => x.AxisBasePoint = p))
+            );
+            t.Point("StartPoint", "Start", () => e.StartPoint);
+            t.Point("EndPoint", "End", () => e.EndPoint);
+            t.Real("StartParam", null, () => e.StartParam);
+            t.Real("EndParam", null, () => e.EndParam);
+            t.Real(
+                "TopRadius",
+                "Top Radius",
+                () => e.TopRadius,
+                v => Value("Top Radius", v, (x, n) => x.TopRadius = n)
+            );
+            t.Real("TotalLength", "Total length", () => e.GetDistanceAtParameter(e.EndParam));
+            t.Real(
+                "TurnHeight",
+                "Turn Height",
+                () => e.TurnHeight,
+                v => Value("Turn Height", v, (x, n) => x.TurnHeight = n)
+            );
+            t.Real("TurnSlope", "Turn Slope", () => Math.Atan2(e.TopRadius - e.BaseRadius, e.Height));
+            t.Real("Turns", "Turns", () => e.Turns, v => Set("Turns", h => CadHelix.TrySetTurns(h, v)));
+            t.Flag(
+                "Twist",
+                "Counterclockwise",
+                () => e.CounterClockwise,
+                on => Change<DxfHelix>(e, "Counterclockwise", x => x.CounterClockwise = on)
+            );
         }
 
         private void Spline(Table t, DxfSpline e)
@@ -1376,7 +1464,18 @@ namespace OpenCAD2D.Lisp
                     throw Fail();
                 }
 
-                Change<DxfBlockReference>(e, "Scale", r => r.ScaleFactors = new GeoVector3(x, y, z));
+                Change<DxfBlockReference>(e, "Scale", r =>
+                {
+                    var scales = new GeoVector3(x, y, z);
+
+                    try
+                    {
+                        r.ScaleFactors = scales;
+                    }
+                    // AutoCAD 2021 takes 1e300 on a reference with attributes: the scales are written and the
+                    // attributes, which no number places there, are left where they stand.
+                    catch (ArgumentException) when (r.ScaleFactors.Equals(scales)) { }
+                });
             }
 
             t.Point(
@@ -1866,6 +1965,8 @@ namespace OpenCAD2D.Lisp
         {
             t.Add("NumRows", "int", "Rows", () => e.NumRows);
             t.Add("NumColumns", "int", "Columns", () => e.NumColumns);
+            // AutoCAD 2021 takes a number for Rotation, gives none back, and the table stays as it lies.
+            t.Add("Rotation", null, null, null, v => Number(v));
             // The library gives a table's place and turn no setter: it is moved and turned as a whole.
             t.Point(
                 "Position",
@@ -2024,6 +2125,165 @@ namespace OpenCAD2D.Lisp
             };
         }
 
+        // A 3DSOLID's primitive by AutoCAD 2021's names: the sizes its kind has, and of any solid whether it is one.
+        private void Solid(Table t, DxfUnknownEntity e)
+        {
+            DxfSolidPrimitive made = CadSolids.PrimitiveOf(e);
+            t.Flag("IsPrimitive", null, () => made != null);
+            t.Text("SolidType", "AcString", "Solid type", () =>
+                made != null ? made.SolidType.ToString() : throw Fail()
+            );
+
+            if (made == null)
+            {
+                return;
+            }
+
+            void Set(string label, Action<DxfSolidPrimitive> change)
+            {
+                // Tried on a copy of the history first: a number refused inside the change would leave an undo step.
+                try
+                {
+                    change(Now());
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    throw Fail();
+                }
+
+                Change<DxfUnknownEntity>(e, label, x => CadSolids.ChangePrimitive(x, change));
+            }
+
+            // The primitive is read anew for every value: a set before it has made the body again.
+            DxfSolidPrimitive Now() => CadSolids.PrimitiveOf(e) ?? throw Fail();
+
+            foreach (CadSolids.Size size in CadSolids.Sizes)
+            {
+                if (!double.IsNaN(size.Get(made)))
+                {
+                    t.Real(size.Name, size.Label, () => size.Get(Now()), v => Set(size.Label, p => size.Set(p, v)));
+                }
+            }
+
+            if (made.Sides > 0)
+            {
+                t.Add("Sides", "int", "Sides", () => Now().Sides, v => Set("Sides", p => p.Sides = Whole(v)));
+            }
+
+            t.Point(
+                "SolidPosition",
+                "Position",
+                () => Now().SolidPosition,
+                v => Set("Position", p => p.SolidPosition = v)
+            );
+            t.Flag(
+                "ShowHistory",
+                "Show History",
+                () => Now().ShowHistory,
+                v => Set("Show History", p => p.ShowHistory = v)
+            );
+            t.Flag(
+                "RecordHistory",
+                "Record History",
+                () => Now().RecordHistory,
+                v => Set("Record History", p => p.RecordHistory = v)
+            );
+            t.Flag("ShowHistoryEditable", null, () => true);
+        }
+
+        // The properties of a broken table, by AutoCAD 2021's names; the flow is 1 right, 2 down, 4 left, and BreakOptions
+        // the flags of the others together.
+        private void Breaks(Table t, DxfTable e)
+        {
+            // Refused before the change, so that no step is left.
+            void Change(string local, Action<DxfTable> change)
+            {
+                if (!Document.Database.File.Supports(1021))
+                {
+                    throw Fail();
+                }
+
+                Grid(e, local, change);
+            }
+
+            void Flag(string name, string local, Func<bool> get, Action<DxfTable, bool> set) =>
+                t.Flag(name, local, get, v => Change(local, x => set(x, v)));
+
+            void Length(string name, string local, Func<double> get, Action<DxfTable, double> set) =>
+                t.Real(name, local, get, v =>
+                {
+                    if (!(v >= 0.0))
+                    {
+                        throw Fail();
+                    }
+
+                    Change(local, x => set(x, v));
+                });
+
+            Flag("BreakEnabled", "Enabled", () => e.BreakEnabled, (x, v) => x.BreakEnabled = v);
+            t.Add(
+                "BreakFlowDirection",
+                "AcDb::TableBreakFlowDirection",
+                "Direction",
+                () => CadTableEditor.FlowNumber(e.BreakFlowDirection),
+                v =>
+                {
+                    DxfTableBreakFlowDirection way = CadTableEditor.FlowOf(Whole(v)) ?? throw Fail();
+                    Change("Direction", x => x.BreakFlowDirection = way);
+                }
+            );
+            t.Add(
+                "BreakOptions",
+                "AcDb::TableBreakOption",
+                null,
+                () =>
+                    (e.BreakEnabled ? 1 : 0)
+                    | (e.RepeatTopLabels ? 2 : 0)
+                    | (e.RepeatBottomLabels ? 4 : 0)
+                    | (e.AllowManualPositions ? 8 : 0)
+                    | (e.AllowManualHeights ? 16 : 0),
+                v =>
+                {
+                    int flags = Whole(v);
+
+                    if (flags < 0 || flags > 31)
+                    {
+                        throw Fail();
+                    }
+
+                    Change("BreakOptions", x =>
+                    {
+                        x.BreakEnabled = (flags & 1) != 0;
+                        x.RepeatTopLabels = (flags & 2) != 0;
+                        x.RepeatBottomLabels = (flags & 4) != 0;
+                        x.AllowManualPositions = (flags & 8) != 0;
+                        x.AllowManualHeights = (flags & 16) != 0;
+                    });
+                }
+            );
+            Length("BreakSpacing", "Spacing", () => e.BreakSpacing, (x, v) => x.BreakSpacing = v);
+            Flag("RepeatTopLabels", "Repeat top labels", () => e.RepeatTopLabels, (x, v) => x.RepeatTopLabels = v);
+            Flag(
+                "RepeatBottomLabels",
+                "Repeat bottom labels",
+                () => e.RepeatBottomLabels,
+                (x, v) => x.RepeatBottomLabels = v
+            );
+            Flag(
+                "AllowManualPositions",
+                "Manual positions",
+                () => e.AllowManualPositions,
+                (x, v) => x.AllowManualPositions = v
+            );
+            Flag(
+                "AllowManualHeights",
+                "Manual heights",
+                () => e.AllowManualHeights,
+                (x, v) => x.AllowManualHeights = v
+            );
+            Length("TableBreakHeight", "Break height", () => e.TableBreakHeight, (x, v) => x.TableBreakHeight = v);
+        }
+
         // A change of a table that redraws its picture.
         private void Grid(DxfTable e, string label, Action<DxfTable> change) => Change<DxfTable>(e, label, x =>
             {
@@ -2111,12 +2371,23 @@ namespace OpenCAD2D.Lisp
                 () => ColorValue(layer.Color),
                 v =>
                 {
-                    DxfColor color = ColorFrom(v);
+                    DxfColor color = ColorFrom(v, offTaken: true);
 
                     // A layer has a color of its own: AutoCAD 2021 takes BYLAYER and BYBLOCK and changes nothing.
                     if (!color.IsByLayer && !color.IsByBlock)
                     {
                         Edit(() => CadLayerEditor.SetColor(Document, name, color));
+
+                        // Group 62 is written as given: a number below nought is the color of a layer that is off, and
+                        // any other color turns it on again.
+                        bool off =
+                            v is int number && number < 0
+                            || v is string words && words.TrimStart().StartsWith("-", StringComparison.Ordinal);
+
+                        if (layer.IsOff != off)
+                        {
+                            Edit(() => CadLayerEditor.SetOn(Document, name, !off));
+                        }
                     }
                 }
             ).Shown = () => ColorShown(layer.Color);

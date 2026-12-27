@@ -2018,6 +2018,15 @@ namespace OpenCAD2D.Lisp
             try
             {
                 CadLayouts.Add(Document, name, null, true);
+
+                // As LAYOUT New: the sheet of an imperial drawing is Letter in inches.
+                if (CadLayoutWizard.IsImperial(Document))
+                {
+                    CadSpace sheet = FindSpace(name.Trim());
+                    CadPlotSettings settings = CadPlotSettings.Read(Document, sheet);
+                    CadLayouts.SetInchSheet(settings);
+                    CadLayouts.Written(settings.ApplyTo(Document, sheet));
+                }
             }
             catch (ArgumentException exception)
             {

@@ -204,6 +204,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // Letters still being composed are finished first, as a click outside the editor finishes them.
+            editor.Editor.CommitComposition();
             editor.WriteBox();
             CommitInPlace(editor.IsModified || editor.Edit.Handle == null ? editor.Editor.Contents : editor.Edit.Value);
         }
@@ -472,7 +474,12 @@ namespace OpenCAD2D.Wpf
             {
                 font = CadTrueTypeFonts.FamilyOf(file) ?? System.IO.Path.GetFileNameWithoutExtension(file);
             }
-            else if (Document.Fonts.IsFamilyName(file) && Document.FaceOfStyle(name).Shx == null)
+            else if (
+                CadTrueTypeFonts.SafeExtension(file).Length == 0
+                && Document.FaceOfStyle(name) is CadFontFace face
+                && face.Shx == null
+                && (Document.Fonts.IsFamilyName(file) || CadMTextEditBox.IsFileOfAFolder(face.Name))
+            )
             {
                 font = file;
             }

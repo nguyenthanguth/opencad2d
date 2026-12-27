@@ -22,28 +22,13 @@ namespace OpenCAD2D.Remote.UnitTest
 
         private static string UniquePipe(string prefix) => prefix + "." + Guid.NewGuid().ToString("N").Substring(0, 12);
 
+        // On a thread of its own (Audit22's): on the thread pool the server, which reads and waits blocking, was starved in a
+        // wide run and "did not become ready" within 60 s.
         private static Task StartScriptedPipe(
             string pipeName,
             Func<NamedPipeServerStream, Task> serve,
             ManualResetEventSlim ready
-        ) =>
-            Task.Run(async () =>
-            {
-                using (
-                    var server = new NamedPipeServerStream(
-                        pipeName,
-                        PipeDirection.InOut,
-                        1,
-                        PipeTransmissionMode.Byte,
-                        PipeOptions.Asynchronous
-                    )
-                )
-                {
-                    ready.Set();
-                    await server.WaitForConnectionAsync().ConfigureAwait(false);
-                    await serve(server).ConfigureAwait(false);
-                }
-            });
+        ) => RemoteAudit22Tests.StartScriptedPipe(pipeName, serve, ready);
 
         private static void AnswerHello(NamedPipeServerStream server, long id)
         {

@@ -296,6 +296,27 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            // A spline in one plane lists its normal after its marker, whether its record holds one or not.
+            if (type == "SPLINE" && !pairs.Exists(p => p.Key == 210))
+            {
+                int marker = pairs.FindIndex(p => p.Key == 100 && "AcDbSpline".Equals(p.Value as string));
+                int code = pairs.Exists(p => p.Key == 10) ? 10 : 11;
+                var points = new List<GeoPoint3>();
+
+                foreach (KeyValuePair<int, object> pair in pairs)
+                {
+                    if (pair.Key == code && pair.Value is double[] at && at.Length == 3)
+                    {
+                        points.Add(new GeoPoint3(at[0], at[1], at[2]));
+                    }
+                }
+
+                if (marker >= 0 && CadSplines.TryNormal(points, out GeoVector3 normal))
+                {
+                    pairs.Insert(marker + 1, Pair(210, new[] { normal.X, normal.Y, normal.Z }));
+                }
+            }
+
             if (type == "TOLERANCE")
             {
                 int direction = pairs.FindIndex(p => p.Key == 11);

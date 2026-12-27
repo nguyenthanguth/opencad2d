@@ -228,6 +228,42 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AnMTextLaidOutWhileTheCanvasMeasureIsSet_IsLaidOutAgainByTheNewMeasure()
+        {
+            Func<string, bool, bool, string, double> wide = (name, bold, italic, letters) => 2.0 * letters.Length;
+
+            // The measure changes while the words are being laid out, as the first picture of another drawing sets it from another
+            // thread.
+            CadTrueTypeFonts.MeasureWidth = (name, bold, italic, letters) =>
+            {
+                CadTrueTypeFonts.MeasureWidth = wide;
+                return letters.Length;
+            };
+            var database = new DxfDatabase("AC1018");
+            // A font of no file anywhere, so that the letters are as wide as the canvas's measure says.
+            database.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "NoFile", FileName = "oc-no-such.shx" });
+            database.ModelSpace.AppendEntity(
+                new DxfMText
+                {
+                    Contents = "ROMANS",
+                    Location = new GeoPoint3(10, 20, 0),
+                    TextHeight = 2.5,
+                    TextStyleName = "NoFile",
+                }
+            );
+            CadDocument document = CadDocument.From(database);
+            document.GetDisplay(document.ModelSpace);
+
+            document.Regen();
+            DisplayText2 shown = Assert.IsType<DisplayText2>(
+                Assert.Single(document.GetDisplay(document.ModelSpace).Items)
+            );
+
+            // Six letters, each two heights wide by the measure now set, 2.5 high.
+            Assert.Equal(30.0, shown.EstimatedWidth, 9);
+        }
+
+        [Fact]
         public async Task MeasuringTheSameTextsAndDimensionsAcrossManyThreads_MatchesSingleThreadedBaselineExactly()
         {
             string arialPath = CadTrueTypeFonts.PathOf("Arial", false, false);

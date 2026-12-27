@@ -758,7 +758,7 @@ for `to_graph` on .NET 8 (0.2 s and 0.4 s on .NET Framework 4.8), and a script g
   of their handles read as numbers, so the same drawing gives the same text every time, on both runtimes. Numbers are rounded to
   a nanometre. Every entity has `box` whatever its `kind`: the box it is drawn in, the one `entity.bounds` gives (a word by its
   letters, a dimension by its picture, a polyline by its width), and for a piece of a block, which the drawing does not draw on
-  its own, and for an object that draws nothing (on a frozen layer), the library's extents; LINE, CIRCLE, ARC, ELLIPSE, LWPOLYLINE, POLYLINE, SPLINE,
+  its own, and for an object that draws nothing (on a frozen layer), the library's extents; LINE, CIRCLE, ARC, ELLIPSE, LWPOLYLINE, POLYLINE, SPLINE, HELIX,
   POINT, TEXT, ATTRIB, MTEXT, DIMENSION, LEADER, MULTILEADER, HATCH, SOLID, TRACE and 3DFACE carry their geometry and words as well.
   The JSON Schema is [`docs/schemas/opencad2d-drawing-v1.schema.json`](https://github.com/nguyenthanguth/OpenCAD2D/blob/main/docs/schemas/opencad2d-drawing-v1.schema.json),
   and a test validates the text against it.
@@ -1715,7 +1715,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 1038 types and 20 478 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 1041 types and 20 534 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with

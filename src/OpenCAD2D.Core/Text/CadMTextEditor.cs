@@ -787,10 +787,103 @@ namespace OpenCAD2D
         /// <summary>Selects every place, as Ctrl+A.</summary>
         public void SelectAll() => Select(0, _cells.Count);
 
+        /// <summary>Gets the letters being composed by an input method, shown at the caret and not yet kept; empty with none.</summary>
+        public string Composing { get; private set; } = string.Empty;
+
+        /// <summary>Gets where the caret stands among the letters being composed, 0 to their number.</summary>
+        public int ComposingCaret { get; private set; }
+
+        /// <summary>
+        /// Shows letters an input method is composing at the caret, in the look the letters typed there take, over the
+        /// selection. They are no part of the words, their undo or their spelling until kept (<see cref="Type"/> with what the
+        /// input method finishes, or <see cref="CommitComposition"/>): composing "にほん" after "A" leaves <see cref="Contents"/>
+        /// "A". Each call replaces what the one before showed; empty letters drop them.
+        /// </summary>
+        /// <param name="text">The letters composed so far; null or empty drops them.</param>
+        /// <param name="caret">Where the caret stands among them.</param>
+        public void Compose(string text, int caret)
+        {
+            text = text ?? string.Empty;
+            caret = Math.Max(0, Math.Min(text.Length, caret));
+
+            if (text == Composing && caret == ComposingCaret)
+            {
+                return;
+            }
+
+            Composing = text;
+            ComposingCaret = caret;
+            Raise();
+        }
+
+        /// <summary>Keeps the letters being composed as they stand, as a click elsewhere does; nothing with none.</summary>
+        /// <returns>Whether there were letters.</returns>
+        public bool CommitComposition()
+        {
+            if (Composing.Length == 0)
+            {
+                return false;
+            }
+
+            Type(Composing);
+            return true;
+        }
+
+        /// <summary>The words as they are shown: <see cref="Content"/>, the letters being composed in it at the caret.</summary>
+        internal CadMTextContent ShownContent => ShownContentIn(null);
+
+        /// <summary>
+        /// <see cref="ShownContent"/>, the letters being composed in the look <paramref name="drawn"/> gives for them and the
+        /// look they would be typed in, as one that draws them where that font has no shapes for them.
+        /// </summary>
+        internal CadMTextContent ShownContentIn(Func<string, CadMTextLook, CadMTextLook> drawn)
+        {
+            if (Composing.Length == 0)
+            {
+                return Content;
+            }
+
+            List<Cell> kept = _cells;
+            List<char> alignments = _alignments;
+            List<string> codes = _paragraphCodes;
+            int caret = Caret;
+            int anchor = Anchor;
+            CadMTextLook look = TypingLook;
+            _cells = new List<Cell>(kept);
+            _alignments = new List<char>(alignments);
+            _paragraphCodes = new List<string>(codes);
+
+            try
+            {
+                RemoveSelection();
+                string letters = AutoCaps ? Composing.ToUpperInvariant() : Composing;
+                InsertPlain(letters, drawn?.Invoke(letters, look) ?? look);
+                return Content;
+            }
+            finally
+            {
+                _cells = kept;
+                _alignments = alignments;
+                _paragraphCodes = codes;
+                Caret = caret;
+                Anchor = anchor;
+            }
+        }
+
         /// <summary>Types letters over the selection, each line feed a new paragraph, in the look of the letters typed there.</summary>
         /// <param name="text">The letters.</param>
         public void Type(string text)
         {
+            // What the input method finished takes the place of what it showed.
+            bool composed = Composing.Length > 0;
+            Composing = string.Empty;
+            ComposingCaret = 0;
+
+            if (composed && string.IsNullOrEmpty(text))
+            {
+                Raise();
+            }
+
             if (string.IsNullOrEmpty(text))
             {
                 return;

@@ -51,6 +51,9 @@ namespace OpenCAD2D.Remote.TestServer
 
         public CadDocument ActiveDocument { get; private set; }
 
+        /// <summary>Shows no drawing, as the app does with its Start tab in front: the drawings stay open.</summary>
+        public void ShowStart() => ActiveDocument = null;
+
         public CadDocument Open(string path)
         {
             CadDocument open = _documents.FirstOrDefault(d =>

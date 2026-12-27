@@ -49,6 +49,21 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the name of the file, as plan-level2.dxf.</summary>
         public string Name => CadSettingsFile.FileNameOf(Path);
 
+        /// <summary>Gets the folder of the file, as D:\Projects\House.</summary>
+        public string Folder
+        {
+            get
+            {
+                int at = Path.LastIndexOfAny(new[] { '\\', '/' });
+                return at > 0 ? Path.Substring(0, at) : string.Empty;
+            }
+        }
+
+        /// <summary>The bytes of the file, as read with <see cref="SizeText"/>; -1 until then and where it is gone.</summary>
+        internal long Length => System.Threading.Interlocked.Read(ref _length);
+
+        private long _length = -1;
+
         /// <summary>Gets whether the file is pinned.</summary>
         public bool IsPinned { get; }
 
@@ -130,6 +145,96 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the file keeps a preview picture.</summary>
         public bool HasThumbnail => Thumbnail != null;
 
+        /// <summary>
+        /// Gets the picture of its card and row on the Start tab: the preview the file keeps (<see cref="Thumbnail"/>), else, for a
+        /// drawing of <see cref="LargestDrawn"/> bytes at most, its model space drawn on another thread, two files at a time, and
+        /// raised as changed once drawn; null for a larger one, one that does not read, or until then.
+        /// </summary>
+        public ImageSource Picture
+        {
+            get
+            {
+                _wantsPicture = true;
+                Read();
+
+                if (_reading.IsCompleted)
+                {
+                    Draw();
+                }
+
+                return _thumbnail ?? _drawn;
+            }
+        }
+
+        /// <summary>Gets whether it has a picture to show (<see cref="Picture"/>).</summary>
+        public bool HasPicture => Picture != null;
+
+        /// <summary>Gets what the pin of its card is called, as "Pin plan.dxf".</summary>
+        public string PinName => PinText + " " + Name;
+
+        // The largest file drawn for a card: a DXF of 50 000 lines, 4.9 MB, drawn in 0.2 s (a DWG of 3 MB 1 s) off the window's thread.
+        internal const long LargestDrawn = 5 * 1024 * 1024;
+
+        private static readonly TaskScheduler Drawers = new ConcurrentExclusiveSchedulerPair(
+            TaskScheduler.Default,
+            2
+        ).ConcurrentScheduler;
+
+        private volatile bool _wantsPicture;
+        private volatile ImageSource _drawn;
+        private long _written;
+        private long _drawnWritten;
+        private long _drawnLength;
+        private int _drawing;
+
+        /// <summary>Takes over the picture drawn for the row that stood for the file before, kept while the file is as it was.</summary>
+        internal void Keep(RecentDocumentViewModel before)
+        {
+            _drawn = before._drawn;
+            _drawnWritten = before._drawnWritten;
+            _drawnLength = before._drawnLength;
+        }
+
+        // Draws the file for its card where it keeps no preview, is small enough and was not drawn as it now is.
+        private void Draw()
+        {
+            long length = Length;
+
+            if (
+                !_wantsPicture
+                || _thumbnail != null
+                || length <= 0
+                || length > LargestDrawn
+                || (_drawn != null && _drawnLength == length && _drawnWritten == _written)
+                || System.Threading.Interlocked.Exchange(ref _drawing, 1) != 0
+            )
+            {
+                return;
+            }
+
+            long written = _written;
+            Task.Factory.StartNew(
+                () =>
+                {
+                    ImageSource picture = ExternalReferencesViewModel.PreviewOf(Path, false, null, 400, 168);
+                    _drawn = picture;
+                    _drawnLength = length;
+                    _drawnWritten = written;
+
+                    // One that does not read is not tried again for this row.
+                    if (picture != null)
+                    {
+                        System.Threading.Interlocked.Exchange(ref _drawing, 0);
+                        Raise(nameof(Picture));
+                        Raise(nameof(HasPicture));
+                    }
+                },
+                System.Threading.CancellationToken.None,
+                TaskCreationOptions.None,
+                Drawers
+            );
+        }
+
         /// <summary>Gets the command that opens the file.</summary>
         public ICommand OpenCommand { get; }
 
@@ -201,6 +306,48 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        private static long LengthOf(string path, string modified)
+        {
+            if (modified == "not found" || modified == "unavailable")
+            {
+                return -1;
+            }
+
+            try
+            {
+                var info = new FileInfo(CadSettingsFile.LongIfNeeded(path));
+                return info.Exists ? info.Length : -1;
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is SecurityException
+                )
+            {
+                return -1;
+            }
+        }
+
+        private static long WrittenOf(string path)
+        {
+            try
+            {
+                return File.GetLastWriteTimeUtc(CadSettingsFile.LongIfNeeded(path)).Ticks;
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is SecurityException
+                )
+            {
+                return 0;
+            }
+        }
+
         private static ImageSource DecodeThumbnail(byte[] bytes)
         {
             using (var stream = new MemoryStream(bytes))
@@ -228,52 +375,65 @@ namespace OpenCAD2D.Wpf
                 }
 
                 _retryAfterTicks = 0;
-                _reading = Task.Run(() =>
-                {
-                    (string modifiedText, string sizeText) = DetailsReader(Path);
-                    CadFileHeader header = CadFileHeader.Read(Path);
-                    ImageSource thumbnail = null;
-
-                    if (header.Thumbnail != null)
+                // A thread of its own: a share that is gone holds one for 20 s, and 25 of them are not to hold up the pool's
+                // threads the files of this computer are read on.
+                _reading = Task.Factory.StartNew(
+                    () =>
                     {
-                        try
+                        (string modifiedText, string sizeText) = DetailsReader(Path);
+                        CadFileHeader header = CadFileHeader.Read(Path);
+                        ImageSource thumbnail = null;
+
+                        if (header.Thumbnail != null)
                         {
-                            thumbnail = ThumbnailDecoder(header.Thumbnail);
+                            try
+                            {
+                                thumbnail = ThumbnailDecoder(header.Thumbnail);
+                            }
+                            catch (Exception exception)
+                                when (exception is NotSupportedException
+                                    || exception is FileFormatException
+                                    || exception is ArgumentException
+                                    || exception is InvalidOperationException
+                                    || exception is COMException
+                                    || exception is IOException
+                                )
+                            {
+                                GeometryHelperLog.Debug(
+                                    "RecentDocumentViewModel: the preview of "
+                                        + Path
+                                        + " does not read: "
+                                        + exception.Message
+                                );
+                            }
                         }
-                        catch (Exception exception)
-                            when (exception is NotSupportedException
-                                || exception is FileFormatException
-                                || exception is ArgumentException
-                                || exception is InvalidOperationException
-                                || exception is COMException
-                                || exception is IOException
-                            )
+
+                        long length = LengthOf(Path, modifiedText);
+                        _written = length < 0 ? 0 : WrittenOf(Path);
+                        System.Threading.Interlocked.Exchange(ref _length, length);
+                        _versionText = header.VersionText;
+                        _modifiedText = modifiedText;
+                        _sizeText = sizeText;
+                        _thumbnail = thumbnail;
+
+                        if (string.Equals(modifiedText, "unavailable", StringComparison.Ordinal))
                         {
-                            GeometryHelperLog.Debug(
-                                "RecentDocumentViewModel: the preview of "
-                                    + Path
-                                    + " does not read: "
-                                    + exception.Message
-                            );
+                            _retryAfterTicks = DateTime.UtcNow.AddSeconds(5).Ticks;
                         }
-                    }
 
-                    _versionText = header.VersionText;
-                    _modifiedText = modifiedText;
-                    _sizeText = sizeText;
-                    _thumbnail = thumbnail;
-
-                    if (string.Equals(modifiedText, "unavailable", StringComparison.Ordinal))
-                    {
-                        _retryAfterTicks = DateTime.UtcNow.AddSeconds(5).Ticks;
-                    }
-
-                    Raise(nameof(VersionText));
-                    Raise(nameof(ModifiedText));
-                    Raise(nameof(SizeText));
-                    Raise(nameof(Thumbnail));
-                    Raise(nameof(HasThumbnail));
-                });
+                        Raise(nameof(VersionText));
+                        Raise(nameof(ModifiedText));
+                        Raise(nameof(SizeText));
+                        Raise(nameof(Thumbnail));
+                        Raise(nameof(HasThumbnail));
+                        Raise(nameof(Picture));
+                        Raise(nameof(HasPicture));
+                        Draw();
+                    },
+                    System.Threading.CancellationToken.None,
+                    TaskCreationOptions.LongRunning,
+                    TaskScheduler.Default
+                );
             }
         }
     }
@@ -1098,7 +1258,23 @@ namespace OpenCAD2D.Wpf
         private void RebuildRecent()
         {
             int pinned = _settings.RecentFiles.Count(f => f.IsPinned);
+            var drawn = new Dictionary<string, RecentDocumentViewModel>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (RecentDocumentViewModel row in _recentDocuments)
+            {
+                drawn[row.Path] = row;
+            }
+
             _recentDocuments = RecentRows(_settings.RecentFilesCount);
+
+            foreach (RecentDocumentViewModel row in _recentDocuments)
+            {
+                if (drawn.TryGetValue(row.Path, out RecentDocumentViewModel before))
+                {
+                    row.Keep(before);
+                }
+            }
+
             _menuDocuments = RecentRows(_settings.RecentFilesInMenu);
 
             if (pinned > 0 && pinned < _recentDocuments.Count)
@@ -1113,6 +1289,12 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(HasPinnedDocuments));
             Raise(nameof(HasUnpinnedDocuments));
             Raise(nameof(HasRecentDocuments));
+            RaiseStartLists();
+
+            if (RecentSort == 2)
+            {
+                SortAgainOnceRead();
+            }
         }
 
         // The pinned files, then the others newest first, up to the count in all unless more are pinned.

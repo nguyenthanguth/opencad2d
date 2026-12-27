@@ -1201,14 +1201,20 @@ namespace OpenCAD2D
             {
                 int firstLine = _lines.Count;
 
-                // As AutoCAD 2021 takes it, a right indent below 0 is 0, though with a first-line indent the words still go in
-                // chunks.
+                // As AutoCAD 2021 takes them: an MTEXT of no width has no indents (\pxi3,l3; in one of width 0 sets every line at
+                // 0), and a right indent below 0 is 0, though with a first-line indent the words still go in chunks.
                 bool chunks = _width > 0.0 && format.Right != 0.0 && format.Indent != 0.0;
 
-                if (format.Right < 0.0)
+                if (format.Right < 0.0 || _width <= 0.0)
                 {
                     format = format.Copy();
                     format.Right = 0.0;
+
+                    if (_width <= 0.0)
+                    {
+                        format.Left = 0.0;
+                        format.Indent = 0.0;
+                    }
                 }
 
                 if (chunks)
@@ -1640,7 +1646,9 @@ namespace OpenCAD2D
             /// <summary>Sets a line across its box, as its paragraph is aligned.</summary>
             private void Align(Line line, double box)
             {
-                double right = box - line.Format.Right;
+                // Where the indents push a line's start past the right edge, AutoCAD 2021 justifies it to where it starts: 20 wide
+                // and 2 high, \pxi6,l3,r3,qr; ends its word at 18, not at 14.
+                double right = Math.Max(box - line.Format.Right, line.Left);
                 double spare = right - line.InkRight;
 
                 switch (line.Align)

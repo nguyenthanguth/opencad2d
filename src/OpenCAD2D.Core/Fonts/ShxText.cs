@@ -592,6 +592,32 @@ namespace OpenCAD2D
         /// <summary>Whether the SHX font itself defines a glyph for a code point, without falling back to '?'.</summary>
         internal static bool HasOwnGlyph(ShxFont font, int c) => font != null && Own(font, c, false) != null;
 
+        /// <summary>Whether the face's SHX font or big font has a shape for every letter, blanks aside: none is drawn as '?'.</summary>
+        internal static bool Draws(CadFontFace face, string letters)
+        {
+            for (int i = 0; i < letters.Length; )
+            {
+                int c = char.ConvertToUtf32(letters, i);
+                i += char.IsSurrogatePair(letters, i) ? 2 : 1;
+
+                if (c == ' ' || HasOwnGlyph(face.Shx, c))
+                {
+                    continue;
+                }
+
+                int after = i;
+
+                if (face.Big == null || Big(face, c, letters, ref after, false) == null)
+                {
+                    return false;
+                }
+
+                i = after;
+            }
+
+            return true;
+        }
+
         /// <summary>A letter of the font: by its byte in a font of shapes, °, ± and Ø as 127, 128 and 129; by its Unicode number in a unifont, Ø as ∅ first.</summary>
         private static ShxGlyph Own(ShxFont font, int c, bool vertical)
         {

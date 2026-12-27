@@ -574,11 +574,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                         );
                         Assert.Equal("Open a drawing (Ctrl+O)", openFileButton.ToolTip);
 
-                        var primaryStyle = (Style)workspace.FindResource("PrimaryButton");
+                        // The Start tab's own button, beside the recent drawings.
                         Button startOpenButton = Assert.Single(Descendants(workspace).OfType<Button>(), b =>
-                            ReferenceEquals(b.Style, primaryStyle) && ReferenceEquals(b.Command, model.OpenCommand)
+                            Equals(b.Content, "Open…  ·  Ctrl+O")
                         );
-                        Assert.Equal("Open…  ·  Ctrl+O", startOpenButton.Content);
+                        Assert.Same(model.OpenCommand, startOpenButton.Command);
 
                         model.Execute("foo");
                         Assert.Equal("No drawing is open: Ctrl+O opens a drawing.", model.History.Last());

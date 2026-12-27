@@ -97,6 +97,53 @@ namespace OpenCAD2D
             new KeyValuePair<string, int>("plotStyle", PlotStyle),
         };
 
+        /// <summary>
+        /// The state LAYISO keeps the layers in as they stood before it, which LAYUNISO puts back and takes out, as AutoCAD
+        /// 2021 keeps it, listed with the others; the states' dictionary says, in the extended data of AcLayerTools, the
+        /// layout LAYISO was given in (Model's in model space) and the viewport it froze layers in, or 0.
+        /// </summary>
+        internal const string IsolationName = "_LAYISO_STATE";
+
+        /// <summary>The mask AutoCAD 2021 saves LAYISO's state with: on, frozen, locked, frozen in new and in the current viewport.</summary>
+        internal const int Isolation = On | Frozen | Locked | NewViewportFrozen | CurrentViewport;
+
+        private const string IsolationApplication = "AcLayerTools";
+
+        /// <summary>
+        /// Whether the drawing has somewhere to keep a state of its layers: a drawing of R12, or one read from a DXF without
+        /// an OBJECTS section, has none.
+        /// </summary>
+        internal static bool Holds(DxfDatabase database) =>
+            Dictionary(database) != null || (database.File.HoldsObjects && database.File.WritesHandles);
+
+        /// <summary>Writes LAYISO's state, and the layout and the viewport it was given in.</summary>
+        internal static void SaveIsolation(
+            DxfDatabase database,
+            List<DxfTypedValue> data,
+            string layout,
+            string viewport
+        )
+        {
+            Write(database, IsolationName, data);
+            DxfDBDictionary states = Dictionary(database);
+            states.XData = new[]
+            {
+                new DxfTypedValue(1001, IsolationApplication),
+                new DxfTypedValue(1000, layout),
+                new DxfTypedValue(1000, viewport),
+            };
+        }
+
+        /// <summary>The handle of the viewport LAYISO froze layers in, "0" for none.</summary>
+        internal static string IsolationViewport(DxfDatabase database) =>
+            Dictionary(database)
+                ?.GetXDataForApplication(IsolationApplication)
+                ?.Where(v => v.TypeCode == 1000)
+                .Select(v => v.Value)
+                .Skip(1)
+                .FirstOrDefault()
+            ?? "0";
+
         /// <summary>The dictionary of the states; null where the drawing has none.</summary>
         internal static DxfDBDictionary Dictionary(DxfDatabase database) =>
             database.LayerStateManager.LayerStatesDictionary;
@@ -204,8 +251,13 @@ namespace OpenCAD2D
             DxfViewport viewport = null
         )
         {
+            Write(database, name, Snapshot(database, mask, description, viewport));
+        }
+
+        // Writes the data of a state of a name, made or written anew.
+        private static void Write(DxfDatabase database, string name, List<DxfTypedValue> data)
+        {
             DxfXrecord record = Find(database, name);
-            List<DxfTypedValue> data = Snapshot(database, mask, description, viewport);
 
             if (record != null)
             {
@@ -238,7 +290,8 @@ namespace OpenCAD2D
             DxfDatabase database,
             int mask,
             string description,
-            DxfViewport viewport = null
+            DxfViewport viewport = null,
+            bool unhandledByName = false
         )
         {
             var data = new List<DxfTypedValue>
@@ -251,12 +304,14 @@ namespace OpenCAD2D
 
             foreach (DxfLayerTableRecord layer in database.LayerTable.Reverse())
             {
-                if (layer.Handle == null)
+                if (layer.Handle == null && !unhandledByName)
                 {
                     continue;
                 }
 
-                data.Add(new DxfTypedValue(330, layer.Handle));
+                data.Add(
+                    layer.Handle != null ? new DxfTypedValue(330, layer.Handle) : new DxfTypedValue(8, layer.Name)
+                );
                 AddLayer(data, database, layer.Name, layer, viewport);
             }
 

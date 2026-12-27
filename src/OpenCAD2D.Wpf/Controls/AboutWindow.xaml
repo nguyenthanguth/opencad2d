@@ -19,6 +19,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/AppMark.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <BooleanToVisibilityConverter x:Key="Show" />
@@ -102,26 +103,12 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel Orientation="Horizontal">
-                    <!-- The mark of the app, the drawing of Icons\make-icons.ps1 in units of 256: the white tile, the O, the C and AD. -->
-                    <Viewbox Width="48" Height="48" AutomationProperties.Name="OpenCAD2D">
-                        <Canvas Width="256" Height="256">
-                            <Path Fill="White" Stroke="#D5DBE3" StrokeThickness="4">
-                                <Path.Data>
-                                    <RectangleGeometry Rect="18,18,220,220" RadiusX="42" RadiusY="42" />
-                                </Path.Data>
-                            </Path>
-                            <Path Stroke="#1F6FD6" StrokeThickness="24">
-                                <Path.Data>
-                                    <EllipseGeometry Center="128,128" RadiusX="84" RadiusY="84" />
-                                </Path.Data>
-                            </Path>
-                            <Path Data="M165.2,94.5 A50,50 0 1 0 165.2,161.5" Stroke="#1F6FD6" StrokeThickness="20" />
-                            <Path
-                                Fill="#1F6FD6"
-                                Data="M114.05,145.5 L123.25,110.5 H134.75 L143.95,145.5 H137.15 L135.25,137.8 H122.75 L120.85,145.5 Z M124.3,131.7 H133.7 L129.45,114.65 H128.55 Z M145.15,145.5 V139.7 H149.75 V116.3 H145.15 V110.5 H159.55 Q166.6,110.5 170.28,114.08 Q173.95,117.65 173.95,124.7 V131.3 Q173.95,138.35 170.28,141.93 Q166.6,145.5 159.55,145.5 Z M156.35,139.5 H159.65 Q163.65,139.5 165.5,137.4 Q167.35,135.3 167.35,131.5 V124.5 Q167.35,120.65 165.5,118.58 Q163.65,116.5 159.65,116.5 H156.35 Z"
-                            />
-                        </Canvas>
-                    </Viewbox>
+                    <Image
+                        Width="48"
+                        Height="48"
+                        Source="{StaticResource GhAppMark}"
+                        AutomationProperties.Name="OpenCAD2D"
+                    />
                     <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="OpenCAD2D" FontSize="20" FontWeight="Bold" />
                         <TextBlock Text="2D CAD for Windows" Foreground="{StaticResource GhTextMuted}" />

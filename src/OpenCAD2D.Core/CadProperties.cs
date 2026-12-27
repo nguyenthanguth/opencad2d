@@ -1597,20 +1597,55 @@ namespace OpenCAD2D
                     break;
                 case DxfUnknownEntity body when CadSolids.Is(body):
                 {
-                    if (CadSolids.BoxOf(body) is GeoAabb3 box)
+                    // Read once: each reading goes through the solid's history.
+                    DxfSolidPrimitive made = body.DxfName == "3DSOLID" ? CadSolids.PrimitiveOf(body) : null;
+                    var shape = new List<CadPropertyRow>();
+
+                    if (made != null)
                     {
-                        Group(
-                            "Geometry",
-                            Row("Minimum X", () => Length(box.Min.X), true),
-                            Row("Minimum Y", () => Length(box.Min.Y), true),
-                            Row("Minimum Z", () => Length(box.Min.Z), true),
-                            Row("Maximum X", () => Length(box.Max.X), true),
-                            Row("Maximum Y", () => Length(box.Max.Y), true),
-                            Row("Maximum Z", () => Length(box.Max.Z), true)
-                        );
+                        shape.Add(Row("Solid type", () => made.SolidType.ToString(), true));
+                        shape.Add(Row("Position X", () => Length(made.SolidPosition.X)));
+                        shape.Add(Row("Position Y", () => Length(made.SolidPosition.Y)));
+                        shape.Add(Row("Position Z", () => Length(made.SolidPosition.Z)));
+
+                        foreach (CadSolids.Size size in CadSolids.Sizes)
+                        {
+                            if (!double.IsNaN(size.Get(made)))
+                            {
+                                shape.Add(Row(size.Label, () => Length(size.Get(made))));
+                            }
+                        }
+
+                        if (made.Sides > 0)
+                        {
+                            shape.Add(Row("Sides", () => made.Sides.ToString(CultureInfo.InvariantCulture)));
+                        }
                     }
 
-                    if (body.DxfName == "3DSOLID")
+                    if (CadSolids.BoxOf(body) is GeoAabb3 box)
+                    {
+                        shape.Add(Row("Minimum X", () => Length(box.Min.X), true));
+                        shape.Add(Row("Minimum Y", () => Length(box.Min.Y), true));
+                        shape.Add(Row("Minimum Z", () => Length(box.Min.Z), true));
+                        shape.Add(Row("Maximum X", () => Length(box.Max.X), true));
+                        shape.Add(Row("Maximum Y", () => Length(box.Max.Y), true));
+                        shape.Add(Row("Maximum Z", () => Length(box.Max.Z), true));
+                    }
+
+                    if (shape.Count > 0)
+                    {
+                        Group("Geometry", shape.ToArray());
+                    }
+
+                    if (made != null)
+                    {
+                        Group(
+                            "Solid History",
+                            Pick("Show History", () => YesNo(made.ShowHistory), YesNoChoices),
+                            Pick("Record History", () => YesNo(made.RecordHistory), YesNoChoices)
+                        );
+                    }
+                    else if (body.DxfName == "3DSOLID")
                     {
                         Group(
                             "Solid History",
@@ -2435,6 +2470,8 @@ namespace OpenCAD2D
                     return "3D Polyline";
                 case DxfSpline _:
                     return "Spline";
+                case DxfHelix _:
+                    return "Helix";
                 case DxfLeader _:
                     return "Leader";
                 case DxfXline _:

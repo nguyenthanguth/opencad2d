@@ -582,7 +582,9 @@ AutoCAD 2021 was found to follow on 155 MTEXTs of 536 lines:
 - **Paragraphs.** With a right indent and a first-line indent the lines after the first are broken as AutoCAD 2021
   breaks them: the words go in chunks of what a line at the left indent holds, each chunk set as a first line is, at the
   first-line indent, its rest at the left indent. No line starts left of the box (`\pxi-3,l2;` puts the first line at 0,
-  not left of it), and a right indent below 0 is 0. In a `\p` code, `i`, `l` and `r` indent the first line, the left and the right; `ql`, `qc`, `qr`,
+  not left of it), and a right indent below 0 is 0. An MTEXT of width 0 takes no indents. A right justified or centred
+  line that the indents start past the right edge ends where it starts: 20 wide and 2 high, `\pxi6,l3,r3,qr;` ends its
+  word at 18. In a `\p` code, `i`, `l` and `r` indent the first line, the left and the right; `ql`, `qc`, `qr`,
   `qj` and `qd` align left, centre, right, justified and distributed; `t` sets tab stops (left, centre, right, decimal;
   with none a stop every 4 heights; an MTEXT of width 0 takes none of them, as AutoCAD 2021); `b` and `a` give space before and after the paragraph, and `sm`, `se` and `sa` a
   line spacing of the paragraph's own (a multiple, exactly, at least), which the MTEXT's own factor (44) and style (73) do
@@ -755,6 +757,18 @@ Leaving the editor open is not a way to lose its words: switching to another dra
 drawing and closing the app all close the MTEXT editor keeping what was typed, as a click outside it does, with no question
 (Multiline Text - Unsaved Changes is for Esc only). The drawing then counts as changed: Ctrl+S writes the words into the file,
 and closing the drawing or the app asks "Save changes?" as it does for any change.
+
+An input method (Japanese, Chinese, Vietnamese) composes in the MTEXT editor and in a table cell: the letters being
+composed stand at the caret in the text's own font, height and colour, the words after them moved along, and are
+underlined, 2 pixels under the clause being converted, 1 pixel under converted letters, dashed under those not converted
+yet. They are no part of the text, its undo or its spelling check until finished. Esc drops them and leaves the editor
+open; Enter or Tab finishes them and stays in the cell; a click elsewhere finishes them first. In a cell they may widen
+past it until finished. Where the text's SHX font has no shapes for the letters composed, they are shown in Arial until
+finished; the text keeps its own font, which then draws them as `?` as before. An input method of Windows' Text Services
+Framework (the Japanese, Chinese and Telex keyboards Windows installs) tells no clause, so its letters are all dashed and
+the caret stands after them. The candidate list is Windows' own, put 4 pixels below the line at the first letter composed. A
+Vietnamese keyboard that sends finished letters and backspaces works as before. Over the canvas no input method
+composes, so commands are typed as letters.
 
 ### Solids and surfaces
 

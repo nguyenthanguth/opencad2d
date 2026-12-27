@@ -4,6 +4,148 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A table broken into pieces is handled as one table. Selected, it has its grips on the first piece and a grip
+at the top left of each later one (with Manual heights one at its bottom too). The breaking grip sets the break
+height, at most the table's own: dragged from 27 under the top to 40, the pieces hold 40. As in AutoCAD 2021 it breaks
+a whole table too, breaking enabled by the drag, and dragged back to the full height makes it whole again; dragged above
+the top it leaves the height as it was. A later piece's grip moves the whole table, or with Manual positions that piece,
+those after it staying where they stand. Cells selected across two pieces are outlined in each. Properties has AutoCAD 2021's group Table Breaks
+(Enabled, Break direction, Repeat top labels, Repeat bottom labels, Manual positions, Manual heights, Table break height,
+Spacing), read only before R2007; `setpropertyvalue`, `getpropertyvalue` and ActiveX (`BreaksEnabled`,
+`TableBreakHeight`, `SetBreakHeight` and the others) read and set them.
+
+**FIXED.** An MTEXT laid out while another thread set the canvas's measure of letters (the first `CadRender` picture
+of another drawing) kept the old widths until it was edited; the next `Regen` now lays it out by the new measure.
+
+**FIXED.** The grips and cell drags of a broken table stood where the whole table would have: its height grip between
+two pieces, a later piece's row dragged by the wrong amount.
+
+**NEW.** The sizes of a 3DSOLID that is still a box, wedge, cylinder, cone, sphere, torus or pyramid are in Properties
+(Solid type, Position X, Y and Z, Length, Width, Radius, Base radius, Top radius, Height, Torus radius, Tube radius,
+Sides, Show History, Record History), and in `getpropertyvalue`, `setpropertyvalue` and `dumpallproperties` by AutoCAD
+2021's names. A size set makes the body again where it stands, one undo step: a box 10 long set to 16 keeps its middle.
+A length of -5 is refused with "Value must be positive and nonzero."
+
+**NEW.** Block parameters have more of their options: the base location of a polar parameter, the base angle of a
+rotation parameter (BPARAMETER's `Base angle`), the base point type of a scale or rotate action (BACTION's `Base type`,
+Dependent or Independent) and the distance an XY parameter's move follows (`XY`: X, Y or XY), also as rows of
+Properties in the Block Editor. A value cannot yet be set on the INSERT of a polar parameter measured from its middle.
+**FIXED.** What AutoLISP writes that AutoCAD 2021 takes is taken: `entmod` and `entmake` to a layer named with a `|`
+(`x|y` is made, and saved as `x_y`; `entmod` did nothing and said nothing); `entmake` of a TEXT, MTEXT or ATTDEF of height 0 or below takes
+TEXTSIZE; `setpropertyvalue` takes a layer's `Color` -1 to -255 (the layer is off), a `LineWeight` of nil, T or a point,
+a table's `Rotation` (the table stays), `ScaleFactors` of 1e300 on a reference with attributes, and writes to an erased
+object, which `entdel` brings back changed and U takes back.
+
+**FIXED.** `entget` of a spline in one plane gives its normal (group 210) where the record holds none.
+
+**FIXED.** `entnext` walks an object `entdel` brought back where it stood, before those made while it was erased; it was
+last. `entlast` gives the last of that walk.
+
+**CHANGED.** Undo of typed forms is AutoCAD 2021's: what a form changes before the drawing has a step is taken back by U
+and UNDO with "Everything has been undone" and REDO does not follow that U (MREDO, the Redo button and Ctrl+Y put it
+back); `setvar` in AutoLISP, of any variable, leaves nothing to redo.
+
+**FIXED.** An MTEXT of width 0 takes no indents (`\pxi3,l3;` set each line 3 heights to the right), and a right justified
+or centred line that the indents start past the right edge ends where it starts: 20 wide and 2 high, `\pxi6,l3,r3,qr;`
+ends its word at 18, not at 14.
+
+**NEW.** STLOUT writes MESH objects whose faces close them, not smoothed: a cube of side 10 gives 12 triangles. A
+smoothed one is named and left out; an open one is filtered out.
+
+**FIXED.** OFFSET offsets a spline lying in a tilted plane, in that plane; one seen edge-on is refused with "Cannot offset
+that object at current view direction.".
+
+**FIXED.** `-LAYOUT New` and `Layouts.Add` in an imperial drawing (MEASUREMENT 0) give a Letter sheet in inches, not ISO
+A3 in millimetres.
+
+**FIXED.** A DXF with no HEADER section reads CELTYPE ByLayer, as AutoCAD 2021 does, and is saved so; it read Continuous.
+
+**FIXED.** XREF Reload says what the file lost, as Attach does; RECOVER counts a section of a DWG it passed over.
+
+**FIXED.** LAYOUTWIZARD with more than 100 rows or columns says "Rows and Columns are 100 at most.".
+
+**FIXED.** The start-up window draws the app's mark as the icon and ABOUT do; its O was smaller.
+**CHANGED.** Select objects of HATCH, -HATCH, HATCHSETBOUNDARY and Add or Remove boundaries takes objects as AutoCAD 2021
+does: a tilted circle, ellipse, arc, polyline or spline in its plan (a circle of radius 30 tilted 30 degrees hatches the
+ellipse 30 by 25.98), a climbing 3D polyline, and lines that meet in space without lying flat. Lines apart in height where
+they meet close no area of a solid or gradient fill any more, unless they were selected head to tail all round: four level
+lines at heights 0, 5, 9 and 2 round a square take a SOLID selected in that order and not the other way round, and a pattern
+in any order. A loop of 3D polylines alone closes across no step, whatever the fill.
+
+**FIXED.** `SCREENSIZE` in MSPACE is the viewport's pixels, not the screen's: 449 by 359 through a viewport 250 by 200 shown
+at 1.798 pixels to the unit, as AutoCAD 2021 answers to within two pixels.
+
+**CHANGED.** FILLET and CHAMFER of two segments of one polyline, as AutoCAD 2021: two sides of a closed polyline with one side
+between them are joined and that side goes; with more between, `Lines belonging to polylines must be consecutive or separated
+by one segment` (`Lines diverge` of an open one, which lost every side between); parallel sides are `Lines are parallel`; one
+object picked twice is `Cannot fillet an entity with itself.`. The first and last segments of an open polyline whose lines
+meet beyond its two ends close it at that corner, the segments between kept; they were dropped.
+
+**CHANGED.** `setvar` (AutoLISP, ActiveX, Remote, plugins) takes what AutoCAD 2021's takes where SETVAR typed refuses it:
+`(setvar "GRIDMODE" 2)` turns the grid on, `SNAPMODE` takes 3 and -1 and saves the snap on, `DRAGMODE` 5 is taken and changes
+nothing, `OLEFRAME` -1 is 255, `MATCHMODE` below 32768 is refused.
+
+**FIXED.** A dimension stands at the elevation it is drawn at (the UCS origin's height and `ELEVATION`), the origins of its
+extension lines at the heights of the points given; dimensions were made at height 0. A table stands along the X axis of
+a UCS turned in plan.
+
+**FIXED.** LAYISO keeps the layers as they stood in the drawing, in the layer state `_LAYISO_STATE` as AutoCAD 2021 keeps them,
+so that LAYUNISO restores them after a save and an open, and AutoCAD's LAYUNISO restores them too.
+A drawing with nowhere to keep it (R12, or a DXF without an OBJECTS section) keeps it in memory while it is open.
+
+**FIXED.** TRIM and EXTEND cut at an MTEXT in columns by the columns' frame, the column height high: two columns 45 wide and 80
+high with two lines in them cut at 81.667 below the top, not at the last line.
+
+**FIXED.** GCTANGENT takes an ellipse, and moves the second object picked as it is where it is a line, an ellipse or meets
+one: a line slides along its normal and was turned. GCEQUAL keeps the start of a polyline segment picked second.
+
+**FIXED.** A window carried to a monitor of another scale zooms the views kept of the other drawings and layouts too.
+
+**FIXED.** An edit of a drawing in which AutoCAD constrained a polyline with arcs no longer drops every constraint of the
+space: they stay as they were read while the polyline is only moved, turned or scaled, or other objects are edited.
+**NEW.** A panel over the canvas for long work that can be stopped, once it has run a second: what runs, the percent, a
+bar, the count ("12 400 of 31 000 objects") and "Press Esc to cancel". OVERKILL, PURGE, HATCH (finding the boundary),
+REGEN, DATAEXTRACTION, BOUNDARY, SUPERHATCH, STLOUT, -ETRANSMIT, PDFIMPORT, the PUBLISH runs on the window's thread and
+the opening of a drawing use it; Esc leaves the drawing as it was, ends a routine that called the command with
+`Function cancelled` and ends a script. While a work runs the app cannot be closed, and other programs wait for it. AUDIT and RECOVER show it too and stop at the end of the part being read. `CadProgress.Start(label, unit,
+canCancel)`, `CadProgressMeter.Unit`, `CanCancel`, `Cancel()`, `ThrowIfCancelled()` and `Token` for plugins.
+
+**NEW.** Composing with an input method in the MTEXT editor and in a table cell: the letters stand underlined at the
+caret, the candidate list is asked below them, Esc drops them, Enter, Tab and a click elsewhere keep them. No input
+method composes over the canvas, so commands are typed as letters.
+
+**CHANGED.** The Start tab: New with a list of the templates, Open, Open a Sheet Set, and the recent drawings as a list or
+as large pictures, searched by name and folder and sorted by date opened, name or size, pinned ones first. A drawing of
+5 MB at most that keeps no preview is drawn for its picture.
+
+**NEW.** File tabs over the canvas, as AutoCAD 2021's: Start and a tab for each open drawing, with its menu, `*` for
+changes not saved, dragging, » for the tabs that do not fit, pictures of Model and the layouts on hover, Ctrl+Tab and
+Ctrl+F6, and `FILETABPREVIEW`, `FILETABTHUMBHOVER` (0, read only) and `STARTMODE`.
+
+**BREAKING.** `FILETAB`, `FILETABCLOSE` and `FILETABSTATE` drive the file tabs, not the Drawings list, which keeps its
+button on View. A script that showed or hid the list with them now uses `QVDRAWING` and `QVDRAWINGCLOSE`.
+
+**NEW.** `TRANSPARENCYDISPLAY` (1 by default): the canvas draws the transparency of objects, layers and viewports; also
+a status bar toggle (TPY, from the ≡ menu) and a box in Options.
+
+**NEW.** The row under the cursor in the Selection list of selection cycling highlights its object.
+**NEW.** A HELIX of a DXF or DWG file is drawn, selected, snapped (END, MID, CEN at its base, NEA, PER), plotted and shown
+in Properties, where its turns, radii, height, turn height, twist and constraint are set, and `getpropertyvalue` reads
+them; a height below nought turns its axis round. AREA takes a flat one (4084.07 from radius 30 to 10 in 3 turns). Its two
+grips and STRETCH take it by its ends: radii 30 and 10 stretched whole by (5, 7) become 35.69 and 19.10.
+EXPLODE makes its SPLINE, OFFSET takes a flat one, BLEND joins it, and TRIM and EXTEND cut and reach by it. BREAK, TRIM,
+EXTEND, LENGTHEN, FILLET, CHAMFER and REVERSE of a helix itself say that they cannot and leave it (AutoCAD 2021 breaks,
+trims a flat one and reverses).
+
+**CHANGED.** A `.ttf`, `.ttc` or `.otf` file that Windows has not installed is drawn in the drawing font and listed with
+the missing fonts, as AutoCAD 2021 draws it, where there is a replacement font: it was drawn from the file beside the
+drawing. The Text Style dialog marks such a file `(not installed)` (not where there is no replacement font, FONTALT `.`,
+and the file is drawn), shows a family that a font file beside the drawing holds as that TrueType family (it was
+`GH Folder Eight.shx (not found)`), and draws its preview, as PURGE's, in the fonts beside the drawing.
+
+**CHANGED.** Several objects exploded or trimmed at once take their places in the draw order by a move each, not by one
+writing of the whole order: EXPLODE of 100 polylines among 100,000 lines takes 360 ms for 417 (.NET Framework 4.8).
+
 **FIXED.** A value the drawing cannot hold, set in a routine (`setpropertyvalue`, `vla-put-...`, `entmod`, `setvar`: a
 line break in a text style's file name, a linetype's comments or `DIMPOST`), takes back that call alone; it took back
 everything the routine had done and refused what it did next.
