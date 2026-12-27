@@ -449,7 +449,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The control-frame vertices of a 3D polyline: every vertex when simple, frame vertices only when spline-fitted.</summary>
-        private static List<DxfPolylineVertex3d> FrameOf(DxfPolyline3d poly3d) =>
+        internal static List<DxfPolylineVertex3d> FrameOf(DxfPolyline3d poly3d) =>
             poly3d.PolyType == DxfPoly3dType.SimplePoly
                 ? poly3d.ToList()
                 : poly3d
@@ -498,6 +498,44 @@ namespace OpenCAD2D
                 return true;
             });
         }
+
+        /// <summary>The points of a 3D mesh its grips stand at: every one of a mesh not smoothed, and of a polyface mesh.</summary>
+        private static IReadOnlyList<GeoPoint3> MeshPoints(DxfEntity entity) =>
+            entity is DxfPolygonMesh grid
+                ? grid.PolyMeshType == DxfPolyMeshType.SimpleMesh
+                    ? grid.Select(v => v.Position).ToList()
+                    : new List<GeoPoint3>()
+                : ((DxfPolyFaceMesh)entity).OfType<DxfPolyFaceMeshVertex>().Select(v => v.Position).ToList();
+
+        /// <summary>Drags a point of a 3D mesh, preserving its Z coordinate.</summary>
+        private static CadEditResult DragMesh(
+            CadDocument document,
+            DxfEntity mesh,
+            string handle,
+            int gripIndex,
+            GeoPoint2 to,
+            string property,
+            string was,
+            string went
+        ) => Reshape(document, handle, property, was, went, () =>
+            {
+                DxfEntity now = document.FindEntity(handle);
+
+                if (now is DxfPolygonMesh grid)
+                {
+                    DxfPolygonMeshVertex vertex = grid.ElementAt(gripIndex);
+                    vertex.Position = new GeoPoint3(to.X, to.Y, vertex.Position.Z);
+                }
+                else
+                {
+                    DxfPolyFaceMeshVertex vertex = ((DxfPolyFaceMesh)now)
+                        .OfType<DxfPolyFaceMeshVertex>()
+                        .ElementAt(gripIndex);
+                    vertex.Position = new GeoPoint3(to.X, to.Y, vertex.Position.Z);
+                }
+
+                return true;
+            });
 
         /// <summary>The corners of a 3D face its grips stand at: four, or three for a triangle (fourth corner equals third).</summary>
         private static int FaceCorners(DxfFace face) =>

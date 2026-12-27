@@ -379,6 +379,11 @@ namespace OpenCAD2D
                 }
             }
 
+            if (converged)
+            {
+                HoldUnwritten(problem, handles, figures, x0, ref x, w);
+            }
+
             for (int i = 0; i < x.Length; i++)
             {
                 if (Math.Abs(x[i]) < 1E-14)
@@ -443,6 +448,79 @@ namespace OpenCAD2D
             : index % 2;
 
         /// <summary>What the origin of the numbers is moved by for a number of an object: the shift of x or of y, nought for a radius.</summary>
+        // A number moved by less than is written back (CadConstraintShapes.Differs) stays where it was in the drawing, so the
+        // others are brought to meet it there: with the two ends of a line 100 long made equal to a fixed one and then level
+        // with it, the fixed line's end moved by 3E-9 along itself, was not written, and the other line was left 3.6E-9 short,
+        // which AutoCAD 2021's AUDIT counts as 2 errors. The answer whose written form meets the equations best is kept.
+        private static void HoldUnwritten(
+            Problem problem,
+            List<string> handles,
+            List<Figure> figures,
+            double[] x0,
+            ref double[] x,
+            double[] w
+        )
+        {
+            var shift = new double[x.Length];
+
+            foreach (string handle in handles)
+            {
+                CadShape shape = problem.Shapes[handle];
+                int at = problem.At[handle];
+
+                for (int i = 0; i < shape.Values.Length; i++)
+                {
+                    shift[at + i] = ShiftOf(problem, shape.Kind, i);
+                }
+            }
+
+            bool Unwritten(double[] now, int k) => !CadConstraintShapes.Differs(x0[k] + shift[k], now[k] + shift[k]);
+
+            var still = new List<int>();
+
+            for (int k = 0; k < x.Length; k++)
+            {
+                if (x[k] != x0[k] && Unwritten(x, k))
+                {
+                    still.Add(k);
+                }
+            }
+
+            if (still.Count == 0)
+            {
+                return;
+            }
+
+            var held = (double[])x.Clone();
+            var weights = (double[])w.Clone();
+
+            foreach (int k in still)
+            {
+                held[k] = x0[k];
+                weights[k] = Math.Max(weights[k], 1E20);
+            }
+
+            foreach (Figure figure in figures)
+            {
+                if (!SolveFigure(figure, held, weights))
+                {
+                    return;
+                }
+            }
+
+            // How far what would be written is from meeting the equations: each number not written back where it was.
+            double Left(double[] solved)
+            {
+                double[] written = solved.Select((v, k) => Unwritten(solved, k) ? x0[k] : v).ToArray();
+                return figures.Count == 0 ? 0.0 : figures.Max(f => MaxAbs(Residuals(f.Rows, written)));
+            }
+
+            if (Left(held) < Left(x))
+            {
+                x = held;
+            }
+        }
+
         private static double ShiftOf(Problem problem, CadShapeKind kind, int index)
         {
             int axis = Axis(kind, index);

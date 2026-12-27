@@ -454,7 +454,15 @@ command is typed; the console does not clear it between lines as long as the lin
   lightweight polyline run on at its first and last, those of a 2D or 3D POLYLINE at every one, and an elliptical arc as
   the whole ellipse, as AutoCAD 2021 does. A crossing box picks each object where its sides cross it, clockwise from the
   first corner, and leaves alone an object wholly inside it: a box from 10 to 40 over a line cut at 30 and 60 takes both
-  spans left of 60. A crossing box or a fence of EXTEND runs each end of an object on once. TRIM reports
+  spans left of 60. A crossing box or a fence of EXTEND runs each end of an object on once. A TEXT and an MTEXT cut by the frame round their
+  words, those of a block reference and the attributes it shows too. Of a TEXT it is the box `(textbox)` gives, widened on
+  every side by a quarter of that box's height ("ABCDEFGH" 10 high of arial.ttf, (-0.02, -0.17) to (76.49, 10.17), cuts at
+  79.08 on the right); Align and Fit words run from the first point to the second however they are written. Of an MTEXT it
+  is as wide as the width it wraps at (its words' width where it has none), also where a word runs past it, as high as the
+  words, and widened by a third of the letters' height; in a block it is the box along the drawing's axes round that frame,
+  not widened. With `EDGEMODE` 1 TRIM runs the sides of a frame on, but not those of an MTEXT in a block; EXTEND never
+  does. A spline selected among the edges is extended to where its own extension
+  meets it again. TRIM reports
   `Cannot TRIM this object.` for non-trimmable entities and `Does not intersect with the cutting edge.` in Standard mode
   when no cutting edge meets the curve or multiline. A polyline of two sides or more, lightweight or heavy (a POLYLINE that is not fitted), is its own cutting edge
   (in Quick mode, and in Standard mode when it was selected among the edges) and is trimmed on the side picked, as AutoCAD
@@ -4534,7 +4542,11 @@ GCTANGENT of circles and arcs fixed whole (or of one and a fixed line), add noth
 GCEQUAL of two lines fixed whole is added, their ends running along them, and so is GCHORIZONTAL or GCVERTICAL of two of
 their points; of lines fixed at their ends GCEQUAL adds nothing. GCCOINCIDENT of two points moves a second line or arc that
 nothing but GCHORIZONTAL or GCVERTICAL holds bodily to the first point, and of a polyline the segment picked (at a vertex,
-the one that starts there), as AutoCAD 2021 does. The prompts were read from AutoCAD's
+the one that starts there), as AutoCAD 2021 does. GCTANGENT keeps the radius of every circle and arc and moves the free
+object, the second picked, or the first where the second is fixed: beside a circle of radius 20 fixed at (0, 0), one of
+radius 30 at (100, 0) moves to (50, 0). GCEQUAL of polyline segments fixed whole slides one vertex of the second along
+its line, its end, or its start where a fixed segment joins the end: for (0, 0), (100, 30), (150, 0), with both segments
+fixed, the third vertex goes to (189.525, -23.715). The prompts were read from AutoCAD's
 console, and the files written here were loaded into it.
 
 **Geometric constraints.** GCCOINCIDENT (`Select first point or [Object/Autoconstrain] <Object>:`, a point and a point, or a point
@@ -4667,6 +4679,12 @@ is read as far as it goes and left untouched: nothing writes the space's constra
 ### ARRAYPATH and OVERKILL
 
 These were checked against AutoCAD 2021's console, driven through its standard input (probe modify2, 17 November).
+
+Along a 3D polyline the items are turned about Z alone. On a leg that climbs AutoCAD 2021 turns them by less than the
+leg's heading, by what its climb and that of the leg before make: from (0, 0, 0) to (100, 0, 100) and on to
+(200, 100, 0) the second leg heads 45 degrees and its items stand at 46.016. A path that starts straight upward turns them
+180 degrees, downward 0. On paths of up to two legs the turns are AutoCAD's; where the climb has turned the items of a leg
+already, those of the legs after it differ from AutoCAD's, by 2 degrees at the median of 47 such legs measured.
 
 ARRAYPATH (and the PAth type of ARRAY) asks for the objects, writes `Type = Path  Associative = Yes` (or `No`
 when `ARRAYASSOCIATIVITY` is 0 or the drawing is older than R2010), then asks `Select path curve:` (a line, arc, circle, ellipse,
@@ -5880,6 +5898,9 @@ As AutoCAD 2021 does, measured in its console:
 - **ADd boundaries** (-HATCHEDIT) flags its loops by where they lie: a circle selected inside the square hatched is outermost
   (16), one outside it external (1); a square round it is external and the old outer loop outermost. Moving an island out of
   its hatch, or back, changes the flags in the same way.
+- **STRETCH** moves the vertices inside its window of a 3D polyline, a 3D face and a 3D mesh, in all three coordinates, as
+  AutoCAD 2021 does; of a spline-fitted 3D or 2D POLYLINE the vertices of its frame, which is then fitted again. A smoothed
+  mesh is moved only whole. A 3D mesh shows a grip at each of its points. A path array along a stretched path follows it.
 - **STRETCH** moves a hatch whole where the window holds the centre of the box round the hatch; a corner or a side of the
   window that stays clear of the centre leaves it. An associative hatch follows its boundary where STRETCH moved any of it,
   and stays associative; where the window holds the centre and no boundary point moved, the hatch moves alone and lets its
@@ -6942,6 +6963,10 @@ The static members are `CadGrips.AddVertex`, `RemoveVertex`, `ConvertToArc`, `Co
 [`CadProperties.Describe(document, space, handles)`](xref:OpenCAD2D.CadProperties) gives what the Properties panel shows for a selection, a
 [`CadSelectionInfo`](xref:OpenCAD2D.CadSelectionInfo) with the text of the selection box ("Circle (1)") and
 [`CadPropertyGroup`](xref:OpenCAD2D.CadPropertyGroup)s of [`CadPropertyRow`](xref:OpenCAD2D.CadPropertyRow)s.
+The handle of an attribute of a block reference is answered with its own rows, "Attribute (1)", as of one picked with Ctrl
+in AutoCAD: Tag and Value among the Text rows, Invisible, Lock position and Multiple lines read only; a row typed changes the
+attribute.
+
 For the circle: General (Color ByLayer, Layer Steel, Linetype ByLayer, Linetype scale 1.0000, Plot style ByColor, Lineweight ByLayer, Transparency ByLayer, Hyperlink, Thickness 0.0000) and Geometry
 (Center X 50.0000, Center Y 30.0000, Center Z 0.0000, Radius 10.0000, Diameter 20.0000, Circumference 62.8319, Area 314.1593, read only). Entities that differ in a row
 show `*VARIES*`; with nothing selected the panel shows the drawing's current colour, layer, linetype, linetype scale,
@@ -7321,7 +7346,7 @@ and
 [`DeleteWithObjects(document, names)`](xref:OpenCAD2D.CadLayerEditor.DeleteWithObjects*)
 do the same without the questions; they allow `Defpoints` (refusing locked layers, layer 0, the current layer and a layer of an xref), and both `LAYDEL` and `LAYMRG` warn when block definitions reference the deleted or merged layer(s).
 
-`LAYMCUR`, `LAYMCH` and `-LAYMCH` run in the core command session as well as the window (`LAYMCH`/`-LAYMCH` prompt `Select objects to be changed:` and `Select object on destination layer or [Name]:`, offering to create a missing layer and reporting `One object changed to layer "L2"` / `2 objects changed to layer "L3"`). `LAYISO` supports `Settings` (`Off [Vpfreeze/Off]` with default `Viewports=Vpfreeze`, the setting AutoCAD 2021 shows on a profile that never set it, and `Lock and fade` with fade `0–90` updating `LAYLOCKFADECTL`; the setting is kept between drawings and sessions in the settings file as `layerIsolate`, AutoCAD's `ISO_Vpfreeze`: 0 Off with Viewports Off, 1 Off with Vpfreeze, 2 Lock and fade), `LAYUNISO` restores `CLAYER` and only layers isolated by `LAYISO`, and `LAYLOCKFADECTL` (`-90` to `90`, default `50`; negative turns fading off while keeping the value) fades locked layers on the interactive app canvas only (never in `CadRender`, MCP `render_png`, output jobs or plots). `-LAYER` supports `MATerial` (`?` listing, unknown-material reprompt, creating `ACAD_MATERIAL` with `ByBlock`/`ByLayer`/`Global` when absent on R2007+ drawings and writing group `347`), `rEconcile` (`?` listing, selection/name reconciliation via `ADSK_XREC_LAYER_RECONCILED` with `(280 . 1) (290 . 1)`, matching the `Unreconciled New Layers` filter), `Description` (`<select objects>:  <*>:` defaulting Enter to `*`), frozen-layer `Set`/`Make` wording (`Layer "L2" is frozen.  Cannot be current layer until thawed.`) and `Ltype ?` no-match reporting (`No matching linetype names found.`), while `CHPROP`/`CHANGE` `LAyer` refuse xref-dependent layers with `Invalid layer name.`.
+`LAYMCUR`, `LAYMCH` and `-LAYMCH` run in the core command session as well as the window (`LAYMCH`/`-LAYMCH` prompt `Select objects to be changed:` and `Select object on destination layer or [Name]:`, offering to create a missing layer and reporting `One object changed to layer "L2"` / `2 objects changed to layer "L3"`). `LAYISO` supports `Settings` (`Off [Vpfreeze/Off]` with default `Viewports=Vpfreeze`, the setting AutoCAD 2021 shows on a profile that never set it, and `Lock and fade` with fade `0–90` updating `LAYLOCKFADECTL`; the setting is kept between drawings and sessions in the settings file as `layerIsolate`, AutoCAD's `ISO_Vpfreeze`: 0 Off with Viewports Off, 1 Off with Vpfreeze, 2 Lock and fade), `LAYUNISO` restores `CLAYER` and puts every layer back as it was on, frozen and locked before the last `LAYISO`, as AutoCAD 2021 does, what was done to them since among it (colours and layers made since stay; a layer renamed since gets its state back under its new name; a `LAYISO` that changed nothing still counts as the last one; the state is not saved in the drawing), and `LAYLOCKFADECTL` (`-90` to `90`, default `50`; negative turns fading off while keeping the value) fades locked layers on the interactive app canvas only (never in `CadRender`, MCP `render_png`, output jobs or plots). `-LAYER` supports `MATerial` (`?` listing, unknown-material reprompt, creating `ACAD_MATERIAL` with `ByBlock`/`ByLayer`/`Global` when absent on R2007+ drawings and writing group `347`), `rEconcile` (`?` listing, selection/name reconciliation via `ADSK_XREC_LAYER_RECONCILED` with `(280 . 1) (290 . 1)`, matching the `Unreconciled New Layers` filter), `Description` (`<select objects>:  <*>:` defaulting Enter to `*`), frozen-layer `Set`/`Make` wording (`Layer "L2" is frozen.  Cannot be current layer until thawed.`) and `Ltype ?` no-match reporting (`No matching linetype names found.`), while `CHPROP`/`CHANGE` `LAyer` refuse xref-dependent layers with `Invalid layer name.`.
 
 LAYCUR asks `Select objects to be changed to the current layer:` and puts them on the current layer, saying `2 objects changed
 to layer "B" (the current layer).` (for one, as AutoCAD words it, `One object changed to layer B (the current layer).`);

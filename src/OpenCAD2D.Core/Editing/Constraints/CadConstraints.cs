@@ -39,6 +39,9 @@ namespace OpenCAD2D
         /// <summary>The weight of a line's start (or picked pivot end) over its other end.</summary>
         private const double Start = 1E10;
 
+        /// <summary>The weight of a radius a new constraint keeps over the centre it moves instead.</summary>
+        private const double Radius = 1E6;
+
         /// <summary>The working state of one operation on the constraints of one space.</summary>
         internal sealed class Work
         {
@@ -220,7 +223,8 @@ namespace OpenCAD2D
             IReadOnlyDictionary<string, HashSet<int>> pinnedVars = null,
             IReadOnlyDictionary<string, HashSet<int>> pivotVars = null,
             IReadOnlyList<KeyValuePair<CadRef, double>> keepLengths = null,
-            bool mild = false
+            bool mild = false,
+            ISet<string> keepRadii = null
         )
         {
             Func<string, double?> parameter = name =>
@@ -271,6 +275,12 @@ namespace OpenCAD2D
                 else if (anchor != null && string.Equals(anchor, handle, StringComparison.OrdinalIgnoreCase))
                 {
                     w *= Anchored;
+                }
+
+                // The radius of a circle or an arc, its third number, stands where the centre can give way instead.
+                if (index == 2 && keepRadii != null && keepRadii.Contains(handle))
+                {
+                    w *= Radius;
                 }
 
                 return mild ? Math.Pow(w, Mild) : w;
