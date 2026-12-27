@@ -143,7 +143,10 @@ namespace OpenCAD2D
                 }
             }
 
-            document.Database.CloneWithConstraints(entities, into, null, out _);
+            CadDimAssociation.TieVertexCopies(
+                entities,
+                document.Database.CloneWithConstraints(entities, into, null, out _)
+            );
             // COPYCLIP's base point is on the construction plane, which a paste takes to that of its own.
             fragment.Insbase = basePoint
                 ?? (box.IsEmpty ? GeoPoint3.Origin : new GeoPoint3(box.Min.X, box.Min.Y, baseElevation));

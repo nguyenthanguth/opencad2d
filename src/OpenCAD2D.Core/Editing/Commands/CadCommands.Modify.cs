@@ -4276,6 +4276,12 @@ namespace OpenCAD2D
                     : null;
                 DxfEntity keptFirst = target;
 
+                // A 3D polyline is made anew in pieces: the ties to it are read now and made on the pieces at the end.
+                List<CadDimAssociation.BrokenTie> ties =
+                    how == "Break" && target is DxfPolyline3d path
+                        ? CadDimAssociation.CaptureBreakTies(space.Block, path)
+                        : null;
+
                 CadDrawPlaces places = c.Places
                     ?? new CadDrawPlaces(space, CadDrawPlaces.Inherits(c.Session), once: true);
 
@@ -4349,6 +4355,11 @@ namespace OpenCAD2D
                 if (breakEnds != null)
                 {
                     CadDimAssociation.TransferBreakEnds(s.Document, keptFirst, addedPieces, breakEnds);
+                }
+
+                if (ties != null && ties.Count > 0)
+                {
+                    CadDimAssociation.TieBreakPieces(s.Document, kept.OfType<DxfPolyline3d>().ToList(), ties);
                 }
             }).Succeeded;
         }

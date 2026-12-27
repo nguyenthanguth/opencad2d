@@ -1745,6 +1745,15 @@ namespace OpenCAD2D
                     twoThirds = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, from + sweep);
                 }
 
+                // Words placed by hand take a grip's arc point to the side of the end they are nearer.
+                bool? byWords = null;
+
+                if (placed.HasValue)
+                {
+                    double around = Math.Atan2(placed.Value.Y - vertex.Y, placed.Value.X - vertex.X);
+                    byWords = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, from + sweep);
+                }
+
                 ArcFits.Remove(words);
                 ArcFits.Add(
                     words,
@@ -1758,7 +1767,8 @@ namespace OpenCAD2D
                             vertex.Y + Math.Sin(twoThirdsAngle) * radius
                         ),
                         twoThirds,
-                        Math.Max(1E-6, radius * sweep * 1E-6)
+                        Math.Max(1E-6, radius * sweep * 1E-6),
+                        byWords
                     )
                 );
             }

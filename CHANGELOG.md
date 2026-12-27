@@ -4,6 +4,23 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A grip of a definition point or of the arc of an angle or an arc length leaves the dimension's arc point a
+third of the way round its arc (two thirds where the words go outside), as AutoCAD 2021 writes it, and words placed by
+hand go back to their place: the angle of (40, 0) and (20, 30) about (0, 0), its first origin dragged to (33, 4), has
+its arc point at (20.525, 8.872). Words of a radius or a diameter dragged inside the circle are recorded where they are
+drawn. An ordinate dimension's leader runs toward words placed by hand, whichever side of the point they are on. The
+centre drawn of a jogged radius dragged puts the jog half way to the rim.
+
+**FIXED.** DIMLINEAR and DIMALIGNED of a picked line, arc or polyline segment start at the end nearer the pick, as
+AutoCAD 2021 does; a pick at the middle keeps the object's start. They always started at the object's start.
+
+**FIXED.** A dimension with one half of its line suppressed (DIMSD1, DIMSD2), its arrowheads outside and its words put
+free under DIMTMOVE 2 keeps the piece of line AutoCAD 2021 draws past the arrowhead left; some short ones still differ.
+
+**FIXED.** Ties of dimensions to 3D polylines are kept through BREAK, BLOCK with EXPLODE and WBLOCK, and a vertex of a
+3D polyline inside a block at a height is tied, as AutoCAD 2021 keeps them. BREAK ties a point still on a vertex to the
+piece that holds it, takes an end that was cut off to the break point, and unties a vertex cut out.
+
 **CHANGED.** U, UNDO, REDO and MREDO let go of the objects selected before them, as AutoCAD 2021 does: after `SELECT L`
 and U, ERASE asks "Select objects:"; it took the object SELECT had taken.
 

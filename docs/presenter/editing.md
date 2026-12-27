@@ -2672,12 +2672,24 @@ aligned dimension of (0, 0) to (60, 0) with its line 20 over it, dragged to (70,
 origin. An end of the line dragged takes words put by hand the whole way of the grip under DIMTMOVE 0 (words at
 (15, 20), the end dragged 5 and 10, go to (20, 30)) and leaves them under 1 and 2.
 
+A grip of a definition point or of the arc of an angle or an arc length leaves the arc point (group 10, 16 of an angle
+of two lines) a third of the way round its arc, two thirds where the words go outside, and takes words placed by hand
+back to their place: the angle of (40, 0) and (20, 30) about (0, 0), its first origin dragged to (33, 4), has its arc
+point at (20.525, 8.872). Words of a radius or a diameter dragged inside the circle are recorded where they are drawn,
+on the radial line. An ordinate dimension's leader runs toward words placed by hand: "0.72" dragged from above the point
+to below it turns the leader down. The centre drawn of a jogged radius dragged puts the jog half way to the rim. A
+picked line, arc or polyline segment is dimensioned from its end nearer the pick, from its start where the pick is at
+the middle.
+
 A dimension is tied to the vertices of a 3D polyline too, as AutoCAD 2021 ties it: by an end or a middle snap, the
 nearest point or a perpendicular, or `Select object` of one of its segments. It follows a moved vertex (the second
 vertex of a polyline from (0, 0, 0) through (100, 0, 10), stretched 15 down, takes a dimension of 100 to 101.12), a
 copy takes its dimension's tie with it, and erasing the polyline unties it. A vertex PEDIT puts in or takes out
-leaves each tie on the vertex it named. WBLOCK, BLOCK with EXPLODE, BREAK and a 3D polyline inside a block leave such
-a dimension untied, where AutoCAD 2021 keeps the tie (all but WBLOCK measured).
+leaves each tie on the vertex it named. WBLOCK, BLOCK with EXPLODE and BREAK keep the tie, and a vertex of a 3D polyline
+inside a block, inserted at any height, turn and uniform scale, is tied. BREAK ties a point still on a vertex to the
+piece that holds it, takes an end that was cut off to the break point, and unties a vertex cut out: a polyline from
+(0, 0, 0) through (100, 0, 10) and (150, 50, 20) broken from (60, 0, 6) to (125, 25, 15) leaves the dimension of its
+first side tied at its start alone. COPYCLIP carries the tie as WBLOCK does (not measured in AutoCAD).
 
 A dimension of an object picked at a height keeps the object's heights in its points, as AutoCAD 2021: under
 ELEVATION 5 a line from (0, 0, 7) to (50, 0, 9) has its origins at 7 and 9 and its line and words at 5; a circle, an

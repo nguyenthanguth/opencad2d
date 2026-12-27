@@ -898,6 +898,8 @@ namespace OpenCAD2D
                         }
                     }
 
+                    CadDimAssociation.TieVertexCopies(entities, copies);
+
                     CadArrays.ReassociateCopies(s.Database, record, entities, copies);
                 }
 
@@ -3507,6 +3509,8 @@ namespace OpenCAD2D
 
                                 CadArrays.FollowCopies(target, copies);
                             }
+
+                            CadDimAssociation.TieVertexCopies(entities, copies);
                         }
 
                         TakeDrawingStyles(target, c.Database);

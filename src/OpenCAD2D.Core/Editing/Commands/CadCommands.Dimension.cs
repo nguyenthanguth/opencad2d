@@ -516,6 +516,7 @@ namespace OpenCAD2D
                 p1 = P2(line.StartPoint);
                 p2 = P2(line.EndPoint);
                 tied = CadDimAssociation.LineEnds(line);
+                NearerFirst(pickedAt, ref p1, ref p2, tied);
                 return true;
             }
 
@@ -530,6 +531,7 @@ namespace OpenCAD2D
                     p1 = P2(segLine.StartPoint);
                     p2 = P2(segLine.EndPoint);
                     tied = CadDimAssociation.SideEnds(polyline, segLine, segment + 1);
+                    NearerFirst(pickedAt, ref p1, ref p2, tied);
                     return true;
                 }
 
@@ -538,6 +540,7 @@ namespace OpenCAD2D
                     p1 = P2(segArc.StartPoint);
                     p2 = P2(segArc.EndPoint);
                     tied = CadDimAssociation.PolylineArcEnds(polyline, segment + 1);
+                    NearerFirst(pickedAt, ref p1, ref p2, tied);
                     return true;
                 }
 
@@ -550,6 +553,7 @@ namespace OpenCAD2D
                 p2 = P2(arc.EndPoint);
                 DxfOsnapPointRef[] ends = CadDimAssociation.ArcEnds(arc);
                 tied = new[] { ends[0], ends[1] };
+                NearerFirst(pickedAt, ref p1, ref p2, tied);
                 return true;
             }
 
@@ -571,6 +575,31 @@ namespace OpenCAD2D
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Puts the end of a picked object nearer the pick first, as AutoCAD 2021 does: a line from (0, 0) to (40, 0) picked at
+        /// x = 36 has its first origin at (40, 0); picked at its middle it keeps the line's start.
+        /// </summary>
+        private static void NearerFirst(
+            GeoPoint2? pickedAt,
+            ref GeoPoint2 p1,
+            ref GeoPoint2 p2,
+            DxfOsnapPointRef[] tied
+        )
+        {
+            if (
+                !pickedAt.HasValue
+                || (pickedAt.Value - p2).Length >= (pickedAt.Value - p1).Length - Tolerance.Default.EqualPoint
+            )
+            {
+                return;
+            }
+
+            (p1, p2) = (p2, p1);
+            DxfOsnapPointRef first = tied[1] == null ? null : CadDimAssociation.AsPoint(tied[1], 0);
+            tied[1] = tied[0] == null ? null : CadDimAssociation.AsPoint(tied[0], 1);
+            tied[0] = first;
         }
 
         /// <summary>
@@ -2955,9 +2984,16 @@ namespace OpenCAD2D
                 jogTo = segments.Count;
             }
 
+            // The pieces of a half suppressed are final: no line of them is joined to a short line outside below.
+            bool pieced = false;
+
             if (!suppressedWords && !flipFirst && !flipSecond && jogHeight <= 0.0 && !turned.HasValue)
             {
-                segments = SuppressedPieces(style, layout, q1, q2, along, width, gap, arrow) ?? segments;
+                if (SuppressedPieces(style, layout, q1, q2, along, width, gap, arrow) is var pieces && pieces != null)
+                {
+                    segments = pieces;
+                    pieced = true;
+                }
             }
 
             // An arrowhead flipped (Flip Arrow of the grip menu, groups 74 and 75) stands on the other side of its extension line,
@@ -3021,7 +3057,7 @@ namespace OpenCAD2D
 
             // A line run on to words put past an arrowhead outside begins at the back of that head, one line with the short
             // line it stands on, as AutoCAD 2021 draws it after DIMTEDIT.
-            for (int end = 0; end < 2 && placed.HasValue; end++)
+            for (int end = 0; end < 2 && placed.HasValue && !pieced; end++)
             {
                 GeoPoint2 tip = end == 0 ? q1 : q2;
                 GeoVector2 outward = end == 0 ? -along : along;
@@ -5041,7 +5077,7 @@ namespace OpenCAD2D
             {
                 // Nothing at all.
             }
-            else if (t.HasValue && !layout.ArrowsInside && !layout.TurnedOut)
+            else if (t.HasValue && !layout.ArrowsInside && !layout.TurnedOut && style.Dimtmove != 2)
             {
                 // Arrowheads turned out, words put by hand under DIMTMOVE 0 and one half suppressed: past the suppressed
                 // end one line runs from the other extension line on to them, and between the lines, over the line, from the
@@ -5113,7 +5149,9 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    Add(-arrow, 0.0);
+                    // Free words past the second end leave the first arrowhead its own short line, an arrowhead out.
+                    double head = past && style.Dimtmove == 2 ? arrow : 0.0;
+                    Add(-arrow - head, -head);
                     Add(0.0, length + tip);
                 }
 

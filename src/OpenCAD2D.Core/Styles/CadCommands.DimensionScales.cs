@@ -33,13 +33,23 @@ namespace OpenCAD2D
         /// </summary>
         private sealed class ArcFit
         {
-            internal ArcFit(GeoPoint2 oneThird, GeoPoint2 twoThirds, bool useTwoThirds, double tolerance)
+            internal ArcFit(
+                GeoPoint2 oneThird,
+                GeoPoint2 twoThirds,
+                bool useTwoThirds,
+                double tolerance,
+                bool? placedTwoThirds = null
+            )
             {
+                Dragged = placedTwoThirds ?? useTwoThirds ? twoThirds : oneThird;
                 OneThird = oneThird;
                 TwoThirds = twoThirds;
                 UseTwoThirds = useTwoThirds;
                 Tolerance = tolerance;
             }
+
+            /// <summary>Where a grip leaves the arc point: with words placed by hand by the end they are nearer.</summary>
+            internal GeoPoint2 Dragged { get; }
 
             internal GeoPoint2 OneThird { get; }
 
@@ -76,6 +86,123 @@ namespace OpenCAD2D
         {
             DxfMText words = picture.OfType<DxfMText>().FirstOrDefault();
             return words != null && ArcFits.TryGetValue(words, out ArcFit fit) ? fit.Fit(arc) : null;
+        }
+
+        /// <summary>
+        /// Writes what AutoCAD 2021 writes past the picture once a grip of a dimension was dragged: the arc point of an angle
+        /// or an arc length a third (or two thirds) round its arc, and the words of a radius or a diameter on the line they
+        /// stand by. The picture stands as it is drawn but for the definition point of the arc.
+        /// </summary>
+        internal static void SettleDragged(DxfDimension dimension, int gripIndex)
+        {
+            switch (dimension)
+            {
+                // An arc length's words dragged leave its arc point where they put it.
+                case DxfPoint3AngularDimension _:
+                case DxfLineAngularDimension2 _:
+                case DxfArcDimension _ when gripIndex <= 3:
+                {
+                    DxfMText words = dimension.DimBlock?.OfType<DxfMText>().FirstOrDefault(m => !m.IsErased);
+
+                    if (words == null || !ArcFits.TryGetValue(words, out ArcFit fit))
+                    {
+                        return;
+                    }
+
+                    GeoPoint3 was =
+                        dimension is DxfPoint3AngularDimension one ? one.ArcPoint
+                        : dimension is DxfLineAngularDimension2 lines ? lines.ArcPoint
+                        : ((DxfArcDimension)dimension).ArcPoint;
+                    var to = new GeoPoint3(fit.Dragged.X, fit.Dragged.Y, was.Z);
+
+                    if ((P2(was) - fit.Dragged).Length <= fit.Tolerance)
+                    {
+                        return;
+                    }
+
+                    if (dimension is DxfPoint3AngularDimension three)
+                    {
+                        three.ArcPoint = to;
+                    }
+                    else if (dimension is DxfLineAngularDimension2 two)
+                    {
+                        two.ArcPoint = to;
+                    }
+                    else
+                    {
+                        ((DxfArcDimension)dimension).ArcPoint = to;
+                    }
+
+                    // The block's definition point goes with it: the arc through either is the same one.
+                    DxfDBPoint point = dimension
+                        .DimBlock.OfType<DxfDBPoint>()
+                        .LastOrDefault(p => !p.IsErased && (P2(p.Position) - P2(was)).Length <= fit.Tolerance);
+
+                    if (point != null)
+                    {
+                        point.Position = new GeoPoint3(to.X, to.Y, point.Position.Z);
+                    }
+
+                    return;
+                }
+
+                case DxfRadialDimension radial when gripIndex == 2:
+                    RecordOnRadius(dimension, P2(radial.Center), P2(radial.ChordPoint));
+                    return;
+                case DxfDiametricDimension diametric when gripIndex == 2:
+                    GeoPoint2 near = P2(diametric.ChordPoint),
+                        far = P2(diametric.FarChordPoint);
+                    RecordOnRadius(dimension, new GeoPoint2((near.X + far.X) / 2.0, (near.Y + far.Y) / 2.0), near);
+                    return;
+            }
+        }
+
+        /// <summary>
+        /// Runs an ordinate dimension's leader to the words placed by hand once its feature or its words were dragged, before
+        /// it is drawn, as AutoCAD 2021 does under DIMTMOVE 0 and 1.
+        /// </summary>
+        internal static void LeadOrdinate(DxfDimension dimension, int gripIndex)
+        {
+            if (
+                dimension is DxfOrdinateDimension ordinate
+                && (gripIndex == 0 || gripIndex == 3)
+                && !dimension.UsingDefaultTextPosition
+                && dimension.Dimtmove != 2
+            )
+            {
+                ordinate.LeaderEndPoint = P3(LeaderEndUnder(ordinate, P2(ordinate.TextPosition)));
+            }
+        }
+
+        // Words of a radius or a diameter drawn inside the circle away from the point they were dragged to are recorded
+        // where they are drawn, taken back onto the radial line, as AutoCAD 2021 writes group 11.
+        private static void RecordOnRadius(DxfDimension dimension, GeoPoint2 center, GeoPoint2 chord)
+        {
+            DxfMText words = dimension.DimBlock?.OfType<DxfMText>().FirstOrDefault(m => !m.IsErased);
+            double radius = (chord - center).Length;
+
+            if (words == null || dimension.UsingDefaultTextPosition || dimension.Dimtmove == 2 || radius <= 1E-12)
+            {
+                return;
+            }
+
+            GeoPoint3 placed = dimension.PicturePlacing(dimension.DimBlock).Transform(words.Location);
+            var drawn = new GeoPoint2(placed.X, placed.Y);
+            GeoVector2 along = (chord - center) / radius;
+            GeoVector2 off = drawn - center;
+
+            // Level words stand off no radial line; words outside the circle keep the point they were dragged to.
+            if (off.Length >= radius || Math.Abs(Math.Sin(words.Rotation - Math.Atan2(along.Y, along.X))) > 1E-6)
+            {
+                return;
+            }
+
+            GeoPoint2 recorded = center + along * (off.X * along.X + off.Y * along.Y);
+
+            if ((recorded - P2(dimension.TextPosition)).Length > Tolerance.Default.EqualPoint)
+            {
+                dimension.TextPosition = new GeoPoint3(recorded.X, recorded.Y, dimension.TextPosition.Z);
+            }
         }
 
         /// <summary>Gets one over an annotation scale's ratio when it is a finite number above nought.</summary>

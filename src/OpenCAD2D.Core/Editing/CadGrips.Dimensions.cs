@@ -176,12 +176,18 @@ namespace OpenCAD2D
 
                 var changed = (DxfDimension)s.Document.FindEntity(handle);
                 CadCommands.OwnPicture(s.Database, changed);
-                CadCommands.AtShownScale(s.Document, changed, () => MoveDimensionPoint(changed, gripIndex, to));
+                CadCommands.AtShownScale(s.Document, changed, () =>
+                {
+                    MoveDimensionPoint(changed, gripIndex, to);
+                    CadCommands.LeadOrdinate(changed, gripIndex);
+                });
 
                 if (!CadCommands.Redraw(changed))
                 {
                     throw new InvalidOperationException("The dimension cannot be drawn with its grip there.");
                 }
+
+                CadCommands.SettleDragged(changed, gripIndex);
             });
         }
 
@@ -227,6 +233,19 @@ namespace OpenCAD2D
         /// <summary>Writes into a dimension what dragging one of its grips to a point does.</summary>
         internal static void MoveDimensionPoint(DxfDimension dimension, int gripIndex, GeoPoint2 to)
         {
+            // Words put by hand on an angle or an arc length go back to their place once a point of it moves, as AutoCAD 2021
+            // puts them; its own grip of the words, the last one, keeps them.
+            int points =
+                dimension is DxfPoint3AngularDimension ? 4
+                : dimension is DxfLineAngularDimension2 ? 5
+                : dimension is DxfArcDimension ? 4
+                : 0;
+
+            if (gripIndex < points)
+            {
+                dimension.UsingDefaultTextPosition = true;
+            }
+
             switch (dimension)
             {
                 case DxfRotatedDimension _:
