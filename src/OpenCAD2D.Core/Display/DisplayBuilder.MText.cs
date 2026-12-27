@@ -212,10 +212,11 @@ namespace OpenCAD2D
             KeptLayout kept = cache && cacheKey != null ? _document?.KeptLayoutOf(cacheKey) : null;
             KeptLayout.Entry entry = kept?.Last;
 
-            if (
-                entry != null
-                && entry.IsFor(inputs, CadTrueTypeFonts.MeasureWidth, (font, shx) => FaceOf(styleFace, font, shx))
-            )
+            // Read before the words are laid out: a measure set from another thread meanwhile leaves the layout kept under the
+            // old one, and it is laid out again.
+            Func<string, bool, bool, string, double> measure = CadTrueTypeFonts.MeasureWidth;
+
+            if (entry != null && entry.IsFor(inputs, measure, (font, shx) => FaceOf(styleFace, font, shx)))
             {
                 return entry.Layout;
             }
@@ -231,7 +232,7 @@ namespace OpenCAD2D
 
             if (kept != null)
             {
-                kept.Last = new KeptLayout.Entry(inputs, CadTrueTypeFonts.MeasureWidth, faces, layout);
+                kept.Last = new KeptLayout.Entry(inputs, measure, faces, layout);
             }
 
             return layout;

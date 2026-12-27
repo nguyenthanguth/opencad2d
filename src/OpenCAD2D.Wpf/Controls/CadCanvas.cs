@@ -8390,7 +8390,7 @@ namespace OpenCAD2D.Wpf
         {
             if (grip.Grip.Kind == CadGripKind.TableBreak)
             {
-                return "Table breaking: not offered";
+                return "Table breaking";
             }
 
             if (grip.Grip.Custom == null || !(document?.FindEntity(grip.Handle) is DxfBlockReference insert))

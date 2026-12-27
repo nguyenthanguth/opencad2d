@@ -26,6 +26,32 @@ transparency.
 **FIXED.** A word typed on the Start tab with drawings open says "The Start tab takes no commands: click a drawing's tab,
 or type NEW or OPEN.", not "No drawing is open". The Start tab's template list is read off the window's thread.
 
+**NEW.** A table broken into pieces is handled as one table. Selected, it has its grips on the first piece and a grip
+at the top left of each later one (with Manual heights one at its bottom too). The breaking grip sets the break
+height, at most the table's own: dragged from 27 under the top to 40, the pieces hold 40. As in AutoCAD 2021 it breaks
+a whole table too, breaking enabled by the drag, and dragged back to the full height makes it whole again; dragged above
+the top it leaves the height as it was. A later piece's grip moves the whole table, or with Manual positions that piece,
+those after it staying where they stand. Cells selected across two pieces are outlined in each. Properties has AutoCAD 2021's group Table Breaks
+(Enabled, Break direction, Repeat top labels, Repeat bottom labels, Manual positions, Manual heights, Table break height,
+Spacing), read only before R2007; `setpropertyvalue`, `getpropertyvalue` and ActiveX (`BreaksEnabled`,
+`TableBreakHeight`, `SetBreakHeight` and the others) read and set them.
+
+**FIXED.** An MTEXT laid out while another thread set the canvas's measure of letters (the first `CadRender` picture
+of another drawing) kept the old widths until it was edited; the next `Regen` now lays it out by the new measure.
+
+**FIXED.** The grips and cell drags of a broken table stood where the whole table would have: its height grip between
+two pieces, a later piece's row dragged by the wrong amount.
+
+**NEW.** The sizes of a 3DSOLID that is still a box, wedge, cylinder, cone, sphere, torus or pyramid are in Properties
+(Solid type, Position X, Y and Z, Length, Width, Radius, Base radius, Top radius, Height, Torus radius, Tube radius,
+Sides, Show History, Record History), and in `getpropertyvalue`, `setpropertyvalue` and `dumpallproperties` by AutoCAD
+2021's names. A size set makes the body again where it stands, one undo step: a box 10 long set to 16 keeps its middle.
+A length of -5 is refused with "Value must be positive and nonzero."
+
+**NEW.** Block parameters have more of their options: the base location of a polar parameter, the base angle of a
+rotation parameter (BPARAMETER's `Base angle`), the base point type of a scale or rotate action (BACTION's `Base type`,
+Dependent or Independent) and the distance an XY parameter's move follows (`XY`: X, Y or XY), also as rows of
+Properties in the Block Editor. A value cannot yet be set on the INSERT of a polar parameter measured from its middle.
 **FIXED.** What AutoLISP writes that AutoCAD 2021 takes is taken: `entmod` and `entmake` to a layer named with a `|`
 (`x|y` is made, and saved as `x_y`; `entmod` did nothing and said nothing); `entmake` of a TEXT, MTEXT or ATTDEF of height 0 or below takes
 TEXTSIZE; `setpropertyvalue` takes a layer's `Color` -1 to -255 (the layer is off), a `LineWeight` of nil, T or a point,
@@ -135,8 +161,9 @@ trims a flat one and reverses).
 
 **CHANGED.** A `.ttf`, `.ttc` or `.otf` file that Windows has not installed is drawn in the drawing font and listed with
 the missing fonts, as AutoCAD 2021 draws it, where there is a replacement font: it was drawn from the file beside the
-drawing. The Text Style dialog marks such a file `(not installed)`, and shows a family that a font file beside the drawing
-holds as that TrueType family: it was `GH Folder Eight.shx (not found)`.
+drawing. The Text Style dialog marks such a file `(not installed)` (not where there is no replacement font, FONTALT `.`,
+and the file is drawn), shows a family that a font file beside the drawing holds as that TrueType family (it was
+`GH Folder Eight.shx (not found)`), and draws its preview, as PURGE's, in the fonts beside the drawing.
 
 **CHANGED.** Several objects exploded or trimmed at once take their places in the draw order by a move each, not by one
 writing of the whole order: EXPLODE of 100 polylines among 100,000 lines takes 360 ms for 417 (.NET Framework 4.8).

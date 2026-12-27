@@ -60,19 +60,22 @@ namespace OpenCAD2D
     /// stops there though the cursor goes on. The left (or top) edge of the first column (or row) moves the table along with
     /// it. A 1 in A3 whose autofill grip is dragged down into A6 previews 2, 3 and 4 in A4 to A6, as Fill Series fills.
     /// </remarks>
-    public sealed class CadTableDrag
+    public sealed partial class CadTableDrag
     {
         /// <summary>The fill an autofill makes unless another is chosen: Fill Series, a series in the look of the source.</summary>
         public const DxfTableFillOptions FillSeries =
             DxfTableFillOptions.GenerateSeries | DxfTableFillOptions.CopyFormat;
 
         private readonly CadDocument _document;
-        private readonly GeoPoint2 _origin;
+        private GeoPoint2 _origin;
         private readonly GeoVector2 _across;
         private readonly GeoVector2 _down;
         private readonly double[] _widths;
         private readonly double[] _heights;
         private readonly double[] _least;
+
+        // What of the table's height stands in other pieces than the one dragged: nought but for a broken table.
+        private double _elsewhere;
         private readonly int _line;
         private readonly bool _edge;
         private readonly bool _stretchesWidth;
@@ -148,6 +151,7 @@ namespace OpenCAD2D
 
             _newWidths = (double[])_widths.Clone();
             _newHeights = (double[])_heights.Clone();
+            _elsewhere = Sum(_heights, _heights.Length) - CadTableEditor.Pieces(table)[0].Height;
         }
 
         /// <summary>Gets the handle of the table.</summary>
@@ -291,8 +295,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Starts the drag a grip of a whole table makes, as <see cref="CadGrips.Of"/> gives them: a column grip, or a stretch
-        /// grip; null for the move grip, which moves the table as any base grip does, the table breaking grip, which is not
-        /// offered, and a grip of anything else.
+        /// grip; null for the move grip, which moves the table as any base grip does, the table breaking grip and the grips of a
+        /// broken table's pieces, which <see cref="CadGrips.Drag"/> takes, and a grip of anything else.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="handle">The table's handle.</param>
@@ -367,7 +371,8 @@ namespace OpenCAD2D
                     MoveLine(_heights, y - Sum(_heights, _line), false, out _newHeights);
                     break;
                 case CadTableDragKind.Size:
-                    Stretch(x, y);
+                    // The pointer stands by the first piece's height; the whole table's is what is stretched.
+                    Stretch(x, y + _elsewhere);
                     break;
                 default:
                     Autofill(cursor);
@@ -469,7 +474,7 @@ namespace OpenCAD2D
 
             bool columns = Kind == CadTableDragKind.ColumnLine;
             double at = _line == 0 ? _shift : Sum(made, _line);
-            double length = columns ? Sum(_heights, _heights.Length) : Sum(_widths, _widths.Length);
+            double length = columns ? Sum(_heights, _heights.Length) - _elsewhere : Sum(_widths, _widths.Length);
             GeoVector2 along = columns ? _across : _down;
             GeoVector2 other = columns ? _down : _across;
             GeoPoint2 start = _origin + along * at;
@@ -553,8 +558,8 @@ namespace OpenCAD2D
             {
                 _origin,
                 _origin + _across * across,
-                _origin + _across * across + _down * down,
-                _origin + _down * down,
+                _origin + _across * across + _down * (down - _elsewhere),
+                _origin + _down * (down - _elsewhere),
             };
             string precision = "F" + Precision();
             Tip =

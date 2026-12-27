@@ -1052,7 +1052,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// The corners of the range, then of the table, for the canvas to draw; then the points where the lines between columns
         /// meet the table's top edge, its left and right corners first and last, and those where the lines between rows meet its
-        /// left edge, so that the bands of letters and numbers are drawn a column and a row at a time.
+        /// left edge, so that the bands of letters and numbers are drawn a column and a row at a time. Of a broken table the
+        /// bands are its first piece's, the range is its part in the first piece that holds some of it, then comes its part in
+        /// the first piece (empty where it has none) and its part in each later piece.
         /// </summary>
         internal GeoPoint2[][] Outline()
         {
@@ -1063,16 +1065,14 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            GeoPoint2[] whole = CadTableEditor.Corners(
-                table,
-                new DxfCellRange(0, 0, table.NumRows - 1, table.NumColumns - 1)
-            );
+            int last = CadTableEditor.Pieces(table)[0].Last;
+            GeoPoint2[] whole = CadTableEditor.Corners(table, new DxfCellRange(0, 0, last, table.NumColumns - 1));
             GeoVector2 across = whole[1] - whole[0];
             GeoVector2 down = whole[3] - whole[0];
             across = across.Length > 0.0 ? across / across.Length : new GeoVector2(1.0, 0.0);
             down = down.Length > 0.0 ? down / down.Length : new GeoVector2(0.0, -1.0);
             var columns = new GeoPoint2[table.NumColumns + 1];
-            var rows = new GeoPoint2[table.NumRows + 1];
+            var rows = new GeoPoint2[last + 2];
             double at = 0.0;
 
             for (int c = 0; c <= table.NumColumns; c++)
@@ -1083,13 +1083,23 @@ namespace OpenCAD2D.Wpf
 
             at = 0.0;
 
-            for (int r = 0; r <= table.NumRows; r++)
+            for (int r = 0; r < rows.Length; r++)
             {
                 rows[r] = whole[0] + down * at;
-                at += r < table.NumRows ? table.RowHeight(r) : 0.0;
+                at += r <= last ? table.RowHeight(r) : 0.0;
             }
 
-            return new[] { CadTableEditor.Corners(table, _range), whole, columns, rows };
+            List<GeoPoint2[]> parts = CadTableEditor.Parts(table, _range);
+            var outline = new List<GeoPoint2[]>
+            {
+                parts[0],
+                whole,
+                columns,
+                rows,
+                _range.TopRow <= last ? parts[0] : new GeoPoint2[0],
+            };
+            outline.AddRange(parts.Skip(1));
+            return outline.ToArray();
         }
 
         /// <summary>The alignment every cell of the range shares, by its name; null where they differ.</summary>

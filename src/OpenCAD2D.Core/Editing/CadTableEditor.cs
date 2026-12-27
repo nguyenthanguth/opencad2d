@@ -894,10 +894,42 @@ namespace OpenCAD2D
             GeoVector2 down = corners[3] - corners[0];
             across = across.Length > 0.0 ? across / across.Length : new GeoVector2(1.0, 0.0);
             down = down.Length > 0.0 ? down / down.Length : new GeoVector2(0.0, -1.0);
-            GeoVector2 way = point - corners[0];
-            row = Nearest(table.NumRows, table.RowHeight, way.X * down.X + way.Y * down.Y);
+
+            // Of a broken table, the piece the point is in or nearest to, the first of those as near.
+            List<TablePiece> pieces = Pieces(table);
+            double width = table.Width;
+            int at = 0;
+
+            for (int k = 1; k < pieces.Count; k++)
+            {
+                if (Away(pieces[k]) < Away(pieces[at]))
+                {
+                    at = k;
+                }
+            }
+
+            GeoVector2 way = point - pieces[at].TopLeft;
+            double y = way.X * down.X + way.Y * down.Y;
+            double labelled = Height(table, 0, pieces[0].First);
+
+            if (at > 0 && y >= labelled)
+            {
+                y += Height(table, 0, pieces[at].First) - labelled;
+            }
+
+            row = Nearest(table.NumRows, table.RowHeight, y);
             column = Nearest(table.NumColumns, table.ColumnWidth, way.X * across.X + way.Y * across.Y);
             return true;
+
+            double Away(TablePiece piece)
+            {
+                GeoVector2 to = point - piece.TopLeft;
+                double a = to.X * across.X + to.Y * across.Y;
+                double b = to.X * down.X + to.Y * down.Y;
+                double dx = Math.Max(0.0, Math.Max(-a, a - width));
+                double dy = Math.Max(0.0, Math.Max(-b, b - piece.Height));
+                return dx * dx + dy * dy;
+            }
         }
 
         /// <summary>
@@ -1676,10 +1708,28 @@ namespace OpenCAD2D
             world[3, 3] = 1.0;
             var turn = new GeoTransform3(world);
 
-            // Mirrored and the like, a table stands where no turn puts the other's cells.
+            // Mirrored and the like, a table stands where no turn puts the other's cells. A broken table's last cell is in another
+            // piece: its first piece's cells are compared, and where each piece stands.
+            var mine = drawn.BreakPieces();
+            var theirs = table.BreakPieces();
+
+            if (
+                mine.Count != theirs.Count
+                || Enumerable
+                    .Range(0, mine.Count)
+                    .Any(k =>
+                        mine[k].First != theirs[k].First
+                        || mine[k].Last != theirs[k].Last
+                        || !turn.Transform(mine[k].Offset).IsEqualTo(theirs[k].Offset, Tolerance.Default)
+                    )
+            )
+            {
+                return null;
+            }
+
             IEnumerable<GeoVector3> Corners(DxfTable t) =>
                 t.GetCellExtents(0, 0, false)
-                    .Concat(t.GetCellExtents(rows - 1, columns - 1, false))
+                    .Concat(t.GetCellExtents(mine[0].Last, columns - 1, false))
                     .Select(p => p - t.Position);
 
             if (

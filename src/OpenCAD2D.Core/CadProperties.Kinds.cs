@@ -30,6 +30,38 @@ namespace OpenCAD2D
             bool isReadOnly = false
         ) => new CadPropertyRow(label, RowText(label, value), isReadOnly, choices);
 
+        // AutoCAD 2021's eight rows of Table Breaks; read only where the drawing cannot hold breaks. AutoCAD names the second
+        // Direction, as it does the Table group's: a row is set and read by its label here, so it is "Break direction".
+        private static List<CadPropertyRow> BreakRows(Formats f, DxfTable table)
+        {
+            bool old = !f.Database.File.Supports(1021);
+
+            // Read once for a table with no breaks at all, as most are: each getter of the library reads the record again.
+            bool none = table.ReadBreaks() == null;
+
+            CadPropertyRow Flag(string label, Func<bool> value) =>
+                Chosen(label, () => YesNo(!none && value()), YesNoChoices, old);
+
+            return new List<CadPropertyRow>
+            {
+                Flag("Enabled", () => table.BreakEnabled),
+                Chosen(
+                    "Break direction",
+                    () => none ? BreakDirections[0] : table.BreakFlowDirection.ToString(),
+                    BreakDirections,
+                    old
+                ),
+                Flag("Repeat top labels", () => table.RepeatTopLabels),
+                Flag("Repeat bottom labels", () => table.RepeatBottomLabels),
+                Flag("Manual positions", () => table.AllowManualPositions),
+                Flag("Manual heights", () => table.AllowManualHeights),
+                Shown("Table break height", () => Length(table.TableBreakHeight), old),
+                Shown("Spacing", () => Length(table.BreakSpacing), old),
+            };
+        }
+
+        internal static readonly string[] BreakDirections = { "Right", "Down", "Left" };
+
         /// <summary>Three rows of a point's coordinates: "Position X", "Position Y" and "Position Z".</summary>
         private static IEnumerable<CadPropertyRow> Coordinates(string name, Func<GeoPoint3> point, bool isReadOnly)
         {
@@ -532,6 +564,7 @@ namespace OpenCAD2D
                             Shown("Table height", () => Length(table.Height)),
                         }
                     );
+                    yield return new CadPropertyGroup("Table Breaks", BreakRows(f, table));
                     break;
             }
         }
