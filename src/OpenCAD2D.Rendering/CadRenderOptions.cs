@@ -65,7 +65,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets or sets whether the picture shows what a plot draws: the layers whose Plot is off left out (Defpoints, and the
         /// frame of a viewport on one, though the viewport still shows its model space), every colour through the plot style table
-        /// (<see cref="PlotStyle"/>), on white paper whatever <see cref="Background"/> is. False, the default, is the canvas's
+        /// (<see cref="PlotStyle"/>), transparent only where the page setup plots transparency, on white paper whatever <see cref="Background"/> is. False, the default, is the canvas's
         /// picture, which draws every layer. A layout whose viewport frame is on Defpoints has the frame in the default picture
         /// and not in the preview; a layer set to plot nothing is drawn by one and not by the other. The size, the part and the
         /// level of detail are the canvas's either way (lines are the canvas's pixels, not the plotter's millimetres).

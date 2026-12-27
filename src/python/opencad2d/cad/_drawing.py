@@ -4469,10 +4469,11 @@ class Layouts(_Records[Layout]):
     def current(self, value: str) -> None:
         self._drawing.current_layout = str(value)
 
-    def add(self, name: str, paper: str = "ISO_A3", units: str = "mm") -> Layout:
+    def add(self, name: str, paper: str | None = None, units: str = "mm") -> Layout:
         """Add a layout on a sheet, plotted at 1:1, as LAYOUT New and the page setup do, and return it; it does not become the
-        layout shown (``current``). ``paper`` is a sheet as in ``Layout.paper``; ``units`` is ``"mm"``, the unit of the sheets the
-        page setup writes (inches are a ``ValueError``). What is queued is committed first. One undo step. ``ValueError`` for
+        layout shown (``current``). ``paper`` is a sheet as in ``Layout.paper``, taken as it is and plotted 1 unit to 1 mm; None,
+        the default, gives the drawing's own: ISO A3, and in an imperial drawing (``MEASUREMENT`` 0) ANSI A, 11 by 8.5 inches,
+        1 unit to 1 inch. ``units`` is ``"mm"``, the unit a named sheet is written in (``"in"`` is a ``ValueError``). What is queued is committed first. One undo step. ``ValueError`` for
         a name that is empty, ``Model``, one the drawing has (either case), over 255 characters or with one of the characters
         AutoCAD keeps out of layout names (``< > / \\ " : ; ? * | , =`` and the grave accent), and for a sheet the plotter lacks.
 
@@ -4485,5 +4486,5 @@ class Layouts(_Records[Layout]):
         if str(units).strip().lower() not in ("mm", "millimetres", "millimeters"):
             raise ValueError(f"A sheet is in millimetres, as the page setup writes it: units is 'mm', not {units!r}.")
         self._drawing.commit()
-        made = self._drawing._backend.layout_add(name.strip(), str(paper), True)  # pyright: ignore[reportPrivateUsage]
+        made = self._drawing._backend.layout_add(name.strip(), None if paper is None else str(paper), True)  # pyright: ignore[reportPrivateUsage]
         return Layout(self._drawing, str(made["name"]))

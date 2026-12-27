@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -55,17 +56,35 @@ namespace OpenCAD2D.Wpf
             return false;
         }
 
-        private void OnTemplates(object sender, RoutedEventArgs e)
+        // Set while the template folder is read, so that a second click opens no second menu.
+        private bool _readingTemplates;
+
+        private async void OnTemplates(object sender, RoutedEventArgs e)
         {
-            if (!(DataContext is MainViewModel model))
+            if (!(DataContext is MainViewModel model) || _readingTemplates)
             {
                 return;
             }
 
-            ContextMenu menu = CadMenus.Make(model.StartTemplateMenu());
-            menu.PlacementTarget = NewButton;
-            menu.Placement = PlacementMode.Bottom;
-            menu.IsOpen = true;
+            _readingTemplates = true;
+
+            try
+            {
+                IReadOnlyList<CadMenuItemViewModel> items = await model.StartTemplateMenuAsync();
+
+                // The Start tab may have gone while the folder was read.
+                if (NewButton.IsVisible)
+                {
+                    ContextMenu menu = CadMenus.Make(items);
+                    menu.PlacementTarget = NewButton;
+                    menu.Placement = PlacementMode.Bottom;
+                    menu.IsOpen = true;
+                }
+            }
+            finally
+            {
+                _readingTemplates = false;
+            }
         }
     }
 }

@@ -35,6 +35,10 @@ namespace OpenCAD2D.Mcp
             return layout;
         }
 
+        // The name of the sheet the core gives a layout made with no paper named (CadLayouts.Add), for the answer to say.
+        private static string DefaultPaper(IDrawingBackend drawing) =>
+            Convert.ToInt32(drawing.Variable("MEASUREMENT"), CultureInfo.InvariantCulture) == 0 ? "ANSI A" : "ISO A3";
+
         [McpServerTool(
             Name = "create_layout",
             ReadOnly = false,
@@ -48,9 +52,9 @@ namespace OpenCAD2D.Mcp
         public LayoutResult CreateLayout(
             [Description("The layout's name, as A3 Plan.")] string name,
             [Description(
-                "A sheet as ISO A0, ISO A1, ISO A2, ISO A3, ISO A4, ANSI A to ANSI E, or a size in millimetres as 420x297 (width, height)."
+                "A sheet as ISO A0, ISO A1, ISO A2, ISO A3, ISO A4, ANSI A to ANSI E, or a size in millimetres as 420x297 (width, height), taken as it is, 1 unit to 1 mm. Left out: ISO A3, and in an imperial drawing (MEASUREMENT 0) ANSI A, 11 by 8.5 inches, 1 unit to 1 inch."
             )]
-                string paper = "ISO A3",
+                string paper = null,
             [Description("True for the long side across; false for the sheet turned.")] bool landscape = true
         ) => _session.Run("create_layout", true, drawing =>
             {
@@ -62,16 +66,25 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("Layout \"" + label + "\" already exists.");
                 }
 
-                string sheetPaper = paper ?? "ISO A3";
-                CadMake.Paper(sheetPaper);
+                if (paper != null)
+                {
+                    CadMake.Paper(paper);
+                }
+
                 IDrawingEditing editing = Editing(drawing);
+                string sheetPaper = paper ?? DefaultPaper(drawing);
                 editing.Group(() =>
                 {
                     editing.AddLayout(label, null, landscape);
-                    editing.Make(
-                        "page_setup",
-                        new CadMakeArgs().Set("layout", label).Set("paper", sheetPaper).Set("landscape", landscape)
-                    );
+
+                    // With no paper named the layout made has the drawing's own sheet already.
+                    if (paper != null)
+                    {
+                        editing.Make(
+                            "page_setup",
+                            new CadMakeArgs().Set("layout", label).Set("paper", paper).Set("landscape", landscape)
+                        );
+                    }
                 });
                 return new LayoutResult
                 {
@@ -92,7 +105,7 @@ namespace OpenCAD2D.Mcp
         )]
         public LayoutResult LayoutWizard(
             [Description("The new layout's name.")] string name,
-            [Description("A sheet as create_layout takes it.")] string paper = "ISO A3",
+            [Description("A sheet as create_layout takes it, or left out for the same one.")] string paper = null,
             [Description("True for the long side across; false for the sheet turned.")] bool landscape = true,
             [Description(
                 "The full path of a DWG or DXF file placed at the corner of the printable area; none where left out."
@@ -113,15 +126,19 @@ namespace OpenCAD2D.Mcp
             {
                 RequireNotInEditor(drawing);
                 string label = LayoutName(name);
-                string sheetPaper = paper ?? "ISO A3";
-                CadMake.Paper(sheetPaper);
+                if (paper != null)
+                {
+                    CadMake.Paper(paper);
+                }
+
+                string sheetPaper = paper ?? DefaultPaper(drawing);
                 string title = string.IsNullOrWhiteSpace(title_block) ? null : McpKit.FullPath(title_block.Trim());
                 Editing(drawing)
                     .Make(
                         "layout_wizard",
                         new CadMakeArgs()
                             .Set("name", label)
-                            .Set("paper", sheetPaper)
+                            .Set("paper", paper)
                             .Set("landscape", landscape)
                             .Set("title_block", title)
                             .Set("xref", xref)

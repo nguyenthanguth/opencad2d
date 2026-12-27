@@ -92,12 +92,38 @@ namespace OpenCAD2D.Wpf
         /// templates…", which is NEW with Select Template.
         /// </summary>
         /// <returns>The items.</returns>
-        public IReadOnlyList<CadMenuItemViewModel> StartTemplateMenu()
+        public IReadOnlyList<CadMenuItemViewModel> StartTemplateMenu() =>
+            TemplateItems(ReadTemplates(_settings.QnewTemplate, _settings.EffectiveTemplateFolder));
+
+        /// <summary>The thread that read the template folder last for <see cref="StartTemplateMenuAsync"/>.</summary>
+        internal int TemplatesReadOnThread { get; private set; }
+
+        /// <summary>
+        /// <see cref="StartTemplateMenu"/> with the template folder read off the window's thread, as a folder on a share that
+        /// answers slowly would hold the window; the items are made on the thread that asks.
+        /// </summary>
+        internal async Task<IReadOnlyList<CadMenuItemViewModel>> StartTemplateMenuAsync()
         {
-            string chosen = FindQnewTemplate(out _);
-            var items = CadTemplate
-                .FindIn(_settings.EffectiveTemplateFolder)
-                .Select(path => new CadMenuItemViewModel(
+            string named = _settings.QnewTemplate;
+            string folder = _settings.EffectiveTemplateFolder;
+            return TemplateItems(
+                await Task.Run(() =>
+                {
+                    TemplatesReadOnThread = Environment.CurrentManagedThreadId;
+                    return ReadTemplates(named, folder);
+                })
+            );
+        }
+
+        // QNEW's template and the templates of the folder: what of the menu is read from the disk.
+        private static (string Chosen, IReadOnlyList<string> Found) ReadTemplates(string named, string folder) =>
+            (named.Length == 0 ? null : CadTemplate.Find(named, folder), CadTemplate.FindIn(folder));
+
+        private IReadOnlyList<CadMenuItemViewModel> TemplateItems((string Chosen, IReadOnlyList<string> Found) read)
+        {
+            string chosen = read.Chosen;
+            var items = read
+                .Found.Select(path => new CadMenuItemViewModel(
                     Path.GetFileName(path),
                     () => NewDrawingFrom(path),
                     isChecked: chosen != null && SamePath(chosen, path)

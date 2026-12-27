@@ -4304,6 +4304,7 @@ namespace OpenCAD2D
             {
                 int at = 0;
                 bool taken = true;
+                int stops = Progress.Cancels;
 
                 while (true)
                 {
@@ -4333,6 +4334,12 @@ namespace OpenCAD2D
                     }
 
                     if (Document.IsDryRun && Document.LastDryRunRefusal != null)
+                    {
+                        return false;
+                    }
+
+                    // Esc stopped a work of a line typed: the rest of the line is dropped with it (a script pauses in RunScript).
+                    if (asTyped && Progress.Cancels != stops)
                     {
                         return false;
                     }

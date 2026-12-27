@@ -823,9 +823,16 @@ namespace OpenCAD2D
                 }
 
                 int index = 0;
+                int stops = session.Progress.Cancels;
 
                 foreach (string line in Lines(text))
                 {
+                    // Esc stopped a work of a line before: the rest of the text is dropped with it, as of a cancelled line.
+                    if (session.Progress.Cancels != stops)
+                    {
+                        break;
+                    }
+
                     bool starts = index++ == 0 && !continuing;
 
                     if (strict && !starts && !session.IsRunning && line != EscapeLine)

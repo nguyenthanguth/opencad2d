@@ -4,6 +4,33 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** U, UNDO, REDO and MREDO let go of the objects selected before them, as AutoCAD 2021 does: after `SELECT L`
+and U, ERASE asks "Select objects:"; it took the object SELECT had taken.
+
+**FIXED.** `entdel` brings back an object a command such as ERASE took, under its own handle, and OOPS then brings the
+others of that erase; it gave nil. An erased object of a locked layer is left (nil), one `entdel` itself erased too, which
+came back. `MREDO` `Last` after a U of typed changes alone says nothing the first time, as AutoCAD does; it said "The last
+UNDO operation has been already redone.".
+
+**FIXED.** A handle is not given twice in a session, as AutoCAD 2021 gives none: after U the next object was given the
+handle of the object taken back, so that an entity name, a handle or a selection kept by a routine or a program pointed at
+another object. `(entget old)` and `(handent)` now give nil. `$HANDSEED` stays above every handle given: a LINE undone,
+the drawing saved and opened again, the next LINE has a handle of its own. REDO brings an object back under its own.
+
+**FIXED.** A layout a program makes with no paper named in an imperial drawing (`CadLayouts.Add` with null, MCP
+`create_layout` and `layout_wizard`, the Remote library, Python `layouts.add`) is ANSI A in inches, as LAYOUT New makes
+it; it was ISO A3 in millimetres. A paper named is taken as it is.
+
+**FIXED.** A line a program types (Remote, MCP, the command line) whose long work Esc stops drops the words after it;
+they went on to the Command prompt.
+
+**FIXED.** A picture with plot styles displayed (`PlotPreview`) is transparent only where the page setup plots
+transparency, lines, fills, gradients and images alike; lines were opaque while gradients and images kept the screen's
+transparency.
+
+**FIXED.** A word typed on the Start tab with drawings open says "The Start tab takes no commands: click a drawing's tab,
+or type NEW or OPEN.", not "No drawing is open". The Start tab's template list is read off the window's thread.
+
 **NEW.** A table broken into pieces is handled as one table. Selected, it has its grips on the first piece and a grip
 at the top left of each later one (with Manual heights one at its bottom too). The breaking grip sets the break
 height, at most the table's own: dragged from 27 under the top to 40, the pieces hold 40. As in AutoCAD 2021 it breaks

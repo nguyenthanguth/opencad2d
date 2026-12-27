@@ -487,8 +487,14 @@ namespace OpenCAD2D
 
             LastErased.Remove(c.Document);
 
-            // An erase undone has its objects back already: nothing is restored twice.
-            if (set.Handles.Any(h => c.Document.FindEntity(h) != null))
+            // An erase undone has its objects back already: nothing is restored twice. Where only some are back, as entdel
+            // brings one back, AutoCAD 2021's OOPS brings the rest, which the drawing that erased them can.
+            bool whole = set.SourceDatabase != null && ReferenceEquals(c.Database, set.SourceDatabase);
+
+            if (
+                set.Handles.All(h => c.Document.FindEntity(h) != null)
+                || (!whole && set.Handles.Any(h => c.Document.FindEntity(h) != null))
+            )
             {
                 yield break;
             }
@@ -509,10 +515,10 @@ namespace OpenCAD2D
                 set.SourceDatabase != null
                 && ReferenceEquals(c.Database, set.SourceDatabase)
                 && set.CapturedEntities != null
-                && set.CapturedEntities.All(e => e != null && e.IsErased && c.Database.UneraseRefusal(e) == null)
+                && set.CapturedEntities.All(e => e != null && (!e.IsErased || c.Database.UneraseRefusal(e) == null))
             )
             {
-                IReadOnlyList<DxfEntity> erased = set.CapturedEntities;
+                IReadOnlyList<DxfEntity> erased = set.CapturedEntities.Where(e => e.IsErased).ToList();
                 CadEditResult unerased = c.Apply(null, s =>
                 {
                     // Nothing is held back while they come back: the library (751be168) puts the records back into the
@@ -536,7 +542,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (set.Copy == null)
+            if (set.Copy == null || set.Handles.Any(h => c.Document.FindEntity(h) != null))
             {
                 yield break;
             }
