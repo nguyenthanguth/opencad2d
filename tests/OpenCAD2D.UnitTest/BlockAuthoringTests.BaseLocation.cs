@@ -13,19 +13,20 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Panel(out string[] lines);
             CadCommandSession session = Start(document, "-BEDIT", "PANEL");
 
-            Run(session, "BPARAMETER", "Linear", "Label", "Width", "Base", "Midpoint", P(0, 0), P(100, 0), P(50, -20));
             Run(
                 session,
-                "BACTION",
-                "sTretch",
-                P(50, 0),
-                Enter,
-                P(90, -10),
-                P(110, 60),
-                lines.Take(3).ToArray(),
-                Enter,
+                "BPARAMETER",
+                "Linear",
+                "Label",
+                "Width",
+                "Base",
+                "Midpoint",
+                P(0, 0),
+                P(100, 0),
+                P(50, -20),
                 Enter
             );
+            Run(session, "BACTION", "sTretch", P(50, 0), Enter, P(90, -10), P(110, 60), lines.Take(3).ToArray(), Enter);
             SaveAndClose(session);
             Property(document, "Width").Value = 140.0;
 
