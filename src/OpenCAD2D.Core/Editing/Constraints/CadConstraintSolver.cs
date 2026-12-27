@@ -17,7 +17,7 @@ namespace OpenCAD2D
         /// <summary>An ARC: centre x, centre y, radius, start x, start y, end x, end y (its ends are points, so that every number is a length).</summary>
         Arc,
 
-        /// <summary>A light polyline of straight segments: x, y of each vertex.</summary>
+        /// <summary>A light polyline: x, y of each vertex, then where a segment is an arc the bulge of each vertex.</summary>
         Polyline,
 
         /// <summary>An ELLIPSE: centre x, centre y, major-axis end x, major-axis end y, radius ratio.</summary>
@@ -53,17 +53,52 @@ namespace OpenCAD2D
         /// <summary>Whether a polyline is closed, its last segment running back to its first vertex.</summary>
         internal bool Closed { get; }
 
+        /// <summary>Whether the numbers of a polyline end with the bulge of each vertex, as one with an arc segment has.</summary>
+        internal bool Bulged { get; set; }
+
         /// <summary>The number of vertices of a polyline.</summary>
-        internal int Vertices => Values.Length / 2;
+        internal int Vertices => Values.Length / (Bulged ? 3 : 2);
 
         /// <summary>The number of segments of a polyline.</summary>
         internal int Segments => Closed ? Vertices : Vertices - 1;
 
-        /// <summary>Which segments of a polyline are arcs, by the vertex each starts at; null where none is.</summary>
-        internal bool[] Arcs { get; set; }
+        /// <summary>Whether a segment of a polyline is an arc.</summary>
+        internal bool IsArc(int segment) =>
+            Bulged && segment >= 0 && segment < Segments && Values[2 * Vertices + segment] != 0.0;
 
-        /// <summary>Whether a segment is an arc, of which only the ends are worked out.</summary>
-        internal bool IsArc(int segment) => Arcs != null && segment >= 0 && segment < Arcs.Length && Arcs[segment];
+        /// <summary>
+        /// An arc segment of a polyline as the ARC it is a part of: centre x, centre y, radius, then the ends of the segment
+        /// in the order of the vertices. Any other shape, and a segment that is straight, is given back as it is.
+        /// </summary>
+        internal CadShape RoundOf(CadRef r)
+        {
+            if (Kind != CadShapeKind.Polyline || !IsArc(r.Segment))
+            {
+                return this;
+            }
+
+            int a = 2 * r.Segment;
+            int b = 2 * ((r.Segment + 1) % Vertices);
+
+            return DisplayItem2.TryBulgeArc(
+                Values[a],
+                Values[a + 1],
+                Values[b],
+                Values[b + 1],
+                Values[2 * Vertices + r.Segment],
+                out double cx,
+                out double cy,
+                out double radius,
+                out _,
+                out _
+            )
+                ? new CadShape(
+                    Handle,
+                    CadShapeKind.Arc,
+                    new[] { cx, cy, radius, Values[a], Values[a + 1], Values[b], Values[b + 1] }
+                )
+                : this;
+        }
 
         /// <summary>For a spline, the degree/knot multiplier in the start-endpoint curvature formula.</summary>
         internal double StartCurvatureFactor { get; set; } = 2.0 / 3.0;
@@ -77,7 +112,7 @@ namespace OpenCAD2D
             {
                 StartCurvatureFactor = StartCurvatureFactor,
                 EndCurvatureFactor = EndCurvatureFactor,
-                Arcs = Arcs,
+                Bulged = Bulged,
             };
     }
 
@@ -107,6 +142,19 @@ namespace OpenCAD2D
         internal bool Redundant => Rank < Equations;
     }
 
+    /// <summary>What a solve tries to keep of the objects beside meeting the constraints, where that can be done.</summary>
+    internal enum CadKeep
+    {
+        /// <summary>The angles of the arc segments of polylines, as AutoCAD 2021 keeps an arc's when it moves it.</summary>
+        Arcs,
+
+        /// <summary>
+        /// The shape and the direction of every object, so that a line or an arc beside what was edited is moved bodily; where
+        /// that cannot be done, its shape; where not that either, nothing.
+        /// </summary>
+        Shapes,
+    }
+
     /// <summary>
     /// A small solver for the constraints of a space, of the kind AutoCAD 2021's constraint solver is for the common cases:
     /// the numbers of the lines, circles, arcs and polylines are the unknowns, each constraint is an equation (or two), and
@@ -123,6 +171,15 @@ namespace OpenCAD2D
 
         // The distance from the origin, in millimetres, past which the numbers are solved about the middle of the objects instead.
         private const double ShiftAbove = 1E6;
+
+        // What the radius of an arc segment weighs against its centre: the centre gives way first.
+        private const double ArcRadius = 1E6;
+
+        // The weight from which a number is one an edit placed.
+        private const double ArcPlaced = 1E25;
+
+        // The weight from which a number is one an edit left where it was in an object it changed.
+        private const double ArcAnchored = 1E19;
 
         /// <summary>The weight of a number: what the caller gives each of the numbers of an object, 1 for every one not asked about.</summary>
         internal delegate double Weighter(string handle, int index);
@@ -177,8 +234,30 @@ namespace OpenCAD2D
             internal readonly List<(CadShape Shape, int At)> Shapes = new List<(CadShape, int)>();
         }
 
+        // The numbers of an arc segment of a polyline: its centre and radius (three in a row), its two ends and its bulge.
+        private struct ArcVars
+        {
+            internal int Centre;
+            internal int P;
+            internal int Q;
+            internal int Bulge;
+        }
+
+        // Two references to one object: the handle and, of a polyline, the segment.
+        private sealed class SameObject : IEqualityComparer<CadRef>
+        {
+            internal static readonly SameObject Instance = new SameObject();
+
+            public bool Equals(CadRef a, CadRef b) => a.SameObject(b);
+
+            public int GetHashCode(CadRef r) => StringComparer.OrdinalIgnoreCase.GetHashCode(r.Handle) ^ r.Segment;
+        }
+
         private sealed class Problem
         {
+            internal readonly SortedDictionary<string, ArcVars> Arcs = new SortedDictionary<string, ArcVars>(
+                StringComparer.Ordinal
+            );
             internal readonly List<double> X = new List<double>();
             internal readonly List<double> W = new List<double>();
             internal readonly Dictionary<string, int> At = new Dictionary<string, int>(
@@ -217,6 +296,9 @@ namespace OpenCAD2D
         /// <param name="keepLengths">Optional temporary segment lengths to preserve while positioning a newly applied constraint.</param>
         /// <param name="turnLoneAngles">Whether the second line of an angle's constraint that nothing else is tied to is turned about the crossing before the solve (<see cref="TurnLoneAngle"/>).</param>
         /// <param name="placed">The objects an edit has just placed; the other line of an angle of three points that nothing else is tied to is moved to them before the solve (<see cref="CarryLoneAngle"/>). Null where there is no edit.</param>
+        /// <param name="keep">What is kept of the objects where it can be.</param>
+        /// <param name="edited">The objects an edit has changed in part, of which only the lengths are kept.</param>
+        /// <param name="locked">The objects no number of which may change; null where there are none.</param>
         /// <returns>The result: the numbers solved, or why there are none.</returns>
         internal static CadSolveResult Solve(
             CadConstraintSet set,
@@ -225,9 +307,103 @@ namespace OpenCAD2D
             Weighter weight,
             IReadOnlyList<KeyValuePair<CadRef, double>> keepLengths = null,
             bool turnLoneAngles = false,
-            ISet<string> placed = null
+            ISet<string> placed = null,
+            CadKeep keep = CadKeep.Arcs,
+            ISet<string> edited = null,
+            ISet<string> locked = null
         )
         {
+            // What is kept goes by steps: first the most, then less, and last nothing but the constraints.
+            foreach (Kept level in keep == CadKeep.Shapes ? new[] { Kept.Rigid, Kept.Lengths } : new[] { Kept.Arcs })
+            {
+                CadSolveResult kept = SolveKeeping(
+                    set,
+                    shapes,
+                    parameter,
+                    weight,
+                    keepLengths,
+                    turnLoneAngles,
+                    placed,
+                    level,
+                    edited,
+                    locked,
+                    out bool held
+                );
+
+                if (!held)
+                {
+                    break;
+                }
+
+                // What an edit placed is not given up to keep something else; to keep a direction, neither is the rest of what
+                // was edited.
+                if (
+                    kept.Succeeded
+                    && (
+                        keep == CadKeep.Arcs
+                        || PlacedStand(kept, shapes, weight, level == Kept.Rigid ? ArcAnchored : ArcPlaced)
+                    )
+                )
+                {
+                    return kept;
+                }
+            }
+
+            return SolveKeeping(
+                set,
+                shapes,
+                parameter,
+                weight,
+                keepLengths,
+                turnLoneAngles,
+                placed,
+                Kept.Nothing,
+                edited,
+                locked,
+                out _
+            );
+        }
+
+        private static bool PlacedStand(
+            CadSolveResult result,
+            IReadOnlyDictionary<string, CadShape> shapes,
+            Weighter weight,
+            double from
+        ) =>
+            weight == null
+            || result.Values.All(pair =>
+                pair.Value.Select(
+                        (v, i) =>
+                            weight(pair.Key, i) < from || !CadConstraintShapes.Differs(shapes[pair.Key].Values[i], v)
+                    )
+                    .All(stands => stands)
+            );
+
+        // What one solve keeps of the objects beside the constraints.
+        private enum Kept
+        {
+            Nothing,
+            Arcs,
+            Lengths,
+            Rigid,
+        }
+
+        // One solve with the rows of what is kept; held is false where those are no rows at all.
+        private static CadSolveResult SolveKeeping(
+            CadConstraintSet set,
+            IReadOnlyDictionary<string, CadShape> shapes,
+            Func<string, double?> parameter,
+            Weighter weight,
+            IReadOnlyList<KeyValuePair<CadRef, double>> keepLengths,
+            bool turnLoneAngles,
+            ISet<string> placed,
+            Kept level,
+            ISet<string> edited,
+            ISet<string> locked,
+            out bool held
+        )
+        {
+            held = false;
             var result = new CadSolveResult();
             var problem = new Problem(shapes);
             var handles = new List<string>();
@@ -252,7 +428,7 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < shape.Values.Length; i++)
                 {
-                    problem.X.Add(shape.Values[i] - ShiftOf(problem, shape.Kind, i));
+                    problem.X.Add(shape.Values[i] - ShiftOf(problem, shape, i));
                     problem.W.Add(Math.Max(1E-12, weight == null ? 1.0 : weight(handle, i)));
                 }
 
@@ -270,6 +446,21 @@ namespace OpenCAD2D
                     AddRow(problem, new[] { a, a + 1, a + 2, a + 3 }, v =>
                         Math.Sqrt(Sq(v[a + 2] - v[a]) + Sq(v[a + 3] - v[a + 1])) - 1.0
                     );
+                }
+            }
+
+            AddArcSegments(problem, set, weight);
+            HoldLocked(problem, handles, locked);
+            int before = problem.Rows.Count;
+
+            if (level != Kept.Nothing)
+            {
+                AddKept(problem, set, level, edited);
+                held = problem.Rows.Count > before;
+
+                if (!held)
+                {
+                    return result;
                 }
             }
 
@@ -399,6 +590,11 @@ namespace OpenCAD2D
                 }
             }
 
+            if (converged && !Bulges(problem, x))
+            {
+                converged = false;
+            }
+
             // No equation of one figure reads a number of another, so the rank of all of them is the sum of the ranks.
             int rank = 0;
 
@@ -418,7 +614,7 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < values.Length; i++)
                 {
-                    values[i] += ShiftOf(problem, shape.Kind, i);
+                    values[i] += ShiftOf(problem, shape, i);
                 }
 
                 result.Values[handle] = values;
@@ -443,15 +639,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>The coordinates of an object that are an x (0) or a y (1) of a point, and -1 for a radius or ratio: the layout of <see cref="CadShapeKind"/>.</summary>
-        internal static int Axis(CadShapeKind kind, int index) =>
-            kind == CadShapeKind.Circle ? (index < 2 ? index : -1)
-            : kind == CadShapeKind.Arc
+        internal static int Axis(CadShape shape, int index) =>
+            shape.Kind == CadShapeKind.Circle ? (index < 2 ? index : -1)
+            : shape.Kind == CadShapeKind.Arc
                 ? (
                     index < 2 ? index
                     : index == 2 ? -1
                     : (index - 3) % 2
                 )
-            : kind == CadShapeKind.Ellipse ? (index < 4 ? index % 2 : -1)
+            : shape.Kind == CadShapeKind.Ellipse ? (index < 4 ? index % 2 : -1)
+            : shape.Bulged && index >= 2 * shape.Vertices ? -1
             : index % 2;
 
         /// <summary>What the origin of the numbers is moved by for a number of an object: the shift of x or of y, nought for a radius.</summary>
@@ -477,7 +674,7 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < shape.Values.Length; i++)
                 {
-                    shift[at + i] = ShiftOf(problem, shape.Kind, i);
+                    shift[at + i] = ShiftOf(problem, shape, i);
                 }
             }
 
@@ -528,9 +725,9 @@ namespace OpenCAD2D
             }
         }
 
-        private static double ShiftOf(Problem problem, CadShapeKind kind, int index)
+        private static double ShiftOf(Problem problem, CadShape shape, int index)
         {
-            int axis = Axis(kind, index);
+            int axis = Axis(shape, index);
             return axis == 0 ? problem.ShiftX
                 : axis == 1 ? problem.ShiftY
                 : 0.0;
@@ -556,7 +753,7 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < shape.Values.Length; i++)
                 {
-                    int axis = Axis(shape.Kind, i);
+                    int axis = Axis(shape, i);
 
                     if (axis < 0)
                     {
@@ -642,6 +839,305 @@ namespace OpenCAD2D
             return null;
         }
 
+        // The arc segments of polylines a constraint is tied to: each has a centre and a radius of its own, which its two
+        // vertices lie on. The bulge of the answer is told from them.
+        private static void AddArcSegments(Problem problem, CadConstraintSet set, Weighter weight)
+        {
+            foreach (CadRef r in Refs(set))
+            {
+                if (
+                    !problem.At.TryGetValue(r.Handle, out int a)
+                    || problem.Shapes[r.Handle] is not CadShape shape
+                    || shape.Kind != CadShapeKind.Polyline
+                    || !shape.IsArc(r.Segment)
+                    || problem.Arcs.ContainsKey(ArcKey(r))
+                )
+                {
+                    continue;
+                }
+
+                CadShape round = shape.RoundOf(r);
+
+                if (round.Kind != CadShapeKind.Arc)
+                {
+                    continue;
+                }
+
+                int bulge = 2 * shape.Vertices + r.Segment;
+                // The centre gives way before the vertices, unless an edit placed the arc.
+                double w = weight == null ? 1.0 : weight(r.Handle, bulge);
+                w = w < ArcPlaced ? 1.0 : w;
+                int c = problem.X.Count;
+                problem.X.Add(round.Values[0] - problem.ShiftX);
+                problem.X.Add(round.Values[1] - problem.ShiftY);
+                problem.X.Add(round.Values[2]);
+                problem.W.Add(w);
+                problem.W.Add(w);
+                problem.W.Add(w * ArcRadius);
+                int p = a + 2 * r.Segment;
+                int q = a + 2 * ((r.Segment + 1) % shape.Vertices);
+                AddRound(problem, c, p);
+                AddRound(problem, c, q);
+                problem.Arcs.Add(
+                    ArcKey(r),
+                    new ArcVars
+                    {
+                        Centre = c,
+                        P = p,
+                        Q = q,
+                        Bulge = a + bulge,
+                    }
+                );
+            }
+        }
+
+        // Every number of a locked object, the centre and radius of its arc segments among them, stays as it is.
+        private static void HoldLocked(Problem problem, List<string> handles, ISet<string> locked)
+        {
+            if (locked == null || locked.Count == 0)
+            {
+                return;
+            }
+
+            foreach (string handle in handles.Where(locked.Contains))
+            {
+                int at = problem.At[handle];
+
+                for (int i = 0; i < problem.Shapes[handle].Values.Length; i++)
+                {
+                    KeepNumber(problem, at + i);
+                }
+
+                string arcs = handle.ToUpperInvariant() + "#";
+
+                foreach (KeyValuePair<string, ArcVars> arc in problem.Arcs)
+                {
+                    if (arc.Key.StartsWith(arcs, StringComparison.Ordinal))
+                    {
+                        for (int i = 0; i < 3; i++)
+                        {
+                            KeepNumber(problem, arc.Value.Centre + i);
+                        }
+                    }
+                }
+            }
+        }
+
+        private static string ArcKey(CadRef r) =>
+            r.Handle.ToUpperInvariant() + "#" + r.Segment.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        private static IEnumerable<CadRef> Refs(CadConstraintSet set) =>
+            set.Geometric.SelectMany(g => g.Refs).Concat(set.Dimensional.SelectMany(d => d.Refs));
+
+        // The bulge of each arc segment from where its ends and its centre came to, running the way it did; false where the
+        // ends have come together.
+        private static bool Bulges(Problem problem, double[] x)
+        {
+            foreach (ArcVars arc in problem.Arcs.Values)
+            {
+                double was = problem.X[arc.Bulge];
+                double cx = x[arc.Centre];
+                double cy = x[arc.Centre + 1];
+                double from = Math.Atan2(x[arc.P + 1] - cy, x[arc.P] - cx);
+                double to = Math.Atan2(x[arc.Q + 1] - cy, x[arc.Q] - cx);
+                double sweep = was > 0.0 ? to - from : from - to;
+                sweep -= 2.0 * Math.PI * Math.Floor(sweep / (2.0 * Math.PI));
+
+                if (sweep < 1E-9 || sweep > 2.0 * Math.PI - 1E-9)
+                {
+                    return false;
+                }
+
+                double bulge = Math.Sign(was) * Math.Tan(sweep / 4.0);
+                x[arc.Bulge] = Math.Abs(bulge - was) <= 1E-9 * Math.Max(1.0, Math.Abs(was)) ? was : bulge;
+            }
+
+            return true;
+        }
+
+        // The rows that keep the objects as they are while the constraints are met: see CadKeep. What an edit changed in part
+        // keeps only its length, an object a dimension or GCEQUAL measures keeps no size.
+        private static void AddKept(Problem problem, CadConstraintSet set, Kept level, ISet<string> edited)
+        {
+            var equal = new HashSet<CadRef>(SameObject.Instance);
+
+            foreach (CadGeoConstraint g in set.Geometric)
+            {
+                if (g.Kind == CadGeoKind.EqualLength || g.Kind == CadGeoKind.EqualRadius)
+                {
+                    equal.UnionWith(g.Refs);
+                }
+            }
+
+            // A dimension measures the size of an object where it runs from the object to itself.
+            var measured = new HashSet<CadRef>(SameObject.Instance);
+            measured.UnionWith(
+                set.Dimensional.Where(d => !d.IsReference && d.Refs.All(r => r.SameObject(d.Refs[0])))
+                    .SelectMany(d => d.Refs)
+            );
+            var seen = new HashSet<CadRef>(SameObject.Instance);
+
+            foreach (CadRef r in Refs(set))
+            {
+                if (!seen.Add(r) || !problem.At.TryGetValue(r.Handle, out int a))
+                {
+                    continue;
+                }
+
+                CadShape shape = problem.Shapes[r.Handle];
+                bool part = edited != null && edited.Contains(r.Handle);
+                bool rigid = level == Kept.Rigid && !part;
+
+                if (level == Kept.Arcs)
+                {
+                    if (problem.Arcs.TryGetValue(ArcKey(r), out ArcVars own))
+                    {
+                        KeepAngles(problem, own);
+
+                        // Where its radius is asked for, the arc grows about its centre.
+                        if (equal.Contains(r) || measured.Contains(r))
+                        {
+                            problem.W[own.Centre] *= ArcRadius;
+                            problem.W[own.Centre + 1] *= ArcRadius;
+                        }
+                    }
+                    else if (shape.Kind == CadShapeKind.Ellipse)
+                    {
+                        KeepDifference(problem, a, a + 2);
+                        KeepNumber(problem, a + 4);
+                    }
+
+                    continue;
+                }
+
+                // What GCEQUAL measures against an edited object takes its new size; what a dimension measures has its own.
+                bool size = !measured.Contains(r) && (!equal.Contains(r) || part);
+
+                switch (shape.Kind)
+                {
+                    case CadShapeKind.Line:
+                        KeepSegment(problem, a, a + 2, rigid, size);
+                        break;
+                    case CadShapeKind.Polyline:
+                        if (problem.Arcs.TryGetValue(ArcKey(r), out ArcVars arc))
+                        {
+                            if (!part)
+                            {
+                                if (size)
+                                {
+                                    KeepNumber(problem, arc.Centre + 2);
+                                }
+
+                                KeepAngles(problem, arc);
+                            }
+                        }
+                        else if (r.Segment >= 0 && r.Segment < shape.Segments && !shape.IsArc(r.Segment))
+                        {
+                            KeepSegment(
+                                problem,
+                                a + 2 * r.Segment,
+                                a + 2 * ((r.Segment + 1) % shape.Vertices),
+                                rigid,
+                                size
+                            );
+                        }
+
+                        break;
+                    case CadShapeKind.Ellipse:
+                        if (rigid)
+                        {
+                            KeepDifference(problem, a, a + 2);
+                            KeepNumber(problem, a + 4);
+                        }
+
+                        break;
+                    case CadShapeKind.Circle:
+                    case CadShapeKind.Arc:
+                        // What an edit did not touch stands where it can.
+                        if (!part && edited != null && edited.Count > 0)
+                        {
+                            problem.W[a] *= ArcRadius;
+                            problem.W[a + 1] *= ArcRadius;
+                        }
+
+                        if (size)
+                        {
+                            KeepNumber(problem, a + 2);
+                        }
+
+                        if (rigid && shape.Kind == CadShapeKind.Arc)
+                        {
+                            KeepDifference(problem, a, a + 3);
+                            KeepDifference(problem, a, a + 5);
+                        }
+
+                        break;
+                }
+            }
+        }
+
+        // A line keeps its direction and length together, or its length alone.
+        private static void KeepSegment(Problem problem, int p, int q, bool rigid, bool size)
+        {
+            if (rigid && size)
+            {
+                KeepDifference(problem, p, q);
+                return;
+            }
+
+            if (!size)
+            {
+                return;
+            }
+
+            double length = Math.Sqrt(Sq(problem.X[q] - problem.X[p]) + Sq(problem.X[q + 1] - problem.X[p + 1]));
+            AddRow(problem, new[] { p, p + 1, q, q + 1 }, v =>
+                Math.Sqrt(Sq(v[q] - v[p]) + Sq(v[q + 1] - v[p + 1])) - length
+            );
+        }
+
+        private static void KeepDifference(Problem problem, int p, int q)
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                int i = p + k;
+                int j = q + k;
+                double apart = problem.X[j] - problem.X[i];
+                AddRow(problem, new[] { i, j }, v => v[j] - v[i] - apart);
+            }
+        }
+
+        private static void KeepNumber(Problem problem, int i)
+        {
+            double was = problem.X[i];
+            AddRow(problem, new[] { i }, v => v[i] - was);
+        }
+
+        // Each end of an arc segment stays in the direction it had from the centre.
+        private static void KeepAngles(Problem problem, ArcVars arc)
+        {
+            int c = arc.Centre;
+
+            foreach (int p in new[] { arc.P, arc.Q })
+            {
+                double dx = problem.X[p] - problem.X[c];
+                double dy = problem.X[p + 1] - problem.X[c + 1];
+                double length = Math.Sqrt(dx * dx + dy * dy);
+
+                if (!(length > 0.0))
+                {
+                    continue;
+                }
+
+                double ux = dx / length;
+                double uy = dy / length;
+                int end = p;
+                AddRow(problem, new[] { c, c + 1, end, end + 1 }, v =>
+                    ux * (v[end + 1] - v[c + 1]) - uy * (v[end] - v[c])
+                );
+            }
+        }
+
         private static void AddRound(Problem problem, int c, int e)
         {
             problem.Rows.Add(
@@ -714,6 +1210,9 @@ namespace OpenCAD2D
 
                     switch (r.Part)
                     {
+                        case CadPart.Center when problem.Arcs.TryGetValue(ArcKey(r), out ArcVars arc):
+                            point = new Pt { A = arc.Centre, B = -1 };
+                            return true;
                         case CadPart.Start:
                             point = new Pt { A = first, B = -1 };
                             return true;
@@ -1015,13 +1514,11 @@ namespace OpenCAD2D
             int at = problem.At[handle];
             return shape.Kind == CadShapeKind.Arc
                 ? new[] { at, at + 3, at + 5 }
-                : Enumerable.Range(0, shape.Values.Length / 2).Select(i => at + 2 * i);
+                : Enumerable.Range(0, shape.Vertices).Select(i => at + 2 * i);
         }
 
         private static IEnumerable<int> PointsOf(Problem problem, IEnumerable<string> lines) =>
-            lines.SelectMany(h =>
-                Enumerable.Range(0, problem.Shapes[h].Values.Length / 2).Select(i => problem.At[h] + 2 * i)
-            );
+            lines.SelectMany(h => Enumerable.Range(0, problem.Shapes[h].Vertices).Select(i => problem.At[h] + 2 * i));
 
         // How far from the origin two lines may cross for a lone one of an angle still to turn about the crossing.
         private const double LoneTurnReach = 1000.0;
@@ -1211,7 +1708,12 @@ namespace OpenCAD2D
                 return true;
             }
 
-            if (shape.Kind == CadShapeKind.Polyline && r.Segment >= 0 && r.Segment < shape.Segments)
+            if (
+                shape.Kind == CadShapeKind.Polyline
+                && r.Segment >= 0
+                && r.Segment < shape.Segments
+                && !shape.IsArc(r.Segment)
+            )
             {
                 int first = a + 2 * r.Segment;
                 int second = a + 2 * ((r.Segment + 1) % shape.Vertices);
@@ -1237,6 +1739,16 @@ namespace OpenCAD2D
 
             CadShape shape = problem.Shapes[r.Handle];
 
+            if (shape.Kind == CadShapeKind.Polyline && problem.Arcs.TryGetValue(ArcKey(r), out ArcVars arc))
+            {
+                round = new Round
+                {
+                    C = new Pt { A = arc.Centre, B = -1 },
+                    R = arc.Centre + 2,
+                };
+                return true;
+            }
+
             if (shape.Kind != CadShapeKind.Circle && shape.Kind != CadShapeKind.Arc)
             {
                 return false;
@@ -1260,6 +1772,12 @@ namespace OpenCAD2D
             }
 
             CadShapeKind kind = problem.Shapes[r.Handle].Kind;
+
+            if (kind == CadShapeKind.Polyline && problem.Arcs.TryGetValue(ArcKey(r), out ArcVars arc))
+            {
+                center = new Pt { A = arc.Centre, B = -1 };
+                return true;
+            }
 
             if (kind != CadShapeKind.Circle && kind != CadShapeKind.Arc && kind != CadShapeKind.Ellipse)
             {
@@ -1454,6 +1972,35 @@ namespace OpenCAD2D
                         double fy = c.Place[1] - problem.ShiftY;
                         AddRow(problem, VarsOf(p), v => p.X(v) - fx);
                         AddRow(problem, VarsOf(p), v => p.Y(v) - fy);
+                        return true;
+                    }
+
+                    if (
+                        problem.At.TryGetValue(refs[0].Handle, out int held)
+                        && problem.Shapes[refs[0].Handle].Kind == CadShapeKind.Ellipse
+                    )
+                    {
+                        if (c.Place.Length < 5)
+                        {
+                            return Fail(problem, bad);
+                        }
+
+                        double[] at =
+                        {
+                            c.Place[0] - problem.ShiftX,
+                            c.Place[1] - problem.ShiftY,
+                            c.Place[2] - problem.ShiftX,
+                            c.Place[3] - problem.ShiftY,
+                            c.Place[4],
+                        };
+
+                        for (int i = 0; i < at.Length; i++)
+                        {
+                            int k = held + i;
+                            double was = at[i];
+                            AddRow(problem, new[] { k }, v => v[k] - was);
+                        }
+
                         return true;
                     }
 
@@ -2579,7 +3126,9 @@ namespace OpenCAD2D
             double lowY = double.MaxValue;
             double highY = double.MinValue;
 
-            for (int i = 0; i + 1 < shape.Values.Length; i += 2)
+            int coordinates = shape.Bulged ? 2 * shape.Vertices : shape.Values.Length;
+
+            for (int i = 0; i + 1 < coordinates; i += 2)
             {
                 lowX = Math.Min(lowX, x[at + i]);
                 highX = Math.Max(highX, x[at + i]);

@@ -38,6 +38,32 @@ included: of 1,000 rows in 10 pieces 21 ms where it took 44 ms with the first pi
 
 **NEW.** The grips of a linear parameter measured from its midpoint are dragged from both ends at once, as AutoCAD 2021
 drags them: 20 on takes 100 to 140. They were refused.
+**NEW.** Geometric constraints on an arc segment of a polyline, as AutoCAD 2021: GCTANGENT, GCCONCENTRIC, GCEQUAL,
+GCFIX and GCCOINCIDENT take the arc, its ends and its centre, the drawing is written with them and read back, and ERASE,
+MOVE, STRETCH and the grips keep or take them. With the arc from (100, 0) to (140, 30) at a bulge of 0.5, GCTANGENT of a
+circle of 20 about (0, 0) and then the arc moves the arc to (40.65, -16.37)-(80.65, 13.63). A drawing of AutoCAD's with
+such a constraint was kept unsolved. The middle of an arc segment is not taken yet.
+
+**FIXED.** MOVE of constrained objects takes what is joined to them along, as AutoCAD 2021 does: of two lines joined end
+to start, moving the first moves the whole of the second, where it dragged the shared end alone. Of 100 drawings with a
+polyline, two lines and a circle, the geometry after MOVE equals AutoCAD's in all 100 (it did in 50). Nothing is taken
+along through a point GCFIX holds or an object it fixes.
+
+**FIXED.** An edit of a constrained object no longer moves what is on a locked layer: the edited object gives way to it, as
+AutoCAD 2021 has it. Of two lines joined at (60, 10), the second locked, MOVE of the first by (5, -6) moves its start alone;
+it moved the locked line's start too.
+
+**FIXED.** A drawing of AutoCAD's with GCCOINCIDENT of a point on an object, the object picked first, is read: its
+constraints were left unsolved and the GC commands refused.
+
+**FIXED.** PEDIT that straightens a constrained arc segment takes the polyline's constraints away, as AutoCAD 2021 does.
+
+**FIXED.** STRETCH and the grips keep the lengths of constrained lines, as AutoCAD 2021 does: a level line from (20, 30)
+to (90, 30) with its right end stretched by (4, 7) ends at (19.67, 37)-(94, 37); it ended at (20, 37). Of the same 100
+drawings, 73 equal AutoCAD's after STRETCH (47 did).
+
+**FIXED.** GCFIX holds an ellipse; GCCONCENTRIC moves an ellipse bodily, where it moved its centre and left the end of
+its axis behind; three circles made tangent in a ring close as AutoCAD 2021 closes them.
 
 **NEW.** AUDIT and RECOVER show how far they are, a percent and a bar on the panel of the long work, and Esc stops them
 inside the reading: a stopped AUDIT leaves drawing, undo and redo as they were, a stopped RECOVER, OPEN of a damaged

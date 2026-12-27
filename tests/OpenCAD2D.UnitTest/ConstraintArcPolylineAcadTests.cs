@@ -51,8 +51,9 @@ namespace OpenCAD2D.UnitTest
             Assert.InRange(line.StartPoint.X, 99.999, 100.001);
             Assert.InRange(line.StartPoint.Y, 59.999, 60.001);
 
+            // AutoCAD 2021 fixes the arc segment.
             Run(session, "GCFIX", "O", P(114, 30), Esc);
-            Assert.Equal(3, SetOf(document).Geometric.Count);
+            Assert.Equal(4, SetOf(document).Geometric.Count);
         }
 
         [Fact]
