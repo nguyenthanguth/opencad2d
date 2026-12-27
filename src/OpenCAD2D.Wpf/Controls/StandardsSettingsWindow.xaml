@@ -63,7 +63,7 @@
                         x:Name="OkButton"
                         Style="{StaticResource StylePrimaryButton}"
                         Padding="14,5"
-                        MinWidth="80"
+                        MinWidth="75"
                         Margin="8,0,0,0"
                         Content="OK"
                         Click="OnOk"
@@ -72,6 +72,8 @@
                     <Button
                         x:Name="CancelButton"
                         Style="{StaticResource StandardsFooterButton}"
+                        Padding="14,5"
+                        MinWidth="75"
                         Content="Cancel"
                         Click="OnClose"
                         IsCancel="True"
@@ -79,6 +81,8 @@
                     <Button
                         x:Name="HelpButton"
                         Style="{StaticResource StandardsFooterButton}"
+                        Padding="14,5"
+                        MinWidth="75"
                         Content="Help"
                         Click="OnHelp"
                     />

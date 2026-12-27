@@ -63,7 +63,7 @@
                             x:Name="FixButton"
                             Style="{StaticResource StylePrimaryButton}"
                             Padding="14,5"
-                            MinWidth="88"
+                            MinWidth="75"
                             Margin="8,0,0,0"
                             Content="Fix (F4)"
                             Command="{Binding FixCommand}"
@@ -72,17 +72,17 @@
                         <Button
                             x:Name="NextButton"
                             Style="{StaticResource StandardsFooterButton}"
-                            MinWidth="88"
+                            Padding="14,5"
+                            MinWidth="75"
                             Content="Next (F5)"
                             Command="{Binding NextCommand}"
                         />
                         <Button
                             x:Name="CloseButton"
-                            Style="{StaticResource StandardsFooterButton}"
-                            Background="{StaticResource GhClose}"
-                            Foreground="White"
-                            FontWeight="SemiBold"
-                            BorderThickness="0"
+                            Style="{StaticResource GhCloseButton}"
+                            Padding="14,5"
+                            MinWidth="75"
+                            Margin="8,0,0,0"
                             Content="Close"
                             Command="{Binding CloseCommand}"
                             IsCancel="True"
@@ -92,6 +92,8 @@
                         <Button
                             x:Name="SettingsButton"
                             Style="{StaticResource StandardsFooterButton}"
+                            Padding="14,5"
+                            MinWidth="75"
                             Margin="0"
                             Content="Settings…"
                             Command="{Binding SettingsCommand}"
@@ -240,7 +242,12 @@
                     IsChecked="{Binding Ignore, Mode=TwoWay}"
                     Margin="0,12,0,0"
                 />
-                <TextBlock Text="{Binding Message}" Foreground="#F26B3A" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <TextBlock
+                    Text="{Binding Message}"
+                    Foreground="{StaticResource GhProblem}"
+                    TextWrapping="Wrap"
+                    Margin="0,6,0,0"
+                />
             </StackPanel>
         </DockPanel>
     </Border>

@@ -254,37 +254,6 @@ namespace OpenCAD2D.Wpf.UnitTest
         // ---- Favorites
 
         [Fact]
-        public void AFavoriteOnAServerThatDoesNotAnswerKeepsTheWindowsThreadNoLongerThanASecond()
-        {
-            // An address of the block 10.255.255 that nothing answers; Windows takes some 20 s to give it up.
-            int host = 2 + Math.Abs(Guid.NewGuid().GetHashCode() % 250);
-            string gone = @"\\10.255.255." + host + @"\share\";
-            MainViewModel model = Open("plan.dxf", CadTemplate.CreateMetric());
-            model.ChangeSettings(
-                s =>
-                {
-                    s.AddFavoriteFolder(gone + "library");
-
-                    for (int i = 0; i < 20; i++)
-                    {
-                        s.AddFavoriteBlock(gone + "lib" + i + ".dwg", "A");
-                    }
-                },
-                "a test"
-            );
-            BlocksPaletteViewModel palette = model.NewBlocksPalette();
-
-            var clock = Stopwatch.StartNew();
-            palette.Tab = "Favorites";
-            palette.Tab = "Current drawing";
-            palette.Tab = "Favorites";
-
-            Assert.InRange(clock.ElapsedMilliseconds, 0, 3000);
-            Assert.Equal(21, palette.Tiles.Count);
-            Assert.All(palette.Tiles, t => Assert.True(t.IsMissing));
-        }
-
-        [Fact]
         public void InsertOfAFavoriteAsksBeforeItOverwritesAndARedefineDoesNotChangeThat()
         {
             string library = _folder.Write("lib.dxf", Database(7.0, "GB"));
@@ -559,11 +528,49 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
     }
 
-    /// <summary>500 favorites of a drawing of 2,000 blocks: the Favorites tab is listed at once.</summary>
+    /// <summary>
+    /// 500 favorites of a drawing of 2,000 blocks: the Favorites tab is listed at once; a server that does not answer does not
+    /// hold it.
+    /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     public sealed class UiaReviewSpeedTests
     {
         [Fact]
+        [Trait("Category", "Timing")]
+        public void AFavoriteOnAServerThatDoesNotAnswerKeepsTheWindowsThreadNoLongerThanASecond()
+        {
+            // An address of the block 10.255.255 that nothing answers; Windows takes some 20 s to give it up.
+            int host = 2 + Math.Abs(Guid.NewGuid().GetHashCode() % 250);
+            string gone = @"\\10.255.255." + host + @"\share\";
+            using var folder = new TestFolder();
+            var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+            Assert.True(model.Open(folder.Write("plan.dxf", CadTemplate.CreateMetric())));
+            model.ChangeSettings(
+                s =>
+                {
+                    s.AddFavoriteFolder(gone + "library");
+
+                    for (int i = 0; i < 20; i++)
+                    {
+                        s.AddFavoriteBlock(gone + "lib" + i + ".dwg", "A");
+                    }
+                },
+                "a test"
+            );
+            BlocksPaletteViewModel palette = model.NewBlocksPalette();
+
+            var clock = Stopwatch.StartNew();
+            palette.Tab = "Favorites";
+            palette.Tab = "Current drawing";
+            palette.Tab = "Favorites";
+
+            Assert.InRange(clock.ElapsedMilliseconds, 0, 3000);
+            Assert.Equal(21, palette.Tiles.Count);
+            Assert.All(palette.Tiles, t => Assert.True(t.IsMissing));
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
         public void TheFavoritesTabOfFiveHundredBlocksSpeed()
         {
             using (var folder = new TestFolder())
