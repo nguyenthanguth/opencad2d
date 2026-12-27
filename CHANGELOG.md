@@ -4,6 +4,33 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
+of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,
+arc or polyline arc that a tilted or unevenly scaled reference shows as an ellipse has CEN; an ellipse in an unevenly scaled
+reference has no QUA; a polyline arc in a tilted reference has QUA.
+
+**FIXED.** In a block reference scaled (2, 1, 1) an arc had no MID and, to `(osnap)`, END only near its ends, and a polyline
+with an arc had neither on its straight segments: each arc and segment has its END and MID, as AutoCAD 2021. A circle or an
+arc of a reference not uniformly scaled that still stands as one, as in a reference scaled (1, 1, 3), has no QUA, NEA, PER
+or TAN.
+
+**CHANGED.** `ssget` with a point, a window, a polygon, a fence or `"L"` takes the whole group of what it finds where
+PICKSTYLE is 1 or 3, and the boundary of an associative hatch where it is 2 or 3, before its filter is asked, as AutoCAD
+2021 does; `ssnamex` numbers the objects so added 9. A `"+."` mode takes what is picked alone.
+
+**FIXED.** A command whose long work Esc stopped (AUDIT, PURGE, OVERKILL, HATCH and the rest) left an empty undo step and
+forgot what REDO would have brought back.
+
+**FIXED.** PDFIMPORT stopped in the app's window while it read the page made an empty undo step and forgot the REDO.
+
+**NEW.** A Remote program that goes away stops the long work the app does for it, and `Audit()` shows its progress in the
+app. MCP on a drawing file tells the progress of a recovery and of `audit`, and a cancelled request stops them.
+
+**FIXED.** `entdel` of one of a hatch and its boundary that a command erased drops their associativity; a paper space object given at Select objects by a form (`(ssadd q)`, `!s`) is left out, as
+`command` leaves it.
+
+**FIXED.** A layout with no sheet in an imperial drawing, the imperial template's Layout1 among them, read as ISO A3 in
+millimetres until it was first shown; it reads as Letter (ANSI A) on its side in inches, which its first visit gives it.
 **BREAKING.** BACTION and BACTIONTOOL ask no action location and no option of an action, as AutoCAD 2021: the command ends
 at the objects. The prompts `Specify action location or [Multiplier/Offset/Base type/XY]:`, `Enter base point type
 [Dependent/Independent]:` and `Enter XY distance to apply to action [X/Y/XY]:` are gone. A script, routine or program that

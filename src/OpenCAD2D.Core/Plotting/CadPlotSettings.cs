@@ -1400,6 +1400,14 @@ namespace OpenCAD2D
                     settings.Landscape = (paper.Width >= paper.Height) != turned;
                     settings.UpsideDown = turn >= 2;
                 }
+                else if (!isModel && !CadHeaderDefaults.IsMetricMeasurement(database))
+                {
+                    // A layout with no sheet in an imperial drawing, as acad.dwt's Layout1 is, reads as the sheet its
+                    // first visit gives it: Letter on its side, in inches.
+                    settings.Paper = CadLayouts.Paper("ANSI A");
+                    settings.PaperUnitsKind = DxfPlotPaperUnit.Inches;
+                    settings.Landscape = true;
+                }
 
                 switch (layout.PlotType)
                 {

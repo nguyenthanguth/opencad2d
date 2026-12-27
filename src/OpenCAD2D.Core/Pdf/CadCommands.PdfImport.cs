@@ -566,11 +566,6 @@ namespace OpenCAD2D
                         Read(meter, CancellationToken.None);
                     }
                 }
-                catch (OperationCanceledException)
-                {
-                    c.Write("*Cancel*");
-                    return false;
-                }
                 catch (PdfException exception)
                 {
                     c.Write(exception.Message);

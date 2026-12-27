@@ -48,6 +48,14 @@ namespace OpenCAD2D
         /// </summary>
         internal Func<bool> CancelPoll { get; set; }
 
+        /// <summary>
+        /// What says, beside Esc, that the work being done for another program is to stop: a Remote client that went away, or
+        /// a cancelled MCP request. Set by the thread that does the request, and taken by the meters it starts, which ask it
+        /// as they ask <see cref="CancelPoll"/>, on whatever thread their work runs; null while it does no such request.
+        /// </summary>
+        [ThreadStatic]
+        internal static Func<bool> StopAsked;
+
         /// <summary>The milliseconds meters are timed by; a test gives its own.</summary>
         internal Func<int> Clock { get; set; } = () => Environment.TickCount;
 
