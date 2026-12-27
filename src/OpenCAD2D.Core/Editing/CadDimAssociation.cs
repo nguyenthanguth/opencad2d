@@ -3462,9 +3462,42 @@ namespace OpenCAD2D
                         now = far + keep;
                     }
 
+                    // Words put by hand go with the line, as far off it as before. Between its ends they keep their share of the
+                    // way from its middle, past an end their distance from that end. AutoCAD 2021: words 12.079 from the middle
+                    // of a line 41.11 long stand 8.834 from it when the line measured is turned alone and leaves 30.06 to
+                    // measure; words 1.965 past a line of 4 stay 1.965 past it at 3.46.
+                    var along = new GeoVector3(across.Y, -across.X, 0.0);
+                    bool placed = !rotated.UsingDefaultTextPosition && rotated.Annotative != DxfAnnotativeStates.True;
+                    double length = Dot(rotated.XLine2Point, along) - Dot(rotated.XLine1Point, along);
+                    double middle = Dot(rotated.XLine1Point, along) + length / 2.0;
+                    GeoPoint3 words = rotated.TextPosition;
+                    double off = Dot(words, along) - middle;
+                    double height = Dot(words, across) - line;
+
                     rotated.XLine1Point = p1;
                     rotated.XLine2Point = p2;
                     rotated.DimLinePoint = p2 + across * (now - Dot(p2, across));
+
+                    if (placed)
+                    {
+                        double taken = Dot(p2, along) - Dot(p1, along);
+                        double past = Math.Abs(off) - Math.Abs(length) / 2.0;
+                        double from =
+                            past > least ? Math.Sign(off) * (Math.Abs(taken) / 2.0 + past)
+                            : Math.Abs(length) > least ? off * Math.Abs(taken / length)
+                            : off;
+                        GeoPoint3 carried =
+                            words
+                            + along * (Dot(p1, along) + taken / 2.0 + from - Dot(words, along))
+                            + across * (now + height - Dot(words, across));
+
+                        if ((carried - words).Length > least)
+                        {
+                            rotated.TextPosition = carried;
+                            CadCommands.SettleTurnedWords(new List<DxfDimension> { rotated }, mirrored: false);
+                        }
+                    }
+
                     break;
                 }
 

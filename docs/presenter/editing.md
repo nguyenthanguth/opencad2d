@@ -1785,6 +1785,16 @@ inside and the arrowheads go out: "12" of opencad2d widened 1.8 times, 5.188 wid
 apart. DIMTVP lifts the words of DIMTAD 0 by that many times their height, the line
 broken about them below 0.7; a DIMGAP below nought draws a box round the words, the gap clear of them.
 
+Arrowheads that take no room never count as ones that do not fit. DIMJOGLINE's jog stands between the
+arrowheads and clear of the words, and none is drawn where there is no room: on a line 40 long it can be from 4.375 to
+35.625 along. STRETCH takes an arc length by the ends of its arc and a jogged radius by the centre it is drawn from. DIMTEDIT
+of a radius with level words under DIMTMOVE 1 takes the leader to where the landing through the point meets the radius.
+One arrowhead that takes room beside one that does not wants the room of one: a closed filled one and None, 2.5 long,
+stay in on a line of 3.8, not of 3.5. DIMJOGLINE's jog stands beside words put by hand, and there is none where they have
+turned the arrowheads out. STRETCH takes words at their default place under DIMTMOVE 1 and 2 as it takes words put by
+hand. SCALE draws a dimension again with what it now measures: 60 scaled by a half reads 30. An angle's words off its arc
+have the chord between its rays to fit in: "150.00" degrees of Arial 2.5 high is between them from a radius of 6.6.
+
 DIMTMOVE says where words go that the fit moves out or DIMTEDIT puts by hand. Under 0 they stand beside the line, which
 DIMTEDIT moves to run through the point given, the words above it there (on it for DIMTAD 0, the line broken a gap
 clear of them, and run on to a gap short of them past an end); kept level by DIMTOH past an end, they stand on a level
@@ -1799,7 +1809,13 @@ of 0.5 in acad.dwt's Standard on a leader straight up from the middle to 0.4088 
 landing two gaps long on away from the line, the words a gap past it; DIMTEDIT draws a leader to words at or beyond a DIMGAP plus the larger of an arrowhead and half the words' height with DIMEXE from the line (probed over arrowheads of 1.5 to 6, words 2.5 and 4 high, gaps of 0.3 to 1.5 and DIMEXE 0 to 2.5), 3.15 with ISO-25's sizes and 4.625 with arrowheads of 4, the words starting at the point, and none to words nearer.
 Under DIMTMOVE 0, DIMTEDIT, DIMUPT, a grip of the words and Text position X and Y of Properties do not leave the words of
 a linear or aligned dimension on an extension line or just past it: they stand at least DIMASZ, DIMGAP and half their width
-past (7.5 for "40.00" 2.5 high with a gap of 0.625). STRETCH moves words placed by hand with the line's ends or with their
+past (7.5 for "40.00" 2.5 high with a gap of 0.625). On a line too short for its arrowheads (under two DIMASZ and two
+DIMGAP, 6.25 with ISO-25's sizes) a point between the extension lines puts the words in the middle, a line they would break
+all away stays whole, and words past a line stand two DIMASZ, DIMGAP and half their width out. Words put past an extension
+line under DIMATFIT 0 and 1 turn the arrowheads out however long the line is. With the arrowheads out and DIMSD1 or
+DIMSD2, words past the suppressed end have one line from the other extension line on to them. DIMSOXD leaves out the
+arrowheads that would stand outside: of a linear dimension while its words stay between the extension lines, of an angle
+always, the arc between the rays staying. STRETCH moves words placed by hand with the line's ends or with their
 own point, and under DIMTMOVE 0 a window about the words alone runs the line through them. STRETCH takes an angular,
 radial, diametric or ordinate dimension by the definition points its window holds: an angle keeps its arc through its point
 and its words go back to their place, a radius keeps its radius, a diameter keeps its middle, and either is associative no

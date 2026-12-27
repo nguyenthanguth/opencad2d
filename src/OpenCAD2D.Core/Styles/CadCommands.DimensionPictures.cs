@@ -938,10 +938,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Records a plan dimension whose picture was turned or mirrored by <paramref name="transform"/> for redraw, where the
-        /// picture turned is not the one AutoCAD 2021 draws anew: words turned by group 53 (at <c>53 - 51</c>), words put by
-        /// hand, words kept level (DIMTIH, DIMTOH) and words the turn left upside down ("40.00" turned 180). Else the turned
-        /// picture stands, which costs no redraw. An annotative one is recorded only where group 53 is set.
+        /// Records a plan dimension whose picture was scaled, turned or mirrored by <paramref name="transform"/> for redraw.
+        /// A scaled one, but one of R12 whose words are TEXT: AutoCAD 2021 writes what it now measures, its arrowheads and
+        /// words the size the style says ("53.68" scaled by 0.5 reads "26.84"). A turned or mirrored one where the picture
+        /// turned is not the one AutoCAD 2021 draws anew: words turned by group 53 (at <c>53 - 51</c>), words put by hand,
+        /// words kept level (DIMTIH, DIMTOH) and words the turn left upside down ("40.00" turned 180). Else the turned
+        /// picture stands, which costs no redraw. An annotative one that is only turned is recorded where group 53 is set.
         /// </summary>
         internal static void CollectTurnedDimension(
             DxfEntity entity,
@@ -953,15 +955,98 @@ namespace OpenCAD2D
             if (
                 entity is DxfDimension dimension
                 && dimension.HasFlatNormal
-                && Turns(transform, tolerance)
                 && (
-                    dimension.TextRotation != 0.0
-                    || dimension.Annotative != DxfAnnotativeStates.True && TurnedPictureIsWrong(dimension)
+                    // A picture with no MTEXT in it (R12 writes TEXT) was not drawn as this draws: it is carried, as it was.
+                    Resizes(transform, tolerance) && dimension.DimBlock?.OfType<DxfMText>().Any() != false
+                    || Turns(transform, tolerance)
+                        && (
+                            dimension.TextRotation != 0.0
+                            || dimension.Annotative != DxfAnnotativeStates.True && TurnedPictureIsWrong(dimension)
+                        )
                 )
             )
             {
                 dimensions.Add(dimension);
             }
+        }
+
+        /// <summary>Whether a transformation takes the XY plane out of itself.</summary>
+        private static bool Tilts(GeoTransform3 transform, Tolerance tolerance)
+        {
+            double z = transform.Transform(GeoPoint3.Origin).Z;
+            return Math.Abs(transform.Transform(new GeoPoint3(1, 0, 0)).Z - z) > tolerance.EqualVector
+                || Math.Abs(transform.Transform(new GeoPoint3(0, 1, 0)).Z - z) > tolerance.EqualVector;
+        }
+
+        /// <summary>Whether a transformation changes lengths in the XY plane, and is not only a move, a turn or a mirror.</summary>
+        private static bool Resizes(GeoTransform3 transform, Tolerance tolerance)
+        {
+            if (transform == null)
+            {
+                return false;
+            }
+
+            GeoPoint3 origin = transform.Transform(GeoPoint3.Origin);
+            GeoVector3 x = transform.Transform(new GeoPoint3(1, 0, 0)) - origin;
+            return Math.Abs(x.Length - 1.0) > tolerance.EqualVector;
+        }
+
+        /// <summary>
+        /// Erases the picture of a linear or aligned dimension about to be scaled, or turned with level words (DIMTIH,
+        /// DIMTOH), at their default place and so sure to have it drawn anew, so that the move does not change what is then
+        /// thrown away: ROTATE of 2,000 spent a fifth of its time on that. True where it did, and the dimension is to be
+        /// redrawn; false, and nothing changed, for every other, which <see cref="CollectTurnedDimension"/> decides after
+        /// the move as before.
+        /// </summary>
+        internal static bool EmptyToDrawAnew(
+            DxfEntity entity,
+            GeoTransform3 transform,
+            Tolerance tolerance,
+            Lazy<HashSet<string>> shared
+        )
+        {
+            if (
+                !(entity is DxfRotatedDimension || entity is DxfAlignedDimension)
+                || !(entity is DxfDimension dimension)
+                || !dimension.HasFlatNormal
+                || !(Turns(transform, tolerance) || Resizes(transform, tolerance))
+                // One tilted out of its plane (MIRROR3D, ALIGN in space) is carried there, as it was.
+                || Tilts(transform, tolerance)
+                || transform.GetDeterminant() < 0.0
+                || dimension.Annotative == DxfAnnotativeStates.True
+                || !dimension.UsingDefaultTextPosition
+                || dimension.TextRotation != 0.0
+            )
+            {
+                return false;
+            }
+
+            DxfBlockTableRecord block = dimension.DimBlock;
+
+            // Only a picture of its own drawn as this draws one: R12's words are TEXT, and such a picture is carried.
+            if (
+                block == null
+                || !block.IsAnonymous
+                || !block.OfType<DxfMText>().Any()
+                || shared.Value.Contains(block.Name)
+            )
+            {
+                return false;
+            }
+
+            DxfDimStyleTableRecord data = dimension.GetDimstyleData();
+
+            if (!(data.Dimtih || data.Dimtoh || Resizes(transform, tolerance)))
+            {
+                return false;
+            }
+
+            foreach (DxfEntity old in block.ToList())
+            {
+                old.Erase();
+            }
+
+            return true;
         }
 
         /// <summary>Whether the picture of a dimension just turned differs from the one drawn anew (see the caller).</summary>
