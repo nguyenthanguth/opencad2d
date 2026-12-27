@@ -14,6 +14,9 @@ those after it staying where they stand. Cells selected across two pieces are ou
 Spacing), read only before R2007; `setpropertyvalue`, `getpropertyvalue` and ActiveX (`BreaksEnabled`,
 `TableBreakHeight`, `SetBreakHeight` and the others) read and set them.
 
+**FIXED.** An MTEXT laid out while another thread set the canvas's measure of letters (the first `CadRender` picture
+of another drawing) kept the old widths until it was edited; the next `Regen` now lays it out by the new measure.
+
 **FIXED.** The grips and cell drags of a broken table stood where the whole table would have: its height grip between
 two pieces, a later piece's row dragged by the wrong amount.
 
