@@ -151,6 +151,7 @@ namespace OpenCAD2D
             public bool? Chain;
             public bool? Palette;
             public bool Midpoint;
+            public double? BaseAngle;
         }
 
         /// <summary>The properties a kind of parameter gives and what AutoCAD's prompts call them: "distance", or "horizontal" and "vertical".</summary>
@@ -602,9 +603,9 @@ namespace OpenCAD2D
             var options = new ParameterOptions();
             GeoPoint2? start = null;
             string message = kind == "Xy" ? "Specify base point" : "Specify start point";
-            // Base is the linear parameter's alone: where its distance is measured from.
+            // Base is where a linear or polar parameter's distance is measured from.
             string[] keywords =
-                kind == "Linear"
+                kind != "Xy"
                     ? new[] { "Name", "Label", "Chain", "Description", "Base", "Palette", "Value set" }
                     : new[] { "Name", "Label", "Chain", "Description", "Palette", "Value set" };
 
@@ -758,6 +759,11 @@ namespace OpenCAD2D
                 DxfBlockAuthoring.SetBaseLocation(element, true);
             }
 
+            if (options.BaseAngle.HasValue)
+            {
+                DxfBlockAuthoring.SetBaseAngle(element, options.BaseAngle.Value);
+            }
+
             if (options.Chain == true)
             {
                 DxfBlockAuthoring.SetChainActions(element, true);
@@ -813,8 +819,24 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForAngle("Specify default rotation angle", start, null, "0");
-            double angle = c.Input.IsNone ? 0.0 : c.Input.Number;
+            double angle;
+
+            while (true)
+            {
+                yield return CadPrompt.ForAngle("Specify default rotation angle", start, new[] { "Base angle" }, "0");
+
+                if (c.Input.Is("Base angle"))
+                {
+                    yield return CadPrompt.ForAngle("Specify base angle", start, null, "0");
+                    options.BaseAngle = c.Input.IsNone ? 0.0 : c.Input.Number;
+                    continue;
+                }
+
+                // The default rotation angle is counted from the base angle.
+                angle = (c.Input.IsNone ? 0.0 : c.Input.Number) + (options.BaseAngle ?? 0.0);
+                break;
+            }
+
             yield return CadPrompt.ForPoint("Specify label location", start);
             GeoPoint2? label = c.Input.IsPoint ? c.Input.Point : (GeoPoint2?)null;
             string blockName = editor.Name;
@@ -1366,11 +1388,23 @@ namespace OpenCAD2D
             return entities;
         }
 
-        /// <summary>"Specify action location or [Multiplier/Offset]:": a point, Enter for the library's place; the multiplier and offset as the options give them.</summary>
+        /// <summary>What the options of BACTION's location prompt give beside the multiplier and the offset.</summary>
+        private sealed class ActionOptions
+        {
+            public GeoPoint2? IndependentBase;
+            public DxfMoveDistanceType DistanceType = DxfMoveDistanceType.XY;
+        }
+
+        /// <summary>
+        /// "Specify action location or [Multiplier/Offset]:": a point, Enter for the library's place; the multiplier and offset as
+        /// the options give them. A scale or rotate action offers Base type, a move of an XY parameter XY.
+        /// </summary>
         private static IEnumerable<CadPrompt> ActionLocation(
             CadCommandContext c,
             bool factors,
-            Action<GeoPoint2?, double, double> got
+            Action<GeoPoint2?, double, double> got,
+            string extra = null,
+            ActionOptions options = null
         )
         {
             double multiplier = 1.0,
@@ -1381,13 +1415,63 @@ namespace OpenCAD2D
                 yield return CadPrompt.ForPoint(
                     "Specify action location",
                     null,
-                    factors ? new[] { "Multiplier", "Offset" } : null
+                    !factors
+                        ? extra == null
+                            ? null
+                            : new[] { extra }
+                        : extra == null
+                            ? new[] { "Multiplier", "Offset" }
+                            : new[] { "Multiplier", "Offset", extra }
                 );
 
                 if (c.Input.IsPoint)
                 {
                     got(c.Input.Point, multiplier, offset);
                     yield break;
+                }
+
+                if (extra == "Base type" && c.Input.Is(extra))
+                {
+                    yield return CadPrompt.ForKeyword(
+                        "Enter base point type",
+                        new[] { "Dependent", "Independent" },
+                        options.IndependentBase.HasValue ? "Independent" : "Dependent"
+                    );
+
+                    if (c.Input.Is("Dependent"))
+                    {
+                        options.IndependentBase = null;
+                    }
+                    else if (c.Input.Is("Independent"))
+                    {
+                        yield return CadPrompt.ForPoint("Specify base point location");
+
+                        if (c.Input.IsPoint)
+                        {
+                            options.IndependentBase = c.Input.Point;
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (extra == "XY" && c.Input.Is(extra))
+                {
+                    yield return CadPrompt.ForKeyword(
+                        "Enter XY distance to apply to action",
+                        new[] { "X", "Y", "XY" },
+                        options.DistanceType.ToString()
+                    );
+
+                    if (!c.Input.IsNone)
+                    {
+                        options.DistanceType =
+                            c.Input.Is("X") ? DxfMoveDistanceType.X
+                            : c.Input.Is("Y") ? DxfMoveDistanceType.Y
+                            : DxfMoveDistanceType.XY;
+                    }
+
+                    continue;
                 }
 
                 if (c.Input.Is("Multiplier"))
@@ -1452,12 +1536,26 @@ namespace OpenCAD2D
             double multiplier = 1.0,
                 offset = 0.0;
 
-            foreach (CadPrompt prompt in ActionLocation(c, kind == "Move", (p, m, o) =>
-                {
-                    at = p;
-                    multiplier = m;
-                    offset = o;
-                }))
+            var options = new ActionOptions();
+            string extra =
+                kind == "Scale" || kind == "Rotate" ? "Base type"
+                : kind == "Move" && pkind == DxfBlockElementKind.XY ? "XY"
+                : null;
+
+            foreach (
+                CadPrompt prompt in ActionLocation(
+                    c,
+                    kind == "Move",
+                    (p, m, o) =>
+                    {
+                        at = p;
+                        multiplier = m;
+                        offset = o;
+                    },
+                    extra,
+                    options
+                )
+            )
             {
                 yield return prompt;
             }
@@ -1515,6 +1613,22 @@ namespace OpenCAD2D
                         default:
                             block.AddFlipAction((DxfBlockFlipParameter)typed, acted);
                             break;
+                    }
+
+                    if (options.IndependentBase is GeoPoint2 own)
+                    {
+                        DxfBlockAuthoring.SetIndependentBasePoint(
+                            DxfBlockAuthoring.Elements(block).Last(e => !e.IsParameter),
+                            new GeoPoint3(own.X, own.Y, z)
+                        );
+                    }
+
+                    if (options.DistanceType != DxfMoveDistanceType.XY)
+                    {
+                        DxfBlockAuthoring.SetDistanceType(
+                            DxfBlockAuthoring.Elements(block).Last(e => !e.IsParameter),
+                            options.DistanceType
+                        );
                     }
 
                     PlaceLast(block, where, z);

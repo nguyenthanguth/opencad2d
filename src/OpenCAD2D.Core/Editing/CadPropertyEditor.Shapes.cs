@@ -413,7 +413,7 @@ namespace OpenCAD2D
                 : null;
         }
 
-        /// <summary>The rows of a table: Table style, and Table width and Table height, which scale the columns and the rows alike.</summary>
+        /// <summary>The rows of a table: Table style, Table width and Table height, which scale the columns and the rows alike, and the eight of Table Breaks.</summary>
         private static bool Grid(
             DxfDatabase db,
             string label,
@@ -428,6 +428,11 @@ namespace OpenCAD2D
         {
             write = null;
             error = null;
+
+            if (Breaks(db, label, text, number, v, notPositive, out write, out error))
+            {
+                return true;
+            }
 
             switch (label)
             {
@@ -501,6 +506,82 @@ namespace OpenCAD2D
             }
 
             return false;
+        }
+
+        // The rows of Table Breaks, each drawn anew.
+        private static bool Breaks(
+            DxfDatabase db,
+            string label,
+            string text,
+            bool number,
+            double v,
+            string notPositive,
+            out Action<DxfEntity> write,
+            out string error
+        )
+        {
+            write = null;
+            error = null;
+            Action<DxfTable> change;
+
+            bool Given(string word) => string.Equals(text, word, StringComparison.OrdinalIgnoreCase);
+
+            void Flag(Action<DxfTable, bool> set, out string refused)
+            {
+                bool yes = Given(CadPropertyRow.YesText);
+                refused = yes || Given(CadPropertyRow.NoText) ? null : label + " is Yes or No.";
+                change = t => set(t, yes);
+            }
+
+            switch (label)
+            {
+                case "Enabled":
+                    Flag((t, on) => t.BreakEnabled = on, out error);
+                    break;
+                case "Repeat top labels":
+                    Flag((t, on) => t.RepeatTopLabels = on, out error);
+                    break;
+                case "Repeat bottom labels":
+                    Flag((t, on) => t.RepeatBottomLabels = on, out error);
+                    break;
+                case "Manual positions":
+                    Flag((t, on) => t.AllowManualPositions = on, out error);
+                    break;
+                case "Manual heights":
+                    Flag((t, on) => t.AllowManualHeights = on, out error);
+                    break;
+                case "Break direction":
+                {
+                    int at = Array.FindIndex(CadProperties.BreakDirections, Given);
+                    DxfTableBreakFlowDirection way =
+                        at == 0 ? DxfTableBreakFlowDirection.Right
+                        : at == 1 ? DxfTableBreakFlowDirection.Down
+                        : DxfTableBreakFlowDirection.Left;
+                    change = t => t.BreakFlowDirection = way;
+                    error = at >= 0 ? null : "Break direction is Right, Down or Left.";
+                    break;
+                }
+
+                case "Table break height":
+                    change = t => t.TableBreakHeight = v;
+                    error = number && v >= 0.0 ? null : notPositive;
+                    break;
+                case "Spacing":
+                    change = t => t.BreakSpacing = v;
+                    error = number && v >= 0.0 ? null : notPositive;
+                    break;
+                default:
+                    return false;
+            }
+
+            error = db.File.Supports(1021) ? error : CadTableEditor.NoBreaksBefore2007;
+            write = e =>
+            {
+                var table = (DxfTable)e;
+                change(table);
+                CadTableEditor.Redraw(table, CadDocument.Showing(db));
+            };
+            return true;
         }
 
         /// <summary>The rows of a text beside its contents, height and rotation: Style, Width factor and Obliquing, and of an attribute definition its Tag, Prompt, Invisible and Constant.</summary>

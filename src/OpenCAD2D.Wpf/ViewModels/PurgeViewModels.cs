@@ -275,7 +275,8 @@ namespace OpenCAD2D.Wpf
                                     CadTextStyleSettings.Of(database.TextStyleTable[item.Name]),
                                     Request.Document.Fonts,
                                     180,
-                                    180
+                                    180,
+                                    Request.Document.FontFolder
                                 )
                                 : null;
                         case "Dimension Styles":

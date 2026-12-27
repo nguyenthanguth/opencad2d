@@ -28,7 +28,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - [x] fl3 OleMetafileSizeTests.ManyMetafilesAskedForTogether counts busy pool threads of the whole process (red under load in F3INT50A, alone green 3x): assert the rise over a baseline (int51).
   - [x] vpd1 SVG/EPS/WMF plots of a layout leave out what viewports show (frame and model): done in int53
         (shares the viewport dash code of the canvas, to move to Core).
-  - [ ] aud2 audit, design first: IME in the MTEXT editor, F-16, F1-15, U3-02 with the Start tab, UX-01 (UID and the review of UIC run). (done: U3-05, F1-13, U3-03, DRAWORDERCTL)
+  - [x] aud2 audit, design first: IME in the MTEXT editor, file tabs (F-16), long work with Esc (F1-15), the Start tab (U3-02), UX-01 (int162: UIC, UID). To be tried by the maintainer with Telex and Unikey.
   - aud2 fix packages from verify/claude-commands.md (5 real Highs of 46; order by value):
     - [x] cmd1 realtime PAN and ZOOM (BUG-01 the maintainer's report, BUG-02), right-click menu per board CanvasMenuRealtime, Command menu Zoom realtime (int50; F3INT50A green but the OLE pool-thread test under load, alone 3x green).
     - [x] hi2 F-01 objects drawn during REFEDIT kept, D1-01 file commands from LISP/scripts/programs on the command line, D3-12 -INSERT finds drawing files (int51).
@@ -156,7 +156,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [ ] (window, from an2, tx3) ActiveX StyleName sets only the name.
     - [x] (from ft2) .ttc faces (int151 G10), Wansung maps and .VnArialH (struck, int151 T1: AutoCAD takes another font too)
     - [x] (from wt1, done before V2) CadImageCache.Decoded holds its canvas weakly (CanvasPictureListenerTests); the viewer listens to no static event (V2).
-    - [ ] (open, from dr2) 111 of 4 837 dimension pictures unlike AutoCAD's (243 before int155); grip moves of an angle's words, DIMSAH after DIMTEDIT, the extension arc with DIMSE1 off (c19/review2/REPORT.md).
+    - [ ] (running, C28; from dr2) 111 of 4 837 dimension pictures unlike AutoCAD's (243 before int155); grip moves of an angle's words, DIMSAH after DIMTEDIT, the extension arc with DIMSE1 off.
     - [x] (from et1) the folder picker of ETRANSMIT and two runs into one folder (struck, int151 R2 and C1: done in int136)
     - [x] (from pf1) guessed text boxes, Off layers in extents and plots, tilted, low and tracked texts (done, int149 A3, int151 E1, T1)
     - [x] (from rw1) closing span of a control-vertex spline (int161, C20)
@@ -183,7 +183,7 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
     - [x] RELEASED 2026-12-26: OpenCAD2D 5.0.0 with GeometryHelper 15.0.0, and then OpenCAD2D 5.1.0.
     - [x] int151: speed on large drawings (P1). Undo, leader ties, LISP, ActiveX, tables, arrays (A4, A6). Several drawings, scripts, Remote, MCP (R1, R2, TR1). Window, help, snaps, selection, drag (W1, S2, E1). Texts, dimensions, hatches, PDFIMPORT (D2, D3, T1, B1). Files, viewports, clipboard (C1). Express Tools (X1). The viewer (V2, ToWpf). The library: G9, G10, L1.
     - [x] dyn1 (asked by the maintainer 2026-12-24): 48 real dynamic-block drawings of AutoCAD 2000 tried. Of 580 values set, 194 as AutoCAD 2021, 383 refused by name, 3 different (128, 385, 67 at first, with the names given back by hand); MCP finds 79 dynamic blocks where it found none.
-    - [ ] (running, G31, GeometryHelper) constraint values of dynamic blocks: 9 of 1 000 unseen cases aimed at hung lines are set otherwise than AutoCAD with nothing said, 22 right ones are refused. GCSMOOTH in blocks.
+    - [ ] (Low, GeometryHelper) constraint values of dynamic blocks: of 200 new cases 154 right, 1 silently wrong (VC19, a polyline hung at the first corner), 35 refused (int162, G31). GCSMOOTH in blocks.
     - [x] rt1 (GeometryHelper, main): true colours, colour books and gradients AutoCAD hides in a drawing of an old version are given back on opening. Then rt2 (open, Low): the DXF save of one of the real drawings went from 200 to 275-395 ms.
     - [x] (GeometryHelper, from dw2) dw3 (done, int144 as1b; int151 L1 checked)
     - [x] (from em2c, em2d) EXPLODE of a 3DSOLID into regions and surfaces (int161, C20)
@@ -195,12 +195,12 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
     - [x] (GeometryHelper, from gb2b) gb2c: DIMSTYLE list and -PURGE count (done, int151: G9, L1)
     - [x] (from gb2b) at1 (done, int151 T1: NCOPY of a mirrored attribute; the rest struck, T1 and B1)
     - [x] (from dr4b) dr4f: STLOUT writes solids, FACETRES as AutoCAD (int161, C20); MESH objects: C26.
-    - [ ] (running, G31, GeometryHelper, from dr4d) spline surfaces and lofts going down to R2007 and R2004.
+    - [x] (GeometryHelper, from dr4d) spline surfaces and lofts going down to R2007 and R2004; damaged bodies are left out and named (int162, G31). Left: 2B4 to R2000, six `sumsur` solids going up.
     - [ ] (Low, GeometryHelper, from sm2) a sweep along a closed ellipse or fit spline, turned or mirrored and scaled, has an empty box in AutoCAD.
     - [x] (app, from df4c) HPSEPARATE 1 of ellipses, touching loops and four concentric circles (done, int155 C6; int149-int153 the rest). Parked: 12 of 76 shapes flagged otherwise (splines touching elsewhere, squares touching at a point, ellipses tilted a little)
     - [x] (from fs2) ms3 (done: QSAVE and SAVEAS struck, int151 C1; ISAVEBAK in MCP, int151 A4)
     - [x] (from ui13) docked Layer manager under CLEANSCREENON, DesignCenter width, ARRAY of tables (done, int149 A3)
-    - [ ] (open, app, from df3) prompt options of block parameters: Polar Base, Rotation base angle, base type of Scale and Rotate, distance type of Move: the library has them (G28); Alignment type unmeasured.
+    - [x] (from df3) options of block parameters: base angle, base type, independent base, XY, base location (int162, C27). Left: the prompts are unmeasured; a value measured from the middle (library).
     - [x] (app, from bcp1) bcp2 (main, int148): Convert, refused values asked again, middles of polyline segments and arcs, the library's solver in the Block Editor; AUDIT 0 after EXPLODE of a dynamic INSERT and PURGE.
     - [x] (app, from as1) as1d, as1f to as1k, as1m, cn1 and the bundle A1 are done (main): WBLOCK with its constraints, COPY and ERASE of thousands of arrays, REFEDIT of references, em2g.
     - [ ] (parked, GeometryHelper, from as1b) as1e: hatches with no loop flagged open differ in 9 of 78 pattern and 3 of 48 solid cases. (int151 did: the area, L1)
@@ -252,7 +252,7 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
     - [ ] (window) cmd20: Extension and Parallel with tracking under ORTHO.
     - [x] GUI acad probes: F-10 measured (AutoCAD refuses the put, no swap; int104); CMD-20 measured (crossing with the ortho axis; fix3/cmd20 goes to int105).
     - [x] GeometryHelper 3107 fit spline: planar bit done; the periodic read is parked (see ghsp3 below).
-    - [x] pfz2: boundary lines that rise by up to half a pixel of the view, tilted splines (int161, C22). Left: "Select objects" of HATCH takes other tilted objects than AutoCAD (C25).
+    - [x] pfz2: boundary lines that rise by up to half a pixel of the view, tilted splines (int161, C22); "Select objects" of HATCH at any height with a pattern (int162, C25).
     - [x] (flaky) PerChangeListenerSpeedTests and ManyGradientsHighlightedByThreads (done, int149 A3)
     - [x] (flaky, pre-existing) Audit48ModifyOffsetSpeedTests (done, int149 A3: judged by the thread's cycles)
     - [x] pxr4 (fix3/pxr4): -XREF Bind, -BLOCK and every WblockCloneObjects copy keep an associative dimension tied to the copies of its objects (AutoCAD 2021 measured, BINDTYPE 0 and 1), GeometryHelper b3f71486.
@@ -269,7 +269,7 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
     - [x] (int157) C8: annotative dimensions keep words, points and pictures at each scale, through copies, PURGE and WBLOCK; DIMUPT as AutoCAD.
           C9: SUPERHATCH, BREAKLINE Block, EXOFFSET's picks and duplicates, plot styles inside blocks, the values commands keep under U and REDO.
           LINE after U goes on from the point taken back.
-    - [ ] (running, C25; from int155) constraints: tangents of ellipses and polyline arcs, 8 degenerate sets; DCALIGNED after two point fixes parked. (int161 did: fixed circles, GCEQUAL of fixed segments, AUDIT of a DWG)
+    - [ ] (running, C28; from int155) constraints: polylines with arcs (kept over MOVE since int162), GCFIX of an ellipse, 8 degenerate sets; DCALIGNED after two point fixes parked. (int162, C25 did: 38 of 47 tangent and equal cases)
     - [x] (from int151) old versions (GeometryHelper): done: multiline ATTRIBs saved to R2000-R2010 (G13), annotation scales of AutoCAD's own R2000-R2007 files (G16), int157.
     - [x] speed: ARRAYPATH one after another 27 ms of its own; a hatch pick in a room of 20 000 blocks 1.27 to 0.63 s (int161, C21, C22)
     - [x] (from int151) hatches and arrays: a point pick then Select objects, a carried custom pattern under UCS 45, ARRAYEDIT of a moved item of a path array (done, int155 C6). Parked: the corner item of a reversed path array turned 180, AutoCAD 270
@@ -277,6 +277,14 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
     - [x] (from int151) drawings and scripts: UNDO of LASTANGLE as AutoCAD (int159, C12). (int157 C7 did: PASTECLIP at an ELEVATION; int155 C6: SAVEALL ends no waiting command; a sheet set that saves a modified open drawing stays, AutoCAD's help says nothing of it)
     - [ ] (open, from int151) snaps and selection: tracking under a one-shot snap (F1-08), window or crossing by direction or winding (F1-04); both need AutoCAD's window.
     - [x] (from int151) Express Tools left out (done, int157 C9)
+    - [x] (int162, 2026-12-27) C24: HELIX, the draw order by moves, a TrueType file not installed drawn as AutoCAD. C25: objects selected for a hatch,
+          FILLET of one polyline, constraints kept beside arcs, LAYISO's state in the drawing, setvar. C26: LISP writes to erased objects, no redo lost
+          after typed changes, MESH in STLOUT, inch layouts, tilted splines offset. C27: tables in pieces, sizes of solids, options of block parameters.
+          UIC: file tabs, transparency on the canvas. UID: long work stopped by Esc, modern input methods, the Start tab. Library G29 to G31
+          (GeometryHelper main b2142c9f: tables in pieces, primitives, solids in older DWGs). Whole check F3INT162, and a second one of everything its
+          cures touch: Unit 32 026 and with hidden fonts 32 023, 0 red; timing 324 and 321 of 325 (each red one green in the other run or alone, as on main
+          under load); Wpf 6 768 of 6 769, the last one turned and green; Python 1 926 twice; Mcp 1 163, Remote 606, Plugins 189 + 142, PyStubs 77,
+          Viewer 74 twice.
     - [x] (int161, 2026-12-27) C18: words of missing fonts, viewports kept per space. C19: dimensions (SCALE writes the new measurement, arrowheads,
           jogs, words that follow; 111 of 4 837 pictures unlike AutoCAD). C20: solids exploded, stretched, written as STL; undo states of 1 000 edits
           68 MB for 311. C21: words as cutting edges, STRETCH of 3D polylines and meshes, constraints. C22: boundaries of climbing lines, EXTEND hovers

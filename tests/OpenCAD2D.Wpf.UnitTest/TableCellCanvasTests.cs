@@ -249,50 +249,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(32.0, table.ColumnWidth(1), 6);
                     Assert.Equal("Column Width", model.Document.NextUndo.Name);
 
-                    // The stretch grips are triangles and the breaking grip grey; hovered, it says it is not offered.
+                    // The stretch grips and the breaking grip are triangles. AutoCAD 2021 offers the breaking grip breaking
+                    // enabled or not, so it is filled as the other grips.
                     int[] pixels = Pixels(canvas);
                     Point breaking = At(canvas, 60, -38);
-                    Assert.Equal(0x5B6573, Pixel(pixels, new Point(breaking.X, breaking.Y + 8)));
+                    Assert.Equal(GripShapes.DefaultGripRgb, Pixel(pixels, new Point(breaking.X, breaking.Y + 8)));
                 }
             );
-        }
-
-        /// <summary>The box (width, height) of the pixels near a colour within 30 pixels of a point; 0 by 0 where there are none.</summary>
-        private static Size Extent(int[] pixels, Point at, int colour)
-        {
-            int left = int.MaxValue,
-                right = int.MinValue,
-                top = int.MaxValue,
-                bottom = int.MinValue;
-
-            for (int y = (int)at.Y - 30; y <= (int)at.Y + 30; y++)
-            {
-                for (int x = (int)at.X - 30; x <= (int)at.X + 30; x++)
-                {
-                    if (x < 0 || y < 0 || x >= Width || y >= Height)
-                    {
-                        continue;
-                    }
-
-                    int rgb = pixels[y * Width + x] & 0xFFFFFF;
-                    int off =
-                        Math.Abs(((rgb >> 16) & 0xFF) - ((colour >> 16) & 0xFF))
-                        + Math.Abs(((rgb >> 8) & 0xFF) - ((colour >> 8) & 0xFF))
-                        + Math.Abs((rgb & 0xFF) - (colour & 0xFF));
-
-                    if (off > 60)
-                    {
-                        continue;
-                    }
-
-                    left = Math.Min(left, x);
-                    right = Math.Max(right, x);
-                    top = Math.Min(top, y);
-                    bottom = Math.Max(bottom, y);
-                }
-            }
-
-            return right < left ? new Size(0, 0) : new Size(right - left + 1, bottom - top + 1);
         }
 
         /// <summary>How many pixels in a row, from a point one step at a time, are near a colour.</summary>
@@ -374,12 +337,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     model.Document.Selection.Set(new[] { handle });
                     Point breaking = At(canvas, 60, -38);
+                    // The triangle runs from 4 to 12 pixels below the edge at the default size and to 20 at 10. It has the colour
+                    // of the grips, which the selected table's lines have too, so single pixels under the edge are read.
+                    Point near = new Point(breaking.X, breaking.Y + 9);
+                    Point far = new Point(breaking.X, breaking.Y + 17);
                     int[] pixels = Pixels(canvas);
-                    Size standard = Extent(pixels, breaking, 0x5B6573);
+                    Assert.Equal(GripShapes.DefaultGripRgb, Pixel(pixels, near));
+                    Assert.NotEqual(GripShapes.DefaultGripRgb, Pixel(pixels, far));
                     canvas.GripSize = 10;
-                    Size large = Extent(Pixels(canvas), breaking, 0x5B6573);
-                    Assert.True(large.Width > standard.Width + 4.0);
-                    Assert.True(large.Height > standard.Height + 4.0);
+                    Assert.Equal(GripShapes.DefaultGripRgb, Pixel(Pixels(canvas), far));
 
                     // The diamond of a cell, 7 pixels from its centre to a point at the default size, 11.7 at 10; 8 across and 1 down is inside only at 10.
                     canvas.GripSize = 5;
