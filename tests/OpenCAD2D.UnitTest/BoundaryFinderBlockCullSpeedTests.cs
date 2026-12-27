@@ -295,5 +295,87 @@ namespace OpenCAD2D.UnitTest
                     + " ms"
             );
         }
+
+        /// <summary>
+        /// A room 20 by 20 at (-60, -60) and 20 000 INSERTs of a block of a RAY along x and a line 5 long, 200 rows of 100
+        /// from (0, 0), 20 apart: the rays of a row lie along one another and none comes near the room. Given
+        /// <paramref name="across"/>, one more RAY runs through the room, from (-100, -50).
+        /// </summary>
+        private static CadDocument RoomBesideRays(bool across = false)
+        {
+            var db = new DxfDatabase("AC1027");
+            var ray = new DxfBlockTableRecord { Name = "R" };
+            db.BlockTable.Add(ray);
+            ray.AppendEntity(new DxfRay { BasePoint = new GeoPoint3(0, 0, 0), UnitDir = GeoVector3.XAxis });
+            ray.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(0, 5, 0)));
+
+            for (int i = 0; i < 20000; i++)
+            {
+                var at = new GeoPoint3(i % 100 * 20.0, i / 100 * 20.0, 0);
+                db.ModelSpace.AppendEntity(new DxfBlockReference(at, ray));
+            }
+
+            GeoPoint3[] corners =
+            {
+                new GeoPoint3(-60, -60, 0),
+                new GeoPoint3(-40, -60, 0),
+                new GeoPoint3(-40, -40, 0),
+                new GeoPoint3(-60, -40, 0),
+            };
+
+            for (int i = 0; i < 4; i++)
+            {
+                db.ModelSpace.AppendEntity(new DxfLine(corners[i], corners[(i + 1) % 4]));
+            }
+
+            if (across)
+            {
+                db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(-100, -50, 0), ray));
+            }
+
+            return CadDocument.From(db, "rays.dxf");
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void ARoomBeside20000BlocksOfARay_IsFoundWithoutCuttingTheRaysWithOneAnother()
+        {
+            CadDocument doc = RoomBesideRays();
+            var pick = new GeoPoint2(-50, -50);
+            DisplayBox? view = null;
+
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                doc,
+                doc.ModelSpace,
+                pick,
+                Tolerance.Default,
+                view
+            );
+            Assert.Equal(400.0, Assert.Single(found).Area, 6);
+
+            TimeSpan best = SpeedGuard.AssertWithin(0.95, () =>
+                CadBoundaryFinder.Find(doc, doc.ModelSpace, pick, Tolerance.Default, view)
+            );
+            _output.WriteLine(
+                "room beside 20 000 blocks of a ray: Find " + best.TotalMilliseconds.ToString("0") + " ms"
+            );
+        }
+
+        // The rays are left out only where none comes near: one that crosses the room still cuts it.
+        [Fact]
+        public void ARayThatCrossesTheRoomAmongThemStillCutsIt()
+        {
+            CadDocument doc = RoomBesideRays(across: true);
+
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                doc,
+                doc.ModelSpace,
+                new GeoPoint2(-50, -45),
+                Tolerance.Default,
+                null
+            );
+
+            Assert.Equal(200.0, Assert.Single(found).Area, 6);
+        }
     }
 }

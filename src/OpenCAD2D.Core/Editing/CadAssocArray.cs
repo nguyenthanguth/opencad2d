@@ -308,6 +308,14 @@ namespace OpenCAD2D
         internal double FirstAngle()
         {
             CadPathArray array = PathArray();
+
+            // A path that starts upright on a 3D polyline has a heading all the same.
+            if (Path is DxfPolyline3d solid && solid.PolyType == DxfPoly3dType.SimplePoly)
+            {
+                double[] legs = array.LegAngles(solid);
+                return legs.Length > 0 ? legs[0] : 0.0;
+            }
+
             double at = FromEnd ? PathLength : 0.0;
             at = Math.Min(Math.Max(at, 0.0), PathLength);
             GeoVector3 along = Path.GetFirstDerivative(Path.GetParameterAtDistance(at));

@@ -536,6 +536,14 @@ namespace OpenCAD2D
                     }
 
                     break;
+                case DxfPolygonMesh _:
+                case DxfPolyFaceMesh _:
+                    foreach (GeoPoint3 point in MeshPoints(entity))
+                    {
+                        Add(CadGripKind.Vertex, point.X, point.Y);
+                    }
+
+                    break;
                 case DxfFace face:
                     for (short i = 0; i < FaceCorners(face); i++)
                     {
@@ -856,6 +864,11 @@ namespace OpenCAD2D
             if (entity is DxfPolyline3d poly3dEntity)
             {
                 return DragPolyline3d(document, poly3dEntity, handle, gripIndex, to, property, was, went);
+            }
+
+            if (entity is DxfPolygonMesh || entity is DxfPolyFaceMesh)
+            {
+                return DragMesh(document, entity, handle, gripIndex, to, property, was, went);
             }
 
             if (entity is DxfFace faceEntity)

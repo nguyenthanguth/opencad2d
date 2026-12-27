@@ -81,7 +81,7 @@ namespace OpenCAD2D
 
             foreach (string handle in sorted)
             {
-                DxfEntity entity = document.FindEntity(handle);
+                DxfEntity entity = document.FindSelectable(handle);
 
                 if (entity != null)
                 {
@@ -131,6 +131,7 @@ namespace OpenCAD2D
             }
 
             var planned = new List<CadEditRecord>();
+            var attributes = new Dictionary<CadEditRecord, string>();
             DxfDatabase db = document.Database;
 
             for (int i = 0; i < entities.Count; i++)
@@ -153,6 +154,11 @@ namespace OpenCAD2D
                 if (!ChangesNothing(entities[i], label, value) && !IsShownWholeEnd(db, entities[i], label, value))
                 {
                     planned.Add(PlannedChange(document, entities[i], label, normal));
+
+                    if (entities[i] is DxfAttributeReference)
+                    {
+                        attributes[planned[planned.Count - 1]] = entities[i].Handle;
+                    }
                 }
             }
 
@@ -169,7 +175,8 @@ namespace OpenCAD2D
 
                 foreach (CadEditRecord record in planned)
                 {
-                    WriteOne(s, record, label, value, vertex, shares);
+                    attributes.TryGetValue(record, out string attribute);
+                    WriteOne(s, record, label, value, vertex, shares, attribute);
                 }
 
                 // An arrowhead block made by the row is drawn by an INSERT that named it before, as nothing.
@@ -261,10 +268,11 @@ namespace OpenCAD2D
             );
             int vertex = document.Selection.CurrentVertex;
             var planned = new List<CadEditRecord>();
+            var attributes = new Dictionary<CadEditRecord, string>();
 
             foreach (KeyValuePair<string, string> pair in sorted)
             {
-                DxfEntity entity = document.FindEntity(pair.Key);
+                DxfEntity entity = document.FindSelectable(pair.Key);
 
                 if (entity == null)
                 {
@@ -282,6 +290,11 @@ namespace OpenCAD2D
                 }
 
                 planned.Add(PlannedChange(document, entity, label, normal));
+
+                if (entity is DxfAttributeReference)
+                {
+                    attributes[planned[planned.Count - 1]] = entity.Handle;
+                }
             }
 
             return document.ApplyEdit("Properties", planned, s =>
@@ -290,7 +303,8 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < planned.Count; i++)
                 {
-                    WriteOne(s, planned[i], label, sorted[i].Value, vertex);
+                    attributes.TryGetValue(planned[i], out string attribute);
+                    WriteOne(s, planned[i], label, sorted[i].Value, vertex, attribute: attribute);
                 }
 
                 // An arrowhead block made by the row is drawn by an INSERT that named it before, as nothing.
@@ -338,7 +352,11 @@ namespace OpenCAD2D
         ) =>
             new CadEditRecord(
                 CadEditRecordKind.PropertyChanged,
-                entity.Handle,
+                // An attribute is of its block reference, which is what changes in the drawing.
+                entity is DxfAttributeReference attribute
+                && attribute.Owner is DxfBlockReference owner
+                    ? owner.Handle
+                    : entity.Handle,
                 label,
                 Read(document, entity, label),
                 normal
@@ -364,7 +382,8 @@ namespace OpenCAD2D
             string label,
             string value,
             int vertex,
-            CadPictureShares shares = null
+            CadPictureShares shares = null,
+            string attribute = null
         )
         {
             if (s.IsHandled(record.Handle))
@@ -372,7 +391,8 @@ namespace OpenCAD2D
                 return;
             }
 
-            DxfEntity entity = s.Document.FindEntity(record.Handle);
+            DxfEntity entity =
+                attribute == null ? s.Document.FindEntity(record.Handle) : s.Document.FindSelectable(attribute);
             Writer(s.Document, label, value, vertex, entity, out Action<DxfEntity> each, out _, shares);
 
             // A justified text, or an attribute a row of its tag changes, starts its baseline again where what drives that changed.
@@ -508,6 +528,12 @@ namespace OpenCAD2D
             CadPictureShares shares = null
         )
         {
+            // An attribute's Value row writes its words, as a text's Contents does.
+            if (label == "Value" && entity is DxfAttributeReference)
+            {
+                label = "Contents";
+            }
+
             _lunits = document.Database.Lunits;
             _aunits = document.Database.Aunits;
 
