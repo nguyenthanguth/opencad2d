@@ -81,5 +81,25 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void WithNoRightIndentTheLinesAfterTheFirstStayAtTheLeft() =>
             Assert.Equal(new[] { "6:" + X(10), "0:" + X(13), "0:" + X(7) }, Lines("3,r0", 28.0, Letters));
+
+        /// <summary>No line starts left of the box: a first-line indent or a left indent that would put it there puts it at 0.</summary>
+        [Fact]
+        public void ALineThatWouldStartLeftOfTheBoxStartsAtIt()
+        {
+            Assert.Equal(new[] { "0:" + X(9), "4:" + X(7), "4:" + X(7), "4:" + X(7) }, Lines("-3,l2", 20.0, Letters));
+            Assert.Equal(new[] { "0:" + X(12), "0:" + X(10), "0:" + X(8) }, Lines("-3,l2,r1", 28.0, Letters));
+            Assert.Equal(new[] { "2:" + X(10), "2:" + X(10), "0:x", "2:" + X(9) }, Lines("2,l-1,r2", 28.0, Letters));
+        }
+
+        /// <summary>A right indent below 0 gives the line no more room, and with a first-line indent the words still go in chunks.</summary>
+        [Fact]
+        public void ARightIndentBelowZeroIsZero()
+        {
+            Assert.Equal(new[] { "0:" + X(11), "0:" + X(11), "0:" + X(8) }, Lines("0,r-3", 24.0, Letters));
+            Assert.Equal(
+                new[] { "6:" + X(8), "6:" + X(8), "0:" + X(3), "6:" + X(8), "0:" + X(3) },
+                Lines("3,r-2", 24.0, Letters)
+            );
+        }
     }
 }

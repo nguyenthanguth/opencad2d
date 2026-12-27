@@ -1201,7 +1201,17 @@ namespace OpenCAD2D
             {
                 int firstLine = _lines.Count;
 
-                if (_width > 0.0 && format.Right > 0.0 && format.Indent != 0.0)
+                // As AutoCAD 2021 takes it, a right indent below 0 is 0, though with a first-line indent the words still go in
+                // chunks.
+                bool chunks = _width > 0.0 && format.Right != 0.0 && format.Indent != 0.0;
+
+                if (format.Right < 0.0)
+                {
+                    format = format.Copy();
+                    format.Right = 0.0;
+                }
+
+                if (chunks)
                 {
                     WrapInChunks(atoms, format, align, startsColumn);
                 }
@@ -1489,7 +1499,11 @@ namespace OpenCAD2D
                     StartsColumn = startsColumn,
                 };
                 double leftEdge = format.Left + (indented ? format.Indent : 0.0);
-                line.Left = double.IsNaN(leftEdge) || double.IsInfinity(leftEdge) ? format.Left : leftEdge;
+                // No line starts left of the box: 3 high with \pxi-3,l2; the first line is at 0, not 3 left of it.
+                line.Left = Math.Max(
+                    0.0,
+                    double.IsNaN(leftEdge) || double.IsInfinity(leftEdge) ? format.Left : leftEdge
+                );
                 line.InkRight = line.Left;
                 _lines.Add(line);
                 return line;

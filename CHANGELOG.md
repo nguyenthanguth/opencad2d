@@ -16,8 +16,12 @@ direction, style, width and height. The properties of an erased object are read,
 **FIXED.** `dumpallproperties` of a table failed with an internal error.
 
 **FIXED.** MTEXT lines of a paragraph with a right indent and a first-line indent start where AutoCAD 2021 starts them.
+No line starts left of the MTEXT's box, and a right indent below 0 is taken as 0.
 
 **FIXED.** `entnext` of an object erased before U and REDO gave an object no longer there, and `numberp: nil` after it.
+
+**CHANGED.** `"Columns" i "Width"` and `"Rows" i "Height"` of `setpropertyvalue` set that column or row and every one
+after it, and `getpropertyvalue` reads the last, as AutoCAD 2021 does.
 
 **FIXED.** OBJECTSCALE places the words of a justified TEXT at a new scale by their new height, as AutoCAD 2021 does;
 they started where those of the first scale did.
