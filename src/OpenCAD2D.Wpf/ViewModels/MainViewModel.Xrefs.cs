@@ -91,9 +91,9 @@ namespace OpenCAD2D.Wpf
 
             e.Handled = true;
 
-            using (CadProgressMeter meter = Progress.Start("Importing PDF"))
+            using (CadProgressMeter meter = Progress.Start("Importing PDF", null, true))
             {
-                RunStoppable(work, meter);
+                RunHeld(work, meter);
             }
         }
 

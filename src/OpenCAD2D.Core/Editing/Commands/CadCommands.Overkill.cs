@@ -240,6 +240,7 @@ namespace OpenCAD2D
         private static void OverkillRun(CadCommandContext c, CadOverkillSettings settings)
         {
             CadOverkillResult result = CadOverkill.Run(c, c.Selected, settings);
+
             c.Write(result.Duplicates.ToString(CultureInfo.InvariantCulture) + " duplicate(s) deleted");
 
             if (settings.CombinePartialOverlaps || settings.CombineEndToEnd)

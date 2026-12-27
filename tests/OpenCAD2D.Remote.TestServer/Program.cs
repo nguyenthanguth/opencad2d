@@ -181,7 +181,7 @@ namespace OpenCAD2D.Remote.TestServer
         /// <summary>Runs one console line under the gate, on the active drawing, and gives the line to answer with.</summary>
         private static string Answer(TestHost host, object gate, string word, string rest)
         {
-            if (word != "type" && word != "escape" && word != "window" && word != "switchonsave")
+            if (word != "type" && word != "escape" && word != "window" && word != "switchonsave" && word != "start")
             {
                 return "ERROR unknown command " + word;
             }
@@ -193,6 +193,12 @@ namespace OpenCAD2D.Remote.TestServer
                     if (word == "switchonsave")
                     {
                         host.SwitchOnSave = true;
+                        return "DONE";
+                    }
+
+                    if (word == "start")
+                    {
+                        host.ShowStart();
                         return "DONE";
                     }
 

@@ -418,10 +418,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                 (model, workspace, strip) =>
                 {
                     List<System.Windows.FrameworkElement> controls = BodyControls(Panel(strip, "Interface"));
-                    AssertControls(new[] { "Switch Windows|", "Layout Tabs|", "Drawings|" }, controls);
-                    Assert.All(controls, c => Assert.Equal(LargeHeight, c.ActualHeight, 0.5));
+                    AssertControls(new[] { "Switch Windows|", "File Tabs|", "Layout Tabs|", "Drawings|" }, controls);
+                    // Switch Windows stands large; the three toggles are a column of small buttons, so the tab is no wider.
+                    Assert.Equal(LargeHeight, controls[0].ActualHeight, 0.5);
+                    Assert.All(controls.Skip(1), c => Assert.Equal(22.0, c.ActualHeight, 0.5));
 
-                    var tabs = (ToggleButton)controls[1];
+                    var tabs = (ToggleButton)controls[2];
                     bool before = model.AreSpaceTabsShown;
 
                     try
@@ -459,16 +461,17 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Theory]
         [InlineData("FILETABCLOSE", "FILETAB")]
         [InlineData("_.filetabclose", "_filetab")]
-        public void FiletabShowsTheDrawingsListAndFiletabcloseHidesIt_AndFiletabstateReadsIt(string close, string open)
+        public void FiletabShowsTheFileTabsAndFiletabcloseHidesThem_AndFiletabstateReadsIt(string close, string open)
         {
             WithDrawings(1, (model, _) =>
             {
                 model.Execute(close);
-                Assert.False(model.IsFileListShown);
+                Assert.False(model.IsFileTabsShown);
+                Assert.True(model.IsFileListShown);
                 Assert.Equal(0, Convert.ToInt32(model.Session.Editor.GetVariable("FILETABSTATE")));
 
                 model.Execute(open);
-                Assert.True(model.IsFileListShown);
+                Assert.True(model.IsFileTabsShown);
                 Assert.Equal(1, Convert.ToInt32(model.Session.Editor.GetVariable("FILETABSTATE")));
 
                 CadSystemVariable variable = model.Session.Registry.FindVariable("FILETABSTATE");
@@ -484,9 +487,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 var model = new MainViewModel();
                 model.Execute("FILETABCLOSE");
-                Assert.False(model.IsFileListShown);
+                Assert.False(model.IsFileTabsShown);
                 model.Execute("FILETAB");
-                Assert.True(model.IsFileListShown);
+                Assert.True(model.IsFileTabsShown);
                 Assert.DoesNotContain(model.History, l => l.StartsWith("No drawing", StringComparison.Ordinal));
             });
         }

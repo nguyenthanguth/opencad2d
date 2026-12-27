@@ -165,6 +165,7 @@ namespace OpenCAD2D.Wpf
                 new StatusToggleViewModel("OTRACK", true),
                 new StatusToggleViewModel("OSNAP", true),
                 new StatusToggleViewModel("LWT", _settings.ShowLineWeights),
+                new StatusToggleViewModel("TPY", _settings.TransparencyDisplay),
                 new StatusToggleViewModel("SC", true),
                 new StatusToggleViewModel("QP", false),
             };
@@ -180,6 +181,7 @@ namespace OpenCAD2D.Wpf
             ApplyToggles();
             SyncStatusBarVisibility();
             StartWorkspaces();
+            SyncFileTabs();
             PropertyChanged += OnInputSourceChanged;
             PropertyChanged += (_, e) =>
             {
@@ -252,7 +254,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the line under the name of the app on the start screen.</summary>
         public string StartScreenText =>
-            NewDocumentOffer?.StartScreenText ?? "Open and edit any 2D drawing. No file is open.";
+            NewDocumentOffer?.StartScreenText ?? "Start a drawing, open one, or go on with one you opened before.";
 
         /// <summary>
         /// Ctrl+N: the new document an extension offers (<see cref="NewDocumentOffer"/>), else a new drawing from the default
@@ -3562,6 +3564,9 @@ namespace OpenCAD2D.Wpf
                 case "STLOUTRUN":
                     OnStoppableRunRequested(e, "Writing the STL file");
                     break;
+                case "LONGRUN":
+                    OnLongRunRequested(e);
+                    break;
                 case "PDFIMPORTRUN":
                     OnPdfImportRunRequested(e);
                     break;
@@ -3827,6 +3832,8 @@ namespace OpenCAD2D.Wpf
                     row.State = StateOf(file, file.Info(_extensions));
                 }
             }
+
+            SyncFileTabs();
         }
 
         /// <summary>The dot of a file: what its extension says, else edited while it has unsaved changes.</summary>
@@ -4786,6 +4793,8 @@ namespace OpenCAD2D.Wpf
             }
 
             RestoreFileSelection();
+            SyncFileTabs();
+            Raise(nameof(IsStartShown));
             Raise(nameof(AllChipText));
             Raise(nameof(DxfChipText));
             Raise(nameof(HasOwnFiles));

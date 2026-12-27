@@ -458,8 +458,8 @@ namespace OpenCAD2D.Wpf
             registry.Add(new CadCommand("QVDRAWINGCLOSE", c => RunWindow(() => IsFileListShown = false)));
             registry.Add(new CadCommand("QVLAYOUT", c => RunWindow(() => AreSpaceTabsShown = true)));
             registry.Add(new CadCommand("QVLAYOUTCLOSE", c => RunWindow(() => AreSpaceTabsShown = false)));
-            registry.Add(new CadCommand("FILETAB", c => RunWindow(() => IsFileListShown = true)));
-            registry.Add(new CadCommand("FILETABCLOSE", c => RunWindow(() => IsFileListShown = false)));
+            registry.Add(new CadCommand("FILETAB", c => RunWindow(() => IsFileTabsShown = true)));
+            registry.Add(new CadCommand("FILETABCLOSE", c => RunWindow(() => IsFileTabsShown = false)));
         }
 
         /// <summary>
@@ -531,13 +531,17 @@ namespace OpenCAD2D.Wpf
                     return true;
                 case "QVDRAWING":
                 case "QVD":
-                case "FILETAB":
                     IsFileListShown = true;
+                    return true;
+                case "FILETAB":
+                    IsFileTabsShown = true;
                     return true;
                 case "QVDRAWINGCLOSE":
                 case "QVDC":
-                case "FILETABCLOSE":
                     IsFileListShown = false;
+                    return true;
+                case "FILETABCLOSE":
+                    IsFileTabsShown = false;
                     return true;
                 case "QVLAYOUT":
                 case "QVL":

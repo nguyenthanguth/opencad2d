@@ -336,6 +336,12 @@ namespace OpenCAD2D
                 return null;
             }
 
+            // A flat helix is offset as its spline, and what it makes is a SPLINE, as AutoCAD 2021 gives it.
+            if (curve is DxfHelix helix)
+            {
+                curve = helix.Spline;
+            }
+
             GeoPoint3 at = P3(side);
             IReadOnlyList<DxfCurve> made;
 

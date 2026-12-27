@@ -634,6 +634,14 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // Ctrl+Tab and Ctrl+Shift+Tab, Ctrl+F6: the next and previous drawing, the Start tab passed over.
+            if ((key == Key.Tab || key == Key.F6) && (Modifiers & ~ModifierKeys.Shift) == ModifierKeys.Control)
+            {
+                _model.NextDrawing((Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1);
+                e.Handled = true;
+                return;
+            }
+
             // Delete, Enter, the arrows and Ctrl+X, C and V of a palette's list are the list's.
             if (IsPaletteListKey(key, Modifiers))
             {
@@ -1184,6 +1192,14 @@ namespace OpenCAD2D.Wpf
         protected override void OnPreviewDrop(DragEventArgs e)
         {
             base.OnPreviewDrop(e);
+
+            // Explorer drops through OLE, which a work that draws the window lets in: nothing is opened or inserted into it.
+            if (_model?.IsSaving == true)
+            {
+                e.Effects = DragDropEffects.None;
+                e.Handled = true;
+                return;
+            }
 
             if (e.Data.GetDataPresent(DataFormats.FileDrop) && !IsOverPythonTranscript(e.OriginalSource))
             {
@@ -2047,7 +2063,8 @@ namespace OpenCAD2D.Wpf
                 return w;
             }
 
-            return string.Equals(name, "LineWeight", StringComparison.OrdinalIgnoreCase) ? 38.0
+            return string.Equals(name, "LineWeight", StringComparison.OrdinalIgnoreCase) || name == "Transparency"
+                    ? 38.0
                 : name == "Workspace Switching" ? 34.0
                 : 22.0;
         }

@@ -23,6 +23,7 @@ namespace OpenCAD2D
         private readonly CadDocument _document;
         private readonly DxfMText _text;
         private readonly CadMTextMask _initialMask;
+        private readonly bool _isCell;
         private CadMTextLayout _layout;
         private CadMTextFrame _frame;
         private IReadOnlyList<DisplayItem2> _parts = Array.Empty<DisplayItem2>();
@@ -44,6 +45,8 @@ namespace OpenCAD2D
             {
                 throw new ArgumentNullException(nameof(edit));
             }
+
+            _isCell = edit.IsTableCell;
 
             if (edit.Handle != null && document.FindEntity(edit.Handle) is DxfMText mtext && !mtext.IsErased)
             {
@@ -183,7 +186,25 @@ namespace OpenCAD2D
                 _text.LineSpacingFactor = lineSpacing;
             }
 
-            _layout = _document.EditorLayoutOf(_text, editor.Content);
+            CadMTextContent shown = editor.ShownContentIn(
+                (letters, look) => _document.LookOfComposed(_text, letters, look)
+            );
+            _layout = _document.EditorLayoutOf(_text, shown);
+
+            // In a table cell the letters being composed may widen past it until finished: they wrap nothing.
+            if (_isCell && editor.Composing.Length > 0 && _text.Width > 0.0)
+            {
+                int lineCount = _document.EditorLayoutOf(_text, editor.Content).Places.Lines.Count;
+
+                if (_layout.Places.Lines.Count > lineCount)
+                {
+                    double cell = _text.Width;
+                    _text.Width = 0.0;
+                    _layout = _document.EditorLayoutOf(_text, shown);
+                    _text.Width = cell;
+                }
+            }
+
             _parts = _document.EditorParts(_text, _layout, rgb, layerRgb);
             CadMTextLayout.PlaceMap map = _layout.Places;
             int lines = map.Lines.Count;

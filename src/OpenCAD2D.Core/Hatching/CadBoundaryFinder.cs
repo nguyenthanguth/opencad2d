@@ -207,6 +207,7 @@ namespace OpenCAD2D
 
                 foreach (CurveSource curve in curves)
                 {
+                    CadProgressMeter.Current?.ThrowIfCancelled();
                     if (
                         curve.IsClosed
                         && curve.MinX - tol <= point.X
@@ -228,6 +229,7 @@ namespace OpenCAD2D
 
                     foreach (CurveSource curve in enclosingCurves)
                     {
+                        CadProgressMeter.Current?.ThrowIfCancelled();
                         if (curve.MinX < minX)
                             minX = curve.MinX;
                         if (curve.MinY < minY)
@@ -243,6 +245,7 @@ namespace OpenCAD2D
 
                     foreach (Raw raw in plainRaws)
                     {
+                        CadProgressMeter.Current?.ThrowIfCancelled();
                         if (
                             !(
                                 raw.MaxX < curveSearchBox.MinX - tol
@@ -261,6 +264,7 @@ namespace OpenCAD2D
                     {
                         foreach (DxfBlockReference insert in deferredInserts)
                         {
+                            CadProgressMeter.Current?.ThrowIfCancelled();
                             if (InsertMayOverlapBox(insert, curveSearchBox, tol, blockBoxCache))
                             {
                                 isolated = false;
@@ -275,6 +279,7 @@ namespace OpenCAD2D
 
                         foreach (CurveSource curve in curves)
                         {
+                            CadProgressMeter.Current?.ThrowIfCancelled();
                             if (
                                 !(
                                     curve.MaxX < curveSearchBox.MinX - tol
@@ -346,6 +351,7 @@ namespace OpenCAD2D
 
                     foreach (DxfBlockReference insert in deferredInserts)
                     {
+                        CadProgressMeter.Current?.ThrowIfCancelled();
                         if (InsertMayOverlapBox(insert, searchBox, tol, blockBoxCache))
                         {
                             overlappingInserts.Add(insert);
@@ -356,6 +362,7 @@ namespace OpenCAD2D
 
                     foreach (CurveSource curve in curves)
                     {
+                        CadProgressMeter.Current?.ThrowIfCancelled();
                         if (
                             !(
                                 curve.MaxX < searchBox.MinX - tol
@@ -375,6 +382,7 @@ namespace OpenCAD2D
 
                         foreach (Raw raw in plainRaws)
                         {
+                            CadProgressMeter.Current?.ThrowIfCancelled();
                             if (
                                 !(
                                     raw.MaxX < searchBox.MinX - tol
@@ -510,6 +518,7 @@ namespace OpenCAD2D
 
             foreach (Cycle cycle in cycles)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 // The outline of each other group of connected objects that lies inside the outer loop is an island.
                 if (cycle.Area < -tol * tol && cycle.Component != outer.Component)
                 {
@@ -574,6 +583,7 @@ namespace OpenCAD2D
 
             foreach (CadBoundaryLoop found in loops)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 if (!found.IsTextbox)
                 {
                     found.Seed = point;
@@ -900,6 +910,7 @@ namespace OpenCAD2D
 
             foreach (CadBoundaryLoop loop in loops)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 if (loop.Depth == 0 && loop.Sources.Count == 1 && loop.Outline.Count > 0)
                 {
                     double minX = double.MaxValue;
@@ -930,6 +941,7 @@ namespace OpenCAD2D
 
             foreach (CadBoundaryLoop island in loops)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 if (
                     island.Depth > 1
                     || !island.Selected
@@ -1093,6 +1105,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 indices.Add(new OutlineIndex(loops[i].Outline));
             }
 
@@ -1123,6 +1136,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 int depth = baseDepth;
                 double area = loops[i].Area;
                 OutlineIndex inner = indices[i];
@@ -1689,6 +1703,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 vertices[i] = pts[i];
                 bulges[i] = rawBulges[i];
             }
@@ -1914,6 +1929,7 @@ namespace OpenCAD2D
             {
                 for (int i = 0; i < count; i++)
                 {
+                    CadProgressMeter.Current?.ThrowIfCancelled();
                     GeoPoint3 a = starts[i];
                     GeoPoint3 b = ends[i];
 
@@ -2007,6 +2023,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 startNode[i] = MergeNode(starts[i]);
                 endNode[i] = MergeNode(ends[i]);
             }
@@ -2033,6 +2050,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 active[i] = true;
                 int a = startNode[i];
                 int b = endNode[i];
@@ -2050,6 +2068,7 @@ namespace OpenCAD2D
 
             for (int v = 0; v < nodeCount; v++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 if (degree[v] == 1)
                 {
                     loose.Enqueue(v);
@@ -2124,6 +2143,7 @@ namespace OpenCAD2D
             // An open curve whose own endpoints meet forms a single-curve loop directly.
             for (int e = 0; e < count; e++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 if (active[e] && startNode[e] == endNode[e])
                 {
                     loops.Add(new List<(int Index, bool Reversed)> { (e, false) });
@@ -2158,6 +2178,7 @@ namespace OpenCAD2D
 
             for (int e = 0; e < count; e++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 if (!active[e])
                 {
                     continue;
@@ -2179,6 +2200,7 @@ namespace OpenCAD2D
 
             for (int v = 0; v < nodeCount; v++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 List<int> list = outgoing[v];
 
                 if (list == null)
@@ -2228,6 +2250,7 @@ namespace OpenCAD2D
 
                     foreach (List<int> group in groups)
                     {
+                        CadProgressMeter.Current?.ThrowIfCancelled();
                         if (group.Count == 1)
                         {
                             list.Add(group[0]);
@@ -2265,6 +2288,7 @@ namespace OpenCAD2D
 
                         foreach (List<int> subGroup in subGroups)
                         {
+                            CadProgressMeter.Current?.ThrowIfCancelled();
                             if (subGroup.Count > 1)
                             {
                                 subGroup.Sort(
@@ -2297,6 +2321,7 @@ namespace OpenCAD2D
 
             for (int start = 0; start < halfCount; start++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 if (!active[start >> 1] || visited[start])
                 {
                     continue;
@@ -2402,6 +2427,7 @@ namespace OpenCAD2D
 
             foreach ((_, _, List<(int Index, bool Reversed)> chain) in candidates)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 loops.Add(chain);
             }
 
@@ -2435,6 +2461,7 @@ namespace OpenCAD2D
 
             for (int first = 0; first < count; first++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 if (!active[first] || consumed[first])
                 {
                     continue;
@@ -2566,6 +2593,7 @@ namespace OpenCAD2D
             // Leftover open polylines become NotClosed loops; other unclosed curves are rejected and counted.
             for (int i = 0; i < count; i++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 if (consumed[i])
                 {
                     continue;
@@ -3941,6 +3969,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 GeoPoint3 p = pointAt(i);
                 double bulge = bulgeAt(i);
                 double x0 = p.X;
@@ -4009,6 +4038,7 @@ namespace OpenCAD2D
 
             foreach (Cycle cycle in cycles)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 if (
                     cycle.Area > tol * tol
                     && Inside(cycle.Outline, point)
@@ -4304,6 +4334,7 @@ namespace OpenCAD2D
 
             foreach (DxfEntity entity in space.Block)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 if (
                     !entity.Visible
                     || hidden.Contains(entity.Layer ?? "0")
@@ -4319,6 +4350,7 @@ namespace OpenCAD2D
                     {
                         foreach (DxfEntity word in WordsIn(entity))
                         {
+                            CadProgressMeter.Current?.ThrowIfCancelled();
                             if (!hasWithin || CoarseTextMayOverlapBox(word, within.Value, tol))
                             {
                                 textEntities.Add((word, entity.Handle));
@@ -4362,6 +4394,7 @@ namespace OpenCAD2D
                     // polyline whose far side is off the screen still closes.
                     for (int i = before; i < raws.Count && !shown; i++)
                     {
+                        CadProgressMeter.Current?.ThrowIfCancelled();
                         Raw raw = raws[i];
                         shown = !(
                             raw.MaxX < box.MinX - tol
@@ -4373,6 +4406,7 @@ namespace OpenCAD2D
 
                     for (int i = curvesBefore; i < curves.Count && !shown; i++)
                     {
+                        CadProgressMeter.Current?.ThrowIfCancelled();
                         CurveSource curve = curves[i];
                         shown = !(
                             curve.MaxX < box.MinX - tol
@@ -4965,6 +4999,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 GeoPoint3 from = corners[i];
                 GeoPoint3 to = corners[(i + 1) % corners.Count];
 
@@ -5539,6 +5574,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 Raw r = raws[i];
                 minX[i] = r.MinX;
                 maxX[i] = r.MaxX;
@@ -5559,6 +5595,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 CurveSource c = curves[i];
                 minX[i] = c.MinX;
                 maxX[i] = c.MaxX;
@@ -5579,6 +5616,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 if (minX[i] < allMinX)
                     allMinX = minX[i];
                 if (maxX[i] > allMaxX)
@@ -6471,6 +6509,7 @@ namespace OpenCAD2D
                     {
                         for (int i = 0; i < alreadyCutPrefix; i++)
                         {
+                            CadProgressMeter.Current?.ThrowIfCancelled();
                             raws[i].Cuts.Clear();
                         }
 
@@ -6489,6 +6528,7 @@ namespace OpenCAD2D
 
                 foreach (Raw raw in raws)
                 {
+                    CadProgressMeter.Current?.ThrowIfCancelled();
                     List<KeyValuePair<double, GeoPoint2>> cuts;
 
                     // An edge nothing cuts, nearly every edge of a long chain, is its start and its end.
@@ -6525,6 +6565,7 @@ namespace OpenCAD2D
 
                     for (int i = 1; i < cuts.Count; i++)
                     {
+                        CadProgressMeter.Current?.ThrowIfCancelled();
                         int next = Node(cuts[i].Value);
 
                         if (next == last)
@@ -7085,6 +7126,7 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < _nodes.Count; i++)
                 {
+                    CadProgressMeter.Current?.ThrowIfCancelled();
                     outgoing[i] = new List<int>();
                 }
 
@@ -7092,6 +7134,7 @@ namespace OpenCAD2D
 
                 for (int p = 0; p < _pieces.Count; p++)
                 {
+                    CadProgressMeter.Current?.ThrowIfCancelled();
                     if (_pieces[p].Removed)
                     {
                         continue;
@@ -7099,6 +7142,7 @@ namespace OpenCAD2D
 
                     for (int side = 0; side < 2; side++)
                     {
+                        CadProgressMeter.Current?.ThrowIfCancelled();
                         int half = 2 * p + side;
                         outgoing[From(half)].Add(half);
                         keys[half] = Leaving(half);
@@ -7107,6 +7151,7 @@ namespace OpenCAD2D
 
                 foreach (List<int> ways in outgoing)
                 {
+                    CadProgressMeter.Current?.ThrowIfCancelled();
                     ways.Sort(
                         (x, y) =>
                             keys[x][0] != keys[y][0] ? keys[x][0].CompareTo(keys[y][0])
@@ -7121,6 +7166,7 @@ namespace OpenCAD2D
 
                 for (int start = 0; start < used.Length; start++)
                 {
+                    CadProgressMeter.Current?.ThrowIfCancelled();
                     if (used[start] || _pieces[start / 2].Removed)
                     {
                         continue;

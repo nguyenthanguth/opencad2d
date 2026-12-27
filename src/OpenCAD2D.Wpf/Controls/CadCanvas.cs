@@ -490,6 +490,9 @@ namespace OpenCAD2D.Wpf
             Focusable = true;
             FocusVisualStyle = null;
             ClipToBounds = true;
+
+            // Commands are typed as letters over the canvas: no input method composes them.
+            InputMethod.SetIsInputMethodEnabled(this, false);
             Cursor = IdleCursor;
             _ghost.Letters = text => _renderer.LetterRings(text, Options);
 
@@ -6666,6 +6669,19 @@ namespace OpenCAD2D.Wpf
             }
 
             System.Windows.Controls.ContextMenu menu = CadMenus.Make(items);
+
+            // The row under the cursor, or chosen by the arrow keys, highlights its object, as AutoCAD 2021's list does.
+            for (int i = 0; i < menu.Items.Count && i < handles.Count; i++)
+            {
+                if (menu.Items[i] is System.Windows.Controls.MenuItem row)
+                {
+                    string shown = handles[i];
+                    row.MouseEnter += (_, __) => SetHover(shown);
+                    row.GotKeyboardFocus += (_, __) => SetHover(shown);
+                }
+            }
+
+            menu.Closed += (_, __) => ClearPreview();
 
             if (SelectionCyclingTitleBar)
             {

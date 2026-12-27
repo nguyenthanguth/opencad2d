@@ -659,6 +659,14 @@ namespace OpenCAD2D
         private static bool Cornerable(CadCommandContext c, string handle, bool fillet)
         {
             DxfEntity entity = c.Document.FindEntity(handle);
+
+            if (entity is DxfHelix)
+            {
+                // AutoCAD 2021's words for a helix.
+                c.Write(fillet ? "Unable to fillet curves." : "Cannot chamfer between these two entities.");
+                return false;
+            }
+
             bool kind =
                 entity is DxfLine
                 || entity is DxfPolyline

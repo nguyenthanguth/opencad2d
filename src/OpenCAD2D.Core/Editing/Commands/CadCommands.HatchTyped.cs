@@ -89,18 +89,24 @@ namespace OpenCAD2D
                 if (c.Input.IsPoint)
                 {
                     GeoPoint2 inside = c.Input.Point;
-                    IReadOnlyList<CadBoundaryLoop> Looked(IReadOnlyCollection<string> among) =>
-                        CadBoundaryFinder.Find(
-                            c.Document,
-                            c.Space,
-                            inside,
-                            c.Session.Tolerance,
-                            c.Session.WorkView?.VisibleBox,
-                            among,
-                            settings.GapTolerance,
-                            GapPixel(c),
-                            climb: ClimbAllowed(c.Session)
-                        );
+                    IReadOnlyList<CadBoundaryLoop> Looked(IReadOnlyCollection<string> among)
+                    {
+                        using (c.LongWork("Hatching"))
+                        {
+                            return CadBoundaryFinder.Find(
+                                c.Document,
+                                c.Space,
+                                inside,
+                                c.Session.Tolerance,
+                                c.Session.WorkView?.VisibleBox,
+                                among,
+                                settings.GapTolerance,
+                                GapPixel(c),
+                                climb: ClimbAllowed(c.Session)
+                            );
+                        }
+                    }
+
                     IReadOnlyList<CadBoundaryLoop> loops;
 
                     if (run.Candidates == null)

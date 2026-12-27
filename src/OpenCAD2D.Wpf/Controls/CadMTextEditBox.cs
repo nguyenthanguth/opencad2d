@@ -40,7 +40,7 @@ namespace OpenCAD2D.Wpf
     /// a new paragraph.
     /// </para>
     /// </remarks>
-    public sealed class CadMTextEditBox : FrameworkElement
+    public sealed partial class CadMTextEditBox : FrameworkElement
     {
         /// <summary>The space between the frame and the words, in device-independent pixels.</summary>
         public const double Pad = 6.0;
@@ -128,6 +128,7 @@ namespace OpenCAD2D.Wpf
             Focusable = true;
             FocusVisualStyle = null;
             Cursor = Cursors.IBeam;
+            HearTextCompositions();
             _tipTimer.Tick += (s, e) =>
             {
                 _tipTimer.Stop();
@@ -335,12 +336,23 @@ namespace OpenCAD2D.Wpf
             {
                 // The mask under everything, the selection over it, then the frame and the words as the canvas draws them.
                 DrawWords(dc);
-                DrawSpelling(dc);
 
-                if (IsKeyboardFocused && _model.Editor.SelectionLength == 0)
+                if (IsComposing)
                 {
-                    int caret = _model.Editor.Caret;
-                    int line = CaretLineNow();
+                    DrawComposition(dc);
+                }
+                else
+                {
+                    DrawSpelling(dc);
+                }
+
+                if (IsKeyboardFocused && (IsComposing || _model.Editor.SelectionLength == 0))
+                {
+                    // While letters are composed the caret stands among them where the input method puts it.
+                    int caret = IsComposing
+                        ? _model.Editor.SelectionStart + _model.Editor.ComposingCaret
+                        : _model.Editor.Caret;
+                    int line = IsComposing ? _layout.LineOfPlace(caret) : CaretLineNow();
                     double x = PixelX(
                         line == _layout.LineOfPlace(caret) ? _layout.XOf(caret) : _layout.RightOf(caret - 1)
                     );
@@ -361,6 +373,7 @@ namespace OpenCAD2D.Wpf
         protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
         {
             base.OnGotKeyboardFocus(e);
+            HearInputMethod();
             InvalidateVisual();
         }
 
@@ -368,6 +381,7 @@ namespace OpenCAD2D.Wpf
         protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
         {
             base.OnLostKeyboardFocus(e);
+            LeaveInputMethod();
             InvalidateVisual();
         }
 
@@ -376,6 +390,7 @@ namespace OpenCAD2D.Wpf
         {
             base.OnMouseDown(e);
             Focus();
+            FinishComposition();
 
             if (_model == null)
             {
@@ -589,7 +604,11 @@ namespace OpenCAD2D.Wpf
         {
             base.OnTextInput(e);
 
-            if (_model != null && !string.IsNullOrEmpty(e.Text) && !char.IsControl(e.Text[0]))
+            if (EndsComposition(e))
+            {
+                e.Handled = true;
+            }
+            else if (_model != null && !string.IsNullOrEmpty(e.Text) && !char.IsControl(e.Text[0]))
             {
                 _model.Editor.Type(e.Text);
                 e.Handled = true;
@@ -620,6 +639,11 @@ namespace OpenCAD2D.Wpf
             if (editor == null)
             {
                 return false;
+            }
+
+            if (HandleComposingKey(key))
+            {
+                return true;
             }
 
             bool shift = (modifiers & ModifierKeys.Shift) != 0;
@@ -1175,6 +1199,16 @@ namespace OpenCAD2D.Wpf
         private void DrawWords(DrawingContext dc)
         {
             double top = Top;
+
+            // The selection gives way to the letters composed over it.
+            if (IsComposing)
+            {
+                ForgetRecord();
+                DrawFills(dc);
+                DrawLinesAndText(dc);
+                SwapFrames();
+                return;
+            }
 
             if (_drawnLayoutNumber != _layoutNumber || _drawnScale != _pixelsPerUnit || _drawnTop != top)
             {

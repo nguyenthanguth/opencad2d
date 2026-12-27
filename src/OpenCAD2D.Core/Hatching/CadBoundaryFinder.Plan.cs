@@ -325,6 +325,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 starts[i] = new GeoPoint3(pieces[i].Start.X, pieces[i].Start.Y, (pieces[i].StartZ - low) * scale);
                 ends[i] = new GeoPoint3(pieces[i].End.X, pieces[i].End.Y, (pieces[i].EndZ - low) * scale);
             }

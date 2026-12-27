@@ -2435,6 +2435,8 @@ namespace OpenCAD2D
                     return "3D Polyline";
                 case DxfSpline _:
                     return "Spline";
+                case DxfHelix _:
+                    return "Helix";
                 case DxfLeader _:
                     return "Leader";
                 case DxfXline _:

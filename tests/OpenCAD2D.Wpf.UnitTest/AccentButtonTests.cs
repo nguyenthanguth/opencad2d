@@ -46,13 +46,14 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheStartScreensOpenButton_StaysBlueUnderTheMouse()
+        public void TheStartScreensNewButton_StaysBlueUnderTheMouse()
         {
             OnSta(() =>
             {
                 ResourceDictionary theme = Theme();
                 var workspace = new CadWorkspace();
-                AssertAccentButton(theme, (Style)workspace.FindResource("PrimaryButton"));
+                var start = (CadStartTab)workspace.FindName("StartScreenScroll");
+                AssertAccentButton(theme, (Style)start.FindResource("StartPrimary"));
             });
         }
 

@@ -105,6 +105,7 @@ namespace OpenCAD2D.Wpf
             }
 
             opening.Cancel.Cancel();
+            opening.Meter.Cancel();
 
             // Let go at once: the app may be ending, and the worker's read does not need the hold.
             opening.LetGo();
@@ -229,7 +230,7 @@ namespace OpenCAD2D.Wpf
         private void Begin(Opening started)
         {
             string full = started.Path;
-            started.Meter = Progress.Start("Opening " + System.IO.Path.GetFileName(full));
+            started.Meter = Progress.Start("Opening " + System.IO.Path.GetFileName(full), null, true);
             _opening = started;
             RaiseOpening();
             CancellationToken stop = started.Cancel.Token;
@@ -395,6 +396,8 @@ namespace OpenCAD2D.Wpf
             document.Fonts = _settings.ToFonts(SkiaCanvasRenderer.HasFamily);
             document.SupportFolders = _settings.SupportSearchFolders;
             document.PlotStyleFolder = PlotStyleFolder;
+            // Set before the display is made: set as the drawing is shown, it would draw the whole drawing a second time there.
+            document.TransparencyDisplay = _settings.TransparencyDisplay;
             var said = new List<string>();
             EventHandler<CadFontMissingEventArgs> keep = (s, e) =>
             {

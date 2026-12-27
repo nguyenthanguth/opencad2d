@@ -236,6 +236,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                     _ = PackUriHelper.UriSchemePack;
                     var model = new MainViewModel();
                     Assert.True(model.Open(room));
+                    // Without the file tabs, whose 28 pixels leave the band 96 long: the angle, 58 from the base point either way, is
+                    // then no nearer to it than to the other end.
+                    model.IsFileTabsShown = false;
                     var workspace = new CadWorkspace { DataContext = model };
                     Lay(workspace);
                     model.Execute("LINE");

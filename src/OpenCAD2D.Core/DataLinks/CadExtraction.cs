@@ -267,6 +267,9 @@ namespace OpenCAD2D
 
                 foreach (DxfEntity entity in space.Block)
                 {
+                    CadProgressMeter.Current?.MeterProgress();
+                    CadProgressMeter.Current?.ThrowIfCancelled();
+
                     if (entity.IsErased || (chosen != null && !chosen.Contains(entity.Handle)))
                     {
                         continue;
@@ -498,6 +501,7 @@ namespace OpenCAD2D
 
             foreach (Found item in chosen)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 var row = new Dictionary<string, object>(StringComparer.Ordinal) { [NameKey] = item.Type };
 
                 foreach (KeyValuePair<CadExtractionProperty, object> value in ValuesOf(item))
