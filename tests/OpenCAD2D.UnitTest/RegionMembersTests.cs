@@ -105,6 +105,105 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain("Centroid", printed);
         }
 
+        [Fact]
+        public void DumpObject_ShowsTheRegionsMembers()
+        {
+            Drawing(out CadCommandSession session);
+            int from = session.History.Count;
+
+            Run(session, "(vlax-dump-object o)");
+
+            string printed = string.Join("\n", session.History.Skip(from));
+            Assert.Contains("Area (RO) = 100.0", printed);
+            Assert.Contains("Centroid (RO) = ", printed);
+            Assert.Contains("Normal (RO) = ", printed);
+            Assert.Contains("Perimeter (RO) = 40.0", printed);
+        }
+
+        // Two faces, each with a hole, one region: 30 by 20 less a circle of radius 4, and 20 by 10 less one of radius 2.
+        private static CadCommandSession Bodies()
+        {
+            CadDocument document = CadDocument.From(new DxfDatabase("AC1032"), "bodies.dxf");
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(
+                session,
+                "(progn (defun one (x y w h cx cy rad / a) (command \"RECTANG\" (list x y) (list (+ x w) (+ y h))) (command \"REGION\" (entlast) \"\") (setq a (entlast)) (command \"CIRCLE\" (list cx cy) rad) (command \"REGION\" (entlast) \"\") (command \"SUBTRACT\" a \"\" (entlast) \"\") a) (princ))",
+                "(progn (setq a (one 0 0 30 20 22 10 4) b (one 50 0 20 10 60 5 2)) (command \"UNION\" a b \"\") (princ))",
+                "(progn (vl-load-com) (setq r (entlast) o (vlax-ename->vla-object r)) (princ))"
+            );
+            return session;
+        }
+
+        [Fact]
+        public void ARegionOfSeveralBodiesWithHoles_HasTheirSumAndOneCentroid()
+        {
+            CadCommandSession session = Bodies();
+
+            Assert.Equal("\"737.168147\"", Value(session, "(rtos (vla-get-Area o) 2 6)"));
+            Assert.Equal("\"197.699112\"", Value(session, "(rtos (vla-get-Perimeter o) 2 6)"));
+            Assert.Equal("\"25.964466 8.728691\"", Value(session, Pair));
+            Run(session, "(command \"UCS\" \"Z\" \"90\")");
+            Assert.Equal("\"8.728691 -25.964466\"", Value(session, Pair));
+        }
+
+        private const string Pair = "(apply '(lambda (x y) (strcat (rtos x 2 6) \" \" (rtos y 2 6))) " + Centroid + ")";
+
+        [Fact]
+        public void ATiltedRegion_HasNoCentroidInTheWorldUcs()
+        {
+            // 30 by 20 less a circle of radius 4 at (22, 10), turned 30 degrees about the X axis.
+            var normal = new GeoVector3(0, -0.5, Math.Sqrt(0.75));
+            var database = new DxfDatabase("AC1032");
+            var outline = new DxfPolyline { Closed = true, Normal = normal };
+
+            foreach ((double x, double y) in new[] { (0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0) })
+            {
+                outline.AddVertexAt(outline.NumberOfVertices, new GeoPoint2(x, y), 0, 0, 0);
+            }
+
+            database.ModelSpace.AppendEntity(outline);
+            database.ModelSpace.AppendEntity(new DxfCircle(new GeoPoint3(22, 10 * Math.Sqrt(0.75), 5), normal, 4));
+            CadDocument document = CadDocument.From(database, "tilted.dxf");
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(
+                session,
+                "(progn (command \"REGION\" (ssget \"_X\") \"\") (princ))",
+                "(progn (setq a (ssname (ssget \"_X\") 0) b (ssname (ssget \"_X\") 1)) (vl-load-com) (if (< (vla-get-Area (vlax-ename->vla-object a)) (vla-get-Area (vlax-ename->vla-object b))) (setq r b b a a r)) (command \"SUBTRACT\" a \"\" b \"\") (princ))",
+                "(progn (setq r a o (vlax-ename->vla-object r)) (princ))"
+            );
+
+            Assert.Equal("\"549.734518\"", Value(session, "(rtos (vla-get-Area o) 2 6)"));
+            Assert.Equal("\"125.132741\"", Value(session, "(rtos (vla-get-Perimeter o) 2 6)"));
+            Assert.EndsWith("Region is not on the UCS plane", Value(session, "(vla-get-Centroid o)"));
+        }
+
+        [Fact]
+        public void TheFields_FollowTheRegionAtTheNextRegen()
+        {
+            CadDocument document = Drawing(out CadCommandSession session);
+            DxfUnknownEntity region = document.ModelSpace.Block.OfType<DxfUnknownEntity>().Single();
+            var text = new DxfMText
+            {
+                Contents = "x",
+                Location = new GeoPoint3(0, 0, 0),
+                TextHeight = 2.5,
+            };
+            document.Database.ModelSpace.AppendEntity(text);
+            CadFields.Set(
+                text,
+                "%<\\AcObjProp Object(%<\\_ObjId " + Convert.ToUInt64(region.Handle, 16) + ">%).Centroid>%",
+                CadCommands.FieldContext(session, CadFieldContexts.Demand)
+            );
+
+            Run(session, "(command \"MOVE\" r \"\" \"0,0\" \"100,0\")", "REGEN");
+
+            Assert.Equal("115.000000, 25.000000", text.Contents);
+            Run(session, "(command \"MOVE\" r \"\" \"100,0\" \"0,0\")", "REGEN");
+            Assert.Equal("15.000000, 25.000000", text.Contents);
+        }
+
         [Theory]
         [InlineData(null, "", "15.000000, 25.000000")]
         [InlineData(null, " \\f \"%lu2%pr2\"", "15.00, 25.00")]

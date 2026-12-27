@@ -20,6 +20,8 @@ namespace OpenCAD2D
         {
             private List<Cycle> _plain;
             private List<Cycle> _full;
+            private List<CurveSource> _curvesTraced;
+            private List<Cycle> _curveCycles;
             private List<(DxfEntity Entity, string Source)> _fullTexts;
 
             private Scene(
@@ -149,6 +151,25 @@ namespace OpenCAD2D
                 }
 
                 return _plain;
+            }
+
+            /// <summary>
+            /// The faces of some curves alone. Those traced last are kept, for the cursor that moves about inside a wheel of
+            /// 1,000 teeth: it is traced once and not on every move, which took it past 0.1 s.
+            /// </summary>
+            internal List<Cycle> CurveCycles(List<CurveSource> curves)
+            {
+                if (_curvesTraced == null || !_curvesTraced.SequenceEqual(curves))
+                {
+                    var raws = new List<Raw>(curves.Count * CurvePoints);
+                    EmitCurveRaws(curves, raws, Tolerance, Tol);
+                    var graph = new Graph(Tol);
+                    graph.Build(raws, 0.0, 0.0);
+                    _curveCycles = graph.Trace();
+                    _curvesTraced = curves;
+                }
+
+                return _curveCycles;
             }
 
             /// <summary>

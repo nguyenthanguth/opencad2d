@@ -88,9 +88,61 @@ namespace OpenCAD2D
         /// teeth, and a point 52 out in one of them was taken to be outside it.
         /// </summary>
         private static int ChordsOf(CurveSource curve) =>
-            curve.Spline2 == null
-                ? CurvePoints
-                : Math.Max(CurvePoints, SpanChords * (curve.Spline2.ControlPoints.Count - curve.Spline2.Degree));
+            curve.Spline2 == null ? CurvePoints : ChordsOf(curve.Spline2.ControlPoints.Count, curve.Spline2.Degree);
+
+        // The chords of a spline of so many control points and this degree.
+        private static int ChordsOf(int controlPoints, int degree) =>
+            Math.Max(CurvePoints, SpanChords * (controlPoints - degree));
+
+        /// <summary>
+        /// Leaves out an even parameter whose point lies as near a place the curve is met as corners are told apart. The two
+        /// are one corner, and another edge within the tolerance of the sample alone would be cut there at a parameter worked
+        /// out along a chord: a region of the loop of a spline that crosses itself 0.0003 from one of its 64 points had ends
+        /// 0.000007 apart, and could not be read back. <paramref name="parameters"/> is sorted.
+        /// </summary>
+        private static void DropNearSamples(CurveSource curve, List<double> parameters, int chords, double tol)
+        {
+            double near = 4.0 * tol;
+            var drop = new List<int>();
+
+            for (int i = 0; i < parameters.Count; i++)
+            {
+                if (IsEven(parameters[i], chords))
+                {
+                    continue;
+                }
+
+                GeoPoint2 place = curve.PointAt(parameters[i]);
+
+                for (int j = i - 1; j <= i + 1; j += 2)
+                {
+                    if (
+                        j > 0
+                        && j < parameters.Count - 1
+                        && parameters[j] > 0.0
+                        && parameters[j] < 1.0
+                        && IsEven(parameters[j], chords)
+                        && place.DistanceTo(curve.PointAt(parameters[j])) <= near
+                    )
+                    {
+                        drop.Add(j);
+                    }
+                }
+            }
+
+            drop.Sort();
+
+            for (int i = drop.Count - 1; i >= 0; i--)
+            {
+                if (i == 0 || drop[i] != drop[i - 1])
+                {
+                    parameters.RemoveAt(drop[i]);
+                }
+            }
+        }
+
+        // Whether a parameter is one of the even ones a curve is drawn with.
+        private static bool IsEven(double u, int chords) => Math.Abs(u * chords - Math.Round(u * chords)) <= 1E-9;
 
         /// <summary>
         /// Gives two places where a curve is met that lie within one of its chords a corner of the curve between them, so that
@@ -107,7 +159,7 @@ namespace OpenCAD2D
                 double from = parameters[i - 1];
                 double to = parameters[i];
 
-                if (to - from > 1E-9 && !IsEven(from) && !IsEven(to))
+                if (to - from > 1E-9 && !IsEven(from, chords) && !IsEven(to, chords))
                 {
                     parameters.Add((from + to) / 2.0);
                 }
@@ -117,8 +169,6 @@ namespace OpenCAD2D
             {
                 parameters.Sort();
             }
-
-            bool IsEven(double u) => Math.Abs(u * chords - Math.Round(u * chords)) <= 1E-9;
         }
 
         /// <summary>Whether two edges cross at a place that is a corner of neither.</summary>
@@ -164,6 +214,52 @@ namespace OpenCAD2D
             return false;
         }
 
+        internal sealed partial class Cycle
+        {
+            /// <summary>
+            /// Brings two runs of splines that follow each other to where the curves meet. The place a curve is cut is worked
+            /// out on the curve where the library gives the crossing; where it gives none, as between two splines that lie on
+            /// each other in part, it is worked out along a chord and may miss by more than the edges of a loop may: the area
+            /// was then kept on chords, and BOUNDARY refused it.
+            /// </summary>
+            private static void MeetSplines(List<CycleRun> runs)
+            {
+                for (int i = 0; runs.Count > 1 && i < runs.Count; i++)
+                {
+                    CycleRun before = runs[i];
+                    CycleRun after = runs[(i + 1) % runs.Count];
+
+                    if (before.Curve?.Spline2 is not GeoSpline2 first || after.Curve?.Spline2 is not GeoSpline2 second)
+                    {
+                        continue;
+                    }
+
+                    // A closed spline's run may be told a turn below nought or above one.
+                    double turnBefore = before.U1 < 0.0 || before.U1 > 1.0 ? Math.Floor(before.U1) : 0.0;
+                    double turnAfter = after.U0 < 0.0 || after.U0 > 1.0 ? Math.Floor(after.U0) : 0.0;
+                    double a = first.GetKnotAtParameter(before.U1 - turnBefore);
+                    double b = second.GetKnotAtParameter(after.U0 - turnAfter);
+                    GeoPoint2 end = first.GetPointAtKnot(a);
+                    double missed = end.DistanceTo(second.GetPointAtKnot(b));
+
+                    if (missed <= 1E-7)
+                    {
+                        continue;
+                    }
+
+                    Newton(first, second, a, b, out double u, out double v);
+                    GeoPoint2 met = first.GetPointAtKnot(u);
+
+                    // Met, and no further off than the two ends were apart, many times over at a flat angle.
+                    if (met.DistanceTo(second.GetPointAtKnot(v)) <= 1E-8 && met.DistanceTo(end) <= 100.0 * missed)
+                    {
+                        before.U1 = turnBefore + first.GetParameterAtKnot(u);
+                        after.U0 = turnAfter + second.GetParameterAtKnot(v);
+                    }
+                }
+            }
+        }
+
         private sealed partial class Graph
         {
             // The most times a chord of a curve is halved to part it from what the curve does not cross.
@@ -207,19 +303,61 @@ namespace OpenCAD2D
             }
         }
 
+        // Where a spline turns more than 15 degrees between two samples they are halved, ten times at most: a loop too small for
+        // the samples of its span, 0.2 high on a span 40 long, turns right round between two of them.
+        private const int MostSampleHalvings = 10;
+
+        private static readonly double LeastAlong = Math.Cos(Math.PI / 12.0);
+
+        // Adds the knot values after "from" up to "to" that the chords of a spline go between.
+        private static void SampleTurns(
+            GeoSpline2 spline,
+            double from,
+            GeoVector2 leaving,
+            double to,
+            GeoVector2 arriving,
+            int halvings,
+            List<double> into
+        )
+        {
+            // The tangents at the two ends alone: round a loop the curve leaves and arrives at a slant.
+            double along = leaving.X * arriving.X + leaving.Y * arriving.Y;
+            double lengths =
+                (leaving.X * leaving.X + leaving.Y * leaving.Y) * (arriving.X * arriving.X + arriving.Y * arriving.Y);
+
+            if (halvings > 0 && along < LeastAlong * Math.Sqrt(lengths))
+            {
+                double middle = (from + to) / 2.0;
+                GeoVector2 through = spline.GetDerivativeAtKnot(middle, 1);
+                SampleTurns(spline, from, leaving, middle, through, halvings - 1, into);
+                SampleTurns(spline, middle, through, to, arriving, halvings - 1, into);
+                return;
+            }
+
+            into.Add(to);
+        }
+
         /// <summary>
         /// Adds the parameters where a spline crosses itself, both of each crossing, so that it is cut there as it is where
         /// another object crosses it: the library gives the meetings of two splines and none of one with itself. A spline of
         /// control points (0, 0), (60, 30), (-30, 30) and (30, 0) crosses itself at (15, 9), and the area picked
-        /// in its loop is cut there. The places are found between <see cref="SpanSamples"/> chords of each knot span and then
-        /// on the curve itself by Newton's method, so two crossings that lie between one pair of chords are not found.
+        /// in its loop is cut there. The places are found between <see cref="SpanSamples"/> chords of each knot span, more where
+        /// the spline turns sharply, and then on the curve itself by Newton's method, so two crossings as near each other as
+        /// the curve is to such a chord may not be found.
         /// </summary>
         private static void AddSelfCrossings(GeoSpline2 spline, double tol, List<double> into)
         {
+            if (CannotCrossItself(spline))
+            {
+                return;
+            }
+
             IReadOnlyList<double> knots = spline.Knots;
             double start = spline.DomainStart;
             double end = spline.DomainEnd;
             var at = new List<double> { start };
+
+            GeoVector2 leaving = spline.GetDerivativeAtKnot(start, 1);
 
             for (int i = 0; i + 1 < knots.Count; i++)
             {
@@ -228,7 +366,11 @@ namespace OpenCAD2D
 
                 for (int k = 1; to > from && k <= SpanSamples; k++)
                 {
-                    at.Add(k == SpanSamples ? to : from + (to - from) * k / SpanSamples);
+                    CadProgressMeter.Current?.ThrowIfCancelled();
+                    double next = k == SpanSamples ? to : from + (to - from) * k / SpanSamples;
+                    GeoVector2 arriving = spline.GetDerivativeAtKnot(next, 1);
+                    SampleTurns(spline, at[at.Count - 1], leaving, next, arriving, MostSampleHalvings, at);
+                    leaving = arriving;
                 }
             }
 
@@ -308,6 +450,18 @@ namespace OpenCAD2D
                     }
 
                     found.Add((u, v));
+                }
+            }
+
+            // One crossing is met by more than one pair of chords, and is taken once.
+            found.Sort((x, y) => x.A != y.A ? x.A.CompareTo(y.A) : x.B.CompareTo(y.B));
+            double same = (end - start) * 1E-7;
+
+            for (int i = found.Count - 1; i > 0; i--)
+            {
+                if (found[i].A - found[i - 1].A <= same && Math.Abs(found[i].B - found[i - 1].B) <= same)
+                {
+                    found.RemoveAt(i);
                 }
             }
 
@@ -494,13 +648,26 @@ namespace OpenCAD2D
         /// <summary>The two knot values near the two given where the spline passes one point, by Newton's method.</summary>
         private static bool Refine(GeoSpline2 spline, double a, double b, double tol, out double u, out double v)
         {
-            u = Math.Max(spline.DomainStart, Math.Min(spline.DomainEnd, a));
-            v = Math.Max(spline.DomainStart, Math.Min(spline.DomainEnd, b));
+            Newton(spline, spline, a, b, out u, out v);
+
+            if (u > v)
+            {
+                (u, v) = (v, u);
+            }
+
+            return spline.GetPointAtKnot(u).DistanceTo(spline.GetPointAtKnot(v)) <= tol;
+        }
+
+        /// <summary>The knot values of two splines near the two given where they pass one point, as near as Newton's method gets.</summary>
+        private static void Newton(GeoSpline2 first, GeoSpline2 second, double a, double b, out double u, out double v)
+        {
+            u = Math.Max(first.DomainStart, Math.Min(first.DomainEnd, a));
+            v = Math.Max(second.DomainStart, Math.Min(second.DomainEnd, b));
 
             for (int step = 0; step < 32; step++)
             {
-                GeoPoint2 p = spline.GetPointAtKnot(u);
-                GeoPoint2 q = spline.GetPointAtKnot(v);
+                GeoPoint2 p = first.GetPointAtKnot(u);
+                GeoPoint2 q = second.GetPointAtKnot(v);
                 double fx = p.X - q.X;
                 double fy = p.Y - q.Y;
 
@@ -509,8 +676,8 @@ namespace OpenCAD2D
                     break;
                 }
 
-                GeoVector2 d = spline.GetDerivativeAtKnot(u, 1);
-                GeoVector2 e = spline.GetDerivativeAtKnot(v, 1);
+                GeoVector2 d = first.GetDerivativeAtKnot(u, 1);
+                GeoVector2 e = second.GetDerivativeAtKnot(v, 1);
                 double det = d.Y * e.X - d.X * e.Y;
 
                 if (det == 0.0)
@@ -520,16 +687,9 @@ namespace OpenCAD2D
 
                 double du = (fx * e.Y - fy * e.X) / det;
                 double dv = (fx * d.Y - fy * d.X) / det;
-                u = Math.Max(spline.DomainStart, Math.Min(spline.DomainEnd, u + du));
-                v = Math.Max(spline.DomainStart, Math.Min(spline.DomainEnd, v + dv));
+                u = Math.Max(first.DomainStart, Math.Min(first.DomainEnd, u + du));
+                v = Math.Max(second.DomainStart, Math.Min(second.DomainEnd, v + dv));
             }
-
-            if (u > v)
-            {
-                (u, v) = (v, u);
-            }
-
-            return spline.GetPointAtKnot(u).DistanceTo(spline.GetPointAtKnot(v)) <= tol;
         }
     }
 }

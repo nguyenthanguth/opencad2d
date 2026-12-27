@@ -85,11 +85,15 @@ namespace OpenCAD2D
     /// nowhere are dropped, as AutoCAD passes over a line that closes nothing. The faces are traced turning as far right as
     /// each corner allows; a face round the point is a candidate, the smallest wins. Each other group of connected objects
     /// lying inside it is an island, its outline the loop. Corners are one within the point tolerance. Ellipses and splines
-    /// are drawn through 64 points. Objects of blocks, texts and hatches are not boundaries.
+    /// are drawn through 64 points where faces are traced, a spline of more than 16 spans through four a span. Objects of blocks, texts and hatches are not boundaries.
     /// </remarks>
     public static partial class CadBoundaryFinder
     {
         private const int CurvePoints = 64;
+
+        // The points an ellipse selected is drawn through for what lies inside it: a circle 0.025 inside the rim of an
+        // ellipse 100 by 60 lies outside 64 chords of it.
+        private const int EllipseOutline = 256;
 
         /// <summary>
         /// Finds the area round a point: its outer loop and every island inside it, each with its depth; null where no closed
@@ -301,11 +305,7 @@ namespace OpenCAD2D
 
                     if (isolated)
                     {
-                        var curveRaws = new List<Raw>(enclosingCurves.Count * CurvePoints);
-                        EmitCurveRaws(enclosingCurves, curveRaws, tolerance, tol);
-                        var curveGraph = new Graph(tol);
-                        curveGraph.Build(curveRaws, 0.0, 0.0);
-                        List<Cycle> curveCycles = curveGraph.Trace();
+                        List<Cycle> curveCycles = scene.CurveCycles(enclosingCurves);
                         Cycle curveOuter = SmallestOuter(curveCycles, point, tol);
 
                         if (curveOuter != null)
@@ -1636,11 +1636,11 @@ namespace OpenCAD2D
                     return ClosedByEndpointsLoop(open.Vertices, open.Bulges, handle, tolerance);
                 case DxfEllipse ellipse when ellipse.Closed:
                     GeoEllipse2 flat = ellipse.ToGeoEllipse2(tolerance);
-                    var points = new GeoPoint2[CurvePoints];
+                    var points = new GeoPoint2[EllipseOutline];
 
-                    for (int i = 0; i < CurvePoints; i++)
+                    for (int i = 0; i < EllipseOutline; i++)
                     {
-                        points[i] = flat.GetPointAtParameter((double)i / CurvePoints);
+                        points[i] = flat.GetPointAtParameter((double)i / EllipseOutline);
                     }
 
                     return new CadBoundaryLoop(
@@ -1649,15 +1649,16 @@ namespace OpenCAD2D
                         ellipse.ToGeoEllipse3(),
                         points,
                         new[] { handle },
-                        Math.Abs(Signed(points, null))
+                        // The area as on 64 points, as a point picked in the ellipse has it.
+                        Math.Abs(Signed(points.Where((_, i) => i % (EllipseOutline / CurvePoints) == 0).ToList(), null))
                     );
                 case DxfSpline spline when spline.Closed:
                     GeoSpline2 curve = ReadSpline(spline, tolerance, climb, out GeoSpline3 curve3);
-                    var through = new GeoPoint2[CurvePoints];
+                    var through = new GeoPoint2[ChordsOf(curve.ControlPoints.Count, curve.Degree)];
 
-                    for (int i = 0; i < CurvePoints; i++)
+                    for (int i = 0; i < through.Length; i++)
                     {
-                        through[i] = curve.GetPointAtParameter((double)i / CurvePoints);
+                        through[i] = curve.GetPointAtParameter((double)i / through.Length);
                     }
 
                     return new CadBoundaryLoop(
@@ -2699,9 +2700,9 @@ namespace OpenCAD2D
                     double p0 = ellArc.Ccw ? ellArc.ParamFrom : ellArc.ParamTo;
                     double p1 = ellArc.Ccw ? ellArc.ParamTo : ellArc.ParamFrom;
 
-                    for (int k = 0; k < CurvePoints; k++)
+                    for (int k = 0; k < EllipseOutline; k++)
                     {
-                        double t = p0 + (p1 - p0) * k / CurvePoints;
+                        double t = p0 + (p1 - p0) * k / EllipseOutline;
                         GeoPoint3 pt = ellArc.PointAtParam(t);
                         outline.Add(new GeoPoint2(pt.X, pt.Y));
                     }
@@ -2717,9 +2718,11 @@ namespace OpenCAD2D
 
                 if (outline != null)
                 {
-                    for (int k = 0; k < CurvePoints; k++)
+                    int chords = ChordsOf(piece.Spline.ControlPoints.Count, piece.Spline.Degree);
+
+                    for (int k = 0; k < chords; k++)
                     {
-                        GeoPoint3 pt = piece.Spline.GetPointAtParameter((double)k / CurvePoints);
+                        GeoPoint3 pt = piece.Spline.GetPointAtParameter((double)k / chords);
                         outline.Add(new GeoPoint2(pt.X, pt.Y));
                     }
                 }
@@ -5401,6 +5404,7 @@ namespace OpenCAD2D
                 }
 
                 parameters.Sort();
+                DropNearSamples(curve, parameters, chords, tol);
                 PartPlaces(parameters, chords);
                 double prevU = 0.0;
                 GeoPoint2 prevPt = curve.PointAt(0.0);
@@ -6036,7 +6040,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>A face traced: its pieces in order, its signed area, the group of connected objects it belongs to.</summary>
-        internal sealed class Cycle
+        internal sealed partial class Cycle
         {
             public List<GeoPoint2> Vertices { get; } = new List<GeoPoint2>();
 
@@ -6207,6 +6211,8 @@ namespace OpenCAD2D
                         }
                     }
                 }
+
+                MeetSplines(runs);
 
                 // Single closed analytic curve covering its full [0, 1] domain (whole ellipse or closed spline).
                 CurveSource singleCurve = runs[0].Curve;

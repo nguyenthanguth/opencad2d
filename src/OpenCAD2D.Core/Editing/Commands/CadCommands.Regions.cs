@@ -130,12 +130,14 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Makes a region of each loop, the loops of the holes of it given with it, on the current layer, as one undo step; says why
-        /// where the drawing's version has no regions. How many were made.
+        /// where the drawing's version has no regions. How many were made. A loop without holes whose shape
+        /// <paramref name="shaped"/> holds is not shaped again.
         /// </summary>
         private static int MakeRegions(
             CadCommandContext c,
             IEnumerable<KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>> loops,
-            bool eraseSources = false
+            bool eraseSources = false,
+            IReadOnlyDictionary<List<DxfCurve>, DxfRegionShape> shaped = null
         ) =>
             MakeRegions(
                 c,
@@ -145,7 +147,8 @@ namespace OpenCAD2D
                 closedLoopCount: int.MaxValue,
                 out _,
                 out _,
-                out _
+                out _,
+                shaped
             );
 
         private static int MakeRegions(
@@ -156,7 +159,8 @@ namespace OpenCAD2D
             int closedLoopCount,
             out int selfIntersections,
             out int degreeGreaterThanTwo,
-            out int unableToCover
+            out int unableToCover,
+            IReadOnlyDictionary<List<DxfCurve>, DxfRegionShape> shaped = null
         )
         {
             selfIntersections = 0;
@@ -193,9 +197,10 @@ namespace OpenCAD2D
                     List<DxfCurve> outerCurves = ExpandForRegion(loop.Key);
                     List<List<DxfCurve>> holeCurves = loop.Value?.Select(ExpandForRegion).ToList();
                     shapes.Add(
-                        checkSelfIntersection
-                            ? DxfRegionShape.Create(outerCurves, holeCurves, tolerance)
-                            : TracedShape(outerCurves, holeCurves, tolerance)
+                        checkSelfIntersection ? DxfRegionShape.Create(outerCurves, holeCurves, tolerance)
+                        : holeCurves == null && shaped != null && shaped.TryGetValue(loop.Key, out DxfRegionShape ready)
+                            ? ready
+                        : TracedShape(outerCurves, holeCurves, tolerance)
                     );
 
                     if (eraseSources)

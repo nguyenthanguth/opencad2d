@@ -88,7 +88,14 @@ it now refuses 6, four of them refused by AutoCAD too. A hatch there has spline 
 
 **FIXED.** A point picked near the edge of a spline of many spans was taken by 64 points of it: in a wheel of 100 teeth
 a point inside a tooth found nothing and one between two teeth found the wheel. A spline of more than 16 spans is now
-followed with four chords a span; a pick in a wheel of 1,000 teeth takes about 0.15 s where it took 0.03 s.
+followed with four chords a span; HATCH at a point in a wheel of 1,000 teeth takes about 0.08 s where it took 0.02 s, and
+BOUNDARY there takes 2 s where it took 3.6 s. A circle
+inside such a tooth selected with the wheel (Select objects) is an island and not a second outer loop, and so is a small
+circle just inside the rim of an ellipse.
+
+**FIXED.** A small loop of a spline that crosses itself, 0.2 high on a span 40 long, is found; an area beside two
+splines that lie on each other in part is kept as a region; and a loop that closes beside one of the curve's sample
+points no longer leaves a region that could not be read back.
 
 **NEW.** A region's `Area`, `Perimeter` and `Centroid` in LISP (`vla-get-Area`, `vlax-property-available-p`,
 `dumpallproperties`) and its `Centroid` field, the centroid two numbers in the UCS as AutoCAD 2021 gives it.
