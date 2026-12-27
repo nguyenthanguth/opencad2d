@@ -30,6 +30,28 @@ transparency.
 
 **FIXED.** A word typed on the Start tab with drawings open says "The Start tab takes no commands: click a drawing's tab,
 or type NEW or OPEN.", not "No drawing is open". The Start tab's template list is read off the window's thread.
+**FIXED.** Dimensions as AutoCAD 2021 draws them: the grip of an angle's or an arc length's words puts the arc through
+the point and the words above it (DIMTMOVE 0); an arc length with one end off the circle draws that extension line from
+the end; jogged words under DIMTMOVE 2 stand at their point, and DIMTEDIT keeps the point given past the rim; radius
+and diameter words put just past the circle under DIMTMOVE 1 go out clear of the arrowhead; a dimension of a picked
+object stands at the object's heights; TRIM and EXTEND of a dimension no longer take edges inside blocks.
+
+**FIXED.** An origin of a linear or aligned dimension dragged by its grip keeps the line through the point it had (or,
+under DIMTMOVE 0, through words put by hand), and an end of the line dragged takes hand-placed words the whole way
+under DIMTMOVE 0 and leaves them under 1 and 2, as AutoCAD 2021. DIMLINEAR and DIMALIGNED of a picked circle at a
+height keep its height at their origins.
+
+**NEW.** Associative dimensions on the vertices and segments of 3D polylines; PEDIT Insert and Straighten leave each
+tie on its vertex.
+
+**FIXED.** A constraint on a side of a polyline that AutoCAD 2021 wrote, which names the side by the identifiers of its
+two vertices alone, is read and kept; an edit used to drop every constraint of such a drawing.
+
+**FIXED.** Constraints on the straight segments of polylines with arcs are solved and kept through ERASE, STRETCH and
+grips, which used to drop them; those segments can be constrained.
+
+**FIXED.** LAYUNISO shows the layout its LAYISO was given in. `CadBoundaryFinder.FromObjects` joins open objects by
+their plan, at any heights, as a pattern hatch does.
 
 **NEW.** A table broken into pieces is handled as one table. Selected, it has its grips on the first piece and a grip
 at the top left of each later one (with Manual heights one at its bottom too). The breaking grip sets the break

@@ -161,6 +161,11 @@ namespace OpenCAD2D
 
             for (int i = 1; i < chain.Count; i++)
             {
+                if (current is DxfPolyline3d path && i == chain.Count - 1)
+                {
+                    return SegmentFrom(path, chain[i]);
+                }
+
                 if (!(current is DxfBlockReference insert))
                 {
                     return null;
@@ -811,6 +816,8 @@ namespace OpenCAD2D
             {
                 return;
             }
+
+            moved = WithVertices(moved, h => database.TryGetObject(h, out DxfDBObject o) ? o as DxfEntity : null);
 
             string Now(string handle) =>
                 handle != null && moved.TryGetValue(handle, out DxfEntity to) ? to.Handle : handle;

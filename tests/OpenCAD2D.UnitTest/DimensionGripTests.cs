@@ -116,19 +116,19 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AnAlignedDimensionsOriginDragged_KeepsItsLineAsFarFromWhatItMeasures()
+        public void AnAlignedDimensionsOriginDragged_KeepsItsLineThroughThePointItHad()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
             Run(session, "DAL", P(0, 0), P(60, 60), P(-20, 20));
             var dimension = Assert.Single(All<DxfAlignedDimension>(document.ModelSpace));
-            double off = 40.0 / Math.Sqrt(2.0);
 
             Assert.True(document.GripDrag(dimension.Handle, 1, P(100, 0)).Succeeded);
 
             dimension = Entity<DxfAlignedDimension>(document, dimension.Handle);
             Assert.Equal(100, dimension.Measurement, 9);
-            Near(new GeoPoint3(100, off, 0), dimension.DimLinePoint, 1E-9);
+            // AutoCAD 2021 (accoreconsole): group 10 was (40, 80), and the level line through it stays 80 up.
+            Near(new GeoPoint3(100, 80, 0), dimension.DimLinePoint, 1E-9);
             AssertReopens(document);
         }
 

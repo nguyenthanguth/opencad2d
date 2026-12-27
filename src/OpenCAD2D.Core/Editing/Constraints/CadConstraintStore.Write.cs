@@ -1149,7 +1149,8 @@ namespace OpenCAD2D
 
                 if (r.Segment >= 0)
                 {
-                    int[] ids = VertexIdsOf(entity, (entity as DxfPolyline)?.NumberOfVertices ?? 0);
+                    // The vertices with no identifier are given one, as AutoCAD 2021 numbers those of a side it constrains.
+                    int[] ids = ((DxfPolyline)entity).IdentifyVertices();
                     int count = ids.Length;
                     g.G(1, "AcDbAssocEdgePersSubentId");
                     g.G(90, 0);

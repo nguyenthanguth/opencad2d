@@ -72,26 +72,27 @@ namespace OpenCAD2D
                         }
                     );
                 case DxfPolyline polyline:
-                    if (
-                        !Flat3(polyline.Normal)
-                        || polyline.NumberOfVertices < 2
-                        || !polyline.IsOnlyLines
-                        || !Level(polyline.Elevation)
-                    )
+                    if (!Flat3(polyline.Normal) || polyline.NumberOfVertices < 2 || !Level(polyline.Elevation))
                     {
                         return null;
                     }
 
                     var values = new double[polyline.NumberOfVertices * 2];
+                    bool[] arcs = polyline.IsOnlyLines ? null : new bool[polyline.NumberOfVertices];
 
                     for (int i = 0; i < polyline.NumberOfVertices; i++)
                     {
                         GeoPoint2 p = polyline.GetPoint2dAt(i);
                         values[2 * i] = p.X;
                         values[2 * i + 1] = p.Y;
+
+                        if (arcs != null)
+                        {
+                            arcs[i] = polyline.GetBulgeAt(i) != 0.0;
+                        }
                     }
 
-                    return new CadShape(handle, CadShapeKind.Polyline, values, polyline.Closed);
+                    return new CadShape(handle, CadShapeKind.Polyline, values, polyline.Closed) { Arcs = arcs };
                 case DxfEllipse ellipse:
                     if (
                         !Flat3(ellipse.Normal)
@@ -422,7 +423,12 @@ namespace OpenCAD2D
             var parts = new List<KeyValuePair<CadPart, GeoPoint2>>();
             var probe = new CadRef(shape.Handle, segment, CadPart.Start);
 
-            foreach (CadPart part in new[] { CadPart.Start, CadPart.End, CadPart.Mid, CadPart.Center })
+            // Of an arc segment of a polyline only the ends are worked out.
+            foreach (
+                CadPart part in shape.IsArc(segment)
+                    ? new[] { CadPart.Start, CadPart.End }
+                    : new[] { CadPart.Start, CadPart.End, CadPart.Mid, CadPart.Center }
+            )
             {
                 GeoPoint2? p = PointOf(shape, probe.Of(part));
 

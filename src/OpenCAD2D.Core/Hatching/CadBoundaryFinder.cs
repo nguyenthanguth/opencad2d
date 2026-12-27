@@ -598,6 +598,8 @@ namespace OpenCAD2D
         /// ellipse or a closed spline each a loop, and open ones that meet end to end one loop, the depth of each the count of
         /// the others round it; the others passed over and counted. A block reference gives a loop for each of its objects, an
         /// open one a loop of its own, of no area, which is not joined to the others.
+        /// The open ones meet by their plan alone, at any heights, as AutoCAD 2021 takes them for a pattern fill, the
+        /// default, into any hatch by -HATCHEDIT, and as a hatch follows them.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="handles">The handles of the objects.</param>
@@ -606,15 +608,6 @@ namespace OpenCAD2D
         /// <returns>The loops, the outermost first.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document or the handles are null.</exception>
         public static IReadOnlyList<CadBoundaryLoop> FromObjects(
-            CadDocument document,
-            IEnumerable<string> handles,
-            Tolerance tolerance,
-            out int passed
-        ) => LoopsOfObjects(document, handles, tolerance, false, out passed, 0.0, true, true);
-
-        // Select objects with the open ones joined by their plan alone, as AutoCAD 2021 takes them for a pattern, into any
-        // hatch by -HATCHEDIT, and as a hatch follows them.
-        internal static IReadOnlyList<CadBoundaryLoop> FromObjectsInPlan(
             CadDocument document,
             IEnumerable<string> handles,
             Tolerance tolerance,

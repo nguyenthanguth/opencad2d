@@ -59,6 +59,12 @@ namespace OpenCAD2D
         /// <summary>The number of segments of a polyline.</summary>
         internal int Segments => Closed ? Vertices : Vertices - 1;
 
+        /// <summary>Which segments of a polyline are arcs, by the vertex each starts at; null where none is.</summary>
+        internal bool[] Arcs { get; set; }
+
+        /// <summary>Whether a segment is an arc, of which only the ends are worked out.</summary>
+        internal bool IsArc(int segment) => Arcs != null && segment >= 0 && segment < Arcs.Length && Arcs[segment];
+
         /// <summary>For a spline, the degree/knot multiplier in the start-endpoint curvature formula.</summary>
         internal double StartCurvatureFactor { get; set; } = 2.0 / 3.0;
 
@@ -71,6 +77,7 @@ namespace OpenCAD2D
             {
                 StartCurvatureFactor = StartCurvatureFactor,
                 EndCurvatureFactor = EndCurvatureFactor,
+                Arcs = Arcs,
             };
     }
 
