@@ -4,6 +4,41 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** What AutoLISP writes that AutoCAD 2021 takes is taken: `entmod` and `entmake` to a layer named with a `|`
+(`x|y` is made; `entmod` did nothing and said nothing); `entmake` of a TEXT, MTEXT or ATTDEF of height 0 or below takes
+TEXTSIZE; `setpropertyvalue` takes a layer's `Color` -1 to -255 (the layer is off), a `LineWeight` of nil, T or a point,
+a table's `Rotation` (the table stays), `ScaleFactors` of 1e300 on a reference with attributes, and writes to an erased
+object, which `entdel` brings back changed and U takes back.
+
+**FIXED.** `entget` of a spline in one plane gives its normal (group 210) where the record holds none.
+
+**FIXED.** `entnext` walks an object `entdel` brought back where it stood, before those made while it was erased; it was
+last.
+
+**CHANGED.** Undo of typed forms is AutoCAD 2021's: what a form changes before the drawing has a step is taken back by U
+and UNDO with "Everything has been undone" and not redone; `setvar` in AutoLISP, of any variable, leaves nothing to redo.
+
+**FIXED.** An MTEXT of width 0 takes no indents (`\pxi3,l3;` set each line 3 heights to the right), and a right justified
+or centred line that the indents start past the right edge ends where it starts: 20 wide and 2 high, `\pxi6,l3,r3,qr;`
+ends its word at 18, not at 14.
+
+**NEW.** STLOUT writes MESH objects whose faces close them, not smoothed: a cube of side 10 gives 12 triangles. A
+smoothed one is named and left out; an open one is filtered out.
+
+**FIXED.** OFFSET offsets a spline lying in a tilted plane, in that plane; one seen edge-on is refused with "Cannot offset
+that object at current view direction.".
+
+**FIXED.** `-LAYOUT New` and `Layouts.Add` in an imperial drawing (MEASUREMENT 0) give a Letter sheet in inches, not ISO
+A3 in millimetres.
+
+**FIXED.** A DXF with no HEADER section reads CELTYPE ByLayer, as AutoCAD 2021 does, and is saved so; it read Continuous.
+
+**FIXED.** XREF Reload says what the file lost, as Attach does; RECOVER counts a section of a DWG it passed over.
+
+**FIXED.** LAYOUTWIZARD with more than 100 rows or columns says "Rows and Columns are 100 at most.".
+
+**FIXED.** The start-up window draws the app's mark as the icon and ABOUT do; its O was smaller.
+
 **FIXED.** A value the drawing cannot hold, set in a routine (`setpropertyvalue`, `vla-put-...`, `entmod`, `setvar`: a
 line break in a text style's file name, a linetype's comments or `DIMPOST`), takes back that call alone; it took back
 everything the routine had done and refused what it did next.

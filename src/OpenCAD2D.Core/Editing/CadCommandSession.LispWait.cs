@@ -233,6 +233,7 @@ namespace OpenCAD2D
                 CadUndoStep before =
                     _lispJoinStep != null && ReferenceEquals(Document.LastStep, _lispJoinStep) ? _lispJoinStep : null;
                 bool joins = before != null && !before.KeepsApart && !Document.IsUndoBoundary;
+                bool first = Document.LastStep == null && !marked && !Document.IsUndoBoundary;
 
                 if (Document.EndGroup(joins))
                 {
@@ -241,6 +242,7 @@ namespace OpenCAD2D
                     // What forms change right after a mark is taken back with the mark (AutoCAD 2021: one U, "Mark encountered").
                     made.TakesMark = marked;
                     made.OfLisp = true;
+                    made.IsBase = first;
 
                     if (before != null && before.KeepsApart && before.Routine != null)
                     {

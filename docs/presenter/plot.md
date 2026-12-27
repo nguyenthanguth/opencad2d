@@ -699,10 +699,12 @@ text with a letter above code 255, or one beyond ASCII in a TCVN (`.Vn...`) or V
 own font, filled (AutoCAD 2021 writes every text as geometry); only where that font cannot be read is it set in the base
 font, a letter above code 255 then `?` (`\077`).
 
-**STLOUT** writes 3D solids as triangles, with AutoCAD 2021's prompts (probed in its console): `Select solids or watertight
-meshes:`, asked again while no 3DSOLID is taken, anything else being `1 was filtered out` (`2 were filtered out`), a
-surface and a region too; then `Create a binary STL file? [Yes/No] <Y>:` and the file (`Enter STL file name <plan.stl>:`, or
-the window's dialog). Meshes are not written yet. A chord of a curved edge stands off it by no more than the diagonal of the
+**STLOUT** writes 3D solids and watertight meshes as triangles, with AutoCAD 2021's prompts (probed in its console):
+`Select solids or watertight meshes:`, asked again while no 3DSOLID and no watertight MESH is taken, anything else being
+`1 was filtered out` (`2 were filtered out`), a surface, a region and an open MESH too; then `Create a binary STL file? [Yes/No] <Y>:` and the file (`Enter STL file name <plan.stl>:`, or
+the window's dialog). A MESH is written as its faces, turned outwards, as AutoCAD writes one at SMOOTHMESHCONVERT 2 or 3
+(a cube of side 10 is 12 triangles; AutoCAD's default, 0, rounds it). A smoothed MESH is not written yet: `A smoothed mesh
+is not written: lower its smoothness to none.` A chord of a curved edge stands off it by no more than the diagonal of the
 box round all the solids over 2 000 times FACETRES (0.01 to 10, 0.5 where the drawing gives none; kept in a DWG, a DXF holds
 none, as AutoCAD's): a cylinder of radius 5 and height 30 has 28 segments round at 0.5, 55 at 2 and 122 at 10, as AutoCAD
 cuts it. Inside a face the triangles are not AutoCAD's: at 0.5 that cylinder is its 108 triangles, but at 2 it is cut along
@@ -1053,6 +1055,9 @@ nothing was imported.` AutoCAD's Import File lists none of DWG and DXF (they are
 type, `Drawing (*.dwg;*.dxf)`, is the presenter's own.
 
 ## Layouts, viewports and a PDF from code
+
+In an imperial drawing (MEASUREMENT 0) `-LAYOUT New`, and `Layouts.Add` of AutoLISP, give the new layout a Letter sheet
+(ANSI A, 11 by 8.5 inches) with its scale in inches, as AutoCAD 2021 does.
 
 A program makes a sheet without the commands. [`CadLayouts`](xref:OpenCAD2D.CadLayouts) does the work of LAYOUT New, the page setup and MVIEW with a
 scale given, each call one undo step and none of them typed at a command prompt (so a name that starts with `(`, `!` or `'` is only a name):

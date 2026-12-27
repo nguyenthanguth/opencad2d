@@ -342,6 +342,14 @@ namespace OpenCAD2D
         /// </summary>
         internal string Routine { get; set; }
 
+        /// <summary>
+        /// Gets or sets whether the step is what AutoLISP changed before the drawing had a step or a mark: AutoCAD 2021 counts
+        /// it with the drawing as opened, so the U that takes it writes "Everything has been undone" alone and nothing is redone
+        /// (an <c>entmake</c> typed on a drawing just opened, then U and REDO: "REDO must immediately follow the U or UNDO
+        /// command.").
+        /// </summary>
+        internal bool IsBase { get; set; }
+
         /// <summary>Gets or sets whether the step is of what AutoLISP changed outside any command, which a group has no word for.</summary>
         internal bool OfLisp { get; set; }
 

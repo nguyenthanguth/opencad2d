@@ -276,7 +276,9 @@ namespace OpenCAD2D.Wpf
             {
                 if (IsArray && (!TryCount(_rows, out _) || !TryCount(_columns, out _)))
                 {
-                    return "Rows and Columns are whole numbers, 1 or more.";
+                    return IsTooMany(_rows) || IsTooMany(_columns)
+                        ? "Rows and Columns are 100 at most."
+                        : "Rows and Columns are whole numbers, 1 or more.";
                 }
 
                 if (HasSpacing && (!TrySpace(_rowSpacing, out _) || !TrySpace(_columnSpacing, out _)))
@@ -296,6 +298,15 @@ namespace OpenCAD2D.Wpf
 
             return null;
         }
+
+        private static bool IsTooMany(string text) =>
+            int.TryParse(
+                (text ?? string.Empty).Trim(),
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out int count
+            )
+            && count > 100;
 
         private static bool TryCount(string text, out int count) =>
             int.TryParse((text ?? string.Empty).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out count)

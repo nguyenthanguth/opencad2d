@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -107,6 +109,64 @@ namespace OpenCAD2D
                 var values = new[] { new KeyValuePair<int, string>(70, wanted.ToString(CultureInfo.InvariantCulture)) };
                 item.File.SetValues(item, values, new[] { 100, 70 }, false);
             }
+        }
+
+        /// <summary>
+        /// The normal AutoCAD 2021's <c>entget</c> lists for a spline whose points lie in one plane and whose record holds no
+        /// 210: of the plane, turned to have a z above nought, else a y, else an x (points in the plane y = 0 give (0, 1, 0));
+        /// of points on one line, square to it and to Z, and Z for a level line.
+        /// </summary>
+        /// <param name="points">The control points, or the fit points of a spline with none.</param>
+        /// <param name="normal">The unit normal.</param>
+        /// <returns>False where the points lie in no one plane, or there is none.</returns>
+        internal static bool TryNormal(IReadOnlyList<GeoPoint3> points, out GeoVector3 normal)
+        {
+            normal = GeoVector3.ZAxis;
+
+            if (
+                points.Count == 0
+                || !DxfCurveTools.TryPlane(
+                    points,
+                    default(GeoVector3),
+                    DxfCurveTools.AutoCadSlack,
+                    true,
+                    out GeoVector3 found,
+                    out bool straight
+                )
+            )
+            {
+                return false;
+            }
+
+            double slack = Tolerance.Default.EqualVector;
+
+            if (straight)
+            {
+                GeoVector3 along = default;
+
+                foreach (GeoPoint3 point in points)
+                {
+                    if ((point - points[0]).Length > along.Length)
+                    {
+                        along = point - points[0];
+                    }
+                }
+
+                if (along.Length > 0.0 && Math.Abs(along.Z) / along.Length > slack)
+                {
+                    GeoVector3 across = GeoVector3.ZAxis.CrossProduct(along);
+                    normal = across.Length / along.Length > slack ? across / across.Length : GeoVector3.XAxis;
+                }
+
+                return true;
+            }
+
+            double sign =
+                Math.Abs(found.Z) > slack ? found.Z
+                : Math.Abs(found.Y) > slack ? found.Y
+                : found.X;
+            normal = (sign < 0.0 ? found * -1.0 : found) / found.Length;
+            return true;
         }
 
         // The first and the last knot stand once more than the degree.

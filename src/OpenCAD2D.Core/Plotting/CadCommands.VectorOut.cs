@@ -16,7 +16,7 @@ namespace OpenCAD2D
     /// <summary>
     /// The writers of EXPORT that draw vectors, and the commands that stand for them. WMFOUT writes the objects selected as
     /// a Windows Metafile, PSOUT writes an area of the drawing as Encapsulated PostScript, as AutoCAD 2021's prompts and
-    /// messages (read from its resource strings) ask it; STLOUT writes 3D solids as triangles; SVGOUT writes the
+    /// messages (read from its resource strings) ask it; STLOUT writes 3D solids and watertight meshes as triangles; SVGOUT writes the
     /// objects as an SVG, a command of the presenter's own. Each is also a type of EXPORT's Export Data dialog (Metafile,
     /// Encapsulated PS, Lithography). The files are written here, with no window: the picture is the display list of the space
     /// worked in (<see cref="CadVectorPicture"/>).
@@ -316,12 +316,15 @@ namespace OpenCAD2D
 
         /// <summary>
         /// STLOUT, as AutoCAD 2021's console asks it (probed): "Select solids or watertight meshes:", asked again while no
-        /// 3DSOLID is taken, anything else being "1 was filtered out"; then "Create a binary STL file? [Yes/No] &lt;Y&gt;:" and
-        /// the file, which <paramref name="file"/> gives where EXPORT has asked it already. Meshes are not written.
+        /// 3DSOLID and no watertight MESH is taken, anything else being "1 was filtered out"; then "Create a binary STL file?
+        /// [Yes/No] &lt;Y&gt;:" and the file, which <paramref name="file"/> gives where EXPORT has asked it already. A MESH is
+        /// written as its faces, turned outwards, as AutoCAD 2021 writes one at SMOOTHMESHCONVERT 2 and 3: a cube of side 10
+        /// gives 12 triangles and a volume of 1000. A smoothed one is not written yet.
         /// </summary>
         private static IEnumerable<CadPrompt> StlOut(CadCommandContext c, string file)
         {
             var solids = new List<DxfUnknownEntity>();
+            var meshes = new Dictionary<DxfUnknownEntity, List<GeoTriangle3>>();
 
             while (solids.Count == 0)
             {
@@ -333,12 +336,28 @@ namespace OpenCAD2D
                 }
 
                 IReadOnlyList<string> chosen = c.Input.Handles ?? Array.Empty<string>();
+                int smoothed = 0;
 
                 foreach (string handle in chosen)
                 {
-                    if (c.Document.FindEntity(handle) is DxfUnknownEntity solid && solid.DxfName == "3DSOLID")
+                    if (c.Document.FindEntity(handle) is DxfUnknownEntity solid)
                     {
-                        solids.Add(solid);
+                        if (solid.DxfName == "3DSOLID")
+                        {
+                            solids.Add(solid);
+                        }
+                        else if (solid.DxfName == "MESH")
+                        {
+                            if (SmoothnessOf(solid) > 0)
+                            {
+                                smoothed++;
+                            }
+                            else if (WatertightTriangles(solid, c.Session.Tolerance) is List<GeoTriangle3> closed)
+                            {
+                                solids.Add(solid);
+                                meshes[solid] = closed;
+                            }
+                        }
                     }
                 }
 
@@ -351,6 +370,11 @@ namespace OpenCAD2D
                             ? "1 was filtered out"
                             : removed.ToString(CultureInfo.InvariantCulture) + " were filtered out"
                     );
+                }
+
+                if (smoothed > 0)
+                {
+                    c.Write("A smoothed mesh is not written: lower its smoothness to none.");
                 }
             }
 
@@ -383,7 +407,93 @@ namespace OpenCAD2D
                 file = asked.Path;
             }
 
-            WriteStl(c, solids, file, binary);
+            WriteStl(c, solids, meshes, file, binary);
+        }
+
+        // The level of smoothing of a MESH, group 91 of its own data.
+        private static int SmoothnessOf(DxfUnknownEntity mesh)
+        {
+            bool own = false;
+
+            foreach (DxfTypedValue group in mesh.Item.Groups)
+            {
+                if (group.TypeCode == 100)
+                {
+                    own = group.Value.Trim() == "AcDbSubDMesh";
+                }
+                else if (own && group.TypeCode == 91)
+                {
+                    return int.TryParse(group.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int level)
+                        ? level
+                        : 0;
+                }
+            }
+
+            return 0;
+        }
+
+        // The triangles of a MESH's faces, which the library turns outwards, where every edge is shared by two faces; null for
+        // an open one and one that is not read.
+        private static List<GeoTriangle3> WatertightTriangles(DxfUnknownEntity mesh, Tolerance tolerance)
+        {
+            IReadOnlyList<DxfEntity> faces;
+
+            try
+            {
+                faces = mesh.Explode();
+            }
+            catch (Exception e) when (e is NotSupportedException || e is InvalidOperationException)
+            {
+                GeometryHelperLog.Debug("STLOUT: the MESH " + mesh.Handle + " is not read: " + e.Message);
+                return null;
+            }
+
+            var triangles = new List<GeoTriangle3>();
+
+            // The faces take their corners from one list of vertices, so a shared edge has the very same points.
+            var uses = new Dictionary<(double, double, double, double, double, double), int>();
+
+            foreach (DxfFace face in faces.OfType<DxfFace>())
+            {
+                var corners = new List<GeoPoint3>(4);
+
+                for (short i = 0; i < 4; i++)
+                {
+                    GeoPoint3 at = face.GetVertexAt(i);
+
+                    if (corners.Count == 0 || !corners[corners.Count - 1].IsEqualTo(at, tolerance))
+                    {
+                        corners.Add(at);
+                    }
+                }
+
+                if (corners.Count > 1 && corners[0].IsEqualTo(corners[corners.Count - 1], tolerance))
+                {
+                    corners.RemoveAt(corners.Count - 1);
+                }
+
+                if (corners.Count < 3)
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < corners.Count; i++)
+                {
+                    GeoPoint3 p = corners[i];
+                    GeoPoint3 q = corners[(i + 1) % corners.Count];
+                    var one = (p.X, p.Y, p.Z, q.X, q.Y, q.Z);
+                    var back = (q.X, q.Y, q.Z, p.X, p.Y, p.Z);
+                    var key = one.CompareTo(back) <= 0 ? one : back;
+                    uses[key] = uses.TryGetValue(key, out int count) ? count + 1 : 1;
+                }
+
+                for (int i = 2; i < corners.Count; i++)
+                {
+                    triangles.Add(new GeoTriangle3(corners[0], corners[i - 1], corners[i]));
+                }
+            }
+
+            return triangles.Count > 0 && uses.Values.All(count => count == 2) ? triangles : null;
         }
 
         /// <summary>
@@ -396,6 +506,7 @@ namespace OpenCAD2D
         private static void WriteStl(
             CadCommandContext c,
             IReadOnlyList<DxfUnknownEntity> solids,
+            IReadOnlyDictionary<DxfUnknownEntity, List<GeoTriangle3>> meshes,
             string file,
             bool binary
         )
@@ -418,7 +529,9 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < copies.Count; i++)
                 {
-                    GeoAabb3 one = Read(copies[i], i, stop, () => copies[i].GeometricExtents);
+                    GeoAabb3 one = meshes.TryGetValue(solids[i], out List<GeoTriangle3> mesh)
+                        ? GeoAabb3.FromPoints(mesh.SelectMany(t => new[] { t.A, t.B, t.C }))
+                        : Read(copies[i], i, stop, () => copies[i].GeometricExtents);
 
                     if (refused != null)
                     {
@@ -438,7 +551,10 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < copies.Count; i++)
                 {
-                    GeoTriangle3[] cut = Read(copies[i], i, stop, () => copies[i].GetTriangles(chord, tolerance));
+                    IReadOnlyList<GeoTriangle3> cut = meshes.TryGetValue(solids[i], out List<GeoTriangle3> mesh)
+                        ? mesh
+                        : (IReadOnlyList<GeoTriangle3>)
+                            Read(copies[i], i, stop, () => copies[i].GetTriangles(chord, tolerance));
 
                     if (refused != null)
                     {

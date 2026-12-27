@@ -842,6 +842,10 @@ multiline, a text, and a spline Delta, Percent or Total would run on (Delta -10,
 AutoCAD does). On a polyline whose last segment has no length (a vertex given twice) Delta says `Cannot lengthen this object: its end
 segment has no length.` and asks the next object, the lengthenings before it kept, and EXTEND says `Object does not intersect an edge.`,
 as AutoCAD 2021 does.
+OFFSET of a spline that lies in a tilted plane offsets it in that plane, the point picked taken along the view onto it, as
+AutoCAD 2021 does; a spline whose plane is seen edge-on is refused with `Cannot offset that object at current view
+direction.`
+
 OFFSET Through a point past an end of an open arc, ellipse, polyline or spline measures to the line tangent at that end, as
 AutoCAD 2021 does, not to the end or to the circle: on the arc of radius 10 about (0, 0) from 30 to 100 degrees, Through (12, -6)
 gives the arc of radius 7.3923 (12 cos 30 degrees less 6 sin 30 degrees), and on the polyline (0, 0), (10, 0), (10, 10), Through

@@ -43,6 +43,14 @@ namespace OpenCAD2D.Lisp
             internal Dictionary<string, ErasedPlace> BroughtBack { get; } =
                 new Dictionary<string, ErasedPlace>(StringComparer.OrdinalIgnoreCase);
 
+            /// <summary>The record each handle of <see cref="BroughtBack"/> was given to, of the reading it was brought back in.</summary>
+            internal Dictionary<string, DxfItem> BroughtBackAs { get; } =
+                new Dictionary<string, DxfItem>(StringComparer.OrdinalIgnoreCase);
+
+            /// <summary>What getpropertyvalue reads of an erased object written to, as U or REDO left it.</summary>
+            internal Dictionary<string, DxfEntity> ErasedAs { get; } =
+                new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
             /// <summary>The extension dictionary (its handle) of each object <c>entdel</c> erased, by the handle the object had: it stays in the drawing, readable, and a second <c>entdel</c> gives it to the entity brought back.</summary>
             internal Dictionary<string, string> Extensions { get; } =
                 new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -53,6 +61,36 @@ namespace OpenCAD2D.Lisp
             );
 
             /// <summary>The handle an object has now: an entity brought back by <c>entdel</c> has a new one, and the name it had still reaches it.</summary>
+            /// <summary>Gives back what entdel kept of an erased object, as it is now, to a caller that brings it back for a while.</summary>
+            internal Action Keep(string handle)
+            {
+                KeyValuePair<CadClipboardData, string> kept = Erased[handle];
+                bool hasExtension = Extensions.TryGetValue(handle, out string extension);
+                bool hasNote = Notes.TryGetValue(handle, out string note);
+                return () =>
+                {
+                    Erased[handle] = kept;
+
+                    if (hasExtension)
+                    {
+                        Extensions[handle] = extension;
+                    }
+
+                    if (hasNote)
+                    {
+                        Notes[handle] = note;
+                    }
+                };
+            }
+
+            /// <summary>Forgets that an object brought back for a while took a handle of its own.</summary>
+            internal void Forget(string handle, string made)
+            {
+                _renamed.Remove(handle);
+                BroughtBack.Remove(made);
+                Erased.Remove(made);
+            }
+
             internal string Resolve(string handle, CadDocument document = null)
             {
                 if (string.IsNullOrEmpty(handle))
@@ -1224,9 +1262,19 @@ namespace OpenCAD2D.Lisp
                 CadSpace paperSpace = document.ActivePaperSpace();
                 BlockIndex paperIndex = paperSpace != null ? IndexOf(paperSpace.Block) : null;
 
-                DxfItem first = FirstLoaded(paperIndex)
-                    ?? FirstLoaded(modelIndex)
-                    ?? FirstAddedAcrossSpaces(modelIndex, paperIndex);
+                DxfItem first = FirstLoaded(paperIndex) ?? FirstLoaded(modelIndex);
+
+                if (first == null)
+                {
+                    // Of those added, one brought back stands where it stood.
+                    if (StillWhereStood(document, state) is Dictionary<string, ErasedPlace> moved)
+                    {
+                        return WalkOn(document, state, new ErasedPlace(document.ModelSpace.Block, -1, 0UL), moved);
+                    }
+
+                    first = FirstAddedAcrossSpaces(modelIndex, paperIndex);
+                }
+
                 return first == null ? null : new LispEntityName(first.Handle);
             }
 
@@ -1299,6 +1347,27 @@ namespace OpenCAD2D.Lisp
 
                 if (isModel || ReferenceEquals(ownerSpace, paperSpace))
                 {
+                    // AutoCAD 2021 walks an object entdel brought back where it stood, before those made while it was erased.
+                    if (StillWhereStood(document, state) is Dictionary<string, ErasedPlace> moved)
+                    {
+                        if (!moved.TryGetValue(main.Handle, out ErasedPlace stood))
+                        {
+                            stood = new ErasedPlace(block, main.First, HandleNumber(main.Handle));
+
+                            // Among those read from the file the next one is found at once, where none was brought back to
+                            // a place between the two.
+                            DxfItem read =
+                                main.First >= 0 ? NextLoadedAfter(isModel ? index : IndexOf(block), at.Key) : null;
+
+                            if (read != null && !AnyBetween(moved, stood, read, block, paperSpace?.Block))
+                            {
+                                return new LispEntityName(read.Handle);
+                            }
+                        }
+
+                        return WalkOn(document, state, stood, moved);
+                    }
+
                     BlockIndex modelIndex = isModel ? index : IndexOf(document.ModelSpace.Block);
                     BlockIndex paperIndex = isModel ? (paperSpace != null ? IndexOf(paperSpace.Block) : null) : index;
 
@@ -1690,9 +1759,38 @@ namespace OpenCAD2D.Lisp
             }
         }
 
+        // The entities brought back in this reading of the drawing, each with the place it stood at in it, which is not where it
+        // was put; null where there is none. One of a reading before an UNDO or a REDO stands where the reading has it, and a
+        // place counted in that reading's order says nothing in this one.
+        private static Dictionary<string, ErasedPlace> StillWhereStood(CadDocument document, DrawingState state)
+        {
+            Dictionary<string, ErasedPlace> moved = null;
+
+            foreach (KeyValuePair<string, DxfItem> back in state.BroughtBackAs)
+            {
+                if (
+                    !state.BroughtBack.TryGetValue(back.Key, out ErasedPlace place)
+                    || !ReferenceEquals(FindItem(document, back.Key), back.Value)
+                    || !(back.Value.Space != null && DxfEntity.Of(back.Value)?.Owner is DxfBlockTableRecord owner)
+                    || (place.First >= 0 && !ReferenceEquals(place.Block, owner))
+                )
+                {
+                    continue;
+                }
+
+                if (moved == null)
+                {
+                    moved = new Dictionary<string, ErasedPlace>(StringComparer.OrdinalIgnoreCase);
+                }
+
+                moved[back.Key] = new ErasedPlace(owner, place.First, place.Handle);
+            }
+
+            return moved;
+        }
+
         // What entnext gives of an erased entity: the first that stands after where it stood, as AutoCAD 2021 walks on from
-        // it, whether it was there then or was made since. Looked for when it is asked, so that erasing costs no walk. One
-        // brought back stands at its old place here too, though the walk of the live ones has it last.
+        // it, whether it was there then or was made since. Looked for when it is asked, so that erasing costs no walk.
         private static object NextOfErased(CadDocument document, DrawingState state, string handle)
         {
             if (
@@ -1714,6 +1812,43 @@ namespace OpenCAD2D.Lisp
                 return NextAfterReading(document, gone);
             }
 
+            return WalkOn(document, state, gone, state.BroughtBack);
+        }
+
+        // Whether one brought back stood between a place and a record read from the file after it, in the same block.
+        private static bool AnyBetween(
+            Dictionary<string, ErasedPlace> moved,
+            ErasedPlace from,
+            DxfItem to,
+            DxfBlockTableRecord block,
+            DxfBlockTableRecord paper
+        )
+        {
+            (int, ulong) low = WalkPlace(from, paper);
+            (int, ulong) high = WalkPlace(new ErasedPlace(block, to.First, 0UL), paper);
+
+            // Whether any is there does not depend on the order of the dictionary.
+            foreach (ErasedPlace place in moved.Values)
+            {
+                (int, ulong) at = WalkPlace(place, paper);
+
+                if (at.CompareTo(low) > 0 && at.CompareTo(high) < 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // The first of the walk after a place, one brought back at the place it stood.
+        private static object WalkOn(
+            CadDocument document,
+            DrawingState state,
+            ErasedPlace gone,
+            Dictionary<string, ErasedPlace> broughtBack
+        )
+        {
             DxfBlockTableRecord model = document.ModelSpace.Block;
             DxfBlockTableRecord paper = document.ActivePaperSpace()?.Block;
             bool spaces = gone.Block == model || gone.Block == paper;
@@ -1741,7 +1876,7 @@ namespace OpenCAD2D.Lisp
             ulong threshold = gone.First >= 0 ? 0UL : gone.Handle;
 
             // Those added, by their handle, after all that were read.
-            while (next == null || state.BroughtBack.ContainsKey(next.Handle))
+            while (next == null || broughtBack.ContainsKey(next.Handle))
             {
                 if (next != null && next.First < 0)
                 {
@@ -1772,7 +1907,7 @@ namespace OpenCAD2D.Lisp
                     : WalkPlace(new ErasedPlace(Of(next, paper), next.First, HandleNumber(next.Handle)), paper);
             string found = next?.Handle;
 
-            foreach (KeyValuePair<string, ErasedPlace> back in state.BroughtBack)
+            foreach (KeyValuePair<string, ErasedPlace> back in broughtBack)
             {
                 (int, ulong) place = WalkPlace(back.Value, paper);
                 bool inWalk = spaces
@@ -2003,6 +2138,7 @@ namespace OpenCAD2D.Lisp
             if (state.Gone.TryGetValue(handle, out ErasedPlace place))
             {
                 state.BroughtBack[made] = place;
+                state.BroughtBackAs[made] = FindItem(document, made);
             }
 
             return true;
@@ -2937,10 +3073,12 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// Whether a name can be the name of a layer: reuses <see cref="CadLayerEditor.IsLayerName"/> (rejects commas, control
-        /// characters including DEL, and invalid symbol-table characters) with no leading or trailing whitespace.
+        /// characters including DEL, and invalid symbol-table characters) with no leading or trailing whitespace. A <c>|</c>,
+        /// which the Layer manager refuses, <c>entmake</c> and <c>entmod</c> take, as AutoCAD 2021 does: the layer
+        /// <c>x|y</c> is made.
         /// </summary>
         private static bool IsLayerName(string name) =>
-            CadLayerEditor.IsLayerName(name) && name.Trim().Length == name.Length;
+            name != null && CadLayerEditor.IsLayerName(name.Replace('|', '_')) && name.Trim().Length == name.Length;
 
         /// <summary>
         /// Whether the layer and colour a list gives are ones AutoCAD takes: a layer that is in the drawing or has a name a layer can
@@ -3253,7 +3391,23 @@ namespace OpenCAD2D.Lisp
 
             if (!database.LayerTable.Has(name))
             {
-                database.LayerTable.Add(new DxfLayerTableRecord { Name = name, ColorIndex = 7 });
+                var layer = new DxfLayerTableRecord { Name = name, ColorIndex = 7 };
+
+                // The library adds a name with | to a record of an external reference alone; AutoCAD 2021's entmod makes a
+                // layer of one with group 70 0, so the flag is taken off once it is in.
+                bool barred = name.IndexOf('|') >= 0;
+
+                if (barred)
+                {
+                    layer.SetDependent(true, false);
+                }
+
+                database.LayerTable.Add(layer);
+
+                if (barred)
+                {
+                    database.File.SetCommon(layer.Item, 70, "0");
+                }
             }
         }
 
@@ -3553,6 +3707,26 @@ namespace OpenCAD2D.Lisp
             return made;
         }
 
+        // AutoCAD 2021 makes words of no height, or of one below nought, TEXTSIZE high; entmod keeps what it is given.
+        private static void DefaultTextHeight(DxfDatabase database, string type, List<KeyValuePair<int, object>> groups)
+        {
+            if (type != "TEXT" && type != "MTEXT" && type != "ATTDEF" && type != "ATTRIB")
+            {
+                return;
+            }
+
+            int at = groups.FindIndex(p => p.Key == 40);
+
+            if (
+                at >= 0
+                && (groups[at].Value is double real ? real <= 0.0 : groups[at].Value is int whole && whole <= 0)
+            )
+            {
+                double size = database.Textsize > 0.0 ? database.Textsize : 2.5;
+                groups[at] = new KeyValuePair<int, object>(40, size);
+            }
+        }
+
         /// <summary>One entity of a list, made in the current space or kept for the block that is pending; nil where it cannot be made.</summary>
         private static object MakeEntity(
             LispInterpreter lisp,
@@ -3631,6 +3805,7 @@ namespace OpenCAD2D.Lisp
             DefaultRadius(lisp, type, groups);
             DefaultEllipse(type, groups);
             TurnObliquing(type, groups);
+            DefaultTextHeight(session.Document.Database, type, groups);
             DefaultInsertScales(lisp, type, groups);
             List<KeyValuePair<int, string>> lineGroups =
                 lines == null ? null : LineGroups(session.Document, type, groups, lines);

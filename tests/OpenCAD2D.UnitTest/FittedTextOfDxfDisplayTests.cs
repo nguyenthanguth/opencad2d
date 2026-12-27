@@ -173,6 +173,9 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = EditingDrawings.Session(document);
             double first = Width(document);
 
+            // What a form changes before the drawing has a step is not redone, as AutoCAD 2021's console has it.
+            EditingDrawings.Run(session, "REGEN");
+
             EditingDrawings.Run(
                 session,
                 "(entmod (subst (list 11 60.0 0.0 0.0) (assoc 11 (entget (handent \""

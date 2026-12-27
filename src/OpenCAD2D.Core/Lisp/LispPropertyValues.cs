@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -98,6 +99,21 @@ namespace OpenCAD2D.Lisp
             }
 
             Table table = TableOf(a[0]);
+
+            if (table.Erased != null)
+            {
+                SetErased((LispEntityName)a[0], table, a);
+            }
+            else
+            {
+                Set(table, a);
+            }
+
+            return null;
+        }
+
+        private static void Set(Table table, object[] a)
+        {
             Property property = table.Find(a[1]);
 
             if (property.Items != null)
@@ -108,8 +124,81 @@ namespace OpenCAD2D.Lisp
             {
                 (property.Set ?? throw Fail())(a[2]);
             }
+        }
 
-            return null;
+        // AutoCAD 2021 writes to an erased object, and U takes it back. The object is brought back under a savepoint of the
+        // step, written, copied as entdel keeps it, and the savepoint read back, so that the drawing, the object's handle and
+        // its place in the walk are as before; what entdel brings back and what getpropertyvalue reads go with the step. One a
+        // command erased, which entdel does not bring back here, takes the write to no end.
+        private void SetErased(LispEntityName name, Table gone, object[] a)
+        {
+            Property property = gone.Find(a[1]);
+
+            if (property.Set == null && property.Items == null)
+            {
+                throw Fail();
+            }
+
+            LispDrawing.DrawingState state = _ax.State;
+            string handle = gone.Erased;
+
+            if (!state.Erased.TryGetValue(handle, out KeyValuePair<CadClipboardData, string> before))
+            {
+                return;
+            }
+
+            CadDocument document = Document;
+            DxfEntity old = state.ErasedAs.TryGetValue(handle, out DxfEntity read)
+                ? read
+                : LispDrawing.ErasedEntity(document, handle);
+            _session.OpenLispStep();
+            CadGroupMark mark = document.MarkGroup();
+            Action putBack = state.Keep(handle);
+            CadClipboardData written;
+            string made = null;
+
+            try
+            {
+                if (LispDrawing.EntDel(_session, state, name) == null)
+                {
+                    throw Fail();
+                }
+
+                made = state.Resolve(name.Handle, document);
+                Set(TableOf(name), a);
+                written = CadCommands.CopyToClipboard(document, new[] { made }, null) ?? throw Fail();
+            }
+            finally
+            {
+                document.BackTo(mark);
+                putBack();
+
+                if (made != null)
+                {
+                    state.Forget(handle, made);
+                }
+            }
+
+            var after = new KeyValuePair<CadClipboardData, string>(written, before.Value);
+            DxfEntity now = DxfDatabase.Parse(written.Drawing).ModelSpace.Cast<DxfEntity>().FirstOrDefault();
+            document.RecordSetting(
+                "ERASE",
+                "Erased object " + handle,
+                () => string.Empty,
+                () =>
+                {
+                    state.Erased[handle] = after;
+                    state.ErasedAs[handle] = now;
+                },
+                (_, forward) =>
+                {
+                    state.Erased[handle] = forward ? after : before;
+                    state.ErasedAs[handle] = forward ? now : old;
+                },
+                joinsPrevious: false,
+                always: true,
+                inMemory: true
+            );
         }
 
         private object IsReadOnly(object[] a)
@@ -240,6 +329,9 @@ namespace OpenCAD2D.Lisp
         private sealed class Table
         {
             internal string ClassName { get; set; }
+
+            /// <summary>The handle where the object is erased; null where it lives.</summary>
+            internal string Erased { get; set; }
 
             internal List<Property> Properties { get; } = new List<Property>();
 
@@ -411,7 +503,10 @@ namespace OpenCAD2D.Lisp
 
         // A whole number, or words AutoCAD 2021 reads as a number: "red" and "BYLAYER" are 0, BYBLOCK, like any word. A true
         // color of three numbers takes each modulo 256, "300,1,1" as 44,1,1, and what follows them is not looked at.
-        private static DxfColor ColorFrom(object value)
+        private static DxfColor ColorFrom(object value) => ColorFrom(value, false);
+
+        // A layer takes -1 to -255 too: it is off, of that color (AutoCAD 2021 writes 62 -1).
+        private static DxfColor ColorFrom(object value, bool offTaken)
         {
             if (value is string words && words.IndexOf(',') >= 0)
             {
@@ -446,15 +541,25 @@ namespace OpenCAD2D.Lisp
                 index = Whole(value);
             }
 
+            if (offTaken && index < 0)
+            {
+                index = -Within(index, -255, -1);
+            }
+
             return index == 256 ? DxfColor.ByLayer
                 : index == 0 ? DxfColor.ByBlock
                 : DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)Within(index, 1, 255));
         }
 
-        // A real is taken for 0.00 mm, as AutoCAD 2021 takes it.
+        // A real is taken for 0.00 mm, as AutoCAD 2021 takes it, and so is a list, as a point; nil and T are ByLayer.
         private static DxfLineWeight WeightFrom(object value)
         {
-            int weight = value is double ? 0 : Whole(value);
+            if (value == null || (value is LispSymbol symbol && symbol.Name == "T"))
+            {
+                return DxfLineWeight.ByLayer;
+            }
+
+            int weight = value is double || value is LispCons ? 0 : Whole(value);
             return Enum.IsDefined(typeof(DxfLineWeight), weight) ? (DxfLineWeight)weight : throw Fail();
         }
 

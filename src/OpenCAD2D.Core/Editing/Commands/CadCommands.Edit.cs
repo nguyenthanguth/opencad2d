@@ -3033,6 +3033,8 @@ namespace OpenCAD2D
             var names = new List<string>();
             int ops = 0;
 
+            bool forgets = false;
+
             c.Document.TakeTogether(true, () =>
             {
                 while (c.Document.UndoPosition > mark && !c.Document.IsAtUndoGroupStart)
@@ -3044,6 +3046,13 @@ namespace OpenCAD2D
                         break;
                     }
 
+                    // What was changed before the first step has no name and is not put again (CadUndoStep.IsBase).
+                    if (c.Document.UndoneWasBase)
+                    {
+                        forgets = true;
+                        break;
+                    }
+
                     // A step made right after a mark is one with it: not named, and REDO puts the mark alone back.
                     if (!c.Document.UndoneStepTakesMark)
                     {
@@ -3052,6 +3061,11 @@ namespace OpenCAD2D
                     }
                 }
             });
+
+            if (forgets)
+            {
+                c.Document.ForgetRedo();
+            }
 
             if (marked && c.Document.UndoMarkAtPosition())
             {
@@ -3144,6 +3158,8 @@ namespace OpenCAD2D
             bool hitMark = false;
             bool atGroupStart = false;
 
+            bool forgets = false;
+
             c.Document.TakeTogether(true, () =>
             {
                 for (int i = 0; i < count; i++)
@@ -3169,6 +3185,15 @@ namespace OpenCAD2D
                         break;
                     }
 
+                    // What was changed before the first step has no name, U writing "Everything has been undone" alone for
+                    // it, and is not put again (CadUndoStep.IsBase).
+                    if (c.Document.UndoneWasBase)
+                    {
+                        forgets = true;
+                        ranOut = true;
+                        break;
+                    }
+
                     // A step made right after a mark is one with it: U takes both at once, writing "Mark encountered" and no name.
                     if (c.Document.UndoneStepTakesMark && c.Document.UndoMarkAtPosition())
                     {
@@ -3181,6 +3206,11 @@ namespace OpenCAD2D
                     ops++;
                 }
             });
+
+            if (forgets)
+            {
+                c.Document.ForgetRedo();
+            }
 
             if (ops > 0)
             {
