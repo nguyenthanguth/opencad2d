@@ -129,5 +129,85 @@ namespace OpenCAD2D.UnitTest
             Matches(wanted, (DxfDBText)document.FindEntity(byObject));
             Matches(wanted, (DxfDBText)document.FindEntity(byPalette));
         }
+
+        // An annotative text at 1:1 and 1:10 has a place of its words at each scale, and its record's is that of 1:1. By
+        // entmod each is placed anew; setpropertyvalue left the record's, the object model and the palette that of 1:10.
+        [Theory]
+        [InlineData("property", "TextString", "1:1")]
+        [InlineData("property", "TextString", "X10")]
+        [InlineData("property", "Height", "1:1")]
+        [InlineData("object", "TextString", "1:1")]
+        [InlineData("object", "TextString", "X10")]
+        [InlineData("object", "Height", "1:1")]
+        [InlineData("palette", "TextString", "1:1")]
+        [InlineData("palette", "TextString", "X10")]
+        public void AnAnnotativeText_IsPlacedAtEveryScale_AsEntmodPlacesIt(string way, string what, string current)
+        {
+            string wanted = Placed("entmod", what, current);
+
+            Assert.Equal(wanted, Placed(way, what, current));
+        }
+
+        // The first point listed at 1:1 and at 1:10 after a change of a text's words or height.
+        private static string Placed(string way, string what, string current)
+        {
+            (CadCommandSession session, CadDocument document) = Drawing();
+            Lisp(session, "(progn (command \"-SCALELISTEDIT\" \"A\" \"X10\" \"1:10\" \"E\") (vl-load-com))");
+            Lisp(
+                session,
+                "(entmake '((0 . \"TEXT\") (10 0.0 0.0 0.0) (40 . 2.5) (1 . \"HELLO\") (11 100.0 50.0 0.0) (72 . 1) (73 . 2)))"
+            );
+            string handle = document.Database.ModelSpace.OfType<DxfDBText>().Last().Handle;
+            CadPropertyEditor.Set(document, new[] { handle }, "Annotative", "Yes");
+            Lisp(session, "(progn (setq e (entlast)) (command \"-OBJECTSCALE\" e \"\" \"A\" \"X10\" \"\"))");
+            Lisp(session, "(setvar \"CANNOSCALE\" \"" + current + "\")");
+
+            bool words = what == "TextString";
+            string value =
+                words ? "\"HELLOWORLD\""
+                : current == "1:1" ? "5.0"
+                : "50.0";
+
+            switch (way)
+            {
+                case "entmod":
+                    int code = words ? 1 : 40;
+                    Lisp(
+                        session,
+                        "(progn (setq d (entget e)) (entmod (subst (cons "
+                            + code
+                            + " "
+                            + value
+                            + ") (assoc "
+                            + code
+                            + " d) d)))"
+                    );
+                    break;
+                case "property":
+                    Lisp(session, "(setpropertyvalue e \"" + what + "\" " + value + ")");
+                    break;
+                case "object":
+                    Lisp(session, "(vla-put-" + what + " (vlax-ename->vla-object e) " + value + ")");
+                    break;
+                default:
+                    CadPropertyEditor.Set(document, new[] { handle }, "Contents", "HELLOWORLD");
+                    break;
+            }
+
+            var listed = new List<string>();
+
+            foreach (string scale in new[] { "1:1", "X10" })
+            {
+                Lisp(session, "(setvar \"CANNOSCALE\" \"" + scale + "\")");
+                listed.Add(
+                    Lisp(
+                        session,
+                        "(list (cdr (assoc 10 (entget e))) (cdr (assoc 1 (entget e))) (cdr (assoc 40 (entget e))))"
+                    )
+                );
+            }
+
+            return string.Join(" | ", listed);
+        }
     }
 }

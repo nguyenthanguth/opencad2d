@@ -18,8 +18,14 @@ transparent), the color "300,1,1" (44,1,1), a negative vertex width, an attribut
 **FIXED.** A justified TEXT whose font is not found is placed the same way by TEXT, `entmake`, `entmod`,
 `setpropertyvalue` and `vla-put-TextString`: by the words as they are drawn, in a tilted plane too. `entmod` put its first point at the held point.
 
+**FIXED.** A text style's `ObliquingAngle` to the left (-0.3, read 5.9832 as in AutoCAD 2021) is taken by
+`setpropertyvalue`.
+
+**FIXED.** An annotative TEXT whose font is not found is placed at every scale it has by `setpropertyvalue`,
+`vla-put-TextString`, `vla-put-Height` and the Properties palette, as `entmod` places it.
+
 **FIXED.** An edit in a drawing with many entities no longer looks through every space for clipped viewports: 300
-annotative texts edited by `entmod` in a drawing of 9,000 entities take about 150 ms, as in a small one, not 1.6 s.
+annotative texts edited by `entmod` in a drawing of 9,000 entities take about 150 ms, not 1.1 s.
 **FIXED.** A constraint asked again on the same objects is answered `The constraint already exists on the selected objects.`,
 as AutoCAD 2021 answers it; it was refused as over-constraining, or added twice. Between objects held by fixes GCHORIZONTAL,
 GCVERTICAL, GCPARALLEL, GCPERPENDICULAR, GCCOLLINEAR, GCCONCENTRIC, GCTANGENT and GCEQUAL (of lines fixed whole GCEQUAL is

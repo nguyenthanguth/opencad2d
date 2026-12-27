@@ -775,6 +775,12 @@ namespace OpenCAD2D
         /// </summary>
         internal static void RealignUnmeasured(CadDocument document, DxfDBText text, string keyBefore)
         {
+            // A colour or a layer moves no words: nothing is measured for it.
+            if (string.Equals(StartKey(text), keyBefore, StringComparison.Ordinal))
+            {
+                return;
+            }
+
             using (new Lisp.LispActiveX.MeasuringScope(document))
             {
                 if (text.IsMeasured)
@@ -783,7 +789,7 @@ namespace OpenCAD2D
                 }
             }
 
-            RealignIfDriven(document, text, keyBefore);
+            RealignMade(document, text);
         }
 
         /// <summary>Gives the text <see cref="RealignMade"/> works out its first point for, when what <see cref="StartKey"/> read before a change has changed.</summary>
@@ -872,6 +878,7 @@ namespace OpenCAD2D
             {
                 // The drawing's fonts do not measure it (none are set, or it is written backwards or upside down): as the picture is.
                 text.Position = start;
+                PlaceAtEveryScale(document, text);
             }
         }
 

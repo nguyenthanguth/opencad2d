@@ -59,13 +59,15 @@ namespace OpenCAD2D.Lisp
                     OnRecordAlone(e, () => change((T)e));
                 });
 
+                // On the record alone, as the change: a setter that sees the contexts takes the place its default one has been
+                // given for the record's, and leaves the record.
                 if (places && !placed && e is DxfDBText text)
                 {
-                    LispDrawing.AlignText(Document, text);
+                    OnRecordAlone(e, () => LispDrawing.AlignText(Document, text));
                 }
                 else if (!placed && words != null)
                 {
-                    CadCommands.RealignUnmeasured(Document, words, before);
+                    OnRecordAlone(e, () => CadCommands.RealignUnmeasured(Document, words, before));
                 }
             });
 
@@ -2002,23 +2004,27 @@ namespace OpenCAD2D.Lisp
                 () => (int)style.FlagBits,
                 v =>
                 {
-                    int bits = Within(Whole(v), 0, 255);
+                    // Backwards (2) and upside down (4): the library holds no other bit.
+                    int bits = Whole(v) is int given && (given & ~6) == 0 ? given : throw Fail();
                     Write(x => x.FlagBits = (byte)bits);
                 }
             );
             t.Real(
                 "ObliquingAngle",
                 null,
-                () => style.ObliquingAngle,
+                () => CadUnits.NormalizeAngle(style.ObliquingAngle),
                 v =>
                 {
-                    // Up to 85 degrees either way, or as near a whole turn, as a text's.
-                    if (Math.Abs(Math.IEEERemainder(v, 2.0 * Math.PI)) > (85.0 * Math.PI / 180.0) + 1E-9)
+                    // Up to 85 degrees either way, or as near a whole turn, as a text's. The library takes the slant about
+                    // nought, not the turn: 6.1 is given as -0.18. A value it refused would take the routine's step back.
+                    double slant = LispDrawing.WrapObliqueAngle(v);
+
+                    if (Math.Abs(slant) > (85.0 * Math.PI / 180.0) + 1E-12)
                     {
                         throw Fail();
                     }
 
-                    Write(x => x.ObliquingAngle = CadUnits.NormalizeAngle(v));
+                    Write(x => x.ObliquingAngle = slant);
                 }
             );
             t.Real(
@@ -2027,8 +2033,9 @@ namespace OpenCAD2D.Lisp
                 () => style.PriorSize,
                 v =>
                 {
-                    double size = Size(v);
-                    Write(x => x.PriorSize = size);
+                    // Above nought, as AutoCAD 2021 takes it: nought is refused.
+                    Positive(v);
+                    Write(x => x.PriorSize = v);
                 }
             );
             t.Real(

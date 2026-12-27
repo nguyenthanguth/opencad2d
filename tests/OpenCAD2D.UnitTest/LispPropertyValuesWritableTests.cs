@@ -249,12 +249,71 @@ namespace OpenCAD2D.UnitTest
         [InlineData("XScale", "101.0")]
         [InlineData("ObliquingAngle", "1.6")]
         [InlineData("PriorSize", "-1.0")]
+        [InlineData("PriorSize", "0.0")]
         [InlineData("Name", "\"\"")]
         public void ATextStyle_RefusesAsAutoCad(string name, string given)
         {
             Drawn(out CadCommandSession session);
 
             Assert.Equal(Failed, Set(session, "st \"" + name + "\" " + given));
+        }
+
+        // AutoCAD 2021: -0.3 reads 5.9832. The library keeps a slant within 85 degrees of nought, not of a turn.
+        [Theory]
+        [InlineData("-0.3", 6.283185307179586 - 0.3)]
+        [InlineData("6.1", 6.1)]
+        [InlineData("-1.4835298641951802", 6.283185307179586 - 1.4835298641951802)]
+        public void ATextStyle_TakesASlantToTheLeft_AndTheRoutineGoesOn(string given, double read)
+        {
+            CadDocument document = Drawn(out CadCommandSession session);
+
+            Run(
+                session,
+                "(progn (setpropertyvalue st \"TextSize\" 3.0) (setpropertyvalue st \"ObliquingAngle\" "
+                    + given
+                    + ") (setpropertyvalue st \"XScale\" 0.8) (setq got (getpropertyvalue st \"ObliquingAngle\")) (princ))"
+            );
+
+            DxfTextStyleTableRecord style = document.Database.TextStyleTable["ZZ"];
+            Assert.Equal(3.0, style.TextSize);
+            Assert.Equal(0.8, style.XScale);
+            Assert.Equal(read, CadUnits.NormalizeAngle(style.ObliquingAngle), 9);
+            Assert.Equal(
+                Value(session, given.StartsWith("-") ? "(+ (* 2 pi) " + given + ")" : given),
+                Value(session, "got")
+            );
+        }
+
+        // A value the library refuses took the whole step of the routine back and refused every edit after it.
+        [Fact]
+        public void ARefusedPriorSize_LeavesWhatTheRoutineDid()
+        {
+            CadDocument document = Drawn(out CadCommandSession session);
+
+            Run(
+                session,
+                "(progn (setpropertyvalue st \"TextSize\" 3.0) (vl-catch-all-apply 'setpropertyvalue (list st \"PriorSize\" 0.0)) "
+                    + "(setpropertyvalue st \"XScale\" 0.8) (princ))"
+            );
+
+            Assert.Equal(3.0, document.Database.TextStyleTable["ZZ"].TextSize);
+            Assert.Equal(0.8, document.Database.TextStyleTable["ZZ"].XScale);
+        }
+
+        // The library holds the flags of text generation alone, 2 and 4; another number took the routine's step back.
+        [Fact]
+        public void RefusedFlagBits_LeaveWhatTheRoutineDid()
+        {
+            CadDocument document = Drawn(out CadCommandSession session);
+
+            Run(
+                session,
+                "(progn (setpropertyvalue st \"TextSize\" 3.0) (vl-catch-all-apply 'setpropertyvalue (list st \"FlagBits\" 255)) "
+                    + "(setpropertyvalue st \"XScale\" 0.8) (princ))"
+            );
+
+            Assert.Equal(3.0, document.Database.TextStyleTable["ZZ"].TextSize);
+            Assert.Equal(0.8, document.Database.TextStyleTable["ZZ"].XScale);
         }
 
         [Fact]

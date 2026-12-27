@@ -1390,14 +1390,16 @@ block reference and a hatch, the other numbers staying as they are (a circle, an
 of an attribute definition and its `Tag`, kept as typed ("A b c"); `FlowDirection` of an MTEXT (1, 3 or 5); the
 `Elevation` of a hatch; a multileader's `MText/Contents`, `ScaleFactor` and `TextLocation`; a text style's `Name`,
 `FileName`, `TextSize`, `XScale` (0.01 to 100), `ObliquingAngle`, `PriorSize` and `FlagBits`; a linetype's `Name`,
-`Comments`, `NumDashes` and `PatternLength`; a dimension style's `Name` and variables (the record is changed, the header
-variables are not). A dimension's `TextPosition` takes its dimension line along where `DIMTMOVE` is 0 (rotated and aligned),
+`Comments` and `PatternLength`; a dimension style's `Name` and variables (the record is changed, the header
+variables are not; the variables that name a block, a linetype or the text style are read only, and Standard is not
+renamed). A dimension's `TextPosition` takes its dimension line along where `DIMTMOVE` is 0 (rotated and aligned),
 and `DimLinePoint` is kept on the second extension line: (0, 545) under the line from (0, 500) to (100, 500) reads (100,
 545). Values AutoCAD takes are taken: a `LinetypeScale` of 0, a `Transparency` outside -2 to 90 as 100 (fully
 transparent), a true colour "300,1,1" as 44,1,1, and a negative vertex width as it is.
 
-Text styles' big font and shape, vertical and annotative flags, the words of table cells and leaders' `Annotative` are
-not set here, where AutoCAD 2021 sets some of them.
+Text styles' big font and shape, vertical and annotative flags, a linetype's `NumDashes` and `IsScaledToFit`, the words
+of table cells and leaders' `Annotative` are not set here, where AutoCAD 2021 sets some of them. A `FlagBits` other than
+0, 2, 4 and 6 is refused, and so is a `PriorSize` of 0. An `ObliquingAngle` of -0.3 reads 5.9832, as in AutoCAD.
 
 ### Extended data
 
