@@ -5194,6 +5194,12 @@ namespace OpenCAD2D
                 corners = new WordBox(box.Pivot, box.Angle, wide, box.Height, box.Elevation).Corners(pad, pad);
                 elevation = box.Elevation;
 
+                // Columns cut by their frame, the column height high.
+                if (CadGrips.MTextColumns.TryRead(mtext, out CadGrips.MTextColumns columns))
+                {
+                    corners = columns.Frame(pad);
+                }
+
                 // In a block AutoCAD 2021 takes the box along the axes of the drawing round the turned frame.
                 if (inBlock)
                 {

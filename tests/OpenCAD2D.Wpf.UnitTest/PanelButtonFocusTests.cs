@@ -63,11 +63,21 @@ namespace OpenCAD2D.Wpf.UnitTest
                         ButtonBase[] buttons = Descendants(root).OfType<ButtonBase>().Where(b => b.IsVisible).ToArray();
 
                         Assert.NotEmpty(buttons);
-                        Assert.Empty(
-                            buttons
-                                .Where(b => b.Focusable)
-                                .Select(b => b.GetType().Name + " " + b.Name + " " + b.ToolTip)
-                        );
+
+                        // The Start tab is gone through with Tab (design StartTab), so its buttons take the keyboard; a
+                        // letter typed there still goes to the command line.
+                        if (drawing)
+                        {
+                            Assert.Empty(
+                                buttons
+                                    .Where(b => b.Focusable)
+                                    .Select(b => b.GetType().Name + " " + b.Name + " " + b.ToolTip)
+                            );
+                        }
+                        else
+                        {
+                            Assert.All(buttons.OfType<System.Windows.Controls.Button>(), b => Assert.True(b.Focusable));
+                        }
                         workspace.DrawingCanvas.Dispose();
                     }
                 });

@@ -24,7 +24,7 @@ namespace OpenCAD2D.Remote.UnitTest
 
         private static string UniquePipe(string prefix) => prefix + "." + Guid.NewGuid().ToString("N").Substring(0, 12);
 
-        private static Task StartScriptedPipe(
+        internal static Task StartScriptedPipe(
             string pipeName,
             Func<NamedPipeServerStream, Task> serve,
             ManualResetEventSlim ready
@@ -60,7 +60,7 @@ namespace OpenCAD2D.Remote.UnitTest
             })
             {
                 IsBackground = true,
-                Name = "Audit22ScriptedPipe",
+                Name = "ScriptedPipe",
             };
             thread.Start();
             return done.Task;

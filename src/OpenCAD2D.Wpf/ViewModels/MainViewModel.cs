@@ -254,7 +254,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the line under the name of the app on the start screen.</summary>
         public string StartScreenText =>
-            NewDocumentOffer?.StartScreenText ?? "Open and edit any 2D drawing. No file is open.";
+            NewDocumentOffer?.StartScreenText ?? "Start a drawing, open one, or go on with one you opened before.";
 
         /// <summary>
         /// Ctrl+N: the new document an extension offers (<see cref="NewDocumentOffer"/>), else a new drawing from the default
@@ -2760,6 +2760,24 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // The canvas has come to a monitor of another scale and has zoomed the view shown: the views kept of the other tabs
+        // and layouts take as many more or fewer pixels to the unit, to show the same part of the drawing when they are come to.
+        internal void RescaleKeptViews(double factor)
+        {
+            CadView shown = View;
+
+            foreach (KnownFile file in _files.Values)
+            {
+                foreach (ViewState state in file.Views.Values)
+                {
+                    if (!ReferenceEquals(state.View, shown))
+                    {
+                        state.View.ZoomAt(state.View.Width / 2.0, state.View.Height / 2.0, factor);
+                    }
+                }
+            }
+        }
+
         /// <summary>Tells the view model the user zoomed or panned the view shown, so a new canvas size no longer refits it.</summary>
         public void NotifyViewChangedByUser()
         {
@@ -3545,6 +3563,9 @@ namespace OpenCAD2D.Wpf
                     break;
                 case "STLOUTRUN":
                     OnStoppableRunRequested(e, "Writing the STL file");
+                    break;
+                case "LONGRUN":
+                    OnLongRunRequested(e);
                     break;
                 case "PDFIMPORTRUN":
                     OnPdfImportRunRequested(e);

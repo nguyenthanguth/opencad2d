@@ -313,7 +313,7 @@ namespace OpenCAD2D
                     : null;
             IReadOnlyDictionary<string, HashSet<int>> freed =
                 pivotVars == null ? FreeVertexOfEqual(c, work, constraint) : null;
-            pivotVars = pivotVars ?? freed;
+            pivotVars = pivotVars ?? freed ?? StartOfEqualSegment(work, constraint);
             CadSolveResult before = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars);
 
             if (!before.Succeeded)
@@ -325,7 +325,8 @@ namespace OpenCAD2D
             ShapeSide(work, constraint);
             work.Set.Geometric.Add(constraint);
             CadSolveResult result;
-            KeyValuePair<string, CadShape>? carried = CarriedToFirst(work, constraint);
+            KeyValuePair<string, CadShape>? carried = CarriedToFirst(work, constraint)
+                ?? CarriedToTouch(work, constraint);
 
             // Where the second object is moved bodily the solver starts from there; what it changes is told from where it stands.
             try
@@ -604,6 +605,148 @@ namespace OpenCAD2D
             }
 
             return new KeyValuePair<string, CadShape>(second.Handle, shape.WithValues(values));
+        }
+
+        // Of GCEQUAL AutoCAD 2021 keeps the start of a polyline segment picked second and runs its end along it: a segment
+        // from (0, 0) to (100, 30) made equal to a line 80.62 long ends at (77.22, 23.17).
+        private static IReadOnlyDictionary<string, HashSet<int>> StartOfEqualSegment(
+            CadConstraints.Work work,
+            CadGeoConstraint constraint
+        )
+        {
+            if (
+                constraint.Kind != CadGeoKind.EqualLength
+                || constraint.Refs.Count != 2
+                || work.Shapes[constraint.Refs[1].Handle].Kind != CadShapeKind.Polyline
+                || constraint.Refs[1].SameObject(constraint.Refs[0])
+            )
+            {
+                return null;
+            }
+
+            int segment = constraint.Refs[1].Segment;
+            return new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase)
+            {
+                [constraint.Refs[1].Handle] = new HashSet<int> { 2 * segment, 2 * segment + 1 },
+            };
+        }
+
+        // Of GCTANGENT with a line or an ellipse, AutoCAD 2021 moves the second object picked as it is, the first where the
+        // second is fixed: a line along its normal, an ellipse or a circle straight towards the other until they touch. So
+        // for one no other constraint ties; the solver finds the constraint met.
+        private static KeyValuePair<string, CadShape>? CarriedToTouch(
+            CadConstraints.Work work,
+            CadGeoConstraint constraint
+        )
+        {
+            if (constraint.Kind != CadGeoKind.Tangent || constraint.Refs.Count != 2)
+            {
+                return null;
+            }
+
+            bool Fixed(CadRef r) =>
+                work.Set.Geometric.Any(g =>
+                    g.Kind == CadGeoKind.Fix
+                    && string.Equals(g.Refs[0].Handle, r.Handle, StringComparison.OrdinalIgnoreCase)
+                );
+
+            int place = !Fixed(constraint.Refs[1]) ? 1 : 0;
+            CadRef mover = constraint.Refs[place];
+            CadRef still = constraint.Refs[1 - place];
+
+            if (
+                Fixed(mover)
+                || mover.SameObject(still)
+                || work.Set.Geometric.Any(g => g != constraint && g.Refs.Any(r => r.SameObject(mover)))
+                || work.Set.Dimensional.Any(d => d.Refs.Any(r => r.SameObject(mover)))
+            )
+            {
+                return null;
+            }
+
+            CadShape moving = work.Shapes[mover.Handle];
+            CadShape held = work.Shapes[still.Handle];
+            int side = constraint.Side >= 0 ? 1 : -1;
+            double dx;
+            double dy;
+
+            if (moving.Kind == CadShapeKind.Line || held.Kind == CadShapeKind.Line)
+            {
+                CadShape line = moving.Kind == CadShapeKind.Line ? moving : held;
+                CadShape round = moving.Kind == CadShapeKind.Line ? held : moving;
+                double[] l = line.Values;
+                double[] o = round.Values;
+                double length = Math.Sqrt((l[2] - l[0]) * (l[2] - l[0]) + (l[3] - l[1]) * (l[3] - l[1]));
+
+                if (
+                    !(length > 0.0)
+                    || (
+                        round.Kind != CadShapeKind.Circle
+                        && round.Kind != CadShapeKind.Arc
+                        && round.Kind != CadShapeKind.Ellipse
+                    )
+                )
+                {
+                    return null;
+                }
+
+                double nx = -(l[3] - l[1]) / length;
+                double ny = (l[2] - l[0]) / length;
+                double reach =
+                    round.Kind == CadShapeKind.Ellipse
+                        ? CadConstraintSolver.EllipseReach(o[2] - o[0], o[3] - o[1], o[4], nx, ny)
+                        : o[2];
+                double across = nx * (o[0] - l[0]) + ny * (o[1] - l[1]);
+
+                // How far the line goes along its normal; the round object goes as far the other way.
+                double step = (across - side * reach) * (moving == line ? 1.0 : -1.0);
+                dx = step * nx;
+                dy = step * ny;
+            }
+            else if (moving.Kind == CadShapeKind.Ellipse ^ held.Kind == CadShapeKind.Ellipse)
+            {
+                CadShape ellipse = moving.Kind == CadShapeKind.Ellipse ? moving : held;
+                CadShape circle = moving.Kind == CadShapeKind.Ellipse ? held : moving;
+
+                if (circle.Kind != CadShapeKind.Circle && circle.Kind != CadShapeKind.Arc)
+                {
+                    return null;
+                }
+
+                double[] o = ellipse.Values;
+                double distance = CadConstraintSolver.EllipseDistance(
+                    o[0],
+                    o[1],
+                    o[2] - o[0],
+                    o[3] - o[1],
+                    o[4],
+                    circle.Values[0],
+                    circle.Values[1],
+                    out double outX,
+                    out double outY
+                );
+                double step = (side * circle.Values[2] - distance) * (moving == circle ? 1.0 : -1.0);
+                dx = step * outX;
+                dy = step * outY;
+            }
+            else
+            {
+                return null;
+            }
+
+            double[] values = (double[])moving.Values.Clone();
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                int axis = CadConstraintSolver.Axis(moving.Kind, i);
+
+                if (axis >= 0)
+                {
+                    values[i] += axis == 0 ? dx : dy;
+                }
+            }
+
+            return new KeyValuePair<string, CadShape>(mover.Handle, moving.WithValues(values));
         }
 
         /// <summary>What AutoCAD writes where a constraint is there already on the same objects or points.</summary>
@@ -895,6 +1038,34 @@ namespace OpenCAD2D
 
             CadShape a = work.Shapes[constraint.Refs[0].Handle];
             CadShape b = work.Shapes[constraint.Refs[1].Handle];
+
+            // A circle outside an ellipse stands on side 1, inside it on -1; a line by the side of its normal the centre is on.
+            if (a.Kind == CadShapeKind.Ellipse || b.Kind == CadShapeKind.Ellipse)
+            {
+                CadShape ellipse = a.Kind == CadShapeKind.Ellipse ? a : b;
+                CadShape with = ellipse == a ? b : a;
+
+                if (with.Kind == CadShapeKind.Circle || with.Kind == CadShapeKind.Arc)
+                {
+                    double[] o = ellipse.Values;
+                    constraint.Side =
+                        CadConstraintSolver.EllipseDistance(
+                            o[0],
+                            o[1],
+                            o[2] - o[0],
+                            o[3] - o[1],
+                            o[4],
+                            with.Values[0],
+                            with.Values[1],
+                            out _,
+                            out _
+                        ) >= 0.0
+                            ? 1
+                            : -1;
+                    return;
+                }
+            }
+
             bool aLine = a.Kind == CadShapeKind.Line || a.Kind == CadShapeKind.Polyline;
             bool bLine = b.Kind == CadShapeKind.Line || b.Kind == CadShapeKind.Polyline;
 
@@ -1177,7 +1348,7 @@ namespace OpenCAD2D
                 c,
                 CadGeoKind.Tangent,
                 "Tangent",
-                (w, r) => IsLine(w, r) || IsRound(w, r),
+                (w, r) => IsLine(w, r) || IsCenterable(w, r),
                 "Select a line, circle or arc.",
                 (w, a, b) => IsLine(w, a) && IsLine(w, b) ? "Select a circle, arc or ellipse." : null
             );

@@ -182,7 +182,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0, Get(session, "MENUECHO")); // AutoCAD 2021 (q6): (getvar "MENUECHO") 0
             Assert.True(Set(session, "BLIPMODE", 1));
             Assert.Equal(1, Get(session, "BLIPMODE"));
-            Assert.False(Set(session, "BLIPMODE", 2));
+            Assert.True(Set(session, "BLIPMODE", 2)); // AutoCAD 2021: any whole number but 0 is kept as 1
+            Assert.Equal(1, Get(session, "BLIPMODE"));
             Assert.True(Set(session, "MENUECHO", 3));
             Assert.Equal(3, Get(session, "MENUECHO"));
         }

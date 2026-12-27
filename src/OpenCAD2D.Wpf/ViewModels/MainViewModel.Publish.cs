@@ -148,7 +148,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                CadPublishResult result = CadPublisher.Publish(list, Printers());
+                CadPublishResult result = PublishHeard(list);
 
                 foreach (string message in result.Messages)
                 {

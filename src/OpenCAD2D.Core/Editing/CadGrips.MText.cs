@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -249,7 +250,7 @@ namespace OpenCAD2D
         /// direction, y up), as AutoCAD 2021's GetGripPoints gives them: the grips of widths on the line across the location,
         /// those of heights on the line down it, each at the side of the box away from the location, the way it points.
         /// </summary>
-        private sealed class MTextColumns
+        internal sealed class MTextColumns
         {
             private DxfMText _text;
             private CadMTextLayout _layout;
@@ -380,6 +381,35 @@ namespace OpenCAD2D
                 {
                     add(CadGripKind.MTextGutter, At(far, 0.0), across);
                 }
+            }
+
+            /// <summary>
+            /// The corners of the columns' frame in the plan, widened all round by <paramref name="pad"/>: every column wide and
+            /// the column's height high, however few lines stand in it, as AutoCAD 2021 cuts by it; columns of their own heights
+            /// the highest of them.
+            /// </summary>
+            internal GeoPoint2[] Frame(double pad)
+            {
+                double height = Height;
+
+                if (OwnHeights)
+                {
+                    height = Enumerable.Range(0, Count).Max(HeightOf);
+                }
+
+                double top =
+                    _row == 0 ? 0.0
+                    : _row == 1 ? height / 2.0
+                    : height;
+                var location = new GeoPoint2(_text.Location.X, _text.Location.Y);
+                GeoPoint2 At(double x, double y) => location + (Along * x) + (Up * y);
+                return new[]
+                {
+                    At(_left - pad, top - height - pad),
+                    At(_left + Total + pad, top - height - pad),
+                    At(_left + Total + pad, top + pad),
+                    At(_left - pad, top + pad),
+                };
             }
 
             /// <summary>The side of a box of a height away from the location, up or down: below the top, the middle, or above the bottom.</summary>

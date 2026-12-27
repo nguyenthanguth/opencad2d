@@ -174,6 +174,7 @@ namespace OpenCAD2D.Wpf
                 return words;
             };
             CanvasView.ViewChanged += (s, e) => _model?.NotifyViewChangedByUser();
+            CanvasView.MonitorScaleChanged += factor => _model?.RescaleKeptViews(factor);
             CanvasView.PixelSizeChanged += (s, e) =>
                 _model?.SetCanvasSize(CanvasView.PixelWidth, CanvasView.PixelHeight);
             CanvasView.HistoryWritten += (s, e) => _model?.RefreshHistory();
@@ -1191,6 +1192,14 @@ namespace OpenCAD2D.Wpf
         protected override void OnPreviewDrop(DragEventArgs e)
         {
             base.OnPreviewDrop(e);
+
+            // Explorer drops through OLE, which a work that draws the window lets in: nothing is opened or inserted into it.
+            if (_model?.IsSaving == true)
+            {
+                e.Effects = DragDropEffects.None;
+                e.Handled = true;
+                return;
+            }
 
             if (e.Data.GetDataPresent(DataFormats.FileDrop) && !IsOverPythonTranscript(e.OriginalSource))
             {

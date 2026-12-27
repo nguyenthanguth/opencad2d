@@ -349,6 +349,12 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether the file tabs stand over the canvas (FILETAB). Saved as <c>appearance.fileTabsShown</c>.</summary>
         public bool FileTabsShown { get; set; } = true;
 
+        /// <summary>
+        /// Gets or sets how the Start tab sorts the recent drawings: 0 by the date opened, 1 by name, 2 by size. Saved as
+        /// <c>appearance.recentSort</c>.
+        /// </summary>
+        public int RecentSort { get; set; }
+
         /// <summary>Gets or sets AutoCAD's FILETABPREVIEW: pictures over a file tab, or a list of names. Saved as <c>appearance.fileTabPreview</c>.</summary>
         public bool FileTabPreview { get; set; } = true;
 
@@ -2301,6 +2307,7 @@ namespace OpenCAD2D
             w.Value("showLayoutTabs", ShowLayoutTabs);
             w.Value("transparencyDisplay", TransparencyDisplay);
             w.Value("fileTabsShown", FileTabsShown);
+            w.Value("recentSort", RecentSort);
             w.Value("fileTabPreview", FileTabPreview);
             w.Value("startTabShown", StartTabShown);
             w.Value("layoutTabsAbove", LayoutTabsAbove);
@@ -2685,6 +2692,7 @@ namespace OpenCAD2D
                 Flag("appearance", "showLayoutTabs", v => _s.ShowLayoutTabs = v);
                 Flag("appearance", "transparencyDisplay", v => _s.TransparencyDisplay = v);
                 Flag("appearance", "fileTabsShown", v => _s.FileTabsShown = v);
+                Number("appearance", "recentSort", v => _s.RecentSort = Whole(v));
                 Flag("appearance", "fileTabPreview", v => _s.FileTabPreview = v);
                 Flag("appearance", "startTabShown", v => _s.StartTabShown = v);
                 Flag("appearance", "layoutTabsAbove", v => _s.LayoutTabsAbove = v);

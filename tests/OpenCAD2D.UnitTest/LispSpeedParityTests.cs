@@ -79,7 +79,8 @@ namespace OpenCAD2D.UnitTest
                         + " (setq e1 (entnext) ss (ssadd e1))"
                         + " (entdel e1) (entdel e1)"
                         + " (entdel e1) (entdel e1)"
-                        + " (setq eNow (entlast))"
+                        // Brought back, it stands first where it stood: AutoCAD 2021's entlast is still the last drawn.
+                        + " (setq eNow (entnext))"
                         + " (ssadd eNow ss)"
                         + " (and (= (sslength ss) 1)"
                         + "      (not (null (ssmemb eNow ss)))"

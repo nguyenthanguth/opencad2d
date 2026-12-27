@@ -257,6 +257,23 @@ namespace OpenCAD2D
             );
         }
 
+        // The TrueType font that shows letters being composed an SHX font has no shapes for; the canvas links to another
+        // for the letters it lacks itself, as kana.
+        private const string ComposingFont = "Arial";
+
+        /// <summary>
+        /// The look letters being composed are shown in: their own, but in a TrueType font where their SHX font would draw one
+        /// of them as a question mark, so that the user reads what is composed. What is kept once they are finished is the
+        /// letters alone, in the font they were typed in.
+        /// </summary>
+        internal CadMTextLook LookOfComposed(DxfMText text, string letters, CadMTextLook look)
+        {
+            CadFontFace face = look.Font == null ? FaceOf(text.TextStyleName) : FaceOfFont(look.Font, look.IsShx);
+            return face.Shx == null || ShxText.Draws(face, letters)
+                ? look
+                : look.WithTrueType(ComposingFont, false, false);
+        }
+
         /// <summary>
         /// The parts of a layout of an MTEXT being edited, as the canvas draws an MTEXT (<see cref="MTextParts"/>), in the
         /// MTEXT's own frame: its location at nought, x along its direction and y up. Letters of no colour of their own are

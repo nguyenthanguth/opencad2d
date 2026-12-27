@@ -256,6 +256,16 @@ namespace OpenCAD2D
                 return false;
             }
 
+            if (
+                entity is DxfSpline spline
+                && IsTilted(spline, out GeoVector3 normal, out _)
+                && Math.Abs(normal.Z) <= Tolerance.Default.EqualVector
+            )
+            {
+                c.Write("Cannot offset that object at current view direction.");
+                return false;
+            }
+
             if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
             {
                 c.Write("Object is on a locked layer.");
@@ -345,12 +355,34 @@ namespace OpenCAD2D
             GeoPoint3 at = P3(side);
             IReadOnlyList<DxfCurve> made;
 
+            // A spline of a tilted plane is offset in it (AutoCAD 2021), the pick taken along the view onto the plane.
+            GeoVector3 tilt = PlanUp;
+
+            if (curve is DxfSpline sloped && IsTilted(sloped, out GeoVector3 normal, out GeoPoint3 on))
+            {
+                if (Math.Abs(normal.Z) <= Tolerance.Default.EqualVector)
+                {
+                    return null;
+                }
+
+                tilt = normal;
+                at = new GeoPoint3(
+                    side.X,
+                    side.Y,
+                    on.Z - (normal.X * (side.X - on.X) + normal.Y * (side.Y - on.Y)) / normal.Z
+                );
+            }
+
             try
             {
                 bool straight = curve is DxfLine || curve is DxfXline || curve is DxfRay;
                 GeoPoint3 near = curve.GetClosestPointTo(at, straight);
                 var away = new GeoVector2(side.X - near.X, side.Y - near.Y);
-                double length = distance < 0.0 ? away.Length : distance;
+                bool inPlan = tilt.Equals(PlanUp);
+                double length =
+                    distance >= 0.0 ? distance
+                    : inPlan ? away.Length
+                    : (at - near).Length;
 
                 // Through a point past an end of an open arc, ellipse, polyline or spline, where its nearest point is that end:
                 // the distance is that to the line tangent there, and the side the point stands of it, as AutoCAD measures it.
@@ -369,7 +401,9 @@ namespace OpenCAD2D
 
                         if (beyond)
                         {
-                            length = Math.Abs(tangent.X * away.Y - tangent.Y * away.X) / speed;
+                            length = inPlan
+                                ? Math.Abs(tangent.X * away.Y - tangent.Y * away.X) / speed
+                                : tangent.CrossProduct(at - near).Length / tangent.Length;
                         }
                     }
                 }
@@ -381,6 +415,15 @@ namespace OpenCAD2D
 
                 switch (curve)
                 {
+                    case DxfSpline spline when !inPlan:
+                    {
+                        // To the right of its way seen from the tip of the plane's normal, as a flat one seen from above.
+                        bool onLeft =
+                            Way(curve, near, session.Tolerance.EqualPoint).CrossProduct(at - near).DotProduct(tilt)
+                            > 0.0;
+                        made = spline.GetOffsetCurvesGivenPlaneNormal(tilt, onLeft ? -length : length);
+                        break;
+                    }
                     case DxfArc arc:
                         bool outsideArc = beyond
                             ? away.X * (near.X - arc.Center.X) + away.Y * (near.Y - arc.Center.Y) > 0.0
@@ -444,6 +487,20 @@ namespace OpenCAD2D
             }
 
             return made;
+        }
+
+        // Whether a spline lies in a plane that is not the plan: its unit normal, turned to z above nought, and a point of it.
+        private static bool IsTilted(DxfSpline spline, out GeoVector3 normal, out GeoPoint3 on)
+        {
+            var points = new List<GeoPoint3>(spline.NumControlPoints);
+
+            for (int i = 0; i < spline.NumControlPoints; i++)
+            {
+                points.Add(spline.GetControlPointAt(i));
+            }
+
+            on = points.Count > 0 ? points[0] : GeoPoint3.Origin;
+            return CadSplines.TryNormal(points, out normal) && !normal.IsParallelTo(PlanUp, Tolerance.Default);
         }
 
         /// <summary>

@@ -490,6 +490,9 @@ namespace OpenCAD2D.Wpf
             Focusable = true;
             FocusVisualStyle = null;
             ClipToBounds = true;
+
+            // Commands are typed as letters over the canvas: no input method composes them.
+            InputMethod.SetIsInputMethodEnabled(this, false);
             Cursor = IdleCursor;
             _ghost.Letters = text => _renderer.LetterRings(text, Options);
 
@@ -2278,6 +2281,9 @@ namespace OpenCAD2D.Wpf
             RequestRender();
         }
 
+        /// <summary>Raised when the canvas comes to a monitor of another scale, with the factor the view shown was zoomed by.</summary>
+        internal event Action<double> MonitorScaleChanged;
+
         /// <inheritdoc/>
         protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
         {
@@ -2288,6 +2294,7 @@ namespace OpenCAD2D.Wpf
             if (View is CadView view && oldDpi.DpiScaleX > 0.0 && newDpi.DpiScaleX > 0.0)
             {
                 view.ZoomAt(view.Width / 2.0, view.Height / 2.0, newDpi.DpiScaleX / oldDpi.DpiScaleX);
+                MonitorScaleChanged?.Invoke(newDpi.DpiScaleX / oldDpi.DpiScaleX);
             }
 
             RequestRender();

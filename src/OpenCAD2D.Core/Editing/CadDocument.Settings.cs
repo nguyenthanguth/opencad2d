@@ -51,6 +51,12 @@ namespace OpenCAD2D
         ) => RecordSetting(name, property, read, change, replay, joinsPrevious, false);
 
         /// <summary>
+        /// What LAYISO saved of the layers, and the viewport it froze them in, for a drawing with no dictionary to keep them
+        /// in (R12, or a DXF without an OBJECTS section); null for none.
+        /// </summary>
+        internal (string Viewport, List<DxfTypedValue> State)? IsolationHeld { get; set; }
+
+        /// <summary>
         /// Changes a setting as <see cref="ApplySetting"/>,
         /// with the step recorded where <paramref name="always"/> is true even though the setting reads the same after the
         /// change: AutoCAD 2021's console undoes MSPACE and PSPACE one U each where they only said "Already in paper space."

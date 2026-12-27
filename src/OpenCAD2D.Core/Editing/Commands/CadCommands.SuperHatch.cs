@@ -91,23 +91,28 @@ namespace OpenCAD2D
                 }
 
                 // The one placed is out of sight while the areas are looked for, as AutoCAD hides it.
-                IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
-                    c.Document,
-                    c.Space,
-                    c.Input.Point,
-                    c.Session.Tolerance,
-                    c.Session.WorkView?.VisibleBox,
-                    placed.Value == null
-                        ? null
-                        : new HashSet<string>(
-                            c.Space.Block.Select(e => e.Handle).Where(h => h != placed.Value),
-                            StringComparer.Ordinal
-                        ),
-                    0.0,
-                    0.0,
-                    includeText: false,
-                    climb: ClimbAllowed(c.Session)
-                );
+                IReadOnlyList<CadBoundaryLoop> found;
+
+                using (c.LongWork("Hatching"))
+                {
+                    found = CadBoundaryFinder.Find(
+                        c.Document,
+                        c.Space,
+                        c.Input.Point,
+                        c.Session.Tolerance,
+                        c.Session.WorkView?.VisibleBox,
+                        placed.Value == null
+                            ? null
+                            : new HashSet<string>(
+                                c.Space.Block.Select(e => e.Handle).Where(h => h != placed.Value),
+                                StringComparer.Ordinal
+                            ),
+                        0.0,
+                        0.0,
+                        includeText: false,
+                        climb: ClimbAllowed(c.Session)
+                    );
+                }
 
                 if (found == null)
                 {

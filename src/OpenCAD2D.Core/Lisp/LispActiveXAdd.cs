@@ -525,10 +525,12 @@ namespace OpenCAD2D.Lisp
                 handles.Add((item is LispVlaObject given ? EntityOf(given)?.Handle : null) ?? throw Mismatch());
             }
 
-            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.FromObjects(
+            // The objects as they stand, as before: AppendOuterLoop is not Select objects.
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.LoopsOfObjects(
                 Document,
                 handles,
                 Session.Tolerance,
+                false,
                 out int passed
             );
 

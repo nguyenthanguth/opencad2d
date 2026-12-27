@@ -27,6 +27,93 @@ A length of -5 is refused with "Value must be positive and nonzero."
 rotation parameter (BPARAMETER's `Base angle`), the base point type of a scale or rotate action (BACTION's `Base type`,
 Dependent or Independent) and the distance an XY parameter's move follows (`XY`: X, Y or XY), also as rows of
 Properties in the Block Editor. A value cannot yet be set on the INSERT of a polar parameter measured from its middle.
+**FIXED.** What AutoLISP writes that AutoCAD 2021 takes is taken: `entmod` and `entmake` to a layer named with a `|`
+(`x|y` is made, and saved as `x_y`; `entmod` did nothing and said nothing); `entmake` of a TEXT, MTEXT or ATTDEF of height 0 or below takes
+TEXTSIZE; `setpropertyvalue` takes a layer's `Color` -1 to -255 (the layer is off), a `LineWeight` of nil, T or a point,
+a table's `Rotation` (the table stays), `ScaleFactors` of 1e300 on a reference with attributes, and writes to an erased
+object, which `entdel` brings back changed and U takes back.
+
+**FIXED.** `entget` of a spline in one plane gives its normal (group 210) where the record holds none.
+
+**FIXED.** `entnext` walks an object `entdel` brought back where it stood, before those made while it was erased; it was
+last. `entlast` gives the last of that walk.
+
+**CHANGED.** Undo of typed forms is AutoCAD 2021's: what a form changes before the drawing has a step is taken back by U
+and UNDO with "Everything has been undone" and REDO does not follow that U (MREDO, the Redo button and Ctrl+Y put it
+back); `setvar` in AutoLISP, of any variable, leaves nothing to redo.
+
+**FIXED.** An MTEXT of width 0 takes no indents (`\pxi3,l3;` set each line 3 heights to the right), and a right justified
+or centred line that the indents start past the right edge ends where it starts: 20 wide and 2 high, `\pxi6,l3,r3,qr;`
+ends its word at 18, not at 14.
+
+**NEW.** STLOUT writes MESH objects whose faces close them, not smoothed: a cube of side 10 gives 12 triangles. A
+smoothed one is named and left out; an open one is filtered out.
+
+**FIXED.** OFFSET offsets a spline lying in a tilted plane, in that plane; one seen edge-on is refused with "Cannot offset
+that object at current view direction.".
+
+**FIXED.** `-LAYOUT New` and `Layouts.Add` in an imperial drawing (MEASUREMENT 0) give a Letter sheet in inches, not ISO
+A3 in millimetres.
+
+**FIXED.** A DXF with no HEADER section reads CELTYPE ByLayer, as AutoCAD 2021 does, and is saved so; it read Continuous.
+
+**FIXED.** XREF Reload says what the file lost, as Attach does; RECOVER counts a section of a DWG it passed over.
+
+**FIXED.** LAYOUTWIZARD with more than 100 rows or columns says "Rows and Columns are 100 at most.".
+
+**FIXED.** The start-up window draws the app's mark as the icon and ABOUT do; its O was smaller.
+**CHANGED.** Select objects of HATCH, -HATCH, HATCHSETBOUNDARY and Add or Remove boundaries takes objects as AutoCAD 2021
+does: a tilted circle, ellipse, arc, polyline or spline in its plan (a circle of radius 30 tilted 30 degrees hatches the
+ellipse 30 by 25.98), a climbing 3D polyline, and lines that meet in space without lying flat. Lines apart in height where
+they meet close no area of a solid or gradient fill any more, unless they were selected head to tail all round: four level
+lines at heights 0, 5, 9 and 2 round a square take a SOLID selected in that order and not the other way round, and a pattern
+in any order. A loop of 3D polylines alone closes across no step, whatever the fill.
+
+**FIXED.** `SCREENSIZE` in MSPACE is the viewport's pixels, not the screen's: 449 by 359 through a viewport 250 by 200 shown
+at 1.798 pixels to the unit, as AutoCAD 2021 answers to within two pixels.
+
+**CHANGED.** FILLET and CHAMFER of two segments of one polyline, as AutoCAD 2021: two sides of a closed polyline with one side
+between them are joined and that side goes; with more between, `Lines belonging to polylines must be consecutive or separated
+by one segment` (`Lines diverge` of an open one, which lost every side between); parallel sides are `Lines are parallel`; one
+object picked twice is `Cannot fillet an entity with itself.`. The first and last segments of an open polyline whose lines
+meet beyond its two ends close it at that corner, the segments between kept; they were dropped.
+
+**CHANGED.** `setvar` (AutoLISP, ActiveX, Remote, plugins) takes what AutoCAD 2021's takes where SETVAR typed refuses it:
+`(setvar "GRIDMODE" 2)` turns the grid on, `SNAPMODE` takes 3 and -1 and saves the snap on, `DRAGMODE` 5 is taken and changes
+nothing, `OLEFRAME` -1 is 255, `MATCHMODE` below 32768 is refused.
+
+**FIXED.** A dimension stands at the elevation it is drawn at (the UCS origin's height and `ELEVATION`), the origins of its
+extension lines at the heights of the points given; dimensions were made at height 0. A table stands along the X axis of
+a UCS turned in plan.
+
+**FIXED.** LAYISO keeps the layers as they stood in the drawing, in the layer state `_LAYISO_STATE` as AutoCAD 2021 keeps them,
+so that LAYUNISO restores them after a save and an open, and AutoCAD's LAYUNISO restores them too.
+A drawing with nowhere to keep it (R12, or a DXF without an OBJECTS section) keeps it in memory while it is open.
+
+**FIXED.** TRIM and EXTEND cut at an MTEXT in columns by the columns' frame, the column height high: two columns 45 wide and 80
+high with two lines in them cut at 81.667 below the top, not at the last line.
+
+**FIXED.** GCTANGENT takes an ellipse, and moves the second object picked as it is where it is a line, an ellipse or meets
+one: a line slides along its normal and was turned. GCEQUAL keeps the start of a polyline segment picked second.
+
+**FIXED.** A window carried to a monitor of another scale zooms the views kept of the other drawings and layouts too.
+
+**FIXED.** An edit of a drawing in which AutoCAD constrained a polyline with arcs no longer drops every constraint of the
+space: they stay as they were read while the polyline is only moved, turned or scaled, or other objects are edited.
+**NEW.** A panel over the canvas for long work that can be stopped, once it has run a second: what runs, the percent, a
+bar, the count ("12 400 of 31 000 objects") and "Press Esc to cancel". OVERKILL, PURGE, HATCH (finding the boundary),
+REGEN, DATAEXTRACTION, BOUNDARY, SUPERHATCH, STLOUT, -ETRANSMIT, PDFIMPORT, the PUBLISH runs on the window's thread and
+the opening of a drawing use it; Esc leaves the drawing as it was, ends a routine that called the command with
+`Function cancelled` and ends a script. While a work runs the app cannot be closed, and other programs wait for it. AUDIT and RECOVER show it too and stop at the end of the part being read. `CadProgress.Start(label, unit,
+canCancel)`, `CadProgressMeter.Unit`, `CanCancel`, `Cancel()`, `ThrowIfCancelled()` and `Token` for plugins.
+
+**NEW.** Composing with an input method in the MTEXT editor and in a table cell: the letters stand underlined at the
+caret, the candidate list is asked below them, Esc drops them, Enter, Tab and a click elsewhere keep them. No input
+method composes over the canvas, so commands are typed as letters.
+
+**CHANGED.** The Start tab: New with a list of the templates, Open, Open a Sheet Set, and the recent drawings as a list or
+as large pictures, searched by name and folder and sorted by date opened, name or size, pinned ones first. A drawing of
+5 MB at most that keeps no preview is drawn for its picture.
 
 **NEW.** File tabs over the canvas, as AutoCAD 2021's: Start and a tab for each open drawing, with its menu, `*` for
 changes not saved, dragging, » for the tabs that do not fit, pictures of Model and the layouts on hover, Ctrl+Tab and

@@ -3040,6 +3040,8 @@ namespace OpenCAD2D
             var names = new List<string>();
             int ops = 0;
 
+            bool tookBase = false;
+
             c.Document.TakeTogether(true, () =>
             {
                 while (c.Document.UndoPosition > mark && !c.Document.IsAtUndoGroupStart)
@@ -3048,6 +3050,13 @@ namespace OpenCAD2D
 
                     if (name == null || !c.Document.Undo())
                     {
+                        break;
+                    }
+
+                    // What was changed before the first step has no name (CadUndoStep.IsBase).
+                    if (c.Document.UndoneWasBase)
+                    {
+                        tookBase = true;
                         break;
                     }
 
@@ -3089,7 +3098,7 @@ namespace OpenCAD2D
             {
                 c.Write("Mark encountered");
             }
-            else if (names.Count == 0 && c.Document.UndoListEnded)
+            else if (names.Count == 0 && !tookBase && c.Document.UndoListEnded)
             {
                 // The list ended before, as U has said: AutoCAD 2021 asks "This will undo everything. OK?" again, and says so.
                 c.Write("Nothing to undo");
@@ -3151,6 +3160,8 @@ namespace OpenCAD2D
             bool hitMark = false;
             bool atGroupStart = false;
 
+            bool tookBase = false;
+
             c.Document.TakeTogether(true, () =>
             {
                 for (int i = 0; i < count; i++)
@@ -3172,6 +3183,15 @@ namespace OpenCAD2D
 
                     if (name == null || !c.Document.Undo())
                     {
+                        ranOut = true;
+                        break;
+                    }
+
+                    // What was changed before the first step has no name, U writing "Everything has been undone" alone for
+                    // it (CadUndoStep.IsBase).
+                    if (c.Document.UndoneWasBase)
+                    {
+                        tookBase = true;
                         ranOut = true;
                         break;
                     }
@@ -3231,7 +3251,7 @@ namespace OpenCAD2D
             // The beginning of the list is told once: after it, U finds nothing to undo until REDO puts a step again. Told with the
             // last step where the list had run out before (after UNDO Control One or None, or an earlier telling), as under One
             // where that step is all the list holds.
-            if (names.Count == 0 && ranOut && c.Document.UndoListEnded)
+            if (names.Count == 0 && ranOut && !tookBase && c.Document.UndoListEnded)
             {
                 c.Write("Nothing to undo");
                 return;
@@ -3283,14 +3303,20 @@ namespace OpenCAD2D
                     // The step that went with the mark is put again as an operation of its own: REDO after that U brings back the mark
                     // alone, MREDO All both (AutoCAD 2021).
                     string name = c.Document.NextRedoLabel;
+                    bool based = c.Document.IsNextRedoBase;
 
                     if (name == null || !c.Document.Redo())
                     {
                         break;
                     }
 
-                    names.Add(name);
-                    done++;
+                    // What was changed before the first step goes with the step after it, unnamed: MREDO 1 puts both again
+                    // (AutoCAD 2021).
+                    if (!based)
+                    {
+                        names.Add(name);
+                        done++;
+                    }
                 }
             });
 

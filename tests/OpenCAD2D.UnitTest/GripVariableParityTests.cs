@@ -89,8 +89,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(minValue, LispGet(session, name));
             Assert.True(LispSet(session, name, maxValue));
             Assert.Equal(maxValue, LispGet(session, name));
-            Assert.False(LispSet(session, name, belowMin));
-            Assert.False(LispSet(session, name, aboveMax));
+            // AutoCAD 2021 (accoreconsole): setvar takes any int16 of GRIPS where SETVAR refuses it, and keeps it.
+            Assert.Equal(name == "GRIPS", LispSet(session, name, belowMin));
+            Assert.Equal(name == "GRIPS", LispSet(session, name, aboveMax));
             Assert.False(document.IsModified);
         }
 

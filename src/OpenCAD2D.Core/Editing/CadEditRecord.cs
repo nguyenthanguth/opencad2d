@@ -342,6 +342,15 @@ namespace OpenCAD2D
         /// </summary>
         internal string Routine { get; set; }
 
+        /// <summary>
+        /// Gets or sets whether the step is what AutoLISP changed before the drawing had a step or a mark: AutoCAD 2021 counts
+        /// it with the drawing as opened, so the U that takes it writes "Everything has been undone" alone and counts it as no
+        /// operation. An <c>entmake</c> typed on a drawing just opened, then U and REDO: "REDO must immediately follow the U or
+        /// UNDO command.". Nothing is lost: MREDO puts it again, together with the step after it, and so does the REDO of an
+        /// UNDO 10 or UNDO Back that took other steps with it.
+        /// </summary>
+        internal bool IsBase { get; set; }
+
         /// <summary>Gets or sets whether the step is of what AutoLISP changed outside any command, which a group has no word for.</summary>
         internal bool OfLisp { get; set; }
 
@@ -405,6 +414,12 @@ namespace OpenCAD2D
             IReadOnlyList<string> notices = null
         ) => new CadEditResult(true, false, null, records, notices);
 
+        // The message of an edit that Esc stopped.
+        private const string Stopped = "*Cancel*";
+
+        /// <summary>Whether the edit was not made because Esc stopped its work: the command that asked says so as it ends.</summary>
+        internal bool IsStopped => !Succeeded && ReferenceEquals(Message, Stopped);
+
         /// <summary>Makes the result of an edit refused before anything was written, as a check of the window refuses one, so that it is reported as the document's own refusals are.</summary>
         /// <param name="message">Why, as the command line shows it.</param>
         /// <returns>The result: not made, refused, with the message.</returns>
@@ -429,6 +444,12 @@ namespace OpenCAD2D
         /// </summary>
         internal static CadEditResult Fail(Exception exception)
         {
+            // Esc stopped the work: what AutoCAD writes of it, not the words of the exception.
+            if (exception is OperationCanceledException)
+            {
+                return Refuse(Stopped);
+            }
+
             string message = exception.Message;
 
             if (

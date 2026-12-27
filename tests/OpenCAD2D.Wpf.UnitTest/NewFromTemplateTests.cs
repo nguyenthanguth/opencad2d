@@ -24,8 +24,6 @@ namespace OpenCAD2D.Wpf.UnitTest
     [Collection(ViewerSpeedCollection.Name)]
     public sealed class NewFromTemplateTests : IDisposable
     {
-        private const string Label = "New from template  ·  Ctrl+Shift+N";
-
         private readonly List<string> _made = new List<string>();
 
         private static string Shipped => CadSupportFolders.Default.FolderOf(CadSupportKind.DrawingTemplates);
@@ -174,32 +172,35 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static Button ButtonLabelled(CadWorkspace workspace, string label) =>
             Descendants(workspace).OfType<Button>().Single(b => label.Equals(b.Content));
 
+        // NEW with Select Template from the Start tab: the last entry of the list the ▾ beside New opens.
+        private static CadMenuItemViewModel BrowseTemplates(MainViewModel model) =>
+            model.StartTemplateMenu().Last(i => i.Header.StartsWith("Browse templates", StringComparison.Ordinal));
+
         // ---- The start screen
 
         [Fact]
-        public void TheStartScreen_HasANewFromTemplateButton_RightOfNew_OfTheSameStyleAndSize()
+        public void TheStartScreen_HasTheTemplatesBesideNew_OfTheSameColour_EndingWithBrowse()
         {
-            OnWorkspace(Model(), (workspace, source) =>
+            MainViewModel model = Model();
+            OnWorkspace(model, (workspace, source) =>
             {
                 Button blank = ButtonLabelled(workspace, "New  ·  Ctrl+N");
-                Button fromTemplate = ButtonLabelled(workspace, Label);
+                var templates = (Button)
+                    ((CadStartTab)workspace.FindName("StartScreenScroll")).FindName("TemplatesButton");
 
-                Assert.True(fromTemplate.IsEnabled);
-                Assert.True(fromTemplate.IsVisible);
-                Assert.Equal(blank.Padding, fromTemplate.Padding);
-                Assert.Equal(blank.Margin, fromTemplate.Margin);
-                Assert.Equal(blank.Height, fromTemplate.Height);
-                Assert.Equal(blank.ActualHeight, fromTemplate.ActualHeight, 0.5);
-                Assert.Equal(blank.FontSize, fromTemplate.FontSize);
-                Assert.Equal(blank.Background, fromTemplate.Background);
-                Assert.Equal(blank.BorderBrush, fromTemplate.BorderBrush);
+                Assert.True(templates.IsEnabled);
+                Assert.True(templates.IsVisible);
+                Assert.Equal(blank.ActualHeight, templates.ActualHeight, 0.5);
+                Assert.Equal(blank.FontSize, templates.FontSize);
+                Assert.Equal(blank.Background, templates.Background);
 
                 Point blankAt = blank.TranslatePoint(new Point(0, 0), workspace);
-                Point fromTemplateAt = fromTemplate.TranslatePoint(new Point(0, 0), workspace);
-                Assert.True(fromTemplateAt.X >= blankAt.X + blank.ActualWidth - 0.5, "It is not right of New.");
-                Assert.Equal(blankAt.Y, fromTemplateAt.Y, 0.5);
-                Assert.Contains("DrawingTemplates", fromTemplate.ToolTip.ToString());
+                Point templatesAt = templates.TranslatePoint(new Point(0, 0), workspace);
+                Assert.True(templatesAt.X >= blankAt.X + blank.ActualWidth - 0.5, "It is not right of New.");
+                Assert.Equal(blankAt.Y, templatesAt.Y, 0.5);
+                Assert.Contains("DrawingTemplates", templates.ToolTip.ToString());
             });
+            Assert.NotNull(BrowseTemplates(model).Command);
         }
 
         [Fact]
@@ -216,9 +217,9 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             OnWorkspace(model, (workspace, source) =>
             {
-                Button button = ButtonLabelled(workspace, Label);
-                Assert.True(button.Command.CanExecute(null));
-                button.Command.Execute(null);
+                CadMenuItemViewModel browse = BrowseTemplates(model);
+                Assert.True(browse.Command.CanExecute(null));
+                browse.Command.Execute(null);
             });
 
             Assert.Equal(Shipped, shown.Folder);
@@ -266,7 +267,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 return true;
             };
 
-            OnWorkspace(model, (workspace, source) => ButtonLabelled(workspace, Label).Command.Execute(null));
+            OnWorkspace(model, (workspace, source) => BrowseTemplates(model).Command.Execute(null));
 
             Assert.True(model.HasDocument);
             Assert.Equal("Drawing1.dwg", model.Title);

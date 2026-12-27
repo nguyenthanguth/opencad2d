@@ -5634,6 +5634,7 @@ namespace OpenCAD2D
             string layer = onLayer ?? c.Session.DimLayer;
             double scale = DrawnScale(c, style);
             Dressed(style, picture);
+            ToElevation(c, dimension, picture);
 
             if (allowExplode && IsExplodedDim(c))
             {
@@ -5790,6 +5791,96 @@ namespace OpenCAD2D
                 }
 
                 block.AppendEntity(point);
+            }
+        }
+
+        /// <summary>
+        /// Puts a new dimension, made on the floor, where AutoCAD 2021 has it: its line, words and picture at the elevation
+        /// drawn at (the UCS origin's height and ELEVATION), the origins of its extension lines at the heights of the points
+        /// given for them (typed 0,0,3 under a UCS 5 up: 8), an ordinate's datum at the UCS origin.
+        /// </summary>
+        private static void ToElevation(CadCommandContext c, DxfDimension dimension, List<DxfEntity> picture)
+        {
+            double elevation = DrawingElevation(c);
+
+            // The two lines an angular dimension is made of are already at their own heights, which it keeps.
+            var lines = dimension as DxfLineAngularDimension2;
+            (GeoPoint3, GeoPoint3, GeoPoint3, GeoPoint3)? kept =
+                lines == null ? null : (lines.XLine1Start, lines.XLine1End, lines.XLine2Start, lines.XLine2End);
+
+            if (elevation != 0.0)
+            {
+                GeoTransform3 lift = GeoTransform3.Translation(new GeoVector3(0.0, 0.0, elevation));
+                dimension.TransformBy(lift);
+
+                foreach (DxfEntity part in picture)
+                {
+                    part.TransformBy(lift);
+                }
+            }
+
+            GeoPoint3 AtHeight(GeoPoint3 point)
+            {
+                for (int i = c.PointHeights.Count - 1; i >= 0; i--)
+                {
+                    GeoPoint3 given = c.PointHeights[i];
+
+                    if (
+                        Math.Abs(given.X - point.X) <= c.Session.Tolerance.EqualPoint
+                        && Math.Abs(given.Y - point.Y) <= c.Session.Tolerance.EqualPoint
+                    )
+                    {
+                        return new GeoPoint3(point.X, point.Y, given.Z);
+                    }
+                }
+
+                return point;
+            }
+
+            switch (dimension)
+            {
+                case DxfRotatedDimension rotated:
+                    rotated.XLine1Point = AtHeight(rotated.XLine1Point);
+                    rotated.XLine2Point = AtHeight(rotated.XLine2Point);
+                    break;
+                case DxfAlignedDimension aligned:
+                    aligned.XLine1Point = AtHeight(aligned.XLine1Point);
+                    aligned.XLine2Point = AtHeight(aligned.XLine2Point);
+                    break;
+                case DxfPoint3AngularDimension three:
+                    three.XLine1Point = AtHeight(three.XLine1Point);
+                    three.XLine2Point = AtHeight(three.XLine2Point);
+                    three.CenterPoint = AtHeight(three.CenterPoint);
+                    break;
+                case DxfLineAngularDimension2 angle:
+                    (angle.XLine1Start, angle.XLine1End, angle.XLine2Start, angle.XLine2End) = kept.Value;
+                    break;
+                case DxfOrdinateDimension ordinate:
+                    ordinate.Origin = new GeoPoint3(ordinate.Origin.X, ordinate.Origin.Y, c.Session.Ucs.Origin.Z);
+                    ordinate.DefiningPoint = AtHeight(ordinate.DefiningPoint);
+                    ordinate.LeaderEndPoint = AtHeight(ordinate.LeaderEndPoint);
+                    break;
+            }
+        }
+
+        // The origins of a dimension a row goes on from, whose heights the next one takes over.
+        private static void KeepOrigins(CadCommandContext c, DxfDimension from)
+        {
+            switch (from)
+            {
+                case DxfRotatedDimension rotated:
+                    c.PointHeights.Add(rotated.XLine1Point);
+                    c.PointHeights.Add(rotated.XLine2Point);
+                    break;
+                case DxfAlignedDimension aligned:
+                    c.PointHeights.Add(aligned.XLine1Point);
+                    c.PointHeights.Add(aligned.XLine2Point);
+                    break;
+                case DxfPoint3AngularDimension three:
+                    c.PointHeights.Add(three.XLine1Point);
+                    c.PointHeights.Add(three.XLine2Point);
+                    c.PointHeights.Add(three.CenterPoint);
+                    break;
             }
         }
 

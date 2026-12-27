@@ -955,7 +955,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Null(model.NewDocumentOffer);
             Assert.False(model.HasNewDocumentOffer);
-            Assert.Equal("Open and edit any 2D drawing. No file is open.", model.StartScreenText);
+            Assert.Equal("Start a drawing, open one, or go on with one you opened before.", model.StartScreenText);
             Assert.Equal(new[] { MainViewModel.NewDrawingWelcomeText }, model.RecentHistory);
             Assert.Equal(
                 "Welcome. Ctrl+O opens a drawing, Ctrl+N starts a new drawing.",
