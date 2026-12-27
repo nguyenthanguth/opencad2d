@@ -51,15 +51,23 @@ namespace OpenCAD2D.Lisp
             where T : DxfEntity => _ax.ChangeEntity(_ax.WrapEntity(entity.Item), label, e =>
             {
                 // At an annotation scale other than the object's default the change is of what that scale shows.
+                DxfDBText words = e is DxfDBText held && !held.IsDefaultAlignment ? held : null;
+                string before = words == null ? null : CadCommands.StartKey(words);
                 bool placed = CadCommands.AtShownScale(Document, e, () =>
                 {
                     CadCommands.GiveShown(Document, e);
                     OnRecordAlone(e, () => change((T)e));
                 });
 
+                // On the record alone, as the change: a setter that sees the contexts takes the place its default one has been
+                // given for the record's, and leaves the record.
                 if (places && !placed && e is DxfDBText text)
                 {
-                    LispDrawing.AlignText(Document, text);
+                    OnRecordAlone(e, () => LispDrawing.AlignText(Document, text));
+                }
+                else if (!placed && words != null)
+                {
+                    OnRecordAlone(e, () => CadCommands.RealignUnmeasured(Document, words, before));
                 }
             });
 
@@ -225,7 +233,18 @@ namespace OpenCAD2D.Lisp
                 v =>
                 {
                     double scale = v >= 0.0 ? v : throw Fail();
-                    Change<DxfEntity>(e, "Linetype scale", x => x.LinetypeScale = scale);
+                    Change<DxfEntity>(e, "Linetype scale", x =>
+                    {
+                        // AutoCAD 2021 takes nought, which the library's setter refuses.
+                        if (scale > 0.0)
+                        {
+                            x.LinetypeScale = scale;
+                        }
+                        else
+                        {
+                            x.Item.File.SetCommon(x.Item, 48, "0.0");
+                        }
+                    });
                 }
             );
             t.Text("LocalizedName", "AcString", null, () => LocalizedName(e));
@@ -239,7 +258,8 @@ namespace OpenCAD2D.Lisp
                 () => PercentOf(e.Transparency),
                 v =>
                 {
-                    int percent = Within(Whole(v), -2, 90);
+                    // Out of range, AutoCAD 2021 makes the object fully transparent: 100.
+                    int percent = Whole(v) is int given && given >= -2 && given <= 90 ? given : 100;
                     DxfTransparency transparency = CadPropertyEditor.TransparencyFromCode(percent);
                     Change<DxfEntity>(e, "Transparency", x => x.Transparency = transparency);
                 }
@@ -305,11 +325,46 @@ namespace OpenCAD2D.Lisp
             }
         }
 
-        // Thickness, and the normal of the plane, of the kinds that have them.
-        private void Plane<T>(Table t, T e, Func<GeoVector3> normal, Func<double> thickness, Action<T, double> set)
+        // Thickness, and the normal of the plane, of the kinds that have them. AutoCAD 2021 sets the normal of a line, a point,
+        // a polyline, words, a block reference and a hatch, and refuses that of a circle, an arc and an ellipse.
+        private void Plane<T>(
+            Table t,
+            T e,
+            Func<GeoVector3> normal,
+            Func<double> thickness,
+            Action<T, double> set,
+            Action<T, GeoVector3> turn = null
+        )
             where T : DxfEntity
         {
-            t.Vector("Normal", null, normal);
+            if (turn == null)
+            {
+                t.Vector("Normal", null, normal);
+            }
+            else
+            {
+                t.Point(
+                    "Normal",
+                    null,
+                    () =>
+                    {
+                        GeoVector3 n = normal();
+                        return new GeoPoint3(n.X, n.Y, n.Z);
+                    },
+                    p =>
+                    {
+                        var given = new GeoVector3(p.X, p.Y, p.Z);
+                        double length = given.Length;
+
+                        if (!(length > 0.0))
+                        {
+                            throw Fail();
+                        }
+
+                        Change<T>(e, "Normal", x => turn(x, given * (1.0 / length)));
+                    }
+                );
+            }
 
             if (thickness != null)
             {
@@ -326,7 +381,7 @@ namespace OpenCAD2D.Lisp
             t.Real("Length", "Length", () => e.Length);
             t.Real("StartParam", null, () => e.StartParam);
             t.Real("EndParam", null, () => e.EndParam);
-            Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v);
+            Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v, (x, n) => x.Normal = n);
         }
 
         private void Circle(Table t, DxfCircle e)
@@ -492,7 +547,7 @@ namespace OpenCAD2D.Lisp
                 () => e.EcsRotation,
                 v => Change<DxfDBPoint>(e, "Rotation", x => x.EcsRotation = v)
             );
-            Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v);
+            Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v, (x, n) => x.Normal = n);
         }
 
         private void Polyline(Table t, DxfPolyline e)
@@ -526,8 +581,59 @@ namespace OpenCAD2D.Lisp
             t.Real("Area", "Area", () => LispDrawing.AreaOf(e) ?? throw Fail());
             t.Real("StartParam", null, () => e.StartParam);
             t.Real("EndParam", null, () => e.EndParam);
-            Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v);
+            Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v, (x, n) => x.Normal = n);
             t.Add("Vertices", "AcDbPolylineVertex", null, null).Items = Vertices(e);
+        }
+
+        // The start (40) or end (41) width of a vertex. AutoCAD 2021 keeps a negative one as it is given, which the library's
+        // setters refuse: it is set to the size of the number first, and the sign written into the vertex's group.
+        private static void SetWidth(DxfPolyline e, int vertex, int code, double width)
+        {
+            double size = Math.Abs(width);
+            Action<int, double> set = code == 40 ? (Action<int, double>)e.SetStartWidthAt : e.SetEndWidthAt;
+
+            // A width the vertex has already, its global width's among them, would be left unwritten: another is given first, so
+            // that the vertex has a group of its own for the sign.
+            if (width < 0.0)
+            {
+                set(vertex, size + 1.0);
+            }
+
+            set(vertex, size);
+
+            if (width >= 0.0)
+            {
+                return;
+            }
+
+            DxfFile file = e.Item.File;
+            var groups = file.TailOf(e.Item, 0)
+                .Select(g => new KeyValuePair<int, string>(g.TypeCode, g.Value))
+                .ToList();
+            int at = -1;
+
+            for (int i = 0, seen = -1; i < groups.Count && at < 0; i++)
+            {
+                if (groups[i].Key == 10 && ++seen == vertex)
+                {
+                    at = i;
+                }
+            }
+
+            int place = at + 1;
+
+            while (place < groups.Count && groups[place].Key != 10 && groups[place].Key != code)
+            {
+                place++;
+            }
+
+            var written = new KeyValuePair<int, string>(code, width.ToString("R", CultureInfo.InvariantCulture));
+
+            if (at >= 0 && place < groups.Count && groups[place].Key == code)
+            {
+                groups[place] = written;
+                file.ReplaceTail(e.Item, 0, groups);
+            }
         }
 
         // A polyline whose segments are of several widths has no global one (AutoCAD 2021).
@@ -568,13 +674,13 @@ namespace OpenCAD2D.Lisp
                     "StartWidth",
                     "Start segment width",
                     () => e.GetStartWidthAt(i),
-                    v => Change<DxfPolyline>(e, "Start segment width", x => x.SetStartWidthAt(i, Math.Max(v, 0.0)))
+                    v => Change<DxfPolyline>(e, "Start segment width", x => SetWidth(x, i, 40, v))
                 );
                 t.Real(
                     "EndWidth",
                     "End segment width",
                     () => e.GetEndWidthAt(i),
-                    v => Change<DxfPolyline>(e, "End segment width", x => x.SetEndWidthAt(i, Math.Max(v, 0.0)))
+                    v => Change<DxfPolyline>(e, "End segment width", x => SetWidth(x, i, 41, v))
                 );
                 t.Point(
                     "Position",
@@ -690,6 +796,25 @@ namespace OpenCAD2D.Lisp
         }
 
         private static bool IsAnnotative(DxfEntity e) => e.Annotative == DxfAnnotativeStates.True;
+
+        // Annotative, set and taken off as the Properties palette does it.
+        private void Annotative(Table t, DxfEntity e) =>
+            t.Flag(
+                "Annotative",
+                "Annotative",
+                () => IsAnnotative(e),
+                on => Palette(e, "Annotative", on ? "Yes" : "No")
+            );
+
+        private void Palette(DxfEntity e, string label, string value)
+        {
+            _session.OpenLispStep();
+
+            if (!CadPropertyEditor.Set(Document, new[] { e.Item.Handle }, label, value).Succeeded)
+            {
+                throw Fail();
+            }
+        }
 
         // The paper and model heights an annotative text shows at the current scale; a text of none has neither.
         private void TextHeights(Table t, DxfEntity e, Action<double> setModel)
@@ -921,8 +1046,8 @@ namespace OpenCAD2D.Lisp
                     Change<DxfDBText>(e, "Width factor", x => x.WidthFactor = v, places: true);
                 }
             );
-            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
-            Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v);
+            Annotative(t, e);
+            Plane(t, e, () => e.Normal, () => e.Thickness, (x, v) => x.Thickness = v, (x, n) => x.Normal = n);
         }
 
         // A new justification leaves the words where they stand, as AutoCAD 2021's property does (vla-put-Alignment does
@@ -987,8 +1112,7 @@ namespace OpenCAD2D.Lisp
                 () => e.Tag,
                 v =>
                 {
-                    string tag = v.Length > 0 && v.IndexOf(' ') < 0 ? v : throw Fail();
-                    Change<DxfAttributeDefinition>(e, "Tag", x => x.Tag = tag);
+                    Change<DxfAttributeDefinition>(e, "Tag", x => SetTag(x, v), places: true);
                 }
             );
             t.Text(
@@ -998,11 +1122,48 @@ namespace OpenCAD2D.Lisp
                 () => e.Prompt,
                 v => Change<DxfAttributeDefinition>(e, "Prompt", x => x.Prompt = v)
             );
-            t.Flag("Constant", "Constant", () => e.Constant);
-            t.Flag("Invisible", "Invisible", () => e.Invisible);
-            t.Flag("Preset", "Preset", () => e.Preset);
-            t.Flag("Verifiable", "Verify", () => e.Verifiable);
-            t.Flag("LockPositionInBlock", "Lock position", () => e.LockPositionInBlock);
+            void Flag(string name, string local, Func<bool> get, Action<DxfAttributeDefinition, bool> set) =>
+                t.Flag(name, local, get, on => Change<DxfAttributeDefinition>(e, local, x => set(x, on)));
+
+            Flag("Constant", "Constant", () => e.Constant, (x, on) => x.Constant = on);
+            Flag("Invisible", "Invisible", () => e.Invisible, (x, on) => x.Invisible = on);
+            Flag("Preset", "Preset", () => e.Preset, (x, on) => x.Preset = on);
+            Flag("Verifiable", "Verify", () => e.Verifiable, (x, on) => x.Verifiable = on);
+            Flag(
+                "LockPositionInBlock",
+                "Lock position",
+                () => e.LockPositionInBlock,
+                (x, on) => x.LockPositionInBlock = on
+            );
+        }
+
+        // AutoCAD 2021 keeps a tag as typed, "A b c" with its spaces and small letters, which the library's setter refuses:
+        // the group is written into the record after the setter has been given a tag it takes.
+        private static void SetTag(DxfAttributeDefinition e, string tag)
+        {
+            if (tag.Length == 0 || tag.IndexOfAny(new[] { '\r', '\n' }) >= 0)
+            {
+                throw new ArgumentException("A tag is a word on one line.", nameof(tag));
+            }
+
+            if (tag.IndexOf(' ') < 0)
+            {
+                e.Tag = tag;
+                return;
+            }
+
+            e.Tag = tag.Replace(' ', '_');
+            DxfFile file = e.Item.File;
+            var groups = file.TailOf(e.Item, 0)
+                .Select(g => new KeyValuePair<int, string>(g.TypeCode, g.Value))
+                .ToList();
+            int at = groups.FindIndex(g => g.Key == 2);
+
+            if (at >= 0)
+            {
+                groups[at] = new KeyValuePair<int, string>(2, tag);
+                file.ReplaceTail(e.Item, 0, groups);
+            }
         }
 
         private void Attribute(Table t, DxfAttributeReference e)
@@ -1118,11 +1279,28 @@ namespace OpenCAD2D.Lisp
                     Change<DxfMText>(e, "Text style", x => x.TextStyleName = style);
                 }
             );
-            t.Add("FlowDirection", "AcDbMText::FlowDirection", "Direction", () => (int)e.FlowDirection);
+            // 1 left to right, 3 top to bottom, 5 by style.
+            t.Add(
+                "FlowDirection",
+                "AcDbMText::FlowDirection",
+                "Direction",
+                () => (int)e.FlowDirection,
+                v =>
+                {
+                    int direction = Whole(v);
+
+                    if (direction != 1 && direction != 3 && direction != 5)
+                    {
+                        throw Fail();
+                    }
+
+                    Change<DxfMText>(e, "Direction", x => x.FlowDirection = (DxfFlowDirection)direction);
+                }
+            );
             t.Real("ActualWidth", null, () => Measured(() => e.ActualWidth));
             t.Real("ActualHeight", null, () => Measured(() => e.ActualHeight));
-            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
-            Plane(t, e, () => e.Normal, null, null);
+            Annotative(t, e);
+            Plane(t, e, () => e.Normal, null, null, (x, n) => x.Normal = n);
         }
 
         private double Measured(Func<double> measure)
@@ -1195,7 +1373,7 @@ namespace OpenCAD2D.Lisp
             t.Id("BlockTableRecord", null, () => e.BlockTableRecord?.Handle);
             t.Text("BlockTableRecord/Name", "const ACHAR*", "Name", () => e.BlockTableRecord?.Name);
             t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
-            Plane(t, e, () => e.Normal, null, null);
+            Plane(t, e, () => e.Normal, null, null, (x, n) => x.Normal = n);
 
             // Each attribute by its tag, where the tag is not a property already.
             foreach (DxfAttributeReference attribute in e.AttributeCollection)
@@ -1249,7 +1427,16 @@ namespace OpenCAD2D.Lisp
                 "TextPosition",
                 "Text position",
                 () => ShownPoint(e, 11, e.TextPosition, e.Normal),
-                p => Redraw<DxfDimension>("Text position", x => x.TextPosition = p)
+                p => Redraw<DxfDimension>("Text position", x =>
+                    {
+                        x.TextPosition = p;
+
+                        // With DIMTMOVE 0 the dimension line goes with the words, as AutoCAD 2021 moves it.
+                        if (x.GetDimstyleData().Dimtmove == 0)
+                        {
+                            PutLineThrough(x, p);
+                        }
+                    })
             );
             t.Real(
                 "TextRotation",
@@ -1276,7 +1463,7 @@ namespace OpenCAD2D.Lisp
                     "DimLinePoint",
                     null,
                     () => ShownPoint(e, 10, rotated.DimLinePoint),
-                    p => Redraw<DxfRotatedDimension>("Dimension", x => x.DimLinePoint = p)
+                    p => Redraw<DxfRotatedDimension>("Dimension", x => PutLineThrough(x, p))
                 );
                 t.Real(
                     "Rotation",
@@ -1304,11 +1491,11 @@ namespace OpenCAD2D.Lisp
                     "DimLinePoint",
                     null,
                     () => ShownPoint(e, 10, aligned.DimLinePoint),
-                    p => Redraw<DxfAlignedDimension>("Dimension", x => x.DimLinePoint = p)
+                    p => Redraw<DxfAlignedDimension>("Dimension", x => PutLineThrough(x, p))
                 );
             }
 
-            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
+            Annotative(t, e);
 
             // The dimension variables: what the style and the dimension's overrides make, and a write is an override.
             Variables(t, () => e.GetDimstyleData(), (variable, value) => Redraw<DxfDimension>(variable.Name, x =>
@@ -1317,6 +1504,52 @@ namespace OpenCAD2D.Lisp
                         data.Keep(variable, value);
                         x.SetDimstyleData(data);
                     }));
+        }
+
+        // Puts the dimension line of a rotated or aligned dimension through a point: its point on the line (group 10) is that of
+        // the second extension line, as AutoCAD 2021 keeps it, (0, 545) under a line from (0, 500) to (100, 500) kept (100, 545).
+        private static void PutLineThrough(DxfDimension dimension, GeoPoint3 through)
+        {
+            GeoVector3 along;
+            GeoPoint3 foot;
+
+            if (dimension is DxfRotatedDimension rotated)
+            {
+                GeoPoint3 ahead = DxfEntity.OcsToWorld(
+                    dimension.Normal,
+                    new GeoPoint3(Math.Cos(rotated.Rotation), Math.Sin(rotated.Rotation), 0.0)
+                );
+                along = new GeoVector3(ahead.X, ahead.Y, ahead.Z);
+                foot = rotated.XLine2Point;
+            }
+            else if (dimension is DxfAlignedDimension aligned)
+            {
+                along = aligned.XLine2Point - aligned.XLine1Point;
+                foot = aligned.XLine2Point;
+            }
+            else
+            {
+                return;
+            }
+
+            GeoVector3 across = dimension.Normal.CrossProduct(along);
+
+            if (!(across.Length > 0.0))
+            {
+                return;
+            }
+
+            across *= 1.0 / across.Length;
+            GeoPoint3 at = foot + (across * (through - foot).DotProduct(across));
+
+            if (dimension is DxfRotatedDimension line)
+            {
+                line.DimLinePoint = at;
+            }
+            else
+            {
+                ((DxfAlignedDimension)dimension).DimLinePoint = at;
+            }
         }
 
         private void Variables(Table t, Func<DxfDimStyleTableRecord> read, Action<DxfDimVariable, object> write)
@@ -1414,7 +1647,12 @@ namespace OpenCAD2D.Lisp
         {
             t.Flag("Associative", "Associative", () => e.Associative);
             t.Real("Area", "Area", () => e.Area);
-            t.Real("Elevation", "Elevation", () => e.Elevation);
+            t.Real(
+                "Elevation",
+                "Elevation",
+                () => e.Elevation,
+                v => Change<DxfHatch>(e, "Elevation", x => x.Elevation = v)
+            );
             t.Text("PatternName", "const ACHAR*", "Pattern name", () => e.PatternName);
             t.Real(
                 "PatternScale",
@@ -1437,8 +1675,8 @@ namespace OpenCAD2D.Lisp
             t.Add("HatchStyle", "AcDbHatch::HatchStyle", "Island detection style", () => (int)e.HatchStyle);
             t.Add("HatchObjectType", "AcDbHatch::HatchObjectType", null, () => (int)e.HatchObjectType);
             t.Add("NumberOfLoops", "int", null, () => e.NumberOfLoops);
-            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
-            Plane(t, e, () => e.Normal, null, null);
+            Annotative(t, e);
+            Plane(t, e, () => e.Normal, null, null, (x, n) => x.Normal = n);
         }
 
         private void Leader(Table t, DxfLeader e)
@@ -1481,10 +1719,30 @@ namespace OpenCAD2D.Lisp
             );
             t.Add("ContentType", "AcDbMLeaderStyle::ContentType", null, () => (int)e.ContentType);
             t.Add("LeaderLineType", "AcDbMLeaderStyle::LeaderType", "Leader type", () => (int)e.LeaderLineType);
-            t.Real("ScaleFactor", "Overall scale", () => e.Scale);
-            t.Point("TextLocation", null, () => e.TextLocation);
-            t.Text("MText/Contents", "AcString", "Contents", () => e.MText?.Contents ?? throw Fail());
-            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
+            t.Real(
+                "ScaleFactor",
+                "Overall scale",
+                () => e.Scale,
+                v =>
+                {
+                    Positive(v);
+                    Change<DxfMLeader>(e, "Overall scale", x => x.Scale = v);
+                }
+            );
+            t.Point(
+                "TextLocation",
+                null,
+                () => e.TextLocation,
+                p => Change<DxfMLeader>(e, "Text location", x => x.TextLocation = p)
+            );
+            t.Text(
+                "MText/Contents",
+                "AcString",
+                "Contents",
+                () => e.MText?.Contents ?? throw Fail(),
+                v => Palette(e, "Contents", v)
+            );
+            Annotative(t, e);
         }
 
         private void Grid(Table t, DxfTable e)
@@ -1619,16 +1877,6 @@ namespace OpenCAD2D.Lisp
             string name = layer.Name;
             DxfDatabase database = Document.Database;
 
-            void Edit(Func<CadEditResult> edit)
-            {
-                _session.OpenLispStep();
-
-                if (!edit().Succeeded)
-                {
-                    throw Fail();
-                }
-            }
-
             t.Text(
                 "Name",
                 "const ACHAR*",
@@ -1707,34 +1955,176 @@ namespace OpenCAD2D.Lisp
             return t;
         }
 
+        // Runs an editor's change of a table record as one step of the routine.
+        private void Edit(Func<CadEditResult> edit)
+        {
+            _session.OpenLispStep();
+
+            if (!edit().Succeeded)
+            {
+                throw Fail();
+            }
+        }
+
         private Table StyleTable(DxfTextStyleTableRecord style)
         {
             Table t = Record(style, "AcDbTextStyleTableRecord");
-            t.Text("Name", "const ACHAR*", "Name", () => style.Name);
-            t.Text("FileName", "const ACHAR*", null, () => style.FileName);
-            t.Add("FlagBits", "unsigned char", null, () => (int)style.FlagBits);
-            t.Real("ObliquingAngle", null, () => style.ObliquingAngle);
-            t.Real("PriorSize", null, () => style.PriorSize);
-            t.Real("TextSize", null, () => style.TextSize);
-            t.Real("XScale", null, () => style.XScale);
+            string name = style.Name;
+
+            // The font before: a record with no old value reads as a style added, which nothing drawn before reads.
+            void Write(Action<DxfTextStyleTableRecord> change) =>
+                Edit(() =>
+                    Document.ApplyEdit(
+                        "STYLE",
+                        new[]
+                        {
+                            new CadEditRecord(
+                                CadEditRecordKind.TableChanged,
+                                null,
+                                "Text style " + name,
+                                style.FileName ?? string.Empty,
+                                style.FileName ?? string.Empty
+                            ),
+                        },
+                        s => change(s.Database.TextStyleTable[name])
+                    )
+                );
+
+            double Size(double v) => v >= 0.0 ? v : throw Fail();
+
+            t.Text(
+                "Name",
+                "const ACHAR*",
+                "Name",
+                () => name,
+                v => Edit(() => CadTextStyleEditor.Rename(Document, name, v))
+            );
+            t.Text("FileName", "const ACHAR*", null, () => style.FileName, v => Write(x => x.FileName = v));
+            t.Add(
+                "FlagBits",
+                "unsigned char",
+                null,
+                () => (int)style.FlagBits,
+                v =>
+                {
+                    // Backwards (2) and upside down (4): the library holds no other bit.
+                    int bits = Whole(v) is int given && (given & ~6) == 0 ? given : throw Fail();
+                    Write(x => x.FlagBits = (byte)bits);
+                }
+            );
+            t.Real(
+                "ObliquingAngle",
+                null,
+                () => CadUnits.NormalizeAngle(style.ObliquingAngle),
+                v =>
+                {
+                    // Up to 85 degrees either way, or as near a whole turn, as a text's. The library takes the slant about
+                    // nought, not the turn: 6.1 is given as -0.18. A value it refused would take the routine's step back.
+                    double slant = LispDrawing.WrapObliqueAngle(v);
+
+                    if (Math.Abs(slant) > (85.0 * Math.PI / 180.0) + 1E-12)
+                    {
+                        throw Fail();
+                    }
+
+                    Write(x => x.ObliquingAngle = slant);
+                }
+            );
+            t.Real(
+                "PriorSize",
+                null,
+                () => style.PriorSize,
+                v =>
+                {
+                    // Above nought, as AutoCAD 2021 takes it: nought is refused.
+                    Positive(v);
+                    Write(x => x.PriorSize = v);
+                }
+            );
+            t.Real(
+                "TextSize",
+                null,
+                () => style.TextSize,
+                v =>
+                {
+                    double size = Size(v);
+                    Write(x => x.TextSize = size);
+                }
+            );
+            t.Real(
+                "XScale",
+                null,
+                () => style.XScale,
+                v =>
+                {
+                    // From 0.01 to 100.
+                    double scale = v >= 0.01 && v <= 100.0 ? v : throw Fail();
+                    Write(x => x.XScale = scale);
+                }
+            );
             return t;
         }
 
         private Table LinetypeTable(DxfLinetypeTableRecord linetype)
         {
             Table t = Record(linetype, "AcDbLinetypeTableRecord");
-            t.Text("Name", "const ACHAR*", "Name", () => linetype.Name);
-            t.Text("Comments", "const ACHAR*", null, () => linetype.Comments);
+            string name = linetype.Name;
+
+            void Write(Action<DxfLinetypeTableRecord> change) =>
+                Edit(() =>
+                    Document.ApplyEdit(
+                        "LINETYPE",
+                        new[]
+                        {
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Linetype " + name, name, name),
+                        },
+                        s => change(s.Database.LinetypeTable[name])
+                    )
+                );
+
+            t.Text("Name", "const ACHAR*", "Name", () => name, v => Edit(() => CadLinetypes.Rename(Document, name, v)));
+            t.Text("Comments", "const ACHAR*", null, () => linetype.Comments, v => Write(x => x.Comments = v));
+            // The library writes no count of dashes into a linetype of a drawing.
             t.Add("NumDashes", "int", null, () => linetype.NumDashes);
-            t.Real("PatternLength", null, () => linetype.PatternLength);
+            t.Real(
+                "PatternLength",
+                null,
+                () => linetype.PatternLength,
+                v =>
+                {
+                    double length = v >= 0.0 ? v : throw Fail();
+                    Write(x => x.PatternLength = length);
+                }
+            );
             return t;
         }
 
         private Table DimStyleTable(DxfDimStyleTableRecord style)
         {
             Table t = Record(style, "AcDbDimStyleTableRecord");
-            t.Text("Name", "const ACHAR*", "Name", () => style.Name);
-            Variables(t, () => style, null);
+            string name = style.Name;
+            t.Text(
+                "Name",
+                "const ACHAR*",
+                "Name",
+                () => name,
+                v => Edit(() => CadDimStyleEditor.Rename(Document, name, v))
+            );
+
+            // A variable written changes the style's record and leaves the header's variables, as AutoCAD 2021 does.
+            Variables(
+                t,
+                () => style,
+                (variable, value) =>
+                    Edit(() =>
+                        CadDimStyleEditor.Apply(
+                            Document,
+                            name,
+                            new Dictionary<string, object> { [variable.Name] = value },
+                            header: false
+                        )
+                    )
+            );
             return t;
         }
 

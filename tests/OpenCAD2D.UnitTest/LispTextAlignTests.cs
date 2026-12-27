@@ -51,12 +51,14 @@ namespace OpenCAD2D.UnitTest
 
         /// <summary>The candidate folders searched for AutoCAD 2021's real <c>txt.shx</c>.</summary>
         internal static string[] RealFontPlaces() =>
-            new[]
-            {
-                Environment.GetEnvironmentVariable("OC_FONTS"),
-                "D:/Autodesk/AutoCAD/AutoCAD 2021/Fonts",
-                "C:/Program Files/Autodesk/AutoCAD 2021/Fonts",
-            };
+            AutoCadFontsHidden.On
+                ? new string[0]
+                : new[]
+                {
+                    Environment.GetEnvironmentVariable("OC_FONTS"),
+                    "D:/Autodesk/AutoCAD/AutoCAD 2021/Fonts",
+                    "C:/Program Files/Autodesk/AutoCAD 2021/Fonts",
+                };
 
         /// <summary>The Fonts folder of AutoCAD 2021 where one of <paramref name="places"/> has txt.shx in it; null where none does.</summary>
         internal static string RealFonts(string[] places = null)
@@ -187,15 +189,17 @@ namespace OpenCAD2D.UnitTest
             AssertAt(session, 1, 50.0 - 5.125, 8.75);
         }
 
+        // AutoCAD 2021 places it by the words as the substitute font draws them, as its TEXT command does: the centre of
+        // "short" 2.5 high is drawn 7.5 wide here, "a longer text" 19.5.
         [Fact]
-        public void ATextWhoseFontIsNotFound_KeepsItsFirstPointAtTheHeldPointAcross_AndShiftsItDownByHalfItsHeight()
+        public void ATextWhoseFontIsNotFound_IsPlacedByTheWordsAsDrawn_AndShiftsItDownByHalfItsHeight()
         {
             CadCommandSession session = Texts(null);
             NoFont(session.Document);
             Justify(session, 1, 50.0);
 
-            AssertAt(session, 0, 50.0, -1.25);
-            AssertAt(session, 1, 50.0, 8.75);
+            AssertAt(session, 0, 46.25, -1.25);
+            AssertAt(session, 1, 40.25, 8.75);
         }
 
         [Fact]

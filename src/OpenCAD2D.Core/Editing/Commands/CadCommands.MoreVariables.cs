@@ -891,23 +891,8 @@ namespace OpenCAD2D
             registry.AddVariable(
                 CadSystemVariable
                     .Angle("SNAPANG", true, SnapAngle, (c, v) =>
-                    {
-                        if (c.Document.ActiveViewport is DxfViewport active)
-                        {
-                            active.SnapAngle = v;
-                        }
-                        else if (CadViewportLayerEditor.SheetViewport(c.Space) is DxfViewport sheet)
-                        {
-                            sheet.SnapAngle = v;
-                        }
-                        else if (c.Space.IsModel)
-                        {
-                            foreach (DxfViewportTableRecord record in ActiveTiles(c.Database))
-                            {
-                                record.SnapAngle = v;
-                            }
-                        }
-                    })
+                        WriteDrafting(c, viewport => viewport.SnapAngle = v, tile => tile.SnapAngle = v)
+                    )
                     .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
@@ -1088,15 +1073,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>SNAPANG: the snap angle of the viewport worked in, in radians.</summary>
-        private static double SnapAngle(CadCommandSession session)
-        {
-            CadDocument document = session.Document;
-            DxfViewport viewport = document.ActiveViewport
-                ?? CadViewportLayerEditor.SheetViewport(document.CurrentSpace);
-            return viewport != null ? viewport.SnapAngle
-                : document.CurrentSpace.IsModel ? ActiveTiles(document.Database).FirstOrDefault()?.SnapAngle ?? 0.0
-                : 0.0;
-        }
+        private static double SnapAngle(CadCommandSession session) =>
+            ReadDrafting(session, viewport => viewport.SnapAngle, tile => tile.SnapAngle, 0.0);
 
         private static IEnumerable<DxfViewportTableRecord> ActiveTiles(DxfDatabase database) =>
             database.ViewportTable.Where(r => string.Equals(r.Name, "*Active", StringComparison.OrdinalIgnoreCase));

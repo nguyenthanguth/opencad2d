@@ -132,6 +132,18 @@ namespace OpenCAD2D
             return !view.IsDefault;
         }
 
+        /// <summary>
+        /// Places an annotative text's words at every scale it has, for a text whose font is not found: the library's setters
+        /// place a measured one at each, and the picture it is placed by is that of one scale.
+        /// </summary>
+        private static void PlaceAtEveryScale(CadDocument document, DxfDBText text)
+        {
+            if (text.ExtensionDictionary != null && text.Annotative == DxfAnnotativeStates.True)
+            {
+                AnnotativeView.PlaceAt(document, text, ReadAnnotationScaleContexts(text));
+            }
+        }
+
         /// <summary>An annotative object with a context for the current scale: what it shows there, and where a change goes.</summary>
         private sealed class AnnotativeView
         {
@@ -481,9 +493,12 @@ namespace OpenCAD2D
 
             private void PlaceAgain(CadDocument document, DxfDBText text)
             {
-                List<AnnotationScaleContextInfo> moved = SharedPlaced
-                    ? _contexts
-                    : new List<AnnotationScaleContextInfo> { _current };
+                PlaceAt(document, text, SharedPlaced ? _contexts : new List<AnnotationScaleContextInfo> { _current });
+            }
+
+            /// <summary>Places a justified text's words at each of its contexts given, the record left as it is.</summary>
+            internal static void PlaceAt(CadDocument document, DxfDBText text, List<AnnotationScaleContextInfo> moved)
+            {
                 var stands = moved.Select(c => (Context: c, Stand: TextStand.Read(document, text, c))).ToList();
 
                 // The record may be left on its baseline where the scale's own context is not.
