@@ -13,7 +13,11 @@ namespace OpenCAD2D.UnitTest
     /// loads it, as AutoCAD 2021's accoreconsole shows it for the drawing that called vl-load-all (probe a of C17): REACTOR USERI1
     /// then FILE-OUTPUT.
     /// </summary>
-    [Collection("LispSerial")]
+    /// <remarks>
+    /// Alone after the parallel classes: every drawing open in the process loads the file and shows what it writes, those of the
+    /// tests beside it too (CI, 2026-12-27: LispSelectionTests read BEFORE_.LINE).
+    /// </remarks>
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class LoadAllReactorOutputTests : IDisposable
     {
         private readonly string _folder = Path.Combine(

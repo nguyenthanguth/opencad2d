@@ -555,9 +555,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception exception) when (!CadCrashLog.IsFatal(exception))
             {
-                GeometryHelperLog.Debug(
-                    "ExternalReferencesViewModel: no preview of " + path + ": " + exception.Message
-                );
+                GeometryHelperLog.Debug("ExternalReferencesViewModel: no preview of " + path + ": " + exception);
                 return null;
             }
         }
