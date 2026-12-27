@@ -1268,7 +1268,13 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                DxfEntity copy = TryTransformedCopy(inside, placing);
+                // A helix scaled unevenly is no helix any more: the height is read from its spline, which any scale carries.
+                DxfEntity copy = TryTransformedCopy(inside, placing)
+                    ?? (
+                        inside is DxfHelix helix && CadHelix.Ends(helix).Count > 0
+                            ? TryTransformedCopy(helix.Spline, placing)
+                            : null
+                    );
 
                 if (copy == null)
                 {
@@ -2094,6 +2100,18 @@ namespace OpenCAD2D
 
                     return best;
                 }
+                case DxfSpline spline:
+                    TrySplineZAt(spline, at, out _, out double off);
+                    return off;
+                case DxfHelix helix:
+                    // The centre of the base, which CEN gives, is taken as on it.
+                    if ((P2(helix.AxisBasePoint) - at).Length <= Tolerance.Default.EqualPoint)
+                    {
+                        return 0.0;
+                    }
+
+                    TrySplineZAt(helix.Spline, at, out _, out double away);
+                    return away;
                 default:
                     return 0.0;
             }
@@ -2153,9 +2171,14 @@ namespace OpenCAD2D
         /// <see cref="DxfNurbs.Closest"/> finds the exact 2D closest parameter above <paramref name="at"/> rather than the
         /// 3D closest point to <c>(at.X, at.Y, 0)</c>.
         /// </summary>
-        private static bool TrySplineZAt(DxfSpline spline, GeoPoint2 at, out double z)
+        private static bool TrySplineZAt(DxfSpline spline, GeoPoint2 at, out double z) =>
+            TrySplineZAt(spline, at, out z, out _);
+
+        // With the height, how far from the point the curve passes as seen from above; infinity where that is not found.
+        private static bool TrySplineZAt(DxfSpline spline, GeoPoint2 at, out double z, out double apart)
         {
             z = 0.0;
+            apart = double.PositiveInfinity;
 
             if (spline.IsNull)
             {
@@ -2185,7 +2208,8 @@ namespace OpenCAD2D
                     }
 
                     var plan = new DxfNurbs(data.Degree, knots, flat, weights);
-                    double u = plan.Closest(P3(at), out _);
+                    double u = plan.Closest(P3(at), out GeoPoint3 nearest);
+                    apart = (P2(nearest) - at).Length;
                     z = new DxfNurbs(data.Degree, knots, points, weights).PointAt(u).Z;
                     return true;
                 }

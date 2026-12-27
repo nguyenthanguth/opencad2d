@@ -12,8 +12,9 @@ namespace OpenCAD2D
     /// ("0 found" where nothing is of the four kinds). A line is turned from its end to its start, a polyline has its
     /// vertices in the other order (a closed one too, its first vertex last: the square (0, 0), (10, 0), (10, 10) is
     /// (10, 10), (10, 0), (0, 0)), each bulge turned over and each segment's widths swapped, a spline its control points and
-    /// fit points. A linetype drawn along the object follows, since the object starts from its other end. A helix, which the
-    /// library does not turn round, is said to be left as it is (AutoCAD 2021 reverses one).
+    /// fit points. A helix starts where it ended, its axis turned over and its two radii swapped: one from radius 30 to 10,
+    /// 40 high, comes to start 10 from (0, 0, 40) and to run down the axis. A linetype drawn along the object follows, since
+    /// the object starts from its other end.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -27,11 +28,6 @@ namespace OpenCAD2D
             }
 
             var handles = new List<string>(c.Selected);
-
-            if (handles.RemoveAll(h => c.Document.FindEntity(h) is DxfHelix) > 0)
-            {
-                c.Write("A helix cannot be reversed here.");
-            }
 
             if (handles.Count == 0)
             {
@@ -58,7 +54,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Whether REVERSE turns the entity: a line, a polyline of any of the three kinds, a spline, or a helix, which is then refused.</summary>
+        /// <summary>Whether REVERSE turns the entity: a line, a polyline of any of the three kinds, a spline or a helix.</summary>
         private static bool Reversible(DxfEntity entity) =>
             entity is DxfLine
             || entity is DxfPolyline

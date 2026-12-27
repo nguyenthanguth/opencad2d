@@ -4239,7 +4239,8 @@ to its start; a polyline has its vertices in the other order, each bulge turned 
 closed one too: the square (0, 0), (10, 0), (10, 10) becomes (10, 10), (10, 0), (0, 0), as AutoCAD 2021's REVERSE and PEDIT
 Reverse made it (PEDIT Reverse of a closed polyline kept its first vertex before, as the library's `ReverseCurve` does; it
 does not now); a 3D polyline and a spline are turned the same way, and a linetype drawn along the object starts from its
-other end. A helix, which AutoCAD 2021 reverses, is left as it is: `A helix cannot be reversed here.` One undo step.
+other end. A helix starts where it ended, its axis turned over and
+its two radii swapped, as [Helixes](#helixes) says. One undo step.
 
 SETBYLAYER asks as AutoCAD 2021 does, in the words of its own string table. It writes `Current active settings: Color
 Linetype Lineweight Transparency Material` (PlotStyle too in a drawing of named plot styles), asks `Select objects or
@@ -6053,9 +6054,22 @@ A HELIX of a DXF or DWG file is drawn as its spline (there is no HELIX command).
   2021 says 4080.55). A raised one has no area.
 - **EXPLODE** makes its SPLINE. **OFFSET** takes a flat one (height 0) and makes a SPLINE; a raised one is refused:
   `Cannot offset that object.` **BLEND** joins it to another curve. TRIM, EXTEND and EXTRIM cut and reach by it.
-- It is not itself broken, trimmed, extended, lengthened, filleted, chamfered or reversed here, and the command says so
-  (`This helix cannot be broken.`, `Cannot TRIM this object.`, `Unable to fillet curves.`). AutoCAD 2021 breaks one into
-  helixes, trims a flat one and reverses one. JOIN does not take it.
+- **BREAK, BREAKATPOINT, TRIM and EXTRIM** cut it into helixes, as AutoCAD 2021's BREAK and TRIM do, a raised one where
+  the points and the edges cross it as seen from above: this one broken at (-26.667, 0), half a turn in, is a helix of
+  0.5 turns and one of 2.5 from 6.67 up. The first piece keeps the object. Where turns lie over one another in plan (a
+  base radius equal to the top radius), AutoCAD 2021 writes some pieces with whole turns lost, negative counts among
+  them; here each piece keeps its true turns.
+- **REVERSE** starts it where it ended: the base at the old top of the axis (0, 0, 40), the axis turned over, the radii
+  swapped.
+- **JOIN**: a helix picked first and what meets it end to end are a new SPLINE in its place; a spline picked first takes
+  it; picked at once with a line, an arc or another helix they are `2 objects joined into 1 spline`; a line picked first
+  takes no helix.
+- A helix of no turns, which a file may hold, is not broken, trimmed or joined, and no value is taken that would leave
+  one (Turns 0, or a Height of 0 where the turn height stays): AutoCAD 2021 cannot open the DWG it saves of such a helix.
+- It is not extended, lengthened, filleted or chamfered, and the command says so (`Cannot EXTEND this object.`,
+  `Unable to fillet curves.`).
+- In a block tilted out of the plan, mirrored or scaled unevenly, a helix and a spline of points at several heights are
+  drawn, snapped and gripped (GRIPBLOCK 1) where the block puts them.
 
 ## Solids, surfaces and regions
 

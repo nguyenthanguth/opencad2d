@@ -4,6 +4,20 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** AUDIT and RECOVER show how far they are, a percent and a bar on the panel of the long work, and Esc stops them
+inside the reading: a stopped AUDIT leaves drawing, undo and redo as they were, a stopped RECOVER, OPEN of a damaged
+file among them, opens nothing.
+
+**NEW.** BREAK, BREAKATPOINT, TRIM, EXTRIM, REVERSE and JOIN take a HELIX, as AutoCAD 2021: cut, its pieces are
+helixes; reversed, it starts where it ended; joined, it and what meets it are a spline.
+
+**FIXED.** A helix or a spline of points at several heights in a block tilted out of the plan, mirrored or scaled
+unevenly was drawn, snapped and gripped beside where it stands (in the measured case 14 off for a helix 40 high), and END
+of a helix in a plain block gave a wrong height (16.19 for 40).
+
+**FIXED.** The words of a dimension with a letter its font lacks (U+4E2D in Arial) stood 1.875 above the line in the
+app; AutoCAD 2021 and now the app set them 2.2661 up.
+
 **NEW.** A table broken into pieces is handled as one table. Selected, it has its grips on the first piece and a grip
 at the top left of each later one (with Manual heights one at its bottom too). The breaking grip sets the break
 height, at most the table's own: dragged from 27 under the top to 40, the pieces hold 40. As in AutoCAD 2021 it breaks

@@ -515,10 +515,6 @@ namespace OpenCAD2D
                 IReadOnlyList<DxfEntity> erased = set.CapturedEntities;
                 CadEditResult unerased = c.Apply(null, s =>
                 {
-                    // Nothing is held back while they come back: the library (751be168) puts the records back into the
-                    // lists of a block made in code in their order, and placed a held one a second time, so that a line
-                    // brought back into a layout made this session was saved twice, under one handle.
-                    s.Database.File.StopBulkPlace();
                     s.Database.UneraseObjects(erased);
 
                     foreach (DxfEntity entity in erased)

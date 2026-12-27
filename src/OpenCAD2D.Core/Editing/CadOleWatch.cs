@@ -31,6 +31,15 @@ namespace OpenCAD2D
         /// <summary>The time between polls, in milliseconds; the tests make it short.</summary>
         internal static int PollMilliseconds { get; set; } = 500;
 
+        /// <summary>
+        /// Gets or sets whether no timer polls: a test turns the polls itself with <see cref="PollNow"/>. Set it before the
+        /// first file is followed.
+        /// </summary>
+        internal bool PolledByHand { get; set; }
+
+        /// <summary>One poll now, on the caller's thread.</summary>
+        internal void PollNow() => Poll(null);
+
         private sealed class Followed
         {
             internal string Handle;
@@ -159,7 +168,7 @@ namespace OpenCAD2D
 
                 if (_timer == null)
                 {
-                    int every = Math.Max(1, PollMilliseconds);
+                    int every = PolledByHand ? Timeout.Infinite : Math.Max(1, PollMilliseconds);
                     _timer = new Timer(Poll, null, every, every);
                     _document.Changed += OnDocumentChanged;
                 }
