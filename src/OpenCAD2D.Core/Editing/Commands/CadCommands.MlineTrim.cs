@@ -75,7 +75,7 @@ namespace OpenCAD2D
             DisplayBox box = extend
                 ? BoxOf(c, new DxfRay { BasePoint = builder.Points[0], UnitDir = builder.SegmentDirection(0) })
                 : MlineBox(c, builder, mline);
-            List<DxfEntity> near = Near(c, box, handle, edges, extendEdges);
+            List<DxfEntity> near = Near(c, box, handle, edges, extendEdges, null, true, !extend);
 
             if (extend)
             {

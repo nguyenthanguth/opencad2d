@@ -31,6 +31,36 @@ A periodic spline made in OpenCAD2D and saved as DXF opens closed and not period
 **FIXED.** No start-up window flashes where a file opened from Explorer goes to the OpenCAD2D already running, and the
 window names each plugin as it loads.
 
+**FIXED.** STRETCH moves the vertices inside its window of 3D polylines, 3D faces and 3D meshes, as AutoCAD 2021 does (a
+spline-fitted one by its frame); they stayed where they were. A polygon mesh is drawn by the edges of its cells; only a dot
+showed. A 3D mesh has a grip at each point.
+
+**FIXED.** A TEXT, an MTEXT and an attribute a block reference shows cut TRIM and EXTEND by the frame round their words, and
+a spline selected among the edges is extended to where it meets itself, as AutoCAD 2021 does. Of 400 random cases with words,
+50 differ from AutoCAD now instead of 294, 38 of them in blocks scaled unevenly.
+
+**FIXED.** A polyface mesh whose faces close a solid was not drawn, so nothing could select it.
+
+**FIXED.** ARRAYPATH turns the items on a climbing leg of a 3D polyline as AutoCAD 2021 does, and by 180 degrees where the
+path starts straight up; they were turned by the leg's heading in plan, up to 180 degrees off. ARRAYEDIT leaves the items of
+eight such arrays made by AutoCAD as they are, within 0.02 degrees.
+
+**FIXED.** GCTANGENT keeps the radius and moves the free circle, arc or line, also where the second object is the fixed one,
+which said `Constraints cannot be satisfied.`; GCEQUAL of polyline segments fixed whole slides one free vertex, both as
+AutoCAD 2021 does.
+
+**FIXED.** A drawing with constraints saved after a solve could fail AutoCAD's AUDIT in DWG (2 errors), and lose constraints
+read from DXF: a number moved by too little to be written was still counted on by the others, leaving two equal lines unlike
+by 3.6E-9.
+
+**FIXED.** An attribute of a block reference asked for by its handle (Properties, Remote, MCP) shows its rows and takes a
+typed value; it answered `No selection`.
+
+**CHANGED.** LAYUNISO puts every layer back as it was on, frozen and locked before the last LAYISO, as AutoCAD 2021 does; it
+turned on or unlocked only what LAYISO had changed, those of every LAYISO since the last LAYUNISO. A layer renamed since gets
+its state back too.
+
+**FIXED.** A hatch pick in a room beside 20,000 blocks that each hold a RAY takes 0.39 s instead of 0.86 s.
 **FIXED.** A preview of a drawing file that cannot be made (External References, DesignCenter, tool palettes) always says
 why in the log, with the exception's type and stack; a failure outside the reading itself was logged nowhere.
 

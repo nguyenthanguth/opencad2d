@@ -859,7 +859,7 @@ namespace OpenCAD2D
 
                 foreach (string handle in sorted)
                 {
-                    DxfEntity entity = document.FindEntity(handle);
+                    DxfEntity entity = document.FindSelectable(handle);
 
                     if (entity != null)
                     {
@@ -1655,7 +1655,15 @@ namespace OpenCAD2D
                         words.Add(Row("Prompt", () => definition.Prompt));
                     }
 
-                    words.Add(Row("Contents", () => text.TextString));
+                    // An attribute of a block reference: AutoCAD 2021 names its words Value, its Tag read only.
+                    var attribute = text as DxfAttributeReference;
+
+                    if (attribute != null)
+                    {
+                        words.Add(Row("Tag", () => attribute.Tag, true));
+                    }
+
+                    words.Add(Row(attribute != null ? "Value" : "Contents", () => text.TextString));
                     words.Add(Pick("Style", () => text.TextStyleName, TextStyles(f.Database)));
                     words.AddRange(AnnotativeRows(text));
                     words.Add(Pick("Justify", () => TextJustifyText(stands.Justify), TextJustifyChoices));
@@ -1702,6 +1710,14 @@ namespace OpenCAD2D
                         misc.Add(Pick("Preset", () => YesNo(mode.Preset), YesNoChoices));
                         misc.Add(Pick("Lock position", () => YesNo(mode.LockPositionInBlock), YesNoChoices));
                         misc.Add(Row("Multiple lines", () => YesNo(mode.IsMTextAttributeDefinition), true));
+                    }
+
+                    if (attribute != null)
+                    {
+                        // Read only, as AutoCAD 2021 gives them: they are the block definition's.
+                        misc.Add(Row("Invisible", () => YesNo(attribute.Invisible), true));
+                        misc.Add(Row("Lock position", () => YesNo(attribute.LockPositionInBlock), true));
+                        misc.Add(Row("Multiple lines", () => YesNo(attribute.IsMTextAttribute), true));
                     }
 
                     misc.Add(Pick("Upside down", () => YesNo(text.IsMirroredInY), YesNoChoices));
@@ -2427,6 +2443,8 @@ namespace OpenCAD2D
                     return "Ray";
                 case DxfAttributeDefinition _:
                     return "Attribute Definition";
+                case DxfAttributeReference _:
+                    return "Attribute";
                 case DxfDBText _:
                     return "Text";
                 case DxfMText _:

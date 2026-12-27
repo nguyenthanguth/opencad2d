@@ -197,6 +197,49 @@ namespace OpenCAD2D
             return true;
         }
 
+        // The frame of a TEXT as TRIM and EXTEND take it: the box textbox gives of any font, set at the insertion point and
+        // turned with the words, as AutoCAD 2021. Words written backward or upside down are turned over that point; those
+        // between two points (Align, Fit) run from the first to the second whichever way they are written, and are turned
+        // over their baseline where one of the two is set. Words no textbox is measured of are boxed as TryWordBox boxes them.
+        private static bool TryTextboxFrame(CadDocument document, DxfDBText record, out WordBox frame)
+        {
+            DxfDBText text = ShownText(document, record);
+            DxfDBText words = CadDefinitionWords.Shown(text);
+
+            if (
+                string.IsNullOrWhiteSpace(words.TextString)
+                || !(words.Height > 0.0)
+                || CadMTextEdit.FacesDown(words.Normal)
+                || document.IsVerticalShxText(words)
+                || !Lisp.LispActiveX.TryMeasureStandingBox(document, words, out GeoAabb3 ink)
+            )
+            {
+                return TryWordBox(document, record, out frame);
+            }
+
+            GeoPoint3 at = text.Position;
+            bool between =
+                text.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                || text.HorizontalMode == DxfTextHorizontalMode.TextFit;
+            double angle = between
+                ? Math.Atan2(text.AlignmentPoint.Y - at.Y, text.AlignmentPoint.X - at.X)
+                : text.Rotation;
+            bool alongTurned = !between && text.IsMirroredInX;
+            bool acrossTurned = between ? text.IsMirroredInX != text.IsMirroredInY : text.IsMirroredInY;
+            double minX = at.X + (alongTurned ? -ink.Max.X : ink.Min.X);
+            double maxX = at.X + (alongTurned ? -ink.Min.X : ink.Max.X);
+            double minY = at.Y + (acrossTurned ? -ink.Max.Y : ink.Min.Y);
+            double maxY = at.Y + (acrossTurned ? -ink.Min.Y : ink.Max.Y);
+            frame = new WordBox(
+                new GeoPoint2(at.X, at.Y),
+                angle,
+                new GeoAabb3(new GeoPoint3(minX, minY, at.Z), new GeoPoint3(maxX, maxY, at.Z)),
+                text.Height,
+                at.Z
+            );
+            return true;
+        }
+
         // An annotative MTEXT as the current annotation scale shows it: a copy of that height and place, else itself.
         private static DxfMText ShownWords(CadDocument document, DxfMText words)
         {
