@@ -71,7 +71,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void CadDimensionWords_ReusedDocumentFontsAcrossMeasureWidthChange_RefreshesCachedHeight()
+        public void CadDimensionWords_ReusedDocumentFontsAcrossMeasureWidthChange_RefreshesCachedWidth_AndKeepsTheHeight()
         {
             Func<string, bool, bool, string, double> was = CadTrueTypeFonts.MeasureWidth;
 
@@ -84,7 +84,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                 CadDocument document = CadDocument.From(database, "probe.dxf");
                 GC.KeepAlive(document);
 
-                Assert.True(CadDimensionWords.TryMeasure(style, "中", 2.5, out _, out double tallBefore, out _));
+                Assert.True(
+                    CadDimensionWords.TryMeasure(style, "中", 2.5, out double wideBefore, out double tallBefore, out _)
+                );
                 Assert.Equal(3.2821, tallBefore, 4);
 
                 CadTrueTypeFonts.MeasureWidth = SkiaCanvasRenderer.MeasureWidth;
@@ -95,11 +97,26 @@ namespace OpenCAD2D.Wpf.UnitTest
                 CadDocument freshDoc = CadDocument.From(freshDb, "fresh.dxf");
                 GC.KeepAlive(freshDoc);
 
-                Assert.True(CadDimensionWords.TryMeasure(freshStyle, "中", 2.5, out _, out double expectedTall, out _));
-                Assert.True(CadDimensionWords.TryMeasure(style, "中", 2.5, out _, out double reusedTall, out _));
+                Assert.True(
+                    CadDimensionWords.TryMeasure(
+                        freshStyle,
+                        "中",
+                        2.5,
+                        out double expectedWide,
+                        out double expectedTall,
+                        out _
+                    )
+                );
+                Assert.True(
+                    CadDimensionWords.TryMeasure(style, "中", 2.5, out double reusedWide, out double reusedTall, out _)
+                );
 
                 Assert.Equal(expectedTall, reusedTall, 9);
-                Assert.NotEqual(tallBefore, reusedTall, 3);
+                Assert.Equal(expectedWide, reusedWide, 9);
+                Assert.NotEqual(wideBefore, reusedWide, 3);
+
+                // The height is AutoCAD's with the canvas's measure too, as a dimension stands above its line by it.
+                Assert.Equal(tallBefore, reusedTall, 3);
             }
             finally
             {

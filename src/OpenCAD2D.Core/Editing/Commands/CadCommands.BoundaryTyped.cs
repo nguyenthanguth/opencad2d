@@ -139,7 +139,13 @@ namespace OpenCAD2D
                                 loop.Area * 1E-4
                             );
 
-                            if (loop.Area > 0.0 && Math.Abs(check.Area - loop.Area) > areaTol)
+                            // Of a loop that is one whole spline nothing is put together that could be wrong, and the finder's area of it is
+                            // that of the chords it is drawn with: a wheel of 16 teeth has 1.6 parts in 100 more on its chords.
+                            if (
+                                !(loop.Curve is GeoSpline3)
+                                && loop.Area > 0.0
+                                && Math.Abs(check.Area - loop.Area) > areaTol
+                            )
                             {
                                 unsupported = true;
                                 break;
@@ -227,9 +233,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The closed curves of a traced boundary loop for REGION creation: a whole ellipse, exact traced edges
-        /// (lines, arcs and partial elliptic arcs), or the loop's closed polyline. Never rebuilds from raw source
-        /// entities (which would ignore cuts on a whole ellipse). Null for loops involving a spline or a faceted
-        /// ellipse fallback.
+        /// (lines, arcs, partial elliptic arcs and splines), or the loop's closed polyline. Never rebuilds from raw source
+        /// entities (which would ignore cuts on a whole ellipse). Null for loops the finder gives only as the chords of a
+        /// spline or of a faceted ellipse.
         /// </summary>
         private static List<DxfCurve> BoundaryRegionCurves(CadCommandContext c, CadBoundaryLoop loop)
         {
@@ -270,6 +276,11 @@ namespace OpenCAD2D
                 return new List<DxfCurve> { CadHatchBoundaries.EllipseOf(geoEllipse) };
             }
 
+            if (loop.Curve is GeoSpline3 geoSpline)
+            {
+                return new List<DxfCurve> { CadHatchBoundaries.SplineOf(geoSpline, c.Session.Tolerance) };
+            }
+
             if (loop.Curve != null)
             {
                 return null;
@@ -285,6 +296,9 @@ namespace OpenCAD2D
                     {
                         case CadEllipticArcEdge ellArc:
                             curves.Add(ellArc.ToDxfEllipse());
+                            break;
+                        case GeoSpline3 s3:
+                            curves.Add(CadHatchBoundaries.SplineOf(s3, c.Session.Tolerance));
                             break;
                         case GeoEllipse3 e3:
                             curves.Add(CadHatchBoundaries.EllipseOf(e3));

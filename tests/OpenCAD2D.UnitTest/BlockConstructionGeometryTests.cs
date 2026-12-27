@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using GeometryHelper;
+using GeometryHelper.Dwg;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -203,7 +204,7 @@ namespace OpenCAD2D.UnitTest
             try
             {
                 document.Database.Save(path);
-                DxfDatabase read = DxfDatabase.Open(path);
+                DxfDatabase read = extension == ".dwg" ? DwgReader.Open(path) : DxfDatabase.Open(path);
                 DxfEntity[] entities = read.BlockTable["PLATE"].ToArray();
                 Assert.Equal(3, entities.Length);
                 Assert.False(entities[2].Visible);
