@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
 
@@ -9,14 +10,18 @@ namespace OpenCAD2D
     /// The places in the draw order new objects take from the objects they are made of, as DRAWORDERCTL's 2 has AutoCAD 2021
     /// do: a line broken under a hatch gives a second piece that lies under the hatch as well, just above the line it was part
     /// of. Objects made are noted with <see cref="Above"/> while the object they take the place of is still in the
-    /// drawing, and <see cref="Finish"/> gives the block the order once, since the order is read and written whole: the
-    /// pieces of a fence that trims 100 lines are noted edit by edit and written together. An edit of one object is finished
-    /// while that object is still there: its pieces are moved above it without the order being read, and the display list
-    /// is told where they went (<see cref="CadDrawPlaced"/>).
+    /// drawing, and <see cref="Finish"/> gives the block the order once: the pieces of a fence that trims 100 lines are
+    /// noted edit by edit and put in place together, a few stretches of them by a move each, many by one writing of the
+    /// whole order. An edit of one object is finished while that object is still there: its pieces are moved above it
+    /// without the order being read, and the display list is told where they went (<see cref="CadDrawPlaced"/>).
     /// </summary>
     internal sealed class CadDrawPlaces
     {
         private const string Variable = "draworderctl";
+
+        // The most moves made in place of writing the whole order: among 100,000 objects a move took 0.2 to 0.3 ms and the
+        // whole order some 110, so that the two cost the same at about 400 moves.
+        private const int MostMoves = 200;
 
         private readonly CadSpace _space;
         private readonly bool _takes;
@@ -141,9 +146,8 @@ namespace OpenCAD2D
                 Put(entity);
             }
 
-            // One object still there, its pieces too, is moved over at half the cost of giving the table the whole order.
-            DxfEntity only = _originals.Count == 1 ? _originals[0].Value : null;
-            List<DxfEntity> made = only == null ? null : _after[_originals[0].Key].ConvertAll(piece => piece.Value);
+            // Few stretches of new objects are moved into place one by one, many written with the whole order.
+            List<Move> moves = below ? MovesInto(s.Database, ordered, moved) : null;
             _originals.Clear();
             _after.Clear();
 
@@ -154,16 +158,91 @@ namespace OpenCAD2D
 
             DxfDrawOrderTable order = _space.Block.CreateDrawOrderTable();
 
-            if (only != null && !only.IsErased && made.TrueForAll(piece => !piece.IsErased))
-            {
-                order.MoveAbove(made, only);
-            }
-            else
+            if (moves == null || moves.Count > MostMoves)
             {
                 order.SetFullDrawOrder(ordered);
             }
+            else
+            {
+                foreach (Move move in moves)
+                {
+                    if (move.Over)
+                    {
+                        order.MoveAbove(move.Made, move.Anchor);
+                    }
+                    else
+                    {
+                        order.MoveBelow(move.Made, move.Anchor);
+                    }
+                }
+            }
 
             Record(s);
+        }
+
+        // One move of new objects, over the object that comes before them, or at the very back under the one after them.
+        private sealed class Move
+        {
+            public List<DxfEntity> Made { get; } = new List<DxfEntity>();
+
+            public DxfEntity Anchor { get; set; }
+
+            public bool Over { get; set; }
+        }
+
+        // The moves that give the order wanted, the objects not moved being in it already; null where nothing stays to move
+        // them against. A move keeps the objects it takes in the order they are drawn in now, which for new ones is that of
+        // their handles: a stretch of them is one move as long as their handles rise.
+        private List<Move> MovesInto(DxfDatabase database, List<DxfEntity> ordered, HashSet<string> moved)
+        {
+            var moves = new List<Move>();
+            Move open = null;
+            Move waiting = null;
+            DxfEntity previous = null;
+            ulong last = 0;
+
+            foreach (DxfEntity entity in ordered)
+            {
+                string handle = entity.Handle;
+                bool made = moved.Contains(handle);
+
+                // An object whose place is taken, and a new one, may have been erased or handed over since: looked up anew.
+                DxfEntity now = made || _after.ContainsKey(handle) ? database.EntityByHandle(handle) : entity;
+
+                if (now == null || now.IsErased)
+                {
+                    continue;
+                }
+
+                if (!made)
+                {
+                    open = null;
+
+                    if (waiting != null)
+                    {
+                        waiting.Anchor = now;
+                        waiting = null;
+                    }
+                }
+                else
+                {
+                    ulong number = ulong.Parse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+                    if (open == null || number < last)
+                    {
+                        open = new Move { Anchor = previous, Over = previous != null };
+                        waiting = previous == null ? open : waiting;
+                        moves.Add(open);
+                    }
+
+                    open.Made.Add(now);
+                    last = number;
+                }
+
+                previous = now;
+            }
+
+            return waiting == null ? moves : null;
         }
 
         // One object, still there: moved over without the order being read, which costs as much again among 100,000 objects.

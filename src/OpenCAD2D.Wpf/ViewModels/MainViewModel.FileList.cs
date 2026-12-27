@@ -125,7 +125,11 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="row">The row under the cursor.</param>
         /// <returns>The items; none for a header.</returns>
-        public IReadOnlyList<CadMenuItemViewModel> FileRowMenu(FileRowViewModel row)
+        public IReadOnlyList<CadMenuItemViewModel> FileRowMenu(FileRowViewModel row) =>
+            RowMenu(row, SelectedFileRows.Count > 1);
+
+        /// <summary>The menu of a row or of a file tab; a tab has no Close Selected Drawings.</summary>
+        private IReadOnlyList<CadMenuItemViewModel> RowMenu(FileRowViewModel row, bool selection)
         {
             if (row == null || row.IsHeader || row.Path == null)
             {
@@ -151,7 +155,7 @@ namespace OpenCAD2D.Wpf
                 new CadMenuItemViewModel("Close", () => CloseFiles(new[] { file }), isOpen),
             };
 
-            if (SelectedFileRows.Count > 1)
+            if (selection)
             {
                 menu.Add(
                     new CadMenuItemViewModel("Close Selected Drawings", () => CloseFiles(selected), selected.Count > 0)

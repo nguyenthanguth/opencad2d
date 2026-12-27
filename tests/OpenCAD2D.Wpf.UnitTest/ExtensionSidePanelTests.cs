@@ -155,7 +155,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheStartScreen_IsStill760Wide_WhereTheCanvasIsWider_AndFitsTheCanvasWhereThePanelNarrowedIt()
+        public void TheStartScreen_TakesTheCanvasWidth_AndFitsTheCanvasWhereThePanelNarrowedIt()
         {
             double plain = 0.0;
             OnWorkspace(false, (model, extension, workspace) =>
@@ -163,11 +163,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                 // On the start screen Properties is hidden: 1 600 less the list of 288 leaves a canvas of 1 312.
                 plain = StartScreenOf(workspace).ActualWidth;
             });
-            Assert.Equal(760.0, plain, 0.5);
+            Assert.Equal(1312.0, plain, 1.0);
 
             OnWorkspace(true, (model, extension, workspace) =>
             {
-                // With the side panel widened to 632, 1 600 less 288 and 632 leaves a canvas of 680, and the start screen is no wider.
+                // With the side panel widened to 632, 1 600 less 288 and 632 leaves a canvas of 680, and the start screen is no wider than it.
                 model.KeepPanelLayout(288.0, 312.0, 632.0, false, false);
                 Layout(workspace);
                 FrameworkElement start = StartScreenOf(workspace);
@@ -179,11 +179,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
-        private static FrameworkElement StartScreenOf(CadWorkspace workspace)
-        {
-            TextBlock name = Descendants(workspace).OfType<TextBlock>().First(t => t.Text == workspace.AppName);
-            return (FrameworkElement)VisualTreeHelper.GetParent(name);
-        }
+        private static FrameworkElement StartScreenOf(CadWorkspace workspace) =>
+            (FrameworkElement)workspace.FindName("StartScreenScroll");
 
         private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
         {

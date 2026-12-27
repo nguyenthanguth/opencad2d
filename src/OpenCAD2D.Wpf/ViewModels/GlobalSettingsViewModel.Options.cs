@@ -295,7 +295,12 @@ namespace OpenCAD2D.Wpf
                     GreyToggle("Show extended ToolTips", false, 20),
                     GreyNumber("Number of seconds to delay", "2.000", 40),
                     GreyToggle("Show rollover ToolTips", false),
-                    GreyToggle("Display File Tabs", false),
+                    Toggle("Display File Tabs", () => s.FileTabsShown, v => s.FileTabsShown = v),
+                    Toggle(
+                        "Show transparency (TRANSPARENCYDISPLAY)",
+                        () => s.TransparencyDisplay,
+                        v => s.TransparencyDisplay = v
+                    ),
                     Buttons("Window colors", Button("Colors...", ColorsCommand), Button("Fonts...", null))
                 ),
                 Group(

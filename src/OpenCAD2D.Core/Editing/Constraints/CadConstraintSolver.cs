@@ -1597,6 +1597,17 @@ namespace OpenCAD2D
                 return Fail(problem, bad);
             }
 
+            for (int k = 0; k < 2; k++)
+            {
+                if (
+                    problem.Shapes.TryGetValue(c.Refs[k].Handle, out CadShape shape)
+                    && shape.Kind == CadShapeKind.Ellipse
+                )
+                {
+                    return AddEllipseTangent(problem, c, k, bad);
+                }
+            }
+
             bool firstLine = TrySeg(problem, c.Refs[0], out Seg line);
             Round round;
 
@@ -1647,6 +1658,132 @@ namespace OpenCAD2D
                 cuspVars: 4
             );
             return true;
+        }
+
+        // A line, circle or arc touching an ellipse, the one at the place given among the two: a line stands off the centre by
+        // as far as the ellipse reaches the line's way, a circle's centre off the ellipse by its radius.
+        private static bool AddEllipseTangent(Problem problem, CadGeoConstraint c, int place, string bad)
+        {
+            CadRef other = c.Refs[1 - place];
+
+            if (
+                c.Refs[place].Part != CadPart.Whole
+                || !problem.At.TryGetValue(c.Refs[place].Handle, out int e)
+                || problem.Shapes.TryGetValue(other.Handle, out CadShape its) && its.Kind == CadShapeKind.Ellipse
+            )
+            {
+                return Fail(problem, bad);
+            }
+
+            int side = c.Side >= 0 ? 1 : -1;
+            int[] ellipse = { e, e + 1, e + 2, e + 3, e + 4 };
+
+            if (TrySeg(problem, other, out Seg l))
+            {
+                AddRow(problem, new[] { l.P.A, l.P.A + 1, l.Q.A, l.Q.A + 1 }.Concat(ellipse).ToArray(), v =>
+                {
+                    double dx = l.Q.X(v) - l.P.X(v);
+                    double dy = l.Q.Y(v) - l.P.Y(v);
+                    double n = Math.Sqrt(dx * dx + dy * dy);
+
+                    if (n < 1E-14)
+                    {
+                        return 0.0;
+                    }
+
+                    double across = (dx * (v[e + 1] - l.P.Y(v)) - dy * (v[e] - l.P.X(v))) / n;
+                    double reach = EllipseReach(v[e + 2] - v[e], v[e + 3] - v[e + 1], v[e + 4], -dy / n, dx / n);
+                    return side * across - reach;
+                });
+                return true;
+            }
+
+            if (!TryRound(problem, other, out Round r))
+            {
+                return Fail(problem, bad);
+            }
+
+            AddRow(problem, new[] { r.C.A, r.C.A + 1, r.R }.Concat(ellipse).ToArray(), v =>
+                side
+                    * EllipseDistance(
+                        v[e],
+                        v[e + 1],
+                        v[e + 2] - v[e],
+                        v[e + 3] - v[e + 1],
+                        v[e + 4],
+                        r.C.X(v),
+                        r.C.Y(v),
+                        out _,
+                        out _
+                    )
+                - v[r.R]
+            );
+            return true;
+        }
+
+        /// <summary>How far an ellipse, its long half axis (mx, my) and its ratio given, reaches from its centre the way of a unit vector.</summary>
+        internal static double EllipseReach(double mx, double my, double ratio, double nx, double ny) =>
+            Math.Sqrt(Sq(mx * nx + my * ny) + Sq(ratio * (mx * ny - my * nx)));
+
+        /// <summary>
+        /// How far a point stands from an ellipse, above nought outside it and below inside, and the way out of the ellipse at
+        /// the point of it nearest, found by halving the quarter it lies in.
+        /// </summary>
+        internal static double EllipseDistance(
+            double cx,
+            double cy,
+            double mx,
+            double my,
+            double ratio,
+            double px,
+            double py,
+            out double outX,
+            out double outY
+        )
+        {
+            double a = Math.Sqrt(mx * mx + my * my);
+            double b = a * Math.Abs(ratio);
+            outX = 1.0;
+            outY = 0.0;
+
+            if (!(a > 0.0) || !(b > 0.0))
+            {
+                return Math.Sqrt(Sq(px - cx) + Sq(py - cy));
+            }
+
+            double ux = mx / a;
+            double uy = my / a;
+            double u = (px - cx) * ux + (py - cy) * uy;
+            double w = (py - cy) * ux - (px - cx) * uy;
+            double low = 0.0;
+            double high = Math.PI / 2.0;
+
+            for (int i = 0; i < 60; i++)
+            {
+                double t = (low + high) / 2.0;
+                double cos = Math.Cos(t);
+                double sin = Math.Sin(t);
+
+                if ((a * a - b * b) * sin * cos - Math.Abs(u) * a * sin + Math.Abs(w) * b * cos > 0.0)
+                {
+                    low = t;
+                }
+                else
+                {
+                    high = t;
+                }
+            }
+
+            double qu = (u < 0.0 ? -a : a) * Math.Cos(low);
+            double qw = (w < 0.0 ? -b : b) * Math.Sin(low);
+            double nu = qu / (a * a);
+            double nw = qw / (b * b);
+            double length = Math.Sqrt(nu * nu + nw * nw);
+            nu /= length;
+            nw /= length;
+            outX = nu * ux - nw * uy;
+            outY = nu * uy + nw * ux;
+            return (u - qu) * nu + (w - qw) * nw;
         }
 
         private static bool AddSymmetric(Problem problem, CadGeoConstraint c, string bad)

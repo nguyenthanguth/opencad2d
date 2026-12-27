@@ -190,7 +190,13 @@ namespace OpenCAD2D
             // Verify = No: each pass finds what nothing uses and purges it, repeating until a pass purges nothing, so
             // nested blocks and layers referenced only by purged blocks are deleted in the same command.
             var found = new HashSet<string[]>();
-            List<KeyValuePair<string[], string>> purged = PurgePasses(c.Document, c.Apply, kinds, pattern, found);
+            List<KeyValuePair<string[], string>> purged;
+
+            using (CadProgressMeter meter = c.LongWork("Purging unused objects"))
+            {
+                purged = PurgePasses(c.Document, c.Apply, kinds, pattern, found);
+            }
+
             WritePurged(c, kinds, purged, found, !verify);
         }
 
@@ -210,6 +216,7 @@ namespace OpenCAD2D
 
             while (true)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 var chosen = new List<KeyValuePair<string[], string>>();
 
                 List<List<KeyValuePair<string, DxfDBObject>>> unusedByKind = UnusedOfKinds(
@@ -238,6 +245,14 @@ namespace OpenCAD2D
 
                 if (chosen.Count == 0 || !ErasePurged(document, apply, chosen))
                 {
+                    // Stopped by Esc: the command ends cancelled and the passes made are taken back with it.
+                    CadProgressMeter.Current?.Token.ThrowIfCancellationRequested();
+
+                    if (purged.Count > 0)
+                    {
+                        ForgetErased(document);
+                    }
+
                     return purged;
                 }
 
@@ -262,8 +277,17 @@ namespace OpenCAD2D
             );
 
         /// <summary>Erases named objects, each by its kind and name, as one edit; whether it was made.</summary>
-        private static bool ErasePurged(CadCommandContext c, List<KeyValuePair<string[], string>> chosen) =>
-            ErasePurged(c.Document, c.Apply, chosen);
+        private static bool ErasePurged(CadCommandContext c, List<KeyValuePair<string[], string>> chosen)
+        {
+            bool purged = ErasePurged(c.Document, c.Apply, chosen);
+
+            if (purged)
+            {
+                ForgetErased(c.Document);
+            }
+
+            return purged;
+        }
 
         private static bool ErasePurged(
             CadDocument document,
@@ -312,6 +336,9 @@ namespace OpenCAD2D
 
                 foreach (KeyValuePair<string[], string> pair in chosen)
                 {
+                    CadProgressMeter.Current?.MeterProgress();
+                    CadProgressMeter.Current?.ThrowIfCancelled();
+
                     if (together.Contains(pair.Key[0] + "|" + pair.Value))
                     {
                         continue;
@@ -331,15 +358,15 @@ namespace OpenCAD2D
                 EraseLayers(s.Database, layers);
             }).Succeeded;
 
-            // AutoCAD takes what a purge deleted as the last objects erased (measured: ERASE an INSERT, -PURGE its block, OOPS
-            // brings back neither): nothing comes back of what was erased before.
-            if (purged)
-            {
-                LastErased.Remove(document);
-                document.Database.ForgetUnerase(null);
-            }
-
             return purged;
+        }
+
+        // AutoCAD takes what a purge deleted as the last objects erased (measured: ERASE an INSERT, -PURGE its block, OOPS
+        // brings back neither): nothing comes back of what was erased before.
+        private static void ForgetErased(CadDocument document)
+        {
+            LastErased.Remove(document);
+            document.Database.ForgetUnerase(null);
         }
 
         /// <summary>

@@ -10,7 +10,7 @@ namespace OpenCAD2D
     // these, which follow its status bar.
     internal static partial class CadCommands
     {
-        private const string SnapModeTwoKey = "snapmode.two:";
+        private const string SnapModeValueKey = "snapmode.value:";
 
         private static void AddDraftingVariablesTo(CadCommandRegistry registry)
         {
@@ -23,13 +23,14 @@ namespace OpenCAD2D
                     2,
                     s =>
                         !ReadDrafting(s, v => v.SnapOn, r => r.SnapEnabled, false) ? 0
-                        : s.Remembered.TryGetValue(SnapModeTwoKey + s.Document.CurrentSpace.Name, out double two)
-                        && two != 0.0
-                            ? 2
+                        : s.Remembered.TryGetValue(SnapModeValueKey + s.Document.CurrentSpace.Name, out double given)
+                        && given != 0.0
+                            ? (int)given
                         : 1,
                     (c, value) =>
                     {
-                        c.Remember(SnapModeTwoKey + c.Space.Name, value == 2 ? 1.0 : 0.0);
+                        // Any whole number but 0 turns the snap on, as the drawing keeps it; setvar's 3 or -1 is read back so.
+                        c.Remember(SnapModeValueKey + c.Space.Name, value == 1 ? 0.0 : value);
                         WriteDrafting(c, v => v.SnapOn = value != 0, r => r.SnapEnabled = value != 0);
                     },
                     "$SNAPMODE"

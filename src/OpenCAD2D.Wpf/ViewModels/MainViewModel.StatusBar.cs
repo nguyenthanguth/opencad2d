@@ -17,8 +17,7 @@ namespace OpenCAD2D.Wpf
         private static readonly double[] PolarMenuAngles = { 90.0, 45.0, 30.0, 22.5, 18.0, 15.0, 10.0, 5.0 };
 
         /// <summary>
-        /// The 20 checkable rows of the status bar Customization (≡) menu in spec order (D-D11). Transparency is omitted
-        /// because nothing backs it yet.
+        /// The 21 checkable rows of the status bar Customization (≡) menu in spec order (D-D11).
         /// </summary>
         public static readonly IReadOnlyList<string> StatusBarCustomizationItems = new[]
         {
@@ -33,6 +32,7 @@ namespace OpenCAD2D.Wpf
             "Object Snap Tracking",
             "2D Object Snap",
             "LineWeight",
+            "Transparency",
             "Selection Cycling",
             "Annotation Visibility",
             "AutoScale",
@@ -50,6 +50,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal static readonly IReadOnlyList<string> StatusBarAutoHideOrder = new[]
         {
+            "Transparency",
             "Clean Screen",
             "AutoScale",
             "Annotation Visibility",
@@ -379,8 +380,20 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Whether the user has not hidden <paramref name="customizationName"/> in Customization.</summary>
-        internal bool IsStatusBarItemUserShown(string customizationName) =>
-            !_settings.StatusBarItems.Any(s => string.Equals(s, customizationName, StringComparison.OrdinalIgnoreCase));
+        internal bool IsStatusBarItemUserShown(string customizationName)
+        {
+            string listed = ListedAs(customizationName);
+            bool isListed = _settings.StatusBarItems.Any(s =>
+                string.Equals(s, listed, StringComparison.OrdinalIgnoreCase)
+            );
+
+            // Listed with a plus, it is shown; listed by its name, hidden.
+            return isListed == (listed != customizationName);
+        }
+
+        // Transparency came to the bar hidden: a list saved before it names nothing, so it is listed once it is asked for.
+        private static string ListedAs(string customizationName) =>
+            customizationName == "Transparency" ? "+Transparency" : customizationName;
 
         /// <summary>Whether <paramref name="customizationName"/> is currently shown (enabled by Customization and not auto-hidden for room).</summary>
         internal bool IsStatusBarItemVisible(string customizationName) =>
@@ -414,13 +427,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Toggles a status bar item in <see cref="GlobalSettings.StatusBarItems"/> and persists the change.</summary>
         private void ToggleStatusBarItem(string customizationName)
         {
+            string listed = ListedAs(customizationName);
             ChangeSettings(
                 s =>
                 {
                     var hidden = new List<string>(s.StatusBarItems);
-                    int index = hidden.FindIndex(n =>
-                        string.Equals(n, customizationName, StringComparison.OrdinalIgnoreCase)
-                    );
+                    int index = hidden.FindIndex(n => string.Equals(n, listed, StringComparison.OrdinalIgnoreCase));
 
                     if (index >= 0)
                     {
@@ -428,7 +440,7 @@ namespace OpenCAD2D.Wpf
                     }
                     else
                     {
-                        hidden.Add(customizationName);
+                        hidden.Add(listed);
                     }
 
                     s.StatusBarItems = hidden;
@@ -496,6 +508,13 @@ namespace OpenCAD2D.Wpf
                 SetToggle(qp, _quickPropertiesMode > 0);
             }
 
+            StatusToggleViewModel tpy = FindToggle("TPY");
+
+            if (tpy != null)
+            {
+                SetToggle(tpy, _settings.TransparencyDisplay);
+            }
+
             StatusToggleViewModel sc = FindToggle("SC");
 
             if (sc != null)
@@ -531,6 +550,8 @@ namespace OpenCAD2D.Wpf
                     return "Dynamic Input";
                 case "LWT":
                     return "LineWeight";
+                case "TPY":
+                    return "Transparency";
                 case "QP":
                     return "Quick Properties";
                 case "SC":
@@ -550,6 +571,13 @@ namespace OpenCAD2D.Wpf
                     break;
                 case "LWT":
                     SetLineWeightDisplay(toggle.IsOn);
+                    break;
+                case "TPY":
+                    if (_settings.TransparencyDisplay != toggle.IsOn)
+                    {
+                        ChangeSettings(s => s.TransparencyDisplay = toggle.IsOn);
+                    }
+
                     break;
                 case "QP":
                     int mag = _quickPropertiesMode == 0 ? 1 : Math.Abs(_quickPropertiesMode);

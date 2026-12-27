@@ -640,7 +640,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 host.Workspace.DockPalette("ToolPalettes", "Left");
                 host.Run("RIBBONCLOSE");
                 host.Run("PROPERTIESCLOSE");
-                host.Run("FILETABCLOSE");
+                host.Run("QVDRAWINGCLOSE");
                 host.Run("COMMANDLINEHIDE");
 
                 host.Workspace.OnHostWindowClosing(new System.ComponentModel.CancelEventArgs());
@@ -925,8 +925,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 "EXTERNALREFERENCES",
                 "BLOCKSPALETTE",
                 "BLOCKSPALETTECLOSE",
-                "FILETAB",
-                "FILETABCLOSE",
+                "QVDRAWING",
+                "QVDRAWINGCLOSE",
                 "LAYER",
                 "LAYERCLOSE",
             };

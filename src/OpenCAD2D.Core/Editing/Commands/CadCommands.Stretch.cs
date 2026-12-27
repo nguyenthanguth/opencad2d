@@ -126,7 +126,7 @@ namespace OpenCAD2D
                 DxfEntity entity = c.Document.FindEntity(handle);
                 bool[] held = HeldOf(handle, entity);
 
-                if (held == null || (held.Length > 0 && Array.TrueForAll(held, h => h)))
+                if (held == null || (held.Length > 0 && Array.TrueForAll(held, h => h) && !(entity is DxfHelix)))
                 {
                     whole.Add(handle);
                 }
@@ -192,7 +192,9 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (held == null || Array.TrueForAll(held, h => h))
+                // A helix whose two ends are both in the window is stretched by them, not moved: its centre stays, as in
+                // AutoCAD 2021.
+                if (held == null || (Array.TrueForAll(held, h => h) && !(entity is DxfHelix)))
                 {
                     if (!CadBodies.Goes(entity, moved))
                     {
@@ -476,9 +478,11 @@ namespace OpenCAD2D
                     return Enumerable.Range(0, 4).Select(i => inside(face.GetVertexAt((short)i))).ToArray();
                 case DxfPolygonMesh mesh when mesh.PolyMeshType == DxfPolyMeshType.SimpleMesh:
                     // A smoothed mesh is left to its box: AutoCAD 2021 moves no point of it, and takes it whole only.
-                    return mesh.Select(v => inside(v.Position)).ToArray();
+                    return CadGrips.MeshVertices(mesh).Select(v => inside(CadGrips.PointOf(v))).ToArray();
                 case DxfPolyFaceMesh mesh:
-                    return mesh.OfType<DxfPolyFaceMeshVertex>().Select(v => inside(v.Position)).ToArray();
+                    return CadGrips.MeshVertices(mesh).Select(v => inside(CadGrips.PointOf(v))).ToArray();
+                case DxfHelix helix:
+                    return CadHelix.Ends(helix).Select(inside).ToArray();
                 case DxfSpline spline when !spline.IsNull:
                 {
                     int count = CadGrips.SplineGripCount(spline);
@@ -740,6 +744,10 @@ namespace OpenCAD2D
                     StretchSpline(spline, held, by);
                     break;
 
+                case DxfHelix helix:
+                    helix.MoveStretchPointsAt(Enumerable.Range(0, held.Length).Where(i => held[i]).ToArray(), by);
+                    break;
+
                 case DxfPolyline3d solid:
                 {
                     // Its z moves too, and a spline-fitted one is fitted again about its frame (AutoCAD 2021).
@@ -779,30 +787,16 @@ namespace OpenCAD2D
 
                     break;
 
-                case DxfPolygonMesh mesh:
+                case DxfPolygonMesh _:
+                case DxfPolyFaceMesh _:
                 {
-                    List<DxfPolygonMeshVertex> points = mesh.ToList();
+                    List<DxfVertex> points = CadGrips.MeshVertices(entity);
 
                     for (int i = 0; i < held.Length && i < points.Count; i++)
                     {
                         if (held[i])
                         {
-                            points[i].Position = points[i].Position + by;
-                        }
-                    }
-
-                    break;
-                }
-
-                case DxfPolyFaceMesh mesh:
-                {
-                    List<DxfPolyFaceMeshVertex> points = mesh.OfType<DxfPolyFaceMeshVertex>().ToList();
-
-                    for (int i = 0; i < held.Length && i < points.Count; i++)
-                    {
-                        if (held[i])
-                        {
-                            points[i].Position = points[i].Position + by;
+                            CadGrips.Place(points[i], CadGrips.PointOf(points[i]) + by);
                         }
                     }
 

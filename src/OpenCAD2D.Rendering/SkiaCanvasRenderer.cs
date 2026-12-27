@@ -3652,8 +3652,12 @@ namespace OpenCAD2D.Wpf
                     | (((rgb & 0xFF) + (s & 0xFF)) / 2);
             }
 
-            return Color(rgb, 255);
+            return Color(rgb, item.Style?.Alpha ?? 255);
         }
+
+        /// <summary>The alpha of an item: a plot's by its rules, the screen's as its display list carries it (TRANSPARENCYDISPLAY).</summary>
+        private byte AlphaOf(DisplayItem2 item) =>
+            _plot != null ? _plot.AlphaFor(item) : item.Style?.Alpha ?? (byte)255;
 
         /// <summary>
         /// Draws an item. Of a block reference clipped (XCLIP) it draws what lies inside the boundary alone: the canvas is clipped
@@ -4261,7 +4265,7 @@ namespace OpenCAD2D.Wpf
                         using (var paint = new SKPaint { IsAntialias = true })
                         {
                             // A plot with transparency on draws the picture as opaque as its layer or its own transparency says.
-                            byte alpha = _plot != null ? _plot.AlphaFor(picture) : (byte)255;
+                            byte alpha = AlphaOf(picture);
 
                             // The background it blanks under it is left where the picture lets what is under it show.
                             if (!picture.IsTransparent && alpha == 255)
@@ -6136,7 +6140,7 @@ namespace OpenCAD2D.Wpf
             }
 
             bool isPlot = _plot != null || options.PlotPreview != null;
-            byte alpha = _plot != null ? _plot.AlphaFor(gradient) : (byte)255;
+            byte alpha = AlphaOf(gradient);
             double tx = m.X(cached.OriginX, cached.OriginY);
             double ty = m.Y(cached.OriginX, cached.OriginY);
             var localToCanvas = new SKMatrix(

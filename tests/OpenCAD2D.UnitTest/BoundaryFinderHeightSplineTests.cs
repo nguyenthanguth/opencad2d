@@ -429,12 +429,22 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(5000.0, PickArea(document, new GeoPoint2(90, 50), viewed), 3);
         }
 
-        [Fact]
-        public void APlanarSplineOffTheFloorAndALineBetweenItsEnds_SelectedTogether_MakeNoLoop()
+        // AutoCAD 2021 (accoreconsole, -HATCH Select objects, 2026-12-27): the two close their area in plan where they are
+        // selected head to tail, the chord running from the spline's end to its start, and not the chord run the other way,
+        // their ends standing 30 and 20 apart in height.
+        [Theory]
+        [InlineData(false, 1)]
+        [InlineData(true, 0)]
+        public void APlanarSplineOffTheFloorAndALineBetweenItsEnds_SelectedTogether_LoopOnlyHeadToTail(
+            bool back,
+            int made
+        )
         {
             var db = new DxfDatabase("AC1027");
             DxfSpline spline = Planar("a cubic in a tilted plane");
-            var chord = new DxfLine(P3(70, 130, 0), P3(20, -20, 0));
+            var chord = back
+                ? new DxfLine(P3(20, -20, 0), P3(70, 130, 0))
+                : new DxfLine(P3(70, 130, 0), P3(20, -20, 0));
             db.ModelSpace.AppendEntity(spline);
             db.ModelSpace.AppendEntity(chord);
             CadDocument document = CadDocument.From(db, "heights.dxf");
@@ -446,7 +456,7 @@ namespace OpenCAD2D.UnitTest
                 out _
             );
 
-            Assert.True(loops == null || loops.Count == 0);
+            Assert.Equal(made, loops.Count);
         }
 
         [Theory]

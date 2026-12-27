@@ -638,6 +638,9 @@ namespace OpenCAD2D
                 // the edit back as well, where it used to reach the caller with the edit kept.
                 try
                 {
+                    // The pictures the edit fills, of blocks made in code, are kept unplaced until something reads them: 100
+                    // lines added one by one to a block are placed once. Ended with the try, before a failed edit is taken back.
+                    using IDisposable together = Database.PlaceTogether();
                     Dictionary<string, CadHatchAssociation.BlockBefore> insertBefore =
                         CadHatchAssociation.CaptureBlocks(this, planned);
                     HashSet<string> closedPolylinesBefore = CadHatchAssociation.CaptureClosedPolylines(this, planned);
@@ -737,7 +740,12 @@ namespace OpenCAD2D
                     return CadEditResult.Fail(failed);
                 }
 
-                GeometryHelperLog.Warn("CadDocument: the edit " + name + " failed and was taken back.", failed);
+                // A work stopped by Esc is no fault to be logged.
+                if (!(failed is OperationCanceledException))
+                {
+                    GeometryHelperLog.Warn("CadDocument: the edit " + name + " failed and was taken back.", failed);
+                }
+
                 TakeBack();
                 return CadEditResult.Fail(failed);
             }
@@ -2356,11 +2364,82 @@ namespace OpenCAD2D
         /// </summary>
         public string LeftOutOfDwg { get; private set; } = string.Empty;
 
+        private bool _transparencyDisplay;
+
+        /// <summary>
+        /// Gets or sets whether the display lists of the screen carry the transparency of entities, layers, block references and
+        /// viewports, as AutoCAD's TRANSPARENCYDISPLAY 1: a circle of transparency 50 is then drawn with an alpha of 127 of 255.
+        /// False draws everything opaque. Changing it regenerates the drawing; plots are not touched. The app sets it from its
+        /// settings, where it is 1 by default; a document on its own starts at false.
+        /// </summary>
+        public bool TransparencyDisplay
+        {
+            get => _transparencyDisplay;
+            set
+            {
+                if (_transparencyDisplay != value)
+                {
+                    _transparencyDisplay = value;
+                    Regen();
+                }
+            }
+        }
+
+        private DisplayBuilder NewScreenBuilder(DxfDatabase database) =>
+            new DisplayBuilder(database, this, resolveAlpha: _transparencyDisplay);
+
         /// <summary>Drops every display list and pick index, so that each space is drawn again from the drawing, as REGEN does.</summary>
         public void Regen()
         {
-            _builder = new DisplayBuilder(Database, this);
+            _builder = NewScreenBuilder(Database);
             AgeKeptLayouts();
+            Regenerated(null, null);
+        }
+
+        /// <summary>
+        /// As <see cref="Regen()"/>, the list of the space shown made here and now, its share told to the meter, so that Esc
+        /// stops it: a REGEN stopped leaves every list as it was.
+        /// </summary>
+        internal void RegenHeard(CadProgressMeter meter, CadSpace shown)
+        {
+            DisplayBuilder builder = NewScreenBuilder(Database);
+            int total = 0;
+
+            foreach (DxfEntity _ in shown.Block)
+            {
+                total++;
+            }
+
+            meter.SetLimit(total);
+            builder.Cancellation = meter.Token;
+            builder.Progress = new ScaledProgress(share =>
+            {
+                meter.Advance((int)(share * total) - meter.Position);
+                meter.ThrowIfCancelled();
+            });
+            DisplayList2 model = null;
+
+            if (!shown.IsModel)
+            {
+                model = builder.Build(ModelSpace.Block, true);
+                builder.UseModel(model);
+            }
+
+            DisplayList2 list = builder.Build(shown.Block, shown.IsModel);
+            builder.Progress = null;
+            builder.Cancellation = System.Threading.CancellationToken.None;
+            _builder = builder;
+            AgeKeptLayouts();
+            Regenerated(shown, list);
+
+            if (model != null)
+            {
+                _displays[ModelSpace] = model;
+            }
+        }
+
+        private void Regenerated(CadSpace shown, DisplayList2 list)
+        {
             _displays.Clear();
             _indexes.Clear();
             _stale.Clear();
@@ -2370,6 +2449,12 @@ namespace OpenCAD2D
             ForgetBlockUsers();
             TableNamesVersion++;
             _entityCount = null;
+
+            if (shown != null)
+            {
+                _displays[shown] = list;
+            }
+
             RaiseChanged(
                 new CadDocumentChangedEventArgs(
                     CadChangeKind.Regen,
@@ -3468,7 +3553,7 @@ namespace OpenCAD2D
                 }
 
                 Database = database;
-                _builder = new DisplayBuilder(database, this);
+                _builder = NewScreenBuilder(database);
                 ForgetKeptLayouts();
                 ShowDatabase(database);
                 bool useRead =
@@ -4594,7 +4679,7 @@ namespace OpenCAD2D
                 )
                 {
                     // The builder reads the layers once; a layer switched off or given a colour needs a new one.
-                    _builder = new DisplayBuilder(Database, this);
+                    _builder = NewScreenBuilder(Database);
                 }
                 else
                 {
