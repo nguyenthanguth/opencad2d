@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using ModelContextProtocol;
@@ -643,21 +644,52 @@ namespace OpenCAD2D.Mcp
             return drawing.RunCommand(text);
         }
 
+        // AUDIT with Yes, which a cancelled request stops: the command is then taken back as at Esc, and leaves no step.
+        private static void TypeFix(IDrawingBackend drawing, CancellationToken cancel)
+        {
+            bool stopped = false;
+            CadProgress.StopAsked = () => stopped = cancel.IsCancellationRequested;
+
+            try
+            {
+                TypeFixed(drawing, "AUDIT\nYes");
+            }
+            catch (Exception) when (stopped)
+            {
+                throw new OperationCanceledException(cancel);
+            }
+            finally
+            {
+                CadProgress.StopAsked = null;
+            }
+
+            if (stopped)
+            {
+                throw new OperationCanceledException(cancel);
+            }
+        }
+
         [ReadOnlyAllowed(WritesWhen = "fix")]
         [McpServerTool(Name = "audit", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
         [Description(
             "Checks the drawing for errors, as AUDIT does, and counts them by kind with the first sentences it says (a block reference of a block the drawing has not, a handle two records share, a layer a record names that is not there). With fix true it also fixes what it can, as AUDIT with Yes, as one undo step, then audits again; the fix is refused with --read-only, and in an app that has a command running. The check alone writes nothing and is allowed everywhere."
         )]
-        public AuditResult Audit([Description("True to fix what can be fixed.")] bool fix = false) =>
-            _session.Run("audit", fix, drawing =>
+        public AuditResult Audit(
+            [Description("True to fix what can be fixed.")] bool fix = false,
+            IProgress<ProgressNotificationValue> progress = null,
+            CancellationToken cancel = default
+        ) => _session.Run("audit", fix, drawing =>
             {
-                AuditRows audit = McpOutput.Audit(drawing);
+                var told = new McpProgress(progress, "Auditing");
+                AuditRows audit = McpOutput.Audit(drawing, told.Part(0.0, fix ? 0.4 : 1.0), cancel);
                 int remaining = audit.Found;
 
                 if (fix && audit.Found > 0)
                 {
-                    TypeFixed(drawing, "AUDIT\nYes");
-                    remaining = McpOutput.Audit(drawing).Found;
+                    cancel.ThrowIfCancellationRequested();
+                    TypeFix(drawing, cancel);
+                    told.Report(0.6);
+                    remaining = McpOutput.Audit(drawing, told.Part(0.6, 1.0)).Found;
                 }
 
                 return new AuditResult

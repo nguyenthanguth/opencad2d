@@ -1626,7 +1626,9 @@ namespace OpenCAD2D.Lisp
                     return Restore(session, state, handle, kept, evenLocked) ? name : null;
                 }
 
-                return Unerase(session, handle, evenLocked) ? name : null;
+                return Unerase(session, handle, evenLocked) || PutBackUndone(session, state, handle, evenLocked)
+                    ? name
+                    : null;
             }
 
             // An entity on a locked layer is not erased (AutoCAD 2021, review V6 probe p1: nil, the line stays).
@@ -1742,7 +1744,7 @@ namespace OpenCAD2D.Lisp
             }
 
             session.OpenLispStep();
-            return session
+            bool back = session
                 .Apply("ERASE", null, s =>
                 {
                     // As OOPS: nothing held back while it comes back, or a layout made this session saves it twice.
@@ -1751,6 +1753,35 @@ namespace OpenCAD2D.Lisp
                     s.Unerased(space, gone);
                 })
                 .Succeeded;
+
+            if (back)
+            {
+                session.NoteRevived(handle);
+            }
+
+            return back;
+        }
+
+        // What U took back comes back as AutoCAD 2021's entdel brings it, while the undo list still holds it to be redone:
+        // read out of the drawing as that step left it. It is put in as a copy, so it takes a handle of its own, which the
+        // name given goes on naming.
+        private static bool PutBackUndone(CadCommandSession session, DrawingState state, string handle, bool evenLocked)
+        {
+            CadDocument document = session.Document;
+
+            if (
+                !(document.ReadUndone(handle) is DxfDatabase undone)
+                || !undone.TryGetObject(handle, out DxfDBObject found)
+                || !(found is DxfEntity entity)
+                || !(entity.Owner is DxfBlockTableRecord owner)
+                || !(document.Spaces.FirstOrDefault(s => s.Block.Name == owner.Name) is CadSpace space)
+            )
+            {
+                return false;
+            }
+
+            session.KeepLispStepApart();
+            return PutBack(session, state, handle, undone, new List<DxfEntity> { entity }, space, evenLocked);
         }
 
         /// <summary>
@@ -2212,6 +2243,22 @@ namespace OpenCAD2D.Lisp
             {
                 held.Add(entity);
             }
+
+            return PutBack(session, state, handle, fragment, held, space, evenLocked);
+        }
+
+        // Puts the entities of another drawing back into a space as what entdel erased or U took back under a handle.
+        private static bool PutBack(
+            CadCommandSession session,
+            DrawingState state,
+            string handle,
+            DxfDatabase fragment,
+            List<DxfEntity> held,
+            CadSpace space,
+            bool evenLocked
+        )
+        {
+            CadDocument document = session.Document;
 
             // Erased before its layer was locked, it is left as a live one on that layer is (AutoCAD 2021: nil).
             if (!evenLocked && held.Count > 0 && CadLayerEditor.IsLocked(document.Database, held[0].Layer))

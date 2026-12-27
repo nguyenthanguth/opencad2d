@@ -2896,6 +2896,9 @@ namespace OpenCAD2D
 
             public Affine2 Matrix { get; set; }
 
+            /// <summary>How the frame's reference stands, for the quadrants of its circles; read when the first one asks.</summary>
+            public FrameTurn? Turn { get; set; }
+
             public string RootHandle { get; set; }
 
             public string BlockLayer { get; set; }
@@ -4514,6 +4517,7 @@ namespace OpenCAD2D
             bool fill = entity is DxfSolid && _fill;
 
             _inBlock = frame.Depth > 0;
+            _turnFrame = _inBlock ? frame : null;
 
             // Through a viewport with a 3D view, the shapes of the space itself, which have their heights, are taken into the
             // display coordinates whole and drawn by their first two: the frame's matrix would take only the plan of the world.
@@ -4544,6 +4548,7 @@ namespace OpenCAD2D
                 NoteShapeZ(one, frame);
                 AddPlacedLine(placedLine, under, list, style, handle, layerName);
                 _inBlock = false;
+                _turnFrame = null;
                 return;
             }
 
@@ -4602,6 +4607,7 @@ namespace OpenCAD2D
                 {
                     Ellipse = BuildSnapEllipse(ellipseEntity, under, projection),
                 };
+                meta.Ellipse.HasNoQuadrants = !IsUniform(_turnFrame);
 
                 for (int i = beforeShapes; i < list.Count; i++)
                 {
@@ -4635,12 +4641,13 @@ namespace OpenCAD2D
                     {
                         double half = helix.GetDistanceAtParameter(helix.EndParam) / 2.0;
                         poly.SnapMeta.Spline.Middle = Seen(helix.GetPointAtDist(half));
-                        poly.SnapMeta.HelixCenter = Seen(helix.AxisBasePoint);
+                        poly.SnapMeta.CurveCenter = Seen(helix.AxisBasePoint);
                     }
                 }
             }
 
             _inBlock = false;
+            _turnFrame = null;
         }
 
         /// <summary>Notes the words a leader points to, whose place and width its hook runs on by; always true.</summary>

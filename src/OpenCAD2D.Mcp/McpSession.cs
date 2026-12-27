@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using GeometryHelper.Dxf;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
@@ -168,6 +169,11 @@ namespace OpenCAD2D.Mcp
             {
                 throw;
             }
+            // A request the client cancelled is answered as cancelled, not as a failure.
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
             catch (Exception exception)
             {
                 // A refusal the agent can act on is its answer; anything else is also written for whoever runs the server.
@@ -308,7 +314,15 @@ namespace OpenCAD2D.Mcp
         /// <exception cref="ArgumentException">Thrown when the open drawing has changes and they are not to be discarded, or the file is not there.</exception>
         /// <param name="recover">Whether a damaged file is opened as what can be read of it, as RECOVER does.</param>
         /// <returns>What was found of a damaged file that was recovered; null for a file opened as it is.</returns>
-        public RecoveryResult Open(string path, bool discard, bool recover = false)
+        /// <param name="progress">Told how far a recovery has got, from 0 to 1; null for none.</param>
+        /// <param name="stop">Gives a recovery up, the drawing open before left as it was.</param>
+        public RecoveryResult Open(
+            string path,
+            bool discard,
+            bool recover = false,
+            IProgress<double> progress = null,
+            CancellationToken stop = default
+        )
         {
             if (string.IsNullOrWhiteSpace(path))
             {
@@ -344,7 +358,7 @@ namespace OpenCAD2D.Mcp
 
             try
             {
-                Replace(OpenFile(full, recover, out report), discard);
+                Replace(OpenFile(full, recover, out report, progress, stop), discard);
             }
             catch when (Locks && held != null && ReferenceEquals(_file, held))
             {
@@ -364,7 +378,13 @@ namespace OpenCAD2D.Mcp
         // A server that only reads holds nothing: its drawing stays the user's to edit and save.
         private bool Locks => Options.LocksFiles && !Options.ReadOnly;
 
-        private LocalBackend OpenFile(string full, bool recover, out DxfRepairReport report)
+        private LocalBackend OpenFile(
+            string full,
+            bool recover,
+            out DxfRepairReport report,
+            IProgress<double> progress = null,
+            CancellationToken stop = default
+        )
         {
             // Held before it is read, so that no other takes or writes it meanwhile; let go where it cannot be read.
             string taken = null;
@@ -373,7 +393,7 @@ namespace OpenCAD2D.Mcp
 
             try
             {
-                opened = LocalBackend.Open(full, recover, out report);
+                opened = LocalBackend.Open(full, recover, out report, progress, stop);
                 opened.SaveBackup = _saveBackup;
             }
             finally

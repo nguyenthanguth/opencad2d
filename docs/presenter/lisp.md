@@ -1321,7 +1321,10 @@ its bulge `42` and widths `40` and `41` too, and an `ATTRIB` of an `INSERT` insi
 
 `(entdel e)` gives the name and erases; a second `entdel` of the same entity restores it, as AutoCAD's does. An entity a
 command erased (ERASE, BLOCK, WBLOCK, EXPLODE, JOIN) comes back too, under its own handle and where it stood, and `OOPS`
-then brings the rest of the last erase. On a locked layer it is left, and `entdel` gives nil. An entity name or a handle of
+then brings the rest of the last erase. An object U took back comes back as well while REDO could still bring it (not after
+an edit since): as a copy under a handle of its own, which its old entity name goes on naming; `handent` of the old handle
+is nil, where AutoCAD 2021 gives the object. Where an evaluation brings back a hatch a command erased and not its
+boundary, or the boundary and not the hatch, the two are no longer associative, as in AutoCAD 2021. On a locked layer it is left, and `entdel` gives nil. An entity name or a handle of
 an object U took back never names another object: `entget` and `handent` give nil. The ATTRIB of a
 block reference is not erased that way: `(entdel att)` gives `nil` and leaves it, as many times as it is asked, which is what
 AutoCAD 2021 does. The extension dictionary of an entity erased stays in the drawing and can be read (`(entget d)`), and a second `entdel`

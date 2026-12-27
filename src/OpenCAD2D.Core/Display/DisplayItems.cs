@@ -1541,7 +1541,7 @@ namespace OpenCAD2D
     }
 
     /// <summary>An arc of a circle, or a whole circle; the canvas flattens it to the screen's accuracy.</summary>
-    public sealed class DisplayArc2 : DisplayItem2
+    public class DisplayArc2 : DisplayItem2
     {
         private readonly DisplayBox _bounds;
 
@@ -1874,6 +1874,41 @@ namespace OpenCAD2D
 
             return box;
         }
+    }
+
+    /// <summary>
+    /// A circle or an arc whose quadrants are not those of the UCS: one of a turned block reference, or one mirrored. Only
+    /// these carry the angle, 8 bytes each; a drawing's other arcs are <see cref="DisplayArc2"/> as they were.
+    /// </summary>
+    internal sealed class DisplayTurnedArc2 : DisplayArc2
+    {
+        internal DisplayTurnedArc2(
+            double quadrantAngle,
+            double cx,
+            double cy,
+            double radius,
+            double start,
+            double sweep,
+            DisplayStyle style,
+            string handle,
+            string layer
+        )
+            : base(cx, cy, radius, start, sweep, style, handle, layer)
+        {
+            QuadrantAngle = quadrantAngle;
+        }
+
+        /// <summary>
+        /// The angle of the first quadrant in radians, from the X axis; not a number where the quadrants follow the UCS
+        /// mirrored, at the angle of the UCS taken the other way round.
+        /// </summary>
+        internal double QuadrantAngle { get; }
+
+        internal override DisplayItem2 Moved(double dx, double dy) =>
+            new DisplayTurnedArc2(QuadrantAngle, Cx + dx, Cy + dy, Radius, Start, Sweep, Style, Handle, Layer)
+            {
+                SnapMeta = SnapMeta?.Moved(dx, dy),
+            };
     }
 
     /// <summary>A filled area: a hatch, a solid, a wipeout. Its rings are filled by the even-odd rule, so a ring inside another is a hole.</summary>

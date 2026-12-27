@@ -6145,7 +6145,11 @@ as AutoCAD 2021 does, while changing nothing visually in a 2D view). Nothing rea
 
 [`ObjectSnap`](xref:OpenCAD2D.ObjectSnap) turns the cursor into the point a click takes: an object snap, or the
 snap grid, or ortho, or polar. It works from the display items under the aperture, through a space's [`PickIndex`](xref:OpenCAD2D.PickIndex), so the
-lines and arcs of an INSERT snap where the INSERT places them.
+lines and arcs of an INSERT snap where the INSERT places them. Its circles and arcs take their quadrants as AutoCAD 2021
+does: those of a turned reference are the block's own axes (a circle of radius 6 in a reference turned 30 degrees has them
+at 30, 120, 210 and 300 degrees, whatever the UCS), those of a reference that is not turned follow the UCS. A circle or an
+arc that a tilted or unevenly scaled reference shows as an ellipse has its centre still (CEN) and no quadrant, and an
+ellipse in a reference not uniformly scaled has no quadrant.
 
 ```csharp
 var snap = new ObjectSnap(Tolerance.Default);

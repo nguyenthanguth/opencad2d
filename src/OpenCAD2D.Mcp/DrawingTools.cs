@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -53,10 +54,13 @@ namespace OpenCAD2D.Mcp
             )]
                 bool discard = false,
             [Description("True to open a damaged file as what can be read of it, as AutoCAD's RECOVER does.")]
-                bool recover = false
+                bool recover = false,
+            IProgress<ProgressNotificationValue> progress = null,
+            CancellationToken cancel = default
         ) => _session.RunReplacing("open_drawing", () =>
             {
-                RecoveryResult recovery = _session.Open(path, discard, recover);
+                var told = new McpProgress(progress, "Recovering");
+                RecoveryResult recovery = _session.Open(path, discard, recover, told, cancel);
                 DrawingResult opened = Current();
                 opened.Recovery = recovery;
                 opened.NotRead = _session.Backend.ReadLosses.Count > 0 ? _session.Backend.ReadLosses : null;

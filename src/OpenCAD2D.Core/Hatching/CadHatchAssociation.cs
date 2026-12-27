@@ -283,6 +283,70 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Unties the hatches and boundaries among objects <c>entdel</c> brought back after a command erased them, as
+        /// AutoCAD 2021 does at the end of the evaluation: a hatch one of whose boundaries did not come back with it, and a
+        /// boundary whose hatch did not. Where both come back together they stay tied; OOPS and U tie them as they were.
+        /// </summary>
+        internal static void UntieRevived(CadCommandSession session, ISet<string> revived)
+        {
+            CadDocument document = session.Document;
+
+            foreach (string handle in revived.OrderBy(h => h, StringComparer.OrdinalIgnoreCase))
+            {
+                DxfEntity entity = document.FindEntity(handle);
+
+                if (entity == null)
+                {
+                    continue;
+                }
+
+                if (entity is DxfHatch hatch)
+                {
+                    if (hatch.Associative && ReadLoopSourceHandles(hatch).Any(l => l.Any(h => !revived.Contains(h))))
+                    {
+                        Untie(session, hatch.Handle, s =>
+                            ((DxfHatch)s.Document.FindEntity(hatch.Handle)).Associative = false
+                        );
+                    }
+
+                    continue;
+                }
+
+                foreach (string reactor in entity.GetPersistentReactorIds())
+                {
+                    if (
+                        revived.Contains(reactor)
+                        || !document.Database.TryGetObject(reactor, out DxfDBObject found)
+                        || !(found is DxfHatch)
+                    )
+                    {
+                        continue;
+                    }
+
+                    // The hatch named is erased or untied already: the boundary lets go of it.
+                    Untie(session, handle, s =>
+                    {
+                        DxfEntity bound = s.Document.FindEntity(handle);
+
+                        if (s.Document.FindEntity(reactor) is DxfHatch tied && tied.Associative)
+                        {
+                            tied.Associative = false;
+                        }
+
+                        bound.Item.File.SetReactor(bound.Item, reactor, false);
+                    });
+                }
+            }
+        }
+
+        private static void Untie(CadCommandSession session, string handle, Action<CadEditScope> untie) =>
+            session.Apply(
+                "ERASE",
+                new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Associative") },
+                untie
+            );
+
+        /// <summary>
         /// Follows an edit: updates every associative hatch whose boundary objects changed, drops deleted island loops, and
         /// disassociates hatches whose outer boundary was erased/opened or that were transformed alone.
         /// </summary>

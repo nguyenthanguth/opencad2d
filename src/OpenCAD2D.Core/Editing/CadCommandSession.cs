@@ -2033,7 +2033,7 @@ namespace OpenCAD2D
 
             _windowWritten = false;
             var gathered = new List<string>(Document.WithGroups(found, out int groupCount));
-            List<string> leftOut = _lispFeeding ? LeaveOtherSpaces(gathered) : null;
+            List<string> leftOut = _lispFeeding || _fedValue ? LeaveOtherSpaces(gathered) : null;
 
             // With PICKADD 0 what is picked last replaces those gathered, and Shift adds to them, as AutoCAD's.
             if (Document.PickAdd == 0 && !_removing)
@@ -3745,7 +3745,9 @@ namespace OpenCAD2D
         private void Fail(Exception exception)
         {
             // A long work stopped by Esc ends its command as cancelled, what it had done taken back.
+            // Such a command leaves the undo and the redo as they were: it makes no empty step, which would forget the redo.
             bool stopped = exception is OperationCanceledException;
+            _stoppedWork = stopped;
 
             if (stopped)
             {
@@ -3765,6 +3767,9 @@ namespace OpenCAD2D
 
             Finish(stopped ? CadCommandOutcome.Cancelled : CadCommandOutcome.Failed);
         }
+
+        // Whether the command ending was a long work stopped by Esc.
+        private bool _stoppedWork;
 
         // How many commands are ending: what a reactor sends from there is typed once the last one has ended.
         private int _finishing;
@@ -3817,7 +3822,8 @@ namespace OpenCAD2D
             // not take as run; not one that failed, whose group was taken back; not one that made steps of its own outside its group
             // (a dialog's, TEXTEDIT's), which are its steps; not one that opened or closed the Block Editor or a reference edit,
             // whose session's steps are one.
-            string emptyStep = StepWhenEmpty(outcome);
+            string emptyStep = _stoppedWork ? null : StepWhenEmpty(outcome);
+            _stoppedWork = false;
 
             // What the command leaves for its next run is part of its step. U, UNDO and REDO make none and record nothing.
             if ((_grouped || emptyStep != null) && _context?.KeptAtStart != null)

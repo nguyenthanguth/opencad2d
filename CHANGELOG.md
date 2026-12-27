@@ -4,6 +4,24 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
+of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,
+arc or polyline arc that a tilted or unevenly scaled reference shows as an ellipse has CEN; an ellipse in an unevenly scaled
+reference has no QUA; a polyline arc in a tilted reference has QUA.
+
+**FIXED.** A command whose long work Esc stopped (AUDIT, PURGE, OVERKILL, HATCH and the rest) left an empty undo step and
+forgot what REDO would have brought back.
+
+**NEW.** A Remote program that goes away stops the long work the app does for it, and `Audit()` shows its progress in the
+app. MCP on a drawing file tells the progress of a recovery and of `audit`, and a cancelled request stops them.
+
+**FIXED.** `entdel` brings back an object U took back; `entdel` of one of a hatch and its boundary that a command erased
+drops their associativity; a paper space object given at Select objects by a form (`(ssadd q)`, `!s`) is left out, as
+`command` leaves it.
+
+**FIXED.** A layout with no sheet in an imperial drawing, the imperial template's Layout1 among them, read as ISO A3 in
+millimetres until it was first shown; it reads as Letter (ANSI A) on its side in inches, which its first visit gives it.
+
 **NEW.** AUDIT and RECOVER show how far they are, a percent and a bar on the panel of the long work, and Esc stops them
 inside the reading: a stopped AUDIT leaves drawing, undo and redo as they were, a stopped RECOVER, OPEN of a damaged
 file among them, opens nothing.

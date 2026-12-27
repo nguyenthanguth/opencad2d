@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Remote;
 
@@ -212,7 +213,11 @@ namespace OpenCAD2D.Mcp
         }
 
         /// <summary>Checks the drawing as AUDIT does and fixes nothing: in the app for an app that does it, else on a copy.</summary>
-        public static AuditRows Audit(IDrawingBackend drawing)
+        public static AuditRows Audit(
+            IDrawingBackend drawing,
+            IProgress<double> progress = null,
+            CancellationToken stop = default
+        )
         {
             if (
                 drawing is RemoteBackend app
@@ -229,7 +234,7 @@ namespace OpenCAD2D.Mcp
                 );
             }
 
-            DxfRepairReport report = McpKit.Snapshot(drawing).Database.Audit(false);
+            DxfRepairReport report = McpKit.Snapshot(drawing).Database.Audit(false, progress, stop);
             var kinds = new SortedDictionary<string, int>(StringComparer.Ordinal);
 
             foreach (DxfRepair repair in report.Repairs)

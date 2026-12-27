@@ -213,6 +213,33 @@ namespace OpenCAD2D
             }
         }
 
+        // The objects entdel brought back after a command erased them, since the step began.
+        private readonly HashSet<string> _revived = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Notes an object <c>entdel</c> brought back after a command erased it. Where the evaluation brings back one of a
+        /// hatch and its boundary and not the other, they are untied as it ends, as AutoCAD 2021 unties them.
+        /// </summary>
+        internal void NoteRevived(string handle) => _revived.Add(handle);
+
+        /// <summary>
+        /// Makes the step the evaluation is in one of its own: what <c>entdel</c> brings back after U is not taken back with
+        /// the command before it (AutoCAD 2021: the next U takes the entity alone away again).
+        /// </summary>
+        internal void KeepLispStepApart() => _lispJoinStep = null;
+
+        private void UntieRevived()
+        {
+            if (_revived.Count == 0)
+            {
+                return;
+            }
+
+            var revived = new HashSet<string>(_revived, _revived.Comparer);
+            _revived.Clear();
+            CadHatchAssociation.UntieRevived(this, revived);
+        }
+
         /// <summary>
         /// Closes the undo step <see cref="OpenLispStep"/> opened, joined to the step before it: AutoCAD 2021 takes what
         /// AutoLISP changes outside a command back with the command before it, whether a routine or a typed form changed it
@@ -224,6 +251,8 @@ namespace OpenCAD2D
         /// </summary>
         internal void CloseLispStep()
         {
+            UntieRevived();
+
             if (_lispStep && _grouped)
             {
                 bool marked = Document.NextStepTakesMark;

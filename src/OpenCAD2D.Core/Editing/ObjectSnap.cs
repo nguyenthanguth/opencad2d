@@ -2057,7 +2057,12 @@ namespace OpenCAD2D
                 }
             }
 
-            if (!inside && meta?.HelixCenter is GeoPoint2 axis && Has(CadSnapModes.Center))
+            if (!inside && meta?.Arcs != null)
+            {
+                AddArcsOfChain(meta.Arcs, item, under ? bestSegIndex : -1, cursor, aperture, near, onObject);
+            }
+
+            if (!inside && meta?.CurveCenter is GeoPoint2 axis && Has(CadSnapModes.Center))
             {
                 if ((!SnapOnHit && item.BlockClip == null) || under)
                 {
@@ -2148,6 +2153,47 @@ namespace OpenCAD2D
                                 (gce.Value - cursor).Length
                             )
                         );
+                    }
+                }
+            }
+        }
+
+        // CEN and QUA of the arcs of a polyline drawn in pieces: CEN of the arc whose piece is under the cursor, as a whole
+        // arc gives it, and the quadrants of them all where the chain is under it, as AutoCAD 2021 takes a polyline's.
+        private void AddArcsOfChain(
+            DisplaySnapArc[] arcs,
+            DisplayItem2 item,
+            int segment,
+            GeoPoint2 cursor,
+            double aperture,
+            List<Candidate> near,
+            List<Candidate> onObject
+        )
+        {
+            foreach (DisplaySnapArc arc in arcs)
+            {
+                bool on = segment >= arc.FirstSegment && segment <= arc.LastSegment;
+
+                if (Has(CadSnapModes.Center))
+                {
+                    if ((!SnapOnHit && item.BlockClip == null) || on)
+                    {
+                        Near(near, CadSnapKind.Center, arc.Center, item.Handle, cursor, aperture);
+                    }
+
+                    if (on)
+                    {
+                        onObject.Add(
+                            new Candidate(CadSnapKind.Center, arc.Center, item.Handle, (arc.Center - cursor).Length)
+                        );
+                    }
+                }
+
+                if (segment >= 0 && arc.Quadrants != null && Has(CadSnapModes.Quadrant))
+                {
+                    foreach (GeoPoint2 q in arc.Quadrants)
+                    {
+                        Near(near, CadSnapKind.Quadrant, q, item.Handle, cursor, aperture);
                     }
                 }
             }
@@ -2592,6 +2638,12 @@ namespace OpenCAD2D
             if (Has(CadSnapModes.Quadrant))
             {
                 double ucsTurn = _ucs != null ? _ucs.Angle : 0.0;
+
+                // A turned reference's circle has its own quadrants, and a mirrored one takes the UCS's angle mirrored.
+                if (arc is DisplayTurnedArc2 turned)
+                {
+                    ucsTurn = double.IsNaN(turned.QuadrantAngle) ? -ucsTurn : turned.QuadrantAngle;
+                }
 
                 for (int q = 0; q < 4; q++)
                 {

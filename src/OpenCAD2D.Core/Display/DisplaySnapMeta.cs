@@ -22,8 +22,14 @@ namespace OpenCAD2D
         /// <summary>Analytical spline curve for MID, PER, TAN and NEA snaps.</summary>
         public DisplaySnapSpline Spline { get; set; }
 
-        /// <summary>The CEN snap of a helix: the centre of its base, from any point of it.</summary>
-        public GeoPoint2? HelixCenter { get; set; }
+        /// <summary>
+        /// The CEN snap of a curve drawn in pieces, from any point of it: the centre of a helix's base, or that of a circle or
+        /// an arc a tilted or unevenly scaled reference shows as an ellipse.
+        /// </summary>
+        public GeoPoint2? CurveCenter { get; set; }
+
+        /// <summary>The arcs of a polyline drawn in pieces, each with its CEN and QUA; null where it has none.</summary>
+        public DisplaySnapArc[] Arcs { get; set; }
 
         /// <summary>Returns a copy shifted by (<paramref name="dx"/>, <paramref name="dy"/>).</summary>
         public DisplaySnapMeta Moved(double dx, double dy) =>
@@ -33,9 +39,10 @@ namespace OpenCAD2D
                     ? new GeoPoint2(GeometricCenter.Value.X + dx, GeometricCenter.Value.Y + dy)
                     : (GeoPoint2?)null,
                 Ellipse = Ellipse?.Moved(dx, dy),
-                HelixCenter = HelixCenter.HasValue
-                    ? new GeoPoint2(HelixCenter.Value.X + dx, HelixCenter.Value.Y + dy)
+                CurveCenter = CurveCenter.HasValue
+                    ? new GeoPoint2(CurveCenter.Value.X + dx, CurveCenter.Value.Y + dy)
                     : (GeoPoint2?)null,
+                Arcs = Arcs == null ? null : Array.ConvertAll(Arcs, arc => arc.Moved(dx, dy)),
                 Spline = Spline?.Moved(dx, dy),
             };
 
@@ -249,6 +256,37 @@ namespace OpenCAD2D
     }
 
     /// <summary>
+    /// An arc of a polyline drawn in pieces: the pieces it is, its centre, and its quadrants where AutoCAD 2021 gives them,
+    /// in a reference tilted and uniformly scaled.
+    /// </summary>
+    internal sealed class DisplaySnapArc
+    {
+        public DisplaySnapArc(int firstSegment, int lastSegment, GeoPoint2 center, GeoPoint2[] quadrants)
+        {
+            FirstSegment = firstSegment;
+            LastSegment = lastSegment;
+            Center = center;
+            Quadrants = quadrants;
+        }
+
+        public int FirstSegment { get; }
+
+        public int LastSegment { get; }
+
+        public GeoPoint2 Center { get; }
+
+        public GeoPoint2[] Quadrants { get; }
+
+        public DisplaySnapArc Moved(double dx, double dy) =>
+            new DisplaySnapArc(
+                FirstSegment,
+                LastSegment,
+                new GeoPoint2(Center.X + dx, Center.Y + dy),
+                Quadrants == null ? null : Array.ConvertAll(Quadrants, q => new GeoPoint2(q.X + dx, q.Y + dy))
+            );
+    }
+
+    /// <summary>
     /// 2D parametric ellipse <c>P(t) = Center + U * cos(t) + V * sin(t)</c> for <c>t</c> in [<see cref="StartParam"/>, <see cref="EndParam"/>].
     /// Supports exact Center, Quadrant (at axis parameters 0, pi/2, pi, 3*pi/2), Endpoint, arc-length Midpoint,
     /// closed-form Tangent, Perpendicular, and Nearest snaps.
@@ -329,8 +367,14 @@ namespace OpenCAD2D
 
         public bool IsClosed { get; }
 
+        /// <summary>Whether it gives no QUA: that of a reference not uniformly scaled, as AutoCAD 2021 gives none.</summary>
+        public bool HasNoQuadrants { get; set; }
+
         public DisplaySnapEllipse Moved(double dx, double dy) =>
-            new DisplaySnapEllipse(new GeoPoint2(Center.X + dx, Center.Y + dy), U, V, StartParam, EndParam, IsClosed);
+            new DisplaySnapEllipse(new GeoPoint2(Center.X + dx, Center.Y + dy), U, V, StartParam, EndParam, IsClosed)
+            {
+                HasNoQuadrants = HasNoQuadrants,
+            };
 
         public GeoPoint2 PointAt(double t)
         {
@@ -419,7 +463,7 @@ namespace OpenCAD2D
         {
             var result = new List<GeoPoint2>(4);
 
-            for (int q = 0; q < 4; q++)
+            for (int q = 0; q < 4 && !HasNoQuadrants; q++)
             {
                 double t = q * Math.PI * 0.5;
 
