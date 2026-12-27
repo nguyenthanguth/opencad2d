@@ -340,6 +340,9 @@ namespace OpenCAD2D.UnitTest
             CadDocument a = OleObjects.Drawing(OleObjects.ExcelSheet(null, sheet), out DxfOle2Frame frameA);
             CadDocument b = OleObjects.Drawing(OleObjects.ExcelSheet(null, sheet), out DxfOle2Frame frameB);
             Assert.Equal(frameA.Handle, frameB.Handle);
+            // The polls are turned here, not waited for: the pool's timer was late under load.
+            a.OleWatch.PolledByHand = true;
+            b.OleWatch.PolledByHand = true;
             string fileA = Opened(a, frameA, out _);
             string fileB = Opened(b, frameB, out _);
 
@@ -347,9 +350,15 @@ namespace OpenCAD2D.UnitTest
             Assert.Matches("^" + frameA.Handle + "-[0-9a-f]{8}-[0-9a-f]{8}\\.xlsx$", Path.GetFileName(fileA));
 
             SaveAsExcelDoes(fileA, edited);
-            Assert.True(WaitFor(() => a.OleWatch.HasPending));
+            // One poll sees the file has moved, the next that it stands still and reads it.
+            for (int poll = 0; poll < 2; poll++)
+            {
+                a.OleWatch.PollNow();
+                b.OleWatch.PollNow();
+            }
+
+            Assert.True(a.OleWatch.HasPending);
             a.OleWatch.Apply();
-            Thread.Sleep(200);
 
             Assert.Equal(edited, PackageOf(a, frameA.Handle));
             Assert.False(b.OleWatch.HasPending);

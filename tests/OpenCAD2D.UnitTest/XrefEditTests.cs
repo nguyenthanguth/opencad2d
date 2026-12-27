@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -299,7 +300,9 @@ namespace OpenCAD2D.UnitTest
             database.ModelSpace.AppendEntity(
                 new DxfLine(new GeoPoint3(1000, 300, 0), new GeoPoint3(1100, 300, 0)) { Layer = "TMPNAME" }
             );
-            File.WriteAllText(PathOf("host.dxf"), database.ToText().Replace("TMPNAME", "SITE|WALL"));
+            // Its flag 16 says it is the reference's, as in AutoCAD's file.
+            string text = Regex.Replace(database.ToText(), @"(\n *2\r?\nTMPNAME\r?\n *70\r?\n *)0", "${1}16");
+            File.WriteAllText(PathOf("host.dxf"), text.Replace("TMPNAME", "SITE|WALL"));
             CadDocument document = CadDocument.Open(PathOf("host.dxf"));
             Assert.True(document.Database.LayerTable["SITE|WALL"].IsDependent);
             DxfLine own = All<DxfLine>(document.ModelSpace).Single();

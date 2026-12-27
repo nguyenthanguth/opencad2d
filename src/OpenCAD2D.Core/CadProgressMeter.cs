@@ -127,6 +127,34 @@ namespace OpenCAD2D
             Poll();
         }
 
+        /// <summary>
+        /// What work that runs inside one call is told its share to, as the library's AUDIT and RECOVER tell theirs: the
+        /// meter moves from <paramref name="from"/> to <paramref name="to"/> as that call goes from 0 to 1, and the host is
+        /// asked whether Esc went down, as <see cref="ThrowIfCancelled"/> asks it. Nothing is thrown: the call looks at
+        /// <see cref="Token"/> itself.
+        /// </summary>
+        internal IProgress<double> Part(double from, double to) => new Share(this, from, to);
+
+        private sealed class Share : IProgress<double>
+        {
+            private readonly CadProgressMeter _meter;
+            private readonly double _from;
+            private readonly double _to;
+
+            public Share(CadProgressMeter meter, double from, double to)
+            {
+                _meter = meter;
+                _from = from;
+                _to = to;
+            }
+
+            public void Report(double value)
+            {
+                _meter.Report(_from + value * (_to - _from));
+                _meter.Poll();
+            }
+        }
+
         /// <summary>Gets what the status bar says of it, as "Saving plan.dwg".</summary>
         public string Label { get; }
 
