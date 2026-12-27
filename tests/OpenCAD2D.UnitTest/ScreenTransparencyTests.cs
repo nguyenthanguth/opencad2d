@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -6,8 +7,20 @@ using Xunit;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>TRANSPARENCYDISPLAY: the screen's display lists carry the transparency of objects only where the drawing shows it.</summary>
-    public sealed class ScreenTransparencyTests
+    [Collection(ViewerSpeedCollection.Name)] // CadRender sets the canvas's measure, which other tests read as none.
+    public sealed class ScreenTransparencyTests : IDisposable
     {
+        private readonly Func<string, bool, bool, string, double> _measure = CadTrueTypeFonts.MeasureWidth;
+        private readonly Func<string, bool, bool, int, string> _fallback = CadTrueTypeFonts.FallbackFamily;
+        private readonly Func<string, bool, bool, double> _em = CadTextInk.CanvasEm;
+
+        public void Dispose()
+        {
+            CadTrueTypeFonts.MeasureWidth = _measure;
+            CadTrueTypeFonts.FallbackFamily = _fallback;
+            CadTextInk.CanvasEm = _em;
+        }
+
         private static CadDocument LineOfTransparency50()
         {
             DxfDatabase database = CadTemplate.CreateMetric();
@@ -168,7 +181,7 @@ namespace OpenCAD2D.UnitTest
 
             for (int i = 0; i < image.Rgb.Length; i += 3)
             {
-                peak = System.Math.Max(peak, image.Rgb[i]);
+                peak = Math.Max(peak, image.Rgb[i]);
             }
 
             return peak;

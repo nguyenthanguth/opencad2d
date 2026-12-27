@@ -218,7 +218,8 @@ namespace OpenCAD2D
             return false;
         }
 
-        private static IEnumerable<MethodBase> CalledMethods(MethodBase method)
+        /// <summary>The methods and constructors a method's IL names, a lambda's among them.</summary>
+        internal static IEnumerable<MethodBase> CalledMethods(MethodBase method)
         {
             MethodBody body;
 
