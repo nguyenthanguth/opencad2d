@@ -1296,12 +1296,13 @@ namespace OpenCAD2D
 
             double gap = Math.Abs(data.Dimgap) * scale;
             double head = ArrowSize(data, scale);
-            // Arrowheads that do not fit between the extension lines, a line shorter than two of them and two gaps, stand
-            // outside and take their tails too. Ticks and the arrowheads that take no room never count so.
-            bool sizeless =
-                CadArrowheads.TakesNoRoom(ArrowOf(data, DxfDimArrowFlag.FirstArrow))
-                && CadArrowheads.TakesNoRoom(ArrowOf(data, DxfDimArrowFlag.SecondArrow));
-            bool outside = !HasTicks(data) && !sizeless && high - low < 2.0 * (head + gap) - NearZero;
+            // Arrowheads that do not fit between the extension lines, a line shorter than those that take room and two gaps,
+            // stand outside and take their tails too. Ticks and the arrowheads that take no room never count so.
+            int rooms =
+                (CadArrowheads.TakesNoRoom(ArrowOf(data, DxfDimArrowFlag.FirstArrow)) ? 0 : 1)
+                + (CadArrowheads.TakesNoRoom(ArrowOf(data, DxfDimArrowFlag.SecondArrow)) ? 0 : 1);
+            bool sizeless = rooms == 0;
+            bool outside = !HasTicks(data) && !sizeless && high - low < rooms * head + 2.0 * gap - NearZero;
             double arrow = head * (outside || data.Dimatfit < 2 ? 2.0 : 1.0);
             double half = width / 2.0 + gap;
             double room;

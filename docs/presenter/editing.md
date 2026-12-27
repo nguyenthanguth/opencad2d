@@ -1779,6 +1779,11 @@ Arrowheads that take no room never count as ones that do not fit. DIMJOGLINE's j
 arrowheads and clear of the words, and none is drawn where there is no room: on a line 40 long it can be from 4.375 to
 35.625 along. STRETCH takes an arc length by the ends of its arc and a jogged radius by the centre it is drawn from. DIMTEDIT
 of a radius with level words under DIMTMOVE 1 takes the leader to where the landing through the point meets the radius.
+One arrowhead that takes room beside one that does not wants the room of one: a closed filled one and None, 2.5 long,
+stay in on a line of 3.8, not of 3.5. DIMJOGLINE's jog stands beside words put by hand, and there is none where they have
+turned the arrowheads out. STRETCH takes words at their default place under DIMTMOVE 1 and 2 as it takes words put by
+hand. SCALE draws a dimension again with what it now measures: 60 scaled by a half reads 30. An angle's words off its arc
+have the chord between its rays to fit in: "150.00" degrees of Arial 2.5 high is between them from a radius of 6.6.
 
 DIMTMOVE says where words go that the fit moves out or DIMTEDIT puts by hand. Under 0 they stand beside the line, which
 DIMTEDIT moves to run through the point given, the words above it there (on it for DIMTAD 0, the line broken a gap

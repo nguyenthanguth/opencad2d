@@ -4,6 +4,15 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** SCALE draws a dimension again, as AutoCAD 2021 does: one of 60 scaled by a half reads 30 (it kept "60", its
+arrowheads and offsets scaled with it). SCALE of dimensions takes longer for it.
+
+**FIXED.** A closed filled arrowhead beside None (or a tick) wants the room of one arrowhead, not two. DIMJOGLINE's jog
+stands beside words put by hand where AutoCAD 2021 puts it. STRETCH takes words at their default place under DIMTMOVE 1
+and 2. An angle of 150 to 170 degrees at a small radius has its words and arrowheads where AutoCAD 2021 has them, and the
+extension line of an angle smaller than DIMEXE runs past its vertex. Words put by hand on an associative linear dimension
+go with the line when the object it measures is turned or changes length.
+
 **FIXED.** Arrowheads that take no room (`_NONE`, `_SMALL`, `_ARCHTICK` and the like) no longer count as arrowheads that
 do not fit: DIMTEDIT on a line of 4 leaves the words where AutoCAD 2021 does (7.99 past the line, not 10.49), and both short
 lines are drawn under words that hang past an end. DIMSOXD keeps words where they are put between the lines and leaves the

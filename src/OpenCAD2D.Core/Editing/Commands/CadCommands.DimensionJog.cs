@@ -154,9 +154,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Where AutoCAD puts a jog when Enter is pressed: halfway between the back of the first arrowhead and the near end of
-        /// the gap in the line about the words, or their middle where they stand off the line; halfway along it where the words
-        /// stand elsewhere. On a line 105.43 long with "105.43" on it that is 24.76 from the first extension line.
+        /// Where AutoCAD puts a jog when Enter is pressed. With the words on the line (DIMTAD 0): halfway between the back of
+        /// the first arrowhead and the gap about the words, or between the gap and the second arrowhead where the first stretch
+        /// has no room; halfway along where the words stand off it. With the words over the line: halfway between the first
+        /// arrowhead and the middle of the line, wherever they were put, or between the middle and the second arrowhead for
+        /// words past the first end. On a line 105.43 long with "105.43" on it that is 24.76 from the first extension line.
         /// </summary>
         private static GeoPoint2 DefaultJog(DxfDimension dimension)
         {
@@ -183,18 +185,27 @@ namespace OpenCAD2D
             double height = WordsHeight(data, data.Dimtxt, scale);
             GeoPoint2 middle = P2(dimension.PicturePlacing(block).Transform(words.Location));
             double t = (middle - q1).X * along.X + (middle - q1).Y * along.Y;
-            double half =
-                data.Dimtad == 0
-                    ? WordsWidth(data, words.Contents, height, out _) / 2.0 + Math.Abs(data.Dimgap) * scale
-                    : 0.0;
-            double near = Math.Abs(t) - half;
+            double arrow = ArrowSize(data, scale);
+            double first = Room(data, 0, arrow);
+            double second = Room(data, 1, arrow);
 
-            if (t <= 0.0 || t >= length || near <= 0.0)
+            if (data.Dimtad != 0)
             {
-                return q1 + along * (length / 2.0);
+                double other = t < 0.0 ? length - second : first;
+                return q1 + along * ((other + length / 2.0) / 2.0);
             }
 
-            return q1 + along * (Math.Sign(t) * (ArrowSize(data, scale) + near) / 2.0);
+            double half = WordsWidth(data, words.Contents, height, out _) / 2.0 + Math.Abs(data.Dimgap) * scale;
+
+            if (t <= 0.0 || t >= length)
+            {
+                return q1 + along * ((first + length - second) / 2.0);
+            }
+
+            double before = (first + t - half) / 2.0;
+            // The jog is 1.5 times as high as the words.
+            bool room = before >= first + JogHeight(dimension, data, data.Dimtxt) / 2.0 - NearZero;
+            return q1 + along * (room ? before : (t + half + length - second) / 2.0);
         }
 
         /// <summary>The point of a dimension's active jog, from its extended data (ACAD_DSTYLE_DIMJAG_POSITION); null where it has none or its jog is hidden (bit 0 clear).</summary>

@@ -1836,7 +1836,7 @@ namespace OpenCAD2D
                                         vertex
                                             + ray * (near[i] - ExtensionStart(style, scale, offset, near[i] - radius))
                                     ),
-                                    P3(vertex + ray * Math.Max(0.0, radius - beyond))
+                                    P3(vertex + ray * (radius - beyond))
                                 ),
                                 style.Dimclre,
                                 style.Dimlwe,
@@ -1856,22 +1856,6 @@ namespace OpenCAD2D
             double trim2 = hasTicks || CadArrowheads.TakesNoRoom(secondName) ? 0.0 : arrow;
             double turn = ChordTurn(radius, arrow);
             double chord = sweep < Math.PI ? 2.0 * radius * Math.Sin(sweep / 2.0) : 2.0 * radius;
-            // What the words and arrowheads are fitted against is the chord and a third of what the arc has beyond it, which
-            // matters from wide sweeps on: probed with arcs of 1 from 90 to 165 degrees, the chord that first took the words
-            // (DIMARCSYM 2) ran from 1.09 to 0.99, within 0.01 of this; by the chord alone it came 0.04 to 0.14 too high.
-            double room = chord + (radius * sweep - chord) / 3.0;
-            // The words between the arrowheads have what is left of the sweep once each arrowhead has taken its turn of the arc,
-            // fitted the same way: probed over arcs of 1 from 90 to 165 degrees (tar24, DIMARCSYM 2), the distance that first
-            // took the words and both arrowheads ran 0.125 to 0.08 nearer the vertex than the words and the arrowheads laid end
-            // to end.
-            double between =
-                sweep - (trim1 > 0.0 ? ChordTurn(radius, trim1) : 0.0) - (trim2 > 0.0 ? ChordTurn(radius, trim2) : 0.0);
-            double roomBetween =
-                between <= 0.0 ? 0.0
-                : between < Math.PI
-                    ? 2.0 * radius * Math.Sin(between / 2.0)
-                        + (radius * between - 2.0 * radius * Math.Sin(between / 2.0)) / 3.0
-                : 2.0 * radius + (radius * between - 2.0 * radius) / 3.0;
             DxfMText text = (DxfMText)Words(style, default, 0.0, height, words, scale);
             double written = height;
             // The words laid out as high as the font measures them, past the height their text is written with.
@@ -1882,6 +1866,27 @@ namespace OpenCAD2D
             bool levelInside = style.Dimtih || turned.HasValue;
             bool levelOutside = style.Dimtoh || turned.HasValue;
             bool onInside = round.On(style.Dimtih) || turned.HasValue;
+            // What the words and arrowheads are fitted against is, for words on the arc and for an arc length, the chord and a
+            // third of what the arc has beyond it, which matters from wide sweeps on: probed with arcs of 1 from 90 to 165
+            // degrees, the chord that first took the words (DIMARCSYM 2) ran from 1.09 to 0.99, within 0.01 of this; by the
+            // chord alone it came 0.04 to 0.14 too high.
+            // Words of an angle off the arc (DIMTAD, DIMTIH off) have the chord alone: "150.00°" of Arial 2.5 high, DIMADEC 2,
+            // is between the rays of 150 degrees from a radius of 6.6, not 5.9 (its arrowheads from 7.7), as AutoCAD 2021
+            // draws it.
+            double third = arcLength || onInside || levelInside || sweep >= Math.PI ? 1.0 / 3.0 : 0.0;
+            double room = chord + (radius * sweep - chord) * third;
+            // The words between the arrowheads have what is left of the sweep once each arrowhead has taken its turn of the arc,
+            // fitted the same way: probed over arcs of 1 from 90 to 165 degrees (tar24, DIMARCSYM 2), the distance that first
+            // took the words and both arrowheads ran 0.125 to 0.08 nearer the vertex than the words and the arrowheads laid end
+            // to end.
+            double between =
+                sweep - (trim1 > 0.0 ? ChordTurn(radius, trim1) : 0.0) - (trim2 > 0.0 ? ChordTurn(radius, trim2) : 0.0);
+            double roomBetween =
+                between <= 0.0 ? 0.0
+                : between < Math.PI
+                    ? 2.0 * radius * Math.Sin(between / 2.0)
+                        + (radius * between - 2.0 * radius * Math.Sin(between / 2.0)) * third
+                : 2.0 * radius + (radius * between - 2.0 * radius) * third;
             double needText = width + before + 2.0 * gap + (onInside ? 2.0 * gap : 0.0);
             double needArrows = noRoom ? 0.0 : 2.0 * arrow;
             double needBoth = needText + needArrows;

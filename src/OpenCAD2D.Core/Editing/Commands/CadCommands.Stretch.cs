@@ -336,15 +336,15 @@ namespace OpenCAD2D
                     || inside(P3(Foot(second, P2(line), along, oblique)));
             }
 
-            // Under DIMTMOVE 0 the words go with their line, and a window about the words alone, put by hand or not, takes
-            // them; under 1 and 2 words put by hand move where the window holds their own point.
+            // A window about the words alone takes them, put by hand or not: under DIMTMOVE 0 they go with their line, under 1
+            // and 2 they move by themselves.
             if (shown?.Placed ?? !dimension.UsingDefaultTextPosition)
             {
                 held[3] = held[2] && dimension.Dimtmove == 0 || inside(shown?.Words ?? dimension.TextPosition);
             }
             else
             {
-                held[3] = held[2] || dimension.Dimtmove == 0 && inside(P3(CadGrips.WordsAt(dimension)));
+                held[3] = held[2] || inside(P3(CadGrips.WordsAt(dimension)));
             }
         }
 
@@ -1050,7 +1050,8 @@ namespace OpenCAD2D
         /// Moves the words of a linear or aligned dimension put by hand with what STRETCH holds of them, and gives the point its
         /// line is to run through: under DIMTMOVE 0 the words, which the line goes with, as AutoCAD 2021 keeps it (a line 40 long
         /// with words put at 8 has its second origin and line end taken 20 on and its words at 28). Under DIMTMOVE 1 and 2 the
-        /// words move only where the window holds their own point, and the line stays.
+        /// words move only where the window holds their own point, and the line stays; words at their default place are then
+        /// put by hand, as AutoCAD 2021 writes them.
         /// </summary>
         private static GeoPoint3 StretchWords(DxfDimension dimension, bool[] held, GeoVector3 step, GeoPoint3 line)
         {
@@ -1063,12 +1064,8 @@ namespace OpenCAD2D
 
             if (dimension.UsingDefaultTextPosition)
             {
-                if (!withLine)
-                {
-                    return line;
-                }
-
-                // Words the window holds where the dimension put them are put by hand from now, and take the line with them.
+                // Words the window holds where the dimension put them are put by hand from now; under DIMTMOVE 0 they take the
+                // line with them.
                 GeoPoint2 shown = CadGrips.WordsAt(dimension);
                 dimension.TextPosition = new GeoPoint3(shown.X, shown.Y, dimension.TextPosition.Z);
                 dimension.UsingDefaultTextPosition = false;
