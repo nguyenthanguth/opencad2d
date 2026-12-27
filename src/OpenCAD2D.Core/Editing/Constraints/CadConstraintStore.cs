@@ -359,7 +359,7 @@ namespace OpenCAD2D
 
             foreach (Raw node in nodes)
             {
-                if (node.Class == "AcConstrainedImplicitPoint" && !ReadPoint(node, byId, set))
+                if (node.Class == "AcConstrainedImplicitPoint" && !ReadPoint(node, byId, set, allowUnsupported))
                 {
                     return;
                 }
@@ -554,13 +554,18 @@ namespace OpenCAD2D
                 }
             }
 
-            // An arc segment of a polyline is not worked out: the objects beside it are.
-            if (shape.IsArc(segment))
+            // A segment bent or straightened since its node was written is no longer what the constraints were made of.
+            if (shape.Kind == CadShapeKind.Polyline && shape.IsArc(segment) != (node.Class == "AcConstrainedArc"))
             {
                 if (!allowUnsupported)
                 {
-                    Refuse(set, "an arc segment of a polyline");
+                    Refuse(set, "a polyline segment whose shape has changed");
                     return false;
+                }
+
+                if (node.Class == "AcConstrainedArc")
+                {
+                    set.Straightened.Add(handle);
                 }
 
                 set.ArcSegments.Add(handle);
@@ -667,10 +672,25 @@ namespace OpenCAD2D
             {
                 int a = 2 * segment;
                 int b = 2 * ((segment + 1) % shape.Vertices);
-                map[a] = cached[0];
-                map[a + 1] = cached[1];
-                map[b] = cached[2];
-                map[b + 1] = cached[3];
+
+                // An arc segment's node holds centre, radius and ends; its bulge is told from them, running the way the
+                // segment does now.
+                int from = shape.IsArc(segment) ? 3 : 0;
+                map[a] = cached[from];
+                map[a + 1] = cached[from + 1];
+                map[b] = cached[from + 2];
+                map[b + 1] = cached[from + 3];
+
+                if (from == 3)
+                {
+                    double bulge = shape.Values[2 * shape.Vertices + segment];
+                    double start = Math.Atan2(cached[4] - cached[1], cached[3] - cached[0]);
+                    double end = Math.Atan2(cached[6] - cached[1], cached[5] - cached[0]);
+                    double sweep = bulge > 0.0 ? end - start : start - end;
+                    sweep -= 2.0 * Math.PI * Math.Floor(sweep / (2.0 * Math.PI));
+                    map[2 * shape.Vertices + segment] = Math.Sign(bulge) * Math.Tan(sweep / 4.0);
+                }
+
                 return;
             }
 
@@ -710,7 +730,7 @@ namespace OpenCAD2D
             return ids;
         }
 
-        private static bool ReadPoint(Raw node, Dictionary<int, Raw> byId, CadConstraintSet set)
+        private static bool ReadPoint(Raw node, Dictionary<int, Raw> byId, CadConstraintSet set, bool allowUnsupported)
         {
             // The groups: 330, 90, 280 (the kind of point), 90, 90 (the object's node).
             List<DxfTypedValue> b = node.Body;
@@ -758,6 +778,22 @@ namespace OpenCAD2D
             if (set.BlockParameters && part == CadPart.Mid && of.Class == "AcConstrainedArc")
             {
                 Refuse(set, "the middle of an arc");
+            }
+
+            // Of an arc segment of a polyline it is not worked out at all: the network stays as it was read.
+            if (part == CadPart.Mid && of.Class == "AcConstrainedArc" && of.Ref.Segment >= 0)
+            {
+                if (!allowUnsupported)
+                {
+                    Refuse(set, "the middle of an arc segment of a polyline");
+                    return false;
+                }
+
+                set.ArcSegments.Add(of.Ref.Handle);
+                node.Owner = of;
+                node.PointType = type;
+                node.Ref = new CadRef(of.Ref.Handle, -1, CadPart.Whole);
+                return true;
             }
 
             // An end of the helper line of an ellipse is no point of the ellipse: nothing of the user's can be tied to it.
@@ -833,6 +869,12 @@ namespace OpenCAD2D
                     if (own || linked.Count != 2)
                     {
                         return;
+                    }
+
+                    // AutoCAD 2021 lists the curve first where GCCOINCIDENT was given it first, with its Object option.
+                    if (linked[0].Ref?.IsPoint == false && linked[1].Ref?.IsPoint == true)
+                    {
+                        linked.Reverse();
                     }
 
                     if (
@@ -1068,6 +1110,8 @@ namespace OpenCAD2D
         private static CadShapeKind ShapeKind(Raw geometry) =>
             geometry.Class == "AcConstrainedCircle" ? CadShapeKind.Circle
             : geometry.Class == "AcConstrainedArc" ? CadShapeKind.Arc
+            : geometry.Class == "AcConstrainedEllipse" || geometry.Class == "AcConstrainedBoundedEllipse"
+                ? CadShapeKind.Ellipse
             : CadShapeKind.Line;
 
         private static CadPart PartOf(int type) =>

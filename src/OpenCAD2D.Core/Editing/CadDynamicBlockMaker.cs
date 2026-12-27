@@ -1397,7 +1397,9 @@ namespace OpenCAD2D
                         ? null
                         : "a move follows a linear, xy, polar or point parameter.";
                 case ActionKind.Scale:
-                    return parameter == ParameterKind.Linear ? null : "a scale follows a linear parameter.";
+                    return parameter == ParameterKind.Linear || parameter == ParameterKind.Polar
+                        ? null
+                        : "a scale follows a linear or polar parameter.";
                 case ActionKind.Stretch:
                     return
                         parameter == ParameterKind.Linear
@@ -1697,7 +1699,15 @@ namespace OpenCAD2D
                             Follow(block, a.Point);
                             break;
                         case ActionKind.Scale:
-                            block.AddScaleAction((DxfBlockLinearParameter)parameter, chosen);
+                            if (parameter is DxfBlockPolarParameter scalePolar)
+                            {
+                                block.AddScaleAction(scalePolar, chosen);
+                            }
+                            else
+                            {
+                                block.AddScaleAction((DxfBlockLinearParameter)parameter, chosen);
+                            }
+
                             break;
                         case ActionKind.Stretch:
                             AddStretch(

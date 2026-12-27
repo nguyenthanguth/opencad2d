@@ -347,6 +347,12 @@ namespace OpenCAD2D
         internal List<CadParameter> Parameters { get; } = new List<CadParameter>();
 
         /// <summary>
+        /// The polylines a constrained arc segment of which was straightened since the constraints were written, read only
+        /// where an edit is followed.
+        /// </summary>
+        internal HashSet<string> Straightened { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
         /// The polylines an arc segment of which a constraint is on, read only where an edit is followed: such a
         /// constraint is neither solved nor written again.
         /// </summary>

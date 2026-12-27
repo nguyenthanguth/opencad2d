@@ -46,7 +46,7 @@ namespace OpenCAD2D.UnitTest
 
             // Only a file can hold the names: the library gives a bar to no record made or renamed here.
             string dxf = document.Database.ToText().Replace("ZZ", "xr|");
-            return CadDocument.From(DxfDatabase.Parse(dxf), "source.dxf");
+            return CadDocument.From(DxfDatabase.Parse(TestDrawings.FlaggedAsOfReferences(dxf)), "source.dxf");
         }
 
         [Theory]

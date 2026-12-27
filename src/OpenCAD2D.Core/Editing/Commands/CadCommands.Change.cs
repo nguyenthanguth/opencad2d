@@ -1273,7 +1273,7 @@ namespace OpenCAD2D
                     {
                         DxfEntity entity = c.Document.FindEntity(handle);
 
-                        if (entity is DxfLeader || entity is DxfTolerance)
+                        if (entity is DxfTolerance)
                         {
                             unsupportedAnnotative = true;
                             continue;

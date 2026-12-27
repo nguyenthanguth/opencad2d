@@ -136,7 +136,13 @@ namespace OpenCAD2D
 
             try
             {
-                if (database.LayerTable.Has(source.Layer) && !database.LayerTable[source.Layer].IsFrozen)
+                // A layer with a | is made current by no one, and could not be given back.
+                if (
+                    database.LayerTable.Has(source.Layer)
+                    && !database.LayerTable[source.Layer].IsFrozen
+                    && !IsOfReference(source.Layer)
+                    && !IsOfReference(layer)
+                )
                 {
                     database.Clayer = database.LayerTable[source.Layer].Name;
                 }
@@ -166,7 +172,11 @@ namespace OpenCAD2D
             }
             finally
             {
-                database.Clayer = layer;
+                if (!IsOfReference(layer))
+                {
+                    database.Clayer = layer;
+                }
+
                 database.CurrentColor = color;
                 database.Celtype = linetype;
                 database.Celtscale = scale;

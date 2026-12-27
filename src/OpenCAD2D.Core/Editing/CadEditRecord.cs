@@ -360,6 +360,14 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether a step of AutoLISP's changes followed this one and took its command's word, so that U writes "GROUP" alone for it (AutoCAD 2021: a routine's REGEN then entmake, U writes the routine's name, the next U "GROUP").</summary>
         internal bool WordedAsGroup { get; set; }
 
+        /// <summary>
+        /// Gets or sets whether the step is one of a <c>(command)</c> that changed nothing and closed the group a form left open:
+        /// it is in no group, and U and REDO write its command's word alone (AutoCAD 2021: two typed <c>(command "_.REGEN")</c>,
+        /// UNDO 3 writes "(Lisp Expression) GROUP (Lisp Expression) LINE"). Under UNDO Control One, which keeps no group, the
+        /// form's own step is one.
+        /// </summary>
+        internal bool StandsAlone { get; set; }
+
         /// <summary>Gets or sets whether the step is what forms of AutoLISP changed right after an UNDO Mark: the U that takes it takes the mark with it.</summary>
         internal bool TakesMark { get; set; }
 

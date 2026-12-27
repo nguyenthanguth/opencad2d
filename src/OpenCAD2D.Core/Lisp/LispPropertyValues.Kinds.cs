@@ -1558,7 +1558,12 @@ namespace OpenCAD2D.Lisp
                     DxfDimStyleTableRecord style = Document.Database.DimStyleTable.FirstOrDefault(r =>
                         Same(r.Handle, v)
                     ) ?? throw Fail();
-                    Redraw<DxfDimension>("Dim style", x => x.DimensionStyleName = style.Name);
+                    // AutoCAD 2021 drops the overrides, given the style the dimension has too.
+                    Redraw<DxfDimension>("Dim style", x =>
+                    {
+                        x.DimensionStyleName = style.Name;
+                        x.SetFromStyle();
+                    });
                 }
             );
             t.Point(
@@ -1828,7 +1833,7 @@ namespace OpenCAD2D.Lisp
                     ? Document.Database.DimStyleTable[e.DimensionStyleName].Handle
                     : null
             );
-            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
+            Annotative(t, e);
         }
 
         private void MultiLeader(Table t, DxfMLeader e)

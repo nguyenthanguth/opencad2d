@@ -255,7 +255,7 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         [InlineData(".dxf")]
         [InlineData(".dwg")]
-        public void AStyleRecordOfAReferenceNotMarkedAsOne_IsBoundInTheFile_InUseOrNot(string kind)
+        public void AStyleRecordWithABarNotMarkedAsAReferences_IsBoundInADxf_AndKeptInADwg(string kind)
         {
             DxfDatabase database = CadTemplate.CreateMetric();
 
@@ -286,9 +286,23 @@ namespace OpenCAD2D.UnitTest
             CadDrawingFile.Save(broken, path);
 
             DxfDatabase written = CadDrawingFile.Open(path);
-            Assert.DoesNotContain(written.DimStyleTable, s => s.Name.Contains("|"));
-            Assert.True(written.DimStyleTable.Has("xr$0$UNUSED"));
-            Assert.Equal("xr$0$USED", Dimension(written).DimensionStyleName);
+            // AutoCAD 2021 keeps such a style of a DWG as the drawing's own, its flags 0, and opens no DXF that has one.
+            if (kind == ".dwg")
+            {
+                Assert.Equal(
+                    new[] { "xr|UNUSED", "xr|USED" },
+                    written.DimStyleTable.Select(s => s.Name).Where(n => n.Contains("|")).OrderBy(n => n)
+                );
+                Assert.All(new[] { "xr|UNUSED", "xr|USED" }, n => Assert.False(written.DimStyleTable[n].IsDependent));
+                Assert.Equal("xr|USED", Dimension(written).DimensionStyleName);
+            }
+            else
+            {
+                Assert.DoesNotContain(written.DimStyleTable, s => s.Name.Contains("|"));
+                Assert.True(written.DimStyleTable.Has("xr$0$UNUSED"));
+                Assert.Equal("xr$0$USED", Dimension(written).DimensionStyleName);
+            }
+
             Assert.True(broken.DimStyleTable.Has("xr|UNUSED"));
             Assert.Equal("xr|USED", Dimension(broken).DimensionStyleName);
         }
@@ -379,12 +393,31 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(text, database.ToText());
             DxfDatabase written = CadDrawingFile.Open(path);
-            Assert.DoesNotContain("|", written.Celtype + written.Clayer + written.Dimstyle + written.Textstyle);
-            Assert.All(written.ModelSpace, e => Assert.DoesNotContain("|", e.Linetype + e.Layer));
-            Assert.All(written.ModelSpace.OfType<DxfDBText>(), t => Assert.DoesNotContain("|", t.TextStyleName));
-            Assert.All(written.ModelSpace.OfType<DxfTolerance>(), t =>
-                Assert.DoesNotContain("|", t.DimensionStyleName)
-            );
+
+            // A DWG keeps a record with a | of the drawing's own, as AutoCAD 2021 keeps it, and what names it; a name of a
+            // table left out has no record, and it is let go as everything is in a DXF.
+            void Named(string table, string name, params string[] found)
+            {
+                if (kind == ".dwg" && objects && !tables.Split(',').Contains(table))
+                {
+                    Assert.All(found, n => Assert.Equal(name, n));
+                }
+                else
+                {
+                    Assert.All(found, n => Assert.DoesNotContain("|", n));
+                }
+            }
+
+            DxfEntity[] lines = written.ModelSpace.OfType<DxfLine>().ToArray();
+            DxfDBText[] words = written.ModelSpace.OfType<DxfDBText>().ToArray();
+            DxfTolerance[] frames = written.ModelSpace.OfType<DxfTolerance>().ToArray();
+            Assert.Equal(objects ? 3 : 0, lines.Length + words.Length + frames.Length);
+            Named("LTYPE", "xr|D", lines.Select(e => e.Linetype).ToArray());
+            Named("LTYPE", "xr|D", written.Celtype);
+            Named("LAYER", "xr|L", lines.Select(e => e.Layer).ToArray());
+            Named("LAYER", "xr|L", written.Clayer);
+            Named("STYLE", "xr|XS", words.Select(t => t.TextStyleName).Append(written.Textstyle).ToArray());
+            Named("DIMSTYLE", "xr|XD", frames.Select(t => t.DimensionStyleName).Append(written.Dimstyle).ToArray());
         }
 
         // A header and entities and nothing else, as a small program writes a drawing.

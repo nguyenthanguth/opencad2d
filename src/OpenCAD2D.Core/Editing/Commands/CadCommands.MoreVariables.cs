@@ -1227,7 +1227,7 @@ namespace OpenCAD2D
                     : 1
                         | (document.UndoControl == CadUndoControl.One ? 2 : 0)
                         | (document.UndoAuto ? 4 : 0)
-                        | (document.IsUndoGroupOpen ? 8 : 0)
+                        | (document.IsUndoGroupOpen || document.IsGroupLeftOpen ? 8 : 0)
             )
             | (document.UndoCombine ? 16 : 0)
             | (document.UndoLayer ? 32 : 0);

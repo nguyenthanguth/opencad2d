@@ -29,6 +29,7 @@ namespace OpenCAD2D
             CadR12.Carry(read, database);
             CadHeaderDefaults.Apply(database, headerless);
             CadSplines.AsRead(database);
+            CadXrefLayers.FlagUnflagged(database);
             return database;
         }
     }

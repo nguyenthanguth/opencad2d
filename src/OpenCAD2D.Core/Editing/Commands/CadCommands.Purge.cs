@@ -869,7 +869,7 @@ namespace OpenCAD2D
                             .DimStyleTable.Cast<DxfDimStyleTableRecord>()
                             .Where(s =>
                                 !written.Contains(s.Name)
-                                && !IsOfReference(s.Name)
+                                && !s.IsDependent
                                 && (s.Handle == null || !held.Contains(s.Handle))
                             )
                             .ToList<DxfDBObject>();

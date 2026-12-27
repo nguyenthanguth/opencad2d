@@ -46,7 +46,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(ln 1) (m) (ln 2) (command \"_undo\" 1)", "1", "")]
         [InlineData("(ln 1) " + Begin + " (ln 2) (m) (ln 3) (b) (ln 4) " + End, "1 2 4", "1")]
         [InlineData("(ln 1) (m) (ln 2) " + Begin + " (ln 3) " + End + " (ln 4) (b)", "1", "")]
-        [InlineData("(ln 1) (m) (ln 2) (command \"_.CIRCLE\" (list 60.0 5.0)) (command) (ln 3) (b)", "1", "")]
+        [InlineData("(ln 1) (m) (ln 2) (command \"_.CIRCLE\" (list 60.0 5.0)) (command) (ln 3) (b)", "1 2", "1 2")]
         [InlineData("(ln 1) (m) (ln 2) (m) (ln 3) (b) (ln 4) (b)", "1", "")]
         [InlineData("(ln 1) " + Begin + " (ln 2) " + End + " (ln 3)", "1 2 3", "1")]
         [InlineData("(ln 1) " + Begin + " " + End + " (ln 3)", "1 3", "1")]

@@ -277,7 +277,7 @@ namespace OpenCAD2D
                 {
                     string next = goes[s.Database.LayerTable[current].Name];
 
-                    if (!s.Database.LayerTable[next].IsFrozen)
+                    if (!s.Database.LayerTable[next].IsFrozen && !CadCommands.IsOfReference(next))
                     {
                         s.Database.Clayer = next;
                     }

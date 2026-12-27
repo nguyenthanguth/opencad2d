@@ -1866,6 +1866,8 @@ namespace OpenCAD2D
             {
                 int segment = shape.Kind == CadShapeKind.Polyline ? SegmentNear(shape, pick) : -1;
                 List<KeyValuePair<CadPart, GeoPoint2>> parts = CadConstraintShapes.PartsOf(shape, segment);
+                // Of an arc segment only the ends are key points here.
+                parts.RemoveAll(p => p.Key == CadPart.Center && shape.IsArc(segment));
 
                 if (parts.Count == 0)
                 {

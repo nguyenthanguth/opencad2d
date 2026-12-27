@@ -475,7 +475,16 @@ namespace OpenCAD2D
                         .Database.LinetypeTable.Select(l => l.Name)
                         .FirstOrDefault(n => string.Equals(n, typed, StringComparison.OrdinalIgnoreCase));
 
-                if (name != null && IsOfReference(name))
+                // -LINETYPE takes no name with a | typed; CELTYPE takes one of the drawing's own (AutoCAD 2021).
+                bool refused =
+                    name != null
+                    && IsOfReference(name)
+                    && (
+                        fromCommand
+                        || (c.Database.LinetypeTable.Has(name) && c.Database.LinetypeTable[name].IsDependent)
+                    );
+
+                if (refused)
                 {
                     c.Write(fromCommand ? "Invalid linetype name." : "Cannot set CELTYPE to that value.");
                     yield break;

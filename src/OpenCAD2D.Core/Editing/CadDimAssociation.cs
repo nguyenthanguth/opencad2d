@@ -2116,7 +2116,7 @@ namespace OpenCAD2D
                 DxfDimension.Tie(leader, new List<DxfOsnapPointRef> { reference });
             }
 
-            leader.SetVertexAt(0, target);
+            CadAnnotativeLeaders.MoveArrow(leader, target);
             return "Moved";
         }
 
@@ -2242,7 +2242,7 @@ namespace OpenCAD2D
                         && Evaluate(onto, of) is GeoPoint3 at
                     )
                     {
-                        leader.SetVertexAt(0, at);
+                        CadAnnotativeLeaders.MoveArrow(leader, at);
                     }
                 }
                 else if (one.Value is DxfDimension dimension)

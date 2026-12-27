@@ -570,13 +570,24 @@ namespace OpenCAD2D
 
                     break;
                 case DxfLeader targetLeader:
-                    if (canonical != null)
-                    {
-                        targetLeader.DimensionStyleName = canonical;
-                    }
+                    // Annotative is matched too, whatever the style says, as AutoCAD 2021 matches it.
+                    CadCommands.GiveLeader(
+                        database,
+                        targetLeader,
+                        from is DxfTolerance
+                            ? targetLeader.Annotative == DxfAnnotativeStates.True
+                            : from.Annotative == DxfAnnotativeStates.True,
+                        () =>
+                        {
+                            if (canonical != null)
+                            {
+                                targetLeader.DimensionStyleName = canonical;
+                            }
 
-                    targetLeader.SetFromStyle();
-                    targetLeader.SetDimstyleData(data);
+                            targetLeader.SetFromStyle();
+                            targetLeader.SetDimstyleData(data);
+                        }
+                    );
                     break;
                 case DxfTolerance targetTolerance:
                     if (canonical != null)

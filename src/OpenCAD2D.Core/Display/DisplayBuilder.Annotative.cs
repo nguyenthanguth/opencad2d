@@ -90,7 +90,7 @@ namespace OpenCAD2D
         /// the context whose scale handle matches <paramref name="at"/>, or the default context when <paramref name="allVisible"/>
         /// is true and <paramref name="at"/> is unsupported. Returns false when no context applies or the entity has none.
         /// </summary>
-        private static bool TryResolveScaleContext(
+        internal static bool TryResolveScaleContext(
             DxfDBObject entity,
             DxfAnnotationScale at,
             bool allVisible,
