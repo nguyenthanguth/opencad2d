@@ -39,15 +39,19 @@ namespace OpenCAD2D.Wpf
                 {
                     ChangeSettings(s => s.FileTabsShown = value);
                     Raise(nameof(IsFileTabsShown));
-
-                    // With the strip off the Start tab shows only where no drawing is open.
-                    KnownFile last = _current ?? _tabOrder.Step(null, -1);
-
-                    if (!value && _current == null && last?.Document != null)
-                    {
-                        Show(last);
-                    }
+                    LeaveStartWithoutItsTab();
                 }
+            }
+        }
+
+        // With the strip off, or STARTMODE 0, there is no Start tab: it shows only where no drawing is open.
+        private void LeaveStartWithoutItsTab()
+        {
+            KnownFile last = _tabOrder.Step(null, -1);
+
+            if (!(_settings.FileTabsShown && _settings.StartTabShown) && _current == null && last?.Document != null)
+            {
+                Show(last);
             }
         }
 
@@ -237,6 +241,10 @@ namespace OpenCAD2D.Wpf
         private sealed class TabPictures
         {
             public int Edits;
+
+            // The drawing of the pictures under way, and the spaces of every preview that waits for it.
+            public Task Drawing;
+            public readonly List<FileTabSpaceViewModel> Waiting = new List<FileTabSpaceViewModel>();
             public readonly Dictionary<string, ImageSource> ByName = new Dictionary<string, ImageSource>();
         }
 
@@ -273,13 +281,22 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // A tab rested on again before its pictures are there waits for them: the drawing is not copied a second time.
+            kept.Waiting.AddRange(missing);
+
+            if (kept.Drawing != null)
+            {
+                TabPicturesDrawn = kept.Drawing;
+                return;
+            }
+
             string text = database.ToText();
             var fonts = document.Fonts;
             TaskScheduler window =
                 System.Threading.SynchronizationContext.Current == null
                     ? TaskScheduler.Default
                     : TaskScheduler.FromCurrentSynchronizationContext();
-            TabPicturesDrawn = Task.Run(() =>
+            TabPicturesDrawn = kept.Drawing = Task.Run(() =>
                 {
                     DxfDatabase copy = DxfDatabase.Parse(text);
                     return missing
@@ -293,20 +310,29 @@ namespace OpenCAD2D.Wpf
                 .ContinueWith(
                     done =>
                     {
+                        kept.Drawing = null;
+
                         if (done.IsFaulted)
                         {
                             GeometryHelper.GeometryHelperLog.Debug(
                                 "MainViewModel: a preview of a file tab was not drawn: "
                                     + done.Exception.GetBaseException()
                             );
+                            kept.Waiting.Clear();
                             return;
                         }
 
                         for (int i = 0; i < missing.Count; i++)
                         {
                             kept.ByName[missing[i].Name] = done.Result[i];
-                            missing[i].Picture = done.Result[i];
                         }
+
+                        foreach (FileTabSpaceViewModel space in kept.Waiting)
+                        {
+                            space.Picture = kept.ByName.TryGetValue(space.Name, out ImageSource drawn) ? drawn : null;
+                        }
+
+                        kept.Waiting.Clear();
                     },
                     window
                 );

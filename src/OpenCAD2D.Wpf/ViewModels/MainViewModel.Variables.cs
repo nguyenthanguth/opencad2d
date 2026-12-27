@@ -424,6 +424,7 @@ namespace OpenCAD2D.Wpf
                         {
                             ChangeSettings(s => s.StartTabShown = v != 0);
                             SyncFileTabs();
+                            LeaveStartWithoutItsTab();
                         }
                     )
                     .KeptIn(CadVariableStorage.App)

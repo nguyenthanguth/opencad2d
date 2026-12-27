@@ -107,7 +107,10 @@
                             <Button.Style>
                                 <Style TargetType="Button">
                                     <Setter Property="Visibility" Value="Hidden" />
-                                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                                    <Setter
+                                        Property="AutomationProperties.Name"
+                                        Value="{Binding Name, StringFormat='Close {0}'}"
+                                    />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsCurrent}" Value="True">
                                             <Setter Property="Visibility" Value="Visible" />
@@ -161,7 +164,11 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type local:FileTabSpaceViewModel}">
-                                        <Button Margin="0,0,4,0" Focusable="False">
+                                        <Button
+                                            Margin="0,0,4,0"
+                                            Focusable="False"
+                                            AutomationProperties.Name="{Binding Name}"
+                                        >
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
                                                     <Border
@@ -240,6 +247,11 @@
                     Focusable="False"
                     Background="Transparent"
                 >
+                    <ItemsControl.ItemContainerStyle>
+                        <Style TargetType="ContentPresenter">
+                            <Setter Property="local:FileTabPanel.IsCurrent" Value="{Binding IsCurrent}" />
+                        </Style>
+                    </ItemsControl.ItemContainerStyle>
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <local:FileTabPanel />

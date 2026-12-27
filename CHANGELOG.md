@@ -9,7 +9,7 @@ changes not saved, dragging, » for the tabs that do not fit, pictures of Model 
 Ctrl+F6, and `FILETABPREVIEW`, `FILETABTHUMBHOVER` (0, read only) and `STARTMODE`.
 
 **BREAKING.** `FILETAB`, `FILETABCLOSE` and `FILETABSTATE` drive the file tabs, not the Drawings list, which keeps its
-button on View.
+button on View. A script that showed or hid the list with them now uses `QVDRAWING` and `QVDRAWINGCLOSE`.
 
 **NEW.** `TRANSPARENCYDISPLAY` (1 by default): the canvas draws the transparency of objects, layers and viewports; also
 a status bar toggle (TPY, from the ≡ menu) and a box in Options.

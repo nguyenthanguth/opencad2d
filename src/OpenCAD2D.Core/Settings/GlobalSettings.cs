@@ -174,12 +174,7 @@ namespace OpenCAD2D
         private int _secureLoad = 1;
         private string _trustedPaths = string.Empty;
         private List<string> _alwaysLoaded = new List<string>();
-        private List<string> _statusBarItems = new List<string>
-        {
-            "Quick Properties",
-            "Selection Cycling",
-            "Transparency",
-        };
+        private List<string> _statusBarItems = new List<string> { "Quick Properties", "Selection Cycling" };
         private SortedDictionary<string, string> _fontSubstitutions = new SortedDictionary<string, string>(
             StringComparer.OrdinalIgnoreCase
         );
@@ -1453,7 +1448,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets or sets the names of status bar items hidden via the Customization menu (sorted): Quick Properties and Selection
-        /// Cycling start hidden by default, while LineWeight and the rest start shown.
+        /// Cycling start hidden by default, while LineWeight and the rest start shown. Transparency is hidden until asked for,
+        /// and is then listed the other way round, as "+Transparency": so a list saved before it was there leaves it hidden.
         /// </summary>
         /// <exception cref="ArgumentNullException">Thrown when the value is null.</exception>
         public IReadOnlyList<string> StatusBarItems

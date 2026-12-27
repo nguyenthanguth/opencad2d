@@ -590,9 +590,17 @@ namespace OpenCAD2D.Wpf.UnitTest
                     RibbonPanel inter = Panel(strip, "Interface");
                     List<FrameworkElement> controls = BodyControls(inter);
 
-                    AssertControls(new[] { "Switch Windows|", "Layout Tabs|", "Drawings|" }, controls);
-                    var drawings = Assert.IsAssignableFrom<ToggleButton>(controls[2]);
-                    Assert.Equal(LargeHeight, drawings.ActualHeight, 0.5);
+                    AssertControls(new[] { "Switch Windows|", "File Tabs|", "Layout Tabs|", "Drawings|" }, controls);
+                    var drawings = Assert.IsAssignableFrom<ToggleButton>(controls[3]);
+                    Assert.Equal(22.0, drawings.ActualHeight, 0.5);
+
+                    // File Tabs is pressed while the strip is shown, and FILETABCLOSE lets it up.
+                    var tabs = Assert.IsAssignableFrom<ToggleButton>(controls[1]);
+                    model.Execute("FILETABCLOSE");
+                    Pump(tabs);
+                    Assert.False(tabs.IsChecked);
+                    Click(tabs);
+                    Assert.True(model.IsFileTabsShown);
 
                     // Pressed while the list of drawings is shown; a click hides it, a second shows it.
                     model.IsFileListShown = true;

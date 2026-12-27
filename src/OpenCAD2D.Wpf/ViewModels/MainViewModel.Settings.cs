@@ -697,6 +697,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(SnapGridLegacy));
             Raise(nameof(IsFileTabsShown));
             SyncFileTabs();
+            LeaveStartWithoutItsTab();
 
             // GRID and the lineweights are a drawing's own where it has them; the settings' only where it has none.
             foreach (KnownFile file in _files.Values.Where(f => f.Document != null))

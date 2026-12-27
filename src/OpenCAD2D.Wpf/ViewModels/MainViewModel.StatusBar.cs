@@ -380,8 +380,20 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Whether the user has not hidden <paramref name="customizationName"/> in Customization.</summary>
-        internal bool IsStatusBarItemUserShown(string customizationName) =>
-            !_settings.StatusBarItems.Any(s => string.Equals(s, customizationName, StringComparison.OrdinalIgnoreCase));
+        internal bool IsStatusBarItemUserShown(string customizationName)
+        {
+            string listed = ListedAs(customizationName);
+            bool isListed = _settings.StatusBarItems.Any(s =>
+                string.Equals(s, listed, StringComparison.OrdinalIgnoreCase)
+            );
+
+            // Listed with a plus, it is shown; listed by its name, hidden.
+            return isListed == (listed != customizationName);
+        }
+
+        // Transparency came to the bar hidden: a list saved before it names nothing, so it is listed once it is asked for.
+        private static string ListedAs(string customizationName) =>
+            customizationName == "Transparency" ? "+Transparency" : customizationName;
 
         /// <summary>Whether <paramref name="customizationName"/> is currently shown (enabled by Customization and not auto-hidden for room).</summary>
         internal bool IsStatusBarItemVisible(string customizationName) =>
@@ -415,13 +427,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Toggles a status bar item in <see cref="GlobalSettings.StatusBarItems"/> and persists the change.</summary>
         private void ToggleStatusBarItem(string customizationName)
         {
+            string listed = ListedAs(customizationName);
             ChangeSettings(
                 s =>
                 {
                     var hidden = new List<string>(s.StatusBarItems);
-                    int index = hidden.FindIndex(n =>
-                        string.Equals(n, customizationName, StringComparison.OrdinalIgnoreCase)
-                    );
+                    int index = hidden.FindIndex(n => string.Equals(n, listed, StringComparison.OrdinalIgnoreCase));
 
                     if (index >= 0)
                     {
@@ -429,7 +440,7 @@ namespace OpenCAD2D.Wpf
                     }
                     else
                     {
-                        hidden.Add(customizationName);
+                        hidden.Add(listed);
                     }
 
                     s.StatusBarItems = hidden;

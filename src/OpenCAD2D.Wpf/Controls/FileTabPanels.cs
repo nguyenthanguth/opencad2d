@@ -15,7 +15,30 @@ namespace OpenCAD2D.Wpf
         /// <summary>The gap between two tabs, and between the last and the + button.</summary>
         internal const double Gap = 2.0;
 
+        /// <summary>Set on the container of the tab shown, so that the panel places its tabs again when another one is.</summary>
+        public static readonly DependencyProperty IsCurrentProperty = DependencyProperty.RegisterAttached(
+            "IsCurrent",
+            typeof(bool),
+            typeof(FileTabPanel),
+            new FrameworkPropertyMetadata(
+                false,
+                FrameworkPropertyMetadataOptions.AffectsParentMeasure
+                    | FrameworkPropertyMetadataOptions.AffectsParentArrange
+            )
+        );
+
         private int _first;
+
+        /// <summary>Gets whether a container holds the tab shown.</summary>
+        /// <param name="container">The container of a tab.</param>
+        /// <returns>The value.</returns>
+        public static bool GetIsCurrent(DependencyObject container) => (bool)container.GetValue(IsCurrentProperty);
+
+        /// <summary>Says whether a container holds the tab shown.</summary>
+        /// <param name="container">The container of a tab.</param>
+        /// <param name="value">The value.</param>
+        public static void SetIsCurrent(DependencyObject container, bool value) =>
+            container.SetValue(IsCurrentProperty, value);
 
         /// <summary>Gets whether some tabs did not fit at the last measure.</summary>
         public bool Overflows { get; private set; }

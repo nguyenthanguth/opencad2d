@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -73,6 +75,88 @@ namespace OpenCAD2D.Wpf.UnitTest
                 menu.RaiseEvent(new RoutedEventArgs(ContextMenu.ClosedEvent));
                 Assert.Null(canvas.Options.Hover);
             });
+        }
+
+        [Fact]
+        public void ARowOfALockedLayerOrABlockIsHighlighted_AndAnObjectErasedMeanwhileLeavesNothingBehind()
+        {
+            OnSta(() =>
+            {
+                MainViewModel model = Drawing();
+                DxfDatabase db = model.Document.Database;
+                db.LayerTable.Add(new DxfLayerTableRecord { Name = "Locked", IsLocked = true });
+                var block = new DxfBlockTableRecord { Name = "BLK" };
+                db.BlockTable.Add(block);
+                block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(30, 0, 0)));
+                var reference = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+                db.ModelSpace.AppendEntity(reference);
+                DxfLine locked = model.Document.ModelSpace.Block.OfType<DxfLine>().First();
+                locked.Layer = "Locked";
+                model.Document.Regen();
+                var canvas = new CadCanvas { Document = model.Document };
+                ContextMenu menu = canvas.BuildCycleMenu(
+                    model.Document,
+                    new[] { locked.Handle, reference.Handle },
+                    false,
+                    new Point(400, 300),
+                    new Rect(0, 0, 1920, 1040)
+                );
+                List<MenuItem> rows = menu
+                    .Items.OfType<MenuItem>()
+                    .Where(i => i.Tag as string != "CycleListTitleBar")
+                    .ToList();
+
+                foreach (
+                    (MenuItem row, string handle) in new[] { (rows[0], locked.Handle), (rows[1], reference.Handle) }
+                )
+                {
+                    row.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
+                    Assert.Equal(handle, canvas.Options.Hover);
+                }
+
+                model.Document.Selection.Set(new[] { reference.Handle });
+                model.Execute("ERASE");
+                model.Execute(string.Empty);
+                rows[1].RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseEnterEvent });
+                menu.RaiseEvent(new RoutedEventArgs(ContextMenu.ClosedEvent));
+
+                Assert.Null(canvas.Options.Hover);
+                Assert.Empty(canvas.Options.Preview);
+            });
+        }
+
+        [Fact]
+        public void ADrawingOpenedInTheBackgroundIsNotDrawnAgainForItsTransparency()
+        {
+            using (var folder = new TestFolder())
+            {
+                string room = folder.Write("room.dxf", TestFiles.Room(out _, out _));
+                OnSta(() =>
+                {
+                    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+                    object prepared = null;
+                    var model = new MainViewModel
+                    {
+                        PrepareOpeningDisplay = (document, space, progress, stop) =>
+                        {
+                            document.PrepareDisplay(space, progress, stop);
+                            prepared = document.GetDisplay(space);
+                        },
+                    };
+
+                    Task<bool> opening = model.OpenAsync(room);
+
+                    while (!opening.IsCompleted)
+                    {
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                        Thread.Sleep(5);
+                    }
+
+                    Assert.True(model.Document.TransparencyDisplay);
+                    Assert.Same(prepared, model.Document.GetDisplay(model.Document.CurrentSpace));
+                    Dispatcher.CurrentDispatcher.InvokeShutdown();
+                });
+            }
         }
 
         [Fact]
