@@ -158,6 +158,19 @@ namespace OpenCAD2D
             registry.AddVariable(
                 Flag("DISPSILH", s => s.Document.Database.DispSilh, (c, v) => c.Database.DispSilh = v, "$DISPSILH")
             );
+            // How finely STLOUT cuts curved faces into triangles, kept in a DWG; a DXF holds none, as AutoCAD's.
+            registry.AddVariable(
+                CadSystemVariable.Number(
+                    "FACETRES",
+                    true,
+                    CadSystemVariable.RealBound.Positive,
+                    false,
+                    s => s.Document.Database.Facetres,
+                    (c, v) => c.Database.Facetres = v,
+                    most: 10.0,
+                    check: v => v < 0.01 ? "Cannot set FACETRES to that value." : null
+                )
+            );
             registry.AddVariable(
                 CadSystemVariable.Number(
                     "ELEVATION",

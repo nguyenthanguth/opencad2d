@@ -15,6 +15,20 @@ button on View. A script that showed or hid the list with them now uses `QVDRAWI
 a status bar toggle (TPY, from the ≡ menu) and a box in Options.
 
 **NEW.** The row under the cursor in the Selection list of selection cycling highlights its object.
+**NEW.** A HELIX of a DXF or DWG file is drawn, selected, snapped (END, MID, CEN at its base, NEA, PER), plotted and shown
+in Properties, where its turns, radii, height, turn height, twist and constraint are set, and `getpropertyvalue` reads
+them; a height below nought turns its axis round. AREA takes a flat one (4084.07 from radius 30 to 10 in 3 turns). Its two
+grips and STRETCH take it by its ends: radii 30 and 10 stretched whole by (5, 7) become 35.69 and 19.10.
+EXPLODE makes its SPLINE, OFFSET takes a flat one, BLEND joins it, and TRIM and EXTEND cut and reach by it. BREAK, TRIM,
+EXTEND, LENGTHEN, FILLET, CHAMFER and REVERSE of a helix itself say that they cannot and leave it (AutoCAD 2021 breaks,
+trims a flat one and reverses).
+
+**CHANGED.** A `.ttf`, `.ttc` or `.otf` file that Windows has not installed is drawn in the drawing font and listed with
+the missing fonts, as AutoCAD 2021 draws it, where there is a replacement font: it was drawn from the file beside the
+drawing.
+
+**CHANGED.** Several objects exploded or trimmed at once take their places in the draw order by a move each, not by one
+writing of the whole order: EXPLODE of 100 polylines among 100,000 lines takes 360 ms for 417 (.NET Framework 4.8).
 
 **FIXED.** A value the drawing cannot hold, set in a routine (`setpropertyvalue`, `vla-put-...`, `entmod`, `setvar`: a
 line break in a text style's file name, a linetype's comments or `DIMPOST`), takes back that call alone; it took back
@@ -46,6 +60,19 @@ A periodic spline made in OpenCAD2D and saved as DXF opens closed and not period
 
 **FIXED.** No start-up window flashes where a file opened from Explorer goes to the OpenCAD2D already running, and the
 window names each plugin as it loads.
+**NEW.** ABOUT, and **About OpenCAD2D** in the Help menu: the versions, the licence and the third-party notices, with Copy.
+
+**FIXED.** `THIRD-PARTY-NOTICES.md` names everything the setup and the packages carry: SkiaSharp with Skia and HarfBuzz,
+Roslyn, the .NET runtime and libraries, the code of Clipper2 and ACadSharp inside GeometryHelper and the scripts of the help
+pages; the `OpenCAD2D.Core` package and the Python wheel carry the file.
+
+**NEW.** Publish has **Copy Selected Sheets**, and its list takes several sheets for Remove, Move Up and Move Down.
+
+**NEW.** The Blocks palette has **Favorites**: a star on a block and on a folder, a tab of them in every drawing, and Insert,
+Redefine and Remove from Favorites on each.
+
+**NEW.** LAYOUTWIZARD, the Create Layout wizard: plotter, sheet, a title block as a block or an Xref, one viewport, the four
+engineering views or an array, and their place; two title blocks of OpenCAD2D's own, A3 and A1.
 
 **FIXED.** STRETCH moves the vertices inside its window of 3D polylines, 3D faces and 3D meshes, as AutoCAD 2021 does (a
 spline-fitted one by its frame); they stayed where they were. A polygon mesh is drawn by the edges of its cells; only a dot
@@ -131,6 +158,44 @@ the middle, past a line two arrowheads further out ("5" on a line of 5.25 at 11.
 DIMATFIT 0 and 1 turn the arrowheads out, and DIMSD1 and DIMSD2 keep the line AutoCAD keeps.
 
 **FIXED.** DIMSOXD without DIMTIX leaves out the arrowheads that would stand outside, as AutoCAD 2021 does.
+**NEW.** EXPLODE breaks 3D solids, as AutoCAD 2021 does: flat faces into REGIONs, curved ones into SURFACEs, with the
+solid's layer, colour, linetype and lineweight. Of a block scaled unlike along its axes that holds solids, what else it holds
+comes out and the solids stay in an anonymous block `*E`; one that holds solids alone says `Cannot explode that block.`.
+XPLODE does the same, and gives what is chosen to that INSERT too.
+
+**NEW.** STLOUT and EXPORT of Lithography write 3D solids to a binary or text STL file, with AutoCAD's prompts, moved to the
+positive side as AutoCAD moves them. FACETRES (0.01 to 10, kept in a DWG) says how fine.
+
+**FIXED.** A region edged by a spline is drawn, picked, stretched and snapped to by its edges; it was not shown at all.
+
+**CHANGED.** SPLINEDIT Close and Properties' Closed close a spline of control points as AutoCAD 2021 does, the curve kept and
+one span added; the spline was made periodic and its curve changed.
+
+**CHANGED.** A font file in the folder of the drawing is found, as AutoCAD 2021 finds it: an SHX or TrueType file, and a
+typeface by its family, drawn and measured from there before the font folders.
+
+**FIXED.** -INSERT and ATTSYNC of a reference with a negative scale mirror its attributes' words, as AutoCAD 2021 does.
+
+**FIXED.** `setpropertyvalue` and `vla-put-Rotation` refuse the Rotation of aligned and fitted words, which AutoCAD has read
+only; it was taken and ignored.
+
+**FIXED.** Backwards and upside-down aligned and fitted words of a DXF are fitted on opening, as AutoCAD 2021 fits them.
+
+**FIXED.** `-INSERT *file` leaves no block definition of the file's name.
+
+**FIXED.** INSERT and XATTACH of a DWG say what of it could not be read: `1 object of part.dwg could not be read (damaged 1).`
+
+**FIXED.** Esc answers at once while a drawing of no handles is given them on opening; it could wait 2 seconds on a drawing
+of 1,000,000 lines.
+
+**CHANGED.** Undo steps take less memory to make: the chunk that holds the changed records is used up before another is made.
+**NEW.** CAD standards: **STANDARDS** associates standards files (`.dws`) with a drawing, kept as AutoCAD keeps them, and
+**CHECKSTANDARDS** checks layers, linetypes, text styles, dimension styles and multileader styles against them, one problem at a time, with
+AutoCAD's replacements, preview, Fix, Next and ignore marks, and Check Complete; `-STANDARDS` and `-CHECKSTANDARDS`
+(report as text or JSON, fix one, fix all recommended, ignore) do it with no window, as do the `cad_standards` MCP tool and
+`CadRemoteDocument.DwsStandards`. A status bar icon, a balloon or an alert (`STANDARDSVIOLATION` 0 to 2) tell a violation as
+it is made. The Manage tab's Check and Configure are on.
+
 **FIXED.** A preview of a drawing file that cannot be made (External References, DesignCenter, tool palettes) always says
 why in the log, with the exception's type and stack; a failure outside the reading itself was logged nowhere.
 

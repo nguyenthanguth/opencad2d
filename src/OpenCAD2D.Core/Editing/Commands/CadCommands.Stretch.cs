@@ -126,7 +126,7 @@ namespace OpenCAD2D
                 DxfEntity entity = c.Document.FindEntity(handle);
                 bool[] held = HeldOf(handle, entity);
 
-                if (held == null || (held.Length > 0 && Array.TrueForAll(held, h => h)))
+                if (held == null || (held.Length > 0 && Array.TrueForAll(held, h => h) && !(entity is DxfHelix)))
                 {
                     whole.Add(handle);
                 }
@@ -192,7 +192,9 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (held == null || Array.TrueForAll(held, h => h))
+                // A helix whose two ends are both in the window is stretched by them, not moved: its centre stays, as in
+                // AutoCAD 2021.
+                if (held == null || (Array.TrueForAll(held, h => h) && !(entity is DxfHelix)))
                 {
                     if (!CadBodies.Goes(entity, moved))
                     {
@@ -479,6 +481,8 @@ namespace OpenCAD2D
                     return mesh.Select(v => inside(v.Position)).ToArray();
                 case DxfPolyFaceMesh mesh:
                     return mesh.OfType<DxfPolyFaceMeshVertex>().Select(v => inside(v.Position)).ToArray();
+                case DxfHelix helix:
+                    return CadHelix.Ends(helix).Select(inside).ToArray();
                 case DxfSpline spline when !spline.IsNull:
                 {
                     int count = CadGrips.SplineGripCount(spline);
@@ -549,7 +553,7 @@ namespace OpenCAD2D
                     // The stretch points of a region are the start of each curve of its loops (the centre of a whole circle or
                     // ellipse); AutoCAD moves the whole region where any one lies in a window, as it moves a circle by its centre.
                     return new[] { shape.Loops.SelectMany(l => l.Curves).Any(curve => inside(StretchPoint(curve))) };
-                case DxfUnknownEntity body when CadSolids.Is(body):
+                case DxfUnknownEntity body when CadSolids.Is(body) || body.DxfName == "REGION":
                     // AutoCAD moves the whole body where any of its stretch points lies in a window.
                     return new[] { CadSolids.PointsOf(body).Any(inside) };
                 default:
@@ -738,6 +742,10 @@ namespace OpenCAD2D
 
                 case DxfSpline spline:
                     StretchSpline(spline, held, by);
+                    break;
+
+                case DxfHelix helix:
+                    helix.MoveStretchPointsAt(Enumerable.Range(0, held.Length).Where(i => held[i]).ToArray(), by);
                     break;
 
                 case DxfPolyline3d solid:

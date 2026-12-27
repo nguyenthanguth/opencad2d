@@ -406,7 +406,7 @@ namespace OpenCAD2D
         /// drawing has, whatever was deleted before (probed in accoreconsole in drawings of the acad template: Layout2 deleted
         /// and then Layout1 leaves Layout1; Layout2 renamed Foo, Layout1 and Foo deleted, Layout1 too).
         /// </summary>
-        private static string NewLayoutName(DxfDatabase database)
+        internal static string NewLayoutName(DxfDatabase database)
         {
             for (int n = 1; ; n++)
             {

@@ -19,7 +19,7 @@ namespace OpenCAD2D.UnitTest
     {
         private static CadDocument Scaled()
         {
-            CadDocument document = Blank();
+            CadDocument document = InchBlank();
             DxfObjectContextCollection scales = document.Database.ObjectContextManager.GetContextCollection(
                 "ACDB_ANNOTATIONSCALES"
             );

@@ -24,6 +24,8 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("PROPERTIES", c => Ask(c, "PROPERTIES")));
             registry.Add(new CadCommand("OPTIONS", c => Ask(c, "OPTIONS")));
             registry.Add(new CadCommand("CHECKUPDATES", c => Ask(c, "CHECKUPDATES")));
+            registry.Add(new CadCommand("ABOUT", c => Ask(c, "ABOUT")));
+            registry.Add(new CadCommand("LAYOUTWIZARD", LayoutWizard));
             registry.Add(new CadCommand("QSAVE", QuickSave));
 
             registry.Add(new CadCommand("MOVE", Move, true));
@@ -135,6 +137,7 @@ namespace OpenCAD2D
             AddLayerMergeTo(registry);
             AddLayerWalkTo(registry);
             AddLayerTranslateTo(registry);
+            AddCadStandardsTo(registry);
             AddSheetSetFilesTo(registry);
             AddDesignCenterTo(registry);
             AddSheetSetsTo(registry);

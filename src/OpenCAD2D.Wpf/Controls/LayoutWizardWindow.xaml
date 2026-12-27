@@ -1,0 +1,638 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.LayoutWizardWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
+    Title="{Binding Title}"
+    Width="660"
+    Height="470"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    Background="#262B33"
+    local:CadDialogFit.IsOn="True"
+>
+    <!-- Create Layout (LAYOUTWIZARD): the steps at the left, the step shown at the right, Back, Next or Finish and Cancel. -->
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/Dark.xaml" />
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/StyleDialogs.xaml" />
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <local:BoolToVisibilityConverter x:Key="Shown" />
+
+            <Style x:Key="Words" TargetType="TextBlock">
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Margin" Value="0,0,0,12" />
+            </Style>
+
+            <Style x:Key="Muted" TargetType="TextBlock">
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
+            </Style>
+
+            <!-- The words before a box, grey while the box is held off. -->
+            <Style x:Key="BoxWords" TargetType="TextBlock">
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Style.Triggers>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Foreground" Value="#6B7480" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <!-- A step of the list: a tick where it is passed, a mark where the wizard is. -->
+            <DataTemplate x:Key="StepRow" DataType="{x:Type local:LayoutWizardStepRow}">
+                <Border x:Name="Line" Height="28" CornerRadius="3" Margin="8,0,8,2" Background="Transparent">
+                    <DockPanel>
+                        <Grid DockPanel.Dock="Left" Width="12" Margin="8,0,8,0">
+                            <Path
+                                x:Name="Mark"
+                                Data="M0 0 7 5 0 10z"
+                                Fill="{StaticResource GhAccent}"
+                                VerticalAlignment="Center"
+                                Visibility="Hidden"
+                            />
+                            <Path
+                                x:Name="Tick"
+                                Data="M0 5 3.5 8.5 10 1"
+                                Stroke="{StaticResource GhTextMuted}"
+                                StrokeThickness="1.5"
+                                VerticalAlignment="Center"
+                                Visibility="Hidden"
+                            />
+                        </Grid>
+                        <TextBlock
+                            x:Name="Name"
+                            Text="{Binding Title}"
+                            Foreground="{StaticResource GhTextMuted}"
+                            VerticalAlignment="Center"
+                        />
+                    </DockPanel>
+                </Border>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsPassed}" Value="True">
+                        <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                        <Setter TargetName="Line" Property="Background" Value="{StaticResource GhSelected}" />
+                        <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                        <Setter TargetName="Name" Property="Foreground" Value="{StaticResource GhText}" />
+                        <Setter TargetName="Name" Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border
+        x:Name="Root"
+        Background="{StaticResource GhPanel}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.FontSize="12"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <!-- The header, the body and the footer in that order, so that Tab takes the step's controls before the buttons. -->
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Background="{StaticResource GhHeader}" Padding="16,10" MouseLeftButtonDown="OnHeaderDown">
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource GhTitleCloseButton}"
+                        Click="OnCancel"
+                        IsTabStop="False"
+                        ToolTip="Close"
+                    />
+                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
+            <DockPanel Grid.Row="1">
+                <Border
+                    DockPanel.Dock="Left"
+                    Width="150"
+                    Background="{StaticResource GhBg}"
+                    BorderBrush="{StaticResource GhBorder}"
+                    BorderThickness="0,0,1,0"
+                >
+                    <ItemsControl
+                        x:Name="StepList"
+                        ItemsSource="{Binding Steps}"
+                        ItemTemplate="{StaticResource StepRow}"
+                        Margin="0,12,0,0"
+                        Focusable="False"
+                        AutomationProperties.Name="Steps"
+                    />
+                </Border>
+
+                <Grid Margin="16,14">
+                    <!-- Begin -->
+                    <StackPanel Visibility="{Binding IsBegin, Converter={StaticResource Shown}}">
+                        <TextBlock
+                            Style="{StaticResource Words}"
+                            Text="This wizard makes a new layout: its plotter, its sheet, a title block and the viewports that show the model. Everything chosen here can be changed later in the Page Setup Manager and on the layout itself."
+                        />
+                        <TextBlock
+                            Style="{StaticResource Words}"
+                            Text="Enter a name for the new layout you are creating:"
+                            Margin="0,0,0,4"
+                        />
+                        <TextBox
+                            x:Name="LayoutName"
+                            Style="{StaticResource BlockBox}"
+                            Width="260"
+                            HorizontalAlignment="Left"
+                            Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="Layout name"
+                        />
+                    </StackPanel>
+
+                    <!-- Printer -->
+                    <DockPanel Visibility="{Binding IsPrinterStep, Converter={StaticResource Shown}}">
+                        <TextBlock
+                            DockPanel.Dock="Top"
+                            Style="{StaticResource Words}"
+                            Text="Select a configured plotter for the new layout."
+                        />
+                        <TextBlock
+                            DockPanel.Dock="Bottom"
+                            Style="{StaticResource Muted}"
+                            Text="A printer missing here is added in Windows, under Printers &amp; scanners."
+                        />
+                        <TextBlock
+                            DockPanel.Dock="Bottom"
+                            Style="{StaticResource Muted}"
+                            Text="{Binding DeviceDescription}"
+                            Margin="0,8,0,4"
+                        />
+                        <ListBox
+                            ItemsSource="{Binding Devices}"
+                            SelectedItem="{Binding Device, Mode=TwoWay}"
+                            Foreground="{StaticResource GhText}"
+                            Background="{StaticResource GhInput}"
+                            BorderBrush="{StaticResource GhBorder}"
+                            AutomationProperties.Name="Plotter"
+                        >
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem" BasedOn="{StaticResource SetupRow}">
+                                    <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:PlotDeviceRow}">
+                                    <StackPanel Orientation="Horizontal" Margin="6,2">
+                                        <TextBlock Text="{Binding Name}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <!-- None is shown, greyed, and not chosen. -->
+                                                        <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                                                            <Setter Property="Foreground" Value="#6B7480" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock
+                                            Text="{Binding Kind}"
+                                            Margin="8,0,0,0"
+                                            Foreground="{StaticResource GhTextMuted}"
+                                        />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+
+                    <!-- Paper Size -->
+                    <StackPanel Visibility="{Binding IsPaperSize, Converter={StaticResource Shown}}">
+                        <TextBlock
+                            Style="{StaticResource Words}"
+                            Text="Select a paper size to be used by the layout. The sizes listed are those of the plotter chosen."
+                        />
+                        <ComboBox
+                            Style="{StaticResource GhComboBox}"
+                            Width="300"
+                            HorizontalAlignment="Left"
+                            ItemsSource="{Binding Papers}"
+                            SelectedItem="{Binding Paper, Mode=TwoWay}"
+                            DisplayMemberPath="Label"
+                            AutomationProperties.Name="Paper size"
+                        />
+                        <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                            <StackPanel Width="160">
+                                <TextBlock Text="Drawing units" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                <RadioButton
+                                    Style="{StaticResource BlockRadio}"
+                                    GroupName="Units"
+                                    Content="Millimeters"
+                                    IsChecked="{Binding IsMillimetres, Mode=TwoWay}"
+                                    IsEnabled="{Binding IsSheetInLengths}"
+                                />
+                                <RadioButton
+                                    Style="{StaticResource BlockRadio}"
+                                    GroupName="Units"
+                                    Content="Inches"
+                                    IsChecked="{Binding IsInches, Mode=TwoWay}"
+                                    IsEnabled="{Binding IsSheetInLengths}"
+                                />
+                                <RadioButton
+                                    Style="{StaticResource BlockRadio}"
+                                    GroupName="Units"
+                                    Content="Pixels"
+                                    IsChecked="{Binding IsRaster, Mode=OneWay}"
+                                    IsEnabled="{Binding IsRaster}"
+                                />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="Paper size in units" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                <TextBlock Margin="0,0,0,4">
+                                    <Run Text="Width: " /><Run Text="{Binding WidthText, Mode=OneWay}" />
+                                </TextBlock>
+                                <TextBlock>
+                                    <Run Text="Height: " /><Run Text="{Binding HeightText, Mode=OneWay}" />
+                                </TextBlock>
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding PaperText}" Margin="0,16,0,0" />
+                    </StackPanel>
+
+                    <!-- Orientation -->
+                    <StackPanel Visibility="{Binding IsOrientation, Converter={StaticResource Shown}}">
+                        <TextBlock
+                            Style="{StaticResource Words}"
+                            Text="Select the orientation of the drawing on the paper."
+                        />
+                        <RadioButton
+                            Style="{StaticResource BlockRadio}"
+                            GroupName="Orientation"
+                            Content="Portrait"
+                            IsChecked="{Binding IsPortrait, Mode=TwoWay}"
+                        />
+                        <RadioButton
+                            Style="{StaticResource BlockRadio}"
+                            GroupName="Orientation"
+                            Content="Landscape"
+                            IsChecked="{Binding IsLandscape, Mode=TwoWay}"
+                        />
+                        <!-- The sheet turned as chosen, its letter upright. -->
+                        <Grid Height="160" Width="160" HorizontalAlignment="Left" Margin="0,8,0,6">
+                            <Border Width="{Binding PictureWidth}" Height="{Binding PictureHeight}" Background="White">
+                                <TextBlock
+                                    Text="A"
+                                    FontSize="56"
+                                    Foreground="#2E343D"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                />
+                            </Border>
+                        </Grid>
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding SizeText}" />
+                    </StackPanel>
+
+                    <!-- Title Block -->
+                    <DockPanel Visibility="{Binding IsTitleBlockStep, Converter={StaticResource Shown}}">
+                        <TextBlock
+                            DockPanel.Dock="Top"
+                            Style="{StaticResource Words}"
+                            Text="Select a title block for the layout, inserted at the corner of the sheet. Titles larger than the sheet are marked."
+                        />
+                        <StackPanel DockPanel.Dock="Right" Width="170" Margin="14,0,0,0">
+                            <TextBlock Text="Type" FontWeight="SemiBold" Margin="0,0,0,6" />
+                            <StackPanel Orientation="Horizontal" IsEnabled="{Binding HasTitleBlock}">
+                                <RadioButton
+                                    Style="{StaticResource BlockRadio}"
+                                    GroupName="Type"
+                                    Content="Block"
+                                    IsChecked="{Binding IsBlockType, Mode=TwoWay}"
+                                    Margin="0,0,16,0"
+                                />
+                                <RadioButton
+                                    Style="{StaticResource BlockRadio}"
+                                    GroupName="Type"
+                                    Content="Xref"
+                                    Margin="0"
+                                    IsChecked="{Binding IsXrefType, Mode=TwoWay}"
+                                />
+                            </StackPanel>
+                            <TextBlock Text="Preview" FontWeight="SemiBold" Margin="0,10,0,6" />
+                            <Border Width="170" Height="120" Background="Black" HorizontalAlignment="Left">
+                                <Image x:Name="TitlePreview" Stretch="Uniform" />
+                            </Border>
+                        </StackPanel>
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                            <Button
+                                DockPanel.Dock="Right"
+                                Style="{StaticResource GhDialogButton}"
+                                Content="…"
+                                Padding="10,3"
+                                Margin="8,0,0,0"
+                                Click="OnBrowse"
+                                ToolTip="Browse"
+                            />
+                            <TextBox
+                                Style="{StaticResource BlockBox}"
+                                Text="{Binding TitleFolder, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                AutomationProperties.Name="Folder of the title blocks"
+                            />
+                        </DockPanel>
+                        <ListBox
+                            ItemsSource="{Binding TitleBlocks}"
+                            SelectedItem="{Binding TitleBlock, Mode=TwoWay}"
+                            Foreground="{StaticResource GhText}"
+                            Background="{StaticResource GhInput}"
+                            BorderBrush="{StaticResource GhBorder}"
+                            ItemContainerStyle="{StaticResource SetupRow}"
+                            AutomationProperties.Name="Title blocks"
+                        >
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:LayoutWizardTitleRow}">
+                                    <DockPanel Margin="6,2">
+                                        <TextBlock
+                                            DockPanel.Dock="Right"
+                                            Text="too large"
+                                            Foreground="{StaticResource GhWarn}"
+                                            Visibility="{Binding IsTooLarge, Converter={StaticResource Shown}}"
+                                            Margin="8,0,0,0"
+                                        />
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+
+                    <!-- Define Viewports -->
+                    <DockPanel Visibility="{Binding IsViewportsStep, Converter={StaticResource Shown}}">
+                        <TextBlock
+                            DockPanel.Dock="Top"
+                            Style="{StaticResource Words}"
+                            Text="Choose how many viewports the layout gets, and their scale."
+                        />
+                        <StackPanel DockPanel.Dock="Right" Width="150" Margin="14,0,0,0">
+                            <TextBlock Text="Preview" FontWeight="SemiBold" Margin="0,0,0,6" />
+                            <Grid Width="150" Height="106">
+                                <Canvas>
+                                    <Rectangle
+                                        Canvas.Left="{Binding PreviewSheet.X, Mode=OneWay}"
+                                        Canvas.Top="{Binding PreviewSheet.Y, Mode=OneWay}"
+                                        Width="{Binding PreviewSheet.Width, Mode=OneWay}"
+                                        Height="{Binding PreviewSheet.Height, Mode=OneWay}"
+                                        Fill="White"
+                                    />
+                                    <Rectangle
+                                        Canvas.Left="{Binding PreviewPrintable.X, Mode=OneWay}"
+                                        Canvas.Top="{Binding PreviewPrintable.Y, Mode=OneWay}"
+                                        Width="{Binding PreviewPrintable.Width, Mode=OneWay}"
+                                        Height="{Binding PreviewPrintable.Height, Mode=OneWay}"
+                                        Stroke="#7A8594"
+                                        StrokeDashArray="4 3"
+                                    />
+                                </Canvas>
+                                <ItemsControl ItemsSource="{Binding Frames}" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <Canvas />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemContainerStyle>
+                                        <Style TargetType="ContentPresenter">
+                                            <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                            <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                        </Style>
+                                    </ItemsControl.ItemContainerStyle>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border
+                                                Width="{Binding Width}"
+                                                Height="{Binding Height}"
+                                                BorderBrush="{StaticResource GhAccent}"
+                                                BorderThickness="1.6"
+                                            />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                            <TextBlock Style="{StaticResource Muted}" Text="{Binding ViewportsText}" Margin="0,6,0,0" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="Viewport setup" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <RadioButton
+                                Style="{StaticResource BlockRadio}"
+                                GroupName="Viewports"
+                                Content="None"
+                                IsChecked="{Binding IsNone, Mode=TwoWay}"
+                            />
+                            <RadioButton
+                                Style="{StaticResource BlockRadio}"
+                                GroupName="Viewports"
+                                Content="Single"
+                                IsChecked="{Binding IsSingle, Mode=TwoWay}"
+                            />
+                            <RadioButton
+                                Style="{StaticResource BlockRadio}"
+                                GroupName="Viewports"
+                                Content="Std. 3D Engineering Views"
+                                IsChecked="{Binding IsEngineering, Mode=TwoWay}"
+                            />
+                            <RadioButton
+                                Style="{StaticResource BlockRadio}"
+                                GroupName="Viewports"
+                                Content="Array"
+                                IsChecked="{Binding IsArray, Mode=TwoWay}"
+                            />
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="160" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="28" />
+                                    <RowDefinition Height="28" />
+                                    <RowDefinition Height="28" />
+                                    <RowDefinition Height="28" />
+                                    <RowDefinition Height="28" />
+                                </Grid.RowDefinitions>
+                                <TextBlock
+                                    Text="Viewport scale:"
+                                    Style="{StaticResource BoxWords}"
+                                    IsEnabled="{Binding HasScale}"
+                                />
+                                <ComboBox
+                                    Grid.Column="1"
+                                    Style="{StaticResource GhComboBox}"
+                                    Width="120"
+                                    HorizontalAlignment="Left"
+                                    ItemsSource="{Binding Scales}"
+                                    SelectedItem="{Binding Scale, Mode=TwoWay}"
+                                    IsEnabled="{Binding HasScale}"
+                                    AutomationProperties.Name="Viewport scale"
+                                />
+                                <TextBlock
+                                    Grid.Row="1"
+                                    Text="Rows:"
+                                    Style="{StaticResource BoxWords}"
+                                    IsEnabled="{Binding IsArray}"
+                                />
+                                <TextBox
+                                    Grid.Row="1"
+                                    Grid.Column="1"
+                                    Style="{StaticResource BlockNumber}"
+                                    Width="60"
+                                    HorizontalAlignment="Left"
+                                    Text="{Binding Rows, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    IsEnabled="{Binding IsArray}"
+                                    AutomationProperties.Name="Rows"
+                                />
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Text="Columns:"
+                                    Style="{StaticResource BoxWords}"
+                                    IsEnabled="{Binding IsArray}"
+                                />
+                                <TextBox
+                                    Grid.Row="2"
+                                    Grid.Column="1"
+                                    Style="{StaticResource BlockNumber}"
+                                    Width="60"
+                                    HorizontalAlignment="Left"
+                                    Text="{Binding Columns, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    IsEnabled="{Binding IsArray}"
+                                    AutomationProperties.Name="Columns"
+                                />
+                                <TextBlock
+                                    Grid.Row="3"
+                                    Text="Spacing between rows:"
+                                    Style="{StaticResource BoxWords}"
+                                    IsEnabled="{Binding HasSpacing}"
+                                />
+                                <TextBox
+                                    Grid.Row="3"
+                                    Grid.Column="1"
+                                    Style="{StaticResource BlockNumber}"
+                                    Width="60"
+                                    HorizontalAlignment="Left"
+                                    Text="{Binding RowSpacing, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    IsEnabled="{Binding HasSpacing}"
+                                    AutomationProperties.Name="Spacing between rows"
+                                />
+                                <TextBlock
+                                    Grid.Row="4"
+                                    Text="Spacing between columns:"
+                                    Style="{StaticResource BoxWords}"
+                                    IsEnabled="{Binding HasSpacing}"
+                                />
+                                <TextBox
+                                    Grid.Row="4"
+                                    Grid.Column="1"
+                                    Style="{StaticResource BlockNumber}"
+                                    Width="60"
+                                    HorizontalAlignment="Left"
+                                    Text="{Binding ColumnSpacing, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    IsEnabled="{Binding HasSpacing}"
+                                    AutomationProperties.Name="Spacing between columns"
+                                />
+                            </Grid>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- Pick Location -->
+                    <StackPanel Visibility="{Binding IsLocation, Converter={StaticResource Shown}}">
+                        <TextBlock
+                            Style="{StaticResource Words}"
+                            Text="Select location places the viewports: the wizard steps aside while you pick two corners on the new layout. Without a pick they fill the printable area of the sheet."
+                        />
+                        <Button
+                            Style="{StaticResource GhDialogButton}"
+                            Content="Select location &lt;"
+                            HorizontalAlignment="Left"
+                            Padding="14,5"
+                            Click="OnSelectLocation"
+                        />
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding PickedText}" Margin="0,10,0,0" />
+                    </StackPanel>
+
+                    <!-- Finish -->
+                    <StackPanel Visibility="{Binding IsFinish, Converter={StaticResource Shown}}">
+                        <TextBlock Style="{StaticResource Words}" Text="{Binding FinishText}" />
+                        <ItemsControl ItemsSource="{Binding Summary}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:LayoutWizardSummaryRow}">
+                                    <Grid Margin="0,3">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="100" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Name}" Foreground="{StaticResource GhTextMuted}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock
+                            Style="{StaticResource Muted}"
+                            Margin="0,14,0,0"
+                            Text="Finish makes the layout and shows it. To change it later, use the Page Setup Manager (PAGESETUP) and the viewports themselves."
+                        />
+                    </StackPanel>
+                </Grid>
+            </DockPanel>
+
+            <Border Grid.Row="2" Background="{StaticResource GhHeader}" Padding="16,10">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button
+                            Style="{StaticResource GhDialogButton}"
+                            Content="&lt; Back"
+                            Padding="14,5"
+                            MinWidth="75"
+                            Margin="0,0,8,0"
+                            Command="{Binding BackCommand}"
+                            IsEnabled="{Binding CanBack}"
+                        />
+                        <Button
+                            Style="{StaticResource StylePrimaryButton}"
+                            Content="{Binding NextText}"
+                            Padding="14,5"
+                            MinWidth="75"
+                            Margin="0,0,8,0"
+                            Command="{Binding NextCommand}"
+                            IsEnabled="{Binding CanNext}"
+                            IsDefault="True"
+                        />
+                        <Button
+                            Style="{StaticResource GhDialogButton}"
+                            Content="Cancel"
+                            Padding="14,5"
+                            MinWidth="75"
+                            Click="OnCancel"
+                            IsCancel="True"
+                        />
+                    </StackPanel>
+                    <TextBlock
+                        Text="{Binding Message}"
+                        Foreground="{StaticResource GhProblem}"
+                        VerticalAlignment="Center"
+                        TextTrimming="CharacterEllipsis"
+                        ToolTip="{Binding Message}"
+                        Margin="0,0,12,0"
+                    />
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

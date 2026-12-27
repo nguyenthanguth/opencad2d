@@ -1,7 +1,5 @@
 using System;
 using System.IO;
-using System.Threading;
-using GeometryHelper;
 using OpenCAD2D.TestSupport;
 using Xunit;
 
@@ -10,89 +8,89 @@ namespace OpenCAD2D.UnitTest
     /// <summary>What the command line is told of the objects of a file that could not be read.</summary>
     public sealed class ReadLossTests
     {
+        private const string NotRead = "its type is not read yet and it was left out.";
+
+        [Fact]
+        public void OfAnExternalReference_WhatItLostIsSaidOnce()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "read-loss-" + Guid.NewGuid().ToString("N") + ".dwg");
+
+            try
+            {
+                DamagedDwg.Write(path);
+                CadCommandSession session = EditingDrawings.Session(EditingDrawings.Blank());
+
+                EditingDrawings.Run(session, "-XREF", "A", path);
+
+                for (int i = 0; i < 6 && session.IsRunning; i++)
+                {
+                    EditingDrawings.Run(session, EditingDrawings.Enter);
+                }
+
+                string said = "1 object of " + Path.GetFileName(path) + " could not be read (damaged 1).";
+                Assert.Single(session.History, line => line == said);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
         [Fact]
         public void TheTypesNotReadYet_AreCountedAndNamed_WithTheDamagedOnes()
         {
-            using (var loss = new CadReadLoss())
-            {
-                GeometryHelperLog.Debug("DwgReader: types that are not read yet were left out: ASSOCACTION 2 PROXY 1");
-                GeometryHelperLog.Warn("DwgReader: 4 broken objects were left out; the first is object 1F");
-                GeometryHelperLog.Warn("DwgReader: the DWG file has no VPORT table; continuing without it.");
-
-                Assert.Equal(
+            Assert.Equal(
+                new[]
+                {
+                    "7 objects of this drawing could not be read (ASSOCACTION 2, MY CLASS 1, damaged 4). "
+                        + "Saving the drawing over the file loses them.",
+                },
+                CadReadLoss.Sentences(
                     new[]
                     {
-                        "7 objects of this drawing could not be read (ASSOCACTION 2, PROXY 1, damaged 4). "
-                            + "Saving the drawing over the file loses them.",
+                        ("MY CLASS", NotRead),
+                        ("LINE", "a broken object was left out: what it belongs to is lost."),
+                        ("ASSOCACTION", NotRead),
+                        ("ASSOCACTION", NotRead),
                     },
-                    loss.Sentences()
-                );
-            }
-        }
-
-        [Fact]
-        public void ATypeWhoseNameHasASpace_IsCountedAndNamed()
-        {
-            using (var loss = new CadReadLoss())
-            {
-                GeometryHelperLog.Debug("DwgReader: types that are not read yet were left out: MY CLASS 3 PROXY 2");
-
-                Assert.Equal(
-                    new[]
-                    {
-                        "5 objects of this drawing could not be read (MY CLASS 3, PROXY 2). "
-                            + "Saving the drawing over the file loses them.",
-                    },
-                    loss.Sentences()
-                );
-            }
-        }
-
-        [Fact]
-        public void ALossTheReaderWordsAnotherWay_IsGivenAsItIsWorded()
-        {
-            using (var loss = new CadReadLoss())
-            {
-                GeometryHelperLog.Warn("DwgReader: the thumbnail was left out: broken");
-                GeometryHelperLog.Warn("DwgReader: the file of shapes a.shx could not be read: denied");
-
-                Assert.Equal(
-                    new[] { "the thumbnail was left out: broken. Saving the drawing over the file loses it." },
-                    loss.Sentences()
-                );
-            }
+                    4
+                )
+            );
         }
 
         [Fact]
         public void TheDataStoreOfTheSolids_IsSaid()
         {
-            using (var loss = new CadReadLoss())
-            {
-                GeometryHelperLog.Warn("DwgReader: the data store of the ACIS data was left out: broken");
-
-                Assert.Equal(
-                    new[]
-                    {
-                        "The data of this drawing's 3D solids could not be read. "
-                            + "Saving the drawing over the file loses it.",
-                    },
-                    loss.Sentences()
-                );
-            }
+            Assert.Equal(
+                new[]
+                {
+                    "The data of this drawing's 3D solids could not be read. Saving the drawing over the file loses it.",
+                },
+                CadReadLoss.Sentences(new[] { ("ACDSDATA", "the data store of the ACIS data was left out: broken") }, 0)
+            );
         }
 
         [Fact]
-        public void WhatAnotherThreadReads_IsNotHeard()
+        public void OfAnotherFileReadIntoTheDrawing_NothingIsSaidOfSavingOverIt()
         {
-            using (var loss = new CadReadLoss())
-            {
-                var other = new Thread(() =>
-                    GeometryHelperLog.Warn("DwgReader: 4 broken objects were left out; the first is object 1F")
-                );
-                other.Start();
-                other.Join();
+            string path = Path.Combine(Path.GetTempPath(), "read-loss-" + Guid.NewGuid().ToString("N") + ".dwg");
 
-                Assert.Empty(loss.Sentences());
+            try
+            {
+                DamagedDwg.Write(path);
+                CadCommandSession session = EditingDrawings.Session(EditingDrawings.Blank());
+
+                EditingDrawings.Run(session, "-INSERT", path);
+
+                Assert.Contains(
+                    "1 object of " + Path.GetFileName(path) + " could not be read (damaged 1).",
+                    session.History
+                );
+                EditingDrawings.Run(session, EditingDrawings.Esc);
+            }
+            finally
+            {
+                File.Delete(path);
             }
         }
 

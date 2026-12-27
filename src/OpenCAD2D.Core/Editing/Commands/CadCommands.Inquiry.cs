@@ -608,6 +608,13 @@ namespace OpenCAD2D
                 return true;
             }
 
+            // A flat helix has the area of its spline, closed by the chord (AutoCAD 2021: 4080.55 for one from radius 30 to
+            // 10 in 3 turns); a raised one has none.
+            if (entity is DxfHelix helix)
+            {
+                entity = CadHelix.IsFlat(helix) && CadHelix.Ends(helix).Count > 0 ? helix.Spline : null;
+            }
+
             if (
                 entity is DxfCurve curve
                 && !(curve is DxfLine)

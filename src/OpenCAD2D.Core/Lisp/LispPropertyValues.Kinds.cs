@@ -137,6 +137,9 @@ namespace OpenCAD2D.Lisp
                 case DxfEllipse ellipse:
                     Ellipse(table, ellipse);
                     break;
+                case DxfHelix helix:
+                    Helix(table, helix);
+                    break;
                 case DxfSpline spline:
                     Spline(table, spline);
                     break;
@@ -554,6 +557,79 @@ namespace OpenCAD2D.Lisp
             t.Point("EndPoint", "End", () => Open(false));
             t.Real("Area", "Area", () => LispDrawing.AreaOf(e) ?? throw Fail());
             Plane(t, e, () => e.Normal, null, null);
+        }
+
+        // A helix, its properties named as AutoCAD 2021 dumps AcDbHelix; a value the helix refuses fails.
+        private void Helix(Table t, DxfHelix e)
+        {
+            void Set(string label, Func<DxfHelix, bool> edit)
+            {
+                if (!edit((DxfHelix)e.Clone()))
+                {
+                    throw Fail();
+                }
+
+                Change<DxfHelix>(e, label, x => edit(x));
+            }
+
+            void Value(string label, double v, Action<DxfHelix, double> set) =>
+                Set(label, h => CadHelix.TrySet(h, x => set(x, v)));
+
+            t.Point(
+                "AxisVector",
+                null,
+                () => new GeoPoint3(e.AxisVector.X, e.AxisVector.Y, e.AxisVector.Z),
+                p => Set("AxisVector", h => CadHelix.TrySetAxis(h, new GeoVector3(p.X, p.Y, p.Z)))
+            );
+            t.Real(
+                "BaseRadius",
+                "Base Radius",
+                () => e.BaseRadius,
+                v => Value("Base Radius", v, (x, n) => x.BaseRadius = n)
+            );
+            t.Add(
+                "Constrain",
+                "AcDbHelix::ConstrainType",
+                "Constrain",
+                () => (int)e.Constrain,
+                v =>
+                {
+                    int kind = Within(Whole(v), 0, 2);
+                    Change<DxfHelix>(e, "Constrain", x => x.Constrain = (DxfHelixConstraint)kind);
+                }
+            );
+            t.Real("Height", "Height", () => e.Height, v => Set("Height", h => CadHelix.TrySetHeight(h, v)));
+            t.Point(
+                "Position",
+                "Position",
+                () => e.AxisBasePoint,
+                p => Set("Position", h => CadHelix.TrySet(h, x => x.AxisBasePoint = p))
+            );
+            t.Point("StartPoint", "Start", () => e.StartPoint);
+            t.Point("EndPoint", "End", () => e.EndPoint);
+            t.Real("StartParam", null, () => e.StartParam);
+            t.Real("EndParam", null, () => e.EndParam);
+            t.Real(
+                "TopRadius",
+                "Top Radius",
+                () => e.TopRadius,
+                v => Value("Top Radius", v, (x, n) => x.TopRadius = n)
+            );
+            t.Real("TotalLength", "Total length", () => e.GetDistanceAtParameter(e.EndParam));
+            t.Real(
+                "TurnHeight",
+                "Turn Height",
+                () => e.TurnHeight,
+                v => Value("Turn Height", v, (x, n) => x.TurnHeight = n)
+            );
+            t.Real("TurnSlope", "Turn Slope", () => Math.Atan2(e.TopRadius - e.BaseRadius, e.Height));
+            t.Real("Turns", "Turns", () => e.Turns, v => Set("Turns", h => CadHelix.TrySetTurns(h, v)));
+            t.Flag(
+                "Twist",
+                "Counterclockwise",
+                () => e.CounterClockwise,
+                on => Change<DxfHelix>(e, "Counterclockwise", x => x.CounterClockwise = on)
+            );
         }
 
         private void Spline(Table t, DxfSpline e)
@@ -1038,11 +1114,14 @@ namespace OpenCAD2D.Lisp
                 v => Modes(horizontal, Whole(v))
             );
             t.Add("Justify", "AcDbText::AcTextAlignment", "Justify", () => justify, v => Justify(Whole(v)));
+            // Read only on aligned and fitted words, whose two points say the angle, as AutoCAD 2021 has it.
             t.Real(
                 "Rotation",
                 "Rotation",
                 () => ShownRotation(e, e.Rotation),
-                v => Change<DxfDBText>(e, "Rotation", x => x.Rotation = CadUnits.NormalizeAngle(v), places: true)
+                e.HorizontalMode == DxfTextHorizontalMode.TextAlign || e.HorizontalMode == DxfTextHorizontalMode.TextFit
+                    ? (Action<double>)null
+                    : v => Change<DxfDBText>(e, "Rotation", x => x.Rotation = CadUnits.NormalizeAngle(v), places: true)
             );
             t.Text("TextString", "AcString", attribute ? null : "Contents", () => e.TextString, v => SetWords(e, v));
             t.Id(

@@ -4373,6 +4373,11 @@ namespace OpenCAD2D
                             Draw(part, frame, list, handle, shown);
                         }
                     }
+                    else
+                    {
+                        // One the library gives no loops of, as a region edged by a spline, is drawn by its edges, as a solid.
+                        DrawSolid(region, frame, list, style, handle, layerName);
+                    }
 
                     return;
                 case DxfTolerance tolerance:
@@ -4603,6 +4608,34 @@ namespace OpenCAD2D
                     if (list.Items[i] is DisplayPolyline2 poly)
                     {
                         poly.SnapMeta = meta;
+                    }
+                }
+            }
+
+            // A helix is drawn as its spline; CEN takes the centre of its base and MID the point half way along its length,
+            // which a raised one has elsewhere than half way round what is seen from above.
+            if (entity is DxfHelix helix)
+            {
+                GeoPoint2 Seen(GeoPoint3 point)
+                {
+                    if (lifting != null)
+                    {
+                        point = lifting.Transform(point);
+                        return new GeoPoint2(point.X, point.Y);
+                    }
+
+                    point = projection == null ? point : projection.Transform(point);
+                    return new GeoPoint2(under.X(point.X, point.Y), under.Y(point.X, point.Y));
+                }
+
+                for (int i = beforeShapes; i < list.Count; i++)
+                {
+                    // A helix of no data has no spline, and neither point.
+                    if (list.Items[i] is DisplayPolyline2 poly && poly.SnapMeta?.Spline != null)
+                    {
+                        double half = helix.GetDistanceAtParameter(helix.EndParam) / 2.0;
+                        poly.SnapMeta.Spline.Middle = Seen(helix.GetPointAtDist(half));
+                        poly.SnapMeta.HelixCenter = Seen(helix.AxisBasePoint);
                     }
                 }
             }
@@ -7031,12 +7064,7 @@ namespace OpenCAD2D
 
         private void MeasureFit(DxfDBText text, FitMeasure measure)
         {
-            if (
-                text.IsDefaultAlignment
-                || text.IsMirroredInX
-                || text.IsMirroredInY
-                || IsVerticalShx(Style(measure.StyleName))
-            )
+            if (text.IsDefaultAlignment || IsVerticalShx(Style(measure.StyleName)))
             {
                 return;
             }
@@ -7066,6 +7094,10 @@ namespace OpenCAD2D
                 {
                     fitted.VerticalMode = DxfTextVerticalMode.TextBase;
                 }
+
+                // AutoCAD 2021 fits backwards and upside-down words too: their width is that of the words read straight.
+                fitted.IsMirroredInX = false;
+                fitted.IsMirroredInY = false;
 
                 if (fitted.IsMeasured)
                 {

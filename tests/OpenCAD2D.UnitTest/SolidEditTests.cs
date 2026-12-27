@@ -369,7 +369,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Explode_OfAnInsertScaledUnevenly_LeavesItAndSaysWhatItWouldLose()
+        public void Explode_OfAnInsertOfSolidsScaledUnevenly_LeavesItAsAutoCadDoes()
         {
             CadCommandSession session = Start();
             string solid = Bodies(session.Document.ModelSpace.Block, "3DSOLID")[0].Handle;
@@ -379,7 +379,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "EXPLODE", new[] { insert }, Enter);
 
-            Assert.Contains(session.History, line => line.Contains("cannot be exploded (3DSOLID 1)"));
+            Assert.Contains("Cannot explode that block.", session.History);
             Assert.Single(session.Document.ModelSpace.Block.OfType<DxfBlockReference>());
         }
 

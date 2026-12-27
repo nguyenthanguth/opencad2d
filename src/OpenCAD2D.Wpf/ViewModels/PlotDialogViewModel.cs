@@ -142,21 +142,7 @@ namespace OpenCAD2D.Wpf
                 .Where(p => p != null && p.IsPixels && !p.IsCustomChoice)
                 .ToList();
 
-            var devices = new List<PlotDeviceRow>
-            {
-                new PlotDeviceRow("None", string.Empty, false, false),
-                new PlotDeviceRow(CadPlotSettings.PdfDevice, "built in, vector", true, false),
-                new PlotDeviceRow(CadPlotSettings.PngDevice, "built in, raster", true, false),
-                new PlotDeviceRow(CadPlotSettings.JpgDevice, "built in, raster", true, false),
-            };
-
-            bool first = true;
-
-            foreach (IPlotPrinter printer in _printers)
-            {
-                devices.Add(new PlotDeviceRow(printer.Name, PlotDeviceText.Hint(printer), true, first, printer));
-                first = false;
-            }
+            List<PlotDeviceRow> devices = DeviceRows(_printers);
 
             Devices = devices;
             _mmPaper = _settings.Paper.IsPixels || _settings.IsPrinter ? CadPaper.Default : _settings.Paper;
@@ -1416,6 +1402,28 @@ namespace OpenCAD2D.Wpf
         /// <summary>The Page setup list: &lt;None&gt;, then the drawing's by name.</summary>
         private IReadOnlyList<string> PageSetupList() =>
             new[] { NoPageSetup }.Concat(CadPlotSettings.PageSetupNames(Document, Space)).ToList();
+
+        /// <summary>The rows of a list of plotters: None greyed, OpenCAD2D PDF, PNG and JPG, then the printers of Windows.</summary>
+        internal static List<PlotDeviceRow> DeviceRows(IEnumerable<IPlotPrinter> printers)
+        {
+            var devices = new List<PlotDeviceRow>
+            {
+                new PlotDeviceRow("None", string.Empty, false, false),
+                new PlotDeviceRow(CadPlotSettings.PdfDevice, "built in, vector", true, false),
+                new PlotDeviceRow(CadPlotSettings.PngDevice, "built in, raster", true, false),
+                new PlotDeviceRow(CadPlotSettings.JpgDevice, "built in, raster", true, false),
+            };
+
+            bool first = true;
+
+            foreach (IPlotPrinter printer in printers)
+            {
+                devices.Add(new PlotDeviceRow(printer.Name, PlotDeviceText.Hint(printer), true, first, printer));
+                first = false;
+            }
+
+            return devices;
+        }
 
         /// <summary>The printer of Windows of a name, letters of either case the same; null for none, or a plotter of the presenter's own.</summary>
         private IPlotPrinter PrinterNamed(string name) =>

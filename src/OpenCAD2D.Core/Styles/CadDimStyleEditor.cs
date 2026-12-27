@@ -877,7 +877,7 @@ namespace OpenCAD2D
             values != null && values.TryGetValue(AnnotativeKey, out object flag) && flag is bool on ? on : fallback;
 
         /// <summary>Makes a style annotative or not, as the Fit tab's Annotative box does: the style's extended data AcadAnnotative, written where it is not there and taken out where it is.</summary>
-        private static void SetAnnotative(DxfDimStyleTableRecord style, bool annotative)
+        internal static void SetAnnotative(DxfDimStyleTableRecord style, bool annotative)
         {
             DxfAnnotativeStates now = style.Annotative;
 
@@ -1195,7 +1195,7 @@ namespace OpenCAD2D
         /// order of the blocks. <paramref name="reading"/> gets, each with the block that holds it, those dimensions and the
         /// leaders and tolerances that name the style or a child of it: every entity that is drawn from the style.
         /// </summary>
-        private static List<DxfDimension> Dimensions(
+        internal static List<DxfDimension> Dimensions(
             CadDocument document,
             string style,
             List<KeyValuePair<DxfBlockTableRecord, DxfEntity>> reading

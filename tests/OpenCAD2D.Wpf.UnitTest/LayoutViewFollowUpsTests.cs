@@ -66,7 +66,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             using (var folder = new TestFolder())
             {
-                var db = new DxfDatabase("AC1027");
+                var db = new DxfDatabase("AC1027") { Measurement = DxfMeasurementValue.English };
                 DxfLayout layout1 = db.Layouts.Single(l => l.LayoutName == "Layout1");
                 layout1.BlockTableRecord.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1000, 500, 0)));
                 string path = folder.Write("paper-outside.dxf", db);
@@ -267,7 +267,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(131.5, sampleModel.View.CenterY, 6);
 
                 // Unconfigured imperial layout: first visit -> SaveAs DXF -> reopen preserves 8.993 @ (5.25, 4.0).
-                string blankPath = folder.Write("blank-roundtrip.dxf", new DxfDatabase("AC1027"));
+                string blankPath = folder.Write(
+                    "blank-roundtrip.dxf",
+                    new DxfDatabase("AC1027") { Measurement = DxfMeasurementValue.English }
+                );
                 string savedPath = Path.Combine(Path.GetDirectoryName(blankPath), "blank-visited.dxf");
                 var visitModel = new MainViewModel();
                 visitModel.SetCanvasSize(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);

@@ -39,6 +39,23 @@ namespace OpenCAD2D
                 NumDashes = from.NumDashes,
             };
 
+            Pattern(target, source, from, made);
+            target.LinetypeTable.Add(made);
+            return true;
+        }
+
+        /// <summary>
+        /// Writes a linetype's dashes into another, which has as many: their lengths, and for a dash of a text or a shape its
+        /// text or shape number, the text style it is drawn in (copied where the target has none of the name), scale, rotation,
+        /// offset and turn from the x axis; and the length of the pattern.
+        /// </summary>
+        internal static void Pattern(
+            DxfDatabase target,
+            DxfDatabase source,
+            DxfLinetypeTableRecord from,
+            DxfLinetypeTableRecord made
+        )
+        {
             for (int i = 0; i < made.NumDashes; i++)
             {
                 made.SetDashLengthAt(i, from.DashLengthAt(i));
@@ -76,8 +93,6 @@ namespace OpenCAD2D
             }
 
             made.PatternLength = from.PatternLength;
-            target.LinetypeTable.Add(made);
-            return true;
         }
 
         /// <summary>Copies a text style: its font file, big font, height, width factor, oblique angle, flags and font.</summary>

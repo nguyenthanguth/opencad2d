@@ -63,6 +63,8 @@ for folder in Fonts Hatches Linetypes; do
     cp -r "$built/$folder" "$lib/$folder"
 done
 cp "$root/LICENSE" "$project/LICENSE"
+# The wheel ships SkiaSharp and the code of others inside GeometryHelper.dll: their notices go with it.
+cp "$root/src/OpenCAD2D.Core/THIRD-PARTY-NOTICES.md" "$project/THIRD-PARTY-NOTICES.md"
 
 # `build` lives in its own venv, made once and kept; hatchling is fetched by the isolated build.
 mkdir -p "$out"

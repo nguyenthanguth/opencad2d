@@ -113,7 +113,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets the folders a drawing's fonts start with: none. SHX fonts are read from the folders
         /// the user adds in Global settings' Folder preference, then from the Fonts folder beside OpenCAD2D.Core.dll and its subfolders; a TrueType file is looked for in the Fonts folder of Windows as
-        /// well, last. The drawing's own folder is not looked in, and nor are AutoCAD's Fonts folders.
+        /// well, last. The folder of the drawing is looked in before them all, as AutoCAD 2021 looks there first; AutoCAD's Fonts folders are not.
         /// </summary>
         public static IReadOnlyList<string> DefaultFolders { get; } = Array.Empty<string>();
 
@@ -267,12 +267,19 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Finds a font's file: the path as written where it is a full path that is there, else its file name in
-        /// <see cref="Folders"/> and then the Fonts folder beside the dll, <c>.shx</c> added to a name of no extension (txt is txt.shx); a TrueType
+        /// The folders a drawing's font files are looked for in, in order: its own, where it has one, then
+        /// <see cref="FontFolders"/>.
+        /// </summary>
+        internal IEnumerable<string> FoldersFor(string drawingFolder) =>
+            string.IsNullOrWhiteSpace(drawingFolder) ? FontFolders : new[] { drawingFolder }.Concat(FontFolders);
+
+        /// <summary>
+        /// Finds a font's file: the path as written where it is a full path that is there, else its file name in the drawing's
+        /// folder, then in <see cref="Folders"/> and then the Fonts folder beside the dll, <c>.shx</c> added to a name of no extension (txt is txt.shx); a TrueType
         /// file (.ttf, .ttc, .otf) last in the Fonts folder of Windows, as the system's fonts.
         /// </summary>
         /// <param name="name">The font's name or file.</param>
-        /// <param name="drawingFolder">The drawing's folder; not looked in, kept for the callers' sake.</param>
+        /// <param name="drawingFolder">The drawing's folder, looked in first; null for a drawing not saved yet.</param>
         /// <returns>The full path, or null where no folder has it.</returns>
         public string Locate(string name, string drawingFolder)
         {
@@ -282,7 +289,7 @@ namespace OpenCAD2D
             {
                 if (!_paths.TryGetValue(key, out string path))
                 {
-                    path = Search((name ?? string.Empty).Trim());
+                    path = Search((name ?? string.Empty).Trim(), drawingFolder);
                     _paths.Add(key, path);
                 }
 
@@ -650,7 +657,8 @@ namespace OpenCAD2D
                 !substituted && !isFamily,
                 styleBold,
                 styleItalic,
-                !isFamily || substituted
+                !isFamily || substituted,
+                installedOnly: !isFamily && !substituted && Replacement.Length > 0
             );
 
             // A style's font of no extension with no SHX file of the name is the typeface of the name.
@@ -667,7 +675,7 @@ namespace OpenCAD2D
                 && !substituted
                 && ExtensionOf(named).Length == 0
                 && !CadCommands.IsKnownAutoCadShx(named)
-                && FamilyFile(named, styleBold, styleItalic) is string file
+                && FamilyFile(named, drawingFolder, styleBold, styleItalic) is string file
             )
             {
                 face = new CadFontFace(file, null, null, null, styleBold, styleItalic);
@@ -813,7 +821,8 @@ namespace OpenCAD2D
             bool shxOnly,
             bool bold,
             bool italic,
-            bool shxFirst = true
+            bool shxFirst = true,
+            bool installedOnly = false
         )
         {
             if (IsBuiltIn(name))
@@ -827,6 +836,16 @@ namespace OpenCAD2D
             {
                 string path = Locate(name, drawingFolder);
                 string bare = BareNameOf(name);
+
+                // AutoCAD 2021 draws a TrueType file Windows has not installed in its replacement, though it lies beside the
+                // drawing, and the library measures it so: it is not drawn from the file, only in an installed family of its name.
+                if (installedOnly && path != null && !IsInstalled(path))
+                {
+                    return _familyExists?.Invoke(bare) == true
+                        ? new CadFontFace(name, null, null, null, bold, italic)
+                        : null;
+                }
+
                 return path != null ? new CadFontFace(path, null, null, null, bold, italic)
                     : HasFamily(bare) ? new CadFontFace(name, null, null, null, bold, italic)
                     : null;
@@ -852,7 +871,7 @@ namespace OpenCAD2D
             // A typeface Windows has not, but a font file in the folders does: drawn from that file.
             if (!shxOnly && family && extension != ".shx" && _familyExists != null)
             {
-                string file = FamilyFile(name, bold, italic);
+                string file = FamilyFile(name, drawingFolder, bold, italic);
 
                 if (file != null)
                 {
@@ -863,6 +882,18 @@ namespace OpenCAD2D
             return !shxOnly && family && extension != ".shx" && HasFamily(name)
                 ? new CadFontFace(name, null, null, null, bold, italic)
                 : null;
+        }
+
+        // Whether Windows has installed a font file, by its name alone: in its Fonts folder or the user's own. True where there
+        // is no such folder, outside Windows.
+        private static bool IsInstalled(string path)
+        {
+            string machine = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+            string user = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string file = Path.GetFileName(path);
+            return machine.Length == 0
+                || File.Exists(Path.Combine(machine, file))
+                || (user.Length > 0 && File.Exists(Path.Combine(user, "Microsoft", "Windows", "Fonts", file)));
         }
 
         internal static bool IsTrueTypeFile(string extension) =>
@@ -884,21 +915,16 @@ namespace OpenCAD2D
             return dot >= start ? name.Substring(start, dot - start) : name.Substring(start);
         }
 
-        /// <summary>The font file whose family is a name, in <see cref="Folders"/> and then the Fonts folder beside the dll and its subfolders; null where none is.</summary>
-        private string FamilyFile(string family, bool bold, bool italic)
+        /// <summary>The font file whose family is a name, in the drawing's folder, <see cref="Folders"/> and then the Fonts folder beside the dll and its subfolders; null where none is.</summary>
+        private string FamilyFile(string family, string drawingFolder, bool bold, bool italic)
         {
-            string key = family + (bold ? "|1" : "|0") + (italic ? "1" : "0");
+            string key = family + (bold ? "|1" : "|0") + (italic ? "1" : "0") + "|" + drawingFolder;
 
             lock (_families)
             {
                 if (!_families.TryGetValue(key, out string path))
                 {
-                    path = CadFontFiles.Find(
-                        Folders.Concat(_roots.SearchFoldersOf(CadSupportKind.Fonts)),
-                        family,
-                        bold,
-                        italic
-                    );
+                    path = CadFontFiles.Find(FoldersFor(drawingFolder), family, bold, italic);
                     _families.Add(key, path);
                 }
 
@@ -919,7 +945,7 @@ namespace OpenCAD2D
             && !CadCommands.IsKnownAutoCadShx(name)
             && _familyExists?.Invoke(name) == true;
 
-        private string Search(string name)
+        private string Search(string name, string drawingFolder)
         {
             if (name.Length == 0)
             {
@@ -949,11 +975,7 @@ namespace OpenCAD2D
                 bool trueType = IsTrueTypeFile(extension);
                 string system = trueType ? Environment.GetFolderPath(Environment.SpecialFolder.Fonts) : null;
 
-                foreach (
-                    string folder in Folders
-                        .Concat(_roots.SearchFoldersOf(CadSupportKind.Fonts))
-                        .Concat(new[] { system })
-                )
+                foreach (string folder in FoldersFor(drawingFolder).Concat(new[] { system }))
                 {
                     string path = string.IsNullOrWhiteSpace(folder) ? null : Path.Combine(folder, file);
 

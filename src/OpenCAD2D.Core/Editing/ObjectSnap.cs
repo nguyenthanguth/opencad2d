@@ -2057,6 +2057,19 @@ namespace OpenCAD2D
                 }
             }
 
+            if (!inside && meta?.HelixCenter is GeoPoint2 axis && Has(CadSnapModes.Center))
+            {
+                if ((!SnapOnHit && item.BlockClip == null) || under)
+                {
+                    Near(near, CadSnapKind.Center, axis, item.Handle, cursor, aperture);
+                }
+
+                if (under)
+                {
+                    onObject.Add(new Candidate(CadSnapKind.Center, axis, item.Handle, (axis - cursor).Length));
+                }
+            }
+
             if (!inside && snapEllipse != null)
             {
                 AddEllipseSnaps(

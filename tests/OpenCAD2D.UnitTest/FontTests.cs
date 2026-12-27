@@ -460,7 +460,7 @@ namespace OpenCAD2D.UnitTest
         // ---- Fonts found, replaced and substituted
 
         [Fact]
-        public void AFontIsLookedForInTheFoldersInOrder_OfAnyCase_AndNotInTheDrawingsFolder()
+        public void AFontIsLookedForInTheDrawingsFolderFirst_ThenInTheFoldersInOrder_OfAnyCase()
         {
             using (var second = new FontFolder())
             using (var drawing = new FontFolder())
@@ -481,9 +481,16 @@ namespace OpenCAD2D.UnitTest
                     StringComparer.OrdinalIgnoreCase
                 );
                 drawing.Write("three.shx", ShxFiles.Unifont());
-                Assert.Null(fonts.Locate("three.shx", drawing.FullPath));
+                // AutoCAD 2021 looks in the drawing's folder first.
                 Assert.Equal(
-                    Path.Combine(_folder.FullPath, "one.shx"),
+                    Path.Combine(drawing.FullPath, "three.shx"),
+                    fonts.Locate("three.shx", drawing.FullPath),
+                    StringComparer.OrdinalIgnoreCase
+                );
+                Assert.Null(fonts.Locate("three.shx", null));
+                drawing.Write("one.shx", ShxFiles.Unifont());
+                Assert.Equal(
+                    Path.Combine(drawing.FullPath, "one.shx"),
                     new CadFonts(fonts.Folders, null, null).Locate("one", drawing.FullPath),
                     StringComparer.OrdinalIgnoreCase
                 );

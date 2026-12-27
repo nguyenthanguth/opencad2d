@@ -573,6 +573,40 @@ namespace OpenCAD2D.Mcp.UnitTest
             };
 
         [Fact]
+        public async Task Cad_standards_associates_reports_and_fixes()
+        {
+            var file = new DxfDatabase("AC1032");
+            file.LayerTable.Add(new DxfLayerTableRecord { Name = "PARTS", ColorIndex = 3 });
+            string path = Path.Combine(TestFolder.Make("dws"), "office.dws");
+            file.Save(path);
+            await using McpHarness harness = await Plate("dwsplate");
+
+            JsonNode report = await harness.CallAsync(
+                "cad_standards",
+                ("action", "associate"),
+                ("files", new[] { path })
+            );
+
+            JsonArray problems = report["problems"].AsArray();
+            Assert.NotEmpty(problems);
+            Assert.Contains(problems, p => (string)p["problem"] == "name" && p["recommended"] == null);
+            int number = (int)problems.First(p => (string)p["type"] == "layer" && (string)p["name"] != "0")["number"];
+            JsonNode fixedOne = await harness.CallAsync(
+                "cad_standards",
+                ("action", "fix"),
+                ("problem", number),
+                ("replacement", "PARTS")
+            );
+
+            Assert.Equal(1, (int)fixedOne["fixed"]);
+            Assert.Equal(problems.Count - 1, fixedOne["problems"].AsArray().Count);
+            Assert.Contains(
+                "There is no problem of that number.",
+                await harness.FailAsync("cad_standards", ("action", "fix"), ("problem", 99))
+            );
+        }
+
+        [Fact]
         public async Task Check_standard_scores_the_drawing_and_lists_what_breaks_a_rule()
         {
             await using McpHarness harness = await Plate("check");
