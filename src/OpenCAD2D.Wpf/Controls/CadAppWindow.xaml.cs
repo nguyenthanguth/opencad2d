@@ -90,12 +90,22 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// How far a maximised window reaches past its monitor on every side, in device-independent units: the resize frame and
         /// the padded border Windows gives a window at its monitor's scale, 4 and 4 pixels at 96 dpi and 6 and 6 at 144, both 8.
+        /// On a Windows older than 10 1607, which has no scale of each monitor to ask by, 7.
         /// </summary>
         internal static double ResizeBorder(DpiScale dpi)
         {
             double scale = dpi.DpiScaleX > 0.0 ? dpi.DpiScaleX : 1.0;
             uint perInch = (uint)Math.Round(96.0 * scale);
-            return (GetSystemMetricsForDpi(SizeFrame, perInch) + GetSystemMetricsForDpi(PaddedBorder, perInch)) / scale;
+
+            try
+            {
+                return (GetSystemMetricsForDpi(SizeFrame, perInch) + GetSystemMetricsForDpi(PaddedBorder, perInch))
+                    / scale;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                return 7.0;
+            }
         }
 
         /// <inheritdoc/>

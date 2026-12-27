@@ -1339,7 +1339,7 @@ namespace OpenCAD2D
 
             if (takes != null)
             {
-                var places = new CadDrawPlaces(space, CadDrawPlaces.Inherits(c.Session));
+                var places = new CadDrawPlaces(space, CadDrawPlaces.Inherits(c.Session), once: true);
                 places.Above(s.Document.FindEntity(takes.Handle), new[] { added });
                 places.Finish(s);
             }

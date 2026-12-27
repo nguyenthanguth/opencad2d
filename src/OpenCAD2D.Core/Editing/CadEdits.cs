@@ -404,7 +404,7 @@ namespace OpenCAD2D
                     copies.Add(copy);
                 }
 
-                var places = new CadDrawPlaces(space, CadDrawPlaces.Inherits(session));
+                var places = new CadDrawPlaces(space, CadDrawPlaces.Inherits(session), once: true);
                 places.Above(s.Document.FindEntity(handle), copies);
                 places.Finish(s);
 

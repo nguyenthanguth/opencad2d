@@ -596,10 +596,10 @@ namespace OpenCAD2D
                     made.Add(converted.Handle);
 
                     // AutoCAD 2021 gives the polyline the line's place at every DRAWORDERCTL.
-                    var places = new CadDrawPlaces(space, true);
+                    var places = new CadDrawPlaces(space, true, once: true);
                     places.Above(curve, new[] { converted });
-                    curve.Erase();
                     places.Finish(s);
+                    curve.Erase();
                 }
             });
 

@@ -142,6 +142,9 @@ namespace OpenCAD2D
         /// </summary>
         internal Func<double> EditClimb { get; set; }
 
+        /// <summary>The last write of a draw order that put new objects above one object, by which its display list is patched.</summary>
+        internal CadDrawPlaced Placed { get; set; }
+
         /// <summary>The message used when a save, export, or plot to a file is refused during a dry run.</summary>
         internal const string DryRunRefusal =
             "Saving, exporting, or plotting to a file is not allowed during a dry run.";

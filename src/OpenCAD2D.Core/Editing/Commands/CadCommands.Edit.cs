@@ -1130,11 +1130,18 @@ namespace OpenCAD2D
 
                     if (place == null)
                     {
-                        place = new CadDrawPlaces(space, takes);
+                        place = new CadDrawPlaces(space, takes, once: parts.Count == 1);
                         places.Add(new KeyValuePair<string, CadDrawPlaces>(space.Name, place));
                     }
 
                     place.Above(entity, pieces);
+
+                    // One object's pieces are placed while it is there still.
+                    if (parts.Count == 1)
+                    {
+                        place.Finish(s);
+                    }
+
                     CadDimAssociation.ReleaseBeforeErase(entity);
                     Lisp.LispDrawing.NoteErased(s.Document, space.Block, new[] { entity });
                     entity.Erase();

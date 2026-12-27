@@ -4218,7 +4218,8 @@ namespace OpenCAD2D
                     : null;
                 DxfEntity keptFirst = target;
 
-                CadDrawPlaces places = c.Places ?? new CadDrawPlaces(space, CadDrawPlaces.Inherits(c.Session));
+                CadDrawPlaces places = c.Places
+                    ?? new CadDrawPlaces(space, CadDrawPlaces.Inherits(c.Session), once: true);
 
                 // Pieces that take the object's place, where it goes and they are all new.
                 if (!inPlace)
@@ -4229,6 +4230,12 @@ namespace OpenCAD2D
                     }
 
                     places.Above(target, kept);
+
+                    // One cut writes its places now, the object still there; it is erased below.
+                    if (c.Places == null)
+                    {
+                        places.Finish(s);
+                    }
                 }
 
                 if (inPlace && !(target is DxfLine || target is DxfArc || target is DxfRay))
@@ -5001,7 +5008,7 @@ namespace OpenCAD2D
 
                 // The box of a ray holds the whole drawing: what is in it is every handle drawn, kept while the drawing is,
                 // and not asked of 6 million items again at each move of the cursor.
-                if (cache != null && !extendEdges && Holds(box, c.Document.GetDisplay(c.Space).Bounds))
+                if (cache != null && !extendEdges && box.Contains(c.Document.GetDisplay(c.Space).Bounds))
                 {
                     handles.UnionWith(cache.Drawn(c, box));
                     items = Array.Empty<DisplayItem2>();
@@ -5048,12 +5055,6 @@ namespace OpenCAD2D
 
             return found;
         }
-
-        private static bool Holds(DisplayBox outer, DisplayBox inner) =>
-            outer.MinX <= inner.MinX
-            && outer.MinY <= inner.MinY
-            && outer.MaxX >= inner.MaxX
-            && outer.MaxY >= inner.MaxY;
 
         /// <summary>
         /// The edges a straight run from <paramref name="origin"/> along <paramref name="way"/> may meet, each with its place

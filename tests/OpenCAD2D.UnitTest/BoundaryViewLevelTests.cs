@@ -259,6 +259,35 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(follows ? 10.0 : 0.0, hatch.GeometricExtents.Min.X, 3);
         }
 
+        [Theory]
+        // Through a viewport AutoCAD measures by the viewport's VIEWSIZE and its own height in pixels (MSPACE's SCREENSIZE):
+        // here a viewport 300 pixels high on a canvas of 600, showing 200, so half a pixel is 0.333.
+        [InlineData(0.3, true)]
+        [InlineData(0.37, false)]
+        public void ThroughAViewportTheHalfPixelIsOfTheViewportsOwnPixels(double rise, bool taken)
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "viewport.dxf");
+
+            foreach (DxfEntity entity in Square(100, rise))
+            {
+                document.Database.ModelSpace.AppendEntity(entity);
+            }
+
+            CadSpace layout = document.Spaces.First(s => !s.IsModel);
+            CadCommandSession session = Session(document);
+            Assert.True(document.ShowSpace(layout).Succeeded);
+            session.View = new CadView(800, 600);
+            Run(session, "MVIEW", P(0, 0), P(200, 150));
+            DxfViewport viewport = layout.Block.OfType<DxfViewport>().Last();
+            document.WorkThrough(viewport.Handle, "MSPACE");
+            session.View.ZoomToHeight(100, 75, 300);
+            Run(session, "ZOOM", "C", P(50, 50), "200");
+
+            Run(session, "-HATCH", "P", "S", P(50, 50), Enter);
+
+            Assert.Equal(taken, All<DxfHatch>(document.ModelSpace).Count > 0);
+        }
+
         [Fact]
         public void APickWithNoCommandKeepsTheRuleOfNoView()
         {

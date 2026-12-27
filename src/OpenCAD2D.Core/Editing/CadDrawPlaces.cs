@@ -10,7 +10,9 @@ namespace OpenCAD2D
     /// do: a line broken under a hatch gives a second piece that lies under the hatch as well, just above the line it was part
     /// of. Objects made are noted with <see cref="Above"/> while the object they take the place of is still in the
     /// drawing, and <see cref="Finish"/> gives the block the order once, since the order is read and written whole: the
-    /// pieces of a fence that trims 100 lines are noted edit by edit and written together.
+    /// pieces of a fence that trims 100 lines are noted edit by edit and written together. An edit of one object is finished
+    /// while that object is still there: its pieces are moved above it without the order being read, and the display list
+    /// is told where they went (<see cref="CadDrawPlaced"/>).
     /// </summary>
     internal sealed class CadDrawPlaces
     {
@@ -18,6 +20,7 @@ namespace OpenCAD2D
 
         private readonly CadSpace _space;
         private readonly bool _takes;
+        private readonly bool _once;
 
         // The handles are those read as an object is noted: an object a later edit erases has none to give.
         private readonly List<KeyValuePair<string, DxfEntity>> _originals = new List<KeyValuePair<string, DxfEntity>>();
@@ -30,10 +33,14 @@ namespace OpenCAD2D
         /// <summary>Starts the places of one edit.</summary>
         /// <param name="space">The space the objects are made in.</param>
         /// <param name="takes">Whether new objects take places; otherwise nothing is noted and they stay on top.</param>
-        internal CadDrawPlaces(CadSpace space, bool takes)
+        /// <param name="once">
+        /// Whether the edit takes the place of one object alone and calls <see cref="Finish"/> before it erases it.
+        /// </param>
+        internal CadDrawPlaces(CadSpace space, bool takes, bool once = false)
         {
             _space = space;
             _takes = takes;
+            _once = once;
         }
 
         /// <summary>Whether DRAWORDERCTL has its 2, draw order inheritance, which it has as it comes.</summary>
@@ -62,7 +69,7 @@ namespace OpenCAD2D
             }
 
             // Read before the first object noted is erased, so that it has its place still.
-            if (_drawn == null)
+            if (_drawn == null && !_once)
             {
                 DxfDrawOrderTable table = _space.Block.DrawOrderTable;
                 _drawn = (table != null ? table.GetFullDrawOrder() : (IEnumerable<DxfEntity>)_space.Block)
@@ -86,6 +93,14 @@ namespace OpenCAD2D
         {
             if (_originals.Count == 0)
             {
+                return;
+            }
+
+            if (_once)
+            {
+                Place(s, _originals[0].Value, _after[_originals[0].Key].ConvertAll(piece => piece.Value));
+                _originals.Clear();
+                _after.Clear();
                 return;
             }
 
@@ -148,6 +163,44 @@ namespace OpenCAD2D
                 order.SetFullDrawOrder(ordered);
             }
 
+            Record(s);
+        }
+
+        // One object, still there: moved over without the order being read, which costs as much again among 100,000 objects.
+        private void Place(CadEditScope s, DxfEntity original, List<DxfEntity> made)
+        {
+            DxfDrawOrderTable table = _space.Block.DrawOrderTable;
+
+            // With no table the order is the block's, the new objects at its end: the object just before them is on top already.
+            if (table == null)
+            {
+                var entities = _space.Block.EntitySpace;
+                int at = entities == null ? -1 : entities.Count - made.Count - 1;
+
+                if (at >= 0 && ReferenceEquals(entities[at], original.Item))
+                {
+                    return;
+                }
+            }
+
+            object before = DrawOrderStamp.LineageOf(table);
+            table = table ?? _space.Block.CreateDrawOrderTable();
+            table.MoveAbove(made, original);
+            object after = DrawOrderStamp.LineageOf(table);
+            s.Document.Placed =
+                after == null
+                    ? null
+                    : new CadDrawPlaced(
+                        _space.Block,
+                        before,
+                        after,
+                        original.Handle,
+                        made.ConvertAll(piece => piece.Handle)
+                    );
+            Record(s);
+        }
+
+        private void Record(CadEditScope s) =>
             s.Record(
                 new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order", null, "Above")
                 {
@@ -155,6 +208,48 @@ namespace OpenCAD2D
                     ReordersSpace = true,
                 }
             );
+    }
+
+    /// <summary>
+    /// The last write of a draw order that only put new objects just above one object: the order of the others is as it was,
+    /// so a display list drawn in the order before it is patched, the new runs after that object's.
+    /// </summary>
+    internal sealed class CadDrawPlaced
+    {
+        /// <summary>Notes a write.</summary>
+        /// <param name="block">The block of the space.</param>
+        /// <param name="before">The token of the order before (<see cref="DrawOrderStamp.LineageOf"/>); null with no table.</param>
+        /// <param name="after">The token of the order written.</param>
+        /// <param name="original">The handle of the object the new ones were put above.</param>
+        /// <param name="made">The handles of the new objects, the back first.</param>
+        internal CadDrawPlaced(
+            DxfBlockTableRecord block,
+            object before,
+            object after,
+            string original,
+            IReadOnlyList<string> made
+        )
+        {
+            Block = block;
+            Before = before;
+            After = after;
+            Original = original;
+            Made = made;
         }
+
+        /// <summary>The block of the space.</summary>
+        internal DxfBlockTableRecord Block { get; }
+
+        /// <summary>The token of the order before the write; null where the block had no table.</summary>
+        internal object Before { get; }
+
+        /// <summary>The token of the order written.</summary>
+        internal object After { get; }
+
+        /// <summary>The handle of the object the new ones were put above.</summary>
+        internal string Original { get; }
+
+        /// <summary>The handles of the new objects, the back first.</summary>
+        internal IReadOnlyList<string> Made { get; }
     }
 }
