@@ -339,6 +339,8 @@ flips across its baseline about the vertical ink midpoint (`txt.shx` `"AB1"` hei
 mirrored in the drawing's plane: their normal stays (0, 0, 1) and they are written backwards (flag 2 of group 71), "ABC"
 at the origin mirrored across x = 100 standing at (200, 0) and across y = 100 at (0, 200) turned 180 degrees, never upside
 down. The attributes of an INSERT already mirrored, whose normal is (0, 0, -1), keep it and are written backwards too.
+At 0 they are kept readable as any other, and an attribute of several lines is mirrored as an MTEXT is: held on the
+other side of its box, its MTEXT still in its plane.
 
 An INSERT is written as AutoCAD 2021's MIRROR writes it, under either MIRRTEXT: its x factor turned the other way, its y
 and z as they were, and turned to its mirrored y axis less a quarter turn. An INSERT at (20, 10) mirrored across y = 100
@@ -378,7 +380,8 @@ the origin where there was none; Zaxis a point on the plane and one on its norma
 on the plane parallel to the view, the XY plane in a plan, `<0,0,0>` by default; XY, YZ and ZX a point on the plane parallel
 to that plane of the UCS, `<0,0,0>` by default. Each object moves as its `TransformBy` mirrors it (a line across the XY plane
 keeps its points and takes the normal (0, 0, -1), a line from (0, 0) to (0, 50) across the YZ plane through (40, 0) runs from
-(80, 0) to (80, 50)), and a hatch follows MIRRHATCH, as it does under MIRROR. The mirror image replaces the source where Yes
+(80, 0) to (80, 50)), and a hatch follows MIRRHATCH, as it does under MIRROR. Across an upright plane the objects move as
+MIRROR moves them, words kept readable with MIRRTEXT 0, as AutoCAD 2021's MIRROR3D keeps them. The mirror image replaces the source where Yes
 is answered, as MIRROR's does. A circle, an arc, a polyline (a heavy POLYLINE too), a leader and a SOLID keep the image of
 their normal, under MIRROR as under MIRROR3D, as AutoCAD 2021 leaves them (probed in its console): a circle across a vertical
 line keeps (0, 0, 1) and across the XY plane takes (0, 0, -1) with its centre where it was; the arrowhead of a leader is
@@ -5733,7 +5736,8 @@ and works in the Block Editor. A command that opens a dialog in AutoCAD asks on 
 - **FLATTEN** puts the objects selected on the XY plane with a normal of +Z and no thickness. A circle tilted by the normal
   (0, 0.6, 0.8) becomes the ellipse of ratio 0.8 that it shows from above, a vertical XLINE or RAY a point, a tilted arc of a
   polyline eight arcs that follow it. A block that is not flat is replaced by a flat copy `NAME-flat-1`, where the copy is
-  flatter in something; where nothing in the block can be flattened the block stays. A tilted reference to a block with
+  flatter in something; where nothing in the block can be flattened the block stays. A level TEXT or attribute whose
+  normal points down is left as it is, its picture unchanged. A tilted reference to a block with
   depth, or one seen edge on or sheared from above, is taken apart. A second FLATTEN of the same objects changes nothing
   (AutoCAD 2021 makes `NAME-flat-1-flat-1`). `Remove hidden lines?` is asked as AutoCAD asks it; a flat drawing has none to
   remove. What it cannot put flat stays as it was and is counted (`2 object(s) could not be flattened.`): a tilted table,
@@ -7227,7 +7231,11 @@ MATCHPROP (MA, PAINTER) takes a single pre-selected object as its source object 
 changed: with Layer alone checked (`MATCHMODE = 2`), a red line matched to a line on Steel goes to Steel and stays red. The special
 properties are copied between compatible kinds: a dimension's, leader's or feature control frame's (`TOLERANCE`) dimension style and `DSTYLE` overrides (clearing old overrides and redrawing dimension targets), a `TEXT`'s, `ATTDEF`'s or `MTEXT`'s text style, height and rotation (plus oblique angle, width factor and group `71` backwards/upside-down mirror flags between `TEXT`/`ATTDEF`, and width, attachment, line spacing style/factor and background mask between `MTEXT` objects; in a drawing opened from a DXF of AutoCAD 2000 the mask goes only to a text that has one), a hatch's pattern, angle and scale
 or spacing and double, or its gradient (name, angle, shift, tint and colours), the destination keeping its origin, a lightweight or heavy 2D polyline's linetype generation, thickness and constant width (written to the header and every `VERTEX` on heavy 2D polylines, leaving target widths unchanged when the source has varying widths), a
-viewport's scale, display on/off state, shade plot mode and frozen layers (without copying display lock), a table's table style and a multileader's style. Material, Shadow display
+viewport's scale, display on/off state, shade plot mode and frozen layers (without copying display lock), a table's table style and a multileader's style. An aligned or fitted `TEXT` or attribute is fitted to its two points again after it, as
+AutoCAD 2021 does: an aligned one takes the width factor and its height is worked out, a fitted one takes the height and
+its width factor is worked out (a `TEXT` 5 high of the width factor 0.5 gives an aligned one 7.729 high the height
+15.459). TEXTEDIT fits such a `TEXT` again too: words 5 high aligned over 60 and typed over with a longer line are given
+a smaller height. Material, Shadow display
 and Center object are greyed in the dialog; Plot style is copied (groups 380 and 390, including `ByLayer`, `ByBlock` and named entries) in a drawing of named plot styles and greyed where plot styles follow
 the colour. MATCHPROP, STYLE (`-STYLE`), DIMSTYLE, PTYPE and BASE can also run transparently (`'MATCHPROP`, `'STYLE`,
 `'DIMSTYLE`, `'PTYPE`, `'BASE`) while another command waits at a non-text prompt; every transparent command (and any AutoLISP

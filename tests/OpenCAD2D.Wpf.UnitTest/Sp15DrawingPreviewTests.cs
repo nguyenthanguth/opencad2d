@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO.Packaging;
 using System.Linq;
 using System.Windows.Media;
@@ -326,6 +328,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 _ = PackUriHelper.UriSchemePack;
 
                 using (var folder = new TestFolder())
+                using (var log = new LogOf(folder.FullPath))
                 {
                     string path = Big(folder, 50, 30.0);
                     MainViewModel main = Shown();
@@ -370,10 +373,103 @@ namespace OpenCAD2D.Wpf.UnitTest
                     );
                     Pump(() => told);
 
-                    Assert.NotNull(gave);
+                    // Empty once on the hosted machine (2026-12-27) and never here: say why where it is so again.
+                    Assert.True(gave != null, "No picture; told: " + told + "; logged: " + log);
                     Assert.NotNull(XrefPreviewCache.Find(key));
                 }
             });
+        }
+
+        [Fact]
+        public void AReadThatFails_TellsTheRowNoPicture_AndSaysWhy()
+        {
+            OnSta(() =>
+            {
+                using (var folder = new TestFolder())
+                using (var log = new LogOf(folder.FullPath))
+                {
+                    string path = Big(folder, 50, 30.0);
+                    MainViewModel main = Shown();
+                    bool told = false;
+                    ImageSource gave = null;
+
+                    // What is thrown on the reading thread outside PreviewOf's own catch: the row was told null, and nothing said.
+                    XrefPreviewCache.Drawing(
+                        path,
+                        main.Document.Fonts,
+                        72,
+                        54,
+                        Dispatcher.CurrentDispatcher,
+                        picture =>
+                        {
+                            gave = picture;
+                            told = true;
+                        },
+                        () => throw new InvalidOperationException("the row is gone")
+                    );
+                    Pump(() => told);
+
+                    Assert.True(told);
+                    Assert.Null(gave);
+                    Assert.Contains("InvalidOperationException: the row is gone", log.ToString());
+                }
+            });
+        }
+
+        [Fact]
+        public void AFileThatIsNoDrawing_SaysWhatWasThrownAndWhere()
+        {
+            using (var folder = new TestFolder())
+            using (var log = new LogOf(folder.FullPath))
+            {
+                string path = folder.WriteText("broken.dwg", "AC1032 and no more");
+
+                Assert.Null(ExternalReferencesViewModel.PreviewOf(path, false, null, 72, 54));
+                Assert.Contains("Exception: ", log.ToString());
+                Assert.Contains("   at ", log.ToString());
+            }
+        }
+
+        /// <summary>What the library's log says of the files of one folder while this lives, whatever thread says it.</summary>
+        private sealed class LogOf : TraceListener
+        {
+            private readonly string _folder;
+            private readonly List<string> _lines = new List<string>();
+
+            public LogOf(string folder)
+            {
+                _folder = folder;
+                Trace.Listeners.Add(this);
+            }
+
+            public override void Write(string message) { }
+
+            public override void WriteLine(string message)
+            {
+                if (message != null && message.Contains(_folder))
+                {
+                    lock (_lines)
+                    {
+                        _lines.Add(message);
+                    }
+                }
+            }
+
+            public override void WriteLine(string message, string category) => WriteLine(message);
+
+            public override string ToString()
+            {
+                lock (_lines)
+                {
+                    return string.Join(Environment.NewLine, _lines);
+                }
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                Trace.Listeners.Remove(this);
+                base.Dispose(disposing);
+            }
         }
     }
 }

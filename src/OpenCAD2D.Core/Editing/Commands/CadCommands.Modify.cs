@@ -3518,6 +3518,7 @@ namespace OpenCAD2D
             joinedAll.Add(entity.Handle);
             alive.Remove(entity);
             s.Record(new CadEditRecord(CadEditRecordKind.Erased, entity.Handle));
+            Lisp.LispDrawing.NoteErased(s.Document, s.Document.WorkingSpace.Block, new[] { (DxfEntity)entity });
             entity.Erase();
         }
 

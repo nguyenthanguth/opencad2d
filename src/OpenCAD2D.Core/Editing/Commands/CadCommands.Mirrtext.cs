@@ -191,26 +191,75 @@ namespace OpenCAD2D
                     // nought to a whole turn and its width as it was, as AutoCAD writes them.
                     TextState was = TextState.Of(text);
                     GeoTransform3 moved = mirror.Multiply(flip);
-                    return new ReadableMirror(GeoTransform3.Identity, null, null, then: m =>
-                        was.Moved((DxfDBText)m, moved)
-                    );
+                    return new ReadableMirror(GeoTransform3.Identity, null, then: m => was.Moved((DxfDBText)m, moved));
                 case DxfMText text:
                     return MTextFlip(text, mirror, tolerance);
                 case DxfBlockReference insert:
-                    var attributes = new List<GeoTransform3>();
+                    var states = new List<KeyValuePair<TextState, GeoTransform3>>();
                     bool any = false;
+
+                    var lines = new Dictionary<int, KeyValuePair<DxfMText, ReadableMirror>>();
 
                     foreach (DxfAttributeReference attribute in insert.AttributeCollection)
                     {
-                        // The attribute is mirrored with its INSERT, then turned over across the mirror of the line it is turned over across.
-                        GeoTransform3 over = Flat(attribute.Normal, tolerance)
-                            ? TextFlip(document, attribute, mirror, tolerance)
-                            : null;
-                        attributes.Add(over == null ? null : mirror.Multiply(over).Multiply(mirror));
+                        // One of several lines is mirrored as an MTEXT is, the attribute then placed by its MTEXT.
+                        if (attribute.IsMTextAttribute)
+                        {
+                            DxfMText words = attribute.MTextAttribute;
+                            ReadableMirror how = MTextFlip(words, mirror, tolerance, eitherSide: true);
+
+                            if (how != null)
+                            {
+                                lines.Add(states.Count, new KeyValuePair<DxfMText, ReadableMirror>(words, how));
+                                states.Add(default);
+                                any = true;
+                                continue;
+                            }
+                        }
+
+                        // TextFlip leaves an attribute of a tilted plane; one down the Z axis, of an INSERT scaled -1 by 1,
+                        // is turned over as AutoCAD 2021 turns it, its normal kept.
+                        GeoTransform3 over = TextFlip(document, attribute, mirror, tolerance);
+                        states.Add(
+                            over == null
+                                ? default
+                                : new KeyValuePair<TextState, GeoTransform3>(
+                                    TextState.Of(attribute),
+                                    mirror.Multiply(over)
+                                )
+                        );
                         any |= over != null;
                     }
 
-                    return any ? new ReadableMirror(mirror, null, attributes) : null;
+                    // The library turns the attributes of a mirrored INSERT over itself where it measures them: each one turned
+                    // over here is put where the turn-over and the mirror take it from what it was.
+                    return !any ? null : new ReadableMirror(mirror, null, then: moved =>
+                        {
+                            int i = 0;
+
+                            foreach (
+                                DxfAttributeReference attribute in new List<DxfAttributeReference>(
+                                    ((DxfBlockReference)moved).AttributeCollection
+                                )
+                            )
+                            {
+                                if (i < states.Count && states[i].Key != null)
+                                {
+                                    states[i].Key.Turned(attribute, states[i].Value);
+                                }
+                                else if (lines.TryGetValue(i, out KeyValuePair<DxfMText, ReadableMirror> several))
+                                {
+                                    DxfMText words = several.Key;
+                                    words.TransformBy(several.Value.Transform);
+                                    several.Value.Finish(words);
+                                    attribute.Normal = words.Normal;
+                                    attribute.MTextAttribute = words;
+                                    attribute.UpdateMTextAttribute();
+                                }
+
+                                i++;
+                            }
+                        });
                 default:
                     return null;
             }
@@ -231,7 +280,6 @@ namespace OpenCAD2D
                 ? new ReadableMirror(
                     mirror,
                     null,
-                    null,
                     true,
                     keepHorizontal: dimension.HorizontalRotation,
                     tolerance: tolerance
@@ -245,7 +293,7 @@ namespace OpenCAD2D
         /// MIRRTEXT 1 it is mirrored as TransformBy mirrors it, turned over.
         /// </summary>
         private static ReadableMirror ReadableTolerance(GeoTransform3 mirror) =>
-            new ReadableMirror(mirror, null, null, then: moved =>
+            new ReadableMirror(mirror, null, then: moved =>
             {
                 var frame = (DxfTolerance)moved;
                 frame.Normal = frame.Normal.Negate();
@@ -259,7 +307,7 @@ namespace OpenCAD2D
         /// with the rest, as <c>TransformBy(transform, true)</c> reflects them.
         /// </summary>
         private static ReadableMirror ReadableHatch(GeoTransform3 mirror, bool mirrorPattern) =>
-            mirrorPattern ? new ReadableMirror(mirror, null, null, mirrorsPattern: true) : null;
+            mirrorPattern ? new ReadableMirror(mirror, null, mirrorsPattern: true) : null;
 
         /// <summary>
         /// How MIRROR with MIRRTEXT 1 mirrors a TEXT or attribute definition, or the attributes of an INSERT, as AutoCAD 2021
@@ -281,7 +329,7 @@ namespace OpenCAD2D
 
                     // Copied as it is, then put in place, so that its normal is never written turned over.
                     TextState was = TextState.Of(text);
-                    return new ReadableMirror(GeoTransform3.Identity, null, null, then: moved =>
+                    return new ReadableMirror(GeoTransform3.Identity, null, then: moved =>
                         was.Mirrored((DxfDBText)moved, mirror)
                     );
                 case DxfBlockReference insert:
@@ -303,7 +351,7 @@ namespace OpenCAD2D
                         return null;
                     }
 
-                    return new ReadableMirror(mirror, null, null, then: moved =>
+                    return new ReadableMirror(mirror, null, then: moved =>
                     {
                         int i = 0;
 
@@ -359,7 +407,7 @@ namespace OpenCAD2D
                 height = layout.ActualHeight;
             }
 
-            return new ReadableMirror(mirror, null, null, then: moved =>
+            return new ReadableMirror(mirror, null, then: moved =>
                 ((DxfMLeader)moved).FinishMirror(source, mirror, mirrtext, width, height)
             );
         }
@@ -392,7 +440,7 @@ namespace OpenCAD2D
             }
 
             DxfBlockReference.MirrorSource before = insert.BeforeMirror();
-            return new ReadableMirror(attributes?.Transform ?? mirror, null, null, then: moved =>
+            return new ReadableMirror(attributes?.Transform ?? mirror, null, then: moved =>
             {
                 attributes?.Finish(moved);
                 ((DxfBlockReference)moved).FinishMirror(before, mirror);
@@ -413,13 +461,11 @@ namespace OpenCAD2D
                 case DxfDBText text:
                     return new ReadableMirror(
                         mirror.Multiply(GeoTransform3.Mirror(new GeoPlane3(text.Position, text.Normal))),
-                        null,
                         null
                     );
                 case DxfMText mtext:
                     return new ReadableMirror(
                         mirror.Multiply(GeoTransform3.Mirror(new GeoPlane3(mtext.Location, mtext.Normal))),
-                        null,
                         null
                     );
                 default:
@@ -449,7 +495,7 @@ namespace OpenCAD2D
             var up = new GeoVector3(-side * Math.Sin(turn), Math.Cos(turn), 0.0);
             bool vertical = document.IsVerticalShxText(text);
 
-            if (AcrossUpright(along, mirror, tolerance))
+            if (AcrossUpright(along, mirror, tolerance, down))
             {
                 return GeoTransform3.Mirror(new GeoPlane3(Middle(document, text, along, vertical), along));
             }
@@ -505,6 +551,9 @@ namespace OpenCAD2D
                 double middle = document.TextInkHeight(text, out double bottom, out double top)
                     ? (bottom + top) / 2.0
                     : text.Height / 2.0;
+
+                // Words written upside down hang below their baseline.
+                middle = text.IsMirroredInY ? -middle : middle;
                 center = at.Add(up.Multiply(middle));
             }
 
@@ -518,10 +567,8 @@ namespace OpenCAD2D
 
             if (
                 text.IsDefaultAlignment
-                || (
-                    (horizontal == DxfTextHorizontalMode.TextAlign || horizontal == DxfTextHorizontalMode.TextFit)
-                    && text.VerticalMode == DxfTextVerticalMode.TextBase
-                )
+                || horizontal == DxfTextHorizontalMode.TextAlign
+                || horizontal == DxfTextHorizontalMode.TextFit
             )
             {
                 return text.Position;
@@ -536,6 +583,15 @@ namespace OpenCAD2D
                 case DxfTextVerticalMode.TextVerticalMid:
                     return anchor.Add(up.Multiply(-text.Height / 2.0));
                 case DxfTextVerticalMode.TextBottom:
+                    // The first point lies on the baseline where the words have been placed: above the anchor by less
+                    // than their height. One never placed (the anchor itself, or nothing) is not asked.
+                    double above = (text.Position - anchor).DotProduct(up);
+
+                    if (above > Tolerance.Default.EqualPoint && above < text.Height)
+                    {
+                        return anchor.Add(up.Multiply(above));
+                    }
+
                     TextFrame frame = FrameOf(document, text);
                     double descent = frame != null && frame.Descent > 0.0 ? frame.Descent : text.Height / 3.0;
                     return anchor.Add(up.Multiply(descent));
@@ -546,7 +602,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The middle of a text's words along its baseline, which a turn-over across its upright keeps, as AutoCAD 2021 keeps it
-        /// (probed in its console, mirror-mleader GHMM1 and GHMM2): of its two points where it is aligned or fitted, as AutoCAD
+        /// (probed in its console, mirror-mleader GHMM1 and GHMM2): of its two points where it is aligned or fitted, whatever its vertical mode, as AutoCAD
         /// keeps the one the mirror of the other; its point where it is in the middle; on the right of its baseline, the middle
         /// from where its words start to its point; else the middle of the ink of its words, where the display's fonts read
         /// their letters, so that the ink of the copy is the mirror of the ink: "ABC" of txt.shx 2.5 high at the origin, inked
@@ -571,10 +627,7 @@ namespace OpenCAD2D
                     : text.AlignmentPoint;
             }
 
-            if (
-                (mode == DxfTextHorizontalMode.TextAlign || mode == DxfTextHorizontalMode.TextFit)
-                && text.VerticalMode == DxfTextVerticalMode.TextBase
-            )
+            if (mode == DxfTextHorizontalMode.TextAlign || mode == DxfTextHorizontalMode.TextFit)
             {
                 GeoPoint3 first = text.Position;
                 GeoPoint3 second = text.AlignmentPoint;
@@ -587,13 +640,16 @@ namespace OpenCAD2D
 
             GeoPoint3 at = text.IsDefaultAlignment ? text.Position : text.AlignmentPoint;
 
+            // Words written backwards run from their point against the baseline.
+            GeoVector3 run = text.IsMirroredInX ? along.Negate() : along;
+
             if (
                 mode != DxfTextHorizontalMode.TextMid
                 && document.TextInk(text, out double start, out double left, out double right)
             )
             {
                 bool box = mode == DxfTextHorizontalMode.TextRight && text.VerticalMode == DxfTextVerticalMode.TextBase;
-                return at.Add(along.Multiply(box ? start / 2.0 : (left + right) / 2.0));
+                return at.Add(run.Multiply(box ? start / 2.0 : (left + right) / 2.0));
             }
 
             double width = document.TextWidth(text);
@@ -601,13 +657,24 @@ namespace OpenCAD2D
                 mode == DxfTextHorizontalMode.TextCenter || mode == DxfTextHorizontalMode.TextMid ? 0.0
                 : mode == DxfTextHorizontalMode.TextRight ? -width / 2.0
                 : width / 2.0;
-            return at.Add(along.Multiply(from));
+            return at.Add(run.Multiply(from));
         }
 
-        /// <summary>The turn-over of an MTEXT about its point, with its attachment turned over as it is; null where its plane is not the drawing's.</summary>
-        private static ReadableMirror MTextFlip(DxfMText text, GeoTransform3 mirror, Tolerance tolerance)
+        /// <summary>
+        /// The turn-over of an MTEXT about its point, with its attachment turned over as it is; null where its plane is not the
+        /// drawing's. With <paramref name="eitherSide"/> one seen from below, the MTEXT of an attribute down the Z axis, is
+        /// turned over too.
+        /// </summary>
+        private static ReadableMirror MTextFlip(
+            DxfMText text,
+            GeoTransform3 mirror,
+            Tolerance tolerance,
+            bool eitherSide = false
+        )
         {
-            if (!Flat(text.Normal, tolerance))
+            bool down = eitherSide && CadMTextEdit.FacesDown(text.Normal);
+
+            if (!down && !Flat(text.Normal, tolerance))
             {
                 return null;
             }
@@ -622,7 +689,7 @@ namespace OpenCAD2D
 
             along = along.Normalize();
             var up = new GeoVector3(-along.Y, along.X, 0.0);
-            bool upright = AcrossUpright(along, mirror, tolerance);
+            bool upright = AcrossUpright(along, mirror, tolerance, down);
             int at = (int)text.Attachment;
             DxfAttachmentPoint? attachment = null;
 
@@ -634,17 +701,21 @@ namespace OpenCAD2D
             }
 
             GeoTransform3 flip = GeoTransform3.Mirror(new GeoPlane3(text.Location, upright ? along : up));
-            return new ReadableMirror(mirror.Multiply(flip), attachment, null);
+            return new ReadableMirror(mirror.Multiply(flip), attachment);
         }
 
         /// <summary>
         /// Whether the turn-over is across the text's upright, reversing its baseline: where its baseline mirrored and reversed
-        /// reads in the half of the circle it reads in now; else it is across its baseline.
+        /// reads in the half of the circle it reads in now; else it is across its baseline. A text seen from below halves the
+        /// circle the other way at the upright: AutoCAD 2021 mirrors one reading straight up, its normal down the Z axis,
+        /// across the line through (0, 0) and (100, 57) to read at 149.4 degrees, not at -30.6.
         /// </summary>
-        private static bool AcrossUpright(GeoVector3 along, GeoTransform3 mirror, Tolerance tolerance)
+        private static bool AcrossUpright(GeoVector3 along, GeoTransform3 mirror, Tolerance tolerance, bool down)
         {
             GeoVector3 mirrored = mirror.Transform(along);
-            return RightHalf(along, tolerance) == RightHalf(new GeoVector3(-mirrored.X, -mirrored.Y, 0.0), tolerance);
+            double side = down ? -1.0 : 1.0;
+            return RightHalf(new GeoVector3(along.X, side * along.Y, 0.0), tolerance)
+                == RightHalf(new GeoVector3(-mirrored.X, -side * mirrored.Y, 0.0), tolerance);
         }
 
         /// <summary>
@@ -664,7 +735,6 @@ namespace OpenCAD2D
         internal sealed class ReadableMirror
         {
             private readonly DxfAttachmentPoint? _attachment;
-            private readonly List<GeoTransform3> _attributes;
             private readonly bool _upright;
             private readonly double? _keepHorizontal;
             private readonly Tolerance _tolerance;
@@ -673,7 +743,6 @@ namespace OpenCAD2D
             public ReadableMirror(
                 GeoTransform3 transform,
                 DxfAttachmentPoint? attachment,
-                List<GeoTransform3> attributes,
                 bool upright = false,
                 Action<DxfEntity> then = null,
                 bool mirrorsPattern = false,
@@ -683,7 +752,6 @@ namespace OpenCAD2D
             {
                 Transform = transform;
                 _attachment = attachment;
-                _attributes = attributes;
                 _upright = upright;
                 _keepHorizontal = keepHorizontal;
                 _tolerance = tolerance ?? Tolerance.Default;
@@ -704,8 +772,8 @@ namespace OpenCAD2D
             public bool Redrawn { get; private set; }
 
             /// <summary>
-            /// Finishes the object once moved: an MTEXT's attachment set, an INSERT's attributes turned over in turn, a
-            /// dimension's plane put back to the drawing's and its picture drawn anew, then whatever else is put right.
+            /// Finishes the object once moved: an MTEXT's attachment set, a dimension's plane put back to the drawing's and its
+            /// picture drawn anew, then whatever else is put right, the attributes of an INSERT among it.
             /// </summary>
             public void Finish(DxfEntity moved)
             {
@@ -731,23 +799,6 @@ namespace OpenCAD2D
                 if (_attachment.HasValue && moved is DxfMText text)
                 {
                     text.Attachment = _attachment.Value;
-                }
-
-                if (_attributes != null && moved is DxfBlockReference insert)
-                {
-                    int i = 0;
-
-                    foreach (
-                        DxfAttributeReference attribute in new List<DxfAttributeReference>(insert.AttributeCollection)
-                    )
-                    {
-                        if (i < _attributes.Count && _attributes[i] != null)
-                        {
-                            attribute.TransformBy(_attributes[i]);
-                        }
-
-                        i++;
-                    }
                 }
 
                 _then?.Invoke(moved);
@@ -790,6 +841,19 @@ namespace OpenCAD2D
                 double flip = Normal.Z > 0.0 ? 1.0 : -1.0;
                 GeoVector3 along = turn.Transform(new GeoVector3(flip * Math.Cos(_rotation), Math.Sin(_rotation), 0.0));
                 Place(text, turn, Math.Atan2(along.Y, flip * along.X));
+            }
+
+            /// <summary>
+            /// Puts an attribute its INSERT has moved where <see cref="Moved"/> puts a copy still as it was: its normal, lean
+            /// and flags as they were too.
+            /// </summary>
+            public void Turned(DxfDBText text, GeoTransform3 turn)
+            {
+                text.Normal = Normal;
+                text.Oblique = _oblique;
+                text.IsMirroredInX = _backward;
+                text.IsMirroredInY = _upsideDown;
+                Moved(text, turn);
             }
 
             /// <summary>

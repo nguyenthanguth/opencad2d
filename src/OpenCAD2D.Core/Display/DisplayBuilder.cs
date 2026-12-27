@@ -6822,13 +6822,12 @@ namespace OpenCAD2D
                     text.HorizontalMode != DxfTextHorizontalMode.TextAlign
                     && text.HorizontalMode != DxfTextHorizontalMode.TextFit
                 )
-                || text.VerticalMode != DxfTextVerticalMode.TextBase
                 || (
                     text.TextString.IndexOf("%%c", StringComparison.OrdinalIgnoreCase) >= 0
                     && _document.IsTrueTypeText(text)
                     && HasScaledLinks(Style(text.TextStyleName).Face)
                 )
-                || !TryFitToPoints(text, out double fit, out _)
+                || !TryFitAsRead(text, out double fit)
                 || Math.Abs(fit - 1.0) <= 1E-9
             )
             {
@@ -6843,6 +6842,21 @@ namespace OpenCAD2D
             {
                 text.WidthFactor *= fit;
             }
+        }
+
+        // The factor of TryFitToPoints, and one of an attribute definition too, which the display fits its own way: AutoCAD
+        // 2021 fits one of model space by its tag and one of a block by its default value on opening a DXF.
+        private bool TryFitAsRead(DxfDBText text, out double factor)
+        {
+            if (!(text is DxfAttributeDefinition))
+            {
+                return TryFitToPoints(text, out factor, out _);
+            }
+
+            var measure = new FitMeasure { StyleName = text.TextStyleName };
+            MeasureFit(text, measure);
+            factor = measure.Factor;
+            return factor > 0.0 && !double.IsInfinity(factor);
         }
 
         private static bool HasScaledLinks(CadFontFace face)
@@ -6933,9 +6947,16 @@ namespace OpenCAD2D
 
             using (new Lisp.LispActiveX.MeasuringScope(_document, _database, _fitFontPath))
             {
-                if (text.IsMeasured)
+                // The library fits only words on their baseline, and AutoCAD 2021 fits those of a vertical mode the same.
+                var fitted = (DxfDBText)text.Clone();
+
+                if (fitted.VerticalMode != DxfTextVerticalMode.TextBase)
                 {
-                    var fitted = (DxfDBText)text.Clone();
+                    fitted.VerticalMode = DxfTextVerticalMode.TextBase;
+                }
+
+                if (fitted.IsMeasured)
+                {
                     fitted.Realign(inNoFile: true);
                     measure.Factor =
                         text.HorizontalMode == DxfTextHorizontalMode.TextAlign

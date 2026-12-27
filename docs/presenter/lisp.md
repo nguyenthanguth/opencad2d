@@ -1326,7 +1326,8 @@ attributes following their owner, and `nil` after the last. The walk covers mode
 layout shown when model space is current), skipping the other layouts: entities loaded from a DXF file walk in each
 space's own list order (the current layout, then model space), followed by entities added in the session in ascending
 handle/creation order, so a space's order does not change when the other space goes from empty to non-empty (matching
-AutoCAD 2021). `(entlast)` is the last main object in that walk, `(handent "1A")` the
+AutoCAD 2021). `(entnext e)` of an entity erased, by `entdel` or by ERASE (BLOCK, WBLOCK, EXPLODE and JOIN too), gives
+the one that follows where it stood. `(entlast)` is the last main object in that walk, `(handent "1A")` the
 name of the object with that handle (accepting optional leading ASCII spaces and leading zeros such as `"001A"`, and returning `nil` for trailing whitespace, tabs or non-hex input), or `nil`.
 
 ```text
