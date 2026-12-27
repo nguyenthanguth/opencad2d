@@ -6,7 +6,7 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>RESETBLOCK puts back an INSERT scaled unlike along its axes too, as AutoCAD 2021 does.</summary>
-    public sealed class C37UnevenResetBlockTests
+    public sealed class ResetBlockScaledUnevenlyTests
     {
         [Fact]
         public void ADoorScaledTwoByThree_IsPutBackByResetBlock_AndUBringsItsWidthBack()

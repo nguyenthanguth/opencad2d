@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper.Dwg;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -15,11 +16,11 @@ namespace OpenCAD2D.UnitTest
     /// against AutoCAD 2021 (measured with accoreconsole): a DWG, WBLOCK * and SETVAR keep and take them, PURGE purges the
     /// unused, a name typed is refused, and an xref x attached, detached and bound leaves the layer x|z.
     /// </summary>
-    public sealed class C37OwnBarNamesTests : IDisposable
+    public sealed class OwnNamesWithABarTests : IDisposable
     {
         private readonly string _folder = Path.Combine(Path.GetTempPath(), "c37-" + Guid.NewGuid().ToString("N"));
 
-        public C37OwnBarNamesTests() => Directory.CreateDirectory(_folder);
+        public OwnNamesWithABarTests() => Directory.CreateDirectory(_folder);
 
         public void Dispose() => Directory.Delete(_folder, true);
 
@@ -212,6 +213,81 @@ namespace OpenCAD2D.UnitTest
                 Assert.False(document.Database.LayerTable["x|z"].IsDependent, end);
                 Assert.Equal("x|z", document.Database.ModelSpace.OfType<DxfLine>().First().Layer);
             }
+        }
+
+        // AutoCAD 2021 turns off the other layers where x|z is isolated; making x|z current is what the library does not take.
+        [Fact]
+        public void LayisoOfAnOwnLayer_TurnsTheOthersOff()
+        {
+            CadDocument document = Own();
+            CadCommandSession session = Session(document);
+
+            Run(session, "LAYISO", new[] { All<DxfLine>(document.ModelSpace).First().Handle }, Enter);
+
+            Assert.True(document.Database.LayerTable["plain"].IsOff, string.Join(" | ", session.History));
+            Assert.DoesNotContain("The command was taken back after an edit of it failed.", session.History);
+            Run(session, "LAYUNISO");
+            Assert.False(document.Database.LayerTable["plain"].IsOff);
+        }
+
+        [Fact]
+        public void WhatWouldMakeAnOwnLayerCurrent_RefusesOrPassesOver_WithoutAFailedEdit()
+        {
+            CadDocument document = Own();
+
+            CadEditResult set = CadLayerEditor.SetCurrent(document, "x|z");
+
+            Assert.False(set.Succeeded);
+            Assert.Equal("Cannot set CLAYER to that value.", set.Message);
+            CadCommandSession session = Session(document);
+            string first = All<DxfLine>(document.ModelSpace).First().Handle;
+            Run(session, "ADDSELECTED", new[] { first }, P(0, 300), P(10, 300), Enter);
+            Assert.DoesNotContain("The command was taken back after an edit of it failed.", session.History);
+            Assert.Equal(4, document.Database.ModelSpace.OfType<DxfEntity>().Count());
+        }
+
+        // A DXF another program wrote, a reference's layer without flag 16: AutoCAD 2021 opens no such file, so the record can
+        // only be the reference's, and it goes with it. In a DWG AutoCAD keeps it as the drawing's own.
+        [Theory]
+        [InlineData(".dxf", true)]
+        [InlineData(".dwg", false)]
+        public void AnUnflaggedLayerOfAnAttachedReference_IsTheReferencesInADxf_AndTheDrawingsOwnInADwg(
+            string kind,
+            bool theReferences
+        )
+        {
+            var x = new DxfDatabase("AC1032");
+            x.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = "DASH" });
+            x.LayerTable.Add(new DxfLayerTableRecord { Name = "WALL", LinetypeName = "DASH" });
+            x.ModelSpace.AppendEntity(
+                new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(100, 50, 0)) { Layer = "WALL" }
+            );
+            string reference = Path.Combine(_folder, "x.dwg");
+            CadDrawingFile.Save(x, reference);
+            CadDocument made = Blank();
+            Run(Session(made), "-XREF", "Attach", reference, P(0, 0), "1", "1", "0");
+            string text = Regex.Replace(
+                made.Database.ToText(),
+                @"(\n *2\r?\nx\|[^\r\n]*\r?\n *70\r?\n *)48(?=\r?\n)",
+                "${1}0"
+            );
+            string path = Path.Combine(_folder, "other" + kind);
+
+            if (kind == ".dxf")
+            {
+                File.WriteAllText(path, text);
+            }
+            else
+            {
+                DwgWriter.Write(DxfDatabase.Parse(text), path);
+            }
+
+            CadDocument document = CadDocument.Open(path);
+
+            Assert.Equal(theReferences, document.Database.LayerTable["x|WALL"].IsDependent);
+            Assert.Equal(theReferences, document.Database.LinetypeTable["x|DASH"].IsDependent);
+            Run(Session(document), "-XREF", "Detach", "x");
+            Assert.Equal(!theReferences, document.Database.LayerTable.Has("x|WALL"));
         }
     }
 }

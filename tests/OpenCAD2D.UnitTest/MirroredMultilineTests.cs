@@ -10,7 +10,7 @@ namespace OpenCAD2D.UnitTest
     /// stays up, Properties shows the scale with its sign, and MLEDIT closed cross cuts the first one picked where the second
     /// crosses it. Every number is in millimetres.
     /// </summary>
-    public sealed class C37MirroredMlineTests
+    public sealed class MirroredMultilineTests
     {
         [Fact]
         public void MirroredMultilines_ShowANegativeScale_AndMleditCutsThemAsAutoCad()

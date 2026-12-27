@@ -876,11 +876,17 @@ annotative. It is drawn, plotted, exploded and dragged by the points of its cont
 annotation at 1:100 it keeps what it shows there, with DIMSCALE 100. The words have their own annotation scales, as in AutoCAD:
 a scale given to the leader is not given to them.
 
+STRETCH moves the vertices of a leader that lie in the crossing window, annotative or not, and the hook goes with the last
+of them; an annotative one is changed at the scale shown alone. MOVE, ROTATE, SCALE and MIRROR take every scale with them, and
+so does the arrow when the object it is tied to moves. A dimension style given in Properties or by -DIMSTYLE Apply makes a
+leader annotative or not as the style is, and MATCHPROP passes Annotative on from one leader to another, as AutoCAD 2021
+does. A leader does not yet follow its note when the note alone is moved.
+
 In OFFSET Multiple each offset is of the object picked, as many distances from it as picks have gone to that side: a circle of
 100 offset by 10 outside, outside, inside and outside gives 110, 120, 90 and 130, and a spline that comes apart is offset at
 twice the distance, not from one of its pieces. Through goes through each point picked. A pick that makes nothing says
 `Cannot offset that object.` and asks for the next object. With Erase on, the object goes when the next one is asked for;
-Exit leaves it.
+Exit leaves it. Undo takes back the last offset and asks for an object again.
 
 In OFFSET Multiple, `Undo` takes back the last offset and returns to `Select object to offset or [Exit/Undo] <Exit>:`, as
 AutoCAD 2021 does. `OFFSET` honours `OFFSETGAPTYPE` (`0` extends polyline corners, `1` fillets them with an arc of the offset

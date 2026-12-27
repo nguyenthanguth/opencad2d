@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.UnitTest
@@ -139,6 +140,13 @@ namespace OpenCAD2D.UnitTest
             + "\n1\n\n"
             + string.Concat(entities)
             + "0\nENDBLK\n8\n0\n";
+
+        /// <summary>
+        /// The text of a DXF with flag 16 on each symbol table record with a | in its name: a record of an external reference,
+        /// as AutoCAD writes it.
+        /// </summary>
+        public static string FlaggedAsOfReferences(string dxf) =>
+            Regex.Replace(dxf, @"(\n *2\r?\n[^\r\n]*\|[^\r\n]*\r?\n *70\r?\n *)0(?=\r?\n)", "${1}16");
 
         public static string Layer(string name, int color, bool off = false, string linetype = "CONTINUOUS") =>
             // A layer of an external reference carries flag 16, as AutoCAD writes it.

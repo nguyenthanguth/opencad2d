@@ -231,9 +231,19 @@ namespace OpenCAD2D
                             });
                             break;
                         case DxfLeader leader:
-                            leader.DimensionStyleName = style ?? leader.DimensionStyleName;
-                            leader.SetFromStyle();
-                            leader.SetDimstyleData(data);
+                            GiveLeader(
+                                database,
+                                leader,
+                                style == null
+                                    ? leader.Annotative == DxfAnnotativeStates.True
+                                    : database.DimStyleTable[style].Annotative == DxfAnnotativeStates.True,
+                                () =>
+                                {
+                                    leader.DimensionStyleName = style ?? leader.DimensionStyleName;
+                                    leader.SetFromStyle();
+                                    leader.SetDimstyleData(data);
+                                }
+                            );
                             break;
                         case DxfTolerance frame:
                             frame.DimensionStyleName = style ?? frame.DimensionStyleName;

@@ -118,6 +118,57 @@ namespace OpenCAD2D
             return result;
         }
 
+        /// <summary>
+        /// Moves the arrow of a leader at every scale it is shown at, as AutoCAD 2021 moves it with the object it is tied to;
+        /// the other points of each scale stay. The library takes a vertex to the default scale alone.
+        /// </summary>
+        internal static void MoveArrow(DxfLeader leader, GeoPoint3 to)
+        {
+            if (!IsSized(leader))
+            {
+                leader.SetVertexAt(0, to);
+                return;
+            }
+
+            var kept = new List<KeyValuePair<DxfItem, List<KeyValuePair<int, string>>>>();
+
+            foreach (DxfItem context in Contexts(leader))
+            {
+                kept.Add(new KeyValuePair<DxfItem, List<KeyValuePair<int, string>>>(context, Data(context, out _)));
+            }
+
+            leader.SetVertexAt(0, to);
+
+            foreach (KeyValuePair<DxfItem, List<KeyValuePair<int, string>>> one in kept)
+            {
+                Data(one.Key, out int start);
+
+                if (start < 0)
+                {
+                    continue;
+                }
+
+                foreach (
+                    KeyValuePair<int, string> coordinate in new[]
+                    {
+                        Coordinate(10, to.X),
+                        Coordinate(20, to.Y),
+                        Coordinate(30, to.Z),
+                    }
+                )
+                {
+                    int at = one.Value.FindIndex(g => g.Key == coordinate.Key);
+
+                    if (at >= 0)
+                    {
+                        one.Value[at] = coordinate;
+                    }
+                }
+
+                one.Key.File.ReplaceTail(one.Key, start, one.Value);
+            }
+        }
+
         private static bool IsSized(DxfLeader leader) =>
             leader?.Item != null && leader.Annotative == DxfAnnotativeStates.True && leader.Dimscale == 0.0;
 

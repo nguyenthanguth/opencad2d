@@ -238,6 +238,13 @@ namespace OpenCAD2D
                     return MakeDimensionAnnotative(database, dimension, isModel);
                 }
 
+                // A leader of DIMSCALE 0 has its sizes on the sheet already, as those of an annotative style: the library would
+                // take them for sizes in the model and make them the scale's share.
+                if (entity is DxfLeader sheet && sheet.Dimscale == 0.0)
+                {
+                    sheet.Dimscale = DisplayBuilder.ScaleRatioOf(CurrentScale(database, isModel));
+                }
+
                 entity.Annotative = DxfAnnotativeStates.True;
                 ApplyStylePaperOrientation(database, entity);
                 return null;
@@ -267,6 +274,21 @@ namespace OpenCAD2D
             {
                 SetPaperOrientation(entity, true);
             }
+        }
+
+        // A leader given a style or another leader's properties is made annotative or not as they are, as AutoCAD 2021 makes it:
+        // taken out before the new sizes are written, so that they stand over the DIMSCALE of the scale, made so after them.
+        internal static void GiveLeader(DxfDatabase database, DxfLeader leader, bool annotative, Action give)
+        {
+            if (!annotative)
+            {
+                SetAnnotative(database, leader, false);
+                give();
+                return;
+            }
+
+            give();
+            SetAnnotative(database, leader, true);
         }
 
         // AutoCAD 2021 gives a LEADER taken out of annotation at 1:100 the points it shows there and a DIMSCALE of 100, its

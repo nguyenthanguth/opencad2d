@@ -607,6 +607,7 @@ namespace OpenCAD2D
 
                 if (
                     !frozen
+                    && !CadCommands.IsOfReference(current)
                     && !string.Equals(database.Clayer, database.LayerTable[current].Name, StringComparison.Ordinal)
                 )
                 {

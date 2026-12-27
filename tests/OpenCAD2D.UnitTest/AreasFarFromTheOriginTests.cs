@@ -13,7 +13,7 @@ namespace OpenCAD2D.UnitTest
     /// Areas and moments of one shape at the origin and ten kilometres off are the same, and a gap within tolerance between two
     /// curves of a region does not move them. Every number is in millimetres.
     /// </summary>
-    public sealed class C37FarFromOriginTests
+    public sealed class AreasFarFromTheOriginTests
     {
         private static double QuickArea(double dx, double dy)
         {
@@ -69,5 +69,29 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(near.Centroid.X + 100000.0, far.Centroid.X, 6);
             Assert.Equal(near.Centroid.Y + 100000.0, far.Centroid.Y, 6);
         }
+
+        // vlax-curve-getArea of a closed spline, ten kilometres off as at the origin: AutoCAD 2021 gives 6748.814 at both.
+        private static double SplineArea(double at)
+        {
+            CadDocument document = Blank();
+            var points = new[]
+            {
+                new GeoPoint3(at, at, 0),
+                new GeoPoint3(at + 80, at + 17, 0),
+                new GeoPoint3(at + 60, at + 90, 0),
+                new GeoPoint3(at + 2, at + 75, 0),
+            };
+            var spline = new DxfSpline { FitData = new DxfFitData(points, 3, 0.0) };
+            document.Database.ModelSpace.AppendEntity(spline);
+            CadCommandSession session = Session(document);
+            session.Feed("(vl-load-com)");
+            session.Feed("(rtos (vlax-curve-getArea (handent \"" + spline.Handle + "\")) 2 6)");
+            string said = session.History[session.History.Count - 1].Trim('"');
+            return double.Parse(said, CultureInfo.InvariantCulture);
+        }
+
+        [Fact]
+        public void TheAreaLispReadsOfASplineTenKilometresOff_IsThatAtTheOrigin() =>
+            Assert.Equal(SplineArea(0.0), SplineArea(10000000.0), 4);
     }
 }
