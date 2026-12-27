@@ -4749,7 +4749,11 @@ stretching one end of a horizontal line given a distance of 10 from x = 10 to x 
 snapping the dragged end back. As AutoCAD 2021 does, the lines beside keep their lengths where they can: a level line from
 (20, 30) to (90, 30) with its right end stretched by (4, 7) ends at (19.67, 37)-(94, 37). Where objects are moved bodily, what
 is joined to them by GCCOINCIDENT or GCCONCENTRIC goes with them, with what touches that in turn: of two lines joined end to
-start, MOVE of the first moves the whole of the second. Where the constraints cannot be kept the edit is taken back with `Constraints cannot be satisfied.`;
+start, MOVE of the first moves the whole of the second. Nothing goes along through what stays where it is: a point GCFIX
+holds, an object it fixes, an object on a locked layer. An object on a locked layer is never moved by an edit of another, and
+the edited one gives way to it: of those two lines with the second on a locked layer, MOVE of the first by (5, -6) moves its
+start and leaves the shared end. A segment of a polyline that was an arc with constraints and is straightened takes every
+constraint of that polyline with it, as AutoCAD 2021 does. Where the constraints cannot be kept the edit is taken back with `Constraints cannot be satisfied.`;
 an object erased takes its constraints and their dimensions with it.
 
 **AUTOCONSTRAIN** (`Select objects or [Settings]:`) applies the constraints the objects nearly meet: Horizontal, Vertical,

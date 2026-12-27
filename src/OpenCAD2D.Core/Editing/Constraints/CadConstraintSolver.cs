@@ -298,6 +298,7 @@ namespace OpenCAD2D
         /// <param name="placed">The objects an edit has just placed; the other line of an angle of three points that nothing else is tied to is moved to them before the solve (<see cref="CarryLoneAngle"/>). Null where there is no edit.</param>
         /// <param name="keep">What is kept of the objects where it can be.</param>
         /// <param name="edited">The objects an edit has changed in part, of which only the lengths are kept.</param>
+        /// <param name="locked">The objects no number of which may change; null where there are none.</param>
         /// <returns>The result: the numbers solved, or why there are none.</returns>
         internal static CadSolveResult Solve(
             CadConstraintSet set,
@@ -308,7 +309,8 @@ namespace OpenCAD2D
             bool turnLoneAngles = false,
             ISet<string> placed = null,
             CadKeep keep = CadKeep.Arcs,
-            ISet<string> edited = null
+            ISet<string> edited = null,
+            ISet<string> locked = null
         )
         {
             // What is kept goes by steps: first the most, then less, and last nothing but the constraints.
@@ -324,6 +326,7 @@ namespace OpenCAD2D
                     placed,
                     level,
                     edited,
+                    locked,
                     out bool held
                 );
 
@@ -356,6 +359,7 @@ namespace OpenCAD2D
                 placed,
                 Kept.Nothing,
                 edited,
+                locked,
                 out _
             );
         }
@@ -395,6 +399,7 @@ namespace OpenCAD2D
             ISet<string> placed,
             Kept level,
             ISet<string> edited,
+            ISet<string> locked,
             out bool held
         )
         {
@@ -445,6 +450,7 @@ namespace OpenCAD2D
             }
 
             AddArcSegments(problem, set, weight);
+            HoldLocked(problem, handles, locked);
             int before = problem.Rows.Count;
 
             if (level != Kept.Nothing)
@@ -882,6 +888,38 @@ namespace OpenCAD2D
                         Bulge = a + bulge,
                     }
                 );
+            }
+        }
+
+        // Every number of a locked object, the centre and radius of its arc segments among them, stays as it is.
+        private static void HoldLocked(Problem problem, List<string> handles, ISet<string> locked)
+        {
+            if (locked == null || locked.Count == 0)
+            {
+                return;
+            }
+
+            foreach (string handle in handles.Where(locked.Contains))
+            {
+                int at = problem.At[handle];
+
+                for (int i = 0; i < problem.Shapes[handle].Values.Length; i++)
+                {
+                    KeepNumber(problem, at + i);
+                }
+
+                string arcs = handle.ToUpperInvariant() + "#";
+
+                foreach (KeyValuePair<string, ArcVars> arc in problem.Arcs)
+                {
+                    if (arc.Key.StartsWith(arcs, StringComparison.Ordinal))
+                    {
+                        for (int i = 0; i < 3; i++)
+                        {
+                            KeepNumber(problem, arc.Value.Centre + i);
+                        }
+                    }
+                }
             }
         }
 

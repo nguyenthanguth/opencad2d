@@ -12,7 +12,17 @@ such a constraint was kept unsolved. The middle of an arc segment is not taken y
 
 **FIXED.** MOVE of constrained objects takes what is joined to them along, as AutoCAD 2021 does: of two lines joined end
 to start, moving the first moves the whole of the second, where it dragged the shared end alone. Of 100 drawings with a
-polyline, two lines and a circle, the geometry after MOVE equals AutoCAD's in all 100 (it did in 50).
+polyline, two lines and a circle, the geometry after MOVE equals AutoCAD's in all 100 (it did in 50). Nothing is taken
+along through a point GCFIX holds or an object it fixes.
+
+**FIXED.** An edit of a constrained object no longer moves what is on a locked layer: the edited object gives way to it, as
+AutoCAD 2021 has it. Of two lines joined at (60, 10), the second locked, MOVE of the first by (5, -6) moves its start alone;
+it moved the locked line's start too.
+
+**FIXED.** A drawing of AutoCAD's with GCCOINCIDENT of a point on an object, the object picked first, is read: its
+constraints were left unsolved and the GC commands refused.
+
+**FIXED.** PEDIT that straightens a constrained arc segment takes the polyline's constraints away, as AutoCAD 2021 does.
 
 **FIXED.** STRETCH and the grips keep the lengths of constrained lines, as AutoCAD 2021 does: a level line from (20, 30)
 to (90, 30) with its right end stretched by (4, 7) ends at (19.67, 37)-(94, 37); it ended at (20, 37). Of the same 100

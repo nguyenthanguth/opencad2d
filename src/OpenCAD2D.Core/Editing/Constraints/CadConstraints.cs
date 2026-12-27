@@ -64,6 +64,9 @@ namespace OpenCAD2D
             /// <summary>Whether an object an edit erased is still found, as it is while the edit is followed.</summary>
             internal bool Kept;
 
+            /// <summary>The objects on locked layers an edit did not touch, which no solve after it may move; else null.</summary>
+            internal ISet<string> Locked;
+
             /// <summary>Takes the shape of an object into the work where it has one; false where it is not an object constraints are tied to.</summary>
             internal bool Take(string handle)
             {
@@ -305,7 +308,8 @@ namespace OpenCAD2D
                         StringComparer.OrdinalIgnoreCase
                     ),
                 keep: keep,
-                edited: edited
+                edited: edited,
+                locked: work.Locked
             );
         }
 
@@ -1212,6 +1216,14 @@ namespace OpenCAD2D
                 return;
             }
 
+            // AutoCAD 2021 takes every constraint off a polyline a constrained arc segment of which the edit straightened.
+            bool taken = false;
+
+            foreach (string handle in edited.Where(work.Set.Straightened.Contains))
+            {
+                taken |= RemoveOn(work, handle, followed);
+            }
+
             // A constraint on an arc segment of a polyline cannot be worked out nor written again: the network stays as it
             // was read, unless what is erased takes every such constraint with it.
             bool OnArc(CadRef r) => r.Segment < 0 && work.Set.ArcSegments.Contains(r.Handle);
@@ -1235,8 +1247,6 @@ namespace OpenCAD2D
             }
 
             // An object erased takes its constraints with it, and the dimensions of the dimensional ones.
-            bool taken = false;
-
             foreach (string handle in erased)
             {
                 taken |= RemoveOn(work, handle, followed);
@@ -1306,6 +1316,16 @@ namespace OpenCAD2D
             var part = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var moves = new List<(double X, double Y)>();
 
+            // AutoCAD 2021 holds what is on a locked layer where it is, and what was edited gives way to it.
+            work.Locked = new HashSet<string>(
+                work.Shapes.Keys.Where(h =>
+                    !editedMine.Contains(h)
+                    && work.Entity(h) is DxfEntity entity
+                    && CadLayerEditor.IsLocked(work.Document.Database, entity.Layer)
+                ),
+                StringComparer.OrdinalIgnoreCase
+            );
+
             foreach (string handle in editedMine.OrderBy(h => h, StringComparer.OrdinalIgnoreCase))
             {
                 if (!work.Shapes.TryGetValue(handle, out CadShape shape))
@@ -1348,13 +1368,25 @@ namespace OpenCAD2D
 
             if (together)
             {
-                Dictionary<string, CadShape> was = Carry(work, pinnedVars.Keys, moves[0].X, moves[0].Y);
+                Dictionary<string, CadShape> was = Carry(
+                    work,
+                    pinnedVars.Keys,
+                    moves[0].X,
+                    moves[0].Y,
+                    out bool givesWay
+                );
 
                 try
                 {
                     if (was.Count > 0)
                     {
                         result = Solve(work, pinned, null, pinnedVars, keep: CadKeep.Shapes, edited: part);
+
+                        // Where what was edited must give way to what is held, the heaviest weights may leave no answer.
+                        if (!result.Succeeded && givesWay)
+                        {
+                            result = SolveMildly(work, pinned, pinnedVars);
+                        }
                     }
                 }
                 finally
@@ -1424,6 +1456,9 @@ namespace OpenCAD2D
             return Math.Abs(dx) > 1E-9 || Math.Abs(dy) > 1E-9;
         }
 
+        private static int Vertex(CadShape shape, CadRef r) =>
+            r.Part == CadPart.End ? (r.Segment + 1) % shape.Vertices : r.Segment;
+
         private static bool Meet(CadShape shape, CadRef a, CadRef b) =>
             string.Equals(a.Handle, b.Handle, StringComparison.OrdinalIgnoreCase)
             && a.Segment >= 0
@@ -1432,18 +1467,46 @@ namespace OpenCAD2D
 
         // Moves by the step every object, of a polyline the segment, joined to what was moved: by GCCOINCIDENT of two points or
         // GCCONCENTRIC to it, and from there on by whatever makes two objects touch. A line only parallel to it, or level, or
-        // as long, stays, and so does one that only touches what was moved. Gives back the shapes as they stood.
+        // as long, stays, and so does one that only touches what was moved. Nothing is taken along through what stays where it
+        // is: a point GCFIX holds, an object it fixes whole, an object on a locked layer. Gives back the shapes as they stood,
+        // and in givesWay whether what was moved is itself joined to something that stays.
         private static Dictionary<string, CadShape> Carry(
             Work work,
             IEnumerable<string> movedHandles,
             double dx,
-            double dy
+            double dy,
+            out bool givesWay
         )
         {
+            givesWay = false;
             var moved = new HashSet<string>(movedHandles, StringComparer.OrdinalIgnoreCase);
             var carried = new List<CadRef>();
 
             bool Carried(CadRef r) => carried.Exists(c => c.SameObject(r));
+
+            List<CadRef> fixes = work
+                .Set.Geometric.Where(g => g.Kind == CadGeoKind.Fix)
+                .Select(g => g.Refs[0])
+                .ToList();
+
+            // Whether a reference of a constraint stands whatever is moved. A vertex of a polyline is the end of one segment
+            // and the start of the next.
+            bool Stands(CadRef r) =>
+                work.Locked.Contains(r.Handle)
+                || fixes.Exists(f =>
+                    string.Equals(f.Handle, r.Handle, StringComparison.OrdinalIgnoreCase)
+                    && (
+                        !f.IsPoint
+                            ? f.Segment == r.Segment
+                            : r.IsPoint
+                                && work.Shapes.TryGetValue(r.Handle, out CadShape shape)
+                                && (
+                                    shape.Kind == CadShapeKind.Polyline && r.Part != CadPart.Center
+                                        ? Vertex(shape, f) == Vertex(shape, r)
+                                        : f.Segment == r.Segment && f.Part == r.Part
+                                )
+                    )
+                );
 
             for (bool more = true; more; )
             {
@@ -1462,8 +1525,16 @@ namespace OpenCAD2D
                         || g.Kind == CadGeoKind.Collinear
                         || g.Kind == CadGeoKind.Smooth;
 
-                    if (!g.Refs.Exists(r => (joins && moved.Contains(r.Handle)) || (touches && Carried(r))))
+                    bool fromMoved = joins && g.Refs.Exists(r => moved.Contains(r.Handle));
+
+                    if (!fromMoved && !(touches && g.Refs.Exists(Carried)))
                     {
+                        continue;
+                    }
+
+                    if (g.Refs.Exists(Stands))
+                    {
+                        givesWay |= fromMoved;
                         continue;
                     }
 
@@ -1483,6 +1554,7 @@ namespace OpenCAD2D
                     if (
                         !moved.Contains(r.Handle)
                         && !Carried(r)
+                        && !work.Locked.Contains(r.Handle)
                         && work.Shapes.TryGetValue(r.Handle, out CadShape shape)
                         && shape.Kind == CadShapeKind.Polyline
                         && carried.Exists(c => Meet(shape, c, r))

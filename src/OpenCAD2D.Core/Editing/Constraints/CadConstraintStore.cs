@@ -563,6 +563,11 @@ namespace OpenCAD2D
                     return false;
                 }
 
+                if (node.Class == "AcConstrainedArc")
+                {
+                    set.Straightened.Add(handle);
+                }
+
                 set.ArcSegments.Add(handle);
                 node.Ref = new CadRef(handle, -1, CadPart.Whole);
                 return true;
@@ -864,6 +869,12 @@ namespace OpenCAD2D
                     if (own || linked.Count != 2)
                     {
                         return;
+                    }
+
+                    // AutoCAD 2021 lists the curve first where GCCOINCIDENT was given it first, with its Object option.
+                    if (linked[0].Ref?.IsPoint == false && linked[1].Ref?.IsPoint == true)
+                    {
+                        linked.Reverse();
                     }
 
                     if (
