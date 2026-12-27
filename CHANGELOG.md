@@ -4,6 +4,41 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**BREAKING.** BACTION and BACTIONTOOL ask no action location and no option of an action, as AutoCAD 2021: the command ends
+at the objects. The prompts `Specify action location or [Multiplier/Offset/Base type/XY]:`, `Enter base point type
+[Dependent/Independent]:` and `Enter XY distance to apply to action [X/Y/XY]:` are gone. A script, routine or program that
+answers them must stop: an extra Enter starts BACTION again. Set these in Properties of the Block Editor, under Overrides:
+Distance multiplier, Angle offset, Distance type, Base type, Base offset X and Base offset Y. A new action stands a tenth
+of the block's size off the point of its parameter, and each further one of that point as far again. The MCP tools that define
+dynamic blocks take no prompts and are unchanged.
+
+**BREAKING.** BPARAMETER Polar asks `Specify base point or [Name/Label/Chain/Description/Palette/Value set]:` and has no
+Base option, and Properties of a Polar parameter has no Base location, as AutoCAD 2021. A Move action of a Polar
+parameter offers `<Start>:`, so that Enter ties it to the start point where it took the end point.
+
+**BREAKING.** BPARAMETER asks how many grips after the label location, as AutoCAD 2021: `Enter number of grips [0/1/2]
+<2>:` of a Linear and a Polar parameter, `Specify number of grips [0/1/2/4] <1>:` of an XY parameter and `Enter number of
+grips [0/1] <1>:` of a Rotation parameter. A script or program that answers BPARAMETER needs one more Enter. An XY
+parameter made with Enter has one grip, at its end; it had four, which 4 gives.
+
+**CHANGED.** Properties of a Linear, Polar, XY and Rotation parameter in the Block Editor has no Name row, as AutoCAD 2021
+(BPARAMETER's Name option still names it), and the angles of the rows are written in the drawing's angle units: `0` and
+`360` where they were `0.0000` and `360.0000`.
+
+**CHANGED.** Properties of an action in the Block Editor has AutoCAD's rows: the group Overrides (it was Action), and under
+Misc Action name (it was Name), Action type and Selection set, `1 objects` (it was Number of objects). Base offset X and Y
+stand while the action is Dependent too, read only (they were Base X and Base Y, shown when Independent), and a Scale
+action of an XY parameter has Scale type.
+
+**NEW.** A broken table whose cells are selected has the column letters and row numbers on every piece, the numbers going
+on from piece to piece, as AutoCAD 2021. A click on a letter or a number picks that column or row of the piece.
+
+**CHANGED.** A frame of a long broken table with a cell selected is drawn in half the time, the bands of every piece
+included: of 1,000 rows in 10 pieces 21 ms where it took 44 ms with the first piece's bands alone (.NET Framework 4.8).
+
+**NEW.** The grips of a linear parameter measured from its midpoint are dragged from both ends at once, as AutoCAD 2021
+drags them: 20 on takes 100 to 140. They were refused.
+
 **NEW.** AUDIT and RECOVER show how far they are, a percent and a bar on the panel of the long work, and Esc stops them
 inside the reading: a stopped AUDIT leaves drawing, undo and redo as they were, a stopped RECOVER, OPEN of a damaged
 file among them, opens nothing.

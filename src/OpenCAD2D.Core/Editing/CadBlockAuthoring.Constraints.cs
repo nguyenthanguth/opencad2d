@@ -487,8 +487,17 @@ namespace OpenCAD2D
             Add("Geometry", "End X", Number(parameter.EndPoint.X));
             Add("Geometry", "End Y", Number(parameter.EndPoint.Y));
 
-            ValueSetRows(rows, angle ? "Angle" : "Dist", angle, parameter.ValueSet, parameter.Distance, (e, set) =>
-                Change(e, p => p.Block.SetConstraintParameter(p, p.Name, p.Description, ExpressionOf(p), set, p.Grips))
+            ValueSetRows(
+                rows,
+                element.Block.Item.File.Database,
+                angle ? "Angle" : "Dist",
+                angle,
+                parameter.ValueSet,
+                parameter.Distance,
+                (e, set) =>
+                    Change(e, p =>
+                        p.Block.SetConstraintParameter(p, p.Name, p.Description, ExpressionOf(p), set, p.Grips)
+                    )
             );
 
             return rows;

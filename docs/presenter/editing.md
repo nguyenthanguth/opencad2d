@@ -503,7 +503,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | layers | -LAYER (?, Make, Set, New, Rename, ON, OFF, Color, Ltype, LWeight, TRansparency, MATerial, Plot, PStyle, Freeze, Thaw, LOck, Unlock, Description, rEconcile, stAte: ?, Save, Restore, Edit, Name, Delete, Import, EXport), LAYERSTATE, LAYOFF, LAYON, LAYFRZ, LAYTHW, LAYLCK, LAYULK, LAYISO (Settings: Off [Vpfreeze/Off], Lock and fade), LAYUNISO, LAYERP, LAYERPMODE, LAYWALK, LAYTRANS, LAYMRG and -LAYMRG (Name, Undo), LAYDEL and -LAYDEL (Name, Undo), LAYCUR, LAYMCUR, LAYMCH and -LAYMCH (Name), COPYTOLAYER and -COPYTOLAYER (?, =, Displacement, eXit), VPLAYER (?, Color, Ltype, LWeight, TRansparency, Freeze, Thaw, Reset, reMoveoverrides, Newfrz, Vpvisdflt), LAYVPI, and the variable LAYLOCKFADECTL |
 | utilities | SELECTALL, SELECTSIMILAR (SEttings), ADDSELECTED, ADCENTER (ADC, DC, DCENTER), ADCCLOSE, SHEETSET, SHEETSETHIDE (see [Sheet sets](sheet-sets.md)), TOOLPALETTES (TP), TOOLPALETTESCLOSE, TEXTSCR, HELP (F1, 'HELP: the guide, see [HELP and F1](#help-and-f1)), CHECKUPDATES (see [Updates](app.md#updates)), ABOUT (see [ABOUT](app.md#about)), LAYOUTWIZARD (see [LAYOUTWIZARD](plot.md#layoutwizard)), UNITS, -UNITS, SCRIPT, RSCRIPT, DELAY, RESUME, UNDEFINE, REDEFINE, REINIT, SAVE, SETVAR (?), SYSVDLG, COLOR, -COLOR (Truecolor, COlorbook), LWEIGHT, -LWEIGHT (?), QUICKCALC, CAL, QUICKPROPERTIES, ORTHO (ON, OFF; 1 and 0 too), SNAP (spacing, ON, OFF, Aspect), ELEV (elevation, thickness); with no window (Core, MCP, Remote) these write what the drawing keeps (`$ORTHOMODE`, the snap of the viewport worked in, `$ELEVATION` or `$PELEVATION` and `$THICKNESS`), and SNAP's Legacy, Style and Type say that they are settings of the drawing window; `SNAPMODE`, `GRIDMODE`, `SNAPUNIT`, `GRIDUNIT`, `SNAPBASE`, `SNAPANG`, `SNAPSTYL`, `SNAPISOPAIR`, `GRIDMAJOR` and `GRIDDISPLAY` are read and set there too, from the viewport worked in |
 | modify | TRIM, EXTEND, BREAK, BREAKATPOINT, JOIN, LENGTHEN, PEDIT (Close, Open, Join, Width, Edit vertex — with 3D polyline Move and Insert honouring the current construction-plane elevation and snapped Z when `OSNAPZ = 0` — Fit, Spline, Decurve, Ltype gen, Reverse, Undo; Multiple; a 3D polyline's Spline curve too; a spline made a polyline within a precision), REVCLOUDPROPERTIES (Arc length), OFFSET, FILLET, CHAMFER, STRETCH (honours 3D Z displacements for whole objects, `LINE` endpoints, `ARC` centres and `DIMLINEAR` origin points while keeping `DIMLINEAR` dimension-line Z and `LWPOLYLINE` elevation), ARRAY, ARRAYRECT, ARRAYPATH, ARRAYPOLAR, ARRAYEDIT, -ARRAY, OVERKILL, -OVERKILL, ALIGN, CHANGE (Properties: Color, Elev, LAyer, LType, ltScale, LWeight, Thickness, TRansparency, Material, PLotstyle in named-plot-style drawings, Annotative — offering the shared value of selected objects or `<varies>` and preserving values on Enter), CHPROP (the same less Elev), SETBYLAYER and -SETBYLAYER (Settings; `SETBYLAYERMODE` bits: 1 Color, 2 Linetype, 4 Lineweight, 8 Material, 16 PlotStyle, 32 ByBlock, 64 Include blocks, 128 Transparency), REVERSE, CHSPACE, BURST, TXTEXP, and the variable SETBYLAYERMODE |
-| blocks | BLOCK, -BLOCK, INSERT, -INSERT, BLOCKSPALETTE, BLOCKSPALETTECLOSE, MINSERT, WBLOCK, -WBLOCK, ATTDEF, -ATTDEF, EATTEDIT, ATTEDIT, -ATTEDIT, ATTSYNC (?, Name, Select; a name typed may be a wildcard and every attributed block it matches is synced; what is picked that is no block, or a block with no attribute definitions, refused and another asked for, in the words of AutoCAD's own table of strings; an INSERT of a dynamic block naming the dynamic block, not its anonymous *U block; a dynamic block synced bringing in line the INSERTs of its *U blocks too, against its own definitions, each keeping its dynamic properties and the places they give its attributes; an attribute made anew for a tag out of order keeps its extended data and extension dictionary, as one synced in place does), BATTMAN, ATTEXT, -ATTEXT (Cdf, Sdf, Dxf, Objects), BASE, BEDIT, -BEDIT (?), BSAVE, BSAVEAS, BCLOSE (Save, Discard, Cancel), ATTREDEF, BAUTHORPALETTE, BAUTHORPALETTECLOSE, BPARAMETER (Alignment, Base, pOint, Linear, Polar, Xy, Rotation, Flip, Visibility, looKup; Name, Label, Chain, Description, Palette, Value set), BACTION (Array, Lookup, Flip, Move, Rotate, Scale, sTretch, Polar stretch; Multiplier, Offset), BCPARAMETER, -BCPARAMETER (LInear, Horizontal, Vertical, Aligned, ANgular, Radial, Diameter, Convert), BVSTATE, -BVSTATE (New, Set, Delete), BVHIDE, BVSHOW (Current, All), BCONSTRUCTION (Show all, Hide all; Convert, Revert), BATTORDER, BLOOKUPTABLE, BTABLE (Palette), BGRIPSET (0, 1, 2, 4, Reposition), BCYCLEORDER, BTESTBLOCK, RESETBLOCK, REFEDIT, -REFEDIT (Ok, Next; All, Nested), REFSET (Add, Remove), REFCLOSE (Save, Discard), and the variables REFEDITNAME and XFADECTL |
+| blocks | BLOCK, -BLOCK, INSERT, -INSERT, BLOCKSPALETTE, BLOCKSPALETTECLOSE, MINSERT, WBLOCK, -WBLOCK, ATTDEF, -ATTDEF, EATTEDIT, ATTEDIT, -ATTEDIT, ATTSYNC (?, Name, Select; a name typed may be a wildcard and every attributed block it matches is synced; what is picked that is no block, or a block with no attribute definitions, refused and another asked for, in the words of AutoCAD's own table of strings; an INSERT of a dynamic block naming the dynamic block, not its anonymous *U block; a dynamic block synced bringing in line the INSERTs of its *U blocks too, against its own definitions, each keeping its dynamic properties and the places they give its attributes; an attribute made anew for a tag out of order keeps its extended data and extension dictionary, as one synced in place does), BATTMAN, ATTEXT, -ATTEXT (Cdf, Sdf, Dxf, Objects), BASE, BEDIT, -BEDIT (?), BSAVE, BSAVEAS, BCLOSE (Save, Discard, Cancel), ATTREDEF, BAUTHORPALETTE, BAUTHORPALETTECLOSE, BPARAMETER (Alignment, Base, pOint, Linear, Polar, Xy, Rotation, Flip, Visibility, looKup; Name, Label, Chain, Description, Palette, Value set), BACTION (Array, Lookup, Flip, Move, Rotate, Scale, sTretch, Polar stretch), BCPARAMETER, -BCPARAMETER (LInear, Horizontal, Vertical, Aligned, ANgular, Radial, Diameter, Convert), BVSTATE, -BVSTATE (New, Set, Delete), BVHIDE, BVSHOW (Current, All), BCONSTRUCTION (Show all, Hide all; Convert, Revert), BATTORDER, BLOOKUPTABLE, BTABLE (Palette), BGRIPSET (0, 1, 2, 4, Reposition), BCYCLEORDER, BTESTBLOCK, RESETBLOCK, REFEDIT, -REFEDIT (Ok, Next; All, Nested), REFSET (Add, Remove), REFCLOSE (Save, Discard), and the variables REFEDITNAME and XFADECTL |
 | text and clipboard | TEXTEDIT, MLEADERCONTENTEDIT, MTEDIT, COPYCLIP, CUTCLIP, COPYBASE, PASTECLIP, PASTEBLOCK, PASTEORIG, PASTESPEC, COPYHIST |
 | annotation | DIMOVERRIDE (Clear overrides), TEXTALIGN (alIgnment, Options, Point), MLEADEREDIT / AIMLEADEREDITADD / AIMLEADEREDITREMOVE (Remove leaders, Add leaders), MLEADERALIGN (Options), MLEADERCOLLECT (Vertical, Horizontal, Wrap), ATTIPEDIT, SPELL (All, Dictionary), SCALETEXT (Existing, Left, Center, Middle, Right, TL to BR; Paper height, Match object, Scale factor, Reference), JUSTIFYTEXT (Left, Align, Fit, Center, Middle, Right, TL to BR), TXT2MTXT (Settings), ATTDISP (Normal, ON, OFF), FIELD (Height, Justify), UPDATEFIELD, ANNORESET, ANNOUPDATE (see [Annotation commands](#annotation-commands)) |
 | plot | PLOT, -PLOT, PREVIEW, PAGESETUP, PNGOUT, JPGOUT, BMPOUT, WMFOUT, PSOUT (what to plot, preview, units, scale, size), STLOUT, SVGOUT, EXPORT, -EXPORT (Dwf, dwfX, Pdf) ([Plotting](plot.md)) |
@@ -3034,7 +3034,11 @@ footers, folder monitoring, an xref's own objects, the notifications of out-of-d
 While cells are selected the table is framed by its column letters (A, B ... Z, AA) and row numbers, those of the
 selection on amber, as AutoCAD 2021 draws them with TABLEINDICATOR 1; TABLEINDICATOR 0 hides them, and the variable is
 kept on the machine, as AutoCAD keeps it in the registry. Their fill is Table Indicator Color, on the right-click menu of
-a whole table and in Options › OpenCAD2D › Colours. A press in a cell dragged across others selects the range from it to
+a whole table and in Options › OpenCAD2D › Colours. A broken table has the letters and numbers on every piece, the
+numbers going on from piece to piece (no number beside a label repeated above a later piece). A click on a letter picks
+that column of the piece it stands over, a click on a number that row, and Shift+click takes in the cells selected
+before; as any range, it grows to the merged cells it meets, so that a column of the piece holding the title takes every
+column. A press in a cell dragged across others selects the range from it to
 the cell under the cursor, held at the table's edge off it and grown to every merged block it meets, so that a range
 touching the title takes every column. The cells carry a grip at the middle of each side and the autofill diamond at
 their bottom right corner. An edge grip moves that line of the table: the column left of it (or the row above it)
@@ -3860,8 +3864,9 @@ The Block Editor authors dynamic blocks as AutoCAD 2021's does, through the libr
 `Enter parameter type [Alignment/Base/pOint/Linear/Polar/Xy/Rotation/Flip/Visibility/looKup] <Linear>:` and then the prompts
 of the kind: a Linear parameter asks `Specify start point or [Name/Label/Chain/Description/Base/Palette/Value set]:`, the endpoint
 and the label location (Base asks `Enter base location [Startpoint/Midpoint] <Startpoint>:`; with Midpoint a value set on an
-INSERT moves both ends, each by half, so that 100 set to 140 moves the start 20 back and the end 20 on); Polar asks the same
-(a value of a polar parameter measured from its midpoint cannot be set on an INSERT here yet), and XY asks `Specify base point or [Name/Label/Chain/Description/Palette/Value set]:`, the endpoint and the label location; Rotation the base point, the radius of the parameter and the default
+INSERT moves both ends, each by half, so that 100 set to 140 moves the start 20 back and the end 20 on); Polar asks
+`Specify base point or [Name/Label/Chain/Description/Palette/Value set]:`, the endpoint and the label location, and has no
+Base location, as in AutoCAD; XY asks the same as Polar; Rotation the base point, the radius of the parameter and the default
 rotation angle (`Specify default rotation angle or [Base angle] <0>:`; Base angle asks `Specify base angle <0>:`, and the
 default angle is counted from it); Flip the base point and the endpoint of the reflection line; Point, Visibility and Base the one location;
 Alignment the base point and the direction. Name, Label, Description, Chain and Palette set the element's name, the label
@@ -3870,6 +3875,11 @@ set asks `[None/List/Increment]` and then the list, or the increment, minimum an
 parameter from (0, 0) to (100, 0) with its label at (50, -20) is `Linear`, its property `Distance1` (the labels number as
 AutoCAD's do: Distance1, Angle1, Position1), at 100. A Visibility parameter starts the block with one state,
 `VisibilityState0`, showing every object. looKup asks the location and `Enter number of grips [0/1] <1>:`.
+
+After the label location a Linear and a Polar parameter ask `Enter number of grips [0/1/2] <2>:`, an XY parameter
+`Specify number of grips [0/1/2/4] <1>:` and a Rotation parameter `Enter number of grips [0/1] <1>:`, AutoCAD 2021's words
+and defaults. So an XY parameter has one grip, at its end, where Enter answers, and its four with 4. A script that stops at
+the label location needs one more line.
 
 BACTION Lookup asks `Select parameter:` (a lookup parameter; one that has an action already is refused) and opens the new
 action's Property Lookup Table, which BLOOKUPTABLE (`Select lookup action:`) opens again. Input Properties are on the
@@ -3926,24 +3936,27 @@ one. A lookup action
 and a visibility, alignment, base point or block table parameter are not copied: the command copies the rest and names
 what it left out (`Not copied: Lookup1, Visibility State.`).
 
-A Scale or Rotate action's location is asked as `Specify action location or [Base type]:`; Base type asks
-`Enter base point type [Dependent/Independent] <Dependent>:` and, Independent, `Specify base point location:`: the action
-then scales or turns about that point of the block and not about the parameter's. A Move action of an XY parameter offers
-XY too, `Enter XY distance to apply to action [X/Y/XY] <XY>:`: with X it follows the horizontal distance alone, so that a
-parameter set from 100 by 50 to 150 by 80 moves the objects 50 to the right and not up. Properties of the Block Editor has
-them as Base location, Base angle, Base type (with Base X and Base Y) and Distance type.
+BACTION asks no location of an action and none of its options, as AutoCAD 2021: the command ends at the objects, and
+Properties of the Block Editor has them under Overrides. A new action stands a tenth of the block's size off the point of its
+parameter, and each further one there as far again, so that each is picked by its own bolt.
+A Scale or Rotate action has Base type (Dependent or
+Independent) with Base offset X and Base offset Y: Independent scales or turns about that point of the block and not about
+the parameter's; the offsets are read only while Dependent. A Move action of an XY parameter has Distance type: with X
+Distance it follows the horizontal distance alone, so that a parameter set from 100 by 50 to 150 by 80 moves the objects
+50 to the right and not up. A Move and a Stretch have Distance multiplier and Angle offset, and a Scale action of an XY
+parameter has Scale type (XY scale, read only). Every action has Action name, Action type and Selection set (`1
+objects`) under Misc. A Linear parameter has Base location, a Rotation parameter Base angle.
 
 BACTION asks `Enter action type [Array/Lookup/Flip/Move/Rotate/Scale/sTretch/Polar stretch] <Move>:`, `Select parameter:`
 (a pick near the parameter's glyph; one the action cannot follow is refused in AutoCAD's words, `Invalid selection.  Action
 requires a Rotation parameter.`), for a move, a stretch and an array `Specify parameter point to associate with action or
-enter [sTart point/Second point] <Second point>:` (of an XY parameter `[Base point/Second point/Xcorner/Ycorner]`), then
+enter [sTart point/Second point] <Second point>:` (a Move of a Polar parameter offers `<Start>:`, Enter taking the start
+point; of an XY parameter `[Base point/Second point/Xcorner/Ycorner] <Second>:`), then
 the objects (a stretch asks `Specify first corner of stretch frame or [CPolygon]:` and the opposite corner first, or with
 CPolygon the points of a crossing polygon, Enter ending it once there are three, a point whose side would cross another
 refused with `Invalid point, polygon segments cannot intersect.`; a
 polar stretch the objects to turn only as well; an array asks the distance between rows or a two-point unit cell for an
-XY parameter and between columns) and, for Move, Stretch and Polar stretch,
-`Specify action location or [Multiplier/Offset]:` (Scale, Rotate and Flip ask `Specify action location:` without
-`[Multiplier/Offset]`, and Array asks no action location). A move and a stretch follow the point answered, by its
+XY parameter and between columns). A move and a stretch follow the point answered, by its
 keyword or by a pick nearest it: the end, the start point, or a corner of an XY parameter (Xcorner is x of the second point
 and y of the base point, Ycorner the other way), so that the top left corner of a panel given Ycorner follows the vertical
 distance alone. A stretch of the start point moves when the start grip is dragged and stays when the distance is typed, as
@@ -3963,11 +3976,13 @@ BPARAMETER and BACTION is one undo step; the INSERTs of the block work when it i
 A parameter is drawn on the canvas in blue (its dimension line with an arrowhead at each end, its grip a small square, its label
 by it, a rotation parameter a circle) and an action in yellow (a lightning bolt with its name), the ones selected in white.
 They are picked by a click on the glyph, in a selection (ERASE takes them out, with the grips of a parameter and the actions
-that follow it) and by Properties: the Misc group (Name, Show properties, Chain actions, Number of grips: 2 for a linear parameter, 4 for an XY one), the Geometry group
+that follow it) and by Properties: the Misc group (Show properties, Chain actions, Number of grips; a Point, Flip, Visibility, Lookup,
+Alignment or Base point parameter has Name too, which AutoCAD 2021's Linear, Polar, XY and Rotation have not), the Geometry group
 read only, Property labels (the name and description of each property), Value set (type None, List or Increment, its
-minimum, maximum, increment or list, in degrees for an angle) and for an action its multiplier, angle offset, spacings and
-number of objects. A row set is one undo step and the graph is written in place: AutoCAD 2021 read a Linear parameter's name
-changed to `Length`, a list of 100, 150, 200 and 300, a description and a multiplier of 0.5 as set.
+minimum, maximum, increment or list) and for an action its multiplier, angle offset, spacings and
+number of objects. Angles are written and read in the drawing's angle units (AUNITS, AUPREC), `0` and `360` in a new
+drawing, as AutoCAD 2021 writes them. A row set is one undo step and the graph is written in place: AutoCAD 2021 read a
+list of 100, 150, 200 and 300, a description and a multiplier of 0.5 as set.
 
 BVSTATE shows the Visibility States dialog (New with its options Hide all, Show all and Leave unchanged, Rename, Delete, Move
 Up, Move Down, Set Current), and with no window asks `Enter an option [New/Set/Delete] <Set>:` as -BVSTATE does. BVHIDE asks `Select objects to hide:` and `Hide for current state or all visibility states [Current/All] <Current>:`,
@@ -6498,6 +6513,11 @@ alike, sets Block Table1 to its index and Width with it. The right-click menu of
 selection holding a dynamic block offers Reset Block, which runs RESETBLOCK. AutoCAD 2021 read every value the presenter set
 so on the library's dynamic samples as the library reads it (96 values, 61 grip edits and 6 resets), and AUDIT found no
 error.
+
+A linear parameter measured from its midpoint is dragged from both ends at once, as AutoCAD 2021 drags it: the end grip
+of a Width of 100 dragged 20 on sets 140, the start 20 back and the end 20 on, taken to the value set (in steps of 30, 130);
+its base grip, where it has one, does the same the other way. The grips of a polar parameter measured from its midpoint are
+not moved yet.
 
 A flip that carries the block's base point moves the INSERT, as AutoCAD 2021 moves it: its Door at x 0 flipped about the
 middle of an opening 750 wide stands at x 750, its attributes where they were. Of such an INSERT a flip grip works, and a

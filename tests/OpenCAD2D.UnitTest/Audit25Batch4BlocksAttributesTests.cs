@@ -483,7 +483,7 @@ namespace OpenCAD2D.UnitTest
             doc.Database.ModelSpace.AppendEntity(new DxfBlockReference(GeoPoint3.Origin, block));
             CadCommandSession session = Start(doc, "-BEDIT", "XYARR");
 
-            Run(session, "BPARAMETER", "XY", P(0.0, 0.0), P(10.0, 20.0), P(5.0, 10.0));
+            Run(session, "BPARAMETER", "XY", P(0.0, 0.0), P(10.0, 20.0), P(5.0, 10.0), Enter);
             string circleHandle = doc.BlockEditor.Space.Block.OfType<DxfCircle>().Single().Handle;
 
             // Pick XY parameter near (5, 0), accept Second point, select circle, pick unit cell corners (0,0) -> (15,25).

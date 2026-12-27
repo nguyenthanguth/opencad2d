@@ -220,6 +220,13 @@ namespace OpenCAD2D.Wpf
             CadTableDrag drag = null;
             GeoPoint2? at = null;
 
+            if (cellGrip < 0 && BandPressed(p))
+            {
+                _swallowUp = true;
+                InvalidateVisual();
+                return true;
+            }
+
             if (cellGrip >= 0 && CellGripPressed != null)
             {
                 drag = CellGripPressed(cellGrip);
@@ -541,7 +548,6 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            Point[] table = Array.ConvertAll(outline[1], p => ToScreen(view, p, scale));
             dc.DrawGeometry(
                 CellFill,
                 CellPen,
@@ -588,7 +594,10 @@ namespace OpenCAD2D.Wpf
 
             if (TableIndicator)
             {
-                DrawBands(dc, view, scale, outline, table);
+                foreach (TableBandPiece piece in BandPieces(outline))
+                {
+                    DrawBands(dc, view, scale, piece);
+                }
             }
         }
 
@@ -614,9 +623,44 @@ namespace OpenCAD2D.Wpf
             );
         }
 
-        /// <summary>The bands of column letters over the table and row numbers left of it, with their corner box; the range's part on amber.</summary>
-        private void DrawBands(DrawingContext dc, CadView view, double scale, GeoPoint2[][] outline, Point[] table)
+        // The first piece's bands from the outline of the cells, then those of the pieces after it.
+        private IEnumerable<TableBandPiece> BandPieces(GeoPoint2[][] outline)
         {
+            if (outline.Length >= 4)
+            {
+                GeoPoint2[] rows = outline[3];
+                var numbers = new int[rows.Length - 1];
+
+                for (int r = 0; r < numbers.Length; r++)
+                {
+                    numbers[r] = r + 1;
+                }
+
+                bool inFirst = outline.Length < 5 || outline[4].Length == 4;
+                yield return new TableBandPiece(
+                    outline[1],
+                    outline[2],
+                    rows,
+                    numbers,
+                    inFirst ? outline[0] : new GeoPoint2[0],
+                    0,
+                    numbers.Length - 1
+                );
+            }
+
+            foreach (TableBandPiece piece in CellBands?.Invoke() ?? new TableBandPiece[0])
+            {
+                yield return piece;
+            }
+        }
+
+        /// <summary>
+        /// The bands of column letters over a piece of a table and row numbers left of it, with their corner box; the range's
+        /// part on amber.
+        /// </summary>
+        private void DrawBands(DrawingContext dc, CadView view, double scale, TableBandPiece piece)
+        {
+            Point[] table = Array.ConvertAll(piece.Corners, p => ToScreen(view, p, scale));
             Vector across = table[1] - table[0];
             Vector down = table[3] - table[0];
 
@@ -643,31 +687,23 @@ namespace OpenCAD2D.Wpf
                 GripShapes.Polygon(new[] { table[0] + up + left, table[0] + up, table[0], table[0] + left })
             );
 
-            // The range's part in the first piece, its part in the first one that holds some of it where the first has none.
-            bool inFirst = outline.Length < 5 || outline[4].Length == 4;
-            Point[] range = Array.ConvertAll(outline[0], p => ToScreen(view, p, scale));
-
-            // A corner of the range carried onto the table's top (or left) edge.
-            Point Along(Point p, Vector axis) => table[0] + axis * ((p - table[0]) * axis / axis.LengthSquared);
-            Point c0 = Along(range[0], across),
-                c1 = Along(range[1], across);
-            Point w0 = Along(range[0], down),
-                w3 = Along(range[3], down);
-            dc.DrawGeometry(BandHot, null, GripShapes.Polygon(new[] { c0 + up, c1 + up, c1, c0 }));
-
-            if (inFirst)
+            if (piece.Range.Length == 4)
             {
+                Point[] range = Array.ConvertAll(piece.Range, p => ToScreen(view, p, scale));
+
+                // A corner of the range carried onto the piece's top (or left) edge.
+                Point Along(Point p, Vector axis) => table[0] + axis * ((p - table[0]) * axis / axis.LengthSquared);
+                Point c0 = Along(range[0], across),
+                    c1 = Along(range[1], across);
+                Point w0 = Along(range[0], down),
+                    w3 = Along(range[3], down);
+                dc.DrawGeometry(BandHot, null, GripShapes.Polygon(new[] { c0 + up, c1 + up, c1, c0 }));
                 dc.DrawGeometry(BandHot, null, GripShapes.Polygon(new[] { w0 + left, w0, w3, w3 + left }));
             }
 
-            if (outline.Length < 4)
-            {
-                return;
-            }
-
             double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            Point[] columns = Array.ConvertAll(outline[2], p => ToScreen(view, p, scale));
-            Point[] rows = Array.ConvertAll(outline[3], p => ToScreen(view, p, scale));
+            Point[] columns = Array.ConvertAll(piece.Columns, p => ToScreen(view, p, scale));
+            Point[] rows = Array.ConvertAll(piece.Rows, p => ToScreen(view, p, scale));
 
             for (int c = 0; c < columns.Length; c++)
             {
@@ -683,16 +719,107 @@ namespace OpenCAD2D.Wpf
             {
                 dc.DrawLine(BandLine, rows[r] + left, rows[r]);
 
-                if (r + 1 < rows.Length)
+                // A label repeated above a later piece has no number.
+                if (r + 1 < rows.Length && piece.Numbers[r] > 0)
                 {
-                    BandText(dc, (r + 1).ToString(CultureInfo.InvariantCulture), rows[r], rows[r + 1], left, dip);
+                    BandText(
+                        dc,
+                        piece.Numbers[r].ToString(CultureInfo.InvariantCulture),
+                        rows[r],
+                        rows[r + 1],
+                        left,
+                        dip
+                    );
                 }
             }
         }
 
-        /// <summary>A letter or a number of a band, white, in the middle of its part of the band, left out where the part is too small for it.</summary>
-        private static void BandText(DrawingContext dc, string text, Point from, Point to, Vector band, double dip)
+        // A press on a band: the column of the letter in its piece, or the row of the number; true where a band took it.
+        private bool BandPressed(Point p)
         {
+            GeoPoint2[][] outline = CellOutline?.Invoke();
+            CadView view = WorkView;
+
+            if (!TableIndicator || CellBandClicked == null || outline == null || outline.Length < 2 || view == null)
+            {
+                return false;
+            }
+
+            double scale = PixelScale;
+            var pieces = new List<TableBandPiece>(BandPieces(outline));
+
+            // The last drawn lies on top.
+            for (int k = pieces.Count - 1; k >= 0; k--)
+            {
+                TableBandPiece piece = pieces[k];
+                Point[] table = Array.ConvertAll(piece.Corners, q => ToScreen(view, q, scale));
+                Vector across = table[1] - table[0];
+                Vector down = table[3] - table[0];
+
+                if (across.Length < 1.0 || down.Length < 1.0)
+                {
+                    continue;
+                }
+
+                Vector way = p - table[0];
+                double x = way * across / across.Length,
+                    y = way * down / down.Length;
+                bool letters = y < 0.0 && y >= -LetterBand && x >= 0.0 && x < across.Length;
+                bool numbers = x < 0.0 && x >= -NumberBand && y >= 0.0 && y < down.Length;
+
+                if (!letters && !numbers)
+                {
+                    continue;
+                }
+
+                GeoPoint2[] lines = letters ? piece.Columns : piece.Rows;
+                Vector axis = letters ? across / across.Length : down / down.Length;
+                int at = 0;
+
+                while (
+                    at + 2 < lines.Length
+                    && (ToScreen(view, lines[at + 1], scale) - table[0]) * axis <= (letters ? x : y)
+                )
+                {
+                    at++;
+                }
+
+                bool shift = (Modifiers & ModifierKeys.Shift) != 0;
+
+                if (letters)
+                {
+                    CellBandClicked(piece.FirstRow, at, piece.LastRow, at, shift);
+                }
+                else if (piece.Numbers[at] > 0)
+                {
+                    int row = piece.Numbers[at] - 1;
+                    CellBandClicked(row, 0, row, piece.Columns.Length - 2, shift);
+                }
+
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>A letter or a number of a band, white, in the middle of its part of the band, left out where the part is too small for it.</summary>
+        private void BandText(DrawingContext dc, string text, Point from, Point to, Vector band, double dip)
+        {
+            Point middle = from + (to - from) / 2.0 + band / 2.0;
+
+            // Not laid out at all where the part lies off the canvas or is narrower than the narrowest of its characters (a
+            // digit is 5.9 across at 11, the letter I 2.8): of a long table in pieces most rows are one or the other.
+            if (
+                middle.X < -NumberBand
+                || middle.Y < -LetterBand
+                || middle.X > ActualWidth + NumberBand
+                || middle.Y > ActualHeight + LetterBand
+                || (to - from).Length < (char.IsDigit(text[0]) ? 5.9 : 2.5)
+            )
+            {
+                return;
+            }
+
             var formatted = new FormattedText(
                 text,
                 CultureInfo.InvariantCulture,
@@ -702,7 +829,6 @@ namespace OpenCAD2D.Wpf
                 BandInk,
                 dip
             );
-            Point middle = from + (to - from) / 2.0 + band / 2.0;
 
             if ((to - from).Length < Math.Min(formatted.Width, formatted.Height))
             {

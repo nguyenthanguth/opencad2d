@@ -74,6 +74,124 @@ namespace OpenCAD2D
             internal int Last { get; }
         }
 
+        /// <summary>
+        /// One piece of a table with the lines its bands of letters and numbers are drawn along, and the part of a range of
+        /// cells it holds.
+        /// </summary>
+        internal sealed class PieceLines
+        {
+            /// <summary>The corners: where the first row and column start, then about the piece.</summary>
+            internal GeoPoint2[] Corners;
+
+            /// <summary>Where the lines between columns meet the edge before the first row, the two corners first and last.</summary>
+            internal GeoPoint2[] Columns;
+
+            /// <summary>Where the lines between rows meet the edge before the first column, the two corners first and last.</summary>
+            internal GeoPoint2[] Rows;
+
+            /// <summary>The number beside each row, from 1; nought beside a label repeated above a later piece.</summary>
+            internal int[] Numbers;
+
+            /// <summary>The corners of the range's part in the piece; none where it holds none of the range.</summary>
+            internal GeoPoint2[] Part;
+
+            /// <summary>The first of its own rows.</summary>
+            internal int First;
+
+            internal int Last;
+        }
+
+        /// <summary>
+        /// The lines of every piece of a table and of a range of its cells, from one layout of the table: the library lays a
+        /// broken table out again for every cell it is asked of, which of 1 000 rows takes some milliseconds each. The points
+        /// are those <see cref="Corners"/> gives, the range grown to its merged cells.
+        /// </summary>
+        internal static List<PieceLines> Lines(DxfTable table, DxfCellRange range)
+        {
+            List<DxfTable.BreakPiece> broken = table.BreakPieces();
+            int columns = table.NumColumns,
+                labels = broken[0].First;
+            var wide = new double[columns + 1];
+
+            for (int c = 0; c < columns; c++)
+            {
+                wide[c + 1] = wide[c] + table.ColumnWidth(c);
+            }
+
+            GeoVector3 along = table.Direction.Normalize();
+            GeoVector3 down = table
+                .Normal.CrossProduct(along)
+                .Multiply(table.FlowDirection == DxfFlowDirection.BottomToTop ? 1.0 : -1.0);
+            GeoPoint3 position = table.Position;
+            var lines = new List<PieceLines>(broken.Count);
+
+            for (int k = 0; k < broken.Count; k++)
+            {
+                DxfTable.BreakPiece piece = broken[k];
+                GeoPoint3 start = k == 0 ? position : position.Add(piece.Offset);
+
+                GeoPoint2 At(int column, double depth)
+                {
+                    GeoPoint3 at = start.Add(along.Multiply(wide[column])).Add(down.Multiply(depth));
+                    return new GeoPoint2(at.X, at.Y);
+                }
+
+                // The labels repeated above a later piece's own rows, then those rows; the first piece's rows hold them.
+                int own = k == 0 ? 0 : piece.First,
+                    over = k == 0 ? 0 : labels;
+                var depths = new List<double> { 0.0 };
+                var numbers = new List<int>();
+
+                for (int r = 0; r < over; r++)
+                {
+                    depths.Add(depths[depths.Count - 1] + table.RowHeight(r));
+                    numbers.Add(0);
+                }
+
+                for (int r = own; r <= piece.Last; r++)
+                {
+                    depths.Add(depths[depths.Count - 1] + table.RowHeight(r));
+                    numbers.Add(r + 1);
+                }
+
+                double end = depths[depths.Count - 1];
+                var across = new GeoPoint2[columns + 1];
+
+                for (int c = 0; c <= columns; c++)
+                {
+                    across[c] = At(c, 0.0);
+                }
+
+                int top = Math.Max(range.TopRow, own),
+                    bottom = Math.Min(range.BottomRow, piece.Last);
+                double from = top <= bottom ? depths[top - own + over] : 0.0,
+                    to = top <= bottom ? depths[bottom - own + over + 1] : 0.0;
+                lines.Add(
+                    new PieceLines
+                    {
+                        Corners = new[] { At(0, 0.0), At(columns, 0.0), At(columns, end), At(0, end) },
+                        Columns = across,
+                        Rows = depths.Select(d => At(0, d)).ToArray(),
+                        Numbers = numbers.ToArray(),
+                        Part =
+                            top <= bottom
+                                ? new[]
+                                {
+                                    At(range.LeftColumn, from),
+                                    At(range.RightColumn + 1, from),
+                                    At(range.RightColumn + 1, to),
+                                    At(range.LeftColumn, to),
+                                }
+                                : new GeoPoint2[0],
+                        First = own,
+                        Last = piece.Last,
+                    }
+                );
+            }
+
+            return lines;
+        }
+
         /// <summary>The pieces of a table, one of every row where it is not broken.</summary>
         internal static List<TablePiece> Pieces(DxfTable table) => Pieces(table, table.BreakPieces());
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -677,7 +678,8 @@ namespace OpenCAD2D
         /// a linear, an XY or a polar parameter drags the end point (<see cref="DxfDynamicBlockReferenceProperty.MoveEndPoint"/>),
         /// which keeps the GRIPLOC AutoCAD wrote in the INSERT's history; so do the grip of a point parameter, the end grip of a
         /// rotation parameter and the corners of an XY parameter other than its end corner
-        /// (<see cref="DxfDynamicBlockReferenceProperty.MoveCornerPoint"/>).
+        /// (<see cref="DxfDynamicBlockReferenceProperty.MoveCornerPoint"/>). Either grip of a linear parameter measured from
+        /// its middle sets the distance, twice how far the point is from the middle along the parameter.
         /// </summary>
         internal static Action<DxfBlockReference> Plan(
             DxfBlockReference insert,
@@ -695,6 +697,11 @@ namespace OpenCAD2D
             )
             {
                 return PlanConstraint(insert, custom, held, to, out refused);
+            }
+
+            if (grip.Kind == CadGripKind.CustomLinear && IsMeasuredFromMiddle(insert, custom))
+            {
+                return PlanFromMiddle(insert, custom, to, out refused);
             }
 
             if (grip.Kind == CadGripKind.CustomLinear)
@@ -860,6 +867,84 @@ namespace OpenCAD2D
                     refused = "The grip is not dragged.";
                     return null;
             }
+        }
+
+        // What IsMeasuredFromMiddle found for a grip: a drag asks it at every move of the pointer, and reading the block's
+        // parameters takes some tens of microseconds. A grip is read anew after an edit, and asked anew with it.
+        private static readonly ConditionalWeakTable<DxfDynamicBlockGrip, object> FromMiddle =
+            new ConditionalWeakTable<DxfDynamicBlockGrip, object>();
+
+        private static bool IsMeasuredFromMiddle(DxfBlockReference insert, DxfDynamicBlockGrip grip) =>
+            (bool)FromMiddle.GetValue(grip, g => ReadsFromMiddle(insert, g));
+
+        // Whether a linear grip is of a parameter measured from its middle (Base location Midpoint), by its property's label.
+        private static bool ReadsFromMiddle(DxfBlockReference insert, DxfDynamicBlockGrip grip)
+        {
+            try
+            {
+                DxfBlockTableRecord block = insert.DynamicBlockTableRecord;
+                DxfBlockElement parameter =
+                    block == null
+                        ? null
+                        : DxfBlockAuthoring
+                            .Elements(block)
+                            .Find(e =>
+                                e.Kind == DxfBlockElementKind.Linear
+                                && e.Labels.Count > 0
+                                && e.Labels[0] == grip.PropertyNames[0]
+                            );
+                return parameter != null && DxfBlockAuthoring.BaseLocationIsMidpoint(parameter);
+            }
+            catch (NotSupportedException)
+            {
+                return false;
+            }
+        }
+
+        // A grip of a linear parameter measured from its middle drags both ends at once, as AutoCAD 2021 does: the end grip
+        // of a distance of 100 dragged 20 on sets 140, the start 20 back and the end 20 on. The library moves no end point of
+        // such a parameter, so the distance is set, which it takes to the value set.
+        private static Action<DxfBlockReference> PlanFromMiddle(
+            DxfBlockReference insert,
+            DxfDynamicBlockGrip grip,
+            GeoPoint2 to,
+            out string refused
+        )
+        {
+            refused = null;
+            string name = grip.PropertyNames[0];
+            DxfDynamicBlockReferenceProperty shown = PropertiesOf(insert).FirstOrDefault(p => p.PropertyName == name);
+
+            if (shown == null)
+            {
+                refused = "The grip is not dragged.";
+                return null;
+            }
+
+            double distance = Convert.ToDouble(shown.Value, CultureInfo.InvariantCulture);
+
+            // The way out of the middle through this grip. The end grip stands off the base point, along its direction or,
+            // where a flip mirrored the parameter, against it; the start grip stands at the base point and points outwards.
+            bool start = grip.Position.IsEqualTo(grip.BasePoint, Tolerance.Default);
+            double side =
+                !start
+                && (grip.Position.X - grip.BasePoint.X) * grip.Direction.X
+                    + (grip.Position.Y - grip.BasePoint.Y) * grip.Direction.Y
+                    < 0.0
+                    ? -1.0
+                    : 1.0;
+            double x = side * grip.Direction.X,
+                y = side * grip.Direction.Y;
+            double half = (start ? -0.5 : 0.5) * distance;
+            double value = 2.0 * ((to.X - grip.BasePoint.X - half * x) * x + (to.Y - grip.BasePoint.Y - half * y) * y);
+
+            if (!(value > Tolerance.Default.EqualPoint) || !Guard.IsFinite(value))
+            {
+                refused = "The distance must be above nought.";
+                return null;
+            }
+
+            return i => Set(i, name, value);
         }
 
         // The constraint parameter a grip is of, by its property; null of another parameter's grip.

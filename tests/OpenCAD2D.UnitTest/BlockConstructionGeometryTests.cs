@@ -157,7 +157,7 @@ namespace OpenCAD2D.UnitTest
         public void AnInsertSetToAVisibilityState_KeepsTheConstructionGeometryHidden()
         {
             CadCommandSession session = Plate(out CadDocument document, out string[] lines);
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -20), Enter);
             Run(session, "BPARAMETER", "Visibility", P(0, 80));
             Run(session, "BCONSTRUCTION", new[] { lines[2] }, Enter, "Convert");
             Run(session, "BVSTATE", "New", "Other", "Show all");
