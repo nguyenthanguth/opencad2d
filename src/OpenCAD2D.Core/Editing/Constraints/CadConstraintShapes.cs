@@ -7,8 +7,8 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// The objects constraints can be tied to, as numbers the solver moves and back: a LINE, a CIRCLE, an ARC and a light
-    /// polyline of straight segments, each drawn in the plane of the world's XY (its normal on the Z axis); any other object,
-    /// an arc segment of a polyline, a line out of the plane, is not one.
+    /// polyline, its arc segments with their bulges, each drawn in the plane of the world's XY (its normal on the Z axis);
+    /// any other object, a line out of the plane, is not one.
     /// </summary>
     internal static class CadConstraintShapes
     {
@@ -77,8 +77,8 @@ namespace OpenCAD2D
                         return null;
                     }
 
-                    var values = new double[polyline.NumberOfVertices * 2];
-                    bool[] arcs = polyline.IsOnlyLines ? null : new bool[polyline.NumberOfVertices];
+                    bool bulged = !polyline.IsOnlyLines;
+                    var values = new double[polyline.NumberOfVertices * (bulged ? 3 : 2)];
 
                     for (int i = 0; i < polyline.NumberOfVertices; i++)
                     {
@@ -86,13 +86,13 @@ namespace OpenCAD2D
                         values[2 * i] = p.X;
                         values[2 * i + 1] = p.Y;
 
-                        if (arcs != null)
+                        if (bulged)
                         {
-                            arcs[i] = polyline.GetBulgeAt(i) != 0.0;
+                            values[2 * polyline.NumberOfVertices + i] = polyline.GetBulgeAt(i);
                         }
                     }
 
-                    return new CadShape(handle, CadShapeKind.Polyline, values, polyline.Closed) { Arcs = arcs };
+                    return new CadShape(handle, CadShapeKind.Polyline, values, polyline.Closed) { Bulged = bulged };
                 case DxfEllipse ellipse:
                     if (
                         !Flat3(ellipse.Normal)
@@ -292,6 +292,19 @@ namespace OpenCAD2D
                         polyline.SetPointAt(i, new GeoPoint2(values[2 * i], values[2 * i + 1]));
                     }
 
+                    if (shape.Bulged)
+                    {
+                        for (int i = 0; i < polyline.NumberOfVertices; i++)
+                        {
+                            double bulge = values[2 * polyline.NumberOfVertices + i];
+
+                            if (polyline.GetBulgeAt(i) != bulge)
+                            {
+                                polyline.SetBulgeAt(i, bulge);
+                            }
+                        }
+                    }
+
                     break;
                 case DxfEllipse ellipse:
                     ellipse.Set(
@@ -387,6 +400,11 @@ namespace OpenCAD2D
                             return new GeoPoint2(v[b], v[b + 1]);
                         case CadPart.Mid:
                             return new GeoPoint2((v[a] + v[b]) / 2.0, (v[a + 1] + v[b + 1]) / 2.0);
+                        case CadPart.Center:
+                            CadShape round = shape.RoundOf(r);
+                            return round.Kind == CadShapeKind.Arc
+                                ? new GeoPoint2(round.Values[0], round.Values[1])
+                                : (GeoPoint2?)null;
                     }
 
                     return null;
@@ -415,18 +433,52 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The middle of the curve of an arc segment of a polyline: (10, 0) to (10, 10) with a bulge of 1 has it at (15, 5).
+        /// Null where the segment is not an arc.
+        /// </summary>
+        internal static GeoPoint2? ArcMiddle(CadShape shape, int segment)
+        {
+            if (shape.Kind != CadShapeKind.Polyline || !shape.IsArc(segment))
+            {
+                return null;
+            }
+
+            double[] v = shape.Values;
+            int a = 2 * segment;
+            int b = 2 * ((segment + 1) % shape.Vertices);
+
+            return DisplayItem2.TryBulgeArc(
+                v[a],
+                v[a + 1],
+                v[b],
+                v[b + 1],
+                v[2 * shape.Vertices + segment],
+                out double cx,
+                out double cy,
+                out double radius,
+                out double start,
+                out double sweep
+            )
+                ? new GeoPoint2(
+                    cx + radius * Math.Cos(start + sweep / 2.0),
+                    cy + radius * Math.Sin(start + sweep / 2.0)
+                )
+                : (GeoPoint2?)null;
+        }
+
+        /// <summary>
         /// The parts of a shape (or of one segment of it) that a point can be picked at, with where each lies: the ends, the
-        /// middle of a line or a segment, the centre of a circle or an arc, in that order.
+        /// middle of a line or a straight segment, the centre of a circle, an arc or an arc segment, in that order.
         /// </summary>
         internal static List<KeyValuePair<CadPart, GeoPoint2>> PartsOf(CadShape shape, int segment)
         {
             var parts = new List<KeyValuePair<CadPart, GeoPoint2>>();
             var probe = new CadRef(shape.Handle, segment, CadPart.Start);
 
-            // Of an arc segment of a polyline only the ends are worked out.
+            // The middle of an arc segment's curve is not worked out.
             foreach (
                 CadPart part in shape.IsArc(segment)
-                    ? new[] { CadPart.Start, CadPart.End }
+                    ? new[] { CadPart.Start, CadPart.End, CadPart.Center }
                     : new[] { CadPart.Start, CadPart.End, CadPart.Mid, CadPart.Center }
             )
             {

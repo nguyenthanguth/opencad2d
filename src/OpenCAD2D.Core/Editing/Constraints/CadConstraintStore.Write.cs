@@ -540,20 +540,23 @@ namespace OpenCAD2D
                     Segment = r.Segment,
                 };
                 string dependency = AddGeomDependency(r);
+                // An arc segment of a polyline is written as an arc, clockwise where its bulge is below nought.
+                bool arcSegment = shape.Kind == CadShapeKind.Polyline && shape.IsArc(r.Segment);
+                double turn = arcSegment && shape.Values[2 * shape.Vertices + r.Segment] < 0.0 ? -1.0 : 1.0;
                 bool line =
                     shape.Kind == CadShapeKind.Line
-                    || shape.Kind == CadShapeKind.Polyline
+                    || (shape.Kind == CadShapeKind.Polyline && !arcSegment)
                     || shape.Kind == CadShapeKind.Text;
                 string cls =
                     line ? "AcConstrainedBoundedLine"
                     : shape.Kind == CadShapeKind.Circle ? "AcConstrainedCircle"
-                    : shape.Kind == CadShapeKind.Arc ? "AcConstrainedArc"
+                    : shape.Kind == CadShapeKind.Arc || arcSegment ? "AcConstrainedArc"
                     : shape.Kind == CadShapeKind.Ellipse ? "AcConstrainedEllipse"
                     : "AcConstrainedSpline";
                 geometry.Own = NewNode(cls, 1);
                 _geometry[key] = geometry;
                 CadCenterMarks.Gs g = geometry.Own.Body;
-                double[] v = shape.Values;
+                double[] v = arcSegment ? shape.RoundOf(r).Values : shape.Values;
                 if (!line)
                 {
                     g.G(330, dependency);
@@ -590,14 +593,14 @@ namespace OpenCAD2D
                 else
                 {
                     g.P(10, v[0], v[1], 0.0);
-                    g.P(10, 0.0, 0.0, 1.0);
-                    g.P(10, 1.0, 0.0, 0.0);
+                    g.P(10, 0.0, 0.0, turn);
+                    g.P(10, turn, 0.0, 0.0);
                     g.G(40, v[2]);
                     g.G(40, 0.0);
                     g.G(40, 2.0 * Math.PI);
                     g.G(40, 0.0);
 
-                    if (shape.Kind == CadShapeKind.Arc)
+                    if (shape.Kind == CadShapeKind.Arc || arcSegment)
                     {
                         g.P(10, v[3], v[4], 0.0);
                         g.P(11, v[5], v[6], 0.0);
@@ -621,13 +624,18 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    if (shape.Kind == CadShapeKind.Arc)
+                    if (shape.Kind == CadShapeKind.Arc || arcSegment)
                     {
                         geometry.Start = Implicit(geometry, 0, "AcPointCurveConstraint");
                         geometry.End = Implicit(geometry, 1, "AcPointCurveConstraint");
                     }
 
                     geometry.Center = Implicit(geometry, 3, "AcCenterPointConstraint");
+
+                    if (arcSegment)
+                    {
+                        JoinPolyline(r, shape);
+                    }
                 }
 
                 return geometry;

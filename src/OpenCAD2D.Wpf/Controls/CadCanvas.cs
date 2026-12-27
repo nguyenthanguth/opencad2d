@@ -611,6 +611,19 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets what gives the corners of the cells of a table selected and of their table, which the canvas draws; null for none. Set by the window.</summary>
         public Func<GeoPoint2[][]> CellOutline { get; set; }
 
+        /// <summary>
+        /// Gets or sets what gives the pieces after the first of a broken table whose cells are selected, for the bands of letters
+        /// and numbers each of them has; null or none for a table that is not broken. Set by the window.
+        /// </summary>
+        public Func<TableBandPiece[]> CellBands { get; set; }
+
+        /// <summary>
+        /// Gets or sets what a click on a band of letters or numbers does, given the range it picks (first row, first column,
+        /// last row, last column, whether Shift was held): the column of the letter in its piece, or the row of the number.
+        /// True where the range was selected. Set by the window.
+        /// </summary>
+        public Func<int, int, int, int, bool, bool> CellBandClicked { get; set; }
+
         /// <summary>Gets or sets the document shown.</summary>
         public CadDocument Document
         {

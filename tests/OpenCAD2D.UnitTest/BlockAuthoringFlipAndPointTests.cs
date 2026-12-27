@@ -61,19 +61,8 @@ namespace OpenCAD2D.UnitTest
 
         private static void WidthAndItsStretch(CadCommandSession session, string[] lines)
         {
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -30));
-            Run(
-                session,
-                "BACTION",
-                "sTretch",
-                P(50, 0),
-                Enter,
-                P(70, -10),
-                P(130, 60),
-                lines.Take(3).ToArray(),
-                Enter,
-                Enter
-            );
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -30), Enter);
+            Run(session, "BACTION", "sTretch", P(50, 0), Enter, P(70, -10), P(130, 60), lines.Take(3).ToArray(), Enter);
         }
 
         [Fact]
@@ -83,17 +72,17 @@ namespace OpenCAD2D.UnitTest
             WidthAndItsStretch(session, lines);
 
             Run(session, "BPARAMETER", "Flip", P(20, -10), P(20, 60), P(30, 70));
-            Run(session, "BACTION", "Flip", P(20, -10), lines, Enter, Enter);
+            Run(session, "BACTION", "Flip", P(20, -10), lines, Enter);
 
             Assert.Equal(4, document.BlockEditor.Elements.Count);
 
             // The flip's objects are its entities: the stretch and the parameter it carries are not counted.
             Assert.Equal(
-                "4",
+                "4 objects",
                 CadBlockAuthoring
                     .Describe(document.BlockEditor.Elements[3])
                     .Groups.SelectMany(g => g.Rows)
-                    .Single(r => r.Label == "Number of objects")
+                    .Single(r => r.Label == "Selection set")
                     .Value
             );
             DxfBlockReference insert = Saved(session);
@@ -108,9 +97,9 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = Panel(out CadDocument document, out string[] lines);
             Run(session, "BPARAMETER", "Flip", P(20, -10), P(20, 40), P(30, -20));
-            Run(session, "BACTION", "Flip", P(20, -10), lines, Enter, Enter);
+            Run(session, "BACTION", "Flip", P(20, -10), lines, Enter);
             Run(session, "BPARAMETER", "Flip", P(-10, 60), P(130, 60), P(140, 70));
-            Run(session, "BACTION", "Flip", P(130, 60), lines, Enter, Enter);
+            Run(session, "BACTION", "Flip", P(130, 60), lines, Enter);
             WidthAndItsStretch(session, lines);
 
             Assert.Equal(6, document.BlockEditor.Elements.Count);
@@ -126,10 +115,10 @@ namespace OpenCAD2D.UnitTest
         public void AnAngleOffsetThatWouldPartTheFlipFromTheMove_IsRefusedInProperties_NothingChanged()
         {
             CadCommandSession session = Panel(out CadDocument document, out string[] lines);
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -30));
-            Run(session, "BACTION", "Move", P(100, 0), Enter, new[] { lines[1], lines[2] }, Enter, Enter);
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -30), Enter);
+            Run(session, "BACTION", "Move", P(100, 0), Enter, new[] { lines[1], lines[2] }, Enter);
             Run(session, "BPARAMETER", "Flip", P(-10, 12), P(130, 12), P(140, 25));
-            Run(session, "BACTION", "Flip", P(-10, 12), new[] { lines[1] }, Enter, Enter);
+            Run(session, "BACTION", "Flip", P(-10, 12), new[] { lines[1] }, Enter);
             CadAuthoringElement move = document.BlockEditor.Elements[1];
             Assert.Equal("Move action", move.TypeName);
 
@@ -138,7 +127,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(refused.Succeeded);
             Assert.Contains("put the reflection line along the move", refused.Message);
             Assert.Equal(
-                "0.0000",
+                "0",
                 CadBlockAuthoring
                     .Describe(document.BlockEditor.Elements[1])
                     .Groups.SelectMany(g => g.Rows)
@@ -157,7 +146,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Panel(out CadDocument document, out string[] lines);
             WidthAndItsStretch(session, lines);
             Run(session, "BPARAMETER", "Flip", P(20, -10), P(20, 60), P(30, 70));
-            Run(session, "BACTION", "Flip", P(20, -10), lines, Enter, Enter);
+            Run(session, "BACTION", "Flip", P(20, -10), lines, Enter);
             CadAuthoringElement width = document.BlockEditor.Elements[0];
 
             CadEditResult refused = CadBlockAuthoring.SetProperty(document, width.Handle, "Chain actions", "Yes");
@@ -178,12 +167,11 @@ namespace OpenCAD2D.UnitTest
         public void AFlipOfAllOfAParameterGivenChainInBparameter_IsRefusedByBaction()
         {
             CadCommandSession session = Panel(out CadDocument document, out string[] lines);
-            Run(session, "BPARAMETER", "Linear", "Chain", "Yes", P(0, 0), P(100, 0), P(50, -30));
+            Run(session, "BPARAMETER", "Linear", "Chain", "Yes", P(0, 0), P(100, 0), P(50, -30), Enter);
             Run(session, "BACTION", "sTretch", P(50, 0), Enter, P(70, -10), P(130, 60), lines.Take(3).ToArray(), Enter);
-            Run(session, Enter);
             Run(session, "BPARAMETER", "Flip", P(20, -10), P(20, 60), P(30, 70));
 
-            Run(session, "BACTION", "Flip", P(20, -10), lines, Enter, Enter);
+            Run(session, "BACTION", "Flip", P(20, -10), lines, Enter);
 
             Assert.Contains(session.History, line => line.Contains("turn Chain actions off"));
             Assert.Equal(3, document.BlockEditor.Elements.Count);
@@ -195,7 +183,7 @@ namespace OpenCAD2D.UnitTest
         public void AStretchByTheStartPoint_IsTiedByTheKeywordOrByAPointNearIt(string keyword)
         {
             CadCommandSession session = Panel(out CadDocument document, out string[] lines);
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -30));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -30), Enter);
 
             Run(
                 session,
@@ -206,7 +194,6 @@ namespace OpenCAD2D.UnitTest
                 P(-10, -10),
                 P(10, 60),
                 new[] { lines[1], lines[3] },
-                Enter,
                 Enter
             );
 
@@ -218,7 +205,7 @@ namespace OpenCAD2D.UnitTest
         public void AStretchByACornerOfAnXyParameter_FollowsOneDistance()
         {
             CadCommandSession session = Panel(out CadDocument document, out string[] lines);
-            Run(session, "BPARAMETER", "Xy", P(0, 0), P(100, 50), P(100, 70));
+            Run(session, "BPARAMETER", "Xy", P(0, 0), P(100, 50), P(100, 70), Enter);
 
             // The top left corner: x of the base point, y of the end point.
             Run(
@@ -230,7 +217,6 @@ namespace OpenCAD2D.UnitTest
                 P(-10, 40),
                 P(10, 60),
                 new[] { lines[2], lines[3] },
-                Enter,
                 Enter
             );
 
@@ -245,7 +231,7 @@ namespace OpenCAD2D.UnitTest
         public void AStretchFrameGivenAsACrossingPolygon_HoldsThePointsInsideIt()
         {
             CadCommandSession session = Panel(out CadDocument document, out string[] lines);
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -30));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -30), Enter);
 
             Run(
                 session,
@@ -259,7 +245,6 @@ namespace OpenCAD2D.UnitTest
                 P(100, 80),
                 Enter,
                 new[] { lines[0], lines[2] },
-                Enter,
                 Enter
             );
 
@@ -274,7 +259,7 @@ namespace OpenCAD2D.UnitTest
         public void ACrossingPolygon_AsksOnBelowThreePoints_AndRefusesASideThatCrossesAnother()
         {
             CadCommandSession session = Panel(out CadDocument document, out string[] lines);
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -30));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -30), Enter);
 
             Run(session, "BACTION", "sTretch", P(50, 0), Enter, "CPolygon", P(90, 40), P(120, 40), Enter);
             Assert.StartsWith("Specify endpoint of line", session.Prompt.Text);
@@ -282,7 +267,7 @@ namespace OpenCAD2D.UnitTest
             // The side from (100, 80) to (105, 30) would cross the one from (90, 40) to (120, 40).
             Run(session, P(100, 80), P(105, 30));
             Assert.Contains("Invalid point, polygon segments cannot intersect.", session.History);
-            Run(session, Enter, new[] { lines[0], lines[2] }, Enter, Enter);
+            Run(session, Enter, new[] { lines[0], lines[2] }, Enter);
 
             DxfBlockReference insert = Saved(session);
             Set(insert, "Distance1", 150.0);
@@ -294,7 +279,7 @@ namespace OpenCAD2D.UnitTest
         public void ACrossingPolygonThatTouchesItself_IsRefusedAtEnter_BeforeTheObjectsAreAsked()
         {
             CadCommandSession session = Panel(out CadDocument document, out string[] lines);
-            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -30));
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(100, 0), P(50, -30), Enter);
             Run(session, "BACTION", "sTretch", P(50, 0), Enter, "CPolygon");
 
             // The fifth point lies on the side from (130, -10) to (130, 60): a touch, which no pick refuses.
@@ -302,7 +287,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Invalid point, polygon segments cannot intersect.", session.History);
             Assert.StartsWith("Specify endpoint of line", session.Prompt.Text);
 
-            Run(session, "Undo", Enter, new[] { lines[0] }, Enter, Enter);
+            Run(session, "Undo", Enter, new[] { lines[0] }, Enter);
             DxfBlockReference insert = Saved(session);
             Set(insert, "Distance1", 150.0);
             Has(insert, 150, 0, 150, 50);

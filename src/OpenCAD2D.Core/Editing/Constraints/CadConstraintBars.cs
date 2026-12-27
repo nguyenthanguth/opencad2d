@@ -285,6 +285,11 @@ namespace OpenCAD2D
         {
             double[] v = shape.Values;
 
+            if (shape.Kind == CadShapeKind.Polyline && shape.IsArc(segment))
+            {
+                return CadConstraintShapes.ArcMiddle(shape, segment);
+            }
+
             switch (shape.Kind)
             {
                 case CadShapeKind.Circle:

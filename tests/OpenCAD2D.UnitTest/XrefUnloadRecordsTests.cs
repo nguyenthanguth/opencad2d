@@ -51,7 +51,8 @@ namespace OpenCAD2D.UnitTest
                 text = text.Replace("\n" + placeholdersAndNames[i] + "\n", "\n" + placeholdersAndNames[i + 1] + "\n");
             }
 
-            File.WriteAllText(path, text);
+            // AutoCAD opens no DXF whose record x|NAME is not flagged as a reference's.
+            File.WriteAllText(path, TestDrawings.FlaggedAsOfReferences(text));
         }
 
         private static DxfLinetypeTableRecord Dashed(string name)

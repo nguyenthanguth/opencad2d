@@ -196,7 +196,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void M1_LeaderAndTolerance_AreReadOnlyInProperties_AndRefusedCleanlyByChPropAnnotative()
+        public void M1_ALeaderIsMadeAnnotative_AndAToleranceIsReadOnlyAndRefused()
         {
             CadDocument document = Blank();
             DxfDatabase db = document.Database;
@@ -214,23 +214,26 @@ namespace OpenCAD2D.UnitTest
             db.ModelSpace.AppendEntity(leader);
             db.ModelSpace.AppendEntity(tolerance);
 
-            // Properties palette keeps Annotative read-only for LEADER and TOLERANCE and refuses writes.
-            foreach (string handle in new[] { leader.Handle, tolerance.Handle })
-            {
-                CadPropertyRow row = CadProperties
+            // Properties offers Annotative for a LEADER, as AutoCAD 2021 does, and keeps it read-only for TOLERANCE.
+            CadPropertyRow Annotative(string handle) =>
+                CadProperties
                     .Describe(document, null, new[] { handle })
                     .Groups.SelectMany(g => g.Rows)
                     .Single(r => r.Label == "Annotative");
-                Assert.True(row.IsReadOnly);
-                Assert.False(CadPropertyEditor.Set(document, new[] { handle }, "Annotative", "Yes").Succeeded);
-            }
+
+            Assert.False(Annotative(leader.Handle).IsReadOnly);
+            Assert.True(Annotative(tolerance.Handle).IsReadOnly);
+            Assert.False(CadPropertyEditor.Set(document, new[] { tolerance.Handle }, "Annotative", "Yes").Succeeded);
 
             CadCommandSession session = Session(document);
             int beforeLeader = session.History.Count;
             Run(session, "CHPROP", new[] { leader.Handle }, Enter, "A", "Y", Enter);
-            Assert.Contains("Annotative LEADER/TOLERANCE are not supported yet.", session.History.Skip(beforeLeader));
-            Assert.Equal(DxfAnnotativeStates.False, document.FindEntity(leader.Handle).Annotative);
-            Assert.Null(document.FindEntity(leader.Handle).GetXDataForApplication("AcadAnnotative"));
+            Assert.DoesNotContain(
+                "Annotative LEADER/TOLERANCE are not supported yet.",
+                session.History.Skip(beforeLeader)
+            );
+            Assert.Equal(DxfAnnotativeStates.True, document.FindEntity(leader.Handle).Annotative);
+            Assert.NotNull(document.FindEntity(leader.Handle).GetXDataForApplication("AcadAnnotative"));
 
             int beforeTol = session.History.Count;
             Run(session, "CHANGE", new[] { tolerance.Handle }, Enter, "P", "A", "Y", Enter);
@@ -238,11 +241,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(DxfAnnotativeStates.False, document.FindEntity(tolerance.Handle).Annotative);
             Assert.Null(document.FindEntity(tolerance.Handle).GetXDataForApplication("AcadAnnotative"));
 
-            // Mixed TEXT + LEADER converts TEXT, leaves LEADER untouched, and prints the refusal once.
+            // Mixed TEXT + TOLERANCE converts TEXT, leaves TOLERANCE untouched, and prints the refusal once.
             int beforeMixed = session.History.Count;
-            Run(session, "CHPROP", new[] { text.Handle, leader.Handle }, Enter, "A", "Y", Enter);
+            Run(session, "CHPROP", new[] { text.Handle, tolerance.Handle }, Enter, "A", "Y", Enter);
             Assert.Equal(DxfAnnotativeStates.True, document.FindEntity(text.Handle).Annotative);
-            Assert.Equal(DxfAnnotativeStates.False, document.FindEntity(leader.Handle).Annotative);
+            Assert.Equal(DxfAnnotativeStates.False, document.FindEntity(tolerance.Handle).Annotative);
             Assert.Equal(
                 1,
                 session.History.Skip(beforeMixed).Count(h => h == "Annotative LEADER/TOLERANCE are not supported yet.")

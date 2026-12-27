@@ -4,6 +4,115 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**BREAKING.** BACTION and BACTIONTOOL ask no action location and no option of an action, as AutoCAD 2021: the command ends
+at the objects. The prompts `Specify action location or [Multiplier/Offset/Base type/XY]:`, `Enter base point type
+[Dependent/Independent]:` and `Enter XY distance to apply to action [X/Y/XY]:` are gone. A script, routine or program that
+answers them must stop: an extra Enter starts BACTION again. Set these in Properties of the Block Editor, under Overrides:
+Distance multiplier, Angle offset, Distance type, Base type, Base offset X and Base offset Y. A new action stands a tenth
+of the block's size off the point of its parameter, and each further one of that point as far again. The MCP tools that define
+dynamic blocks take no prompts and are unchanged.
+
+**BREAKING.** BPARAMETER Polar asks `Specify base point or [Name/Label/Chain/Description/Palette/Value set]:` and has no
+Base option, and Properties of a Polar parameter has no Base location, as AutoCAD 2021. A Move action of a Polar
+parameter offers `<Start>:`, so that Enter ties it to the start point where it took the end point.
+
+**BREAKING.** BPARAMETER asks how many grips after the label location, as AutoCAD 2021: `Enter number of grips [0/1/2]
+<2>:` of a Linear and a Polar parameter, `Specify number of grips [0/1/2/4] <1>:` of an XY parameter and `Enter number of
+grips [0/1] <1>:` of a Rotation parameter. A script or program that answers BPARAMETER needs one more Enter. An XY
+parameter made with Enter has one grip, at its end; it had four, which 4 gives.
+
+**CHANGED.** Properties of a Linear, Polar, XY and Rotation parameter in the Block Editor has no Name row, as AutoCAD 2021
+(BPARAMETER's Name option still names it), and the angles of the rows are written in the drawing's angle units: `0` and
+`360` where they were `0.0000` and `360.0000`.
+
+**CHANGED.** Properties of an action in the Block Editor has AutoCAD's rows: the group Overrides (it was Action), and under
+Misc Action name (it was Name), Action type and Selection set, `1 objects` (it was Number of objects). Base offset X and Y
+stand while the action is Dependent too, read only (they were Base X and Base Y, shown when Independent), and a Scale
+action of an XY parameter has Scale type.
+
+**NEW.** A broken table whose cells are selected has the column letters and row numbers on every piece, the numbers going
+on from piece to piece, as AutoCAD 2021. A click on a letter or a number picks that column or row of the piece.
+
+**CHANGED.** A frame of a long broken table with a cell selected is drawn in half the time, the bands of every piece
+included: of 1,000 rows in 10 pieces 21 ms where it took 44 ms with the first piece's bands alone (.NET Framework 4.8).
+
+**NEW.** The grips of a linear parameter measured from its midpoint are dragged from both ends at once, as AutoCAD 2021
+drags them: 20 on takes 100 to 140. They were refused.
+**NEW.** Geometric constraints on an arc segment of a polyline, as AutoCAD 2021: GCTANGENT, GCCONCENTRIC, GCEQUAL,
+GCFIX and GCCOINCIDENT take the arc, its ends and its centre, the drawing is written with them and read back, and ERASE,
+MOVE, STRETCH and the grips keep or take them. With the arc from (100, 0) to (140, 30) at a bulge of 0.5, GCTANGENT of a
+circle of 20 about (0, 0) and then the arc moves the arc to (40.65, -16.37)-(80.65, 13.63). A drawing of AutoCAD's with
+such a constraint was kept unsolved. The middle of an arc segment is not taken yet.
+
+**FIXED.** MOVE of constrained objects takes what is joined to them along, as AutoCAD 2021 does: of two lines joined end
+to start, moving the first moves the whole of the second, where it dragged the shared end alone. Of 100 drawings with a
+polyline, two lines and a circle, the geometry after MOVE equals AutoCAD's in all 100 (it did in 50). Nothing is taken
+along through a point GCFIX holds or an object it fixes.
+
+**FIXED.** An edit of a constrained object no longer moves what is on a locked layer: the edited object gives way to it, as
+AutoCAD 2021 has it. Of two lines joined at (60, 10), the second locked, MOVE of the first by (5, -6) moves its start alone;
+it moved the locked line's start too.
+
+**FIXED.** A drawing of AutoCAD's with GCCOINCIDENT of a point on an object, the object picked first, is read: its
+constraints were left unsolved and the GC commands refused.
+
+**FIXED.** PEDIT that straightens a constrained arc segment takes the polyline's constraints away, as AutoCAD 2021 does.
+
+**FIXED.** STRETCH and the grips keep the lengths of constrained lines, as AutoCAD 2021 does: a level line from (20, 30)
+to (90, 30) with its right end stretched by (4, 7) ends at (19.67, 37)-(94, 37); it ended at (20, 37). Of the same 100
+drawings, 73 equal AutoCAD's after STRETCH (47 did).
+
+**FIXED.** GCFIX holds an ellipse; GCCONCENTRIC moves an ellipse bodily, where it moved its centre and left the end of
+its axis behind; three circles made tangent in a ring close as AutoCAD 2021 closes them.
+**CHANGED.** A typed AutoLISP form, or a routine, whose `(command ...)` changed nothing (REGEN, DIST, ID, an ERASE of
+nothing, a command cancelled) leaves its undo group open until the next command, as AutoCAD 2021 does: `UNDO 2` and more
+and UNDO Back stop there with "Start of Group encountered.", U writes "(Lisp Expression)" and then "GROUP" and takes
+nothing visible with either, and UNDOCTL reads 13. After LINE, LINE and `(command "_.REGEN")`, `UNDO 3` took both lines.
+
+**CHANGED.** BCLOSE with Discard takes back the block's definition alone, as AutoCAD 2021 does: layers, styles and
+variables made or changed in the Block Editor stay, as one step that U takes back. It took back the whole drawing.
+What the block as opened needs and was purged in the editor comes back with it, and what was renamed there keeps its new
+name. BSAVEAS keeps the rest the same way.
+
+**NEW.** `vla-get-StyleName` and `vla-put-StyleName` of a dimension, a leader, a tolerance, a multileader and a table. A
+dimension is drawn in the style with its overrides gone, even given the style it has; a leader and a tolerance keep their
+overrides, and a multileader the values it has of its own while it takes the rest from the new style.
+
+**CHANGED.** `setpropertyvalue` of a dimension's `DimensionStyle` drops its overrides, as AutoCAD 2021 does.
+
+**FIXED.** MIRROR's preview keeps words readable with MIRRTEXT 0, as the result does; it showed them mirrored. A
+selection too large to draw so under the cursor (above 200 texts, or 20 dimensions) is previewed mirrored as before.
+**NEW.** A LEADER can be annotative: Properties, CHPROP, CHANGE and `setpropertyvalue` make and unmake it, and LEADER and
+QLEADER of an annotative dimension style draw one. It is drawn, plotted, exploded and dragged by grips at the scale shown.
+
+**NEW.** STRETCH moves the vertices of a LEADER in the crossing window; it moved a leader only where the whole of it was
+inside. An annotative leader is stretched at the scale shown alone.
+
+**NEW.** A dimension style given to a LEADER in Properties or by -DIMSTYLE Apply makes it annotative or not as the style is,
+and MATCHPROP passes Annotative from one leader to another, as AutoCAD 2021 does.
+
+**FIXED.** An annotative leader of a drawing AutoCAD made was drawn with an arrow of DIMASZ alone, 2.5 where 125 belongs at
+1:50.
+
+**CHANGED.** OFFSET Multiple offsets the object picked, at one distance more for each pick on that side, as AutoCAD 2021
+does, not the copy made last: after a pick outside a circle, a pick inside gives the circle inside it, not the circle again. A
+pick that makes nothing ends the object, and with Erase on the object is erased when the next one is asked for.
+
+**FIXED.** A layer, linetype, text style or dimension style with a | of the drawing's own is kept in a DWG and by WBLOCK,
+purged by PURGE, taken by SETVAR CELTYPE, and left alone by an xref of the same name; it was renamed `x$0$z`. Such a layer
+is not made current yet: LAYMCUR says `Cannot set CLAYER to that value.`, and LAYISO of it turns the other layers off.
+
+**FIXED.** A layer or linetype of an attached reference that a DXF of another program holds without the flag of a reference
+is the reference's again, and goes with it when it is detached. In a DWG it stays the drawing's own, as in AutoCAD 2021.
+
+**FIXED.** MASSPROP closes a gap between the curves of a region by its chord, and the quick area of MEASUREGEOM of a room ten
+kilometres from the origin is that of the room at the origin, as is what `vlax-curve-getArea` says of a spline there.
+
+**NEW.** A scale action follows a polar parameter (BACTION and dynamic blocks made by a program).
+
+**FIXED.** RESETBLOCK puts back a block reference scaled unlike along its axes. No grip is offered of a polar parameter measured
+from its middle, which could not be dragged.
+
 **NEW.** AUDIT and RECOVER show how far they are, a percent and a bar on the panel of the long work, and Esc stops them
 inside the reading: a stopped AUDIT leaves drawing, undo and redo as they were, a stopped RECOVER, OPEN of a damaged
 file among them, opens nothing.
@@ -108,10 +217,11 @@ Sides, Show History, Record History), and in `getpropertyvalue`, `setpropertyval
 2021's names. A size set makes the body again where it stands, one undo step: a box 10 long set to 16 keeps its middle.
 A length of -5 is refused with "Value must be positive and nonzero."
 
-**NEW.** Block parameters have more of their options: the base location of a polar parameter, the base angle of a
-rotation parameter (BPARAMETER's `Base angle`), the base point type of a scale or rotate action (BACTION's `Base type`,
-Dependent or Independent) and the distance an XY parameter's move follows (`XY`: X, Y or XY), also as rows of
-Properties in the Block Editor. A value cannot yet be set on the INSERT of a polar parameter measured from its middle.
+**NEW.** Block parameters have more of their options: the base angle of a rotation parameter (BPARAMETER's `Base angle`),
+and as rows of Properties in the Block Editor the base type of a scale or rotate action (Dependent or Independent) and
+the distance an XY parameter's move follows (X, Y or XY). A value cannot yet be set on the INSERT of a polar parameter
+measured from its middle.
+
 **FIXED.** What AutoLISP writes that AutoCAD 2021 takes is taken: `entmod` and `entmake` to a layer named with a `|`
 (`x|y` is made, and saved as `x_y`; `entmod` did nothing and said nothing); `entmake` of a TEXT, MTEXT or ATTDEF of height 0 or below takes
 TEXTSIZE; `setpropertyvalue` takes a layer's `Color` -1 to -255 (the layer is off), a `LineWeight` of nil, T or a point,

@@ -56,6 +56,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("0,0");
             model.Execute("100,0");
             model.Execute("50,-20");
+            model.Execute("");
         }
 
         [Fact]
@@ -193,19 +194,15 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute(string.Empty);
             model.Session.FeedSelection(new[] { lines[0] });
             model.Execute(string.Empty);
-            model.Execute(string.Empty);
 
             document.Selection.Set(new[] { document.BlockEditor.Elements[1].Handle });
 
             Assert.Equal("Move action (1)", model.SelectionLabel);
-            PropertyGroupViewModel action = model.PropertyGroups.Single(g => g.Title == "Action");
+            PropertyGroupViewModel action = model.PropertyGroups.Single(g => g.Title == "Overrides");
             Assert.Equal("1.0000", action.Rows.Single(r => r.Label == "Distance multiplier").Value);
             Assert.Equal(
-                "1",
-                model
-                    .PropertyGroups.Single(g => g.Title == "Misc")
-                    .Rows.Single(r => r.Label == "Number of objects")
-                    .Value
+                "1 objects",
+                model.PropertyGroups.Single(g => g.Title == "Misc").Rows.Single(r => r.Label == "Selection set").Value
             );
 
             action.Rows.Single(r => r.Label == "Distance multiplier").Value = "0.5";
@@ -213,7 +210,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(
                 "0.5000",
                 model
-                    .PropertyGroups.Single(g => g.Title == "Action")
+                    .PropertyGroups.Single(g => g.Title == "Overrides")
                     .Rows.Single(r => r.Label == "Distance multiplier")
                     .Value
             );
@@ -278,7 +275,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             palette.Parameters.Single(p => p.Name == "Polar").Command.Execute(null);
 
             Assert.True(model.IsCommandRunning);
-            Assert.StartsWith("Specify start point or", model.Prompt);
+            Assert.StartsWith("Specify base point or", model.Prompt);
         }
 
         [Fact]
@@ -293,7 +290,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute(string.Empty);
             model.Session.FeedSelection(new[] { lines[0] });
             model.Execute(string.Empty);
-            model.Execute("70,-30");
+            // The action stands where the editor put it.
+            GeoPoint2 bolt = document
+                .BlockEditor.Glyphs.Single(g => g.Handle == document.BlockEditor.Elements[1].Handle)
+                .Bolt.Value;
             CadSpace space = document.CurrentSpace;
 
             // The label of the parameter stands clear of every line, as does the action's bolt.
@@ -306,7 +306,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(
                 document.BlockEditor.Elements[1].Handle,
-                CadPicking.Pick(document, space, 70.0, -30.0, 1.0, false)
+                CadPicking.Pick(document, space, bolt.X, bolt.Y, 1.0, false)
             );
             Assert.Equal("Move action (1)", model.SelectionLabel);
 

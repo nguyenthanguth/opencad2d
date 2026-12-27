@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -300,7 +301,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Puts every dynamic property of the dynamic INSERTs among entities back to the block's own, as AutoCAD's RESETBLOCK:
+        /// Puts every dynamic property of the dynamic INSERTs among entities back to the block's own, as AutoCAD's RESETBLOCK, an
+        /// INSERT scaled unlike along its axes among them:
         /// each INSERT places its dynamic block again (<see cref="DxfBlockReference.ResetBlock"/>), keeping its place and scale and
         /// the words of its attributes; an attribute whose definition has Lock position goes back to its place in the block, one
         /// that a Width of 35 took to (35, 3) to (30, 3) again. One undo step.
@@ -330,7 +332,7 @@ namespace OpenCAD2D
             {
                 if (
                     !(document.FindEntity(handle) is DxfBlockReference insert)
-                    || !IsDynamic(insert)
+                    || !IsOfDynamicBlock(insert)
                     || planned.Exists(r => string.Equals(r.Handle, handle, StringComparison.OrdinalIgnoreCase))
                 )
                 {
@@ -677,7 +679,8 @@ namespace OpenCAD2D
         /// a linear, an XY or a polar parameter drags the end point (<see cref="DxfDynamicBlockReferenceProperty.MoveEndPoint"/>),
         /// which keeps the GRIPLOC AutoCAD wrote in the INSERT's history; so do the grip of a point parameter, the end grip of a
         /// rotation parameter and the corners of an XY parameter other than its end corner
-        /// (<see cref="DxfDynamicBlockReferenceProperty.MoveCornerPoint"/>).
+        /// (<see cref="DxfDynamicBlockReferenceProperty.MoveCornerPoint"/>). Either grip of a linear parameter measured from
+        /// its middle sets the distance, twice how far the point is from the middle along the parameter.
         /// </summary>
         internal static Action<DxfBlockReference> Plan(
             DxfBlockReference insert,
@@ -695,6 +698,11 @@ namespace OpenCAD2D
             )
             {
                 return PlanConstraint(insert, custom, held, to, out refused);
+            }
+
+            if (grip.Kind == CadGripKind.CustomLinear && IsMeasuredFromMiddle(insert, custom))
+            {
+                return PlanFromMiddle(insert, custom, to, out refused);
             }
 
             if (grip.Kind == CadGripKind.CustomLinear)
@@ -862,6 +870,84 @@ namespace OpenCAD2D
             }
         }
 
+        // What IsMeasuredFromMiddle found for a grip: a drag asks it at every move of the pointer, and reading the block's
+        // parameters takes some tens of microseconds. A grip is read anew after an edit, and asked anew with it.
+        private static readonly ConditionalWeakTable<DxfDynamicBlockGrip, object> FromMiddle =
+            new ConditionalWeakTable<DxfDynamicBlockGrip, object>();
+
+        private static bool IsMeasuredFromMiddle(DxfBlockReference insert, DxfDynamicBlockGrip grip) =>
+            (bool)FromMiddle.GetValue(grip, g => ReadsFromMiddle(insert, g));
+
+        // Whether a linear grip is of a parameter measured from its middle (Base location Midpoint), by its property's label.
+        private static bool ReadsFromMiddle(DxfBlockReference insert, DxfDynamicBlockGrip grip)
+        {
+            try
+            {
+                DxfBlockTableRecord block = insert.DynamicBlockTableRecord;
+                DxfBlockElement parameter =
+                    block == null
+                        ? null
+                        : DxfBlockAuthoring
+                            .Elements(block)
+                            .Find(e =>
+                                e.Kind == DxfBlockElementKind.Linear
+                                && e.Labels.Count > 0
+                                && e.Labels[0] == grip.PropertyNames[0]
+                            );
+                return parameter != null && DxfBlockAuthoring.BaseLocationIsMidpoint(parameter);
+            }
+            catch (NotSupportedException)
+            {
+                return false;
+            }
+        }
+
+        // A grip of a linear parameter measured from its middle drags both ends at once, as AutoCAD 2021 does: the end grip
+        // of a distance of 100 dragged 20 on sets 140, the start 20 back and the end 20 on. The library moves no end point of
+        // such a parameter, so the distance is set, which it takes to the value set.
+        private static Action<DxfBlockReference> PlanFromMiddle(
+            DxfBlockReference insert,
+            DxfDynamicBlockGrip grip,
+            GeoPoint2 to,
+            out string refused
+        )
+        {
+            refused = null;
+            string name = grip.PropertyNames[0];
+            DxfDynamicBlockReferenceProperty shown = PropertiesOf(insert).FirstOrDefault(p => p.PropertyName == name);
+
+            if (shown == null)
+            {
+                refused = "The grip is not dragged.";
+                return null;
+            }
+
+            double distance = Convert.ToDouble(shown.Value, CultureInfo.InvariantCulture);
+
+            // The way out of the middle through this grip. The end grip stands off the base point, along its direction or,
+            // where a flip mirrored the parameter, against it; the start grip stands at the base point and points outwards.
+            bool start = grip.Position.IsEqualTo(grip.BasePoint, Tolerance.Default);
+            double side =
+                !start
+                && (grip.Position.X - grip.BasePoint.X) * grip.Direction.X
+                    + (grip.Position.Y - grip.BasePoint.Y) * grip.Direction.Y
+                    < 0.0
+                    ? -1.0
+                    : 1.0;
+            double x = side * grip.Direction.X,
+                y = side * grip.Direction.Y;
+            double half = (start ? -0.5 : 0.5) * distance;
+            double value = 2.0 * ((to.X - grip.BasePoint.X - half * x) * x + (to.Y - grip.BasePoint.Y - half * y) * y);
+
+            if (!(value > Tolerance.Default.EqualPoint) || !Guard.IsFinite(value))
+            {
+                refused = "The distance must be above nought.";
+                return null;
+            }
+
+            return i => Set(i, name, value);
+        }
+
         // The constraint parameter a grip is of, by its property; null of another parameter's grip.
         private static DxfBlockConstraintParameter ConstraintOf(DxfBlockReference insert, DxfDynamicBlockGrip grip)
         {
@@ -940,7 +1026,7 @@ namespace OpenCAD2D
         {
             try
             {
-                return insert.GetDynamicGrips();
+                return WithoutPolarFromMiddle(insert, insert.GetDynamicGrips());
             }
             catch (Exception exception)
                 when (exception is NotSupportedException
@@ -957,6 +1043,32 @@ namespace OpenCAD2D
                 );
                 return Array.Empty<DxfDynamicBlockGrip>();
             }
+        }
+
+        // The grips of a polar parameter measured from its middle are not ones the library moves, so none is offered.
+        private static IReadOnlyList<DxfDynamicBlockGrip> WithoutPolarFromMiddle(
+            DxfBlockReference insert,
+            IReadOnlyList<DxfDynamicBlockGrip> grips
+        )
+        {
+            if (!grips.Any(g => g.GripType == DxfDynamicBlockGripType.Polar))
+            {
+                return grips;
+            }
+
+            var held = new HashSet<string>(
+                DxfBlockAuthoring
+                    .Elements(insert.DynamicBlockTableRecord)
+                    .Where(e => e.Parameter is DxfBlockPolarParameter && DxfBlockAuthoring.BaseLocationIsMidpoint(e))
+                    .Select(e => ((DxfBlockPolarParameter)e.Parameter).DistanceName),
+                StringComparer.Ordinal
+            );
+
+            return held.Count == 0
+                ? grips
+                : grips
+                    .Where(g => g.GripType != DxfDynamicBlockGripType.Polar || !held.Contains(g.PropertyNames[0]))
+                    .ToArray();
         }
 
         /// <summary>The kind of grip a custom grip is drawn and worked as.</summary>
@@ -1002,6 +1114,24 @@ namespace OpenCAD2D
                 when (exception is NotSupportedException || exception is InvalidOperationException)
             {
                 return insert.Name;
+            }
+        }
+
+        // Whether the block an INSERT places is dynamic, which IsDynamicBlock of the INSERT does not say of one scaled unlike
+        // along its axes; AutoCAD 2021's RESETBLOCK puts such a one back too.
+        private static bool IsOfDynamicBlock(DxfBlockReference insert)
+        {
+            try
+            {
+                return insert.DynamicBlockTableRecord?.IsDynamicBlock == true;
+            }
+            catch (Exception exception)
+                when (exception is NotSupportedException
+                    || exception is InvalidOperationException
+                    || exception is FormatException
+                )
+            {
+                return false;
             }
         }
 

@@ -161,7 +161,12 @@ namespace OpenCAD2D
                 }
 
                 bool multiple = false;
-                bool erased = false;
+                bool madeOne = false;
+
+                // In Multiple each offset is of the object picked, as many distances from it as picks have gone to that side, so
+                // that one side and then the other of a circle of 100 offset by 10 give 110, 120, 90, 130, as AutoCAD 2021 gives.
+                // Through goes through its point whatever went before.
+                var sides = new OffsetSides();
 
                 while (true)
                 {
@@ -171,7 +176,8 @@ namespace OpenCAD2D
                     // The offset the point at the cursor would make, as AutoCAD 2021 drags it to the side the cursor is on.
                     CadPreview shown = CadPreview
                         .Making(c, input =>
-                            OffsetCurves(c.Session, from, input.Point, distance, true) is IReadOnlyList<DxfCurve> curves
+                            OffsetCurves(c.Session, from, input.Point, distance, true, multiple ? sides : null)
+                                is IReadOnlyList<DxfCurve> curves
                                 ? OffsetCopies(curves, current ? c.Database.Clayer : null)
                                 : null
                         )
@@ -201,34 +207,81 @@ namespace OpenCAD2D
 
                     if (!c.Input.IsPoint)
                     {
+                        // Multiple with Erase keeps the object while it is offset and erases it when the next one is asked for,
+                        // as AutoCAD 2021 does: Exit leaves it.
+                        if (multiple && erase && madeOne)
+                        {
+                            EraseOffsetSource(c, source, marks);
+                        }
+
                         break;
                     }
 
                     c.OpenUndoStep();
                     CadGroupMark mark = c.Document.MarkGroup();
-                    string made = OffsetOne(c, source, c.Input.Point, distance, erase && !erased, current);
+                    string made = OffsetOne(
+                        c,
+                        source,
+                        c.Input.Point,
+                        distance,
+                        erase && !multiple,
+                        current,
+                        multiple ? sides : null
+                    );
 
                     if (made == null)
                     {
-                        if (!multiple)
+                        // A pick that makes nothing ends the object, in Multiple too, as AutoCAD 2021 ends it.
+                        if (multiple && erase && madeOne)
                         {
-                            break;
+                            EraseOffsetSource(c, source, marks);
                         }
 
-                        continue;
+                        break;
                     }
 
                     marks.Add(mark);
-                    erased = erased || erase;
+                    madeOne = true;
 
                     if (!multiple)
                     {
                         break;
                     }
 
-                    // Multiple offsets each new curve from the one made last, as AutoCAD's does: 10, 20, 30 from the first.
-                    source = made;
+                    sides.Count();
                 }
+            }
+        }
+
+        /// <summary>The picks of one object's Multiple that have gone to each side of it.</summary>
+        internal sealed class OffsetSides
+        {
+            private readonly int[] _made = new int[2];
+            private bool _last;
+
+            // The distances the offset to a side is from the object: one more than have gone there.
+            public int Times(bool positive)
+            {
+                _last = positive;
+                return _made[positive ? 1 : 0] + 1;
+            }
+
+            // The offset last asked of was made.
+            public void Count() => _made[_last ? 1 : 0]++;
+        }
+
+        // The erase of an object Multiple has offset, a step of its own to U, as AutoCAD 2021's is.
+        private static void EraseOffsetSource(CadCommandContext c, string source, List<CadGroupMark> marks)
+        {
+            CadGroupMark mark = c.Document.MarkGroup();
+
+            if (
+                c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Erased, source) }, s =>
+                    s.Document.FindEntity(source).Erase()
+                ).Succeeded
+            )
+            {
+                marks.Add(mark);
             }
         }
 
@@ -286,7 +339,8 @@ namespace OpenCAD2D
             GeoPoint2 side,
             double distance,
             bool erase,
-            bool currentLayer
+            bool currentLayer,
+            OffsetSides sides = null
         )
         {
             CadEditPlan plan = CadEdits.Offset(
@@ -295,7 +349,8 @@ namespace OpenCAD2D
                 side,
                 distance,
                 erase,
-                currentLayer ? c.Database.Clayer : null
+                currentLayer ? c.Database.Clayer : null,
+                sides
             );
 
             if (plan == null)
@@ -338,7 +393,8 @@ namespace OpenCAD2D
             string handle,
             GeoPoint2 side,
             double distance,
-            bool quiet = false
+            bool quiet = false,
+            OffsetSides sides = null
         )
         {
             if (!(session.Document.FindEntity(handle) is DxfCurve curve))
@@ -413,6 +469,13 @@ namespace OpenCAD2D
                     return null;
                 }
 
+                // The distance signed for a side, taken once more for each pick of Multiple that has gone there.
+                double Signed(bool positive)
+                {
+                    double far = sides == null || distance < 0.0 ? length : length * sides.Times(positive);
+                    return positive ? far : -far;
+                }
+
                 switch (curve)
                 {
                     case DxfSpline spline when !inPlan:
@@ -421,17 +484,17 @@ namespace OpenCAD2D
                         bool onLeft =
                             Way(curve, near, session.Tolerance.EqualPoint).CrossProduct(at - near).DotProduct(tilt)
                             > 0.0;
-                        made = spline.GetOffsetCurvesGivenPlaneNormal(tilt, onLeft ? -length : length);
+                        made = spline.GetOffsetCurvesGivenPlaneNormal(tilt, Signed(!onLeft));
                         break;
                     }
                     case DxfArc arc:
                         bool outsideArc = beyond
                             ? away.X * (near.X - arc.Center.X) + away.Y * (near.Y - arc.Center.Y) > 0.0
                             : Outside(arc.Center, side, arc.Radius);
-                        made = arc.GetOffsetCurves(outsideArc ? length : -length);
+                        made = arc.GetOffsetCurves(Signed(outsideArc));
                         break;
                     case DxfCircle circle:
-                        made = circle.GetOffsetCurves(Outside(circle.Center, side, circle.Radius) ? length : -length);
+                        made = circle.GetOffsetCurves(Signed(Outside(circle.Center, side, circle.Radius)));
                         break;
                     case DxfEllipse ellipse:
                         // Beyond an end the outer side is that of the normal that points away from the centre.
@@ -440,13 +503,13 @@ namespace OpenCAD2D
                                 * ((near.X - ellipse.Center.X) * tangent.Y - (near.Y - ellipse.Center.Y) * tangent.X)
                                 > 0.0
                             : OutsideEllipse(ellipse, side);
-                        made = ellipse.GetOffsetCurves(outsideEllipse ? length : -length);
+                        made = ellipse.GetOffsetCurves(Signed(outsideEllipse));
                         break;
                     case DxfPolyline polyline:
                     {
                         GeoVector3 way = Way(curve, near, session.Tolerance.EqualPoint);
                         bool onLeft = OnLeft(curve, near, away, way, session.Tolerance.EqualPoint);
-                        double signed = onLeft ? -length : length;
+                        double signed = Signed(!onLeft);
                         int gapType = (int)Kept(session, OffsetGapTypeKey, 0.0);
                         made = OffsetPolyline(polyline, signed, gapType, session.Tolerance);
                         break;
@@ -456,10 +519,9 @@ namespace OpenCAD2D
                         // A line goes to the left of its way above nought, a polyline and a spline to the right, seen from above.
                         GeoVector3 way = Way(curve, near, session.Tolerance.EqualPoint);
                         double left = way.X * away.Y - way.Y * away.X;
-                        double signed =
-                            straight ? (left > 0.0 ? length : -length)
-                            : OnLeft(curve, near, away, way, session.Tolerance.EqualPoint) ? -length
-                            : length;
+                        double signed = Signed(
+                            straight ? left > 0.0 : !OnLeft(curve, near, away, way, session.Tolerance.EqualPoint)
+                        );
                         made = curve.GetOffsetCurvesGivenPlaneNormal(PlanUp, signed);
 
                         if (curve is DxfPolyline2d heavy)

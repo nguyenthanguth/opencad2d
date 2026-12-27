@@ -152,6 +152,7 @@ namespace OpenCAD2D
             public bool? Palette;
             public bool Midpoint;
             public double? BaseAngle;
+            public int Grips;
         }
 
         /// <summary>The properties a kind of parameter gives and what AutoCAD's prompts call them: "distance", or "horizontal" and "vertical".</summary>
@@ -602,10 +603,10 @@ namespace OpenCAD2D
             DxfBlockTableRecord block = editor.Space.Block;
             var options = new ParameterOptions();
             GeoPoint2? start = null;
-            string message = kind == "Xy" ? "Specify base point" : "Specify start point";
-            // Base is where a linear or polar parameter's distance is measured from.
+            string message = kind == "Linear" ? "Specify start point" : "Specify base point";
+            // Base is where a linear parameter's distance is measured from.
             string[] keywords =
-                kind != "Xy"
+                kind == "Linear"
                     ? new[] { "Name", "Label", "Chain", "Description", "Base", "Palette", "Value set" }
                     : new[] { "Name", "Label", "Chain", "Description", "Palette", "Value set" };
 
@@ -652,6 +653,10 @@ namespace OpenCAD2D
 
             yield return CadPrompt.ForPoint("Specify label location", start);
             GeoPoint2? label = c.Input.IsPoint ? c.Input.Point : (GeoPoint2?)null;
+            yield return GripsPrompt(kind);
+            options.Grips = c.Input.IsNone
+                ? StandardGrips(kind)
+                : int.Parse(c.Input.Text, CultureInfo.InvariantCulture);
             AddTwoPoint(c, editor, kind, options, start.Value, end, label);
         }
 
@@ -735,8 +740,43 @@ namespace OpenCAD2D
                         options,
                         label.HasValue ? new GeoPoint3(label.Value.X, label.Value.Y, z) : (GeoPoint3?)null
                     );
+                    GiveGrips(block, handle, kind, options);
                 }
             );
+        }
+
+        // How many grips AutoCAD 2021's prompt takes where Enter answers it: two of a linear or a polar parameter, one of an
+        // XY or a rotation parameter.
+        private static int StandardGrips(string kind) => kind == "Xy" || kind == "Rotation" ? 1 : 2;
+
+        /// <summary>"Enter number of grips [0/1/2] &lt;2&gt;:", asked after the label location; XY's starts with "Specify".</summary>
+        private static CadPrompt GripsPrompt(string kind) =>
+            CadPrompt.ForKeyword(
+                kind == "Xy" ? "Specify number of grips" : "Enter number of grips",
+                DxfDynamicBlockWriter
+                    .GripCounts(
+                        kind == "Xy" ? DxfBlockElementKind.XY
+                        : kind == "Rotation" ? DxfBlockElementKind.Rotation
+                        : DxfBlockElementKind.Linear
+                    )
+                    .Select(n => n.ToString(CultureInfo.InvariantCulture))
+                    .ToArray(),
+                StandardGrips(kind).ToString(CultureInfo.InvariantCulture)
+            );
+
+        // The grips asked for, where the library wrote another number: it writes four of an XY parameter, two of a linear or a
+        // polar one and one of a rotation.
+        private static void GiveGrips(DxfBlockTableRecord block, string handle, string kind, ParameterOptions options)
+        {
+            int written =
+                kind == "Xy" ? 4
+                : kind == "Rotation" ? 1
+                : 2;
+
+            if (options.Grips != written && CadBlockAuthoring.Find(block, handle) is DxfBlockElement element)
+            {
+                DxfDynamicBlockWriter.SetGripCount(element, options.Grips);
+            }
         }
 
         /// <summary>The name, the flags and the label's place of a parameter just written, as its options and its label location gave them.</summary>
@@ -839,6 +879,10 @@ namespace OpenCAD2D
 
             yield return CadPrompt.ForPoint("Specify label location", start);
             GeoPoint2? label = c.Input.IsPoint ? c.Input.Point : (GeoPoint2?)null;
+            yield return GripsPrompt("Rotation");
+            options.Grips = c.Input.IsNone
+                ? StandardGrips("Rotation")
+                : int.Parse(c.Input.Text, CultureInfo.InvariantCulture);
             string blockName = editor.Name;
             double z = block.Origin.Z;
             GeoPoint2 at = start.Value;
@@ -865,6 +909,7 @@ namespace OpenCAD2D
                         options,
                         label.HasValue ? new GeoPoint3(label.Value.X, label.Value.Y, z) : (GeoPoint3?)null
                     );
+                    GiveGrips(target, handle, "Rotation", options);
                 }
             );
         }
@@ -1263,6 +1308,9 @@ namespace OpenCAD2D
                     : new[] { "sTart point", "Second point" };
                 DxfBlockElement shown = parameter.Element;
 
+                // Enter takes the end, but for a move of a polar parameter the start, as AutoCAD 2021's "<Start>".
+                bool fromStart = kind == "Move" && pkind == DxfBlockElementKind.Polar;
+
                 while (true)
                 {
                     yield return CadPrompt
@@ -1270,7 +1318,9 @@ namespace OpenCAD2D
                             "Specify parameter point to associate with action or enter",
                             null,
                             points,
-                            "Second point"
+                            fromStart ? "Start"
+                                : xy ? "Second"
+                                : "Second point"
                         )
                         .WithoutOr();
 
@@ -1278,6 +1328,7 @@ namespace OpenCAD2D
 
                     if (c.Input.IsNone)
                     {
+                        followed = fromStart ? "start" : null;
                         break;
                     }
 
@@ -1388,132 +1439,7 @@ namespace OpenCAD2D
             return entities;
         }
 
-        /// <summary>What the options of BACTION's location prompt give beside the multiplier and the offset.</summary>
-        private sealed class ActionOptions
-        {
-            public GeoPoint2? IndependentBase;
-            public DxfMoveDistanceType DistanceType = DxfMoveDistanceType.XY;
-        }
-
-        /// <summary>
-        /// "Specify action location or [Multiplier/Offset]:": a point, Enter for the library's place; the multiplier and offset as
-        /// the options give them. A scale or rotate action offers Base type, a move of an XY parameter XY.
-        /// </summary>
-        private static IEnumerable<CadPrompt> ActionLocation(
-            CadCommandContext c,
-            bool factors,
-            Action<GeoPoint2?, double, double> got,
-            string extra = null,
-            ActionOptions options = null
-        )
-        {
-            double multiplier = 1.0,
-                offset = 0.0;
-
-            while (true)
-            {
-                yield return CadPrompt.ForPoint(
-                    "Specify action location",
-                    null,
-                    !factors
-                        ? extra == null
-                            ? null
-                            : new[] { extra }
-                        : extra == null
-                            ? new[] { "Multiplier", "Offset" }
-                            : new[] { "Multiplier", "Offset", extra }
-                );
-
-                if (c.Input.IsPoint)
-                {
-                    got(c.Input.Point, multiplier, offset);
-                    yield break;
-                }
-
-                if (extra == "Base type" && c.Input.Is(extra))
-                {
-                    yield return CadPrompt.ForKeyword(
-                        "Enter base point type",
-                        new[] { "Dependent", "Independent" },
-                        options.IndependentBase.HasValue ? "Independent" : "Dependent"
-                    );
-
-                    if (c.Input.Is("Dependent"))
-                    {
-                        options.IndependentBase = null;
-                    }
-                    else if (c.Input.Is("Independent"))
-                    {
-                        yield return CadPrompt.ForPoint("Specify base point location");
-
-                        if (c.Input.IsPoint)
-                        {
-                            options.IndependentBase = c.Input.Point;
-                        }
-                    }
-
-                    continue;
-                }
-
-                if (extra == "XY" && c.Input.Is(extra))
-                {
-                    yield return CadPrompt.ForKeyword(
-                        "Enter XY distance to apply to action",
-                        new[] { "X", "Y", "XY" },
-                        options.DistanceType.ToString()
-                    );
-
-                    if (!c.Input.IsNone)
-                    {
-                        options.DistanceType =
-                            c.Input.Is("X") ? DxfMoveDistanceType.X
-                            : c.Input.Is("Y") ? DxfMoveDistanceType.Y
-                            : DxfMoveDistanceType.XY;
-                    }
-
-                    continue;
-                }
-
-                if (c.Input.Is("Multiplier"))
-                {
-                    yield return CadPrompt.ForDistance(
-                        "Enter distance multiplier",
-                        null,
-                        null,
-                        multiplier.ToString("0.0000", CultureInfo.InvariantCulture)
-                    );
-
-                    if (c.Input.Kind == CadInputKind.Number && c.Input.Number != 0.0)
-                    {
-                        multiplier = c.Input.Number;
-                    }
-                    else if (!c.Input.IsNone)
-                    {
-                        c.Write("Requires numeric nonzero value.");
-                    }
-
-                    continue;
-                }
-
-                if (c.Input.Is("Offset"))
-                {
-                    yield return CadPrompt.ForAngle("Enter angle offset", null, null, "0");
-
-                    if (c.Input.Kind == CadInputKind.Number)
-                    {
-                        offset = c.Input.Number;
-                    }
-
-                    continue;
-                }
-
-                // Enter takes the place the library gives the action.
-                got(null, multiplier, offset);
-                yield break;
-            }
-        }
-
-        /// <summary>Move, Scale, Rotate and Flip: the objects, then the action location.</summary>
+        /// <summary>Move, Scale, Rotate and Flip: the objects. AutoCAD 2021 asks no location of the action.</summary>
         private static IEnumerable<CadPrompt> SimpleAction(
             CadCommandContext c,
             CadBlockEditor editor,
@@ -1532,38 +1458,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoPoint2? at = null;
-            double multiplier = 1.0,
-                offset = 0.0;
-
-            var options = new ActionOptions();
-            string extra =
-                kind == "Scale" || kind == "Rotate" ? "Base type"
-                : kind == "Move" && pkind == DxfBlockElementKind.XY ? "XY"
-                : null;
-
-            foreach (
-                CadPrompt prompt in ActionLocation(
-                    c,
-                    kind == "Move",
-                    (p, m, o) =>
-                    {
-                        at = p;
-                        multiplier = m;
-                        offset = o;
-                    },
-                    extra,
-                    options
-                )
-            )
-            {
-                yield return prompt;
-            }
-
             List<DxfEntity> entities = EntitiesOf(c, picked);
             string blockName = editor.Name;
-            double z = editor.Space.Block.Origin.Z;
-            GeoPoint2? where = at;
 
             CadEditResult made = c.Apply(
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, kind + " action", null, null) },
@@ -1580,32 +1476,37 @@ namespace OpenCAD2D
                         case "Move":
                             if (typed is DxfBlockLinearParameter linear)
                             {
-                                block.AddMoveAction(linear, acted, multiplier, offset);
+                                block.AddMoveAction(linear, acted);
                             }
                             else if (typed is DxfBlockXYParameter xy)
                             {
-                                block.AddMoveAction(xy, acted, multiplier, offset);
+                                block.AddMoveAction(xy, acted);
                             }
                             else if (typed is DxfBlockPolarParameter polar)
                             {
-                                block.AddMoveAction(polar, acted, multiplier, offset);
+                                block.AddMoveAction(polar, acted);
                             }
                             else if (typed is DxfBlockPointParameter point)
                             {
-                                block.AddMoveAction(point, acted, multiplier, offset);
+                                block.AddMoveAction(point, acted);
                             }
 
                             CadDynamicBlockMaker.Follow(block, followed);
                             break;
                         case "Scale":
-                            if (!(typed is DxfBlockLinearParameter scaled))
+                            if (typed is DxfBlockPolarParameter turned)
                             {
-                                throw new NotSupportedException(
-                                    "A scale action follows a linear parameter in this version."
-                                );
+                                block.AddScaleAction(turned, acted);
+                            }
+                            else if (typed is DxfBlockLinearParameter scaled)
+                            {
+                                block.AddScaleAction(scaled, acted);
+                            }
+                            else
+                            {
+                                throw new NotSupportedException("A scale action follows a linear or polar parameter.");
                             }
 
-                            block.AddScaleAction(scaled, acted);
                             break;
                         case "Rotate":
                             block.AddRotateAction((DxfBlockRotationParameter)typed, acted);
@@ -1615,23 +1516,7 @@ namespace OpenCAD2D
                             break;
                     }
 
-                    if (options.IndependentBase is GeoPoint2 own)
-                    {
-                        DxfBlockAuthoring.SetIndependentBasePoint(
-                            DxfBlockAuthoring.Elements(block).Last(e => !e.IsParameter),
-                            new GeoPoint3(own.X, own.Y, z)
-                        );
-                    }
-
-                    if (options.DistanceType != DxfMoveDistanceType.XY)
-                    {
-                        DxfBlockAuthoring.SetDistanceType(
-                            DxfBlockAuthoring.Elements(block).Last(e => !e.IsParameter),
-                            options.DistanceType
-                        );
-                    }
-
-                    PlaceLast(block, where, z);
+                    SetApart(block);
                 }
             );
 
@@ -1641,23 +1526,44 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The newest action of a block put at the point given, at AutoCAD's action location.</summary>
-        private static void PlaceLast(DxfBlockTableRecord block, GeoPoint2? at, double z)
+        /// <summary>
+        /// The newest action of a block, which AutoCAD 2021 asks no location for, set off the point of its parameter where the
+        /// library puts it, as a new lookup action is: a tenth of the block's size along x and back along y, once more for each
+        /// action that stands there already, so that two actions of one parameter are picked apart.
+        /// </summary>
+        private static void SetApart(DxfBlockTableRecord block)
         {
-            if (!at.HasValue)
+            List<DxfBlockElement> elements = DxfBlockAuthoring.Elements(block);
+            DxfBlockElement made = elements.LastOrDefault(e => !e.IsParameter);
+
+            if (made?.At == null)
             {
                 return;
             }
 
-            DxfBlockElement last = DxfBlockAuthoring.Elements(block).LastOrDefault(e => !e.IsParameter);
+            double step = CadBlockAuthoring.ExtentOf(block) * 0.1;
 
-            if (last != null)
+            if (!(step > Tolerance.Default.EqualPoint))
             {
-                DxfBlockAuthoring.SetLocation(last, new GeoPoint3(at.Value.X, at.Value.Y, z));
+                return;
             }
+
+            GeoPoint3 at = made.At.Value;
+            GeoPoint3 place;
+            int k = 0;
+
+            do
+            {
+                k++;
+                place = new GeoPoint3(at.X + k * step, at.Y - k * step, at.Z);
+            } while (
+                elements.Any(e => !e.IsParameter && e.At.HasValue && e.At.Value.IsEqualTo(place, Tolerance.Default))
+            );
+
+            DxfBlockAuthoring.SetLocation(made, place);
         }
 
-        /// <summary>Stretch and Polar stretch: the frame, the objects to stretch, for a polar stretch the objects to turn only, then the action location.</summary>
+        /// <summary>Stretch and Polar stretch: the frame, the objects to stretch, for a polar stretch the objects to turn only.</summary>
         private static IEnumerable<CadPrompt> StretchAction(
             CadCommandContext c,
             CadBlockEditor editor,
@@ -1759,25 +1665,9 @@ namespace OpenCAD2D
                 turned = c.Input.Handles;
             }
 
-            GeoPoint2? at = null;
-            double multiplier = 1.0,
-                offset = 0.0;
-
-            foreach (CadPrompt prompt in ActionLocation(c, true, (p, m, o) =>
-                {
-                    at = p;
-                    multiplier = m;
-                    offset = o;
-                }))
-            {
-                yield return prompt;
-            }
-
             List<DxfEntity> entities = EntitiesOf(c, stretched);
             List<DxfEntity> rotateOnly = EntitiesOf(c, turned);
             string blockName = editor.Name;
-            double z = editor.Space.Block.Origin.Z;
-            GeoPoint2? where = at;
 
             CadEditResult made = c.Apply(
                 new[]
@@ -1799,16 +1689,7 @@ namespace OpenCAD2D
 
                     if (!polar)
                     {
-                        CadDynamicBlockMaker.AddStretch(
-                            block,
-                            typed,
-                            corner,
-                            opposite,
-                            polygon,
-                            entities,
-                            multiplier,
-                            offset
-                        );
+                        CadDynamicBlockMaker.AddStretch(block, typed, corner, opposite, polygon, entities, 1.0, 0.0);
                         CadDynamicBlockMaker.Follow(block, followed);
                     }
                     else if (polygon != null)
@@ -1826,7 +1707,7 @@ namespace OpenCAD2D
                         );
                     }
 
-                    PlaceLast(block, where, z);
+                    SetApart(block);
                 }
             );
 

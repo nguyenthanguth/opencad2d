@@ -22,10 +22,10 @@ namespace OpenCAD2D
                 return;
             }
 
-            var broken = table.BreakPieces();
+            var broken = table.GetBreakPieces();
             GeoPoint2[] corners = CadTableEditor.Corners(
                 table,
-                new DxfCellRange(0, 0, broken[0].Last, table.NumColumns - 1)
+                new DxfCellRange(0, 0, broken[0].LastRow, table.NumColumns - 1)
             );
             GeoVector2 across = Unit(corners[1] - corners[0], new GeoVector2(1.0, 0.0));
             GeoVector2 down = Unit(corners[3] - corners[0], new GeoVector2(0.0, -1.0));

@@ -517,10 +517,11 @@ namespace OpenCAD2D
         {
             double sum = 0.0;
 
+            // About the first corner: about (0, 0) a room at (10000000, 7000000) lost a hundredth of a square unit.
             for (int i = 0; i < corners.Count; i++)
             {
-                GeoPoint2 p = corners[i];
-                GeoPoint2 q = corners[(i + 1) % corners.Count];
+                GeoVector2 p = corners[i] - corners[0];
+                GeoVector2 q = corners[(i + 1) % corners.Count] - corners[0];
                 sum += p.X * q.Y - q.X * p.Y;
             }
 
