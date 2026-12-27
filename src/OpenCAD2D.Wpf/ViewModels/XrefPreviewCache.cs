@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Threading;
+using GeometryHelper;
 
 namespace OpenCAD2D.Wpf
 {
@@ -191,6 +192,14 @@ namespace OpenCAD2D.Wpf
                 .ContinueWith(
                     done =>
                     {
+                        // What PreviewOf does not catch leaves the row empty as well: it is said, as what it catches is.
+                        if (done.IsFaulted)
+                        {
+                            GeometryHelperLog.Debug(
+                                "XrefPreviewCache: no preview of " + path + ": " + done.Exception.GetBaseException()
+                            );
+                        }
+
                         ImageSource picture = done.Status == TaskStatus.RanToCompletion ? done.Result : null;
                         window.BeginInvoke(new Action(() => Made(read, picture)));
                     },

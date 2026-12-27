@@ -918,12 +918,24 @@ namespace OpenCAD2D.Lisp
         /// parent INSERT by <see cref="ChangeEntity"/>.
         /// </summary>
         private void ChangeText(LispVlaObject target, string property, Action<DxfEntity> change) =>
-            // Only the fonts of the drawing measure here, with no fallback to the picture: AutoCAD 2021 keeps the first point where it cannot measure (LispTextAlignTests).
+            // The fonts of the drawing measure here; a text whose font is not found is placed by its picture, as the TEXT command
+            // places it (AutoCAD 2021 measures it by the font it draws it in).
             ChangeEntity(target, property, e =>
             {
-                using (e is DxfDBText text && !text.IsDefaultAlignment ? Measuring() : null)
+                DxfDBText text = e is DxfDBText held && !held.IsDefaultAlignment ? held : null;
+                string before = text == null ? null : CadCommands.StartKey(text);
+
+                bool measured = true;
+
+                using (text == null ? null : Measuring())
                 {
                     change(e);
+                    measured = text == null || text.IsMeasured;
+                }
+
+                if (!measured)
+                {
+                    CadCommands.RealignIfDriven(Document, text, before);
                 }
             });
 

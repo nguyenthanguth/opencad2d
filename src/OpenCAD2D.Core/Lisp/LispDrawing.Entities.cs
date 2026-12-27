@@ -1592,12 +1592,79 @@ namespace OpenCAD2D.Lisp
             internal ulong Handle { get; }
         }
 
+        // The entities the commands that erase (ERASE, BLOCK and WBLOCK, which take their objects, EXPLODE and JOIN) took out
+        // of a drawing,
+        // kept as they are, so that a command that erases 20,000 pays nothing for a walk that may never be asked: their places
+        // are worked out when entnext first asks for one of them.
+        private sealed class CommandErased
+        {
+            internal List<KeyValuePair<DxfBlockTableRecord, IReadOnlyList<DxfEntity>>> Waiting { get; } =
+                new List<KeyValuePair<DxfBlockTableRecord, IReadOnlyList<DxfEntity>>>();
+
+            internal Dictionary<string, ErasedPlace> Places { get; } =
+                new Dictionary<string, ErasedPlace>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static readonly ConditionalWeakTable<CadDocument, CommandErased> ErasedByCommands =
+            new ConditionalWeakTable<CadDocument, CommandErased>();
+
+        /// <summary>Keeps what a command erased from a space, for <c>entnext</c> of one of them.</summary>
+        internal static void NoteErased(
+            CadDocument document,
+            DxfBlockTableRecord block,
+            IReadOnlyList<DxfEntity> entities
+        )
+        {
+            CommandErased erased = ErasedByCommands.GetValue(document, _ => new CommandErased());
+
+            lock (erased)
+            {
+                erased.Waiting.Add(new KeyValuePair<DxfBlockTableRecord, IReadOnlyList<DxfEntity>>(block, entities));
+            }
+        }
+
+        private static bool TryErasedByCommand(CadDocument document, string handle, out ErasedPlace place)
+        {
+            place = default;
+
+            if (!ErasedByCommands.TryGetValue(document, out CommandErased erased))
+            {
+                return false;
+            }
+
+            lock (erased)
+            {
+                // In the order they were erased, so that one erased twice (brought back between) has its last place.
+                foreach (KeyValuePair<DxfBlockTableRecord, IReadOnlyList<DxfEntity>> batch in erased.Waiting)
+                {
+                    foreach (DxfEntity entity in batch.Value)
+                    {
+                        string had = entity.Item.Handle;
+
+                        if (!string.IsNullOrEmpty(had))
+                        {
+                            erased.Places[had] = new ErasedPlace(batch.Key, entity.Item.First, HandleNumber(had));
+                        }
+                    }
+                }
+
+                erased.Waiting.Clear();
+                return erased.Places.TryGetValue(handle, out place);
+            }
+        }
+
         // What entnext gives of an erased entity: the first that stands after where it stood, as AutoCAD 2021 walks on from
         // it, whether it was there then or was made since. Looked for when it is asked, so that erasing costs no walk. One
         // brought back stands at its old place here too, though the walk of the live ones has it last.
         private static object NextOfErased(CadDocument document, DrawingState state, string handle)
         {
-            if (!state.Gone.TryGetValue(handle, out ErasedPlace gone) || gone.Block == null)
+            if (
+                !(
+                    state.Gone.TryGetValue(handle, out ErasedPlace gone)
+                    || TryErasedByCommand(document, handle, out gone)
+                )
+                || gone.Block == null
+            )
             {
                 return null;
             }
@@ -2905,7 +2972,8 @@ namespace OpenCAD2D.Lisp
         /// the top (all of it), the middle (half of it) and the bottom (the depth of the ink below the baseline). A text held by
         /// both ends (aligned, fitted) keeps its first point and is fitted and turned anew
         /// (<see cref="CadCommands.RefitSpanned"/>). A text 2.5 high held at (50, 0) by its middle and left has its
-        /// first point at (50, -1.25); the width comes from the drawing's fonts, nought where they do not measure the words.
+        /// first point at (50, -1.25); the width comes from the drawing's fonts, and where they do not measure the words from
+        /// the picture they are drawn as, as the TEXT command places them: nought where nothing is drawn.
         /// Where the fonts of the drawing, and the Fonts folder of Windows, do measure them, the text is placed by the DXF layer's
         /// own realignment, the routine the object functions' setters run too (<c>vla-put-TextString</c>, <c>vla-put-Alignment</c>),
         /// so that both give the same shift (AutoCAD 2021, feed undo: two centred texts "ab" changed to "a much longer text" move
@@ -2992,6 +3060,13 @@ namespace OpenCAD2D.Lisp
 
                     return;
                 }
+            }
+
+            // A font not found: the words are placed as they are drawn, the way the TEXT command places them.
+            if (CadCommands.TryMeasuredStart(document, text, out GeoPoint3 start))
+            {
+                text.Position = start;
+                return;
             }
 
             double height = text.Height;

@@ -1170,7 +1170,9 @@ duplicates are ignored), and a partial list carrying `AcDbHatch` or body groups 
 returns `nil`. A layer named in group `8` that does not exist is made, white and Continuous. A list whose knots (`40`) of a `SPLINE` of control points fall from one to the next is `nil`; a spline of fit points is fitted to them again. A changed DIMENSION gets
 its picture made again, and a TEXT whose `72`, `73` or `11` change gets its `10` computed again, in the
 fonts of the drawing, by the routine `vla-put-TextString` and `vla-put-Alignment` use too, so that a text changed through the
-object and one changed by `entmod` start the same distance back from their second point. A TEXT set to Fit (`72` of 5)
+object and one changed by `entmod` start the same distance back from their second point. Where the font of its style is not
+found, `entmake`, `entmod`, `setpropertyvalue` and `vla-put-TextString` place it by the words as they are drawn, as TEXT
+does; AutoCAD 2021 measures it by the font it draws it in (FONTALT). A TEXT set to Fit (`72` of 5)
 or Aligned (3) is fitted and turned anew by every `entmake` and `entmod`, as AutoCAD 2021 does (measured in its console):
 whatever `41` or `40` the list gives, "iiii" 10 high in `opencad2d.shx` fitted from (7, 3) to (200, 0) gets a width factor of
 26.4416 and a rotation of 6.2676, and aligned, at a width factor of 0.5, a height of 528.831. An attribute definition is
@@ -1326,7 +1328,8 @@ attributes following their owner, and `nil` after the last. The walk covers mode
 layout shown when model space is current), skipping the other layouts: entities loaded from a DXF file walk in each
 space's own list order (the current layout, then model space), followed by entities added in the session in ascending
 handle/creation order, so a space's order does not change when the other space goes from empty to non-empty (matching
-AutoCAD 2021). `(entlast)` is the last main object in that walk, `(handent "1A")` the
+AutoCAD 2021). `(entnext e)` of an entity erased, by `entdel` or by ERASE (BLOCK, WBLOCK, EXPLODE and JOIN too), gives
+the one that follows where it stood. `(entlast)` is the last main object in that walk, `(handent "1A")` the
 name of the object with that handle (accepting optional leading ASCII spaces and leading zeros such as `"001A"`, and returning `nil` for trailing whitespace, tabs or non-hex input), or `nil`.
 
 ```text
@@ -1380,10 +1383,24 @@ together with it, as after `entmod`. Of several name and value pairs AutoCAD 202
 does the presenter. The tables cover LINE, CIRCLE, ARC, ELLIPSE, SPLINE, POINT, LWPOLYLINE (with `Vertices`), TEXT,
 ATTDEF, ATTRIB, MTEXT, INSERT (with its attributes by tag), dimensions, HATCH, LEADER, multileaders, tables (`Rows`,
 `Columns`, `Cells`), viewports, layers, text styles, linetypes and dimension styles. `dumpallproperties` prints as AutoCAD
-does, but lists only what the presenter has. Text styles, linetypes, dimension styles, leaders, the words of table cells,
-the `Annotative` property, the normal of most objects, the flags of an attribute definition (`Constant`, `Invisible`, ...),
-a multileader's contents, scale and text location and a hatch's elevation are read-only here, where AutoCAD 2021 sets some
-of them.
+does, but lists only what the presenter has.
+
+Settable, as AutoCAD 2021 sets them: `Annotative` of words, hatches, attribute definitions, multileaders and dimensions
+(the record keeps its height; a block reference's is read only); the `Normal` of a line, a point, a polyline, words, a
+block reference and a hatch, the other numbers staying as they are (a circle, an arc and an ellipse refuse it); the flags
+of an attribute definition and its `Tag`, kept as typed ("A b c"); `FlowDirection` of an MTEXT (1, 3 or 5); the
+`Elevation` of a hatch; a multileader's `MText/Contents`, `ScaleFactor` and `TextLocation`; a text style's `Name`,
+`FileName`, `TextSize`, `XScale` (0.01 to 100), `ObliquingAngle`, `PriorSize` and `FlagBits`; a linetype's `Name`,
+`Comments` and `PatternLength`; a dimension style's `Name` and variables (the record is changed, the header
+variables are not; the variables that name a block, a linetype or the text style are read only, and Standard is not
+renamed). A dimension's `TextPosition` takes its dimension line along where `DIMTMOVE` is 0 (rotated and aligned),
+and `DimLinePoint` is kept on the second extension line: (0, 545) under the line from (0, 500) to (100, 500) reads (100,
+545). Values AutoCAD takes are taken: a `LinetypeScale` of 0, a `Transparency` outside -2 to 90 as 100 (fully
+transparent), a true colour "300,1,1" as 44,1,1, and a negative vertex width as it is.
+
+Text styles' big font and shape, vertical and annotative flags, a linetype's `NumDashes` and `IsScaledToFit`, the words
+of table cells and leaders' `Annotative` are not set here, where AutoCAD 2021 sets some of them. A `FlagBits` other than
+0, 2, 4 and 6 is refused, and so is a `PriorSize` of 0. An `ObliquingAngle` of -0.3 reads 5.9832, as in AutoCAD.
 
 ### Extended data
 

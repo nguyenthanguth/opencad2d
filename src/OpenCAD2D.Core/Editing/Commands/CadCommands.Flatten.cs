@@ -660,7 +660,9 @@ namespace OpenCAD2D
                 if (!normal.HasValue || Math.Abs(normal.Value.X) <= _near && Math.Abs(normal.Value.Y) <= _near)
                 {
                     // The plane is level: seen from below it is the same picture with its normal turned over.
-                    if (normal.HasValue && normal.Value.Z < 0.0)
+                    // A TEXT or attribute is left as it is: the library turns a measured one that is mirrored over to
+                    // keep it readable, which would change the picture.
+                    if (normal.HasValue && normal.Value.Z < 0.0 && !(entity is DxfDBText))
                     {
                         entity.TransformBy(GeoTransform3.Scaling(1, 1, -1));
                     }

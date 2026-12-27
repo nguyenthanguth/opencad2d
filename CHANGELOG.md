@@ -26,6 +26,31 @@ the middle, past a line two arrowheads further out ("5" on a line of 5.25 at 11.
 DIMATFIT 0 and 1 turn the arrowheads out, and DIMSD1 and DIMSD2 keep the line AutoCAD keeps.
 
 **FIXED.** DIMSOXD without DIMTIX leaves out the arrowheads that would stand outside, as AutoCAD 2021 does.
+**FIXED.** A preview of a drawing file that cannot be made (External References, DesignCenter, tool palettes) always says
+why in the log, with the exception's type and stack; a failure outside the reading itself was logged nowhere.
+
+**NEW.** `setpropertyvalue` sets what AutoCAD 2021 sets and was read only here: `Annotative`, normals, the flags of an
+attribute definition, a multileader's contents, scale and text location, a hatch's elevation, an MTEXT's flow direction,
+text styles, linetypes and dimension styles.
+
+**CHANGED.** `setpropertyvalue` takes values as AutoCAD 2021 does: a linetype scale of 0, a transparency of -3 or 91 (fully
+transparent), the color "300,1,1" (44,1,1), a negative vertex width, an attribute tag with spaces; a dimension's
+`TextPosition` takes its dimension line along (DIMTMOVE 0), and `DimLinePoint` is kept on the second extension line.
+
+**FIXED.** A session with no window (Core, MCP, Remote) answers and sets `SNAPMODE`, `GRIDMODE`, `SNAPUNIT`, `GRIDUNIT`,
+`SNAPBASE`, `SNAPSTYL`, `SNAPISOPAIR`, `GRIDMAJOR` and `GRIDDISPLAY`, which were nil there.
+
+**FIXED.** A justified TEXT whose font is not found is placed the same way by TEXT, `entmake`, `entmod`,
+`setpropertyvalue` and `vla-put-TextString`: by the words as they are drawn, in a tilted plane too. `entmod` put its first point at the held point.
+
+**FIXED.** A text style's `ObliquingAngle` to the left (-0.3, read 5.9832 as in AutoCAD 2021) is taken by
+`setpropertyvalue`.
+
+**FIXED.** An annotative TEXT whose font is not found is placed at every scale it has by `setpropertyvalue`,
+`vla-put-TextString`, `vla-put-Height` and the Properties palette, as `entmod` places it.
+
+**FIXED.** An edit in a drawing with many entities no longer looks through every space for clipped viewports: 300
+annotative texts edited by `entmod` in a drawing of 9,000 entities take about 150 ms, not 1.1 s.
 **FIXED.** A constraint asked again on the same objects is answered `The constraint already exists on the selected objects.`,
 as AutoCAD 2021 answers it; it was refused as over-constraining, or added twice. Between objects held by fixes GCHORIZONTAL,
 GCVERTICAL, GCPARALLEL, GCPERPENDICULAR, GCCOLLINEAR, GCCONCENTRIC, GCTANGENT and GCEQUAL (of lines fixed whole GCEQUAL is
@@ -53,6 +78,32 @@ shown in that drawing; it was thrown away.
 **CHANGED.** A script or a routine that sets variables the app keeps one after another writes the settings file once, at its
 end (at the latest five seconds after the first change), as the sets of a program do; it wrote it once each. A SETVAR typed
 by hand is kept at once, as before.
+**CHANGED.** OpenCAD2D is built on a GeometryHelper that brings the pictures of annotation scales along with a dimension
+(INSERT, PASTE, XREF Bind and XBIND, WBLOCK, NCOPY, DesignCenter; in a block of an inserted file too), sets a dynamic
+block by changing what is drawn wherever AutoCAD does, and explodes mirrored and unevenly scaled blocks as AutoCAD 2021.
+A font written "Tahoma" or "arial" with no extension is measured in that family, and one of a family Windows has not is
+drawn from the file of the font folders that holds it, as AutoCAD 2021 draws it; "gdt", as "txt" or "romans", is
+AutoCAD's own SHX font. An INSERT of a `*U` block that keeps nothing of its own is no dynamic block, as in AutoCAD.
+
+**FIXED.** MATCHPROP onto aligned or fitted words fits them again, as AutoCAD 2021 does: a TEXT 5 high of the width
+factor 0.5 matched onto an aligned one 7.729 high gives it that width factor and the height 15.459, not 5.
+
+**FIXED.** Opening a DXF fits its aligned and fitted attribute definitions, by their tag in model and paper space and by
+their default value in a block, and the words of every vertical mode, as AutoCAD 2021 does: they kept the height and the
+width factor the file gave.
+
+**FIXED.** `(entnext)` of an entity ERASE (or BLOCK, WBLOCK, EXPLODE or JOIN) took out gives the entity after it, or
+one made since where it was the last, as AutoCAD 2021 does, not nil.
+
+**FIXED.** MIRROR with MIRRTEXT 0 keeps readable, as AutoCAD 2021 does, the attributes of an INSERT scaled -1 by 1
+(their normal points down), attributes of several lines, and aligned words with a vertical mode, backwards words and
+upside down ones. MIRROR3D across an upright plane keeps words readable as MIRROR does.
+
+**FIXED.** NCOPY out of a mirrored reference in a tilted plane copies the words as they stand.
+
+**FIXED.** FLATTEN leaves a level TEXT or attribute whose normal points down as it is: aligned ones came out reversed.
+
+**FIXED.** TEXTEDIT onto aligned or fitted words fits them to their two points again, as AutoCAD 2021 does.
 
 **NEW.** A damaged DWG is recovered: RECOVER reads what is there, OPEN asks whether to recover it, and Remote, MCP and
 Python take `recover` (false by default; `app.Open(path, true)`, `open_drawing(path, recover=True)`). The damaged file is

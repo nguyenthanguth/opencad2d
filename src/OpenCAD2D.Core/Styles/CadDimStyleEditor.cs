@@ -325,7 +325,20 @@ namespace OpenCAD2D
         /// <param name="name">The style's name.</param>
         /// <param name="values">The variables by name.</param>
         /// <returns>What came of it; failed, nothing written, where a value is one AutoCAD does not take.</returns>
-        public static CadEditResult Apply(CadDocument document, string name, IDictionary<string, object> values)
+        public static CadEditResult Apply(CadDocument document, string name, IDictionary<string, object> values) =>
+            Apply(document, name, values, true);
+
+        /// <summary>
+        /// Writes variables as <see cref="Apply(CadDocument, string, IDictionary{string, object})"/> does, the header's
+        /// variables given those of the current style only where <paramref name="header"/> says so: <c>setpropertyvalue</c>
+        /// changes the record alone, as AutoCAD 2021 does.
+        /// </summary>
+        internal static CadEditResult Apply(
+            CadDocument document,
+            string name,
+            IDictionary<string, object> values,
+            bool header
+        )
         {
             DxfDimStyleTableRecord style = Find(document, name, out CadEditResult refused);
 
@@ -366,7 +379,7 @@ namespace OpenCAD2D
                 Write(s.Database, target, values);
                 SetAnnotative(target, annotative);
 
-                if (current)
+                if (current && header)
                 {
                     s.Database.SetDimstyleData(target);
                 }
@@ -857,7 +870,7 @@ namespace OpenCAD2D
             return database;
         }
 
-        /// <summary>The key of the style's Annotative flag among the values a dialog hands to <see cref="Apply"/> and <see cref="Add"/>: a bool, not a variable.</summary>
+        /// <summary>The key of the style's Annotative flag among the values a dialog hands to <see cref="Apply(CadDocument, string, IDictionary{string, object})"/> and <see cref="Add"/>: a bool, not a variable.</summary>
         public const string AnnotativeKey = "Annotative";
 
         private static bool AnnotativeIn(IDictionary<string, object> values, bool fallback) =>
