@@ -132,7 +132,7 @@ namespace OpenCAD2D
                         // Verify the curves form a valid region whose area agrees with the traced boundary loop.
                         try
                         {
-                            DxfRegionShape check = DxfRegionShape.Create(curves, null, c.Session.Tolerance);
+                            DxfRegionShape check = TracedShape(curves, null, c.Session.Tolerance);
                             double tol = Math.Max(c.Session.Tolerance.EqualPoint, 1E-9);
                             double areaTol = Math.Max(
                                 tol * tol + tol * Math.Sqrt(Math.Max(loop.Area, 1.0)) * 10.0,

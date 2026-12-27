@@ -55,9 +55,20 @@ their plan, at any heights, as a pattern hatch does.
 **NEW.** Regions edged by splines. REGION takes closed and open splines, BOUNDARY and `HPBOUNDRETAIN` make regions of
 spline loops, and UNION, SUBTRACT, INTERSECT, MASSPROP, AREA, LIST, HATCH, EXPLODE, viewport clipping, WBLOCK and
 REFEDIT take such a region. MASSPROP integrates a spline knot span by knot span and gives the box of its control
-points, as AutoCAD 2021 does. A spline that crosses itself or has a cusp is refused. BOUNDARY
-makes no region of an area where other objects cut a spline and the cut cannot be taken back to the curve, as before;
-AutoCAD 2021 makes one there.
+points, as AutoCAD 2021 does. A spline that crosses itself or has a cusp is refused by REGION.
+
+**FIXED.** BOUNDARY and HATCH at a picked point take an area that other objects cut out of a spline, or that a spline
+makes by crossing itself, by the pieces of the curve itself, as AutoCAD 2021 does: the crossings are those of the curve
+and not of the 64 points it is drawn through. Of 704 picks among splines, lines, arcs and circles BOUNDARY refused 198;
+it now refuses 6, four of them refused by AutoCAD too. A hatch there has spline edges and was off by up to some parts in
+100 on the chords.
+
+**FIXED.** A point picked near the edge of a spline of many spans was taken by 64 points of it: in a wheel of 100 teeth
+a point inside a tooth found nothing and one between two teeth found the wheel. A spline of more than 16 spans is now
+followed with four chords a span; a pick in a wheel of 1,000 teeth takes about 0.15 s where it took 0.03 s.
+
+**NEW.** A region's `Area`, `Perimeter` and `Centroid` in LISP (`vla-get-Area`, `vlax-property-available-p`,
+`dumpallproperties`) and its `Centroid` field, the centroid two numbers in the UCS as AutoCAD 2021 gives it.
 
 **CHANGED.** MASSPROP of regions with many arcs is faster: twenty runs on the union of 100 discs (360 arcs) take 0.36 s where they took 1.5 s on .NET Framework 4.8, and 0.24 s where they took 0.6 s on .NET 10.
 

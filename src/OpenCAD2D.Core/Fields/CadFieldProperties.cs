@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -28,22 +29,22 @@ namespace OpenCAD2D
     /// <summary>A property of an object a field can read, by the name AutoCAD's ActiveX gives it.</summary>
     internal sealed class CadFieldProperty
     {
-        private readonly Func<DxfEntity, DxfDatabase, object> _readWithDatabase;
+        private readonly Func<DxfEntity, CadDocument, object> _readWithDocument;
 
         internal CadFieldProperty(string name, CadFieldKind kind, Func<DxfEntity, object> read)
         {
             Name = name;
             Kind = kind;
             Read = read;
-            _readWithDatabase = (entity, _) => read(entity);
+            _readWithDocument = (entity, _) => read(entity);
         }
 
-        internal CadFieldProperty(string name, CadFieldKind kind, Func<DxfEntity, DxfDatabase, object> read)
+        internal CadFieldProperty(string name, CadFieldKind kind, Func<DxfEntity, CadDocument, object> read)
         {
             Name = name;
             Kind = kind;
             Read = entity => read(entity, null);
-            _readWithDatabase = read;
+            _readWithDocument = read;
         }
 
         /// <summary>Gets the name: Area, Layer, Radius.</summary>
@@ -55,8 +56,8 @@ namespace OpenCAD2D
         /// <summary>Reads the property of an object: a string, an int, a double, or a <see cref="GeoPoint3"/>.</summary>
         internal Func<DxfEntity, object> Read { get; }
 
-        /// <summary>Reads the property of an object using the owning drawing when needed (for example, named plot styles).</summary>
-        internal object ReadValue(DxfEntity entity, DxfDatabase database) => _readWithDatabase(entity, database);
+        /// <summary>Reads the property of an object using the owning drawing when needed (named plot styles, the UCS).</summary>
+        internal object ReadValue(DxfEntity entity, CadDocument document) => _readWithDocument(entity, document);
     }
 
     /// <summary>
@@ -100,7 +101,7 @@ namespace OpenCAD2D
             P("LinetypeScale", CadFieldKind.Real, e => e.LinetypeScale),
             P("Lineweight", CadFieldKind.Whole, e => (int)e.LineWeight),
             P("ObjectName", CadFieldKind.Text, e => ObjectName(e)),
-            P("PlotStyleName", CadFieldKind.Text, (e, db) => PlotStyleName(e, db)),
+            P("PlotStyleName", CadFieldKind.Text, (e, document) => PlotStyleName(e, document?.Database)),
             P("Transparency", CadFieldKind.Text, e => CadProperties.TransparencyText(e.Transparency)),
         };
 
@@ -198,7 +199,15 @@ namespace OpenCAD2D
 
         private static readonly PropertySet RegionSet = new PropertySet(
             P("Area", CadFieldKind.Real, e => ((DxfUnknownEntity)e).GetRegionShape().Area),
-            P("Perimeter", CadFieldKind.Real, e => ((DxfUnknownEntity)e).GetRegionShape().Perimeter)
+            P("Perimeter", CadFieldKind.Real, e => ((DxfUnknownEntity)e).GetRegionShape().Perimeter),
+            // Two numbers in the current UCS; a region off its plane has none, and the field shows ####.
+            P("Centroid", CadFieldKind.Point, (e, document) =>
+                CadMassProperties.CentroidInUcs(
+                    ((DxfUnknownEntity)e).GetRegionShape(),
+                    document.Ucs.Current,
+                    Tolerance.Default
+                ) ?? throw new InvalidOperationException("Region is not on the UCS plane")
+            )
         );
 
         private static readonly PropertySet SplineSet = new PropertySet(
@@ -288,7 +297,7 @@ namespace OpenCAD2D
         private static CadFieldProperty P(string name, CadFieldKind kind, Func<DxfEntity, object> read) =>
             new CadFieldProperty(name, kind, read);
 
-        private static CadFieldProperty P(string name, CadFieldKind kind, Func<DxfEntity, DxfDatabase, object> read) =>
+        private static CadFieldProperty P(string name, CadFieldKind kind, Func<DxfEntity, CadDocument, object> read) =>
             new CadFieldProperty(name, kind, read);
 
         /// <summary>The colour as AutoCAD's field shows it: BYLAYER, BYBLOCK, lowercase red..white for ACI 1..7, the index for 8..255, or the red, green and blue of a true colour.</summary>

@@ -509,9 +509,23 @@ namespace OpenCAD2D
                 return null;
             }
 
-            var loops = new List<CadBoundaryLoop> { outer.ToLoop(false, tolerance) };
+            // A face edged by a curve that passes one corner twice, as inside a spline that crosses itself, is its outer loop
+            // and a hole touching it there, two loops as AutoCAD 2021 makes them.
             var islands = new List<CadBoundaryLoop>();
             var islandIndices = new List<OutlineIndex>();
+            List<Cycle> parts = SimpleLoops(outer, tol);
+            outer = parts.OrderByDescending(c => c.Area).First();
+
+            foreach (Cycle hole in parts)
+            {
+                if (hole != outer && hole.Area < -tol * tol)
+                {
+                    islands.Add(hole.ToLoop(true, tolerance));
+                    islandIndices.Add(new OutlineIndex(hole.Outline));
+                }
+            }
+
+            var loops = new List<CadBoundaryLoop> { outer.ToLoop(false, tolerance) };
             var outerIndex = new OutlineIndex(outer.Outline);
             var pairStack = new List<long>(64);
             var nodeStack = new List<int>(64);
@@ -522,12 +536,18 @@ namespace OpenCAD2D
                 // The outline of each other group of connected objects that lies inside the outer loop is an island.
                 if (cycle.Area < -tol * tol && cycle.Component != outer.Component)
                 {
-                    var candidateIndex = new OutlineIndex(cycle.Outline);
-
-                    if (ContainsOutline(outerIndex, candidateIndex, tol, pairStack, nodeStack))
+                    foreach (Cycle island in SimpleLoops(cycle, tol))
                     {
-                        islands.Add(cycle.ToLoop(true, tolerance));
-                        islandIndices.Add(candidateIndex);
+                        var candidateIndex = new OutlineIndex(island.Outline);
+
+                        if (
+                            island.Area < -tol * tol
+                            && ContainsOutline(outerIndex, candidateIndex, tol, pairStack, nodeStack)
+                        )
+                        {
+                            islands.Add(island.ToLoop(true, tolerance));
+                            islandIndices.Add(candidateIndex);
+                        }
                     }
                 }
             }
@@ -5292,6 +5312,7 @@ namespace OpenCAD2D
                 double qMinY = curve.MinY - tol;
                 double qMaxY = curve.MaxY + tol;
 
+                int chords = ChordsOf(curve);
                 nearPlain.Clear();
 
                 if (plainBoxes != null)
@@ -5337,26 +5358,11 @@ namespace OpenCAD2D
 
                 bool hasOtherCurve = nearCurves.Count > 1 || (nearCurves.Count == 1 && nearCurves[0] != ci);
 
-                if (nearPlain.Count == 0 && !hasOtherCurve)
-                {
-                    GeoPoint2 prev = curve.PointAt(0.0);
-
-                    for (int k = 1; k <= CurvePoints; k++)
-                    {
-                        double u = (double)k / CurvePoints;
-                        GeoPoint2 next = curve.PointAt(u);
-                        raws.Add(new Raw(prev, next, 0.0, curve.Handle, curve, (double)(k - 1) / CurvePoints, u));
-                        prev = next;
-                    }
-
-                    continue;
-                }
-
                 parameters.Clear();
 
-                for (int k = 0; k <= CurvePoints; k++)
+                for (int k = 0; k <= chords; k++)
                 {
-                    parameters.Add((double)k / CurvePoints);
+                    parameters.Add((double)k / chords);
                 }
 
                 for (int i = 0; i < nearPlain.Count; i++)
@@ -5364,7 +5370,7 @@ namespace OpenCAD2D
                     curve.AddIntersections(raws[nearPlain[i]].Edge, tolerance, parameters);
                 }
 
-                for (int i = 0; i < nearCurves.Count; i++)
+                for (int i = 0; hasOtherCurve && i < nearCurves.Count; i++)
                 {
                     int cj = nearCurves[i];
 
@@ -5374,15 +5380,20 @@ namespace OpenCAD2D
                     }
                 }
 
-                if (parameters.Count == CurvePoints + 1)
+                if (curve.Spline2 != null)
+                {
+                    AddSelfCrossings(curve.Spline2, tol, parameters);
+                }
+
+                if (parameters.Count == chords + 1)
                 {
                     GeoPoint2 prev = curve.PointAt(0.0);
 
-                    for (int k = 1; k <= CurvePoints; k++)
+                    for (int k = 1; k <= chords; k++)
                     {
-                        double u = (double)k / CurvePoints;
+                        double u = (double)k / chords;
                         GeoPoint2 next = curve.PointAt(u);
-                        raws.Add(new Raw(prev, next, 0.0, curve.Handle, curve, (double)(k - 1) / CurvePoints, u));
+                        raws.Add(new Raw(prev, next, 0.0, curve.Handle, curve, (double)(k - 1) / chords, u));
                         prev = next;
                     }
 
@@ -5390,6 +5401,7 @@ namespace OpenCAD2D
                 }
 
                 parameters.Sort();
+                PartPlaces(parameters, chords);
                 double prevU = 0.0;
                 GeoPoint2 prevPt = curve.PointAt(0.0);
 
@@ -5951,6 +5963,9 @@ namespace OpenCAD2D
             /// <summary>Whether the end stands for no end: an XLINE or a RAY runs on past it.</summary>
             public bool FarEnd { get; set; }
 
+            /// <summary>Whether a chord of a curve crosses another edge between their corners, where the curve may not.</summary>
+            public bool Crossed { get; set; }
+
             public bool IsArc { get; }
 
             public GeoPoint2 Centre { get; }
@@ -6467,7 +6482,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The arrangement: corners merged within the tolerance, pieces between them, and the faces they close.</summary>
-        private sealed class Graph
+        private sealed partial class Graph
         {
             private readonly double _tol;
             private readonly List<GeoPoint2> _nodes = new List<GeoPoint2>();
@@ -6513,6 +6528,9 @@ namespace OpenCAD2D
                 {
                     Cut(raws, alongX);
                 }
+
+                PartChords(raws, alongX);
+
                 // The first piece between two corners, and the others of the pair where more than one lies between them.
                 var seen = new Dictionary<(int, int), Piece>();
                 var seenMore = new Dictionary<(int, int), List<Piece>>();
@@ -7309,6 +7327,12 @@ namespace OpenCAD2D
                 {
                     AddCut(a, point);
                     AddCut(b, point);
+                }
+
+                if ((a.Curve != null || b.Curve != null) && CrossBetweenCorners(a, b, tolerance))
+                {
+                    a.Crossed |= a.Curve != null;
+                    b.Crossed |= b.Curve != null;
                 }
 
                 // An end lying on the other edge cuts it there: a T, or two lines over each other.

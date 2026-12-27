@@ -24,6 +24,7 @@ namespace OpenCAD2D.Lisp
             RegisterPointMembers();
             RegisterEllipseMembers();
             RegisterSplineMembers();
+            RegisterRegionMembers();
             RegisterTextMembers();
             RegisterMTextMembers();
             RegisterReferenceMembers();
@@ -778,6 +779,23 @@ namespace OpenCAD2D.Lisp
             Property("Area", spline, o => LispDrawing.AreaOf(Spline(o)) ?? throw Automation("Not applicable"));
             Property("IsPeriodic", spline, o => Spline(o).IsPeriodic);
             Property("IsPlanar", spline, o => LispDrawing.IsPlanarCurve(Spline(o)));
+        }
+
+        // A region's Area, Perimeter and Centroid, none written; Centroid is two numbers in the UCS (AutoCAD 2021, C36).
+        private void RegisterRegionMembers()
+        {
+            Func<LispVlaObject, bool> region = OfInterfaces("IAcadRegion");
+            DxfRegionShape Shape(LispVlaObject o) =>
+                (EntityOf(o) as DxfUnknownEntity)?.GetRegionShape() ?? throw Automation("Not applicable");
+
+            Property("Area", region, o => Shape(o).Area);
+            Property("Perimeter", region, o => Shape(o).Perimeter);
+            Property("Centroid", region, o =>
+                CadMassProperties.CentroidInUcs(Shape(o), Document.Ucs.Current, Session.Tolerance) is GeoPoint2 centroid
+                    ? LispVariant.OfArray(LispSafeArray.Doubles(centroid.X + 0.0, centroid.Y + 0.0))
+                    : throw Automation("Region is not on the UCS plane")
+            );
+            Property("Normal", region, o => VectorOf(Shape(o).Normal));
         }
 
         /// <summary>

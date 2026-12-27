@@ -104,6 +104,27 @@ namespace OpenCAD2D
             c.Write(Count(made, "Region", "Regions") + " created.");
         }
 
+        /// <summary>
+        /// The shape of a region of a loop the boundary finder traced, which crosses itself nowhere. The library refuses a
+        /// loop with a spline that comes back to within the tolerance of where it has been with a sharp turn between, as the
+        /// tip of a thin area or of the loop of a spline that crosses itself does: AutoCAD 2021 makes those regions, and they
+        /// are read once more at <see cref="TracedTolerance"/>.
+        /// </summary>
+        private static DxfRegionShape TracedShape(List<DxfCurve> outer, List<List<DxfCurve>> holes, Tolerance tolerance)
+        {
+            try
+            {
+                return DxfRegionShape.Create(outer, holes, tolerance);
+            }
+            catch (ArgumentException)
+                when (tolerance.EqualPoint > TracedTolerance.EqualPoint && outer.Exists(c => c is DxfSpline))
+            {
+                return DxfRegionShape.Create(outer, holes, TracedTolerance);
+            }
+        }
+
+        private static readonly Tolerance TracedTolerance = new Tolerance(1E-7, 1E-9);
+
         private static string RejectedReason(string label, int count) =>
             "    " + label.PadRight(39) + ": " + Count(count, "loop", "loops") + ".";
 
@@ -171,7 +192,11 @@ namespace OpenCAD2D
                 {
                     List<DxfCurve> outerCurves = ExpandForRegion(loop.Key);
                     List<List<DxfCurve>> holeCurves = loop.Value?.Select(ExpandForRegion).ToList();
-                    shapes.Add(DxfRegionShape.Create(outerCurves, holeCurves, tolerance));
+                    shapes.Add(
+                        checkSelfIntersection
+                            ? DxfRegionShape.Create(outerCurves, holeCurves, tolerance)
+                            : TracedShape(outerCurves, holeCurves, tolerance)
+                    );
 
                     if (eraseSources)
                     {
