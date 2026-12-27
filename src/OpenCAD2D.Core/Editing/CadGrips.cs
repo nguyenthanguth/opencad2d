@@ -136,6 +136,12 @@ namespace OpenCAD2D
 
         /// <summary>The downward triangle beside a spline's first point: switches between fit points and control vertices.</summary>
         SplineMethod,
+
+        /// <summary>The top left corner of a later piece of a broken table: moves that piece, or the whole table.</summary>
+        TablePiece,
+
+        /// <summary>The middle of the bottom of a later piece of a broken table with manual heights: sets its break height.</summary>
+        TablePieceHeight,
     }
 
     /// <summary>One grip of an entity: where it is drawn and what dragging it does.</summary>
@@ -191,6 +197,9 @@ namespace OpenCAD2D
         /// a unit vector along the chord (also the tangent at the middle of an arc segment); nought for a grip of no arrow.
         /// </summary>
         public GeoVector2 Direction { get; }
+
+        // Drawn grey and left alone: the breaking grip of a table whose breaking is not enabled.
+        internal bool Idle { get; set; }
 
         /// <summary>Gets its place in the entity's list of grips, which <see cref="CadGrips.Drag"/> takes.</summary>
         public int Index { get; }
@@ -482,7 +491,13 @@ namespace OpenCAD2D
                     DimensionGrips(dimension, (kind, at) => Add(kind, at.X, at.Y));
                     break;
                 case DxfTable table when IsPlan(table.Normal):
-                    TableGrips(table, (kind, at, way) => grips.Add(new CadGrip(grips.Count, kind, at, way)));
+                    TableGrips(table, (kind, at, way) => grips.Add(
+                            new CadGrip(grips.Count, kind, at, way)
+                            {
+                                // Dragged on a table AutoCAD's Table Breaks has Enabled; else drawn and left alone.
+                                Idle = kind == CadGripKind.TableBreak && !table.BreakEnabled,
+                            }
+                        ));
                     break;
                 case DxfOle2Frame frame:
                     OleGrips(frame, Add);
@@ -813,11 +828,27 @@ namespace OpenCAD2D
 
             if (entity is DxfTable && grip.Kind != CadGripKind.Insertion)
             {
+                if (grip.Idle)
+                {
+                    return CadEditResult.Refuse("The table breaking grip is not offered.");
+                }
+
+                if (
+                    grip.Kind == CadGripKind.TableBreak
+                    || grip.Kind == CadGripKind.TablePiece
+                    || grip.Kind == CadGripKind.TablePieceHeight
+                )
+                {
+                    // The piece: how many later pieces have their place grips at or before this one.
+                    int piece = grips.Count(g => g.Kind == CadGripKind.TablePiece && g.Index <= grip.Index);
+                    return CadTableEditor.DragBreak(document, handle, grip.Kind, piece, to);
+                }
+
                 CadTableDrag drag = CadTableDrag.FromGrip(document, handle, gripIndex);
 
                 if (drag == null)
                 {
-                    return CadEditResult.Refuse("The table breaking grip is not offered.");
+                    return CadEditResult.Refuse("The table has no such grip.");
                 }
 
                 drag.Update(to, false);

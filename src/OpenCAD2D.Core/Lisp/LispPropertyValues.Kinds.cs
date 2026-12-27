@@ -177,12 +177,16 @@ namespace OpenCAD2D.Lisp
                     break;
                 case DxfTable grid:
                     Grid(table, grid);
+                    Breaks(table, grid);
                     break;
                 case DxfFace face:
                     Face(table, face);
                     break;
                 case DxfViewport viewport:
                     Viewport(table, viewport);
+                    break;
+                case DxfUnknownEntity solid when solid.DxfName == "3DSOLID":
+                    Solid(table, solid);
                     break;
             }
 
@@ -2022,6 +2026,130 @@ namespace OpenCAD2D.Lisp
                 },
                 Set = a => throw Fail(),
             };
+        }
+
+        // A 3DSOLID's primitive by AutoCAD 2021's names: the sizes its kind has, and of any solid whether it is one.
+        private void Solid(Table t, DxfUnknownEntity e)
+        {
+            DxfSolidPrimitive made = CadSolids.PrimitiveOf(e);
+            t.Flag("IsPrimitive", null, () => made != null);
+            t.Text("SolidType", "AcString", "Solid type", () =>
+                made != null ? made.SolidType.ToString() : throw Fail()
+            );
+
+            if (made == null)
+            {
+                return;
+            }
+
+            void Set(string label, Action<DxfSolidPrimitive> change) =>
+                Change<DxfUnknownEntity>(e, label, x => CadSolids.ChangePrimitive(x, change));
+
+            // The primitive is read anew for every value: a set before it has made the body again.
+            DxfSolidPrimitive Now() => CadSolids.PrimitiveOf(e) ?? throw Fail();
+
+            foreach (CadSolids.Size size in CadSolids.Sizes)
+            {
+                if (!double.IsNaN(size.Get(made)))
+                {
+                    t.Real(size.Name, size.Label, () => size.Get(Now()), v => Set(size.Label, p => size.Set(p, v)));
+                }
+            }
+
+            if (made.Sides > 0)
+            {
+                t.Add("Sides", "int", "Sides", () => Now().Sides, v => Set("Sides", p => p.Sides = Whole(v)));
+            }
+
+            t.Point(
+                "SolidPosition",
+                "Position",
+                () => Now().SolidPosition,
+                v => Set("Position", p => p.SolidPosition = v)
+            );
+            t.Flag(
+                "ShowHistory",
+                "Show History",
+                () => Now().ShowHistory,
+                v => Set("Show History", p => p.ShowHistory = v)
+            );
+            t.Flag(
+                "RecordHistory",
+                "Record History",
+                () => Now().RecordHistory,
+                v => Set("Record History", p => p.RecordHistory = v)
+            );
+            t.Flag("ShowHistoryEditable", null, () => true);
+        }
+
+        // The properties of a broken table, by AutoCAD 2021's names; the flow is 1 right, 2 down, 4 left, and BreakOptions
+        // the flags of the others together.
+        private void Breaks(Table t, DxfTable e)
+        {
+            void Flag(string name, string local, Func<bool> get, Action<DxfTable, bool> set) =>
+                t.Flag(name, local, get, v => Grid(e, local, x => set(x, v)));
+
+            void Length(string name, string local, Func<double> get, Action<DxfTable, double> set) =>
+                t.Real(name, local, get, v => Grid(e, local, x => set(x, v)));
+
+            Flag("BreakEnabled", "Enabled", () => e.BreakEnabled, (x, v) => x.BreakEnabled = v);
+            t.Add(
+                "BreakFlowDirection",
+                "AcDb::TableBreakFlowDirection",
+                "Direction",
+                () => CadTableEditor.FlowNumber(e.BreakFlowDirection),
+                v => Grid(e, "Direction", x => x.BreakFlowDirection = CadTableEditor.FlowOf(Whole(v)) ?? throw Fail())
+            );
+            t.Add(
+                "BreakOptions",
+                "AcDb::TableBreakOption",
+                null,
+                () =>
+                    (e.BreakEnabled ? 1 : 0)
+                    | (e.RepeatTopLabels ? 2 : 0)
+                    | (e.RepeatBottomLabels ? 4 : 0)
+                    | (e.AllowManualPositions ? 8 : 0)
+                    | (e.AllowManualHeights ? 16 : 0),
+                v =>
+                {
+                    int flags = Whole(v);
+
+                    if (flags < 0 || flags > 31)
+                    {
+                        throw Fail();
+                    }
+
+                    Grid(e, "BreakOptions", x =>
+                    {
+                        x.BreakEnabled = (flags & 1) != 0;
+                        x.RepeatTopLabels = (flags & 2) != 0;
+                        x.RepeatBottomLabels = (flags & 4) != 0;
+                        x.AllowManualPositions = (flags & 8) != 0;
+                        x.AllowManualHeights = (flags & 16) != 0;
+                    });
+                }
+            );
+            Length("BreakSpacing", "Spacing", () => e.BreakSpacing, (x, v) => x.BreakSpacing = v);
+            Flag("RepeatTopLabels", "Repeat top labels", () => e.RepeatTopLabels, (x, v) => x.RepeatTopLabels = v);
+            Flag(
+                "RepeatBottomLabels",
+                "Repeat bottom labels",
+                () => e.RepeatBottomLabels,
+                (x, v) => x.RepeatBottomLabels = v
+            );
+            Flag(
+                "AllowManualPositions",
+                "Manual positions",
+                () => e.AllowManualPositions,
+                (x, v) => x.AllowManualPositions = v
+            );
+            Flag(
+                "AllowManualHeights",
+                "Manual heights",
+                () => e.AllowManualHeights,
+                (x, v) => x.AllowManualHeights = v
+            );
+            Length("TableBreakHeight", "Break height", () => e.TableBreakHeight, (x, v) => x.TableBreakHeight = v);
         }
 
         // A change of a table that redraws its picture.

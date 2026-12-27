@@ -4,6 +4,28 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A table broken into pieces is handled as one table. Selected, it has its grips on the first piece and a grip
+at the top left of each later one (with Manual heights one at its bottom too). The breaking grip of a table with
+breaking enabled sets the break height: dragged from 27 under the top to 40, the pieces hold 40. A later piece's grip
+moves the whole table, or with Manual positions that piece alone. Properties has AutoCAD 2021's group Table Breaks
+(Enabled, Break direction, Repeat top labels, Repeat bottom labels, Manual positions, Manual heights, Table break height,
+Spacing), read only before R2007; `setpropertyvalue`, `getpropertyvalue` and ActiveX (`BreaksEnabled`,
+`TableBreakHeight`, `SetBreakHeight` and the others) read and set them.
+
+**FIXED.** The grips and cell drags of a broken table stood where the whole table would have: its height grip between
+two pieces, a later piece's row dragged by the wrong amount.
+
+**NEW.** The sizes of a 3DSOLID that is still a box, wedge, cylinder, cone, sphere, torus or pyramid are in Properties
+(Solid type, Position X, Y and Z, Length, Width, Radius, Base radius, Top radius, Height, Torus radius, Tube radius,
+Sides, Show History, Record History), and in `getpropertyvalue`, `setpropertyvalue` and `dumpallproperties` by AutoCAD
+2021's names. A size set makes the body again where it stands, one undo step: a box 10 long set to 16 keeps its middle.
+A length of -5 is refused with "Value must be positive and nonzero."
+
+**NEW.** Block parameters have more of their options: the base location of a polar parameter, the base angle of a
+rotation parameter (BPARAMETER's `Base angle`), the base point type of a scale or rotate action (BACTION's `Base type`,
+Dependent or Independent) and the distance an XY parameter's move follows (`XY`: X, Y or XY), also as rows of
+Properties in the Block Editor. A value cannot yet be set on the INSERT of a polar parameter measured from its middle.
+
 **FIXED.** A value the drawing cannot hold, set in a routine (`setpropertyvalue`, `vla-put-...`, `entmod`, `setvar`: a
 line break in a text style's file name, a linetype's comments or `DIMPOST`), takes back that call alone; it took back
 everything the routine had done and refused what it did next.

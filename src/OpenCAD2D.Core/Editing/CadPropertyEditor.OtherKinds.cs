@@ -53,6 +53,14 @@ namespace OpenCAD2D
                     };
                     error = number ? null : label + " is a number.";
                     return true;
+                case DxfUnknownEntity body
+                    when body.DxfName == "3DSOLID" && CadSolids.PrimitiveOf(body) is DxfSolidPrimitive made:
+                {
+                    Action<DxfSolidPrimitive> change = CadSolids.RowChange(made, label, text, number, v, out error);
+                    write = change == null ? null : e => CadSolids.ChangePrimitive((DxfUnknownEntity)e, change);
+                    return change != null;
+                }
+
                 case DxfWipeout _:
                     return Wipeout(label, number, v, out write, out error);
                 case DxfSolid _ when label == "Elevation":

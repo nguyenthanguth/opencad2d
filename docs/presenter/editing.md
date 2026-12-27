@@ -3003,7 +3003,18 @@ counts back, as AutoCAD 2021 fills them; a right click while dragging chooses Fi
 Formatting, Copy Cells, Copy Cells Without Formatting or Fill Formatting Only. A whole table selected has its move grip at
 the top left, a column grip at each line between columns, which moves the line with the table's width kept (with Ctrl
 the column left of it alone changes and the table follows), stretch grips for its width, its height and both, and the
-table breaking grip, drawn grey and not offered. A line dragged shows the new line dashed and "C width = 38.0000" or
+table breaking grip, grey and not offered until the table's breaking is enabled (Properties, Table Breaks, Enabled).
+
+A table broken into pieces is one table. Its grips above stand on the first piece, and each later piece has a grip at its
+top left, with Manual heights one at the middle of its bottom too. A table of 8 rows 9 high broken at a height of 30
+stands in three pieces of 27, 27 and 18: the breaking grip dragged from 27 under the top to 40 makes the break height 40;
+a later piece's grip moves the whole table, or with Manual positions that piece alone; the grip at a piece's bottom sets
+that piece's height; the width and height grips change every column and row. MOVE, COPY, ROTATE, SCALE, MIRROR, ERASE,
+OOPS, EXPLODE, TABLEDIT and TABLEEXPORT take every piece. Properties' group Table Breaks has Enabled, Break direction (AutoCAD's Direction; Right,
+Down or Left), Repeat top labels, Repeat bottom labels, Manual positions, Manual heights, Table break height and Spacing;
+in a drawing before R2007 they are read only.
+
+A line dragged shows the new line dashed and "C width = 38.0000" or
 "Row 3 height = 15.0000", or with dynamic input a field over the table (left of it for a row) that takes the size typed;
 Esc drops it, and each drag is one undo step (Autofill, Column Width, Row Height, Table Size). The drags follow the
 object snaps, ORTHO and polar tracking from the grip, as the other grip drags do: with Endpoint on, a column's line
@@ -3803,8 +3814,9 @@ The Block Editor authors dynamic blocks as AutoCAD 2021's does, through the libr
 of the kind: a Linear parameter asks `Specify start point or [Name/Label/Chain/Description/Base/Palette/Value set]:`, the endpoint
 and the label location (Base asks `Enter base location [Startpoint/Midpoint] <Startpoint>:`; with Midpoint a value set on an
 INSERT moves both ends, each by half, so that 100 set to 140 moves the start 20 back and the end 20 on); Polar asks the same
-without Base, and XY asks `Specify base point or [Name/Label/Chain/Description/Palette/Value set]:`, the endpoint and the label location; Rotation the base point, the radius of the parameter and the default
-rotation angle; Flip the base point and the endpoint of the reflection line; Point, Visibility and Base the one location;
+(a value of a polar parameter measured from its midpoint cannot be set on an INSERT here yet), and XY asks `Specify base point or [Name/Label/Chain/Description/Palette/Value set]:`, the endpoint and the label location; Rotation the base point, the radius of the parameter and the default
+rotation angle (`Specify default rotation angle or [Base angle] <0>:`; Base angle asks `Specify base angle <0>:`, and the
+default angle is counted from it); Flip the base point and the endpoint of the reflection line; Point, Visibility and Base the one location;
 Alignment the base point and the direction. Name, Label, Description, Chain and Palette set the element's name, the label
 and description of its property, whether its actions chain and whether the property shows in an INSERT's Properties; Value
 set asks `[None/List/Increment]` and then the list, or the increment, minimum and maximum (angles in degrees). A Linear
@@ -3866,6 +3878,13 @@ properties that each move their own side. A lookup parameter copied has no looku
 one. A lookup action
 and a visibility, alignment, base point or block table parameter are not copied: the command copies the rest and names
 what it left out (`Not copied: Lookup1, Visibility State.`).
+
+A Scale or Rotate action's location is asked as `Specify action location or [Base type]:`; Base type asks
+`Enter base point type [Dependent/Independent] <Dependent>:` and, Independent, `Specify base point location:`: the action
+then scales or turns about that point of the block and not about the parameter's. A Move action of an XY parameter offers
+XY too, `Enter XY distance to apply to action [X/Y/XY] <XY>:`: with X it follows the horizontal distance alone, so that a
+parameter set from 100 by 50 to 150 by 80 moves the objects 50 to the right and not up. Properties of the Block Editor has
+them as Base location, Base angle, Base type (with Base X and Base Y) and Distance type.
 
 BACTION asks `Enter action type [Array/Lookup/Flip/Move/Rotate/Scale/sTretch/Polar stretch] <Move>:`, `Select parameter:`
 (a pick near the parameter's glyph; one the action cannot follow is refused in AutoCAD's words, `Invalid selection.  Action
@@ -6261,7 +6280,7 @@ toggles hover grip tips.
 | SPLINE | each fit point where it has fit data, else each control point, plus a method-switch triangle at 4 grip sizes right of and below the first point | moves the point and refits or bends the spline (hover menu stretches, adds, removes, sets start/end fit tangent direction, or refines control vertices; clicking or hovering the method triangle switches between fit points and control vertices) |
 | HATCH | the centre of its loops' box, plus the vertices and segment midpoint bars (`SegmentMiddle`) (or circle/ellipse quadrants or spline control points) of non-associative boundaries | the centre moves the hatch (hover menu changes scale/spacing, angle or origin); a boundary grip reshapes the loop (polyline/edge boundaries offer polyline hover menus) |
 | TOLERANCE | its location | moves it |
-| TABLE | the move grip at the top left, column boundary grips on the top edge, stretch grips at top right (width), bottom left (height) and bottom right (both), and the table-breaking grip at bottom middle | moves the table, adjusts a column width or stretches the table width, height or both |
+| TABLE | the move grip at the top left, column boundary grips on the top edge, stretch grips at top right (width), bottom left (height) and bottom right (both), and the table-breaking grip at bottom middle; of a broken table these on its first piece and one at each later piece | moves the table, adjusts a column width or stretches the table width, height or both |
 | OLE2FRAME | its four corners (lower left, upper left, upper right, lower right) and its centre | a corner scales the frame about the opposite corner (keeping aspect ratio when Lock aspect is on); the centre moves it |
 | MLINE | each vertex of its centerline | moves the vertex and rebuilds the multiline |
 | ELLIPSE | the centre, then the ends of the major axis, the minor axis, the major axis opposite and the minor axis opposite (a circle's quadrants in turn); an elliptical arc also its start and its end | the centre moves it; an axis end sets that axis's length to the distance of the point from the centre, its way and the other axis kept, as a circle's quadrant sets its radius (one stretched past the other becomes the major axis, an arc keeping its ends' eccentric angles); an end of an arc takes the angle of the point from the centre |
@@ -7101,7 +7120,12 @@ and one undo takes it back. On a model drawing the edit goes through its owner a
 [Owners](owners.md#what-a-model-drawing-makes-of-each)).
 
 These kinds have AutoCAD 2021's rows too, each set the same way. A 3D solid, a body or a surface shows also the lower and upper
-corners of its box and, a 3D solid, its Solid History; a kind not in the list above or below (a mesh) shows the General group
+corners of its box and, a 3D solid, its Solid History. A 3D solid that is still the primitive it was made as shows its
+Solid type, Position X, Y and Z and the sizes of its kind, all but the type set as typed (a box's Length, Width and Height; a
+cylinder's Radius and Height; a cone's and a pyramid's Base radius, Top radius and Height, a pyramid's Sides; a sphere's
+Radius; a torus's Torus radius and Tube radius), and Show History and Record History; a set makes the body again where it
+stands. A box 10 long set to 16 keeps its middle; a length of -5 is refused with "Value must be positive and nonzero.";
+a height of -10 turns the box down from its base; a kind not in the list above or below (a mesh) shows the General group
 alone:
 
 | Kind | Rows that can be set | Read only |

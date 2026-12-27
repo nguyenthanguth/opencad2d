@@ -268,6 +268,7 @@ namespace OpenCAD2D.Wpf
                 && grip.Kind != CadGripKind.TableHeight
                 && grip.Kind != CadGripKind.TableSize
                 && grip.Kind != CadGripKind.TableBreak
+                && grip.Kind != CadGripKind.TablePieceHeight
             )
             {
                 return false;
@@ -287,7 +288,11 @@ namespace OpenCAD2D.Wpf
                 // As large at the default size as it was before the grips followed the size: 8 under the edge, 14 across.
                 double j = square / 15.0;
                 var below = new Point(at.X + 8.0 * j * Math.Cos(angle), at.Y + 8.0 * j * Math.Sin(angle));
-                dc.DrawGeometry(NotOfferedBrush, null, Polygon(Shape(below, angle, j, -4, -7, 4, 0, -4, 7)));
+                dc.DrawGeometry(
+                    grip.Idle ? NotOfferedBrush : fill,
+                    grip.Idle ? null : CustomEdge,
+                    Polygon(Shape(below, angle, j, -4, -7, 4, 0, -4, 7))
+                );
                 return true;
             }
 

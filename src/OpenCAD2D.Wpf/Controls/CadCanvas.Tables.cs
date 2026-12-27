@@ -234,7 +234,7 @@ namespace OpenCAD2D.Wpf
             {
                 CadGripKind kind = _grips[_hotGrip].Grip.Kind;
 
-                if (kind == CadGripKind.TableBreak)
+                if (_grips[_hotGrip].Grip.Idle)
                 {
                     // Drawn for parity: a press does nothing.
                     _swallowUp = true;

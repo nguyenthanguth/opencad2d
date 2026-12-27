@@ -1384,8 +1384,17 @@ not. Typed at the Command prompt, one U takes back the calls made since the last
 together with it, as after `entmod`. Of several name and value pairs AutoCAD 2021 takes the first alone, and so
 does the presenter. The tables cover LINE, CIRCLE, ARC, ELLIPSE, SPLINE, POINT, LWPOLYLINE (with `Vertices`), TEXT,
 ATTDEF, ATTRIB, MTEXT, INSERT (with its attributes by tag), dimensions, HATCH, LEADER, multileaders, tables (`Rows`,
-`Columns`, `Cells`), viewports, layers, text styles, linetypes and dimension styles. `dumpallproperties` prints as AutoCAD
+`Columns`, `Cells` and the breaks), 3D solids, viewports, layers, text styles, linetypes and dimension styles. `dumpallproperties` prints as AutoCAD
 does, but lists only what the presenter has.
+
+A table's breaks are `BreakEnabled`, `BreakFlowDirection` (1 right, 2 down, 4 left), `BreakOptions`, `BreakSpacing`,
+`RepeatTopLabels`, `RepeatBottomLabels`, `AllowManualPositions`, `AllowManualHeights` and `TableBreakHeight`;
+`(setpropertyvalue e "TableBreakHeight" 40.0)` breaks a table's pieces at 40. ActiveX has them as `BreaksEnabled`,
+`TableBreakFlowDirection`, `TableBreakHeight`, `BreakSpacing`, the same four flags, `GetBreakHeight` and
+`SetBreakHeight`. A 3D solid that is still a primitive has `SolidType` (read only), `SolidPosition`, the sizes of its
+kind (`Length`, `Width`, `Height`, `Radius`, `BaseRadius`, `TopRadius`, `TorusRadius`, `TubeRadius`, `Sides`),
+`ShowHistory` and `RecordHistory`, and every 3D solid `IsPrimitive`: `(setpropertyvalue e "Height" 40.0)` makes a box 40
+high where it stands. An elliptical cylinder or cone shows no radius.
 
 A value the drawing cannot hold is refused by the library before anything is written, and the refusal costs that call
 alone: what a routine did before it stays and what it does after is done, whether the call is `setpropertyvalue`,

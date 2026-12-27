@@ -154,6 +154,30 @@ namespace OpenCAD2D
                 );
                 Geometry(rows, element);
 
+                if (element.Kind == DxfBlockElementKind.Linear || element.Kind == DxfBlockElementKind.Polar)
+                {
+                    Add(
+                        "Misc",
+                        "Base location",
+                        DxfBlockAuthoring.BaseLocationIsMidpoint(element) ? "Midpoint" : "Startpoint",
+                        (e, text) => DxfBlockAuthoring.SetBaseLocation(e, Choice(text, BaseLocations) == 1),
+                        BaseLocations
+                    );
+                }
+
+                if (element.Kind == DxfBlockElementKind.Rotation)
+                {
+                    Add("Geometry", "Base angle", Degrees(DxfBlockAuthoring.BaseAngle(element)), (e, text) =>
+                    {
+                        if (!TryNumber(text, out double value))
+                        {
+                            throw new ArgumentException("Requires a number.");
+                        }
+
+                        DxfBlockAuthoring.SetBaseAngle(e, value * Math.PI / 180.0);
+                    });
+                }
+
                 for (int i = 0; i < element.Labels.Count; i++)
                 {
                     int which = i;
@@ -193,6 +217,7 @@ namespace OpenCAD2D
             else
             {
                 Add("Misc", "Number of objects", element.Entities.Count.ToString(CultureInfo.InvariantCulture));
+                ActionOptionRows(element, Add);
 
                 if (
                     element.Kind == DxfBlockElementKind.Move
@@ -236,6 +261,83 @@ namespace OpenCAD2D
             }
 
             return rows;
+        }
+
+        private static readonly string[] BaseLocations = { "Startpoint", "Midpoint" };
+        private static readonly string[] BaseTypes = { "Dependent", "Independent" };
+
+        // In the order of the library's numbers: XY, X, Y.
+        private static readonly string[] DistanceTypes = { "XY Distance", "X Distance", "Y Distance" };
+
+        private static int Choice(string text, string[] choices)
+        {
+            int at = Array.FindIndex(choices, c => c.Equals(text.Trim(), StringComparison.OrdinalIgnoreCase));
+            return at >= 0 ? at : throw new ArgumentException("Requires " + string.Join(" or ", choices) + ".");
+        }
+
+        // The base point type of a scale or rotate action, and the distance type of a move of an XY parameter.
+        private static void ActionOptionRows(
+            DxfBlockElement element,
+            Action<string, string, string, Action<DxfBlockElement, string>, IReadOnlyList<string>> add
+        )
+        {
+            DxfBlockElement Parameter(DxfBlockElement action) =>
+                DxfBlockAuthoring.Elements(action.Block).Find(p => p.Node == action.ParameterNode);
+
+            if (element.Kind == DxfBlockElementKind.Scale || element.Kind == DxfBlockElementKind.Rotate)
+            {
+                GeoPoint3? own = DxfBlockAuthoring.IndependentBasePoint(element);
+                add(
+                    "Action",
+                    "Base type",
+                    BaseTypes[own.HasValue ? 1 : 0],
+                    (e, text) =>
+                        DxfBlockAuthoring.SetIndependentBasePoint(
+                            e,
+                            Choice(text, BaseTypes) == 0
+                                ? (GeoPoint3?)null
+                                : DxfBlockAuthoring.IndependentBasePoint(e) ?? Parameter(e)?.Base ?? e.Block.Origin
+                        ),
+                    BaseTypes
+                );
+
+                if (own.HasValue)
+                {
+                    foreach (char axis in "XY")
+                    {
+                        add(
+                            "Action",
+                            "Base " + axis,
+                            Number(axis == 'X' ? own.Value.X : own.Value.Y),
+                            (e, text) =>
+                            {
+                                if (!TryNumber(text, out double value))
+                                {
+                                    throw new ArgumentException("Requires a number.");
+                                }
+
+                                GeoPoint3 at = DxfBlockAuthoring.IndependentBasePoint(e).Value;
+                                DxfBlockAuthoring.SetIndependentBasePoint(
+                                    e,
+                                    new GeoPoint3(axis == 'X' ? value : at.X, axis == 'Y' ? value : at.Y, at.Z)
+                                );
+                            },
+                            null
+                        );
+                    }
+                }
+            }
+
+            if (element.Kind == DxfBlockElementKind.Move && Parameter(element)?.Kind == DxfBlockElementKind.XY)
+            {
+                add(
+                    "Action",
+                    "Distance type",
+                    DistanceTypes[(int)DxfBlockAuthoring.DistanceType(element)],
+                    (e, text) => DxfBlockAuthoring.SetDistanceType(e, (DxfMoveDistanceType)Choice(text, DistanceTypes)),
+                    DistanceTypes
+                );
+            }
         }
 
         private static void Geometry(List<RowSpec> rows, DxfBlockElement element)
