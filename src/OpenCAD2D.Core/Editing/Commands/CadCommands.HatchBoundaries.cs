@@ -748,17 +748,22 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
-                    IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.Find(
-                        c.Document,
-                        c.Space,
-                        c.Input.Point,
-                        c.Session.Tolerance,
-                        c.Session.WorkView?.VisibleBox,
-                        null,
-                        gap,
-                        GapPixel(c),
-                        climb: ClimbAllowed(c.Session)
-                    );
+                    IReadOnlyList<CadBoundaryLoop> loops;
+
+                    using (c.LongWork("Hatching"))
+                    {
+                        loops = CadBoundaryFinder.Find(
+                            c.Document,
+                            c.Space,
+                            c.Input.Point,
+                            c.Session.Tolerance,
+                            c.Session.WorkView?.VisibleBox,
+                            null,
+                            gap,
+                            GapPixel(c),
+                            climb: ClimbAllowed(c.Session)
+                        );
+                    }
 
                     if (loops == null)
                     {

@@ -255,17 +255,23 @@ namespace OpenCAD2D
                 {
                     c.Write("Analyzing the selected data...");
                     c.Write("Analyzing internal islands...");
-                    IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.Find(
-                        c.Document,
-                        c.Space,
-                        c.Input.Point,
-                        c.Session.Tolerance,
-                        c.Session.WorkView?.VisibleBox,
-                        null,
-                        c.Document.HatchSettings.GapTolerance,
-                        GapPixel(c),
-                        climb: ClimbAllowed(c.Session)
-                    );
+                    IReadOnlyList<CadBoundaryLoop> loops;
+
+                    // Tracing the boundary of a large drawing takes long, and Esc stops it: nothing is written yet.
+                    using (c.LongWork("Hatching"))
+                    {
+                        loops = CadBoundaryFinder.Find(
+                            c.Document,
+                            c.Space,
+                            c.Input.Point,
+                            c.Session.Tolerance,
+                            c.Session.WorkView?.VisibleBox,
+                            null,
+                            c.Document.HatchSettings.GapTolerance,
+                            GapPixel(c),
+                            climb: ClimbAllowed(c.Session)
+                        );
+                    }
 
                     if (loops == null)
                     {

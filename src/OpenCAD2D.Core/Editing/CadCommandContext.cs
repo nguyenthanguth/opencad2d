@@ -73,6 +73,13 @@ namespace OpenCAD2D
         /// </summary>
         public CadProgress Progress => Session.Progress;
 
+        /// <summary>
+        /// Starts the meter of a long work of the command, one Esc can stop, and makes it the current one of the thread, so that
+        /// loops deep inside the work ask it (<see cref="CadProgressMeter.Current"/>). Dispose of it when the work ends.
+        /// </summary>
+        internal CadProgressMeter LongWork(string label, string unit = "objects") =>
+            Progress.Start(label, unit, true).MakeCurrent();
+
         /// <summary>Gets the answer to the last prompt.</summary>
         public CadInput Input { get; internal set; }
 

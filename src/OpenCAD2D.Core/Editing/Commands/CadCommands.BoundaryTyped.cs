@@ -77,18 +77,23 @@ namespace OpenCAD2D
                     c.Write("Analyzing internal islands...");
                 }
 
-                IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
-                    c.Document,
-                    c.Space,
-                    c.Input.Point,
-                    c.Session.Tolerance,
-                    c.Session.WorkView?.VisibleBox,
-                    run.Candidates,
-                    0.0,
-                    0.0,
-                    includeText: false,
-                    climb: ClimbAllowed(c.Session)
-                );
+                IReadOnlyList<CadBoundaryLoop> found;
+
+                using (c.LongWork("Finding the boundary"))
+                {
+                    found = CadBoundaryFinder.Find(
+                        c.Document,
+                        c.Space,
+                        c.Input.Point,
+                        c.Session.Tolerance,
+                        c.Session.WorkView?.VisibleBox,
+                        run.Candidates,
+                        0.0,
+                        0.0,
+                        includeText: false,
+                        climb: ClimbAllowed(c.Session)
+                    );
+                }
 
                 if (found == null)
                 {

@@ -254,7 +254,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the line under the name of the app on the start screen.</summary>
         public string StartScreenText =>
-            NewDocumentOffer?.StartScreenText ?? "Open and edit any 2D drawing. No file is open.";
+            NewDocumentOffer?.StartScreenText ?? "Start a drawing, open one, or go on with one you opened before.";
 
         /// <summary>
         /// Ctrl+N: the new document an extension offers (<see cref="NewDocumentOffer"/>), else a new drawing from the default
@@ -3545,6 +3545,9 @@ namespace OpenCAD2D.Wpf
                     break;
                 case "STLOUTRUN":
                     OnStoppableRunRequested(e, "Writing the STL file");
+                    break;
+                case "LONGRUN":
+                    OnLongRunRequested(e);
                     break;
                 case "PDFIMPORTRUN":
                     OnPdfImportRunRequested(e);

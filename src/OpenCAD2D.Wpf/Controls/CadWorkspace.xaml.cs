@@ -1192,6 +1192,14 @@ namespace OpenCAD2D.Wpf
         {
             base.OnPreviewDrop(e);
 
+            // Explorer drops through OLE, which a work that draws the window lets in: nothing is opened or inserted into it.
+            if (_model?.IsSaving == true)
+            {
+                e.Effects = DragDropEffects.None;
+                e.Handled = true;
+                return;
+            }
+
             if (e.Data.GetDataPresent(DataFormats.FileDrop) && !IsOverPythonTranscript(e.OriginalSource))
             {
                 if (_model != null && e.Data.GetData(DataFormats.FileDrop) is string[] files)

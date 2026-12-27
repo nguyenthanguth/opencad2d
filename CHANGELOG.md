@@ -4,6 +4,21 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A panel over the canvas for long work that can be stopped, once it has run a second: what runs, the percent, a
+bar, the count ("12 400 of 31 000 objects") and "Press Esc to cancel". OVERKILL, PURGE, HATCH (finding the boundary),
+REGEN, DATAEXTRACTION, BOUNDARY, SUPERHATCH, STLOUT, -ETRANSMIT, PDFIMPORT, the PUBLISH runs on the window's thread and
+the opening of a drawing use it; Esc leaves the drawing as it was, ends a routine that called the command with
+`Function cancelled` and ends a script. While a work runs the app cannot be closed, and other programs wait for it. AUDIT and RECOVER show it too and stop at the end of the part being read. `CadProgress.Start(label, unit,
+canCancel)`, `CadProgressMeter.Unit`, `CanCancel`, `Cancel()`, `ThrowIfCancelled()` and `Token` for plugins.
+
+**NEW.** Composing with an input method in the MTEXT editor and in a table cell: the letters stand underlined at the
+caret, the candidate list is asked below them, Esc drops them, Enter, Tab and a click elsewhere keep them. No input
+method composes over the canvas, so commands are typed as letters.
+
+**CHANGED.** The Start tab: New with a list of the templates, Open, Open a Sheet Set, and the recent drawings as a list or
+as large pictures, searched by name and folder and sorted by date opened, name or size, pinned ones first. A drawing of
+5 MB at most that keeps no preview is drawn for its picture.
+
 **NEW.** File tabs over the canvas, as AutoCAD 2021's: Start and a tab for each open drawing, with its menu, `*` for
 changes not saved, dragging, » for the tabs that do not fit, pictures of Model and the layouts on hover, Ctrl+Tab and
 Ctrl+F6, and `FILETABPREVIEW`, `FILETABTHUMBHOVER` (0, read only) and `STARTMODE`.

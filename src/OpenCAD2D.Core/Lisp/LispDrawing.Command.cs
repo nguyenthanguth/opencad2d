@@ -45,6 +45,15 @@ namespace OpenCAD2D.Lisp
             lisp.Define("COMMAND-S", 0, -1, a => CommandStack(lisp, session, a));
         }
 
+        // Esc stopped a work the routine asked for: the routine ends there, as Esc ends it at a question.
+        private static void ThrowIfWorkStopped(CadCommandSession session, int stops)
+        {
+            if (session.Progress.Cancels != stops)
+            {
+                throw new LispException("Function cancelled");
+            }
+        }
+
         /// <summary>
         /// <c>(command [arg ...])</c> and <c>(vl-cmdf [arg ...])</c>. A prompt that refuses an argument writes its words; then
         /// <c>command</c> fails with <c>Function cancelled</c>, the command left at its prompt, and <c>vl-cmdf</c> passes
@@ -140,7 +149,9 @@ namespace OpenCAD2D.Lisp
                 }
 
                 object arg = argument;
+                int stops = session.Progress.Cancels;
                 var fed = (LispFeed)lisp.OnOwner(() => session.FeedLispArgument(arg, follows));
+                ThrowIfWorkStopped(session, stops);
 
                 if (fed == LispFeed.Bad)
                 {
@@ -249,11 +260,13 @@ namespace OpenCAD2D.Lisp
                 }
 
                 bool follows = i < a.Length - 1;
+                int stops = session.Progress.Cancels;
                 lisp.OnOwner(() =>
                 {
                     session.FeedLispArgument(arg, follows);
                     return null;
                 });
+                ThrowIfWorkStopped(session, stops);
             }
 
             if ((bool)lisp.OnOwner(() => session.PrepareLispStackWait(started)))

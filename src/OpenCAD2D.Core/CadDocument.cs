@@ -621,6 +621,10 @@ namespace OpenCAD2D
         internal CadMTextLayout EditorLayoutOf(DxfMText text, CadMTextContent content) =>
             _builder.EditorLayoutOf(text, content);
 
+        /// <summary>The look letters being composed are shown in: <see cref="DisplayBuilder.LookOfComposed"/>.</summary>
+        internal CadMTextLook LookOfComposed(DxfMText text, string letters, CadMTextLook look) =>
+            _builder.LookOfComposed(text, letters, look);
+
         /// <summary>The parts of an MTEXT being edited as the canvas draws them, in the MTEXT's own frame.</summary>
         internal List<DisplayItem2> EditorParts(DxfMText text, CadMTextLayout layout, int rgb, int layerRgb) =>
             _builder.EditorParts(text, layout, rgb, layerRgb);

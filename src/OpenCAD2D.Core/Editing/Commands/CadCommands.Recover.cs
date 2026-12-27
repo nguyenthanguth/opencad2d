@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -89,7 +90,11 @@ namespace OpenCAD2D
 
             try
             {
-                recovered = CadRecovery.Open(name, out report);
+                using CadProgressMeter meter = c.LongWork("Recovering " + CadSettingsFile.FileNameOf(name));
+                CadDocument opened = null;
+                DxfRepairReport found = null;
+                RunHeard(c, meter, stop => opened = CadRecovery.Open(name, stop, out found));
+                (recovered, report) = (opened, found);
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -226,6 +231,22 @@ namespace OpenCAD2D
         /// <see cref="DxfDatabase.Audit"/> words it, "Total errors found 1 fixed 0" and "Erased 0 objects". With Yes, what can be
         /// fixed is fixed as one undo step; the INSERT that closes a loop of blocks is replaced by a text, as AutoCAD does.
         /// </summary>
+        /// <summary>
+        /// Runs a part of a long work that only reads, which the window runs off its thread so that the panel moves and Esc is
+        /// heard meanwhile; a routine or a program waits for it here. Throws where the work was stopped, when the part has ended.
+        /// </summary>
+        private static void RunHeard(CadCommandContext c, CadProgressMeter meter, Action<CancellationToken> part)
+        {
+            var request = new CadLongRunRequest(meter, part);
+
+            if (!c.Session.FileDialogs || !c.Session.Request("LONGRUN", c.Document, request))
+            {
+                part(meter.Token);
+            }
+
+            meter.ThrowIfCancelled();
+        }
+
         private static IEnumerable<CadPrompt> Audit(CadCommandContext c)
         {
             yield return CadPrompt
@@ -237,28 +258,39 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            DxfRepairReport report = c.Database.Audit(false);
+            DxfRepairReport report = null;
+            bool fix = c.Input.Is("Yes");
 
-            // Only what the audit fixes in place makes an undo step: an INSERT of no block, a handle two records have and the
-            // like are told, and RECOVER fixes the second.
-            if (
-                c.Input.Is("Yes")
-                && report.Repairs.Any(r =>
-                    r.Kind >= DxfRepairKind.BadNumber && r.Kind <= DxfRepairKind.WrongLoopCount
-                    || (r.Kind >= DxfRepairKind.MissingLayer && r.Kind <= DxfRepairKind.MissingDimStyle)
-                    || r.Kind == DxfRepairKind.BrokenDictionaryEntry
-                    || r.Kind == DxfRepairKind.SelfReferencingBlock
-                )
-            )
+            using (CadProgressMeter meter = c.LongWork("Auditing " + c.Document.Title))
             {
-                CadEditResult result = c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Audit", null, null) },
-                    s => report = s.Database.Audit(true)
-                );
+                RunHeard(c, meter, stop => report = c.Database.Audit(false));
 
-                if (!result.Succeeded)
+                // Only what the audit fixes in place makes an undo step: an INSERT of no block, a handle two records have and the
+                // like are told, and RECOVER fixes the second.
+                if (
+                    fix
+                    && report.Repairs.Any(r =>
+                        r.Kind >= DxfRepairKind.BadNumber && r.Kind <= DxfRepairKind.WrongLoopCount
+                        || (r.Kind >= DxfRepairKind.MissingLayer && r.Kind <= DxfRepairKind.MissingDimStyle)
+                        || r.Kind == DxfRepairKind.BrokenDictionaryEntry
+                        || r.Kind == DxfRepairKind.SelfReferencingBlock
+                    )
+                )
                 {
-                    yield break;
+                    CadEditResult result = c.Apply(
+                        new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Audit", null, null) },
+                        s =>
+                        {
+                            report = s.Database.Audit(true);
+                            meter.ThrowIfCancelled();
+                        }
+                    );
+
+                    if (!result.Succeeded)
+                    {
+                        meter.Token.ThrowIfCancellationRequested();
+                        yield break;
+                    }
                 }
             }
 

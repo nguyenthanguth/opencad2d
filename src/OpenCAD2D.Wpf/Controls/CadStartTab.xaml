@@ -1,0 +1,509 @@
+<UserControl
+    x:Class="OpenCAD2D.Wpf.CadStartTab"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
+    Focusable="False"
+>
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/Recent.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <local:BoolToVisibilityConverter x:Key="Shown" />
+            <local:BoolToVisibilityConverter x:Key="Hidden" Invert="True" />
+
+            <Style x:Key="StartPrimary" TargetType="Button" BasedOn="{StaticResource GhAccentButton}">
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Padding" Value="12,7" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+            </Style>
+
+            <Style x:Key="StartSecondary" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="Background" Value="{StaticResource GhInput}" />
+                <Setter Property="BorderBrush" Value="{StaticResource GhBorder}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="12,6" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="Margin" Value="0,10,0,0" />
+            </Style>
+
+            <Style x:Key="StartView" TargetType="Button" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="Width" Value="24" />
+                <Setter Property="Height" Value="24" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Margin" Value="8,0,0,0" />
+            </Style>
+
+            <!-- Recent Documents of the start screen: the headings, a chromeless button to open a file, a row of the list and a large picture. -->
+            <Style x:Key="RecentHeading" TargetType="TextBlock">
+                <Setter Property="Margin" Value="0,8,0,2" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="FontWeight" Value="Medium" />
+                <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
+            </Style>
+
+            <Style x:Key="RecentOpen" TargetType="Button">
+                <Setter Property="Foreground" Value="{StaticResource GhText}" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="Transparent">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <DataTemplate x:Key="RecentPicture" DataType="{x:Type local:RecentDocumentViewModel}">
+                <Border Background="Black" BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="2">
+                    <Grid>
+                        <Image
+                            Source="{Binding Picture}"
+                            Stretch="Uniform"
+                            Margin="1"
+                            RenderOptions.BitmapScalingMode="HighQuality"
+                            Visibility="{Binding HasPicture, Converter={StaticResource Shown}}"
+                        />
+                        <local:IconView
+                            Size="20"
+                            StrokeThickness="1.6"
+                            Stroke="#5B6573"
+                            Data="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Visibility="{Binding HasPicture, Converter={StaticResource Hidden}}"
+                        />
+                    </Grid>
+                </Border>
+            </DataTemplate>
+
+            <DataTemplate x:Key="RecentRow" DataType="{x:Type local:RecentDocumentViewModel}">
+                <Border
+                    x:Name="Row"
+                    BorderBrush="{StaticResource GhHeader}"
+                    BorderThickness="0,1,0,0"
+                    Padding="4"
+                    Background="Transparent"
+                >
+                    <DockPanel>
+                        <Button
+                            DockPanel.Dock="Right"
+                            Style="{StaticResource RecentPinButton}"
+                            Width="24"
+                            Height="24"
+                            Margin="8,0,0,0"
+                            Content="{Binding}"
+                            Command="{Binding PinCommand}"
+                            ToolTip="{Binding PinText}"
+                            AutomationProperties.Name="{Binding PinName, Mode=OneWay}"
+                        />
+                        <Button
+                            Style="{StaticResource RecentOpen}"
+                            Command="{Binding OpenCommand}"
+                            ToolTip="{StaticResource RecentDocumentToolTip}"
+                            AutomationProperties.Name="{Binding Name}"
+                        >
+                            <DockPanel>
+                                <ContentPresenter
+                                    Width="56"
+                                    Height="40"
+                                    Content="{Binding}"
+                                    ContentTemplate="{StaticResource RecentPicture}"
+                                />
+                                <TextBlock
+                                    DockPanel.Dock="Right"
+                                    Text="{Binding OpenedText}"
+                                    Foreground="{StaticResource GhTextMuted}"
+                                    VerticalAlignment="Center"
+                                    Margin="8,0,0,0"
+                                />
+                                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock
+                                        Text="{Binding Name}"
+                                        FontWeight="SemiBold"
+                                        TextTrimming="CharacterEllipsis"
+                                    />
+                                    <TextBlock
+                                        Text="{Binding Path}"
+                                        FontFamily="{StaticResource GhMonoFont}"
+                                        FontSize="11"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        TextTrimming="CharacterEllipsis"
+                                    />
+                                </StackPanel>
+                            </DockPanel>
+                        </Button>
+                    </DockPanel>
+                </Border>
+                <DataTemplate.Triggers>
+                    <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Row" Property="Background" Value="{StaticResource GhHeader}" />
+                    </Trigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <!-- A drawing as a large picture: the picture, the name, the folder, when it was opened, and the pin at the lower right. -->
+            <DataTemplate x:Key="RecentCard" DataType="{x:Type local:RecentDocumentViewModel}">
+                <Grid>
+                    <Border
+                        x:Name="Card"
+                        Background="{StaticResource GhPanel}"
+                        BorderBrush="{StaticResource GhBorder}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                    >
+                        <Button
+                            Style="{StaticResource RecentOpen}"
+                            Command="{Binding OpenCommand}"
+                            Padding="0"
+                            ToolTip="{StaticResource RecentDocumentToolTip}"
+                            AutomationProperties.Name="{Binding Name}"
+                        >
+                            <StackPanel Margin="8">
+                                <ContentPresenter
+                                    Height="84"
+                                    Content="{Binding}"
+                                    ContentTemplate="{StaticResource RecentPicture}"
+                                />
+                                <TextBlock
+                                    Text="{Binding Name}"
+                                    FontWeight="SemiBold"
+                                    Margin="0,4,0,0"
+                                    TextTrimming="CharacterEllipsis"
+                                />
+                                <TextBlock
+                                    Text="{Binding Folder}"
+                                    FontSize="11"
+                                    Margin="0,4,26,0"
+                                    Foreground="{StaticResource GhTextMuted}"
+                                    TextTrimming="CharacterEllipsis"
+                                />
+                                <TextBlock
+                                    Text="{Binding OpenedText}"
+                                    FontSize="11"
+                                    Margin="0,4,26,0"
+                                    Foreground="{StaticResource GhTextMuted}"
+                                />
+                            </StackPanel>
+                        </Button>
+                    </Border>
+                    <Button
+                        Style="{StaticResource RecentPinButton}"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        Margin="0,0,12,9"
+                        Content="{Binding}"
+                        Command="{Binding PinCommand}"
+                        ToolTip="{Binding PinText}"
+                        AutomationProperties.Name="{Binding PinName, Mode=OneWay}"
+                    />
+                </Grid>
+                <DataTemplate.Triggers>
+                    <Trigger SourceName="Card" Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Card" Property="Background" Value="{StaticResource GhHeader}" />
+                    </Trigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
+            <ItemsPanelTemplate x:Key="Cards">
+                <local:CadCardPanel KeyboardNavigation.DirectionalNavigation="Contained" />
+            </ItemsPanelTemplate>
+
+            <Style TargetType="ScrollBar" BasedOn="{StaticResource GhScrollBar}">
+                <Setter Property="Width" Value="8" />
+                <Setter Property="MinWidth" Value="8" />
+                <Style.Triggers>
+                    <Trigger Property="Orientation" Value="Horizontal">
+                        <Setter Property="Width" Value="Auto" />
+                        <Setter Property="MinWidth" Value="0" />
+                        <Setter Property="Height" Value="8" />
+                        <Setter Property="MinHeight" Value="8" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <!-- The left part stays and the right one scrolls; on a canvas too low for both, the whole scrolls. -->
+    <ScrollViewer
+        x:Name="Outer"
+        Background="#16191E"
+        VerticalScrollBarVisibility="Auto"
+        HorizontalScrollBarVisibility="Disabled"
+        Focusable="False"
+        SizeChanged="OnCanvasSize"
+    >
+        <Grid
+            x:Name="Page"
+            Height="{Binding ViewportHeight, ElementName=Outer}"
+            MinHeight="260"
+            PreviewKeyDown="OnPageKey"
+        >
+            <Grid x:Name="Margins" Margin="24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="220" />
+                    <ColumnDefinition Width="32" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel x:Name="Left" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="1">
+                    <TextBlock
+                        x:Name="Title"
+                        Text="{Binding AppName, RelativeSource={RelativeSource AncestorType=local:CadWorkspace}}"
+                        FontSize="28"
+                        FontWeight="Bold"
+                    />
+                    <TextBlock
+                        x:Name="Subtitle"
+                        Text="{Binding StartScreenText}"
+                        Foreground="{StaticResource GhTextMuted}"
+                        TextWrapping="Wrap"
+                        Margin="0,10,0,16"
+                    />
+                    <DockPanel>
+                        <Button
+                            x:Name="TemplatesButton"
+                            KeyboardNavigation.TabIndex="2"
+                            DockPanel.Dock="Right"
+                            Style="{StaticResource StartPrimary}"
+                            Width="30"
+                            Padding="0"
+                            Margin="1,0,0,0"
+                            HorizontalContentAlignment="Center"
+                            Content="▾"
+                            ToolTip="A new drawing from a template in the DrawingTemplates folder (NEW)"
+                            AutomationProperties.Name="Templates"
+                            Click="OnTemplates"
+                        />
+                        <Button
+                            x:Name="NewButton"
+                            KeyboardNavigation.TabIndex="1"
+                            Command="{Binding NewCommand}"
+                            ToolTip="A new drawing from the default template (QNEW)"
+                        >
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource StartPrimary}">
+                                    <Setter Property="Content" Value="New  ·  Ctrl+N" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasNewDocumentOffer}" Value="True">
+                                            <Setter Property="Content" Value="Blank drawing" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </DockPanel>
+                    <Button
+                        Style="{StaticResource StartSecondary}"
+                        KeyboardNavigation.TabIndex="3"
+                        Content="{Binding NewDocumentOffer.ButtonText}"
+                        Command="{Binding NewOfferedDocumentCommand}"
+                        ToolTip="{Binding NewDocumentOffer.Description}"
+                        Visibility="{Binding HasNewDocumentOffer, Converter={StaticResource Shown}}"
+                    />
+                    <Button
+                        x:Name="OpenButton"
+                        KeyboardNavigation.TabIndex="4"
+                        Style="{StaticResource StartSecondary}"
+                        Content="Open…  ·  Ctrl+O"
+                        Command="{Binding OpenCommand}"
+                    />
+                    <Button
+                        x:Name="SheetSetButton"
+                        KeyboardNavigation.TabIndex="5"
+                        Style="{StaticResource StartSecondary}"
+                        Content="Open a Sheet Set…"
+                        Command="{Binding OpenSheetSetCommand}"
+                    />
+                </StackPanel>
+
+                <DockPanel
+                    x:Name="RecentDocumentsBox"
+                    Grid.Column="2"
+                    KeyboardNavigation.TabNavigation="Local"
+                    KeyboardNavigation.TabIndex="2"
+                >
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" ClipToBounds="True">
+                        <TextBlock
+                            Text="Recent Documents"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            VerticalAlignment="Center"
+                            Margin="0,0,8,0"
+                        />
+                        <Button
+                            x:Name="LargeButton"
+                            DockPanel.Dock="Right"
+                            Command="{Binding ShowRecentLargeCommand}"
+                            ToolTip="Show as large images"
+                            AutomationProperties.Name="Show as large images"
+                            KeyboardNavigation.TabIndex="4"
+                        >
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource StartView}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRecentLarge}" Value="True">
+                                            <Setter Property="Background" Value="{StaticResource GhSelected}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <local:IconView
+                                Size="14"
+                                StrokeThickness="2"
+                                Stroke="{StaticResource GhTextMuted}"
+                                Data="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"
+                            />
+                        </Button>
+                        <Button
+                            x:Name="ListButton"
+                            DockPanel.Dock="Right"
+                            Command="{Binding ShowRecentAsListCommand}"
+                            ToolTip="Show as a list"
+                            AutomationProperties.Name="Show as a list"
+                            KeyboardNavigation.TabIndex="3"
+                        >
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource StartView}">
+                                    <Setter Property="Background" Value="{StaticResource GhSelected}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRecentLarge}" Value="True">
+                                            <Setter Property="Background" Value="Transparent" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <local:IconView
+                                Size="14"
+                                StrokeThickness="2"
+                                Stroke="{StaticResource GhText}"
+                                Data="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"
+                            />
+                        </Button>
+                        <ComboBox
+                            x:Name="SortBox"
+                            DockPanel.Dock="Right"
+                            Style="{StaticResource GhComboBox}"
+                            Width="130"
+                            Height="24"
+                            Margin="8,0,0,0"
+                            ItemsSource="{x:Static local:MainViewModel.RecentSorts}"
+                            SelectedIndex="{Binding RecentSort, Mode=TwoWay}"
+                            AutomationProperties.Name="Sort by"
+                            KeyboardNavigation.TabIndex="2"
+                        />
+                        <Border
+                            MaxWidth="190"
+                            Height="24"
+                            HorizontalAlignment="Right"
+                            Background="{StaticResource GhInput}"
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                        >
+                            <DockPanel Width="188">
+                                <local:IconView
+                                    DockPanel.Dock="Left"
+                                    Size="13"
+                                    StrokeThickness="2"
+                                    Margin="7,0,4,0"
+                                    Stroke="{StaticResource GhTextMuted}"
+                                    Data="{StaticResource GhIconSearch}"
+                                />
+                                <TextBox
+                                    x:Name="SearchBox"
+                                    Style="{StaticResource GhTextBox}"
+                                    Tag="Search name or folder…"
+                                    Text="{Binding RecentSearch, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Search recent documents"
+                                    KeyboardNavigation.TabIndex="1"
+                                />
+                            </DockPanel>
+                        </Border>
+                    </DockPanel>
+                    <TextBlock
+                        DockPanel.Dock="Top"
+                        Margin="0,8,0,4"
+                        Foreground="{StaticResource GhTextMuted}"
+                        Text="The drawings you open are listed here; a pin keeps one at the top."
+                        Visibility="{Binding HasRecentDocuments, Converter={StaticResource Hidden}}"
+                    />
+                    <TextBlock
+                        DockPanel.Dock="Top"
+                        Margin="0,8,0,4"
+                        Foreground="{StaticResource GhTextMuted}"
+                        Text="No drawing of that name or folder."
+                        Visibility="{Binding IsStartSearchEmpty, Converter={StaticResource Shown}}"
+                    />
+                    <ScrollViewer
+                        x:Name="RecentDocumentsScroll"
+                        MinHeight="84"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled"
+                        Focusable="False"
+                        Visibility="{Binding HasRecentDocuments, Converter={StaticResource Shown}}"
+                        KeyboardNavigation.TabIndex="5"
+                    >
+                        <Grid>
+                            <!-- As a list: Pinned, then Recent; each row its preview, name, folder, date and pin. -->
+                            <StackPanel Visibility="{Binding IsRecentLarge, Converter={StaticResource Hidden}}">
+                                <TextBlock
+                                    Style="{StaticResource RecentHeading}"
+                                    Text="Pinned"
+                                    Visibility="{Binding HasStartPinned, Converter={StaticResource Shown}}"
+                                />
+                                <ItemsControl
+                                    ItemsSource="{Binding StartPinned}"
+                                    ItemTemplate="{StaticResource RecentRow}"
+                                    Focusable="False"
+                                />
+                                <TextBlock
+                                    Style="{StaticResource RecentHeading}"
+                                    Text="Recent"
+                                    Visibility="{Binding HasStartRecent, Converter={StaticResource Shown}}"
+                                />
+                                <ItemsControl
+                                    ItemsSource="{Binding StartRecent}"
+                                    ItemTemplate="{StaticResource RecentRow}"
+                                    Focusable="False"
+                                />
+                            </StackPanel>
+                            <!-- As large pictures, four a row at 811, fewer below 200 each. -->
+                            <StackPanel
+                                x:Name="CardsView"
+                                Visibility="{Binding IsRecentLarge, Converter={StaticResource Shown}}"
+                            >
+                                <TextBlock
+                                    Style="{StaticResource RecentHeading}"
+                                    Text="Pinned"
+                                    Visibility="{Binding HasStartPinned, Converter={StaticResource Shown}}"
+                                />
+                                <ItemsControl
+                                    ItemsSource="{Binding StartPinned}"
+                                    ItemTemplate="{StaticResource RecentCard}"
+                                    ItemsPanel="{StaticResource Cards}"
+                                    Focusable="False"
+                                />
+                                <TextBlock
+                                    Style="{StaticResource RecentHeading}"
+                                    Text="Recent"
+                                    Visibility="{Binding HasStartRecent, Converter={StaticResource Shown}}"
+                                />
+                                <ItemsControl
+                                    ItemsSource="{Binding StartRecent}"
+                                    ItemTemplate="{StaticResource RecentCard}"
+                                    ItemsPanel="{StaticResource Cards}"
+                                    Focusable="False"
+                                />
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </DockPanel>
+            </Grid>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

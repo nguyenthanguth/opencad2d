@@ -2710,7 +2710,11 @@ namespace OpenCAD2D
             if (!result.Succeeded)
             {
                 LastRefusal = result.Message;
-                Write(result.Message);
+
+                if (!result.IsStopped)
+                {
+                    Write(result.Message);
+                }
             }
             else if (!deferNotices && result.Notices != null)
             {
@@ -3734,8 +3738,18 @@ namespace OpenCAD2D
 
         private void Fail(Exception exception)
         {
-            GeometryHelperLog.Warn("CadCommandSession: the command " + Current.Name + " failed.", exception);
-            Write("*Error* " + exception.Message);
+            // A long work stopped by Esc ends its command as cancelled, what it had done taken back.
+            bool stopped = exception is OperationCanceledException;
+
+            if (stopped)
+            {
+                Write("*Cancel*");
+            }
+            else
+            {
+                GeometryHelperLog.Warn("CadCommandSession: the command " + Current.Name + " failed.", exception);
+                Write("*Error* " + exception.Message);
+            }
 
             if (_grouped && !SharesGroup)
             {
@@ -3743,7 +3757,7 @@ namespace OpenCAD2D
                 _grouped = false;
             }
 
-            Finish(CadCommandOutcome.Failed);
+            Finish(stopped ? CadCommandOutcome.Cancelled : CadCommandOutcome.Failed);
         }
 
         // How many commands are ending: what a reactor sends from there is typed once the last one has ended.
@@ -4138,6 +4152,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                int stops = Progress.Cancels;
                 bool fed = FeedScriptLine(lines[i], false, out string remainder);
 
                 if (_scriptMovedTo != null)
@@ -4153,7 +4168,8 @@ namespace OpenCAD2D
                     return;
                 }
 
-                if (!fed)
+                // Esc that stopped a work of the line ends the script there, as AutoCAD's Esc does; RESUME reads on.
+                if (!fed || Progress.Cancels != stops)
                 {
                     var paused = new List<string>();
 

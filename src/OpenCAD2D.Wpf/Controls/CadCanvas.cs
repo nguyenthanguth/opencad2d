@@ -490,6 +490,9 @@ namespace OpenCAD2D.Wpf
             Focusable = true;
             FocusVisualStyle = null;
             ClipToBounds = true;
+
+            // Commands are typed as letters over the canvas: no input method composes them.
+            InputMethod.SetIsInputMethodEnabled(this, false);
             Cursor = IdleCursor;
             _ghost.Letters = text => _renderer.LetterRings(text, Options);
 
