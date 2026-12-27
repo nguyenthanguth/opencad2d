@@ -23,16 +23,20 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Sets one value of a helix as AutoCAD 2021's <c>setpropertyvalue</c> takes it: turns up to 500, radii of nought or
-        /// more. False where the helix refuses the value, which leaves it as it was.
+        /// more. False where the helix refuses the value, which leaves it as it was, and where the value would leave it no
+        /// turns: AutoCAD 2021 cannot open the DWG it saves of a helix of no turns. Where false for that reason the helix
+        /// given is changed all the same, so a value is tried on a copy first.
         /// </summary>
         /// <param name="helix">The helix.</param>
         /// <param name="change">What is done to it.</param>
         public static bool TrySet(DxfHelix helix, Action<DxfHelix> change)
         {
+            bool wound = helix.Turns > 0.0;
+
             try
             {
                 change(helix);
-                return true;
+                return !wound || helix.Turns > 0.0;
             }
             catch (ArgumentException)
             {

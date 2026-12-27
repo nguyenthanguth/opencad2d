@@ -57,7 +57,11 @@ namespace OpenCAD2D
 
             foreach (DxfEntity near in Near(c, box, edgeHandle, null, false, null).ToList())
             {
-                if (!(near is DxfCurve curve) || curve is DxfHelix || curve.Handle == edgeHandle)
+                if (
+                    !(near is DxfCurve curve)
+                    || (curve is DxfHelix coil && coil.Turns <= 0.0)
+                    || curve.Handle == edgeHandle
+                )
                 {
                     continue;
                 }

@@ -32,13 +32,19 @@ namespace OpenCAD2D
         /// <exception cref="FormatException">Thrown for a binary DXF, or a DWG of which not one object can be read.</exception>
         /// <exception cref="NotSupportedException">Thrown for a DWG of a version that is not read, or with a password.</exception>
         public static CadDocument Open(string path, out DxfRepairReport report) =>
-            Open(path, CancellationToken.None, out report);
+            Open(path, null, CancellationToken.None, out report);
 
         /// <summary>
-        /// <see cref="Open(string, out DxfRepairReport)"/>, a DWG given up with an
-        /// <see cref="OperationCanceledException"/> where <paramref name="stop"/> says so, as Esc stops the window's.
+        /// <see cref="Open(string, out DxfRepairReport)"/>, telling <paramref name="progress"/> how far the library's
+        /// recovery has got, from 0 to 1 and on any thread, and given up with an <see cref="OperationCanceledException"/>
+        /// where <paramref name="stop"/> says so, as Esc stops the window's.
         /// </summary>
-        internal static CadDocument Open(string path, CancellationToken stop, out DxfRepairReport report)
+        internal static CadDocument Open(
+            string path,
+            IProgress<double> progress,
+            CancellationToken stop,
+            out DxfRepairReport report
+        )
         {
             if (path == null)
             {
@@ -56,6 +62,7 @@ namespace OpenCAD2D
                     ReadShared(openPath),
                     "'" + CadSettingsFile.FileNameOf(path) + "'",
                     null,
+                    progress,
                     stop,
                     out report
                 );
@@ -63,14 +70,19 @@ namespace OpenCAD2D
             }
             else
             {
+                database = DxfDatabase.Recover(openPath, progress, stop, out report);
                 stop.ThrowIfCancellationRequested();
-                database = CadDocument.AsAutoCadReads(DxfDatabase.Recover(openPath, out report));
+                database = CadDocument.AsAutoCadReads(database);
                 lost = CadR12.Sentences(database).ToList();
             }
+
+            // Making the document of a large drawing takes a while too: a stop is heard between its parts.
+            stop.ThrowIfCancellationRequested();
 
             // As a file opened is: a drawing of R2007 or later with no list of scales is given the default list.
             CadAnnotationScale.EnsureList(database);
             CadDocument document = CadDocument.From(database, CadSettingsFile.FileNameOf(path) + " (recovered)");
+            stop.ThrowIfCancellationRequested();
             document.ReadLosses = lost;
             document.RecoveredFrom = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
             return document;

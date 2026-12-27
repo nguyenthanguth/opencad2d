@@ -19,7 +19,7 @@ namespace OpenCAD2D.UnitTest
     /// </summary>
     public class DimensionFollowUps9Tests
     {
-        private static CadCommandSession Probe(Action<SortedDictionary<string, object>> set)
+        internal static CadCommandSession Probe(Action<SortedDictionary<string, object>> set)
         {
             DxfDatabase database = CadTemplate.CreateMetric();
             CadDocument document = CadDocument.From(database, "probe.dxf");
@@ -61,12 +61,12 @@ namespace OpenCAD2D.UnitTest
                 distance * Math.Sin(degrees * Math.PI / 180.0)
             );
 
-        private static DxfMText Words(DxfDimension dimension) => dimension.DimBlock.OfType<DxfMText>().Single();
+        internal static DxfMText Words(DxfDimension dimension) => dimension.DimBlock.OfType<DxfMText>().Single();
 
         private static List<DxfLine> Lines(DxfDimension dimension) =>
             dimension.DimBlock.OfType<DxfLine>().Where(l => !l.IsErased).ToList();
 
-        private static void Near(double x, double y, GeoPoint3 actual)
+        internal static void Near(double x, double y, GeoPoint3 actual)
         {
             Assert.True(
                 Math.Abs(actual.X - x) < 1E-3 && Math.Abs(actual.Y - y) < 1E-3,

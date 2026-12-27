@@ -295,10 +295,17 @@ namespace OpenCAD2D
                     return false;
             }
 
+            var trial = (DxfHelix)helix.Clone();
             error =
                 !number ? label + " is a number."
-                : edit((DxfHelix)helix.Clone()) ? null
+                : edit(trial) ? null
                 : "The helix takes no " + label.ToLowerInvariant() + " of " + text + ".";
+
+            if (number && error != null && (trial.Turns <= 0.0 || (label == "Turns" && v == 0.0)))
+            {
+                error += " AutoCAD cannot open the DWG it saves of a helix of no turns.";
+            }
+
             write = e => edit((DxfHelix)e);
             return true;
         }
