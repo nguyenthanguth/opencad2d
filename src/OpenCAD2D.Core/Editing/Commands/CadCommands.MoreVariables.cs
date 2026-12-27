@@ -1129,6 +1129,13 @@ namespace OpenCAD2D
             return view.Height / view.PixelsPerUnit;
         }
 
+        /// <summary>
+        /// The rise a line is taken within by a boundary picked in the view worked in, as AutoCAD 2021 takes it: half a pixel,
+        /// VIEWSIZE over the height of SCREENSIZE over 2 (0.187 in a view 200 high on a screen 534 pixels high).
+        /// </summary>
+        internal static double ClimbAllowed(CadCommandSession session) =>
+            ViewSize(session) / ActiveView(session).Height / 2.0;
+
         /// <summary>VIEWTWIST: the view twist angle of the current viewport, in radians.</summary>
         private static double ViewTwist(CadCommandSession session)
         {

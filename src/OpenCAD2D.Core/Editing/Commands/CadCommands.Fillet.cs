@@ -976,7 +976,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            return Write(c, trim ? ends : new List<Trimmed>(), round, preview);
+            return Write(c, trim ? ends : new List<Trimmed>(), round, preview, PlaceTaken(a, b));
         }
 
         /// <summary>One CHAMFER pick of two lines: a line cut across the corner at the distances, or the corner where both are nought.</summary>
@@ -1097,7 +1097,7 @@ namespace OpenCAD2D
                 ends.Add(Trimmed.Line(lineB, corner, u2, to));
             }
 
-            return Write(c, ends, cut, preview);
+            return Write(c, ends, cut, preview, PlaceTaken(a, b));
         }
 
         /// <summary>
@@ -1235,7 +1235,7 @@ namespace OpenCAD2D
                 ends.Add(new Trimmed(b.Handle, moveStart, across));
             }
 
-            return Write(c, ends, round, preview);
+            return Write(c, ends, round, preview, b);
         }
 
         /// <summary>
@@ -1321,10 +1321,41 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The object whose place in the draw order the new arc or line takes, as AutoCAD 2021 gives it: the one picked
+        /// second, or a full circle where one is, the first picked of two.
+        /// </summary>
+        private static DxfEntity PlaceTaken(DxfEntity first, DxfEntity second) => first is DxfCircle ? first : second;
+
+        /// <summary>Appends a new arc or line just above the object whose place it takes, where DRAWORDERCTL has it so.</summary>
+        private static void TakePlace(
+            CadCommandContext c,
+            CadEditScope s,
+            CadSpace space,
+            DxfEntity takes,
+            DxfEntity added
+        )
+        {
+            s.Append(space, added);
+
+            if (takes != null)
+            {
+                var places = new CadDrawPlaces(space, CadDrawPlaces.Inherits(c.Session));
+                places.Above(s.Document.FindEntity(takes.Handle), new[] { added });
+                places.Finish(s);
+            }
+        }
+
+        /// <summary>
         /// Writes the trims and the new arc or line as one edit; gives whether it was made. Given a list to preview into, it adds
         /// the copies of the objects trimmed and the arc or line to it instead, and writes nothing.
         /// </summary>
-        private static bool Write(CadCommandContext c, List<Trimmed> ends, DxfEntity added, List<DxfEntity> preview)
+        private static bool Write(
+            CadCommandContext c,
+            List<Trimmed> ends,
+            DxfEntity added,
+            List<DxfEntity> preview,
+            DxfEntity takes = null
+        )
         {
             var planned = new List<CadEditRecord>();
 
@@ -1367,7 +1398,7 @@ namespace OpenCAD2D
 
                 if (added != null)
                 {
-                    s.Append(space ?? s.Document.WorkingSpace, added);
+                    TakePlace(c, s, space ?? s.Document.WorkingSpace, takes, added);
                 }
             });
 
@@ -1716,7 +1747,7 @@ namespace OpenCAD2D
                 DxfEntity apart = fillet ? (DxfEntity)corner.ArcInWorld(polyline) : corner.LineInWorld(polyline);
                 apart = Current(c, apart);
                 apart.Layer = polyline.Layer;
-                return Write(c, new List<Trimmed>(), apart, preview);
+                return Write(c, new List<Trimmed>(), apart, preview, c.Document.FindEntity(second));
             }
 
             DxfEntity updated = RebuildTargetPolyline(entity, polyline, new[] { corner }, fillet);
@@ -1814,7 +1845,7 @@ namespace OpenCAD2D
                     return false;
                 }
 
-                return Write(c, new List<Trimmed>(), apart, preview);
+                return Write(c, new List<Trimmed>(), apart, preview, original);
             }
 
             bool swapped = segFirst > segSecond;
@@ -2030,7 +2061,7 @@ namespace OpenCAD2D
                     return false;
                 }
 
-                return Write(c, new List<Trimmed>(), apart, preview);
+                return Write(c, new List<Trimmed>(), apart, preview, c.Document.FindEntity(second));
             }
 
             // AutoCAD 2021 keeps the first picked polyline (or the second when a LINE was picked first).
@@ -3862,7 +3893,7 @@ namespace OpenCAD2D
 
             if (!trim)
             {
-                return Write(c, new List<Trimmed>(), round, preview);
+                return Write(c, new List<Trimmed>(), round, preview, PlaceTaken(a, b));
             }
 
             Trimmed endOther;
@@ -3936,7 +3967,7 @@ namespace OpenCAD2D
 
                 if (round != null)
                 {
-                    s.Append(space, round);
+                    TakePlace(c, s, space, PlaceTaken(a, b), round);
                 }
             }).Succeeded;
         }

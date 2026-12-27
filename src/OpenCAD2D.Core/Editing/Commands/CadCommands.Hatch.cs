@@ -138,6 +138,7 @@ namespace OpenCAD2D
                 DisplayBox? within = c.Session.WorkView?.VisibleBox;
                 double gap = c.Document.HatchSettings.GapTolerance;
                 double pixel = GapPixel(c);
+                double climb = ClimbAllowed(c.Session);
                 object key = (
                     list,
                     within?.MinX,
@@ -146,6 +147,7 @@ namespace OpenCAD2D
                     within?.MaxY,
                     gap,
                     pixel,
+                    climb,
                     c.Session.Tolerance
                 );
 
@@ -159,7 +161,8 @@ namespace OpenCAD2D
                         null,
                         gap,
                         pixel,
-                        true
+                        true,
+                        climb
                     );
                     sceneFor = key;
                 }
@@ -260,7 +263,8 @@ namespace OpenCAD2D
                         c.Session.WorkView?.VisibleBox,
                         null,
                         c.Document.HatchSettings.GapTolerance,
-                        GapPixel(c)
+                        GapPixel(c),
+                        climb: ClimbAllowed(c.Session)
                     );
 
                     if (loops == null)

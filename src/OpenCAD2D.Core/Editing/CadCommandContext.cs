@@ -475,6 +475,9 @@ namespace OpenCAD2D
         public double Remembered(string key, double fallback) =>
             Session.Remembered.TryGetValue(key, out double value) ? value : fallback;
 
+        /// <summary>The draw order places a fence or a crossing box gathers over its edits, to be written once after the last; null otherwise.</summary>
+        internal CadDrawPlaces Places { get; set; }
+
         /// <summary>Keeps a number for the next run of a command.</summary>
         /// <param name="key">The name it is kept under.</param>
         /// <param name="value">The number.</param>

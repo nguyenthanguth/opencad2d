@@ -1,9 +1,11 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace OpenCAD2D.Wpf
 {
@@ -64,13 +66,15 @@ namespace OpenCAD2D.Wpf
         internal const string RestoreGlyph = "M6 9h9v9H6zM9 9V6h9v9h-3";
 
         /// <summary>
-        /// Maximised, the frame of the window lies 7 px outside the screen on every side: the workspace is kept that far in,
+        /// Maximised, the resize border of the window lies outside the screen on every side: the workspace is kept that far in,
         /// and the maximise button shows Restore Down (two squares), as Windows' own caption does.
         /// </summary>
         private void KeepInsideScreen()
         {
             bool maximised = WindowState == WindowState.Maximized;
-            Workspace.Margin = maximised ? new Thickness(7) : new Thickness(0);
+            Workspace.Margin = maximised
+                ? new Thickness(ResizeBorder(VisualTreeHelper.GetDpi(this)))
+                : new Thickness(0);
             if (MaximiseButton != null)
             {
                 MaximiseButton.ToolTip = maximised ? "Restore Down" : "Maximise";
@@ -82,6 +86,30 @@ namespace OpenCAD2D.Wpf
                 MaximiseIcon.Data = System.Windows.Media.Geometry.Parse(maximised ? RestoreGlyph : MaximiseGlyph);
             }
         }
+
+        /// <summary>
+        /// How far a maximised window reaches past its monitor on every side, in device-independent units: the resize frame and
+        /// the padded border Windows gives a window at its monitor's scale, 4 and 4 pixels at 96 dpi and 6 and 6 at 144, both 8.
+        /// </summary>
+        internal static double ResizeBorder(DpiScale dpi)
+        {
+            double scale = dpi.DpiScaleX > 0.0 ? dpi.DpiScaleX : 1.0;
+            uint perInch = (uint)Math.Round(96.0 * scale);
+            return (GetSystemMetricsForDpi(SizeFrame, perInch) + GetSystemMetricsForDpi(PaddedBorder, perInch)) / scale;
+        }
+
+        /// <inheritdoc/>
+        protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+        {
+            base.OnDpiChanged(oldDpi, newDpi);
+            KeepInsideScreen();
+        }
+
+        private const int SizeFrame = 32;
+        private const int PaddedBorder = 92;
+
+        [DllImport("user32.dll")]
+        private static extern int GetSystemMetricsForDpi(int index, uint dpi);
 
         /// <summary>Gets the caption button that maximises the window and restores it (it sits in the workspace's name scope, so it has no name here).</summary>
         internal Button MaximiseButton { get; private set; }

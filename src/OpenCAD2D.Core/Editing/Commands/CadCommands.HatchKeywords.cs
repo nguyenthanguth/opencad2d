@@ -1124,7 +1124,9 @@ namespace OpenCAD2D
             {
                 _c = c;
                 _s = s;
-                Order = order;
+
+                // With DRAWORDERCTL's 2 off AutoCAD 2021 leaves HPDRAWORDER alone: the hatch is on top, whatever it says.
+                Order = CadDrawPlaces.Inherits(c.Session) ? order : 0;
             }
 
             /// <summary>Gets the index of the draw order, an index of <see cref="HatchOrders"/>.</summary>

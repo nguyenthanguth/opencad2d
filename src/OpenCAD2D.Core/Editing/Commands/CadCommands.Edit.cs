@@ -1091,6 +1091,10 @@ namespace OpenCAD2D
                 var explodedDimensions = new List<DxfDimension>();
                 var constrained = new List<KeyValuePair<CadSpace, CadConstraints.Exploding>>();
 
+                // The pieces take the place of what they were exploded from; one order for each space, written once.
+                bool takes = CadDrawPlaces.Inherits(c.Session);
+                var places = new List<KeyValuePair<string, CadDrawPlaces>>();
+
                 foreach (KeyValuePair<string, IReadOnlyList<DxfEntity>> pair in parts)
                 {
                     if (s.IsHandled(pair.Key))
@@ -1122,6 +1126,15 @@ namespace OpenCAD2D
                         CollectExplodedDimension(entity as DxfBlockReference, piece, explodedDimensions);
                     }
 
+                    CadDrawPlaces place = places.Find(p => p.Key == space.Name).Value;
+
+                    if (place == null)
+                    {
+                        place = new CadDrawPlaces(space, takes);
+                        places.Add(new KeyValuePair<string, CadDrawPlaces>(space.Name, place));
+                    }
+
+                    place.Above(entity, pieces);
                     CadDimAssociation.ReleaseBeforeErase(entity);
                     Lisp.LispDrawing.NoteErased(s.Document, space.Block, new[] { entity });
                     entity.Erase();
@@ -1130,6 +1143,11 @@ namespace OpenCAD2D
                     {
                         constrained.Add(new KeyValuePair<CadSpace, CadConstraints.Exploding>(space, held));
                     }
+                }
+
+                foreach (KeyValuePair<string, CadDrawPlaces> place in places)
+                {
+                    place.Value.Finish(s);
                 }
 
                 foreach (CadSpace space in constrained.Select(p => p.Key).Distinct().ToList())

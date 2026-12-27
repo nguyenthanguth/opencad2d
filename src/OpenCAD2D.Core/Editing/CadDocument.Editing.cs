@@ -136,6 +136,12 @@ namespace OpenCAD2D
         /// <summary>View pixel size in drawing units for the active command session edit (0 when headless).</summary>
         internal double EditGapPixel { get; set; }
 
+        /// <summary>
+        /// What gives the rise a line is taken within by the view of the edit at work (<see cref="CadCommands.ClimbAllowed"/>),
+        /// asked only where a hatch's boundary is looked for again; null outside a command, where there is no view.
+        /// </summary>
+        internal Func<double> EditClimb { get; set; }
+
         /// <summary>The message used when a save, export, or plot to a file is refused during a dry run.</summary>
         internal const string DryRunRefusal =
             "Saving, exporting, or plotting to a file is not allowed during a dry run.";

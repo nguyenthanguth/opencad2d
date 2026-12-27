@@ -2687,7 +2687,9 @@ namespace OpenCAD2D
 
             Tolerance previousTolerance = Document.EditTolerance;
             double previousGapPixel = Document.EditGapPixel;
+            Func<double> previousClimb = Document.EditClimb;
             Document.EditTolerance = Tolerance;
+            Document.EditClimb = () => CadCommands.ClimbAllowed(this);
             Document.EditGapPixel =
                 WorkView is CadView view && view.PixelsPerUnit > 0.0 ? 1.0 / view.PixelsPerUnit : 0.0;
             CadEditResult result;
@@ -2702,6 +2704,7 @@ namespace OpenCAD2D
             {
                 Document.EditTolerance = previousTolerance;
                 Document.EditGapPixel = previousGapPixel;
+                Document.EditClimb = previousClimb;
             }
 
             if (!result.Succeeded)
@@ -4420,7 +4423,14 @@ namespace OpenCAD2D
             return end < 0 ? rest.Length : end;
         }
 
-        private void Changed() => PromptChanged?.Invoke(this, EventArgs.Empty);
+        private void Changed()
+        {
+            PromptCount++;
+            PromptChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>How many times the session has told its prompt as changed, by which a preview kept knows the answers since.</summary>
+        internal long PromptCount { get; private set; }
 
         private bool TryPoint(string typed, out GeoPoint2 point) => TryPoint(typed, out point, out _);
 

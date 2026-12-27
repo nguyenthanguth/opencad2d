@@ -14,6 +14,8 @@
         <IsPackable>false</IsPackable>
         <NoWarn>$(NoWarn);MSB3277</NoWarn>
         <ApplicationIcon>Icons\app.ico</ApplicationIcon>
+        <!-- Aware of each monitor's scale, so that a window on a second monitor is drawn sharp. -->
+        <ApplicationManifest>app.manifest</ApplicationManifest>
         <!--
         English only: the app's UI is English, so the translations .NET ships of WPF and WinForms (cs, de, es, ... zh-Hant,
         13 folders and 16 MB beside the exe of the self-contained setup) are left out of the build and the publish.

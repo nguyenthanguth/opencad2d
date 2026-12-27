@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -238,6 +239,15 @@ namespace OpenCAD2D
 
         /// <summary>Gets or sets the widest gap between two loose ends that a boundary is taken as closed over (HPGAPTOL), in drawing units; 0 for none, as AutoCAD starts.</summary>
         public double GapTolerance { get; set; }
+
+        private static readonly PropertyInfo[] Settable = typeof(CadHatchSettings)
+            .GetProperties(BindingFlags.Instance | BindingFlags.Public)
+            .Where(p => p.GetIndexParameters().Length == 0)
+            .ToArray();
+
+        /// <summary>Whether every setting is as in <paramref name="other"/>, by which a preview kept knows it is still of these settings.</summary>
+        internal bool SameAs(CadHatchSettings other) =>
+            other != null && Settable.All(p => Equals(p.GetValue(this), p.GetValue(other)));
 
         /// <summary>Gets a copy.</summary>
         /// <returns>The copy.</returns>

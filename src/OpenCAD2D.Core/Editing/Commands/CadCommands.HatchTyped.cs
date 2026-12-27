@@ -98,7 +98,8 @@ namespace OpenCAD2D
                             c.Session.WorkView?.VisibleBox,
                             among,
                             settings.GapTolerance,
-                            GapPixel(c)
+                            GapPixel(c),
+                            climb: ClimbAllowed(c.Session)
                         );
                     IReadOnlyList<CadBoundaryLoop> loops;
 

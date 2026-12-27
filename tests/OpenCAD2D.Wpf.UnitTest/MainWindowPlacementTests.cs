@@ -447,7 +447,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheAppWindowMadeMaximisedBeforeItIsShown_KeepsItsWorkspaceSevenPixelsInAtLoaded()
+        public void TheAppWindowMadeMaximisedBeforeItIsShown_KeepsItsWorkspaceTheResizeBorderInAtLoaded()
         {
             OnSta(() =>
             {
@@ -458,7 +458,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(new Thickness(0), window.WorkspaceView.Margin);
                     window.WindowState = WindowState.Maximized;
                     window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-                    Assert.Equal(new Thickness(7), window.WorkspaceView.Margin);
+                    double border = CadAppWindow.ResizeBorder(VisualTreeHelper.GetDpi(window));
+                    Assert.InRange(border, 4.0, 16.0);
+                    Assert.Equal(new Thickness(border), window.WorkspaceView.Margin);
 
                     window.WindowState = WindowState.Normal;
                     window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));

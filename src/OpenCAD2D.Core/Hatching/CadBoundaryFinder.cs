@@ -121,7 +121,10 @@ namespace OpenCAD2D
         /// own way and meets a piece or the way of another end where the two reach no further than twice the gap and a pixel,
         /// the one that goes the shorter way no further than the gap and half a pixel; two ends facing each other are joined
         /// where they stand no further apart than that. (A line ending 3 off a bar closes at a gap of 1.4 and not 1.35 in a
-        /// view 140 high on a screen 534 pixels high, where a pixel is 0.262.)
+        /// view 140 high on a screen 534 pixels high, where a pixel is 0.262.) With <paramref name="climb"/>, the half pixel of
+        /// the view (<see cref="CadCommands.ClimbAllowed"/>), a line that climbs and a shape that tilts are taken as AutoCAD
+        /// 2021 takes them in that view (<see cref="OnTheFloor"/>); nought, where there is no view, keeps the rule of
+        /// <see cref="MaxClimb"/>.
         /// </summary>
         internal static IReadOnlyList<CadBoundaryLoop> Find(
             CadDocument document,
@@ -132,11 +135,15 @@ namespace OpenCAD2D
             IReadOnlyCollection<string> candidates,
             double gap,
             double pixel,
-            bool includeText = true
-        ) => Scene.ForOnePoint(document, space, tolerance, within, candidates, gap, pixel, includeText).Find(point);
+            bool includeText = true,
+            double climb = 0.0
+        ) =>
+            Scene
+                .ForOnePoint(document, space, tolerance, within, candidates, gap, pixel, includeText, climb)
+                .Find(point);
 
         /// <summary>
-        /// The search of <see cref="Find(CadDocument, CadSpace, GeoPoint2, Tolerance, DisplayBox?, IReadOnlyCollection{string}, double, double, bool)"/>
+        /// The search of <see cref="Find(CadDocument, CadSpace, GeoPoint2, Tolerance, DisplayBox?, IReadOnlyCollection{string}, double, double, bool, double)"/>
         /// for a point, in the objects a <see cref="Scene"/> gathered.
         /// </summary>
         private static IReadOnlyList<CadBoundaryLoop> Find(Scene scene, GeoPoint2 point)
@@ -149,6 +156,7 @@ namespace OpenCAD2D
             double tol = scene.Tol;
             HashSet<string> hidden = scene.Hidden;
             BlockBoxCache blockBoxCache = scene.BlockBoxCache;
+            double climb = scene.Climb;
             List<DxfBlockReference> deferredInserts = scene.DeferredInserts;
             List<Raw> plainRaws = scene.PlainRaws;
             List<CurveSource> curves = scene.Curves;
@@ -393,6 +401,7 @@ namespace OpenCAD2D
                                 hidden,
                                 within,
                                 tolerance,
+                                climb,
                                 tol,
                                 localRaws,
                                 overlappingCurves,
@@ -439,6 +448,7 @@ namespace OpenCAD2D
                             hidden,
                             within,
                             tolerance,
+                            climb,
                             tol,
                             plainRaws,
                             curves,
@@ -472,6 +482,7 @@ namespace OpenCAD2D
                             hidden,
                             within,
                             tolerance,
+                            climb,
                             tol,
                             new List<Raw>(),
                             new List<CurveSource>(),
@@ -598,7 +609,8 @@ namespace OpenCAD2D
             IEnumerable<string> handles,
             Tolerance tolerance,
             bool chain,
-            out int passed
+            out int passed,
+            double climb = 0.0
         )
         {
             if (document == null)
@@ -664,7 +676,7 @@ namespace OpenCAD2D
 
                         try
                         {
-                            childLoop = LoopOf(child, tolerance, insert.Handle);
+                            childLoop = LoopOf(child, tolerance, insert.Handle, climb);
                         }
                         catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                         {
@@ -680,7 +692,7 @@ namespace OpenCAD2D
 
                         try
                         {
-                            OpenPiece childPiece = OpenPieceOf(child, tolerance, insert.Handle);
+                            OpenPiece childPiece = OpenPieceOf(child, tolerance, insert.Handle, climb);
 
                             // An open object of a block is a loop of its own, flagged NotClosed, as AutoCAD 2021 writes it:
                             // the loose lines of a block are not chained, and the hatch is filled by all its edges together.
@@ -727,7 +739,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    loop = LoopOf(entity, tolerance);
+                    loop = LoopOf(entity, tolerance, null, climb);
                 }
                 catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                 {
@@ -745,7 +757,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    piece = OpenPieceOf(entity, tolerance);
+                    piece = OpenPieceOf(entity, tolerance, null, climb);
                 }
                 catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                 {
@@ -1495,11 +1507,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>The loop of a closed object selected; null for one that is not closed.</summary>
-        private static CadBoundaryLoop LoopOf(DxfEntity entity, Tolerance tolerance, string sourceHandle = null)
+        private static CadBoundaryLoop LoopOf(
+            DxfEntity entity,
+            Tolerance tolerance,
+            string sourceHandle = null,
+            double climb = 0.0
+        )
         {
             string handle = sourceHandle ?? entity?.Handle;
 
-            switch (OnTheFloor(entity, tolerance))
+            switch (OnTheFloor(entity, tolerance, climb))
             {
                 case DxfCircle circle:
                     GeoCircle2 c = circle.ToGeoCircle2(tolerance);
@@ -1535,7 +1552,7 @@ namespace OpenCAD2D
                         Math.Abs(Signed(points, null))
                     );
                 case DxfSpline spline when spline.Closed:
-                    GeoSpline2 curve = ReadSpline(spline, tolerance, out GeoSpline3 curve3);
+                    GeoSpline2 curve = ReadSpline(spline, tolerance, climb, out GeoSpline3 curve3);
                     var through = new GeoPoint2[CurvePoints];
 
                     for (int i = 0; i < CurvePoints; i++)
@@ -1653,11 +1670,16 @@ namespace OpenCAD2D
                 );
         }
 
-        private static OpenPiece OpenPieceOf(DxfEntity entity, Tolerance tolerance, string sourceHandle = null)
+        private static OpenPiece OpenPieceOf(
+            DxfEntity entity,
+            Tolerance tolerance,
+            string sourceHandle = null,
+            double climb = 0.0
+        )
         {
             string handle = sourceHandle ?? entity?.Handle;
 
-            switch (OnTheFloor(entity, tolerance))
+            switch (OnTheFloor(entity, tolerance, climb))
             {
                 case DxfLine line:
                     GeoLine2 l = line.ToGeoLine2(tolerance);
@@ -1761,7 +1783,7 @@ namespace OpenCAD2D
 
                     if (flatSpline.ControlPoints.Any(p => Math.Abs(p.Z) > tolerance.EqualPoint))
                     {
-                        if (!IsProjected(openSpline.ControlPoints, tolerance.EqualPoint))
+                        if (climb <= 0.0 && !IsProjected(openSpline.ControlPoints, tolerance.EqualPoint))
                         {
                             return null;
                         }
@@ -3099,15 +3121,17 @@ namespace OpenCAD2D
             private readonly DisplayBox? _search;
             private readonly double _tol;
             private readonly double _floor;
+            private readonly double _climb;
             private readonly HashSet<string> _hidden;
             private readonly BlockBoxCache _cache;
 
-            /// <summary>Makes the cull of a search; <paramref name="search"/> null keeps every entity that is not left out whatever it bounds; <paramref name="floor"/> is the point tolerance the reader is given, within which a height is on the floor.</summary>
+            /// <summary>Makes the cull of a search; <paramref name="search"/> null keeps every entity that is not left out whatever it bounds; <paramref name="floor"/> is the point tolerance the reader is given, within which a height is on the floor, and <paramref name="climb"/> the rise a line is taken within in the view, nought for none.</summary>
             internal PartCull(
                 DisplayBox? within,
                 DisplayBox? search,
                 double tol,
                 double floor,
+                double climb,
                 HashSet<string> hidden,
                 BlockBoxCache cache
             )
@@ -3116,6 +3140,7 @@ namespace OpenCAD2D
                 _search = search;
                 _tol = tol;
                 _floor = floor;
+                _climb = climb;
                 _hidden = hidden;
                 _cache = cache;
             }
@@ -3180,6 +3205,11 @@ namespace OpenCAD2D
             {
                 double z0 = placing[2, 2] * start.Z + placing[2, 3];
                 double z1 = placing[2, 2] * end.Z + placing[2, 3];
+
+                if (_climb > 0.0)
+                {
+                    return Math.Abs(z1 - z0) > _climb;
+                }
 
                 if (Math.Abs(z0) <= _floor && Math.Abs(z1) <= _floor)
                 {
@@ -3979,6 +4009,7 @@ namespace OpenCAD2D
                     scene.Hidden,
                     scene.Within,
                     scene.Tolerance,
+                    scene.Climb,
                     tol,
                     raws,
                     curves,
@@ -4022,6 +4053,7 @@ namespace OpenCAD2D
             HashSet<string> hidden,
             DisplayBox? within,
             Tolerance tolerance,
+            double climb,
             double tol,
             List<Raw> raws,
             List<CurveSource> curves,
@@ -4037,6 +4069,7 @@ namespace OpenCAD2D
                 search,
                 tol,
                 tolerance.EqualPoint,
+                climb,
                 hidden,
                 blockBoxCache
             );
@@ -4067,7 +4100,7 @@ namespace OpenCAD2D
 
                     try
                     {
-                        AddEdges(child, insert.Handle, tolerance, raws, curves);
+                        AddEdges(child, insert.Handle, tolerance, climb, raws, curves);
                     }
                     catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                     {
@@ -4141,6 +4174,7 @@ namespace OpenCAD2D
             CadSpace space,
             DisplayBox? within,
             Tolerance tolerance,
+            double climb,
             double tol,
             IReadOnlyCollection<string> candidates,
             HashSet<string> hidden,
@@ -4197,7 +4231,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    AddEdges(entity, entity.Handle, tolerance, raws, curves);
+                    AddEdges(entity, entity.Handle, tolerance, climb, raws, curves);
                 }
                 catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                 {
@@ -4386,7 +4420,12 @@ namespace OpenCAD2D
         /// otherwise: then its <see cref="PlanOf(GeoSpline3, out GeoSpline3)"/> where <see cref="IsProjected"/> says AutoCAD
         /// takes it, and the refusal where it does not.
         /// </summary>
-        private static GeoSpline2 ReadSpline(DxfSpline spline, Tolerance tolerance, out GeoSpline3 inSpace)
+        private static GeoSpline2 ReadSpline(
+            DxfSpline spline,
+            Tolerance tolerance,
+            double climb,
+            out GeoSpline3 inSpace
+        )
         {
             try
             {
@@ -4398,7 +4437,8 @@ namespace OpenCAD2D
             {
                 GeoSpline3 curve = spline.ToGeoSpline3();
 
-                if (!IsProjected(curve.ControlPoints, tolerance.EqualPoint))
+                // With a view, one AutoCAD leaves out was left out by OnTheFloor before it came here.
+                if (climb <= 0.0 && !IsProjected(curve.ControlPoints, tolerance.EqualPoint))
                 {
                     throw;
                 }
@@ -4444,32 +4484,7 @@ namespace OpenCAD2D
             }
 
             // The point furthest off the line from the first to the furthest one gives the plane, if there is one.
-            double ax = points[far].X - first.X;
-            double ay = points[far].Y - first.Y;
-            double az = points[far].Z - first.Z;
-            double nx = 0.0;
-            double ny = 0.0;
-            double nz = 0.0;
-            double off = 0.0;
-
-            for (int i = 1; i < points.Count; i++)
-            {
-                double bx = points[i].X - first.X;
-                double by = points[i].Y - first.Y;
-                double bz = points[i].Z - first.Z;
-                double cx = ay * bz - az * by;
-                double cy = az * bx - ax * bz;
-                double cz = ax * by - ay * bx;
-                double length = Math.Sqrt(cx * cx + cy * cy + cz * cz);
-
-                if (length > off)
-                {
-                    off = length;
-                    nx = cx / length;
-                    ny = cy / length;
-                    nz = cz / length;
-                }
-            }
+            TryPlane(points, far, out double nx, out double ny, out double nz, out double off);
 
             if (off <= floor * reach)
             {
@@ -4490,6 +4505,116 @@ namespace OpenCAD2D
             return false;
         }
 
+        /// <summary>The most the normal of a circle, an arc or a polyline may lean in x or y and AutoCAD 2021 still take it: it
+        /// makes a normal given within 1E-12 of the Z axis that axis itself, and leaves one that leans 1E-10 out of a boundary.</summary>
+        private const double MaxLean = 1E-10;
+
+        /// <summary>The most a flat ellipse or spline may tilt and be taken: 5E-7 is, 2E-6 is not.</summary>
+        private const double MaxTilt = 1E-6;
+
+        /// <summary>
+        /// Whether a spline is one AutoCAD 2021 leaves out of a boundary for its tilt: its control points on one plane within
+        /// 1E-10, not on one line, and the plane tilted by more than <see cref="MaxTilt"/> from the plane of the drawing.
+        /// A closed spline 120 across tilted by 2E-6 is left out; with one control point 1E-9 off its plane it is not on a
+        /// plane, and AutoCAD projects it.
+        /// </summary>
+        private static bool IsTiltedPlane(IReadOnlyList<GeoPoint3> points, double floor)
+        {
+            if (points.Count == 0)
+            {
+                return false;
+            }
+
+            GeoPoint3 first = points[0];
+            bool level = true;
+            int far = 0;
+            double reach = 0.0;
+
+            for (int i = 1; i < points.Count; i++)
+            {
+                double dx = points[i].X - first.X;
+                double dy = points[i].Y - first.Y;
+                double dz = points[i].Z - first.Z;
+                level &= Math.Abs(dz) <= MaxLean;
+                double d = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+
+                if (d > reach)
+                {
+                    reach = d;
+                    far = i;
+                }
+            }
+
+            // Every point at one height, as nearly every spline has them.
+            if (level || !TryPlane(points, far, out double nx, out double ny, out double nz, out double off))
+            {
+                return false;
+            }
+
+            if (off <= floor * reach || Math.Sqrt(nx * nx + ny * ny) <= MaxTilt * Math.Abs(nz))
+            {
+                return false;
+            }
+
+            for (int i = 1; i < points.Count; i++)
+            {
+                double along =
+                    (points[i].X - first.X) * nx + (points[i].Y - first.Y) * ny + (points[i].Z - first.Z) * nz;
+
+                if (Math.Abs(along) > MaxLean)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The plane of points by the first, the one furthest from it (<paramref name="far"/>) and the one furthest off the
+        /// line through the two: its unit normal and how far that one is off, times the length of the line. False where all of
+        /// them are on the line.
+        /// </summary>
+        private static bool TryPlane(
+            IReadOnlyList<GeoPoint3> points,
+            int far,
+            out double nx,
+            out double ny,
+            out double nz,
+            out double off
+        )
+        {
+            GeoPoint3 first = points[0];
+            double ax = points[far].X - first.X;
+            double ay = points[far].Y - first.Y;
+            double az = points[far].Z - first.Z;
+            nx = 0.0;
+            ny = 0.0;
+            nz = 0.0;
+            off = 0.0;
+
+            for (int i = 1; i < points.Count; i++)
+            {
+                double bx = points[i].X - first.X;
+                double by = points[i].Y - first.Y;
+                double bz = points[i].Z - first.Z;
+                double cx = ay * bz - az * by;
+                double cy = az * bx - ax * bz;
+                double cz = ax * by - ay * bx;
+                double length = Math.Sqrt(cx * cx + cy * cy + cz * cz);
+
+                if (length > off)
+                {
+                    off = length;
+                    nx = cx / length;
+                    ny = cy / length;
+                    nz = cz / length;
+                }
+            }
+
+            return off > 0.0;
+        }
+
         /// <summary>
         /// The entity as the plane of the drawing sees it. AutoCAD 2021 takes the objects that close an area at any height and
         /// projects them onto the plane (a square of lines at 5, a closed polyline at 5, four horizontal lines each at a height
@@ -4501,9 +4626,20 @@ namespace OpenCAD2D
         /// is not the floor's. A spline whose control points are on no plane, or on one line, is given back as it is as well,
         /// but AutoCAD projects it, and so does the finder when it reads it (<see cref="IsProjected"/>).
         /// </summary>
-        private static DxfEntity OnTheFloor(DxfEntity entity, Tolerance tolerance)
+        private static DxfEntity OnTheFloor(DxfEntity entity, Tolerance tolerance, double climb)
         {
             double floor = tolerance.EqualPoint;
+
+            // In a view, what climbs or tilts too much is left out here, whatever its height, and the rest is lowered as below.
+            if (climb > 0.0)
+            {
+                if (LeftOutInView(entity, climb, floor))
+                {
+                    return null;
+                }
+
+                entity = Upright(entity);
+            }
 
             switch (entity)
             {
@@ -4516,7 +4652,7 @@ namespace OpenCAD2D
 
                     if (
                         (Math.Abs(start.Z) <= floor && Math.Abs(end.Z) <= floor)
-                        || Climbs(end.Z - start.Z, end.X - start.X, end.Y - start.Y, floor)
+                        || (climb <= 0.0 && Climbs(end.Z - start.Z, end.X - start.X, end.Y - start.Y, floor))
                     )
                     {
                         return entity;
@@ -4556,6 +4692,92 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Whether AutoCAD 2021 leaves an entity out of a boundary picked in a view whose half pixel is <paramref name="climb"/>
+        /// (accoreconsole, <c>-HATCH</c>, 2026-12-27): a line whose ends stand further apart in height than that, whatever its
+        /// length (at a view 200 high on a screen 534 high, 0.187: a side of 100 that rises 0.187 is taken and one that rises
+        /// 0.19 is not); a circle, an arc or a polyline whose normal leans more than <see cref="MaxLean"/>; a flat spline tilted
+        /// by more than <see cref="MaxTilt"/>. An ellipse is told by <see cref="TryFlatEllipse"/>.
+        /// </summary>
+        private static bool LeftOutInView(DxfEntity entity, double climb, double floor)
+        {
+            switch (entity)
+            {
+                case DxfLine line:
+                    return Math.Abs(line.EndPoint.Z - line.StartPoint.Z) > climb;
+                case DxfCircle circle:
+                    return Leans(circle.Normal);
+                case DxfArc arc:
+                    return Leans(arc.Normal);
+                case DxfPolyline polyline:
+                    return Leans(polyline.Normal);
+                case DxfPolyline2d old:
+                    return Leans(old.Normal);
+                case DxfSpline spline:
+                    return IsTiltedPlane(
+                        spline.ControlPoints.Count > 0 ? spline.ControlPoints : spline.ToGeoSpline3().ControlPoints,
+                        floor
+                    );
+                default:
+                    return false;
+            }
+
+            bool Leans(GeoVector3 normal) => Math.Abs(normal.X) > MaxLean || Math.Abs(normal.Y) > MaxLean;
+        }
+
+        /// <summary>
+        /// The entity with its normal made the Z axis where it leans off it by no more than <see cref="MaxLean"/>, as AutoCAD
+        /// 2021 takes it; the reader of a circle, an arc or a polyline takes the Z axis alone. A copy where it is changed.
+        /// </summary>
+        private static DxfEntity Upright(DxfEntity entity)
+        {
+            GeoVector3 normal;
+
+            switch (entity)
+            {
+                case DxfCircle circle:
+                    normal = circle.Normal;
+                    break;
+                case DxfArc arc:
+                    normal = arc.Normal;
+                    break;
+                case DxfPolyline polyline:
+                    normal = polyline.Normal;
+                    break;
+                case DxfPolyline2d old:
+                    normal = old.Normal;
+                    break;
+                default:
+                    return entity;
+            }
+
+            if (PartCull.FlatNormal(normal))
+            {
+                return entity;
+            }
+
+            var upright = (DxfEntity)entity.Clone();
+            GeoVector3 axis = normal.Z < 0.0 ? GeoVector3.ZAxis.Negate() : GeoVector3.ZAxis;
+
+            switch (upright)
+            {
+                case DxfCircle circle:
+                    circle.Normal = axis;
+                    break;
+                case DxfArc arc:
+                    arc.Normal = axis;
+                    break;
+                case DxfPolyline polyline:
+                    polyline.Normal = axis;
+                    break;
+                default:
+                    ((DxfPolyline2d)upright).Normal = axis;
+                    break;
+            }
+
+            return upright;
+        }
+
         /// <summary>Half the length an XLINE or a RAY is taken as, in millimetres: far past where any drawing goes.</summary>
         private const double EndlessReach = 1E9;
 
@@ -4566,7 +4788,8 @@ namespace OpenCAD2D
         /// </summary>
         private static List<(bool Closed, IReadOnlyList<DxfCurve> Curves)> RingsOf(
             DxfEntity entity,
-            Tolerance tolerance
+            Tolerance tolerance,
+            double climb = 0.0
         )
         {
             if (!(entity is DxfUnknownEntity || entity is DxfWipeout || entity is DxfPolyline3d))
@@ -4615,7 +4838,11 @@ namespace OpenCAD2D
                     return null;
             }
 
-            if (corners.Count < 2 || corners.Any(p => Math.Abs(p.Z - corners[0].Z) > tolerance.EqualPoint))
+            // In a view a 3DPOLY is as many lines, each of which climbs or not on its own, as AutoCAD 2021 takes them: a flat
+            // square with a tail that climbs still bounds its area.
+            bool apart = climb > 0.0 && entity is DxfPolyline3d;
+
+            if (corners.Count < 2 || (!apart && corners.Any(p => Math.Abs(p.Z - corners[0].Z) > tolerance.EqualPoint)))
             {
                 return rings;
             }
@@ -4779,11 +5006,12 @@ namespace OpenCAD2D
             DxfEntity entity,
             string handle,
             Tolerance tolerance,
+            double climb,
             List<Raw> raws,
             List<CurveSource> curves
         )
         {
-            switch (OnTheFloor(entity, tolerance))
+            switch (OnTheFloor(entity, tolerance, climb))
             {
                 case DxfLine line:
                     GeoLine2 l = line.ToGeoLine2(tolerance);
@@ -4833,7 +5061,7 @@ namespace OpenCAD2D
                     curves.Add(CurveSource.ForEllipse(handle, flat3, flat2, pStart, pEnd, ellipse.Closed));
                     break;
                 case DxfSpline spline:
-                    GeoSpline2 s = ReadSpline(spline, tolerance, out GeoSpline3 s3);
+                    GeoSpline2 s = ReadSpline(spline, tolerance, climb, out GeoSpline3 s3);
                     if (Math.Abs(s3.StartPoint.Z) > tolerance.EqualPoint)
                     {
                         s3 = s3.Translate(new GeoVector3(0.0, 0.0, -s3.StartPoint.Z));
@@ -4848,10 +5076,10 @@ namespace OpenCAD2D
                 case DxfRay ray:
                     AddEndless(ray.BasePoint, ray.UnitDir, 0.0, handle, tolerance, raws);
                     break;
-                case DxfEntity other when RingsOf(other, tolerance) is var rings && rings != null:
+                case DxfEntity other when RingsOf(other, tolerance, climb) is var rings && rings != null:
                     foreach (DxfCurve side in rings.SelectMany(r => r.Curves))
                     {
-                        AddEdges(side, handle, tolerance, raws, curves);
+                        AddEdges(side, handle, tolerance, climb, raws, curves);
                     }
 
                     break;
@@ -5057,6 +5285,7 @@ namespace OpenCAD2D
                     scene.Hidden,
                     scene.Within,
                     scene.Tolerance,
+                    scene.Climb,
                     tol,
                     raws,
                     curves,
