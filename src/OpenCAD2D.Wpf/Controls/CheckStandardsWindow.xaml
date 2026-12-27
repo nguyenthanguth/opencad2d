@@ -1,0 +1,254 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.CheckStandardsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
+    Title="Check Standards"
+    Width="600"
+    Height="620"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    Background="#262B33"
+    local:CadDialogFit.IsOn="True"
+>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/StandardsDialogs.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Window.InputBindings>
+        <KeyBinding Key="F4" Command="{Binding FixCommand}" />
+        <KeyBinding Key="F5" Command="{Binding NextCommand}" />
+    </Window.InputBindings>
+
+    <Border
+        x:Name="Root"
+        Background="{StaticResource GhPanel}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.FontSize="12"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <DockPanel>
+            <Border
+                DockPanel.Dock="Top"
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                MouseLeftButtonDown="OnHeaderDown"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource GhTitleCloseButton}"
+                        Click="OnClose"
+                        ToolTip="Close"
+                        IsTabStop="False"
+                    />
+                    <TextBlock Text="Check Standards" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button
+                            x:Name="FixButton"
+                            Style="{StaticResource StylePrimaryButton}"
+                            Padding="14,5"
+                            MinWidth="75"
+                            Margin="8,0,0,0"
+                            Content="Fix (F4)"
+                            Command="{Binding FixCommand}"
+                            IsDefault="True"
+                        />
+                        <Button
+                            x:Name="NextButton"
+                            Style="{StaticResource StandardsFooterButton}"
+                            Padding="14,5"
+                            MinWidth="75"
+                            Content="Next (F5)"
+                            Command="{Binding NextCommand}"
+                        />
+                        <Button
+                            x:Name="CloseButton"
+                            Style="{StaticResource GhCloseButton}"
+                            Padding="14,5"
+                            MinWidth="75"
+                            Margin="8,0,0,0"
+                            Content="Close"
+                            Command="{Binding CloseCommand}"
+                            IsCancel="True"
+                        />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Button
+                            x:Name="SettingsButton"
+                            Style="{StaticResource StandardsFooterButton}"
+                            Padding="14,5"
+                            MinWidth="75"
+                            Margin="0"
+                            Content="Settings…"
+                            Command="{Binding SettingsCommand}"
+                        />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <StackPanel Margin="16,14">
+                <TextBlock Text="Problem:" Margin="0,0,0,6" />
+                <Border
+                    Height="58"
+                    Padding="10,8"
+                    BorderBrush="{StaticResource GhBorder}"
+                    BorderThickness="1"
+                    CornerRadius="2"
+                    Background="{StaticResource GhInput}"
+                >
+                    <StackPanel>
+                        <TextBlock
+                            x:Name="ProblemTitleText"
+                            Text="{Binding ProblemTitle}"
+                            FontWeight="SemiBold"
+                            TextTrimming="CharacterEllipsis"
+                        />
+                        <TextBlock x:Name="ProblemText" Text="{Binding ProblemText}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="Replace with:" Margin="0,12,0,6" />
+                <DockPanel Height="126">
+                    <Border DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="6*" />
+                                <ColumnDefinition Width="44*" />
+                                <ColumnDefinition Width="50*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                Grid.Column="1"
+                                Style="{StaticResource StandardsHead}"
+                                Text="{Binding KindHeading}"
+                            />
+                            <TextBlock Grid.Column="2" Style="{StaticResource StandardsHead}" Text="Standards file" />
+                        </Grid>
+                    </Border>
+                    <ListBox
+                        x:Name="ReplacementList"
+                        Style="{StaticResource StandardsList}"
+                        ItemContainerStyle="{StaticResource StandardsRow}"
+                        ItemsSource="{Binding Replacements}"
+                        SelectedItem="{Binding Chosen, Mode=TwoWay}"
+                        AutomationProperties.Name="Replace with"
+                    >
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:StandardsReplacementRowViewModel}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="6*" />
+                                        <ColumnDefinition Width="44*" />
+                                        <ColumnDefinition Width="50*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        Style="{StaticResource StandardsCell}"
+                                        Text="✓"
+                                        Foreground="#3FB950"
+                                        FontWeight="SemiBold"
+                                        Visibility="{Binding IsRecommended, Converter={StaticResource Shown}}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Style="{StaticResource StandardsCell}"
+                                        Text="{Binding Name}"
+                                    />
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        Style="{StaticResource StandardsCell}"
+                                        Text="{Binding File}"
+                                    />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+                <TextBlock Text="Preview of changes:" Margin="0,12,0,6" />
+                <DockPanel Height="176">
+                    <Border DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="30*" />
+                                <ColumnDefinition Width="35*" />
+                                <ColumnDefinition Width="35*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource StandardsHead}" Text="Property" />
+                            <TextBlock Grid.Column="1" Style="{StaticResource StandardsHead}" Text="Current value" />
+                            <TextBlock Grid.Column="2" Style="{StaticResource StandardsHead}" Text="Standard value" />
+                        </Grid>
+                    </Border>
+                    <ListBox
+                        x:Name="PreviewList"
+                        Style="{StaticResource StandardsList}"
+                        ItemContainerStyle="{StaticResource StandardsRow}"
+                        ItemsSource="{Binding Preview}"
+                        AutomationProperties.Name="Preview of changes"
+                    >
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="30*" />
+                                        <ColumnDefinition Width="35*" />
+                                        <ColumnDefinition Width="35*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock
+                                        Style="{StaticResource StandardsCell}"
+                                        Text="{Binding Property, Mode=OneWay}"
+                                    />
+                                    <TextBlock
+                                        x:Name="Now"
+                                        Grid.Column="1"
+                                        Style="{StaticResource StandardsCell}"
+                                        Text="{Binding Current, Mode=OneWay}"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                    />
+                                    <TextBlock
+                                        x:Name="Then"
+                                        Grid.Column="2"
+                                        Style="{StaticResource StandardsCell}"
+                                        Text="{Binding Standard, Mode=OneWay}"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                    />
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Differs, Mode=OneWay}" Value="True">
+                                        <Setter TargetName="Now" Property="Foreground" Value="#FF9A6E" />
+                                        <Setter TargetName="Then" Property="Foreground" Value="#3FB950" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+                <CheckBox
+                    x:Name="IgnoreBox"
+                    Style="{StaticResource StyleCheck}"
+                    Content="Mark this problem as ignored"
+                    IsChecked="{Binding Ignore, Mode=TwoWay}"
+                    Margin="0,12,0,0"
+                />
+                <TextBlock
+                    Text="{Binding Message}"
+                    Foreground="{StaticResource GhProblem}"
+                    TextWrapping="Wrap"
+                    Margin="0,6,0,0"
+                />
+            </StackPanel>
+        </DockPanel>
+    </Border>
+</Window>

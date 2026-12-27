@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using GeometryHelper.UnitTest;
@@ -60,7 +61,11 @@ namespace OpenCAD2D.UnitTest
                 db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(i * 1200.0, 0, 0), block));
             }
 
-            CadDocument document = CadDocument.From(db, "sp02.dxf");
+            // Saved and opened again, as a user's drawing is: the first undo state of one made in code is not what is timed.
+            var saved = new MemoryStream();
+            db.Save(saved);
+            saved.Position = 0;
+            CadDocument document = CadDocument.From(DxfDatabase.Open(saved), "sp02.dxf");
             Frame(document);
             return Session(document);
         }

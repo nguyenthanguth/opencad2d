@@ -40,9 +40,11 @@ namespace OpenCAD2D
         private Slice[] _slices = new Slice[8];
         private int _count;
 
-        // The chunk the writes shorter than a share go into, and how much of it is used.
+        // The chunk the writes shorter than a share go into, how much of it is used, and how much of that is in slices already:
+        // a long write kept where it lies ends a slice of the chunk and not the chunk, whose room the next short writes take.
         private byte[] _chunk;
         private int _used;
+        private int _sliced;
         private int _chunkSize = FirstChunk;
 
         // How many bytes are written, and how many of them are in slices (the chunk in use is not yet).
@@ -105,6 +107,8 @@ namespace OpenCAD2D
                 {
                     Complete();
                     _chunk = new byte[_chunkSize];
+                    _used = 0;
+                    _sliced = 0;
                     _chunkSize = Math.Min(LastChunk, _chunkSize * 2);
                 }
 
@@ -117,16 +121,14 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Ends the chunk in use as a slice of its own: called once the drawing is saved, before the slices are read, which is then done from many threads.</summary>
+        /// <summary>Ends what the chunk in use holds as a slice of its own: called once the drawing is saved, before the slices are read, which is then done from many threads.</summary>
         internal void Complete()
         {
-            if (_chunk != null && _used > 0)
+            if (_used > _sliced)
             {
-                Add(_chunk, 0, _used, false);
+                Add(_chunk, _sliced, _used - _sliced, false);
+                _sliced = _used;
             }
-
-            _chunk = null;
-            _used = 0;
         }
 
         private void Add(byte[] array, int start, int count, bool shared)

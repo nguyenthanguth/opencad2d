@@ -895,11 +895,15 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            /// <summary>The folders fonts are looked for in for a document: its own, then those of Windows.</summary>
+            /// <summary>The folders fonts are looked for in for a document: its drawing's, its fonts' own, then those of Windows.</summary>
             internal static string PathOf(CadDocument document)
             {
                 string windows = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-                IEnumerable<string> folders = document.Fonts.FontFolders;
+                string own = document.FontFolder;
+                // A folder with a semicolon in its name cannot stand in a list of folders.
+                IEnumerable<string> folders = document.Fonts.FoldersFor(
+                    own != null && own.IndexOf(';') < 0 ? own : null
+                );
 
                 if (!string.IsNullOrEmpty(windows))
                 {
@@ -1101,6 +1105,16 @@ namespace OpenCAD2D.Lisp
                 (o, v) =>
                 {
                     double rotation = Finite(v);
+
+                    // Aligned and fitted words take their angle from their two points; theirs is read only.
+                    if (
+                        Text(o).HorizontalMode == DxfTextHorizontalMode.TextAlign
+                        || Text(o).HorizontalMode == DxfTextHorizontalMode.TextFit
+                    )
+                    {
+                        throw Automation("Description was not provided.");
+                    }
+
                     ChangeText(o, "Rotation", e => ((DxfDBText)e).Rotation = rotation);
                 }
             );

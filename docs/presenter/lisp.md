@@ -2589,7 +2589,7 @@ older `vlax-get-property`, `vlax-put-property` and `vlax-invoke-method`, and the
 | a point | `Coordinates` (writable) | |
 | an ellipse | `Center`, `MajorAxis`, `MajorRadius`, `MinorRadius`, `RadiusRatio`, `StartAngle`, `EndAngle` (writable), `MinorAxis`, `StartPoint`, `EndPoint`, `Area` | |
 | a spline | `ControlPoints`, `FitPoints` (writable), `Degree`, `Closed`, `Area`, `IsPeriodic`, `IsPlanar` | |
-| a text | `TextString`, `Height`, `Rotation`, `StyleName`, `InsertionPoint`, `TextAlignmentPoint`, `Alignment`, `ScaleFactor`, `ObliqueAngle` (all writable) | `FieldCode` |
+| a text | `TextString`, `Height`, `Rotation`, `StyleName`, `InsertionPoint`, `TextAlignmentPoint`, `Alignment`, `ScaleFactor`, `ObliqueAngle` (all writable; `Rotation` read only on aligned and fitted words, as in `setpropertyvalue`) | `FieldCode` |
 | an MText | `TextString`, `Height`, `Rotation`, `StyleName`, `InsertionPoint`, `Width`, `AttachmentPoint` (all writable) | `FieldCode` |
 | a block reference | `Name`, `InsertionPoint`, `Rotation`, `XScaleFactor`, `YScaleFactor`, `ZScaleFactor` (all writable), `EffectiveName`, `HasAttributes`, `IsDynamicBlock` | `GetAttributes`, `GetConstantAttributes`, `GetDynamicBlockProperties`, `ResetBlock`, `ConvertToStaticBlock` |
 | a property of a dynamic block reference | `PropertyName`, `Description`, `ReadOnly`, `Show`, `UnitsType`, `AllowedValues`, `Value` (writable) | |

@@ -52,17 +52,14 @@ namespace OpenCAD2D
 
             if (CadDrawingFile.IsDwg(path))
             {
-                using (var loss = new CadReadLoss())
-                {
-                    database = GeometryHelper.Dwg.DwgReader.Recover(
-                        ReadShared(openPath),
-                        "'" + CadSettingsFile.FileNameOf(path) + "'",
-                        null,
-                        stop,
-                        out report
-                    );
-                    lost = loss.Sentences();
-                }
+                database = GeometryHelper.Dwg.DwgReader.Recover(
+                    ReadShared(openPath),
+                    "'" + CadSettingsFile.FileNameOf(path) + "'",
+                    null,
+                    stop,
+                    out report
+                );
+                lost = CadReadLoss.Sentences(database, report);
             }
             else
             {

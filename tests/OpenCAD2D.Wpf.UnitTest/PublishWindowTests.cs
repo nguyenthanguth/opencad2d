@@ -622,6 +622,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         {
                             "Add Sheets…",
                             "Cancel",
+                            "Copy Selected Sheets",
                             "Help",
                             "Load List…",
                             "Move Down",

@@ -342,6 +342,10 @@ down. The attributes of an INSERT already mirrored, whose normal is (0, 0, -1), 
 At 0 they are kept readable as any other, and an attribute of several lines is mirrored as an MTEXT is: held on the
 other side of its box, its MTEXT still in its plane.
 
+An INSERT with one or three negative scale factors mirrors the words of its attributes, as AutoCAD 2021's -INSERT and
+ATTSYNC do: they are written seen from below, on the normal (0, 0, -1). -INSERT of a block with an attribute centred at (4, 11)
+at (100, 0), scaled -1 along x, holds it at x = 96, its words running leftwards.
+
 An INSERT is written as AutoCAD 2021's MIRROR writes it, under either MIRRTEXT: its x factor turned the other way, its y
 and z as they were, and turned to its mirrored y axis less a quarter turn. An INSERT at (20, 10) mirrored across y = 100
 is written at (20, 190) with an x factor of -1 turned 180 degrees; across x = 100, -1 turned nought; across y = x, -1
@@ -497,7 +501,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | multilines | MLINE (Justification, Scale, STyle; Close, Undo), MLEDIT and -MLEDIT (CC, OC, MC, CT, OT, MT, CJ, AV, DV, CS, CA, WA; Undo), MLSTYLE (?, Current, New, Modify, Rename, Delete, Load, Save), and the variables CMLJUST, CMLSCALE and CMLSTYLE (see [Multilines](#multilines)) |
 | inquiry | SPACETRANS, DIST (Multiple points: Arc, Close, Length, Undo, Total; two-point mode keeps LASTPOINT on the first point), AREA (Arc, Length, Add area, Subtract area), ID, LIST, DBLIST, MEASUREGEOM (Distance, Radius, Angle, ARea, Volume, Quick, Mode), MASSPROP (regions), STATUS, TIME (Display, ON, OFF, Reset), LIMITS (ON, OFF) |
 | layers | -LAYER (?, Make, Set, New, Rename, ON, OFF, Color, Ltype, LWeight, TRansparency, MATerial, Plot, PStyle, Freeze, Thaw, LOck, Unlock, Description, rEconcile, stAte: ?, Save, Restore, Edit, Name, Delete, Import, EXport), LAYERSTATE, LAYOFF, LAYON, LAYFRZ, LAYTHW, LAYLCK, LAYULK, LAYISO (Settings: Off [Vpfreeze/Off], Lock and fade), LAYUNISO, LAYERP, LAYERPMODE, LAYWALK, LAYTRANS, LAYMRG and -LAYMRG (Name, Undo), LAYDEL and -LAYDEL (Name, Undo), LAYCUR, LAYMCUR, LAYMCH and -LAYMCH (Name), COPYTOLAYER and -COPYTOLAYER (?, =, Displacement, eXit), VPLAYER (?, Color, Ltype, LWeight, TRansparency, Freeze, Thaw, Reset, reMoveoverrides, Newfrz, Vpvisdflt), LAYVPI, and the variable LAYLOCKFADECTL |
-| utilities | SELECTALL, SELECTSIMILAR (SEttings), ADDSELECTED, ADCENTER (ADC, DC, DCENTER), ADCCLOSE, SHEETSET, SHEETSETHIDE (see [Sheet sets](sheet-sets.md)), TOOLPALETTES (TP), TOOLPALETTESCLOSE, TEXTSCR, HELP (F1, 'HELP: the guide, see [HELP and F1](#help-and-f1)), CHECKUPDATES (see [Updates](app.md#updates)), UNITS, -UNITS, SCRIPT, RSCRIPT, DELAY, RESUME, UNDEFINE, REDEFINE, REINIT, SAVE, SETVAR (?), SYSVDLG, COLOR, -COLOR (Truecolor, COlorbook), LWEIGHT, -LWEIGHT (?), QUICKCALC, CAL, QUICKPROPERTIES, ORTHO (ON, OFF; 1 and 0 too), SNAP (spacing, ON, OFF, Aspect), ELEV (elevation, thickness); with no window (Core, MCP, Remote) these write what the drawing keeps (`$ORTHOMODE`, the snap of the viewport worked in, `$ELEVATION` or `$PELEVATION` and `$THICKNESS`), and SNAP's Legacy, Style and Type say that they are settings of the drawing window; `SNAPMODE`, `GRIDMODE`, `SNAPUNIT`, `GRIDUNIT`, `SNAPBASE`, `SNAPANG`, `SNAPSTYL`, `SNAPISOPAIR`, `GRIDMAJOR` and `GRIDDISPLAY` are read and set there too, from the viewport worked in |
+| utilities | SELECTALL, SELECTSIMILAR (SEttings), ADDSELECTED, ADCENTER (ADC, DC, DCENTER), ADCCLOSE, SHEETSET, SHEETSETHIDE (see [Sheet sets](sheet-sets.md)), TOOLPALETTES (TP), TOOLPALETTESCLOSE, TEXTSCR, HELP (F1, 'HELP: the guide, see [HELP and F1](#help-and-f1)), CHECKUPDATES (see [Updates](app.md#updates)), ABOUT (see [ABOUT](app.md#about)), LAYOUTWIZARD (see [LAYOUTWIZARD](plot.md#layoutwizard)), UNITS, -UNITS, SCRIPT, RSCRIPT, DELAY, RESUME, UNDEFINE, REDEFINE, REINIT, SAVE, SETVAR (?), SYSVDLG, COLOR, -COLOR (Truecolor, COlorbook), LWEIGHT, -LWEIGHT (?), QUICKCALC, CAL, QUICKPROPERTIES, ORTHO (ON, OFF; 1 and 0 too), SNAP (spacing, ON, OFF, Aspect), ELEV (elevation, thickness); with no window (Core, MCP, Remote) these write what the drawing keeps (`$ORTHOMODE`, the snap of the viewport worked in, `$ELEVATION` or `$PELEVATION` and `$THICKNESS`), and SNAP's Legacy, Style and Type say that they are settings of the drawing window; `SNAPMODE`, `GRIDMODE`, `SNAPUNIT`, `GRIDUNIT`, `SNAPBASE`, `SNAPANG`, `SNAPSTYL`, `SNAPISOPAIR`, `GRIDMAJOR` and `GRIDDISPLAY` are read and set there too, from the viewport worked in |
 | modify | TRIM, EXTEND, BREAK, BREAKATPOINT, JOIN, LENGTHEN, PEDIT (Close, Open, Join, Width, Edit vertex — with 3D polyline Move and Insert honouring the current construction-plane elevation and snapped Z when `OSNAPZ = 0` — Fit, Spline, Decurve, Ltype gen, Reverse, Undo; Multiple; a 3D polyline's Spline curve too; a spline made a polyline within a precision), REVCLOUDPROPERTIES (Arc length), OFFSET, FILLET, CHAMFER, STRETCH (honours 3D Z displacements for whole objects, `LINE` endpoints, `ARC` centres and `DIMLINEAR` origin points while keeping `DIMLINEAR` dimension-line Z and `LWPOLYLINE` elevation), ARRAY, ARRAYRECT, ARRAYPATH, ARRAYPOLAR, ARRAYEDIT, -ARRAY, OVERKILL, -OVERKILL, ALIGN, CHANGE (Properties: Color, Elev, LAyer, LType, ltScale, LWeight, Thickness, TRansparency, Material, PLotstyle in named-plot-style drawings, Annotative — offering the shared value of selected objects or `<varies>` and preserving values on Enter), CHPROP (the same less Elev), SETBYLAYER and -SETBYLAYER (Settings; `SETBYLAYERMODE` bits: 1 Color, 2 Linetype, 4 Lineweight, 8 Material, 16 PlotStyle, 32 ByBlock, 64 Include blocks, 128 Transparency), REVERSE, CHSPACE, BURST, TXTEXP, and the variable SETBYLAYERMODE |
 | blocks | BLOCK, -BLOCK, INSERT, -INSERT, BLOCKSPALETTE, BLOCKSPALETTECLOSE, MINSERT, WBLOCK, -WBLOCK, ATTDEF, -ATTDEF, EATTEDIT, ATTEDIT, -ATTEDIT, ATTSYNC (?, Name, Select; a name typed may be a wildcard and every attributed block it matches is synced; what is picked that is no block, or a block with no attribute definitions, refused and another asked for, in the words of AutoCAD's own table of strings; an INSERT of a dynamic block naming the dynamic block, not its anonymous *U block; a dynamic block synced bringing in line the INSERTs of its *U blocks too, against its own definitions, each keeping its dynamic properties and the places they give its attributes; an attribute made anew for a tag out of order keeps its extended data and extension dictionary, as one synced in place does), BATTMAN, ATTEXT, -ATTEXT (Cdf, Sdf, Dxf, Objects), BASE, BEDIT, -BEDIT (?), BSAVE, BSAVEAS, BCLOSE (Save, Discard, Cancel), ATTREDEF, BAUTHORPALETTE, BAUTHORPALETTECLOSE, BPARAMETER (Alignment, Base, pOint, Linear, Polar, Xy, Rotation, Flip, Visibility, looKup; Name, Label, Chain, Description, Palette, Value set), BACTION (Array, Lookup, Flip, Move, Rotate, Scale, sTretch, Polar stretch; Multiplier, Offset), BCPARAMETER, -BCPARAMETER (LInear, Horizontal, Vertical, Aligned, ANgular, Radial, Diameter, Convert), BVSTATE, -BVSTATE (New, Set, Delete), BVHIDE, BVSHOW (Current, All), BCONSTRUCTION (Show all, Hide all; Convert, Revert), BATTORDER, BLOOKUPTABLE, BTABLE (Palette), BGRIPSET (0, 1, 2, 4, Reposition), BCYCLEORDER, BTESTBLOCK, RESETBLOCK, REFEDIT, -REFEDIT (Ok, Next; All, Nested), REFSET (Add, Remove), REFCLOSE (Save, Discard), and the variables REFEDITNAME and XFADECTL |
 | text and clipboard | TEXTEDIT, MLEADERCONTENTEDIT, MTEDIT, COPYCLIP, CUTCLIP, COPYBASE, PASTECLIP, PASTEBLOCK, PASTEORIG, PASTESPEC, COPYHIST |
@@ -542,7 +546,7 @@ its objects in the UCS axes with the base point at its origin (its INSBASE is no
 as they were drawn in the UCS. A dimension is copied into the block with a picture of its own at any base point, so that a move of the original never carries the block's picture; a table the block turns back (a UCS other than the world's) is drawn anew in a picture of its own, its rows as they are, and one only moved keeps its picture; an OLE frame is kept upright in the block, its centre where the turn puts it, as MOVE and ROTATE keep it. A block made before this, by the presenter, keeps the point chosen as its base point, and draws as it did. A selection
 holding an object the library cannot move (an extruded, revolved, lofted or swept surface, a solid with no data of its shape, a mesh or a proxy, an MLINE without its style; a 3DSOLID, a BODY, a REGION and a plane or NURBS surface it moves with the rest) is
 kept as it stands, with the point chosen as the block's own base point, and in a UCS whose axes are not the world's the command says so: `An EXTRUDEDSURFACE cannot be turned to the axes of the UCS: the
-block is defined in the world axes.` WBLOCK of such a selection writes the file with the objects as they stand, the base point chosen (or the block's own) kept as the file's INSBASE where the objects cannot be moved to its origin (in the world UCS too, without a word), and says the world axes once where it also makes the block (Convert to block). A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:` (repeating with `Yes or No, please.` on invalid input, in both `-BLOCK` and `-INSERT name=file`), writes `Block "GHB3" redefined` when redefined, and on `No` or Enter in `-INSERT name=file` ends the command quietly without inserting anything. In `-INSERT`, a file path without `=` reuses the local block of its stem directly when it already exists (without asking to redefine), extensionless file paths default to `.dwg`, a name that is no block of the drawing is looked for as `name.dwg` (a `.dxf` is not looked for, as AutoCAD 2021 does not) first as given (from the current folder), then in the folder of the drawing and in each of the support folders (a path with a folder is taken as given or from the folder of the drawing and never searched for by its file name alone, as AutoCAD 2021 does not), so that `-INSERT detail1` of a drawing in `D:\Plans` inserts `D:\Plans\detail1.dwg` (a block of the drawing of that name is inserted whatever file there is; a path with spaces may be typed quoted or not; `*"path"` is invalid in AutoCAD 2021 too, `*name` and `*path` are not), redefining an external reference or dependent block via `name=file` fails after Yes with `** Error: Cannot redefine Xrefs or their dependents.`, `*name=file` is refused with `** Error: You may not explode blocks using the` and `"block name=file name" syntax.`, inserting or redefining a file that defines a block of the target name fails with `Block <name> references itself` and `*Invalid*`, and each duplicate named block from the file prints `Duplicate definition of block <name>  ignored.` (before `Block "<name>" redefined` on redefinition); `?` asks `Enter block(s) to list <*>:` (names or
+block is defined in the world axes.` WBLOCK of such a selection writes the file with the objects as they stand, the base point chosen (or the block's own) kept as the file's INSBASE where the objects cannot be moved to its origin (in the world UCS too, without a word), and says the world axes once where it also makes the block (Convert to block). A name in use asks `Block "GHB3" already exists. Redefine it? [Yes/No] <N>:` (repeating with `Yes or No, please.` on invalid input, in both `-BLOCK` and `-INSERT name=file`), writes `Block "GHB3" redefined` when redefined, and on `No` or Enter in `-INSERT name=file` ends the command quietly without inserting anything. In `-INSERT`, a file path without `=` reuses the local block of its stem directly when it already exists (without asking to redefine), extensionless file paths default to `.dwg`, a name that is no block of the drawing is looked for as `name.dwg` (a `.dxf` is not looked for, as AutoCAD 2021 does not) first as given (from the current folder), then in the folder of the drawing and in each of the support folders (a path with a folder is taken as given or from the folder of the drawing and never searched for by its file name alone, as AutoCAD 2021 does not), so that `-INSERT detail1` of a drawing in `D:\Plans` inserts `D:\Plans\detail1.dwg` (a block of the drawing of that name is inserted whatever file there is; a path with spaces may be typed quoted or not; `*"path"` is invalid in AutoCAD 2021 too, `*name` and `*path` are not; `-INSERT *path` leaves no block of the file's name, as AutoCAD's), redefining an external reference or dependent block via `name=file` fails after Yes with `** Error: Cannot redefine Xrefs or their dependents.`, `*name=file` is refused with `** Error: You may not explode blocks using the` and `"block name=file name" syntax.`, inserting or redefining a file that defines a block of the target name fails with `Block <name> references itself` and `*Invalid*`, and each duplicate named block from the file prints `Duplicate definition of block <name>  ignored.` (before `Block "<name>" redefined` on redefinition); `?` asks `Enter block(s) to list <*>:` (names or
 patterns, letters of either case the same), writes `Defined blocks.`, each block that matches quoted and indented two spaces in
 the order of the names, and the table of counts of what matched (user blocks, external references, dependent blocks, unnamed
 blocks), and ends the command. An external reference is listed with `Xref: resolved` (`unloaded`, `not found`) and each block
@@ -778,6 +782,17 @@ whichever point is picked first, so the stretch that runs through its first vert
 (0, 0), (200, 0); a circle or an ellipse loses the arc counter-clockwise from the first point to the second (AutoCAD 2021's
 console). EXPLODE of an external reference says `1 was an external reference.` at "Select objects:" and `None found.` at Enter; XPLODE counts it
 invalid (`1 objects found. 1 invalid.`) and asks for no option.
+
+**Solids.** EXPLODE breaks a 3D solid as AutoCAD 2021 does: a flat face into a REGION and a curved one into a SURFACE, with
+the solid's layer, colour, linetype and lineweight; a box gives six REGIONs, a cylinder a SURFACE and two REGIONs. A REGION
+breaks into its curves. A SURFACE is left as it is and said why (AutoCAD breaks one into curves), as is a solid the reader
+cannot break. A block scaled alike, mirrored too, gives its solids moved with it. One scaled unlike along its axes cannot
+move them: what else it holds comes out, the solids stay in an INSERT of an anonymous block `*E`, placed as the reference
+was, and EXPLODE says `1 was not able to be exploded.`; where the block holds nothing else it says `Cannot explode that
+block.`, as AutoCAD does. XPLODE answers such a block the same way, and gives the colour, layer, linetype or lineweight
+chosen to the INSERT of the solids left too. STRETCH moves a solid or a region whole where its window holds one of its stretch points: the ends
+of its edges, the centres of its whole circles and ellipses, the apexes of cones and the centres of spheres and tori.
+
 
 FILLET and CHAMFER refuse two objects that lie in two planes, as AutoCAD 2021 does, and change neither: two lines at different
 heights that cross in the plan (a line along X at Z 0 and one along Y at Z 500) write `Lines are non coplanar.`, a line and a
@@ -1387,6 +1402,10 @@ knots a step apart (the cubic of 7 control points gets AutoCAD's periodic form o
 to 6, 7, 7, 7, 7), and Open gives the 7 points back with the knots 0, 0, 0, 0, 1, 2, 3, 4, 4, 4, 4, whatever knots it had
 (its curve is then the uniform one of those points). Reverse (`R`) says `Spline has been reversed.`; convert to Polyline (`P`) asks `Specify a precision <10>:` (re-prompting on values outside `0..99`, sharing the remembered precision with `PEDIT`, honouring `PLINECONVERTMODE` for arcs vs lines and `PLINETYPE = 0` for heavy 2D `POLYLINE`) and replaces the spline, ending the command.
 
+Close of a spline of control points keeps its curve and adds one span from its end back to its start, as AutoCAD 2021 does
+(Properties' Closed too): the cubic through (0, 0), (10, 10), (20, 0), (30, 10) and (40, 0), of 7 control points, is closed
+with 10, its knots running on from 56.57 to 96.57. Open takes the span off again.
+
 Fit data asks `Enter a fit data option` and, on a line of its own as AutoCAD breaks it,
 `[Add/Close/Delete/Kink/Move/Purge/Tangents/toLerance/eXit] <eXit>:` (Open for Close once it is closed). Add asks `Specify existing fit point on spline <exit>:` and then `Specify new fit point to add <exit>:`
 for each point, put in after the one before it; at the first point it asks `Specify new point or [After/Before] <exit>:`, a
@@ -1446,7 +1465,7 @@ control points are not AutoCAD's, whose Smooth spline starts by running back alo
 
 INSERT (I) and BLOCKSPALETTE show AutoCAD 2021's **Blocks** palette, a window beside the drawing that stays open until
 BLOCKSPALETTECLOSE or its cross closes it: INSERT shows it and ends, and INSERT again brings the one open to the front. It has
-the tabs **Current drawing**, **Recent** and **Other drawing** (**Browse…** picks a DWG or a DXF; with FILEDIA 0 the command
+the tabs **Current drawing**, **Recent**, **Favorites** and **Other drawing** (**Browse…** picks a DWG or a DXF; with FILEDIA 0 the command
 line asks `Enter name of drawing file`), a filter, a picture of each block, and the insertion options: Insertion Point,
 scale and Rotation (each typed in the palette or asked on the command line), Repeat Placement and Explode. A click on a block
 starts its INSERT on the drawing shown with those options, ending any command running first; with Insertion Point unticked the
@@ -1459,6 +1478,20 @@ a text style changed, as a layer's colour or a style's font, or a linetype loade
 so do its U and REDO; a layer or a style added does not. A picture shows the block with the drawing's own layer 0, text
 style Standard and dimension styles, and shows the objects on layer 0 though that layer is off or frozen. A script or a program (the Remote client, a Python tool, MCP) that runs INSERT is shown no palette: it is asked
 -INSERT's prompts, as AutoLISP's `(command "INSERT" ...)` is.
+
+**Favorites.** A tile's star, shown while the tile is pointed at or focused and always once set, keeps its block on the
+**Favorites** tab of every drawing; the star on the line over the tiles of **Other drawing** keeps the folder of that drawing.
+The same is done by S on a focused tile and by the tile's right-click menu (**Add to Favorites**, **Remove from
+Favorites**). The tab lists the folders, then the blocks, each in the order added, with where they come from. A click on a
+folder lists its `.dwg` and `.dxf` files (the **Favorites** link goes back) and a click on a file opens it on Other drawing; a
+click on a block inserts it with the options below. A favorite is the drawing's path and the block's name, not a copy: the
+drawing is read again, so a block changed in its file is inserted as it is now. Its menu has **Insert**, **Redefine** (the
+current drawing's block of the same name takes the file's definition, nothing is placed, one UNDO takes it back; off where
+the drawing has no such block) and **Remove from Favorites**, which Del does too. A file moved or renamed says
+`File not found`, one that no longer holds the block `Block not found`: its picture is grey and only Remove works. A block
+of a drawing never saved cannot be a favorite (`Save the drawing first`). The favorites are kept in the settings, two copies
+of the program keep each other's, and Reset to defaults leaves them. A network server that does not answer is waited for
+half a second, not the 20 s Windows takes: its favorites read `File not found` until the tab is come to again.
 
 CLASSICINSERT shows the same Insert palette as INSERT: AutoCAD's classic Insert dialog asks the same things (the block
 or file, insertion point, scale and rotation each given or specified on screen, explode) in another frame, so it is not
@@ -7426,10 +7459,95 @@ drawing with 40 lines on OLD-WALL and 12 on OLD-DOOR, mapped to WALL (colour 3) 
 on WALL and DOOR, WALL green, and neither old layer (with any layout viewport freeze on deleted layers thawed together), in one undo step named LAYTRANS. The log, `plan.log` beside `plan.dxf`,
 says `Layer OLD-WALL translated to layer WALL: 40 objects.`, `Layer WALL created.` and `Layer OLD-WALL deleted.`. A drawing of
 R2000 or older has no transparency, and no true colours unless it is an R2000 DWG; those of a mapping are left out. The Manage tab's CAD Standards panel
-has Layer Translator (Configure and Check stay parked). Without a window LAYTRANS says it is the window's dialog.
+has Layer Translator, Check (CHECKSTANDARDS) and Configure (STANDARDS). Without a window LAYTRANS says it is the window's dialog.
 [`CadLayerTranslatorRequest`](xref:OpenCAD2D.CadLayerTranslatorRequest) (`Load`, `Map`, `MapSame`,
 `NewLayer`, `Edit`, `Remove`, `Save`, `Translate`, `Settings`) and
 [`CadLayerEditor.Translate`](xref:OpenCAD2D.CadLayerEditor.Translate*) do it from code.
+
+### CAD standards: STANDARDS, CHECKSTANDARDS, -STANDARDS and -CHECKSTANDARDS
+
+A drawing can be checked against **standards files** (`.dws`, a drawing saved with SAVEAS Standards): its layers,
+linetypes, text styles, dimension styles and multileader styles are compared by name with those of the files associated with it. The files are
+kept in the drawing as AutoCAD keeps them (the `AcStStandard` dictionary), each path as it was given, absolute or relative
+to the drawing's folder; where two files have the same name of a layer, the file listed first decides. A drawing AutoCAD
+2021 associated with `office.dws` opens with it here, and the other way about.
+
+**STANDARDS** shows **Configure Standards**. The *Standards* tab lists the files (**Add** F3, **Remove** Del, **Move Up**,
+**Move Down**) with the file, the date it was saved, its format and what it holds; a file that is not there stays listed, in
+orange, with `File not found`. The *Plug-ins* tab ticks which of Dimension Styles, Layers, Linetypes, Multileader Styles and
+Text Styles are checked; the ticks are kept with your settings. **Check Standards…** takes the list and runs CHECKSTANDARDS; **Settings…**
+shows the CAD Standards Settings. With no window, **-STANDARDS** does the same: `?` lists the files, **Add**, **Remove**,
+**Up** and **Down** change them.
+
+**CHECKSTANDARDS** shows **Check Standards**, one problem at a time: a name that is in no file
+(`Layer 'WALLS1' Name is non-standard`) or properties that differ from the standard of the same name
+(`Properties are non-standard`). **Replace with** lists every standard of that kind, the one of the same name ticked and
+chosen; **Preview of changes** puts the values of the drawing beside the standard's. **Fix** (F4) replaces, **Next** (F5)
+passes on; **Mark this problem as ignored** keeps the mark on the object, with your name, and a later check leaves it out
+unless *Show ignored problems* is on. **Check Complete** counts what was found, fixed automatically, fixed by hand, ignored
+and left. Every fix of one check is one step of Undo.
+
+A fix by the same name gives the object the standard's compared properties. A fix by another name takes its place: the
+objects of a layer (those in blocks, on locked and frozen layers too), of a linetype, text style, dimension style or
+multileader style go to the replacement, which is made from the standards file where the drawing has none of the name, and
+the old one is removed. What else names a replaced text style or linetype moves with it: dimension overrides, multileader,
+table and multiline styles, and table cells; a layer state's entry is renamed to the replacement. Dimensions are drawn
+anew. Layer 0 and the multileader style Standard are offered no other name, and the current multileader style is not
+merged into another (`Unable to merge MLeader Styles.`). What belongs to an external reference is left alone.
+
+A dimension style and the children AutoCAD keeps for one kind of dimension (`Arch$0` of `Arch`) are one object: a child
+that differs, is missing or is one too many is told on `Arch`, a row as `Linear  Text height (DIMTXT)`, and the fix makes
+the children those of the standard.
+
+What is compared, measured with AutoCAD 2021's own comparers:
+
+| Object | Compared |
+|---|---|
+| Layer | color, linetype, lineweight, plot style (named plot styles only). Not: plot, on/off, frozen, locked, description, transparency |
+| Linetype | description, pattern |
+| Text style | font (a TrueType one by its typeface), big font, font style, height, width factor, oblique angle, backwards, upside down, vertical, annotative, paper orientation |
+| Dimension style | the DIM variables AutoCAD checks (not DIMTFILL, DIMFXL, DIMARCSYM, DIMJOGANG, DIMLTYPE or DIMTXTDIRECTION) and annotative, with those of its children |
+| Multileader style | leader type, color, linetype and lineweight, content type, landing, arrowhead, break size, angles, scale, annotative, text style, angle, color, height, frame, alignment and attachments, source block, block color, scale, rotation and attachment |
+
+Layer Defpoints and what belongs to an external reference are not checked. A font's `.shx`, the case of the letters of a
+font or of a linetype's text, and a whole turn of an oblique angle do not matter. The values are written as AutoCAD writes
+them (DIMDEC 4 as `0.0000`, DIMTAD 1 as `Above`), so two heights of 2.5000001 and 2.5 are a problem with no row to show.
+
+**-CHECKSTANDARDS** is the check without a window. **Report** writes the problems, their recommended fixes and the
+differing values as text or JSON, to the screen or a file:
+
+```
+Command: -CHECKSTANDARDS
+Enter an option [Report/Fix/All/Ignore] <Report>:
+Enter report format [Text/Json] <Text>:
+Enter report file name or <screen>:
+Standards file: D:\Standards\office.dws
+1. Layer 'WALL' Properties are non-standard
+   Recommended: WALL (office)
+   Color: 30, standard white
+2. Layer 'Walls' Name is non-standard
+   Recommended: none
+2 problems found, 0 ignored.
+```
+
+**Fix** takes a problem number and the name of a replacement (Enter for the recommended one), **All** makes every
+recommended fix, **Ignore** marks a problem or takes its mark off. A program reads and fixes the same through the
+`cad_standards` tool of the MCP server, `CadRemoteDocument.DwsStandards`, or
+[`CadDwsCheck`](xref:OpenCAD2D.CadDwsCheck) in code.
+
+**Notification.** While a drawing has standards files, a standards icon stands at the right end of the status bar (green
+tick; amber mark after a violation); a click runs CHECKSTANDARDS and a right click offers Configure Standards, Check
+Standards, Settings and *Enable standards notifications*. A layer, linetype, text style, dimension style or multileader style made,
+renamed or changed so that it breaks a file brings a balloon above the status bar (`STANDARDSVIOLATION` 2, the default) or, with 1, an
+alert once the command has ended (**Fix…** opens Check Standards at that problem, **Don't Fix** leaves it). 0 tells
+nothing. Opening, XREF, Undo and a dry run tell nothing, and a session with no window has no notice. No alert stops a
+program: what an AutoLISP routine, a script, a Remote client or an MCP tool does marks the icon and no more. A standards
+file on a network share that does not answer is told as missing while drawing, without holding the window; CHECKSTANDARDS
+waits for it.
+
+The **Settings** are kept with your settings, not in the drawing: the notification (the `STANDARDSVIOLATION` variable),
+*Automatically fix non-standard properties* (a fix is made without asking where the names agree), *Show ignored problems*
+and the *preferred standards file* the automatic fixes are to come from.
 
 ### Layer manager columns and filters
 

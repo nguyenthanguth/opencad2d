@@ -81,6 +81,65 @@ namespace OpenCAD2D.Mcp
             });
 
         [McpServerTool(
+            Name = "layout_wizard",
+            ReadOnly = false,
+            Destructive = false,
+            Idempotent = false,
+            OpenWorld = false
+        )]
+        [Description(
+            "Makes a layout as the app's Create Layout wizard (LAYOUTWIZARD) does, and shows it: the sheet, an optional title block (a DWG or DXF file) inserted or attached at the lower left corner of the printable area, and its viewports filling that area (scaled to fit, or at a scale): one, the four engineering views (top, isometric, front, right) or rows and columns. One undo step."
+        )]
+        public LayoutResult LayoutWizard(
+            [Description("The new layout's name.")] string name,
+            [Description("A sheet as create_layout takes it.")] string paper = "ISO A3",
+            [Description("True for the long side across; false for the sheet turned.")] bool landscape = true,
+            [Description(
+                "The full path of a DWG or DXF file placed at the corner of the printable area; none where left out."
+            )]
+                string title_block = null,
+            [Description("True to attach the title block as an external reference instead of inserting it.")]
+                bool xref = false,
+            [Description("none, single, engineering or array.")] string viewports = "single",
+            [Description("fit (scaled to fit) or a scale as 1:50.")] string scale = "fit",
+            [Description("Rows of an array, 1 to 100.")] int rows = 2,
+            [Description("Columns of an array, 1 to 100.")] int columns = 2,
+            [Description(
+                "The space between rows of viewports, in the sheet's units: 5 mm where left out, 0.2 in an imperial drawing, whose sheet is in inches."
+            )]
+                double? row_spacing = null,
+            [Description("The space between columns of viewports.")] double? column_spacing = null
+        ) => _session.Run("layout_wizard", true, drawing =>
+            {
+                RequireNotInEditor(drawing);
+                string label = LayoutName(name);
+                string sheetPaper = paper ?? "ISO A3";
+                CadMake.Paper(sheetPaper);
+                string title = string.IsNullOrWhiteSpace(title_block) ? null : McpKit.FullPath(title_block.Trim());
+                Editing(drawing)
+                    .Make(
+                        "layout_wizard",
+                        new CadMakeArgs()
+                            .Set("name", label)
+                            .Set("paper", sheetPaper)
+                            .Set("landscape", landscape)
+                            .Set("title_block", title)
+                            .Set("xref", xref)
+                            .Set("viewports", viewports ?? "single")
+                            .Set("scale", scale ?? "fit")
+                            .Set("rows", (double)rows)
+                            .Set("columns", (double)columns)
+                            .Set("row_spacing", row_spacing)
+                            .Set("column_spacing", column_spacing)
+                    );
+                return new LayoutResult
+                {
+                    Name = drawing.Layouts.First(l => string.Equals(l, label, StringComparison.OrdinalIgnoreCase)),
+                    Paper = sheetPaper,
+                };
+            });
+
+        [McpServerTool(
             Name = "rename_layout",
             ReadOnly = false,
             Destructive = false,

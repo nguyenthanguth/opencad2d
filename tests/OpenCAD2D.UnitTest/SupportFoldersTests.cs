@@ -115,14 +115,15 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AFontInTheDrawingsFolder_IsNotLookedFor()
+        public void AFontInTheDrawingsFolder_IsFound_AsAutoCadFindsIt()
         {
             string program = Folder("dll");
             string drawing = Folder("drawing");
-            Write(drawing, "mine.shx", ShxFiles.Unifont());
+            string path = Write(drawing, "mine.shx", ShxFiles.Unifont());
             CadFonts fonts = new CadFonts(null, CadFonts.BuiltInName, null).WithRoots(new CadSupportFolders(program));
 
-            Assert.Null(fonts.Locate("mine", drawing));
+            Assert.Equal(path, fonts.Locate("mine", drawing), StringComparer.OrdinalIgnoreCase);
+            Assert.Null(fonts.Locate("mine", null));
         }
 
         [Fact]

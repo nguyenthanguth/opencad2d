@@ -494,7 +494,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
-        // Two of the dialogs are made over a real view model. The others are made over one never constructed, so that every binding
+        // Three of the dialogs are made over a real view model. The others are made over one never constructed, so that every binding
         // reads nothing: only their layout is looked at, which does not depend on what the bindings show.
         private static Window WrappedDialog(string name)
         {
@@ -512,6 +512,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                 return new AttachReferenceWindow(
                     new AttachReferenceViewModel(new CadAttachRequest(document, CadAttachKind.Xref))
                 );
+            }
+
+            if (name == "Publish")
+            {
+                return new PublishWindow(new PublishViewModel(new CadPublishList(document)));
             }
 
             Type type = typeof(MainViewModel).Assembly.GetType("OpenCAD2D.Wpf." + name + "Window", true);

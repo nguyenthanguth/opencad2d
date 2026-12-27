@@ -1706,6 +1706,12 @@ namespace OpenCAD2D
 
             DxfDatabase previewReferenced =
                 request.FileName == null ? null : c.Document.Xrefs.Read(request.FileName).Database;
+
+            if (previewReferenced != null)
+            {
+                SayUnread(c, previewReferenced, request.FileName);
+            }
+
             string nestedConflict =
                 previewReferenced == null
                     ? null
@@ -1905,7 +1911,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether a file is the file the document was opened from or saved to.</summary>
-        private static bool IsThisDrawing(CadDocument document, string file)
+        internal static bool IsThisDrawing(CadDocument document, string file)
         {
             if (string.IsNullOrEmpty(file) || string.IsNullOrEmpty(document.FileName))
             {

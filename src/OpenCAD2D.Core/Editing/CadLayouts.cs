@@ -148,25 +148,9 @@ namespace OpenCAD2D
 
             string label = name.Trim();
 
-            if (
-                label.Length == 0
-                || label.Length > 255
-                || label.IndexOfAny(CadCommands.LayoutBadCharacters.ToCharArray()) >= 0
-                || label.Any(char.IsControl)
-            )
+            if (WhyNotName(document, label) is string why)
             {
-                throw new ArgumentException(
-                    "A layout needs a name of 1 to 255 characters, without any of "
-                        + CadCommands.LayoutBadCharacters
-                        + " in it: "
-                        + name
-                        + " is not one."
-                );
-            }
-
-            if (document.Spaces.Any(s => string.Equals(s.Name, label, StringComparison.OrdinalIgnoreCase)))
-            {
-                throw new ArgumentException("The drawing has a layout named " + label + " already.");
+                throw new ArgumentException(why);
             }
 
             CadPaper sheet = Paper(paper ?? CadPaper.Default.Name);
@@ -227,6 +211,30 @@ namespace OpenCAD2D
 
             document.EndGroup();
             return Describe(document, Find(document, label));
+        }
+
+        /// <summary>Why a new layout cannot take a name, in the words <see cref="Add"/> refuses it with; null where it can.</summary>
+        internal static string WhyNotName(CadDocument document, string name)
+        {
+            string label = (name ?? string.Empty).Trim();
+
+            if (
+                label.Length == 0
+                || label.Length > 255
+                || label.IndexOfAny(CadCommands.LayoutBadCharacters.ToCharArray()) >= 0
+                || label.Any(char.IsControl)
+            )
+            {
+                return "A layout needs a name of 1 to 255 characters, without any of "
+                    + CadCommands.LayoutBadCharacters
+                    + " in it: "
+                    + name
+                    + " is not one.";
+            }
+
+            return document.Spaces.Any(s => string.Equals(s.Name, label, StringComparison.OrdinalIgnoreCase))
+                ? "The drawing has a layout named " + label + " already."
+                : null;
         }
 
         /// <summary>
@@ -1058,30 +1066,7 @@ namespace OpenCAD2D
                         s.Added(space, sheetViewport);
                     }
 
-                    var viewport = new DxfViewport();
-                    CadCommands.CurrentIn(s.Database, viewport);
-                    s.Append(space, viewport);
-                    viewport.CenterPoint = new GeoPoint3((box.MinX + box.MaxX) / 2.0, (box.MinY + box.MaxY) / 2.0, 0.0);
-                    viewport.Width = box.Width;
-                    viewport.Height = box.Height;
-                    viewport.ViewCenter = viewCenter;
-                    viewport.ViewHeight = viewHeight;
-                    viewport.On = true;
-
-                    // The annotation scale is the scale asked for where the drawing lists it (1:50 for a viewport of 1:50, so that
-                    // the annotative text of 1:50 shows in it), else CANNOSCALE as MVIEW stamps it.
-                    DxfAnnotationScale initialScale = CadCommands.ScaleNamed(
-                        s.Database,
-                        CadAnnotationScale.MatchScaleName(s.Database, sheet / units)
-                    ) ?? CadCommands.ScaleNamed(s.Database, s.Database.Cannoscale);
-
-                    if (initialScale != null)
-                    {
-                        CadAnnotationScale.SetViewportAnnotationScale(s.Database, viewport, initialScale);
-                    }
-
-                    s.Document.Ucs.CopyModelIconTo(viewport);
-                    handle = viewport.Handle;
+                    handle = AppendViewport(s, space, box, viewCenter, viewHeight, sheet / units).Handle;
                 });
 
                 if (!made.Succeeded)
@@ -1252,7 +1237,47 @@ namespace OpenCAD2D
             );
         }
 
-        private static CadSpace Find(CadDocument document, string layout)
+        /// <summary>
+        /// A viewport of a frame on a sheet, showing a view of model space at <paramref name="paperPerUnit"/> paper units to
+        /// the unit, appended to the layout on the current layer and given the annotation scale of that scale where the drawing
+        /// lists it, else CANNOSCALE.
+        /// </summary>
+        internal static DxfViewport AppendViewport(
+            CadEditScope s,
+            CadSpace space,
+            DisplayBox box,
+            GeoPoint2 viewCenter,
+            double viewHeight,
+            double paperPerUnit
+        )
+        {
+            var viewport = new DxfViewport();
+            CadCommands.CurrentIn(s.Database, viewport);
+            s.Append(space, viewport);
+            viewport.CenterPoint = new GeoPoint3((box.MinX + box.MaxX) / 2.0, (box.MinY + box.MaxY) / 2.0, 0.0);
+            viewport.Width = box.Width;
+            viewport.Height = box.Height;
+            viewport.ViewCenter = viewCenter;
+            viewport.ViewHeight = viewHeight;
+            viewport.On = true;
+
+            // The annotation scale is the scale asked for where the drawing lists it (1:50 for a viewport of 1:50, so that
+            // the annotative text of 1:50 shows in it), else CANNOSCALE as MVIEW stamps it.
+            DxfAnnotationScale initialScale = CadCommands.ScaleNamed(
+                s.Database,
+                CadAnnotationScale.MatchScaleName(s.Database, paperPerUnit)
+            ) ?? CadCommands.ScaleNamed(s.Database, s.Database.Cannoscale);
+
+            if (initialScale != null)
+            {
+                CadAnnotationScale.SetViewportAnnotationScale(s.Database, viewport, initialScale);
+            }
+
+            s.Document.Ucs.CopyModelIconTo(viewport);
+            return viewport;
+        }
+
+        internal static CadSpace Find(CadDocument document, string layout)
         {
             if (layout == null)
             {
@@ -1282,7 +1307,7 @@ namespace OpenCAD2D
                 );
         }
 
-        private static void Written(CadEditResult result)
+        internal static void Written(CadEditResult result)
         {
             if (!result.Succeeded)
             {
@@ -1290,7 +1315,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static GeoPoint2 ModelMiddle(CadDocument document)
+        internal static GeoPoint2 ModelMiddle(CadDocument document)
         {
             DisplayBox model = document.GetDisplay(document.ModelSpace).ExtentsBounds;
             return model.IsEmpty

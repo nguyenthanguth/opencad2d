@@ -147,8 +147,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Close and Open of the top menu: a spline of fit points closed through its first point or opened again
-        /// (<see cref="SplineClosed"/>), one of control points closed or opened as <see cref="DxfSpline"/> does it
-        /// (uniform knots, AutoCAD's periodic form).
+        /// (<see cref="SplineClosed"/>), one of control points closed as AutoCAD 2021 closes it, its curve kept and one span
+        /// added from its end back to its start (<c>DxfSpline.CloseBySpan</c>), and opened by taking that span off.
         /// </summary>
         private static void SplineCloseOrOpen(CadCommandContext c, string handle, List<CadGroupMark> marks, bool close)
         {
@@ -166,7 +166,7 @@ namespace OpenCAD2D
             }
             else if (close)
             {
-                spline.ClosePeriodic();
+                spline.CloseBySpan();
             }
             else if (spline.IsPeriodic)
             {

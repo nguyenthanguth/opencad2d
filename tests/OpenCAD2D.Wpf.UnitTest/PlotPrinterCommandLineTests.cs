@@ -126,7 +126,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Contains("not found", model.History.Last());
 
                 model.Execute("letter");
-                Assert.Equal("Enter paper units [Inches/Millimeters] <Inches>:", model.Session.PromptText);
+                // The plan, made in code, is metric.
+                Assert.Equal("Enter paper units [Inches/Millimeters] <Millimeters>:", model.Session.PromptText);
             }
         }
 

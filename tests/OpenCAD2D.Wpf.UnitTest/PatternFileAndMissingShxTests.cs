@@ -166,6 +166,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     "*DASHED,Not the built-in one\nA,1,-1\n*FENCE,Fence ---x---x---\nA,10,-2,0,-2\n"
                 );
                 MainViewModel model = Room(folder);
+                model.Document.Database.Measurement = DxfMeasurementValue.English;
                 var load = new LoadLinetypesViewModel(model.Document);
 
                 Assert.True(load.IsBuiltIn);
