@@ -344,6 +344,7 @@ namespace OpenCAD2D.Mcp
             }
 
             EnsureCanReplace(discard);
+            stop.ThrowIfCancellationRequested();
 
             // The same file opened again: let go first, or this server's own hold would read as another's.
             LocalBackend held =
@@ -358,7 +359,16 @@ namespace OpenCAD2D.Mcp
 
             try
             {
-                Replace(OpenFile(full, recover, out report, progress, stop), discard);
+                LocalBackend opened = OpenFile(full, recover, out report, progress, stop);
+
+                // A file read as it is cannot be stopped on the way: cancelled meanwhile, it is let go of again.
+                if (stop.IsCancellationRequested)
+                {
+                    opened.Dispose();
+                    stop.ThrowIfCancellationRequested();
+                }
+
+                Replace(opened, discard);
             }
             catch when (Locks && held != null && ReferenceEquals(_file, held))
             {

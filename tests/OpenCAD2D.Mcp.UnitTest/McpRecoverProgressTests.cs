@@ -112,5 +112,98 @@ namespace OpenCAD2D.Mcp.UnitTest
                 Assert.Equal(modified, session.Run("info", false, drawing => drawing.IsModified));
             }
         }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Audit_OfACleanDrawing_EndsItsProgressAtTheTotal_NeverGoingBack(bool fix)
+        {
+            string folder = TestFolder.Make("audit-clean");
+
+            using (var session = new McpSession(new McpOptions()))
+            {
+                session.Start();
+                var tools = new DrawingTools(session);
+                tools.OpenDrawing(Drawings.Plate(folder), true);
+                var told = new ConcurrentQueue<float>();
+
+                Assert.Equal(0, tools.Audit(fix, new Heard(told.Enqueue)).Found);
+
+                Assert.Equal(100f, told.Last());
+                Assert.Equal(told.OrderBy(v => v), told);
+            }
+        }
+
+        [Fact]
+        public void Recover_EndsItsProgressAtTheTotal_NeverGoingBack()
+        {
+            string folder = TestFolder.Make("recover-total");
+            string path = Path.Combine(folder, "plan.dwg");
+            LostDwgMap.Write(path);
+
+            using (var session = new McpSession(new McpOptions()))
+            {
+                session.Start();
+                var tools = new DrawingTools(session);
+                var told = new ConcurrentQueue<float>();
+
+                tools.OpenDrawing(path, true, true, new Heard(told.Enqueue));
+
+                Assert.Equal(100f, told.Last());
+                Assert.Equal(told.OrderBy(v => v), told);
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void OpenDrawing_CancelledBeforeItStarts_LeavesTheDrawingThatWasOpen(bool recover)
+        {
+            string folder = TestFolder.Make("open-cancelled");
+
+            using (var session = new McpSession(new McpOptions()))
+            {
+                session.Start();
+                var tools = new DrawingTools(session);
+                string plate = Drawings.Plate(folder);
+                tools.OpenDrawing(plate, true);
+                string other = Path.Combine(folder, "other.dxf");
+                File.Copy(plate, other);
+                using var cancel = new CancellationTokenSource();
+                cancel.Cancel();
+                cancel.Cancel();
+
+                Assert.ThrowsAny<OperationCanceledException>(() =>
+                    tools.OpenDrawing(other, true, recover, null, cancel.Token)
+                );
+
+                Assert.Equal(plate, session.Run("info", false, drawing => drawing.Path));
+
+                // Nothing is left held of the file not opened.
+                File.Delete(other);
+                Assert.False(File.Exists(other));
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Audit_CancelledBeforeItStarts_ChangesNothing(bool fix)
+        {
+            string folder = TestFolder.Make("audit-before");
+
+            using (var session = new McpSession(new McpOptions()))
+            {
+                session.Start();
+                var tools = new DrawingTools(session);
+                tools.OpenDrawing(Drawings.Plate(folder), true);
+                using var cancel = new CancellationTokenSource();
+                cancel.Cancel();
+
+                Assert.ThrowsAny<OperationCanceledException>(() => tools.Audit(fix, null, cancel.Token));
+
+                Assert.False(session.Run("info", false, drawing => drawing.IsModified));
+            }
+        }
     }
 }

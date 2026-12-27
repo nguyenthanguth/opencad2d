@@ -545,6 +545,37 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.Database.LayerTable.Has("PDF_Geometry"));
         }
 
+        [Fact]
+        public void Esc_WhileThePageIsRead_MakesNoUndoStepAndKeepsTheRedo()
+        {
+            string pdf = Pdf("10 10 m 110 10 l S");
+            CadDocument document = Host();
+            CadCommandSession session = Session(document);
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "PDFIMPORTRUN")
+                {
+                    e.Handled = true;
+                    ((Action<IProgress<double>, CancellationToken>)e.Payload)(
+                        new Progress<double>(),
+                        new CancellationToken(true)
+                    );
+                }
+            };
+            Run(session, "LINE", P(-50, -50), P(-40, -50), Enter);
+            Run(session, "LINE", P(-50, -60), P(-40, -60), Enter);
+            Assert.True(document.Undo());
+            CadUndoStep undo = document.NextUndo;
+            string redo = document.NextRedo.Name;
+
+            Run(session, "-PDFIMPORT", Enter, pdf, "1", "0,0", "25.4", "0");
+
+            Assert.Contains("*Cancel*", session.History);
+            Assert.Equal(CadCommandOutcome.Cancelled, session.LastOutcome);
+            Assert.Same(undo, document.NextUndo);
+            Assert.Equal(redo, document.NextRedo?.Name);
+        }
+
         [Theory]
         [InlineData("10 10 m 1e308 1e308 l S -1e40 5 m 7 8 l S")]
         [InlineData("garbage ( << [ 10 m l S q q q q cm")]

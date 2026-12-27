@@ -6163,8 +6163,9 @@ snap grid, or ortho, or polar. It works from the display items under the apertur
 lines and arcs of an INSERT snap where the INSERT places them. Its circles and arcs take their quadrants as AutoCAD 2021
 does: those of a turned reference are the block's own axes (a circle of radius 6 in a reference turned 30 degrees has them
 at 30, 120, 210 and 300 degrees, whatever the UCS), those of a reference that is not turned follow the UCS. A circle or an
-arc that a tilted or unevenly scaled reference shows as an ellipse has its centre still (CEN) and no quadrant, and an
-ellipse in a reference not uniformly scaled has no quadrant.
+arc that a tilted or unevenly scaled reference shows as an ellipse has its centre still (CEN) and no quadrant, an arc its
+ends and middle too, and an ellipse in a reference not uniformly scaled has no quadrant. A circle or an arc of a reference
+not uniformly scaled that still stands as one (scaled 1, 1, 3) has no QUA, NEA, PER or TAN.
 
 ```csharp
 var snap = new ObjectSnap(Tolerance.Default);

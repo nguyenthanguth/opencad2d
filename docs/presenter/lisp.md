@@ -972,9 +972,14 @@ An option is also taken by any start of its name that fits it alone (`B` for BOX
 fits two, so it asks `ALL or AUto?`: an option typed there is taken (`ALL`, but `L` too), `A` or Enter asks again (Enter
 with `Invalid option keyword.`), and anything else, a typed point included, is `*Invalid selection*` and back to `Select objects:`.
 
+With PICKSTYLE 1 or 3 an `ssget` with a point, a window, a crossing, a polygon, a fence or `"L"`, and one that asks, gives
+the whole group of what it finds, and with 2 or 3 the boundary of an associative hatch with the hatch, as AutoCAD 2021
+does. The filter is asked after: `(ssget '(5 0) '((62 . 1)))` at a white line gives the red line of its group. `ssnamex`
+numbers the objects added so 9. `"X"`, `"A"`, `"P"` and `"I"` take what they name, and a `"+."` mode what is picked alone.
+
 `"+."` is the mode of the common single-pick idiom `(ssget "_+.:E:S" '((0 . "LINE")))`. It asks `Select objects:` and takes a pick,
 as the same letters after a colon do (`"+.:E:S"` asks as `":E:S"`, `"+.:S:L"` as `":S:L"`), with two differences that AutoCAD 2021's
-console shows. A point that lies on no object is not the first corner of a window: with `:S` the answer is `nil` at once (the
+console shows, besides taking no group. A point that lies on no object is not the first corner of a window: with `:S` the answer is `nil` at once (the
 `Select objects: -3,-3` line, then nothing), and without it `0 found` is written and the prompt is asked again. `W`, `C`, `ALL`,
 `L`, `P`, `F`, `WP` and `CP` are `*Invalid selection*` with `Expects a single object.` (`:S`) or `Expects a point or
 Add/Remove/Undo/SIngle`; those four options (Add, Remove, Undo and SIngle) are the ones it keeps without `:S`, and with `:S` none is kept (`A`, `R`, `U` and `SI` are `Expects a single object.` too). `"+."` alone, with no letters,
@@ -1321,9 +1326,8 @@ its bulge `42` and widths `40` and `41` too, and an `ATTRIB` of an `INSERT` insi
 
 `(entdel e)` gives the name and erases; a second `entdel` of the same entity restores it, as AutoCAD's does. An entity a
 command erased (ERASE, BLOCK, WBLOCK, EXPLODE, JOIN) comes back too, under its own handle and where it stood, and `OOPS`
-then brings the rest of the last erase. An object U took back comes back as well while REDO could still bring it (not after
-an edit since): as a copy under a handle of its own, which its old entity name goes on naming; `handent` of the old handle
-is nil, where AutoCAD 2021 gives the object. Where an evaluation brings back a hatch a command erased and not its
+then brings the rest of the last erase. An object U took back does not come back: `entdel` gives nil. (AutoCAD 2021 gives
+the name, which `entget` reads, and puts nothing in the drawing: not selected, not drawn, not saved.) Where an evaluation brings back a hatch a command erased and not its
 boundary, or the boundary and not the hatch, the two are no longer associative, as in AutoCAD 2021. On a locked layer it is left, and `entdel` gives nil. An entity name or a handle of
 an object U took back never names another object: `entget` and `handent` give nil. The ATTRIB of a
 block reference is not erased that way: `(entdel att)` gives `nil` and leaves it, as many times as it is asked, which is what

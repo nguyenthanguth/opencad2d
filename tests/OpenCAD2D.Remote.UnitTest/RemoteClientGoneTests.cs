@@ -91,5 +91,50 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.False(document.CanUndo);
             }
         }
+
+        // Another client going changes nothing for one that is there, however long it waits for its answer.
+        [Fact]
+        public void TheWorkOfAClientThatIsThere_IsDone_ThoughItWaitsAndAnotherGoes()
+        {
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                var database = new DxfDatabase("AC1027");
+
+                for (int i = 0; i < 2000; i++)
+                {
+                    database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, i, 0), new GeoPoint3(10, i, 0)));
+                }
+
+                CadDocument document = host.Add(CadDocument.From(database, "A-101.dxf"));
+                var dispatcher = new HeldDispatcher(host.Gate);
+                CadRemoteServer server = harness.Serve(host, dispatcher);
+                long id = harness.Connect().Documents.Single().Id;
+                CadCommandSession session = host.SessionOf(document);
+                int now = 0;
+                session.Progress.Clock = () => now += 100;
+                int cancels = session.Progress.Cancels;
+                var release = new ManualResetEventSlim();
+
+                using (var stays = new NamedPipeClientStream(".", server.PipeName, PipeDirection.InOut))
+                {
+                    stays.Connect(30000);
+                    var goes = new NamedPipeClientStream(".", server.PipeName, PipeDirection.InOut);
+                    goes.Connect(30000);
+                    dispatcher.Gone = release;
+                    RemoteFrames.Write(stays, new JsonObject().Set("id", 1L).Set("op", "audit").Set("doc", id));
+                    RemoteFrames.Write(goes, new JsonObject().Set("id", 2L).Set("op", "documents"));
+                    goes.Dispose();
+
+                    // The client that stays is slow to read: the answer waits for it.
+                    Thread.Sleep(200);
+                    release.Set();
+                    JsonObject answer = RemoteFrames.Read(stays);
+
+                    Assert.True(answer.GetBool("ok"), answer.ToString());
+                    Assert.Equal(cancels, session.Progress.Cancels);
+                }
+            }
+        }
     }
 }

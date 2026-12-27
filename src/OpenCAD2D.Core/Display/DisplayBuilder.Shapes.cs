@@ -585,7 +585,7 @@ namespace OpenCAD2D
                 new DisplayPolyline2(Sampled(shape ?? circle, shape != null, m), true, style, handle, layer)
                 {
                     IsSampled = true,
-                    SnapMeta = new DisplaySnapMeta { CurveCenter = new GeoPoint2(m.X(c.X, c.Y), m.Y(c.X, c.Y)) },
+                    IsOval = true,
                 }
             );
         }
@@ -710,14 +710,22 @@ namespace OpenCAD2D
                 return;
             }
 
+            double[] xy = Sampled(shape, true, m);
+
+            // The shape is the arc itself; its MID is the point half way round its angle.
+            GeoPoint3 half = ((GeoArc3)shape).GetPointAtParameter(0.5);
+            var arc = new DisplaySnapArc(
+                0,
+                xy.Length / 2 - 2,
+                new GeoPoint2(m.X(center.X, center.Y), m.Y(center.X, center.Y)),
+                new GeoPoint2(m.X(half.X, half.Y), m.Y(half.X, half.Y)),
+                null
+            );
             list.Add(
-                new DisplayPolyline2(Sampled(shape, true, m), false, style, handle, layer)
+                new DisplayPolyline2(xy, false, style, handle, layer)
                 {
                     IsSampled = true,
-                    SnapMeta = new DisplaySnapMeta
-                    {
-                        CurveCenter = new GeoPoint2(m.X(center.X, center.Y), m.Y(center.X, center.Y)),
-                    },
+                    SnapMeta = new DisplaySnapMeta { Arcs = new[] { arc } },
                 }
             );
         }
@@ -868,6 +876,11 @@ namespace OpenCAD2D
         // 1 and 1.000001 for one.
         private const double UniformSlack = 1E-5;
 
+        // How far off the space's X axis the X axis of a block may be, as a share of the lengths, and the reference still count
+        // as not turned: the sine of a half turn or a whole one comes out at 1E-16, and AutoCAD 2021 takes a turn of 1E-12 rad
+        // for a turn.
+        private const double UnturnedSlack = 1E-14;
+
         private static FrameTurn TurnOf(Frame frame)
         {
             if (frame.Turn is FrameTurn read)
@@ -905,7 +918,7 @@ namespace OpenCAD2D
             var along = new GeoVector2(side * root.Matrix.A, side * root.Matrix.B);
             bool follows =
                 !tilted
-                && Math.Abs(x.X * along.Y - x.Y * along.X) <= 1E-9 * a * along.Length
+                && Math.Abs(x.X * along.Y - x.Y * along.X) <= UnturnedSlack * a * along.Length
                 && x.X * along.X + x.Y * along.Y > 0.0;
             var turn = new FrameTurn(uniform, tilted, follows, m.Determinant < 0.0, Math.Atan2(x.Y, x.X));
             frame.Turn = turn;
@@ -942,7 +955,8 @@ namespace OpenCAD2D
             {
                 FrameTurn turn = TurnOf(_turnFrame);
                 quadrant =
-                    !turn.FollowsUcs ? turn.Angle
+                    !turn.Uniform ? double.PositiveInfinity
+                    : !turn.FollowsUcs ? turn.Angle
                     : turn.Mirrored != mirrored ? double.NaN
                     : (double?)null;
             }
@@ -980,28 +994,48 @@ namespace OpenCAD2D
             return found.Count == 0 ? null : found.ToArray();
         }
 
-        // The centre of an arc of a polyline whose plane is tilted, as seen from above.
-        private static bool TryTiltedBulgeCentre(
+        // The centre of an arc of a polyline whose plane is tilted, and the point half way round it, as seen from above.
+        private static bool TryTiltedBulge(
             GeoPoint3 p0,
             GeoPoint3 p1,
             double bulge,
             GeoVector3 normal,
             Affine2 m,
-            out GeoPoint2 centre
+            out GeoPoint2 centre,
+            out GeoPoint2 middle
         )
         {
             var axes = new DxfOcsTransform.Axes(normal);
             GeoVector3 a = axes.FromWorld(new GeoVector3(p0.X, p0.Y, p0.Z));
             GeoVector3 b = axes.FromWorld(new GeoVector3(p1.X, p1.Y, p1.Z));
 
-            if (!DisplayItem2.TryBulgeArc(a.X, a.Y, b.X, b.Y, bulge, out double cx, out double cy, out _, out _, out _))
+            if (
+                !DisplayItem2.TryBulgeArc(
+                    a.X,
+                    a.Y,
+                    b.X,
+                    b.Y,
+                    bulge,
+                    out double cx,
+                    out double cy,
+                    out double radius,
+                    out double start,
+                    out double sweep
+                )
+            )
             {
                 centre = default;
+                middle = default;
                 return false;
             }
 
             GeoVector3 world = axes.ToWorld(new GeoVector3(cx, cy, a.Z));
             centre = new GeoPoint2(m.X(world.X, world.Y), m.Y(world.X, world.Y));
+            double half = start + sweep / 2.0;
+            GeoVector3 on = axes.ToWorld(
+                new GeoVector3(cx + radius * Math.Cos(half), cy + radius * Math.Sin(half), a.Z)
+            );
+            middle = new GeoPoint2(m.X(on.X, on.Y), m.Y(on.X, on.Y));
             return true;
         }
 
@@ -1070,9 +1104,9 @@ namespace OpenCAD2D
             }
 
             // Notes the arc just sampled into the run, whose first piece starts at the point given.
-            void Note(int first, GeoPoint2 center, GeoPoint2[] quadrants) =>
+            void Note(int first, GeoPoint2 center, GeoPoint2 middle, GeoPoint2[] quadrants) =>
                 (arcs ?? (arcs = new List<DisplaySnapArc>())).Add(
-                    new DisplaySnapArc(first, run.Count / 2 - 2, center, quadrants)
+                    new DisplaySnapArc(first, run.Count / 2 - 2, center, middle, quadrants)
                 );
 
             _firstEdgeEnd = -1;
@@ -1114,10 +1148,18 @@ namespace OpenCAD2D
 
                     if (
                         _turnFrame != null
-                        && TryTiltedBulgeCentre(p0, p1, bulge, normal, m, out GeoPoint2 tiltedCentre)
+                        && TryTiltedBulge(
+                            p0,
+                            p1,
+                            bulge,
+                            normal,
+                            m,
+                            out GeoPoint2 tiltedCentre,
+                            out GeoPoint2 tiltedMiddle
+                        )
                     )
                     {
-                        Note(before, tiltedCentre, null);
+                        Note(before, tiltedCentre, tiltedMiddle, null);
                     }
 
                     continue;
@@ -1183,9 +1225,12 @@ namespace OpenCAD2D
                         continue;
                     }
 
+                    double middleX = cx + radius * Math.Cos(start + sweep / 2.0);
+                    double middleY = cy + radius * Math.Sin(start + sweep / 2.0);
                     Note(
                         before,
                         new GeoPoint2(m.X(cx, cy), m.Y(cx, cy)),
+                        new GeoPoint2(m.X(middleX, middleY), m.Y(middleX, middleY)),
                         TiltedQuadrants(cx, cy, radius, start, sweep, m)
                     );
                 }

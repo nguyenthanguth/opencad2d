@@ -22,35 +22,23 @@ namespace OpenCAD2D.UnitTest
             return session.History.Skip(before).Last(l => l.StartsWith("#V ", StringComparison.Ordinal)).Substring(3);
         }
 
+        // AutoCAD 2021 answers an entdel of what U took back with the name, which entget reads, but puts nothing in the
+        // drawing: not in entnext or (ssget "X"), a bad entity name to a command, not in the file saved. Here it is nil.
         [Fact]
-        public void Entdel_OfAnObjectUTookBack_BringsItBack_AndUAndRedoTakeItAway()
+        public void Entdel_OfAnObjectUTookBack_PutsNothingInTheDrawing()
         {
             CadCommandSession session = Drawn();
             Run(session, "LINE", P(0, 0), P(10, 0), Enter);
             Run(session, "LINE", P(0, 5), P(10, 5), Enter);
             session.Feed("(setq b (entlast))");
             Run(session, "U");
-            Assert.Equal(1, Count(session));
+            CadUndoStep step = session.Document.NextUndo;
 
-            Assert.Equal("T", Value(session, "(if (entdel b) T)"));
-            Assert.Equal(2, Count(session));
-            Assert.Equal("5.0", Value(session, "(caddr (assoc 10 (entget b)))"));
-            Run(session, "U");
+            Assert.Equal("nil", Value(session, "(entdel b)"));
             Assert.Equal(1, Count(session));
+            Assert.Same(step, session.Document.NextUndo);
             Run(session, "REDO");
             Assert.Equal(2, Count(session));
-            Assert.Equal("T", Value(session, "(if (entdel b) T)"));
-            Assert.Equal(1, Count(session));
-        }
-
-        [Fact]
-        public void Entdel_OfAnObjectUTookBack_IsNil_WhereItCannotBeHeldAnyMore()
-        {
-            CadCommandSession session = Drawn();
-            session.Feed("(setq b (entmakex '((0 . \"LINE\") (10 0.0 0.0 0.0) (11 1.0 0.0 0.0))))");
-            Run(session, "U");
-            Run(session, "LINE", P(0, 5), P(10, 5), Enter);
-            Assert.Equal("nil", Value(session, "(entdel b)"));
         }
 
         private static CadCommandSession Hatched()

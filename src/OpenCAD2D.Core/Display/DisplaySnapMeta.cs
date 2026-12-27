@@ -23,12 +23,15 @@ namespace OpenCAD2D
         public DisplaySnapSpline Spline { get; set; }
 
         /// <summary>
-        /// The CEN snap of a curve drawn in pieces, from any point of it: the centre of a helix's base, or that of a circle or
-        /// an arc a tilted or unevenly scaled reference shows as an ellipse.
+        /// The CEN snap of a curve drawn in pieces, from any point of it: the centre of a helix's base. That of a circle drawn
+        /// as an ellipse is read from its points (<see cref="DisplayPolyline2.IsOval"/>), and an arc's is in <see cref="Arcs"/>.
         /// </summary>
         public GeoPoint2? CurveCenter { get; set; }
 
-        /// <summary>The arcs of a polyline drawn in pieces, each with its CEN and QUA; null where it has none.</summary>
+        /// <summary>
+        /// The arcs of a chain drawn in pieces, an ARC's one or those of a polyline, in their order, each with its END, MID,
+        /// CEN and QUA; the segments of the chain that are of none are straight ones of the polyline. Null where it has none.
+        /// </summary>
         public DisplaySnapArc[] Arcs { get; set; }
 
         /// <summary>Returns a copy shifted by (<paramref name="dx"/>, <paramref name="dy"/>).</summary>
@@ -256,16 +259,23 @@ namespace OpenCAD2D
     }
 
     /// <summary>
-    /// An arc of a polyline drawn in pieces: the pieces it is, its centre, and its quadrants where AutoCAD 2021 gives them,
-    /// in a reference tilted and uniformly scaled.
+    /// An arc drawn in pieces: the pieces it is, its centre, the point half way round its angle, and its quadrants where
+    /// AutoCAD 2021 gives them, in a reference tilted and uniformly scaled.
     /// </summary>
     internal sealed class DisplaySnapArc
     {
-        public DisplaySnapArc(int firstSegment, int lastSegment, GeoPoint2 center, GeoPoint2[] quadrants)
+        public DisplaySnapArc(
+            int firstSegment,
+            int lastSegment,
+            GeoPoint2 center,
+            GeoPoint2 middle,
+            GeoPoint2[] quadrants
+        )
         {
             FirstSegment = firstSegment;
             LastSegment = lastSegment;
             Center = center;
+            Middle = middle;
             Quadrants = quadrants;
         }
 
@@ -275,6 +285,8 @@ namespace OpenCAD2D
 
         public GeoPoint2 Center { get; }
 
+        public GeoPoint2 Middle { get; }
+
         public GeoPoint2[] Quadrants { get; }
 
         public DisplaySnapArc Moved(double dx, double dy) =>
@@ -282,6 +294,7 @@ namespace OpenCAD2D
                 FirstSegment,
                 LastSegment,
                 new GeoPoint2(Center.X + dx, Center.Y + dy),
+                new GeoPoint2(Middle.X + dx, Middle.Y + dy),
                 Quadrants == null ? null : Array.ConvertAll(Quadrants, q => new GeoPoint2(q.X + dx, q.Y + dy))
             );
     }

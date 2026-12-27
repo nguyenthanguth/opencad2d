@@ -1392,31 +1392,6 @@ namespace OpenCAD2D
             Announce(undo ? CadChangeKind.Undo : CadChangeKind.Redo, steps[0].Name, records);
         }
 
-        /// <summary>
-        /// The drawing as it stood right after the undone step that made the object of a handle, for <c>entdel</c>, which
-        /// brings back what U took; null where no step to be redone made it. It is read anew, and is no part of this document.
-        /// </summary>
-        internal DxfDatabase ReadUndone(string handle)
-        {
-            for (int i = _position; i < _steps.Count && i + 1 < _states.Count; i++)
-            {
-                if (
-                    _states[i + 1] != null
-                    && _steps[i]
-                        .Records.Any(r =>
-                            r.Kind == CadEditRecordKind.Added
-                            && string.Equals(r.Handle, handle, StringComparison.OrdinalIgnoreCase)
-                        )
-                )
-                {
-                    byte[] bytes = _states[i + 1].Bytes.Unpack();
-                    return DxfDatabase.Open(bytes, bytes.Length);
-                }
-            }
-
-            return null;
-        }
-
         /// <summary>Undoes the last step: the drawing is read back as it stood before it (see the remarks of the class).</summary>
         /// <returns>False when there was nothing to undo or a group is open.</returns>
         public bool Undo()

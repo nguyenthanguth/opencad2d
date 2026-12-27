@@ -2032,7 +2032,9 @@ namespace OpenCAD2D
             }
 
             _windowWritten = false;
-            var gathered = new List<string>(Document.WithGroups(found, out int groupCount));
+            // An ssget of points alone ("+.") takes what is picked, not its group (AutoCAD 2021).
+            int groupCount = 0;
+            var gathered = new List<string>(PointOnlyAsk ? found : Document.WithGroups(found, out groupCount));
             List<string> leftOut = _lispFeeding || _fedValue ? LeaveOtherSpaces(gathered) : null;
 
             // With PICKADD 0 what is picked last replaces those gathered, and Shift adds to them, as AutoCAD's.

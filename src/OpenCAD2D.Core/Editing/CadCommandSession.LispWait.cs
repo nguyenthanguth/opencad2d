@@ -222,12 +222,6 @@ namespace OpenCAD2D
         /// </summary>
         internal void NoteRevived(string handle) => _revived.Add(handle);
 
-        /// <summary>
-        /// Makes the step the evaluation is in one of its own: what <c>entdel</c> brings back after U is not taken back with
-        /// the command before it (AutoCAD 2021: the next U takes the entity alone away again).
-        /// </summary>
-        internal void KeepLispStepApart() => _lispJoinStep = null;
-
         private void UntieRevived()
         {
             if (_revived.Count == 0)

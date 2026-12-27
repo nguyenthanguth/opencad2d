@@ -1874,7 +1874,8 @@ namespace OpenCAD2D
             bool needAnalytical =
                 sampled
                 && (
-                    Has(CadSnapModes.Center)
+                    Has(CadSnapModes.Endpoint)
+                    || Has(CadSnapModes.Center)
                     || Has(CadSnapModes.Quadrant)
                     || Has(CadSnapModes.Midpoint)
                     || Has(CadSnapModes.Nearest)
@@ -1885,11 +1886,28 @@ namespace OpenCAD2D
             DisplaySnapSpline snapSpline = needAnalytical ? meta?.Spline : null;
             bool hasAnalytical = snapEllipse != null || snapSpline != null;
 
+            // The arcs of a chain that knows them: its other segments are straight, with their ends and middles, and a vertex
+            // inside an arc is no end.
+            DisplaySnapArc[] arcs = needAnalytical ? meta?.Arcs : null;
+            int arcAt = 0;
+
             if (!SnapOnHit && clip == null && !inside && Has(CadSnapModes.Endpoint))
             {
                 for (int i = 0; i < count; i++)
                 {
-                    if (sampled && (closed || (i > 0 && i < count - 1)))
+                    if (arcs != null)
+                    {
+                        while (arcAt < arcs.Length && arcs[arcAt].LastSegment < i)
+                        {
+                            arcAt++;
+                        }
+
+                        if (arcAt < arcs.Length && arcs[arcAt].FirstSegment < i)
+                        {
+                            continue;
+                        }
+                    }
+                    else if (sampled && (closed || (i > 0 && i < count - 1)))
                     {
                         continue;
                     }
@@ -1910,6 +1928,7 @@ namespace OpenCAD2D
             double bestSegReach = double.MaxValue;
             GeoPoint2 bestSegFoot = default;
             int bestSegIndex = -1;
+            arcAt = 0;
 
             for (int i = 0; i < segments; i++)
             {
@@ -1917,7 +1936,20 @@ namespace OpenCAD2D
                 int j = (i + 1) % count;
                 var b = new GeoPoint2(xy[2 * j], xy[2 * j + 1]);
 
-                if (!SnapOnHit && clip == null && !sampled && !inside && Has(CadSnapModes.Midpoint))
+                // Whether the segment is one of the entity's own, not a piece of a curve.
+                bool straight = !sampled;
+
+                if (arcs != null)
+                {
+                    while (arcAt < arcs.Length && arcs[arcAt].LastSegment < i)
+                    {
+                        arcAt++;
+                    }
+
+                    straight = arcAt >= arcs.Length || arcs[arcAt].FirstSegment > i;
+                }
+
+                if (!SnapOnHit && clip == null && straight && !inside && Has(CadSnapModes.Midpoint))
                 {
                     Near(
                         near,
@@ -1967,18 +1999,18 @@ namespace OpenCAD2D
                 {
                     if (Has(CadSnapModes.Endpoint))
                     {
-                        if (!sampled || (!closed && i == 0))
+                        if (straight || (arcs == null && !closed && i == 0))
                         {
                             Near(near, CadSnapKind.Endpoint, a, item.Handle, cursor, aperture);
                         }
 
-                        if (!sampled || (!closed && j == count - 1))
+                        if (straight || (arcs == null && !closed && j == count - 1))
                         {
                             Near(near, CadSnapKind.Endpoint, b, item.Handle, cursor, aperture);
                         }
                     }
 
-                    if (!sampled && Has(CadSnapModes.Midpoint))
+                    if (straight && Has(CadSnapModes.Midpoint))
                     {
                         Near(
                             near,
@@ -2057,12 +2089,21 @@ namespace OpenCAD2D
                 }
             }
 
-            if (!inside && meta?.Arcs != null)
+            if (!inside && arcs != null)
             {
-                AddArcsOfChain(meta.Arcs, item, under ? bestSegIndex : -1, cursor, aperture, near, onObject);
+                AddArcsOfChain(arcs, xy, item, under ? bestSegIndex : -1, cursor, aperture, near, onObject);
             }
 
-            if (!inside && meta?.CurveCenter is GeoPoint2 axis && Has(CadSnapModes.Center))
+            GeoPoint2? axisPoint = meta?.CurveCenter;
+
+            // The first point of a circle drawn as an ellipse and the one half way round are across its centre.
+            if (!axisPoint.HasValue && item is DisplayPolyline2 oval && oval.IsOval)
+            {
+                int half = count / 2;
+                axisPoint = new GeoPoint2((xy[0] + xy[2 * half]) / 2.0, (xy[1] + xy[2 * half + 1]) / 2.0);
+            }
+
+            if (!inside && axisPoint is GeoPoint2 axis && Has(CadSnapModes.Center))
             {
                 if ((!SnapOnHit && item.BlockClip == null) || under)
                 {
@@ -2158,10 +2199,12 @@ namespace OpenCAD2D
             }
         }
 
-        // CEN and QUA of the arcs of a polyline drawn in pieces: CEN of the arc whose piece is under the cursor, as a whole
-        // arc gives it, and the quadrants of them all where the chain is under it, as AutoCAD 2021 takes a polyline's.
+        // END, MID, CEN and QUA of the arcs of a chain drawn in pieces: END, MID and CEN of the arc whose piece is under the
+        // cursor, as a whole arc gives them, and the quadrants of them all where the chain is under it, as AutoCAD 2021 takes
+        // a polyline's.
         private void AddArcsOfChain(
             DisplaySnapArc[] arcs,
+            IReadOnlyList<double> xy,
             DisplayItem2 item,
             int segment,
             GeoPoint2 cursor,
@@ -2173,6 +2216,21 @@ namespace OpenCAD2D
             foreach (DisplaySnapArc arc in arcs)
             {
                 bool on = segment >= arc.FirstSegment && segment <= arc.LastSegment;
+                bool offered = (!SnapOnHit && item.BlockClip == null) || on;
+
+                if (offered && Has(CadSnapModes.Endpoint))
+                {
+                    int last = arc.LastSegment + 1;
+                    var from = new GeoPoint2(xy[2 * arc.FirstSegment], xy[2 * arc.FirstSegment + 1]);
+                    var to = new GeoPoint2(xy[2 * last], xy[2 * last + 1]);
+                    Near(near, CadSnapKind.Endpoint, from, item.Handle, cursor, aperture);
+                    Near(near, CadSnapKind.Endpoint, to, item.Handle, cursor, aperture);
+                }
+
+                if (offered && Has(CadSnapModes.Midpoint))
+                {
+                    Near(near, CadSnapKind.Midpoint, arc.Middle, item.Handle, cursor, aperture);
+                }
 
                 if (Has(CadSnapModes.Center))
                 {
@@ -2635,7 +2693,10 @@ namespace OpenCAD2D
                 }
             }
 
-            if (Has(CadSnapModes.Quadrant))
+            // A circle or an arc of a reference not uniformly scaled has no QUA, NEA, PER nor TAN.
+            bool bare = arc is DisplayTurnedArc2 scaled && double.IsPositiveInfinity(scaled.QuadrantAngle);
+
+            if (!bare && Has(CadSnapModes.Quadrant))
             {
                 double ucsTurn = _ucs != null ? _ucs.Angle : 0.0;
 
@@ -2664,12 +2725,12 @@ namespace OpenCAD2D
 
             curves.Add(Curve.Arc(arc, reach));
 
-            if (Has(CadSnapModes.Nearest))
+            if (!bare && Has(CadSnapModes.Nearest))
             {
                 nearest.Add(new Candidate(CadSnapKind.Nearest, NearestOnArc(arc, cursor), arc.Handle, reach));
             }
 
-            if (!basePoint.HasValue)
+            if (bare || !basePoint.HasValue)
             {
                 return;
             }

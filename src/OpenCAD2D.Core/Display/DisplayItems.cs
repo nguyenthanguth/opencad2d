@@ -198,14 +198,14 @@ namespace OpenCAD2D
         public bool IsXref;
 
         /// <summary>
-        /// The four flags a <see cref="DisplayPolyline2"/> has (closed, sampled and which corner of its box each end of a
-        /// chain of two is at), kept here and not in the chain, which they made 8 bytes larger in each of the 780 000 chains of
+        /// The five flags a <see cref="DisplayPolyline2"/> has (closed, sampled, an ellipse drawn for a circle, and which
+        /// corner of its box each end of a chain of two is at), kept here and not in the chain, which they made 8 bytes larger in each of the 780 000 chains of
         /// a drawing of a million entities. A chain takes the look that has its flags, one the other chains of the same
         /// style and layer and the same flags share, so that a chain holds the one reference it held before.
         /// </summary>
         public int Chain { get; private set; }
 
-        // The looks of the same style and layer that have each of the sixteen values of Chain, made as they are asked for and
+        // The looks of the same style and layer that have each of the thirty-two values of Chain, made as they are asked for and
         // shared by every look among them: null until a chain of flags is asked for. A look of one item alone has none.
         private DisplayLook[] _chains;
 
@@ -243,7 +243,7 @@ namespace OpenCAD2D
 
                 if (all == null)
                 {
-                    all = new DisplayLook[16];
+                    all = new DisplayLook[32];
                     all[Chain] = this;
                     Volatile.Write(ref _chains, all);
                 }
@@ -944,14 +944,15 @@ namespace OpenCAD2D
         private readonly double _c;
         private readonly double _d;
 
-        // Whether the chain is closed or sampled, and which corner of its box each end of a chain of two is at, are four flags
-        // kept in the look the chain shares with the others of its style, layer and flags (ChainFlags), not in four bools,
+        // Whether the chain is closed or sampled or the ellipse of a circle, and which corner of its box each end of a chain of
+        // two is at, are five flags kept in the look the chain shares with the others of its style, layer and flags (ChainFlags), not in four bools,
         // which made a chain of 80 bytes where 72 hold the rest: 6 MB in a drawing of a million entities. One byte would not
         // have shrunk it, for an object is made of whole words.
         private const int ClosedFlag = 1;
         private const int SampledFlag = 2;
         private const int FlipXFlag = 4;
         private const int FlipYFlag = 8;
+        private const int OvalFlag = 16;
 
         /// <summary>Makes a chain.</summary>
         /// <param name="xy">The vertices as X and Y in turn; at least two.</param>
@@ -1073,6 +1074,16 @@ namespace OpenCAD2D
             internal set => SetChainFlags(value ? ChainFlags | SampledFlag : ChainFlags & ~SampledFlag);
         }
 
+        /// <summary>
+        /// Whether the chain is the ellipse a circle is drawn as, its points an even number at equal steps round it, so that
+        /// the first and the one half way are across its centre from each other, which is its CEN.
+        /// </summary>
+        internal bool IsOval
+        {
+            get => (ChainFlags & OvalFlag) != 0;
+            set => SetChainFlags(value ? ChainFlags | OvalFlag : ChainFlags & ~OvalFlag);
+        }
+
         /// <inheritdoc/>
         public override DisplayBox Bounds => new DisplayBox(_a, _b, _c, _d);
 
@@ -1080,6 +1091,7 @@ namespace OpenCAD2D
             new DisplayPolyline2(Moved(Xy, dx, dy), Closed, Style, Handle, Layer)
             {
                 IsSampled = IsSampled,
+                IsOval = IsOval,
                 SnapMeta = SnapMeta?.Moved(dx, dy),
             };
 
@@ -1900,7 +1912,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The angle of the first quadrant in radians, from the X axis; not a number where the quadrants follow the UCS
-        /// mirrored, at the angle of the UCS taken the other way round.
+        /// mirrored, at the angle of the UCS taken the other way round; positive infinity where the circle or the arc is of a
+        /// reference not uniformly scaled, which AutoCAD 2021 gives no QUA, NEA, PER nor TAN.
         /// </summary>
         internal double QuadrantAngle { get; }
 
