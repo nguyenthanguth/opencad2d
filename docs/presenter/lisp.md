@@ -1319,9 +1319,10 @@ What differs from AutoCAD 2021 here, on purpose:
 **A VERTEX** of an old-style POLYLINE (in a space or inside a block definition) is changed by `entmod` and is at its new point at once, for `entget` and the curve functions alike;
 its bulge `42` and widths `40` and `41` too, and an `ATTRIB` of an `INSERT` inside a block definition is changed the same way. The SEQEND is `nil`.
 
-`(entdel e)` gives the name and erases; a second `entdel` of the same entity restores it, as AutoCAD's does. An entity the
-last ERASE (or BLOCK, WBLOCK, EXPLODE, JOIN) took comes back too, under its own handle and where it stood, and `OOPS` then
-brings the rest of that erase. The ATTRIB of a
+`(entdel e)` gives the name and erases; a second `entdel` of the same entity restores it, as AutoCAD's does. An entity a
+command erased (ERASE, BLOCK, WBLOCK, EXPLODE, JOIN) comes back too, under its own handle and where it stood, and `OOPS`
+then brings the rest of the last erase. On a locked layer it is left, and `entdel` gives nil. An entity name or a handle of
+an object U took back never names another object: `entget` and `handent` give nil. The ATTRIB of a
 block reference is not erased that way: `(entdel att)` gives `nil` and leaves it, as many times as it is asked, which is what
 AutoCAD 2021 does. The extension dictionary of an entity erased stays in the drawing and can be read (`(entget d)`), and a second `entdel`
 gives the entity that same dictionary and its data back (`(vlax-ldata-get e "K")` is its value again); the entity has a new handle, which

@@ -3023,7 +3023,7 @@ namespace OpenCAD2D
                 bool grouped = c.Document.IsUndoGroupOpen;
                 bool marked = c.Document.PeekUndoMark(out int mark) && (!grouped || c.Document.HasGroupUndoMark);
 
-                if (!marked && !grouped && c.Document.GroupLeftOpenAt == null)
+                if (!marked && !grouped)
                 {
                     yield return ConfirmYesNo("This will undo everything. OK?", "Y");
 
@@ -3048,18 +3048,11 @@ namespace OpenCAD2D
             int ops = 0;
 
             bool tookBase = false;
-            bool leftOpen = false;
 
             c.Document.TakeTogether(true, () =>
             {
                 while (c.Document.UndoPosition > mark && !c.Document.IsAtUndoGroupStart)
                 {
-                    if (c.Document.IsAtGroupLeftOpen)
-                    {
-                        leftOpen = true;
-                        break;
-                    }
-
                     string name = c.Document.NextUndoLabel;
 
                     if (name == null || !c.Document.Undo())
@@ -3099,17 +3092,12 @@ namespace OpenCAD2D
             }
 
             // The names of the steps taken back stand on one line, as AutoCAD 2021 writes them: "LINE LINE", "Mark encountered".
-            // Of a group a typed form left open, its own name alone.
-            if (leftOpen)
-            {
-                c.Write(c.Document.GroupLeftOpenAt.Routine ?? "(Lisp Expression)");
-            }
-            else if (names.Count > 0)
+            if (names.Count > 0)
             {
                 c.Write(string.Join(" ", names));
             }
 
-            if (leftOpen || (!marked && c.Document.IsUndoGroupOpen))
+            if (!marked && c.Document.IsUndoGroupOpen)
             {
                 StoppedAtGroupStart(c, ops);
             }
@@ -3181,7 +3169,6 @@ namespace OpenCAD2D
             bool ranOut = false;
             bool hitMark = false;
             bool atGroupStart = false;
-            bool leftOpen = false;
 
             bool tookBase = false;
 
@@ -3191,13 +3178,6 @@ namespace OpenCAD2D
                 {
                     if (c.Document.IsAtUndoGroupStart)
                     {
-                        atGroupStart = true;
-                        break;
-                    }
-
-                    if (count > 1 && c.Document.IsAtGroupLeftOpen)
-                    {
-                        leftOpen = true;
                         atGroupStart = true;
                         break;
                     }
@@ -3249,11 +3229,7 @@ namespace OpenCAD2D
                 c.Document.UndoTookNothingAt = c.Document.UndoPosition;
             }
 
-            if (leftOpen)
-            {
-                c.Session.WriteOnEchoLine(c.Document.GroupLeftOpenAt.Routine ?? "(Lisp Expression)");
-            }
-            else if (names.Count > 0)
+            if (names.Count > 0)
             {
                 c.Session.WriteOnEchoLine(string.Join(" ", names));
             }

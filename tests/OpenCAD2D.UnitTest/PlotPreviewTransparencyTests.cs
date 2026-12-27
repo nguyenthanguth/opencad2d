@@ -1,3 +1,4 @@
+using System;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -6,8 +7,20 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>A picture with plot styles displayed is as transparent as the plot: solid fills, lines and gradients alike.</summary>
-    public class PlotPreviewTransparencyTests
+    [Collection(ViewerSpeedCollection.Name)] // CadRender sets the canvas's measure, which other tests read as none.
+    public class PlotPreviewTransparencyTests : IDisposable
     {
+        private readonly Func<string, bool, bool, string, double> _measure = CadTrueTypeFonts.MeasureWidth;
+        private readonly Func<string, bool, bool, int, string> _fallback = CadTrueTypeFonts.FallbackFamily;
+        private readonly Func<string, bool, bool, double> _em = CadTextInk.CanvasEm;
+
+        public void Dispose()
+        {
+            CadTrueTypeFonts.MeasureWidth = _measure;
+            CadTrueTypeFonts.FallbackFamily = _fallback;
+            CadTextInk.CanvasEm = _em;
+        }
+
         // A solid red square, a red line and a red gradient square side by side, each half transparent.
         private static CadDocument Three(bool plotTransparency)
         {

@@ -273,7 +273,7 @@ namespace OpenCAD2D
         /// changes made after them join it (feed undo, sections B to G: the third U of G took five entities at once). The carrier
         /// of a routine's question is no command of the user's and leaves the chain as it was.
         /// </summary>
-        private void JoinTypedFormsToCommand(CadCommandOutcome outcome)
+        private void JoinTypedFormsToCommand()
         {
             if (Current == null || ReferenceEquals(Current, _lispCommand))
             {
@@ -302,12 +302,6 @@ namespace OpenCAD2D
             }
 
             _commandStepRoutine = null;
-
-            // A typed form whose (command) ran to its end and changed nothing leaves its group open; the next command closes it
-            // (accoreconsole: UNDOCTL reads 13 after (command "_.REGEN"), 5 after the next one). A command cancelled leaves none.
-            bool closes = Document.GroupLeftOpenAt != null;
-            Document.GroupLeftOpenAt =
-                empty && ranByLisp && !closes && outcome == CadCommandOutcome.Completed ? last : null;
 
             _lispJoinStep = undoes || made || ranByLisp ? last : null;
         }

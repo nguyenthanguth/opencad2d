@@ -7,8 +7,7 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// The pickfirst set after U, MREDO Last after a U of typed changes alone, and UNDO Back after a typed form that ran
-    /// REGEN, as AutoCAD 2021's console answers them.
+    /// The pickfirst set after U and MREDO Last after a U of typed changes alone, as AutoCAD 2021's console answers them.
     /// </summary>
     public sealed class LispUndoAfterEraseTests : IDisposable
     {
@@ -41,10 +40,6 @@ namespace OpenCAD2D.UnitTest
 
         private static int Lines(CadCommandSession session) =>
             session.Document.ModelSpace.Block.OfType<DxfLine>().Count(l => !l.IsErased);
-
-        private static void Regen(CadCommandSession session) => Feed(session, "(progn (command \"_.REGEN\") (princ))");
-
-        private const string Stopped = "Start of Group encountered.\nMust enter UNDO END to go back further.";
 
         [Theory]
         [InlineData("U")]
@@ -101,6 +96,29 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(3, Lines(session));
         }
 
+        [Theory]
+        [InlineData("ERASE|L|")]
+        [InlineData("(progn (entdel (entlast)) (princ))")]
+        public void EntdelLeavesAnErasedObjectOfALockedLayer(string erase)
+        {
+            CadCommandSession session = Start();
+            Line(session, 1);
+            Feed(session, "(setq a (entlast))");
+
+            foreach (string word in erase.Split('|'))
+            {
+                Feed(session, word);
+            }
+
+            Feed(session, "-LAYER");
+            Feed(session, "LO");
+            Feed(session, "0");
+            Feed(session, string.Empty);
+
+            Assert.Equal("nil", Feed(session, "(entdel a)"));
+            Assert.Equal(0, Lines(session));
+        }
+
         [Fact]
         public void EraseAfterUOfSelectAsksForObjects()
         {
@@ -145,59 +163,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(string.Empty, Feed(session, "L"));
 
             Assert.Equal(0, Lines(session));
-        }
-
-        [Fact]
-        public void UndoBackStopsAtTheGroupARegenOfATypedFormLeftOpen()
-        {
-            CadCommandSession session = Start();
-            Line(session, 1);
-            Regen(session);
-
-            Feed(session, "UNDO");
-
-            Assert.Equal("(Lisp Expression)\n" + Stopped, Feed(session, "B"));
-            Assert.Equal(1, Lines(session));
-            Assert.False(session.IsRunning);
-        }
-
-        [Theory]
-        [InlineData("B")]
-        [InlineData("3")]
-        public void UndoTakesBackWhatFormsMadeInTheOpenGroupAndStops(string answer)
-        {
-            CadCommandSession session = Start();
-            Line(session, 1);
-            Regen(session);
-            Make(session);
-
-            Feed(session, "UNDO");
-            string said = Feed(session, answer);
-
-            Assert.EndsWith(Stopped, said);
-            Assert.Equal(1, Lines(session));
-        }
-
-        [Theory]
-        [InlineData("REGEN")]
-        [InlineData("SELECT|ALL|")]
-        [InlineData("(progn (command \"_.REGEN\") (princ))")]
-        [InlineData("UNDO|E")]
-        public void TheNextCommandClosesTheGroup(string next)
-        {
-            CadCommandSession session = Start();
-            Line(session, 1);
-            Regen(session);
-
-            foreach (string word in next.Split('|'))
-            {
-                Feed(session, word);
-            }
-
-            Feed(session, "UNDO");
-            Feed(session, "B");
-
-            Assert.Contains("This will undo everything", session.Prompt.Text);
         }
     }
 }

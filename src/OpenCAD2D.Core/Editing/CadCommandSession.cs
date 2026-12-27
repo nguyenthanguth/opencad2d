@@ -3843,7 +3843,7 @@ namespace OpenCAD2D
                 Document.CommitEmptyStep(emptyStep);
             }
 
-            JoinTypedFormsToCommand(outcome);
+            JoinTypedFormsToCommand();
 
             // Any completed command other than U/UNDO/REDO/MREDO clears pending redo, as AutoCAD 2021 does (ID, DIST, REGEN, ZOOM P);
             // one refused as it started (CHSPACE on the Model tab) was not run, and REDO still brings back what U took.

@@ -86,6 +86,7 @@ namespace OpenCAD2D
             RefuseSnapshotNow("A reset");
             _shownState = null;
             DropReads();
+            _handlesGiven = 0;
 
             if (!HoldsPoint(snapshot))
             {
