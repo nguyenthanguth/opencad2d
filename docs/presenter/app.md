@@ -1835,8 +1835,8 @@ name of the app, "Free 2D CAD for Windows", its version (`Version 5.1.0`, from t
 and a thin bar. It is drawn on a thread of its own, so it paints while the main thread builds the window, and it is centred on
 the monitor the main window opens on (the one it was closed on, see [Where the window opens](#where-the-window-opens); the middle
 of the screen where no place is kept). It is not topmost, not on the taskbar and does not move, as AutoCAD's does not. It closes,
-with no fade, when the main window has drawn its content for the first time, or at once where the start hands its file to an
-OpenCAD2D that is already running. It also closes as soon as a question of the start is shown (the plugin outside the trusted
+with no fade, when the main window has drawn its content for the first time. A start that hands its file to an
+OpenCAD2D that is already running shows none. It also closes as soon as a question of the start is shown (the plugin outside the trusted
 folders, or the NuGet packages a C# plugin asks to download), as it is on a thread of its own and would stay over the question, which has
 no taskbar button to find it by; the steps that follow are then not shown. Python's pip question does not come at the start, it
 comes with the first run of a tool.
@@ -1850,6 +1850,7 @@ timer:
 | Building the ribbon and palettes… | 5 % |
 | Reading settings… | 40 % |
 | Loading plugins… | 50 % |
+| Loading DrawRandom… (a line for each plugin, by the name of its file or folder) | 50 % |
 | Preparing Python… (not where `EnablePython` is false) | 75 % |
 | Opening plan.dxf… (only with a drawing on the command line; the file name, not the path) | 80 % |
 | Starting Remote… (only where Options › OpenCAD2D › Other programs allows Remote) | 85 % |

@@ -49,6 +49,14 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void BothPointsOfADistanceGivenByTwoPoints_AreKept()
+        {
+            CadCommandSession session = Started("OFFSET", P(1, 1), P(4, 5), Esc, "LINE");
+
+            Assert.Equal(new[] { "4.0000,5.0000", "1.0000,1.0000" }, session.RecentInput);
+        }
+
+        [Fact]
         public void TwentyPoints_AreKept_TheOldestLeaving()
         {
             // AutoCAD 2021 (window): 25 points typed in one LINE list 25.0000,0.0000 down to 6.0000,0.0000, 20 rows.

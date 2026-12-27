@@ -80,6 +80,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>The plugins of the Plugins folder and the startup list load: 50 %.</summary>
         internal void Plugins() => Report("Loading plugins…", 50);
 
+        /// <summary>A plugin of the start begins to load: its own line at the plugins' place, 50 %.</summary>
+        /// <param name="name">The name of its file or folder.</param>
+        internal void Plugin(string name) => Report("Loading " + name + "…", 50);
+
         /// <summary>Python's commands are registered: 75 %.</summary>
         internal void Python() => Report("Preparing Python…", 75);
 

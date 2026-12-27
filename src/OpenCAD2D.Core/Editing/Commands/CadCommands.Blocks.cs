@@ -4385,10 +4385,12 @@ namespace OpenCAD2D
                     mark = c.Document.MarkGroup();
                     unapplied = false;
                 };
+                editing.Unapplied = () => unapplied;
 
                 bool asked = c.Session.Request("EATTEDIT", c.Document, request);
                 editing.Previewing = null;
                 editing.Applying = null;
+                editing.Unapplied = null;
 
                 if (!asked)
                 {

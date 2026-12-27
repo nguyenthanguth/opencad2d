@@ -684,8 +684,51 @@ namespace OpenCAD2D
             }
             else
             {
+                bool had = entity.HasContext(scale);
                 entity.AddContext(scale);
+
+                if (!had && entity is DxfDBText text && !text.IsDefaultAlignment)
+                {
+                    PlaceFirstPoint(text, scale);
+                }
             }
+        }
+
+        // The library gives a new scale of a TEXT the first point of the default's; AutoCAD 2021 places the words of the new
+        // height about the alignment point: HELLO 2.5 high in the middle of (100, 100) starts at (94.17, 98.75) at 1:1 and at
+        // (88.33, 97.5) at 1:2.
+        private static void PlaceFirstPoint(DxfDBText text, DxfAnnotationScale scale)
+        {
+            const string Marker = "AcDbAnnotScaleObjectContextData";
+            List<AnnotationScaleContextInfo> contexts = ReadAnnotationScaleContexts(text);
+            int added = contexts.FindIndex(c =>
+                string.Equals(c.ScaleHandle, scale.Handle, StringComparison.OrdinalIgnoreCase)
+            );
+            DxfAnnotationScale first = CadProperties.DefaultContextScale(text);
+
+            if (first == null || added < 0)
+            {
+                return;
+            }
+
+            double factor = first.Scale / scale.Scale;
+            Dictionary<int, string> values = ReadContextValues(contexts[added].Item, Marker, new[] { 10, 20, 11, 21 });
+
+            if (!values.ContainsKey(10) || !values.ContainsKey(11))
+            {
+                return;
+            }
+
+            for (int code = 10; code <= 20; code += 10)
+            {
+                double about = ContextNumber(values, code + 1, 0.0);
+                double moved = about + ((ContextNumber(values, code, 0.0) - about) * factor);
+                values[code] = moved.ToString("R", CultureInfo.InvariantCulture);
+            }
+
+            values.Remove(11);
+            values.Remove(21);
+            WriteContextValues(contexts[added].Item, Marker, values);
         }
 
         private static void ChangeScale(

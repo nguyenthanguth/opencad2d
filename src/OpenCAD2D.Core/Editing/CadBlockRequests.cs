@@ -683,6 +683,15 @@ namespace OpenCAD2D
         /// <summary>Gets or sets what the window's dialog was closed with, or Apply; Cancel until set.</summary>
         public CadDialogAction Action { get; set; }
 
+        /// <summary>
+        /// Gets whether something was typed, and shown, that neither <see cref="Apply"/> nor OK has kept: what Select block
+        /// takes back, so that the editor asks first. False for a request no command is editing.
+        /// </summary>
+        public bool HasUnapplied => Unapplied?.Invoke() ?? false;
+
+        /// <summary>What the command editing the INSERT answers <see cref="HasUnapplied"/> with; null for a request made by <see cref="Of"/>.</summary>
+        internal Func<bool> Unapplied { get; set; }
+
         /// <summary>What the command editing the INSERT does on <see cref="Preview"/>; null for a request made by <see cref="Of"/>.</summary>
         internal Action Previewing { get; set; }
 
