@@ -816,10 +816,11 @@ namespace OpenCAD2D
         private static IReadOnlyList<DxfEntity> TryExplodePieces(
             CadCommandContext c,
             DxfEntity entity,
-            IDictionary<string, string> styles
+            IDictionary<string, string> styles,
+            bool leavingSolids = false
         )
         {
-            if (LosesByExploding(c, entity))
+            if (!leavingSolids && LosesByExploding(c, entity))
             {
                 return null;
             }
@@ -854,14 +855,90 @@ namespace OpenCAD2D
                     : entity is DxfBlockReference reference ? CadConstructionGeometry.Exploded(reference, pieces)
                     : pieces;
             }
-            catch (NotSupportedException)
+            catch (NotSupportedException exception)
             {
+                // Of a solid, a region or a surface the library says why it is not broken, which "1 was not able to be
+                // exploded." does not.
+                if (IsSolidModel(entity))
+                {
+                    c.Write(exception.Message);
+                }
+
                 return null;
             }
             catch (InvalidOperationException)
             {
                 return null;
             }
+        }
+
+        /// <summary>Whether an object is held as ACIS data: a 3DSOLID, a REGION, a BODY or a surface.</summary>
+        private static bool IsSolidModel(DxfEntity entity) =>
+            entity is DxfUnknownEntity unknown && DxfUnknownEntity.IsAcisBody(unknown.DxfName);
+
+        /// <summary>
+        /// The solids, regions and surfaces of a block that exploding the reference cannot move, as it scales them unlike along
+        /// its axes; null where there is none, and where something else would be lost too. AutoCAD 2021's EXPLODE breaks what
+        /// else the block holds out of such a reference and leaves the solids in an INSERT of an anonymous block *E, and says
+        /// "Cannot explode that block." where the block holds nothing else.
+        /// </summary>
+        private static List<DxfEntity> SolidsHeld(CadCommandContext c, DxfEntity entity)
+        {
+            if (
+                !(entity is DxfBlockReference insert)
+                || insert is DxfMInsertBlock
+                || insert.BlockTableRecord == null
+                || IsUniformScale(insert, c.Session.Tolerance)
+                || CadArrays.Find(c.Database, insert) != null
+            )
+            {
+                return null;
+            }
+
+            Func<DxfEntity, bool> kept = CadConstructionGeometry.KeptByExploding(insert);
+            List<DxfEntity> solids = insert.BlockTableRecord.Where(e => IsSolidModel(e) && kept(e)).ToList();
+            return solids.Count > 0 && insert.LostByExplode((e, placing) => kept(e)).Values.Sum() == solids.Count
+                ? solids
+                : null;
+        }
+
+        /// <summary>
+        /// Puts the INSERT that keeps the solids of an exploded reference, placed and drawn as the reference was, of a new
+        /// anonymous block *E that holds them as the reference's block does.
+        /// </summary>
+        private static void AppendSolidsLeft(
+            CadEditScope s,
+            CadSpace space,
+            DxfBlockReference insert,
+            IReadOnlyList<DxfEntity> solids
+        )
+        {
+            var block = new DxfBlockTableRecord
+            {
+                Name = s.Database.BlockTable.FreeAnonymousName("*E"),
+                Origin = insert.BlockTableRecord.Origin,
+                MadeFlags = 1,
+            };
+            s.Database.BlockTable.AddAnonymous(block);
+
+            foreach (DxfEntity solid in solids)
+            {
+                block.AppendEntity((DxfEntity)solid.Clone());
+            }
+
+            var left = new DxfBlockReference(insert.Position, block)
+            {
+                Normal = insert.Normal,
+                Rotation = insert.Rotation,
+                ScaleFactors = insert.ScaleFactors,
+                Layer = insert.Layer,
+                Color = insert.Color,
+                Linetype = insert.Linetype,
+                LineWeight = insert.LineWeight,
+                LinetypeScale = insert.LinetypeScale,
+                Transparency = insert.Transparency,
+            };
+            s.Append(space, left);
         }
 
         /// <summary>
@@ -958,14 +1035,20 @@ namespace OpenCAD2D
         private static bool IsUniformPositiveScale(DxfBlockReference insert, Tolerance tolerance)
         {
             GeoVector3 s = insert.ScaleFactors;
+            return IsUniformScale(insert, tolerance) && s.X * s.Y * s.Z > 0.0;
+        }
+
+        /// <summary>Whether a block reference has equal absolute scale factors, none nought.</summary>
+        private static bool IsUniformScale(DxfBlockReference insert, Tolerance tolerance)
+        {
+            GeoVector3 s = insert.ScaleFactors;
             double ax = Math.Abs(s.X);
             double ay = Math.Abs(s.Y);
             double az = Math.Abs(s.Z);
             double tol = tolerance.EqualPoint;
             return ax > tol
                 && Math.Abs(ax - ay) <= tol * Math.Max(1.0, Math.Max(ax, ay))
-                && Math.Abs(ax - az) <= tol * Math.Max(1.0, Math.Max(ax, az))
-                && s.X * s.Y * s.Z > 0.0;
+                && Math.Abs(ax - az) <= tol * Math.Max(1.0, Math.Max(ax, az));
         }
 
         private static bool HasPolylineWidth(DxfEntity entity)
@@ -1115,6 +1198,12 @@ namespace OpenCAD2D
                     CadConstraints.Exploding held = entity is DxfBlockReference reference
                         ? CadConstraints.ReadExploded(s.Database, reference, ref pieces, added)
                         : null;
+
+                    // Before the pieces, as AutoCAD 2021 gives the INSERT of the solids left the earlier handle.
+                    if (SolidsHeld(c, entity) is List<DxfEntity> solids)
+                    {
+                        AppendSolidsLeft(s, space, (DxfBlockReference)entity, solids);
+                    }
 
                     foreach (DxfEntity piece in pieces)
                     {
@@ -1322,7 +1411,8 @@ namespace OpenCAD2D
                                 continue;
                             }
 
-                            if (cached.ContainsKey(handle))
+                            // A block of solids scaled unlike is taken and answered after Enter, as AutoCAD 2021 does.
+                            if (cached.ContainsKey(handle) || SolidsHeld(c, entity) != null)
                             {
                                 kept.Add(handle);
                                 continue;
@@ -1466,6 +1556,23 @@ namespace OpenCAD2D
                 if (cannotName != null)
                 {
                     c.Write("Cannot explode " + cannotName);
+                    continue;
+                }
+
+                if (SolidsHeld(c, entity) != null)
+                {
+                    IReadOnlyList<DxfEntity> others = TryExplodePieces(c, entity, styles, leavingSolids: true);
+
+                    if (others == null)
+                    {
+                        c.Write("Cannot explode that block.");
+                    }
+                    else
+                    {
+                        refused++;
+                        parts.Add(new KeyValuePair<string, IReadOnlyList<DxfEntity>>(handle, others));
+                    }
+
                     continue;
                 }
 

@@ -73,6 +73,29 @@ namespace OpenCAD2D.UnitTest
             return CadDocument.From(database, "blank.dxf");
         }
 
+        /// <summary><see cref="Blank"/> in inches (MEASUREMENT 0), for a test measured in AutoCAD 2021's imperial drawing.</summary>
+        public static CadDocument InchBlank()
+        {
+            CadDocument document = Blank();
+            document.Database.Measurement = DxfMeasurementValue.English;
+            return document;
+        }
+
+        /// <summary>A new drawing of R2013 in inches (MEASUREMENT 0).</summary>
+        public static DxfDatabase Inches() => new DxfDatabase("AC1027") { Measurement = DxfMeasurementValue.English };
+
+        /// <summary>
+        /// The drawing with no MEASUREMENT in its header, as another program may write a DXF, which AutoCAD 2021 reads as
+        /// inches.
+        /// </summary>
+        public static DxfDatabase NoMeasurement(DxfDatabase database)
+        {
+            string text = database.ToText().Replace("\r\n", "\n");
+            string left = System.Text.RegularExpressions.Regex.Replace(text, @" *9\n\$MEASUREMENT\n *70\n *\d+\n", "");
+            Assert.NotEqual(text, left);
+            return DxfDatabase.Parse(left);
+        }
+
         /// <summary>
         /// Gives the text style Standard a font no machine has, for a test whose words no font is to measure. Its own, txt, is
         /// no such font where AutoCAD has put its txt.ttf into Windows Fonts: GeometryHelper then measures a txt.shx it does

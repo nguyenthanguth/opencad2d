@@ -1050,6 +1050,23 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The transformation that places the attribute of a definition of the block of an INSERT, for
+        /// <c>DxfAttributeReference.SetAttributeFromBlock</c>. A reference that mirrors, one or three of its scales
+        /// negative, mirrors the words of its attributes, as AutoCAD 2021's INSERT and ATTSYNC do, where the library alone
+        /// keeps them readable, as AutoCAD's <c>SetAttributeFromBlock</c> does: mirrored first across the plane the flat
+        /// words lie in, which leaves them where they are, the placing is a turn and no mirror, so no words are turned over
+        /// and they come out seen from below (normal 0, 0, -1).
+        /// </summary>
+        private static GeoTransform3 AttributePlacing(DxfBlockReference insert, DxfAttributeDefinition definition)
+        {
+            GeoVector3 scales = insert.ScaleFactors;
+            return scales.X * scales.Y * scales.Z < 0.0
+                ? insert.BlockTransform
+                    * GeoTransform3.Mirror(new GeoPlane3(definition.Position, new GeoVector3(0.0, 0.0, 1.0)))
+                : insert.BlockTransform;
+        }
+
+        /// <summary>
         /// Gives an INSERT just placed its attributes: an ATTRIB for each definition of its block that is not constant, in
         /// the order of the block, filled from the definition as AutoCAD fills one, with the value given or the default; one of a
         /// definition on layer 0 takes the INSERT's layer, as AutoCAD's does.
@@ -1067,7 +1084,7 @@ namespace OpenCAD2D
             foreach (DxfAttributeDefinition definition in Definitions(record))
             {
                 var attribute = new DxfAttributeReference();
-                attribute.SetAttributeFromBlock(definition, insert.BlockTransform);
+                attribute.SetAttributeFromBlock(definition, AttributePlacing(insert, definition));
 
                 if (values != null && i < values.Count && values[i] != null)
                 {
@@ -1461,6 +1478,8 @@ namespace OpenCAD2D
                 Options = true,
                 Explode = explode,
                 StarExplode = explode,
+                // *file leaves no definition named after the file, as AutoCAD 2021's INSERT leaves none.
+                DropDefinition = explode && file != null,
             };
 
             // REpeat places the block again and again, its units said once, until Enter is given at the insertion point.
@@ -1503,6 +1522,9 @@ namespace OpenCAD2D
 
             /// <summary>Whether the block was named with a leading '*' in -INSERT, omitting Units and insertion-point options and asking a positive XYZ scale.</summary>
             public bool StarExplode { get; set; }
+
+            /// <summary>Whether the block was brought from a file to be exploded, and goes again once its pieces are placed.</summary>
+            public bool DropDefinition { get; set; }
 
             /// <summary>Whether the block is placed again by REpeat, its units already said.</summary>
             public bool Again { get; set; }
@@ -1856,7 +1878,9 @@ namespace OpenCAD2D
         {
             try
             {
-                return CadDrawingFile.Open(file);
+                DxfDatabase other = CadDrawingFile.Open(file);
+                SayUnread(c, other, file);
+                return other;
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -1869,6 +1893,15 @@ namespace OpenCAD2D
             {
                 c.Write("Cannot read " + file + ": " + exception.Message);
                 return null;
+            }
+        }
+
+        /// <summary>Says what reading another drawing's file left out of it (<see cref="DxfDatabase.Unread"/>).</summary>
+        private static void SayUnread(CadCommandContext c, DxfDatabase other, string file)
+        {
+            foreach (string line in CadReadLoss.Sentences(other, CadSettingsFile.FileNameOf(file)))
+            {
+                c.Write(line);
             }
         }
 
@@ -2575,6 +2608,11 @@ namespace OpenCAD2D
                 if (held != null)
                 {
                     CadConstraints.WriteExploded(s, space, new[] { held });
+                }
+
+                if (placing.DropDefinition && block.GetBlockReferences(true).Count == 0)
+                {
+                    block.Erase();
                 }
 
                 RedrawExplodedDimensions(s.Database, explodedDimensions);
@@ -5594,7 +5632,6 @@ namespace OpenCAD2D
         {
             List<DxfAttributeReference> old = insert.AttributeCollection.ToList();
             var taken = new bool[old.Count];
-            GeoTransform3 transform = insert.BlockTransform;
             int last = -1;
             bool appending = false;
 
@@ -5631,14 +5668,14 @@ namespace OpenCAD2D
                 {
                     attribute = old[at];
                     last = at;
-                    attribute.SetAttributeFromBlock(definition, transform);
+                    attribute.SetAttributeFromBlock(definition, AttributePlacing(insert, definition));
                 }
                 else
                 {
                     appending = true;
                     attribute = new DxfAttributeReference();
                     made = true;
-                    attribute.SetAttributeFromBlock(definition, transform);
+                    attribute.SetAttributeFromBlock(definition, AttributePlacing(insert, definition));
                 }
 
                 if (value != null)

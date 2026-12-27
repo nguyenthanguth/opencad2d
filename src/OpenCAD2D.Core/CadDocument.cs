@@ -801,17 +801,11 @@ namespace OpenCAD2D
             bool asStored = false
         )
         {
-            DxfDatabase database;
             bool isDwg;
-            IReadOnlyList<string> lost;
-
-            using (var loss = new CadReadLoss())
-            {
-                database = asStored
-                    ? CadDrawingFile.OpenAsStored(path, progress, cancellationToken, out isDwg)
-                    : CadDrawingFile.Open(path, progress, cancellationToken, out isDwg);
-                lost = loss.Sentences();
-            }
+            DxfDatabase database = asStored
+                ? CadDrawingFile.OpenAsStored(path, progress, cancellationToken, out isDwg)
+                : CadDrawingFile.Open(path, progress, cancellationToken, out isDwg);
+            IReadOnlyList<string> lost = CadReadLoss.Sentences(database);
 
             // A DXF's header values left out read as AutoCAD's own drawing has them; a DWG's header is whole.
             if (!isDwg)
@@ -838,7 +832,7 @@ namespace OpenCAD2D
 
             // What the conversion of a drawing of R12 said is told with what could not be read.
             lost = lost.Concat(CadR12.Sentences(database)).ToArray();
-            var document = new CadDocument(WithHandles(database), fileName, hasPath);
+            var document = new CadDocument(WithHandles(database, cancellationToken), fileName, hasPath);
             document.ReadLosses = lost.Concat(CadSolids.Opened(document.Database, cancellationToken)).ToArray();
 
             // AutoCAD 2021 measures a fitted or aligned TEXT of a DXF anew on opening it, and saves what it measured.

@@ -4,6 +4,37 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** EXPLODE breaks 3D solids, as AutoCAD 2021 does: flat faces into REGIONs, curved ones into SURFACEs, with the
+solid's layer, colour, linetype and lineweight. Of a block scaled unlike along its axes that holds solids, what else it holds
+comes out and the solids stay in an anonymous block `*E`; one that holds solids alone says `Cannot explode that block.`.
+
+**NEW.** STLOUT and EXPORT of Lithography write 3D solids to a binary or text STL file, with AutoCAD's prompts, moved to the
+positive side as AutoCAD moves them. FACETRES (0.01 to 10, kept in a DWG) says how fine.
+
+**FIXED.** A region edged by a spline is drawn, picked, stretched and snapped to by its edges; it was not shown at all.
+
+**CHANGED.** SPLINEDIT Close and Properties' Closed close a spline of control points as AutoCAD 2021 does, the curve kept and
+one span added; the spline was made periodic and its curve changed.
+
+**CHANGED.** A font file in the folder of the drawing is found, as AutoCAD 2021 finds it: an SHX or TrueType file, and a
+typeface by its family, drawn and measured from there before the font folders.
+
+**FIXED.** -INSERT and ATTSYNC of a reference with a negative scale mirror its attributes' words, as AutoCAD 2021 does.
+
+**FIXED.** `setpropertyvalue` and `vla-put-Rotation` refuse the Rotation of aligned and fitted words, which AutoCAD has read
+only; it was taken and ignored.
+
+**FIXED.** Backwards and upside-down aligned and fitted words of a DXF are fitted on opening, as AutoCAD 2021 fits them.
+
+**FIXED.** `-INSERT *file` leaves no block definition of the file's name.
+
+**FIXED.** INSERT and XATTACH of a DWG say what of it could not be read: `1 object of part.dwg could not be read (damaged 1).`
+
+**FIXED.** Esc answers at once while a drawing of no handles is given them on opening; it could wait 2 seconds on a drawing
+of 1,000,000 lines.
+
+**CHANGED.** Undo steps take less memory to make: the chunk that holds the changed records is used up before another is made.
+
 **FIXED.** A constraint asked again on the same objects is answered `The constraint already exists on the selected objects.`,
 as AutoCAD 2021 answers it; it was refused as over-constraining, or added twice. Between objects held by fixes GCHORIZONTAL,
 GCVERTICAL, GCPARALLEL, GCPERPENDICULAR, GCCOLLINEAR, GCCONCENTRIC, GCTANGENT and GCEQUAL (of lines fixed whole GCEQUAL is

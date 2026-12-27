@@ -52,7 +52,7 @@ namespace OpenCAD2D.UnitTest
             // (probe GHCMU1: Database.DxfIn of such a file gives English, of one with $MEASUREMENT 1 gives Metric), so Reset
             // puts back the imperial list there, not the metric one.
             // The drawing's unit is none, as a header with no INSUNITS has it: a metric unit would take the metric list.
-            CadDocument document = Blank();
+            CadDocument document = CadDocument.From(NoMeasurement(Blank().Database), "blank.dxf");
             document.Database.Insunits = DxfUnits.Undefined;
             Assert.Null(document.Database.GetHeader("$MEASUREMENT"));
             CadCommandSession session = Session(document);

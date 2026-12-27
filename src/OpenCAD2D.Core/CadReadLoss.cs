@@ -2,38 +2,31 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
-using System.Text.RegularExpressions;
+using System.Linq;
 using GeometryHelper;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
     /// <summary>
-    /// What the DWG reader left out of the one file read between making this and disposing of it, on this thread, in the
-    /// sentences the command line writes. The reader tells it only to <see cref="GeometryHelperLog"/>, on the thread that
-    /// reads, before it returns, so what a thread hears is of its own file, however many are read at once. It is heard at
-    /// <see cref="Trace"/>, where the default writer of the log and the app's both write; a host whose writer does not is
-    /// told nothing.
+    /// What a read left out of a drawing, in the sentences the command line writes, from <see cref="DxfDatabase.Unread"/>.
+    /// Made and disposed of round an edit, it also hears what a dynamic block reshaped meanwhile on this thread lost, which the
+    /// library tells only to <see cref="GeometryHelperLog"/>. It is heard at <see cref="Trace"/>, where the default writer of
+    /// the log and the app's both write; a host whose writer does not is told nothing.
     /// </summary>
     internal sealed class CadReadLoss : IDisposable
     {
-        private const string Broken = "DwgReader: ";
-        private const string BrokenEnd = " broken objects were left out";
-        private const string Types = "DwgReader: types that are not read yet were left out:";
-        private const string LeftOut = " left out";
-        private const string DataStore = "DwgReader: the data store of the ACIS data was left out";
-
         // What the library says of a dynamic block reshaped without the entities of its definition that are not read.
         private const string Reshape = "Entities of the DWG that are not read are not in the reshaped block ";
+
+        // How Unread words a type that is not read, and the name it gives the data of the 3D solids.
+        private const string NotReadYet = "its type is not read yet";
+        private const string DataStore = "ACDSDATA";
 
         [ThreadStatic]
         private static CadReadLoss _hearing;
 
         private readonly CadReadLoss _outer;
-        private readonly List<string> _types = new List<string>();
-        private int _count;
-        private int _broken;
-        private bool _solids;
-        private readonly List<string> _others = new List<string>();
         private readonly List<string> _reshaped = new List<string>();
 
         static CadReadLoss() => Trace.Listeners.Add(new Listener());
@@ -69,114 +62,110 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The sentences of what was lost; empty where the file was read whole.</summary>
-        public IReadOnlyList<string> Sentences()
+        /// <summary>
+        /// The sentences of what reading a drawing lost; empty where it was read whole. Of the drawing opened itself the
+        /// sentences say what saving over the file loses; of another one read into it, named by <paramref name="other"/>,
+        /// they say only what could not be read.
+        /// </summary>
+        /// <param name="database">The drawing read.</param>
+        /// <param name="other">The name of the other file, null for the drawing opened.</param>
+        /// <returns>The sentences.</returns>
+        public static IReadOnlyList<string> Sentences(DxfDatabase database, string other = null) =>
+            Sentences(
+                database.Unread.Select(u => (u.ObjectType, u.Reason)),
+                database.BrokenObjects.Values.Sum(),
+                other
+            );
+
+        /// <summary>
+        /// The sentences for a drawing <c>Recover</c> read, whose broken objects the report lists as lost data, one for each
+        /// handle, where the drawing opened counts them in <see cref="DxfDatabase.BrokenObjects"/>.
+        /// </summary>
+        /// <param name="database">The drawing recovered.</param>
+        /// <param name="report">The report of the recovery.</param>
+        /// <returns>The sentences.</returns>
+        public static IReadOnlyList<string> Sentences(DxfDatabase database, DxfRepairReport report) =>
+            Sentences(
+                database.Unread.Select(u => (u.ObjectType, u.Reason)),
+                report
+                    .Repairs.Where(r =>
+                        r.Kind == DxfRepairKind.LostData && r.Handle != null && r.ObjectType != DataStore
+                    )
+                    .Select(r => r.Handle)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Count()
+            );
+
+        /// <summary>The sentences for the entries of <see cref="DxfDatabase.Unread"/> and the count of broken objects.</summary>
+        /// <param name="unread">The kind and the reason of each entry.</param>
+        /// <param name="broken">How many objects were broken.</param>
+        /// <param name="other">The name of the other file, null for the drawing opened.</param>
+        /// <returns>The sentences.</returns>
+        internal static IReadOnlyList<string> Sentences(
+            IEnumerable<(string Type, string Reason)> unread,
+            int broken,
+            string other = null
+        )
         {
+            var types = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            bool solids = false;
+
+            foreach ((string type, string reason) in unread)
+            {
+                if (type == DataStore)
+                {
+                    solids = true;
+                }
+                else if (reason.StartsWith(NotReadYet, StringComparison.Ordinal))
+                {
+                    string name = string.IsNullOrEmpty(type) ? "unnamed" : type;
+                    types.TryGetValue(name, out int held);
+                    types[name] = held + 1;
+                }
+            }
+
             var said = new List<string>();
-            int count = _count + _broken;
+            int count = types.Values.Sum() + broken;
+            string drawing = other ?? "this drawing";
 
             if (count > 0)
             {
-                var kinds = new List<string>(_types);
+                List<string> kinds = types
+                    .Select(kind => kind.Key + " " + kind.Value.ToString(CultureInfo.InvariantCulture))
+                    .ToList();
 
-                if (_broken > 0)
+                if (broken > 0)
                 {
-                    kinds.Add("damaged " + _broken.ToString(CultureInfo.InvariantCulture));
+                    kinds.Add("damaged " + broken.ToString(CultureInfo.InvariantCulture));
                 }
 
                 said.Add(
                     count.ToString(CultureInfo.InvariantCulture)
                         + (count == 1 ? " object" : " objects")
-                        + " of this drawing could not be read ("
+                        + " of "
+                        + drawing
+                        + " could not be read ("
                         + string.Join(", ", kinds)
-                        + "). Saving the drawing over the file loses "
-                        + (count == 1 ? "it." : "them.")
+                        + ")."
+                        + (
+                            other != null
+                                ? ""
+                                : " Saving the drawing over the file loses " + (count == 1 ? "it." : "them.")
+                        )
                 );
             }
 
-            if (_solids)
+            if (solids)
             {
                 said.Add(
-                    "The data of this drawing's 3D solids could not be read. Saving the drawing over the file loses it."
+                    "The data of "
+                        + (other == null ? "this drawing's" : other + "'s")
+                        + " 3D solids could not be read."
+                        + (other != null ? "" : " Saving the drawing over the file loses it.")
                 );
-            }
-
-            foreach (string other in _others)
-            {
-                said.Add(other.TrimEnd('.') + ". Saving the drawing over the file loses it.");
             }
 
             return said;
-        }
-
-        private void Hear(string line)
-        {
-            int reshape = line.IndexOf(Reshape, StringComparison.Ordinal);
-
-            if (reshape >= 0)
-            {
-                Add(line.Substring(reshape));
-                return;
-            }
-
-            int types = line.IndexOf(Types, StringComparison.Ordinal);
-
-            if (types >= 0)
-            {
-                // " NAME count" for each type, a name with spaces in it among them.
-                bool told = false;
-
-                foreach (Match pair in Regex.Matches(line.Substring(types + Types.Length), @"(.+?) (\d+)(?= |$)"))
-                {
-                    if (
-                        int.TryParse(
-                            pair.Groups[2].Value,
-                            NumberStyles.None,
-                            CultureInfo.InvariantCulture,
-                            out int count
-                        )
-                    )
-                    {
-                        string name = pair.Groups[1].Value.Trim();
-                        _types.Add((name.Length == 0 ? "unnamed" : name) + " " + pair.Groups[2].Value);
-                        _count += count;
-                        told = true;
-                    }
-                }
-
-                if (told)
-                {
-                    return;
-                }
-            }
-
-            if (line.IndexOf(DataStore, StringComparison.Ordinal) >= 0)
-            {
-                _solids = true;
-                return;
-            }
-
-            int end = line.IndexOf(BrokenEnd, StringComparison.Ordinal);
-            int start = line.IndexOf(Broken, StringComparison.Ordinal);
-
-            if (
-                start >= 0
-                && end > start
-                && int.TryParse(
-                    line.Substring(start + Broken.Length, end - start - Broken.Length),
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out int broken
-                )
-            )
-            {
-                _broken += broken;
-            }
-            else if (start >= 0 && line.IndexOf(LeftOut, StringComparison.Ordinal) > start)
-            {
-                // A loss worded in a way not known here is given as the reader words it.
-                _others.Add(line.Substring(start + Broken.Length));
-            }
         }
 
         private sealed class Listener : TraceListener
@@ -189,7 +178,12 @@ namespace OpenCAD2D
             {
                 if (category == GeometryHelperLog.TraceCategory && message != null)
                 {
-                    _hearing?.Hear(message);
+                    int reshape = message.IndexOf(Reshape, StringComparison.Ordinal);
+
+                    if (reshape >= 0)
+                    {
+                        _hearing?.Add(message.Substring(reshape));
+                    }
                 }
             }
         }

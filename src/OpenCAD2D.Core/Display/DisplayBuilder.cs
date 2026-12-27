@@ -4264,6 +4264,11 @@ namespace OpenCAD2D
                             Draw(part, frame, list, handle, shown);
                         }
                     }
+                    else
+                    {
+                        // One the library gives no loops of, as a region edged by a spline, is drawn by its edges, as a solid.
+                        DrawSolid(region, frame, list, style, handle, layerName);
+                    }
 
                     return;
                 case DxfTolerance tolerance:
@@ -6911,12 +6916,7 @@ namespace OpenCAD2D
 
         private void MeasureFit(DxfDBText text, FitMeasure measure)
         {
-            if (
-                text.IsDefaultAlignment
-                || text.IsMirroredInX
-                || text.IsMirroredInY
-                || IsVerticalShx(Style(measure.StyleName))
-            )
+            if (text.IsDefaultAlignment || IsVerticalShx(Style(measure.StyleName)))
             {
                 return;
             }
@@ -6946,6 +6946,10 @@ namespace OpenCAD2D
                 {
                     fitted.VerticalMode = DxfTextVerticalMode.TextBase;
                 }
+
+                // AutoCAD 2021 fits backwards and upside-down words too: their width is that of the words read straight.
+                fitted.IsMirroredInX = false;
+                fitted.IsMirroredInY = false;
 
                 if (fitted.IsMeasured)
                 {

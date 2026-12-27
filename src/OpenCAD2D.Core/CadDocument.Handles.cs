@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -26,18 +28,43 @@ namespace OpenCAD2D
         /// in the order of the file, with <c>$HANDSEED</c> above them and, in a drawing of R12, <c>$HANDLING</c> 1, so that an
         /// entity added later is given one too. The document picks, snaps and edits by handle, and an undo reads the drawing
         /// back from its saved bytes, so the handles must be written to hold across it; the drawing is read anew with them,
-        /// and saved with them, as AutoCAD saves it. A drawing that writes handles is given back as it is.
+        /// and saved with them, as AutoCAD saves it. A drawing that writes handles is given back as it is. Stopped by
+        /// <paramref name="stop"/> at once, the drawing left behind.
         /// </summary>
-        private static DxfDatabase WithHandles(DxfDatabase database)
+        private static DxfDatabase WithHandles(DxfDatabase database, CancellationToken stop = default)
         {
             if (database.File.IsDetached || database.File.WritesHandles)
             {
                 return database;
             }
 
+            if (!stop.CanBeCanceled)
+            {
+                return AddHandles(database, stop);
+            }
+
+            // Some steps, as the text split into its lines, take longer than an Esc may wait: they are waited for on a thread
+            // of their own, which a stop leaves to end by itself. The drawing is this read's alone.
+            Task<DxfDatabase> adding = Task.Run(() => AddHandles(database, stop), stop);
+
+            try
+            {
+                adding.Wait(stop);
+            }
+            catch (AggregateException)
+            {
+                // Thrown again below as it was.
+            }
+
+            return adding.GetAwaiter().GetResult();
+        }
+
+        private static DxfDatabase AddHandles(DxfDatabase database, CancellationToken stop)
+        {
             var raw = new MemoryStream();
             // The drawing as it is: a save would put in what AutoCAD needs, which opening a drawing does not.
-            database.SaveState(raw);
+            database.SaveState(raw, stop);
+            stop.ThrowIfCancellationRequested();
             Encoding latin = Encoding.GetEncoding(28591);
             string text = latin.GetString(raw.GetBuffer(), 0, (int)raw.Length);
             string newline = text.Contains("\r\n") ? "\r\n" : "\n";
@@ -55,6 +82,11 @@ namespace OpenCAD2D
 
             for (int i = 0; i + 1 < lines.Length; i += 2)
             {
+                if ((i & 0xFFFF) == 0)
+                {
+                    stop.ThrowIfCancellationRequested();
+                }
+
                 string code = lines[i].Trim();
                 string value = lines[i + 1].Trim();
 
@@ -144,6 +176,11 @@ namespace OpenCAD2D
 
             for (int i = 0; i < lines.Length; i++)
             {
+                if ((i & 0xFFFF) == 0)
+                {
+                    stop.ThrowIfCancellationRequested();
+                }
+
                 made.Append(lines[i]);
 
                 if (i < lines.Length - 1)
@@ -210,7 +247,9 @@ namespace OpenCAD2D
                 }
             }
 
-            DxfDatabase read = DxfDatabase.Open(new MemoryStream(latin.GetBytes(made.ToString())));
+            stop.ThrowIfCancellationRequested();
+            byte[] bytes = latin.GetBytes(made.ToString());
+            DxfDatabase read = DxfDatabase.Open(bytes, bytes.Length, stop);
 
             // The drawing is of the file it was read from: an external reference beside it is looked for there.
             read.Filename = database.Filename;

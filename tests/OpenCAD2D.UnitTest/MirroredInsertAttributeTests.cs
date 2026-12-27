@@ -9,9 +9,9 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// The words of an attribute stay readable in an INSERT with a negative factor, as AutoCAD 2021's -INSERT and ATTSYNC make
-    /// them: on the normal +Z, centred on the mirrored point. GeometryHelper 15.0.0 before its release gave them the normal
-    /// -Z and stood centred ones a length of the words aside.
+    /// An INSERT with a negative factor mirrors the words of its attributes, as AutoCAD 2021's -INSERT and ATTSYNC commands
+    /// make them (accoreconsole): on the normal -Z, centred on the mirrored point, which is not how its
+    /// <c>SetAttributeFromBlock</c> fills one.
     /// </summary>
     public class MirroredInsertAttributeTests
     {
@@ -50,7 +50,7 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         [InlineData("-1", "1", 96, 11)]
         [InlineData("1", "-1", 104, -11)]
-        public void ACentredAttribute_IsReadableAndStandsOnItsMirroredPoint(string x, string y, double atX, double atY)
+        public void ACentredAttribute_IsMirroredAndStandsOnItsMirroredPoint(string x, string y, double atX, double atY)
         {
             double before = Inserted(Session(Drawing()), "1", "1").Position.X - 104;
             Assert.True(before < -1, "the words are measured: " + before);
@@ -62,11 +62,13 @@ namespace OpenCAD2D.UnitTest
 
             void Check(DxfAttributeReference attribute)
             {
-                Assert.Equal(1.0, attribute.Normal.Z, 9);
-                Assert.Equal(0.0, attribute.Rotation, 9);
+                // Seen from below: x of the words' own plane runs towards -x, so the points are written with x turned.
+                Assert.Equal(-1.0, attribute.Normal.Z, 9);
+                Assert.Equal(y == "1" ? 0.0 : Math.PI, attribute.Rotation, 9);
                 Assert.Equal(atX, attribute.AlignmentPoint.X, 6);
                 Assert.Equal(atY, attribute.AlignmentPoint.Y, 6);
-                Assert.Equal(before, attribute.Position.X - atX, 6);
+                // Centred: the words start half their length before the point, along the way they run.
+                Assert.Equal(-before, Math.Abs(attribute.Position.X - atX), 6);
                 Assert.Equal(atY, attribute.Position.Y, 6);
             }
         }

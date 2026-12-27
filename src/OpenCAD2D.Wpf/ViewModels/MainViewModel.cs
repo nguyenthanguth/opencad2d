@@ -3533,7 +3533,10 @@ namespace OpenCAD2D.Wpf
                     OnEtransmitSetupsRequested(e);
                     break;
                 case "ETRANSMITRUN":
-                    OnEtransmitRunRequested(e);
+                    OnStoppableRunRequested(e, "Creating the transmittal");
+                    break;
+                case "STLOUTRUN":
+                    OnStoppableRunRequested(e, "Writing the STL file");
                     break;
                 case "PDFIMPORTRUN":
                     OnPdfImportRunRequested(e);
@@ -3556,6 +3559,7 @@ namespace OpenCAD2D.Wpf
                 case "WMFIN":
                 case "WMFOUT":
                 case "PSOUT":
+                case "STLOUT":
                 case "SVGOUT":
                 case "DXFOUT":
                     OnExportFileRequested(e);

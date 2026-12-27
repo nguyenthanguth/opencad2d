@@ -1009,7 +1009,7 @@ namespace OpenCAD2D.UnitTest
         #region Close and Open of control points
 
         [Fact]
-        public void Close_OfAControlPointSpline_MakesAutoCadsPeriodicFormOfItsPoints_AndOpenGivesThemBackWithUniformKnots()
+        public void Close_OfAControlPointSpline_AddsOneSpanFromItsEndBackToItsStart_AsAutoCadDoes()
         {
             CadDocument document = Blank();
             DxfSpline spline = Probe(document);
@@ -1017,121 +1017,84 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "C");
 
             Assert.True(spline.Closed);
-            Assert.True(spline.IsPeriodic);
-            Matches(
-                spline,
-                new[]
-                {
-                    36.11111111111112,
-                    37.77777777777778,
-                    40.0,
-                    0.0,
-                    3.333333333333333,
-                    10.0,
-                    20.0,
-                    30.0,
-                    34.44444444444445,
-                    36.11111111111112,
-                },
-                new[]
-                {
-                    6.666666666666666,
-                    3.809523809523809,
-                    0.0,
-                    0.0,
-                    5.714285714285712,
-                    17.14285714285714,
-                    -8.571428571428569,
-                    17.14285714285714,
-                    9.523809523809523,
-                    6.666666666666666,
-                },
-                new[] { 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 7.0, 7.0, 7.0 }
-            );
-
-            Run(session, "O");
-            Assert.False(spline.Closed);
             Assert.False(spline.IsPeriodic);
+            // The records AutoCAD 2021 wrote (accoreconsole): the curve it had and three more control points.
             Matches(
                 spline,
-                new[] { 0.0, 3.333333333333333, 10.0, 20.0, 30.0, 36.66666666666666, 40.0 },
+                new[] { 0.0, 3.333333, 10.0, 20.0, 30.0, 36.666667, 40.0, 42.828427, -2.828427, 0.0 },
+                new[] { 0.0, 5.714286, 17.142857, -8.571429, 17.142857, 5.714286, 0.0, -4.848732, -4.848732, 0.0 },
                 new[]
                 {
                     0.0,
-                    5.714285714285712,
-                    17.14285714285714,
-                    -8.571428571428569,
-                    17.14285714285714,
-                    5.714285714285713,
                     0.0,
-                },
-                new[] { 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0, 4.0, 4.0 }
+                    0.0,
+                    0.0,
+                    14.142136,
+                    28.284271,
+                    42.426407,
+                    56.568542,
+                    56.568542,
+                    56.568542,
+                    96.568542,
+                    96.568542,
+                    96.568542,
+                    96.568542,
+                }
             );
         }
 
         [Fact]
-        public void Close_OfAControlPointSpline_OfUnequalKnots_TakesUniformOnesAsAutoCadDid()
+        public void Close_OfAControlPointSpline_OfUnequalKnots_KeepsThem_AndOpenTakesTheSpanOff()
         {
             CadDocument document = Blank();
             DxfSpline spline = Fit(document, 0, 0, 5, 10, 20, 0, 30, 15, 50, 0);
             spline.PurgeFitData();
             CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "C");
+            double[] x = { 0.0, 1.300502, 4.698, 22.316969, 29.39668, 42.428341, 50.0, 53.634396, -1.395845, 0.0 };
+            double[] y = { 0.0, 4.804102, 17.354585, -11.048729, 27.076658, 9.950592, 0.0, -4.776284, -5.156303, 0.0 };
 
             Matches(
                 spline,
+                x,
+                y,
                 new[]
                 {
-                    41.51834051842167,
-                    44.95222714125155,
-                    50.0,
-                    0.0,
-                    1.300501786969027,
-                    4.697999695671485,
-                    22.31696863777824,
-                    29.39668026302076,
-                    38.08445389559181,
-                    41.51834051842167,
-                },
-                new[]
-                {
-                    11.14650434972958,
-                    6.63372801616133,
                     0.0,
                     0.0,
-                    4.804101776696287,
-                    17.35458490794947,
-                    -11.04872935401213,
-                    27.07665800140949,
-                    15.65928068329783,
-                    11.14650434972958,
-                },
-                new[] { 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 7.0, 7.0, 7.0 }
+                    0.0,
+                    0.0,
+                    11.180340,
+                    29.208096,
+                    47.235853,
+                    72.235853,
+                    72.235853,
+                    72.235853,
+                    122.235853,
+                    122.235853,
+                    122.235853,
+                    122.235853,
+                }
             );
 
             Run(session, "O");
             Matches(
                 spline,
+                x.Take(7).ToArray(),
+                y.Take(7).ToArray(),
                 new[]
                 {
                     0.0,
-                    1.300501786969027,
-                    4.697999695671485,
-                    22.31696863777824,
-                    29.39668026302076,
-                    42.42834071187733,
-                    50.0,
-                },
-                new[]
-                {
                     0.0,
-                    4.804101776696287,
-                    17.35458490794947,
-                    -11.04872935401213,
-                    27.07665800140949,
-                    9.950592024241995,
                     0.0,
-                },
-                new[] { 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0, 4.0, 4.0 }
+                    0.0,
+                    11.180340,
+                    29.208096,
+                    47.235853,
+                    72.235853,
+                    72.235853,
+                    72.235853,
+                    72.235853,
+                }
             );
             Run(session, "U");
             Assert.True(((DxfSpline)document.FindEntity(spline.Handle)).Closed);
@@ -1146,9 +1109,9 @@ namespace OpenCAD2D.UnitTest
             spline.SetWeightAt(1, 2.0);
             CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "C");
             Assert.True(spline.IsRational);
-            Assert.True(spline.IsPeriodic);
+            Assert.True(spline.Closed);
             Run(session, "O");
-            Assert.False(spline.IsPeriodic);
+            Assert.False(spline.Closed);
             Assert.Equal(2.0, spline.WeightAt(1), 9);
             Assert.Equal(1.0, spline.WeightAt(0), 9);
             Assert.Equal(7, spline.NumControlPoints);

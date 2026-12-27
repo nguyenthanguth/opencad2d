@@ -145,5 +145,29 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(3, one.BlocksSharedWith(two));
             Assert.Equal(4, two.BlocksSharedWith(one));
         }
+
+        [Fact]
+        public void AWriteKeptWhereItLies_LeavesTheRestOfTheChunkToTheShortWritesAfterIt()
+        {
+            byte[] one = Enumerable.Repeat((byte)1, 10).ToArray();
+            byte[] kept = Enumerable.Repeat((byte)2, SavedSlices.Share).ToArray();
+            byte[] two = Enumerable.Repeat((byte)3, 10).ToArray();
+            var saved = new SavedSlices();
+
+            saved.Write(one, 0, one.Length);
+            saved.Write(kept, 0, kept.Length);
+            saved.Write(two, 0, two.Length);
+            saved.Complete();
+
+            Assert.Equal(3, saved.SliceCount);
+            saved.Get(0, out byte[] first, out _, out _);
+            saved.Get(2, out byte[] last, out int start, out int count);
+            Assert.Same(first, last);
+            Assert.Equal(10, start);
+            Assert.Equal(10, count);
+            var back = new MemoryStream();
+            saved.WriteTo(back, 0, (int)saved.Length);
+            Assert.Equal(one.Concat(kept).Concat(two), back.ToArray());
+        }
     }
 }
