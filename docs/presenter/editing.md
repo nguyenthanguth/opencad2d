@@ -5990,6 +5990,12 @@ A HELIX of a DXF or DWG file is drawn as its spline (there is no HELIX command).
   -26.565 degrees here), Base Radius, Top Radius, Counterclockwise, Constrain (Turn Height, Turns or Height), Total length,
   Start and End. Turns set to 5 keeps the height of 40 where Constrain is Turns; with Turn Height it keeps 13.33 a turn.
   `entmod` of the helix's own groups stores them and leaves the spline as it was, as AutoCAD 2021 does.
+  A Height below nought turns the axis round and is that high the other way: -5 makes this one 5 high down the Z axis.
+  An axis set by `setpropertyvalue` is kept of length one, (1, 1, 1) as (0.5774, 0.5774, 0.5774), and the helix is made
+  again about it at once, starting in the plane of its base at (20, -10, -10); AutoCAD 2021 draws the old curve until
+  another value is set.
+- **AREA** and `vlax-curve-getArea` take a flat one, closed by the chord: 4084.07 from radius 30 to 10 in 3 turns (AutoCAD
+  2021 says 4080.55). A raised one has no area.
 - **EXPLODE** makes its SPLINE. **OFFSET** takes a flat one (height 0) and makes a SPLINE; a raised one is refused:
   `Cannot offset that object.` **BLEND** joins it to another curve. TRIM, EXTEND and EXTRIM cut and reach by it.
 - It is not itself broken, trimmed, extended, lengthened, filleted, chamfered or reversed here, and the command says so

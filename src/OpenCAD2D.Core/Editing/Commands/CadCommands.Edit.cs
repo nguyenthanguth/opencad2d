@@ -830,7 +830,8 @@ namespace OpenCAD2D
                 // A helix is its spline, raised or flat, as AutoCAD 2021 explodes it.
                 if (entity is DxfHelix helix)
                 {
-                    return new DxfEntity[] { helix.Spline };
+                    // A record that holds no spline has nothing to leave in its place.
+                    return CadHelix.Ends(helix).Count > 0 ? new DxfEntity[] { helix.Spline } : null;
                 }
 
                 // An MTEXT breaks into its TEXTs where the picture draws them; one in no drawing as the library breaks it.

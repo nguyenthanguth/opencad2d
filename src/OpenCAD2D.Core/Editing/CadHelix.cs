@@ -23,7 +23,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Sets one value of a helix as AutoCAD 2021's <c>setpropertyvalue</c> takes it: turns up to 500, radii of nought or
-        /// more, a height below nought as above it. False where the helix refuses the value, which leaves it as it was.
+        /// more. False where the helix refuses the value, which leaves it as it was.
         /// </summary>
         /// <param name="helix">The helix.</param>
         /// <param name="change">What is done to it.</param>
@@ -39,6 +39,30 @@ namespace OpenCAD2D
                 return false;
             }
         }
+
+        /// <summary>
+        /// Sets the height. One below nought turns the axis round and is that high the other way, as in AutoCAD 2021: -5 makes
+        /// a helix up the Z axis 5 high down it, and -7 after it 7 high up again.
+        /// </summary>
+        public static bool TrySetHeight(DxfHelix helix, double height) => TrySet(helix, h =>
+            {
+                if (height < 0.0)
+                {
+                    h.AxisVector = h.AxisVector.Multiply(-1.0);
+                }
+
+                h.Height = Math.Abs(height);
+            });
+
+        /// <summary>
+        /// Sets the axis, kept of length one as AutoCAD 2021 keeps (1, 1, 1) as (0.5774, 0.5774, 0.5774), and the start brought
+        /// into the plane of the base about the new axis, where AutoCAD's helix starts once it is made again.
+        /// </summary>
+        public static bool TrySetAxis(DxfHelix helix, GeoVector3 axis) => TrySet(helix, h =>
+            {
+                h.AxisVector = axis.Length > 0.0 ? axis.Normalize() : axis;
+                h.BaseRadius = h.BaseRadius;
+            });
 
         /// <summary>Sets the turns: false above <see cref="MostTurns"/> and where the helix refuses them.</summary>
         public static bool TrySetTurns(DxfHelix helix, double turns) =>

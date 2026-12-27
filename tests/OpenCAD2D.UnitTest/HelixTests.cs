@@ -351,6 +351,60 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AHeightBelowNoughtTurnsTheAxisRound()
+        {
+            CadCommandSession session = Made(out CadDocument document, out string handle);
+
+            // AutoCAD 2021: -5 makes it 5 high down the Z axis, -7 then 7 high up it again, 9 keeps it up.
+            Run(session, "(setpropertyvalue h \"Height\" -5.0)");
+            Assert.Equal(-1.0, Helix(document, handle).AxisVector.Z, 9);
+            Assert.Equal(5.0, Helix(document, handle).Height, 9);
+            Assert.Equal(-5.0, Helix(document, handle).EndPoint.Z, 4);
+            Run(session, "(setpropertyvalue h \"Height\" -7.0)");
+            Assert.Equal(1.0, Helix(document, handle).AxisVector.Z, 9);
+            Assert.Equal(7.0, Helix(document, handle).EndPoint.Z, 4);
+            Run(session, "(setpropertyvalue h \"Height\" 9.0)");
+            Assert.Equal(9.0, Helix(document, handle).EndPoint.Z, 4);
+            Assert.True(CadPropertyEditor.Set(document, new[] { handle }, "Height", "-4").Succeeded);
+            Assert.Equal(-4.0, Helix(document, handle).EndPoint.Z, 4);
+        }
+
+        [Fact]
+        public void AnAxisIsKeptOfLengthOneAndTheStartInThePlaneOfTheBase()
+        {
+            CadCommandSession session = Made(out CadDocument document, out string handle);
+
+            // AutoCAD 2021 keeps (1, 1, 1) as (0.5774, 0.5774, 0.5774); the helix it makes again then starts at (20, -10, -10).
+            Run(session, "(setpropertyvalue h \"AxisVector\" (list 1.0 1.0 1.0))");
+            DxfHelix helix = Helix(document, handle);
+            Assert.Equal(1.0, helix.AxisVector.Length, 9);
+            AssertAt(new[] { helix.StartPoint.X, helix.StartPoint.Y, helix.StartPoint.Z }, 20, -10, -10);
+            AssertAt(new[] { helix.EndPoint.X, helix.EndPoint.Y, helix.EndPoint.Z }, 31.259, 19.0115, 19.0115);
+            Assert.Equal(24.4949, helix.BaseRadius, 4);
+        }
+
+        [Theory]
+        [InlineData(0.0, true)]
+        [InlineData(40.0, false)]
+        public void AreaTakesAFlatOneAsAutoCadDoes(double height, bool has)
+        {
+            CadCommandSession session = Made(out _, out string handle, height);
+
+            Run(session, "AREA", "O", new[] { handle }, Enter);
+            session.Escape();
+
+            // A spiral from 30 to 10 in 3 turns holds pi times 1300, 4084.07 (AutoCAD 2021 says 4080.55, of its spline).
+            Assert.Equal(has, session.History.Any(line => line.Contains("Area = 4084.0")));
+            Assert.Equal(!has, session.History.Any(line => line.Contains("does not have an area")));
+            string said = Eval(session, "(vlax-curve-getArea h)");
+            Assert.InRange(
+                said == "nil" ? 0.0 : double.Parse(said, CultureInfo.InvariantCulture),
+                has ? 4084.0 : 0.0,
+                has ? 4084.1 : 0.0
+            );
+        }
+
+        [Fact]
         public void OneWithNoDataIsPassedOver()
         {
             CadDocument made = Blank();
@@ -369,6 +423,12 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(CadGrips.Of(helix));
             Run(session, "(progn (command \"_.STRETCH\" \"_C\" \"-50,-50\" \"50,50\" \"\" \"0,0\" \"5,7\") (princ))");
             Assert.DoesNotContain(session.History, line => line.Contains("error"));
+            string handle = helix.Handle;
+
+            // Nothing to leave in its place: it stays as it is.
+            Run(session, "EXPLODE", new[] { handle }, Enter);
+            Run(session, "OFFSET", "2", new[] { handle }, P(50, 0), Enter);
+            Assert.Equal(handle, Assert.Single(document.Database.ModelSpace).Handle);
         }
 
         [Fact]

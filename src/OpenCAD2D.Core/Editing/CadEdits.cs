@@ -437,7 +437,7 @@ namespace OpenCAD2D
             || entity is DxfPolyline
             || entity is DxfPolyline2d
             || entity is DxfSpline
-            || entity is DxfHelix helix && CadHelix.IsFlat(helix)
+            || entity is DxfHelix helix && CadHelix.IsFlat(helix) && CadHelix.Ends(helix).Count > 0
             || entity is DxfXline
             || entity is DxfRay;
 

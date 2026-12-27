@@ -579,7 +579,7 @@ namespace OpenCAD2D.Lisp
                 "AxisVector",
                 null,
                 () => new GeoPoint3(e.AxisVector.X, e.AxisVector.Y, e.AxisVector.Z),
-                p => Set("AxisVector", h => CadHelix.TrySet(h, x => x.AxisVector = new GeoVector3(p.X, p.Y, p.Z)))
+                p => Set("AxisVector", h => CadHelix.TrySetAxis(h, new GeoVector3(p.X, p.Y, p.Z)))
             );
             t.Real(
                 "BaseRadius",
@@ -598,7 +598,7 @@ namespace OpenCAD2D.Lisp
                     Change<DxfHelix>(e, "Constrain", x => x.Constrain = (DxfHelixConstraint)kind);
                 }
             );
-            t.Real("Height", "Height", () => e.Height, v => Value("Height", Math.Abs(v), (x, n) => x.Height = n));
+            t.Real("Height", "Height", () => e.Height, v => Set("Height", h => CadHelix.TrySetHeight(h, v)));
             t.Point(
                 "Position",
                 "Position",

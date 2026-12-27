@@ -42,5 +42,33 @@ namespace OpenCAD2D.UnitTest
                 Directory.Delete(folder, true);
             }
         }
+
+        // AutoCAD 2021 (accoreconsole): a copy of comic.ttf named by its full path draws in its replacement; one whose file
+        // name Windows has installed draws.
+        [Theory]
+        [InlineData(Name, true)]
+        [InlineData("arial.ttf", false)]
+        public void AFullPathIsMissingWhereWindowsHasNoFileOfItsName(string file, bool missing)
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "c24-font-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                string path = Path.Combine(folder, file);
+                File.Copy(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf"), path);
+                var database = new DxfDatabase("AC1027");
+                database.TextStyleTable["Standard"].FileName = CadFonts.BuiltInName + ".shx";
+                database.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "T", FileName = path });
+                CadDocument document = CadDocument.From(database, Path.Combine(folder, "plan.dxf"));
+                document.Fonts = new CadFonts(new string[0], CadFonts.BuiltInName, null, family => family == "Arial");
+
+                Assert.Equal(missing ? 1 : 0, document.FindMissingTrueTypeFonts().Count);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
     }
 }

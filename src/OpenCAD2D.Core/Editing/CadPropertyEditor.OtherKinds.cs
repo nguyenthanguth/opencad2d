@@ -252,7 +252,7 @@ namespace OpenCAD2D
                     edit = h => CadHelix.TrySet(h, x => x.AxisBasePoint = Moved(x.AxisBasePoint, label, v));
                     break;
                 case "Height":
-                    edit = h => CadHelix.TrySet(h, x => x.Height = Math.Abs(v));
+                    edit = h => CadHelix.TrySetHeight(h, v);
                     break;
                 case "Turns":
                     edit = h => CadHelix.TrySetTurns(h, v);
