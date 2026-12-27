@@ -34,6 +34,19 @@ A periodic spline made in OpenCAD2D and saved as DXF opens closed and not period
 
 **FIXED.** No start-up window flashes where a file opened from Explorer goes to the OpenCAD2D already running, and the
 window names each plugin as it loads.
+**NEW.** ABOUT, and **About OpenCAD2D** in the Help menu: the versions, the licence and the third-party notices, with Copy.
+
+**FIXED.** `THIRD-PARTY-NOTICES.md` names everything the setup and the packages carry: SkiaSharp with Skia and HarfBuzz,
+Roslyn, the .NET runtime and libraries, the code of Clipper2 and ACadSharp inside GeometryHelper and the scripts of the help
+pages; the `OpenCAD2D.Core` package and the Python wheel carry the file.
+
+**NEW.** Publish has **Copy Selected Sheets**, and its list takes several sheets for Remove, Move Up and Move Down.
+
+**NEW.** The Blocks palette has **Favorites**: a star on a block and on a folder, a tab of them in every drawing, and Insert,
+Redefine and Remove from Favorites on each.
+
+**NEW.** LAYOUTWIZARD, the Create Layout wizard: plotter, sheet, a title block as a block or an Xref, one viewport, the four
+engineering views or an array, and their place; two title blocks of OpenCAD2D's own, A3 and A1.
 
 **FIXED.** STRETCH moves the vertices inside its window of 3D polylines, 3D faces and 3D meshes, as AutoCAD 2021 does (a
 spline-fitted one by its frame); they stayed where they were. A polygon mesh is drawn by the edges of its cells; only a dot

@@ -3497,6 +3497,12 @@ namespace OpenCAD2D.Wpf
                 case "CHECKUPDATES":
                     OnCheckForUpdatesRequested(e);
                     break;
+                case "ABOUT":
+                    OnAboutRequested(e);
+                    break;
+                case "LAYOUTWIZARD":
+                    OnLayoutWizardRequested(e);
+                    break;
                 case "GRAPHSCR":
                     OnGraphScreenRequested(e);
                     break;

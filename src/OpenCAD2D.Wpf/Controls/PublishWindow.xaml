@@ -5,7 +5,7 @@
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     Title="Publish"
     Width="800"
-    Height="640"
+    Height="670"
     WindowStyle="None"
     ResizeMode="NoResize"
     ShowInTaskbar="False"
@@ -130,12 +130,12 @@
                 HorizontalScrollBarVisibility="Disabled"
                 Focusable="False"
             >
-                <StackPanel local:CadDialogFit.MinBodyHeight="522" Margin="16,12">
-                    <Grid Height="270">
+                <StackPanel local:CadDialogFit.MinBodyHeight="552" Margin="16,12">
+                    <Grid Height="300">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="116" />
+                            <ColumnDefinition Width="144" />
                         </Grid.ColumnDefinitions>
 
                         <!-- The sheet list: its name (edited in place), the page setup it is plotted with, and its status. -->
@@ -159,7 +159,8 @@
                                     <ListBox
                                         x:Name="Sheets"
                                         ItemsSource="{Binding Rows}"
-                                        SelectedItem="{Binding Selected, Mode=TwoWay}"
+                                        SelectionMode="Extended"
+                                        SelectionChanged="OnSheetsSelected"
                                         Background="Transparent"
                                         BorderThickness="0"
                                         ItemContainerStyle="{StaticResource SetupRow}"
@@ -167,6 +168,15 @@
                                         HorizontalContentAlignment="Stretch"
                                         AutomationProperties.Name="Sheets to publish"
                                     >
+                                        <ListBox.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem
+                                                    Header="Copy Selected Sheets"
+                                                    Click="OnCopySheets"
+                                                    IsEnabled="{Binding CanCopy}"
+                                                />
+                                            </ContextMenu>
+                                        </ListBox.ContextMenu>
                                         <ListBox.ItemTemplate>
                                             <DataTemplate DataType="{x:Type local:PublishSheetRow}">
                                                 <Grid>
@@ -210,6 +220,12 @@
 
                         <StackPanel Grid.Column="2" Margin="0,20,0,0">
                             <Button Style="{StaticResource SideButton}" Content="Add Sheets…" Click="OnAddSheets" />
+                            <Button
+                                Style="{StaticResource SideButton}"
+                                Content="Copy Selected Sheets"
+                                Click="OnCopySheets"
+                                IsEnabled="{Binding CanCopy}"
+                            />
                             <Button
                                 Style="{StaticResource SideButton}"
                                 Content="Remove"

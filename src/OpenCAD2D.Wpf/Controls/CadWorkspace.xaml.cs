@@ -1455,6 +1455,8 @@ namespace OpenCAD2D.Wpf
                 _model.ShowTextWindow = dialog => TextWindow.ShowText(Window.GetWindow(this), dialog);
                 _model.ShowCheckForUpdates = dialog =>
                     CheckForUpdatesWindow.ShowUpdates(Window.GetWindow(this), dialog);
+                _model.ShowAbout = dialog => AboutWindow.ShowAbout(Window.GetWindow(this), dialog);
+                _model.ShowLayoutWizard = dialog => LayoutWizardWindow.ShowWizard(Window.GetWindow(this), dialog);
                 _model.ShowOverkill = dialog => OverkillWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowConstraintSettings = dialog => ConstraintSettingsWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowParameters = (palette, show) =>
