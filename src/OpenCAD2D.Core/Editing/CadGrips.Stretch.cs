@@ -333,7 +333,11 @@ namespace OpenCAD2D
                 case DxfLeader _:
                     return Reshape(document, handle, property, was, went, () =>
                     {
-                        ApplyLeaderMany((DxfLeader)document.FindEntity(handle), unique, offset);
+                        CadAnnotativeLeaders.Edit((DxfLeader)document.FindEntity(handle), l =>
+                        {
+                            ApplyLeaderMany(l, unique, offset);
+                            return true;
+                        });
                         return true;
                     });
 

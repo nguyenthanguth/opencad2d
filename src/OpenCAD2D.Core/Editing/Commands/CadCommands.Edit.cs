@@ -839,6 +839,7 @@ namespace OpenCAD2D
                 IReadOnlyList<DxfEntity> pieces = ExplodedArray(c, entity)
                     ?? (entity is DxfMText words ? CadMTextEdit.Explode(words, styles) : null)
                     ?? (entity is DxfMLeader mleader ? ExplodedMLeader(c.Document, mleader) : null)
+                    ?? (entity is DxfLeader leader ? CadAnnotativeLeaders.Shown(leader).Explode() : null)
                     ?? CadDefinitionWords.Explode(c.Document, entity);
 
                 if (entity is DxfDimension dimension && pieces != null)

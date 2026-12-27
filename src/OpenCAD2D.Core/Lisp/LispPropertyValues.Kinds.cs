@@ -1828,7 +1828,7 @@ namespace OpenCAD2D.Lisp
                     ? Document.Database.DimStyleTable[e.DimensionStyleName].Handle
                     : null
             );
-            t.Flag("Annotative", "Annotative", () => IsAnnotative(e));
+            Annotative(t, e);
         }
 
         private void MultiLeader(Table t, DxfMLeader e)

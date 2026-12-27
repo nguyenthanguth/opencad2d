@@ -195,12 +195,13 @@ namespace OpenCAD2D
             return result;
         }
 
-        /// <summary>Whether the presenter makes an entity annotative: a TEXT, an MTEXT, an attribute definition, a hatch, a multileader or a dimension.</summary>
+        /// <summary>Whether the presenter makes an entity annotative: a TEXT, an MTEXT, an attribute definition, a hatch, a multileader, a leader or a dimension.</summary>
         internal static bool CanMakeAnnotative(DxfEntity entity) =>
             entity is DxfDBText && !(entity is DxfAttributeReference)
             || entity is DxfMText
             || entity is DxfHatch
             || entity is DxfMLeader
+            || entity is DxfLeader
             || entity is DxfDimension;
 
         /// <summary>
@@ -268,6 +269,27 @@ namespace OpenCAD2D
             }
         }
 
+        // AutoCAD 2021 gives a LEADER taken out of annotation at 1:100 the points it shows there and a DIMSCALE of 100, its
+        // sizes on the sheet kept.
+        private static void PrepareLeaderAnnotativeOff(DxfLeader leader)
+        {
+            DxfAnnotationScale scale = CadAnnotativeLeaders.ShownScale(leader);
+
+            if (scale == null || leader.Dimscale != 0.0 || !leader.HasContext(scale))
+            {
+                return;
+            }
+
+            DxfLeader shown = CadAnnotativeLeaders.At(leader, scale, allVisible: true);
+
+            for (int i = 0; i < leader.NumVertices && i < shown.NumVertices; i++)
+            {
+                leader.SetVertexAt(i, shown.VertexAt(i));
+            }
+
+            leader.Dimscale = shown.Dimscale;
+        }
+
         /// <summary>
         /// Sets or clears whether an entity is annotative, as the Properties palette and CHPROP/CHANGE Annotative do: null on
         /// success, else the refusal. Turning Annotative off keeps AcadAnnotative xdata with its flag at 0 (for non-MLEADER
@@ -293,6 +315,10 @@ namespace OpenCAD2D
                 if (entity is DxfDimension dimensionBefore)
                 {
                     dimscale = PrepareDimensionAnnotativeOff(database, dimensionBefore);
+                }
+                else if (entity is DxfLeader leader)
+                {
+                    PrepareLeaderAnnotativeOff(leader);
                 }
 
                 entity.Annotative = DxfAnnotativeStates.False;

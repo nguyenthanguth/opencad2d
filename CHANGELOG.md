@@ -4,6 +4,27 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A LEADER can be annotative: Properties, CHPROP, CHANGE and `setpropertyvalue` make and unmake it, and LEADER and
+QLEADER of an annotative dimension style draw one. It is drawn, plotted, exploded and dragged by grips at the scale shown.
+
+**FIXED.** An annotative leader of a drawing AutoCAD made was drawn with an arrow of DIMASZ alone, 2.5 where 125 belongs at
+1:50.
+
+**CHANGED.** OFFSET Multiple offsets the object picked, at one distance more for each pick on that side, as AutoCAD 2021
+does, not the copy made last: after a pick outside a circle, a pick inside gives the circle inside it, not the circle again. A
+pick that makes nothing ends the object, and with Erase on the object is erased when the next one is asked for.
+
+**FIXED.** A layer, linetype, text style or dimension style with a | of the drawing's own is kept in a DWG and by WBLOCK,
+purged by PURGE, taken by SETVAR CELTYPE, and left alone by an xref of the same name; it was renamed `x$0$z`.
+
+**FIXED.** MASSPROP closes a gap between the curves of a region by its chord, and the quick area of MEASUREGEOM of a room ten
+kilometres from the origin is that of the room at the origin.
+
+**NEW.** A scale action follows a polar parameter (BACTION and dynamic blocks made by a program).
+
+**FIXED.** RESETBLOCK puts back a block reference scaled unlike along its axes. No grip is offered of a polar parameter measured
+from its middle, which could not be dragged.
+
 **CHANGED.** U, UNDO, REDO and MREDO let go of the objects selected before them, as AutoCAD 2021 does: after `SELECT L`
 and U, ERASE asks "Select objects:"; it took the object SELECT had taken.
 

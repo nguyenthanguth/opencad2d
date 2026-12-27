@@ -183,6 +183,13 @@ namespace OpenCAD2D
                 if (host.LinetypeTable.Has(name))
                 {
                     DxfLinetypeTableRecord kept = host.LinetypeTable[name];
+
+                    // One of the drawing's own with the reference's name stays its own, as AutoCAD 2021 keeps an own x|zl.
+                    if (!kept.IsDependent)
+                    {
+                        continue;
+                    }
+
                     changes |= !kept.IsResolved;
 
                     if (write)
@@ -232,6 +239,12 @@ namespace OpenCAD2D
                 if (host.LayerTable.Has(name))
                 {
                     DxfLayerTableRecord kept = host.LayerTable[name];
+
+                    if (!kept.IsDependent)
+                    {
+                        continue;
+                    }
+
                     changes |= !kept.IsResolved;
 
                     if (write)

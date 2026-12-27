@@ -1598,14 +1598,19 @@ namespace OpenCAD2D
                             CadDynamicBlockMaker.Follow(block, followed);
                             break;
                         case "Scale":
-                            if (!(typed is DxfBlockLinearParameter scaled))
+                            if (typed is DxfBlockPolarParameter turned)
                             {
-                                throw new NotSupportedException(
-                                    "A scale action follows a linear parameter in this version."
-                                );
+                                block.AddScaleAction(turned, acted);
+                            }
+                            else if (typed is DxfBlockLinearParameter scaled)
+                            {
+                                block.AddScaleAction(scaled, acted);
+                            }
+                            else
+                            {
+                                throw new NotSupportedException("A scale action follows a linear or polar parameter.");
                             }
 
-                            block.AddScaleAction(scaled, acted);
                             break;
                         case "Rotate":
                             block.AddRotateAction((DxfBlockRotationParameter)typed, acted);

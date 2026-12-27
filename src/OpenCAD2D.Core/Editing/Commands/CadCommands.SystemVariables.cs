@@ -1373,7 +1373,8 @@ namespace OpenCAD2D
                     .Database.LinetypeTable.Select(l => l.Name)
                     .FirstOrDefault(n => string.Equals(n, typed, StringComparison.OrdinalIgnoreCase));
 
-            if (name != null && IsOfReference(name))
+            // SETVAR takes a linetype of the drawing's own with a | in its name, and none a reference brought (AutoCAD 2021).
+            if (name != null && c.Database.LinetypeTable.Has(name) && c.Database.LinetypeTable[name].IsDependent)
             {
                 return RefuseInvalidValue(c, "CELTYPE");
             }
