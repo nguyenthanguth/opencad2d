@@ -762,7 +762,7 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>Wraps a text style's obliquing angle in radians into (-pi, pi], so e.g. 2*pi - 15 deg maps to -15 deg.</summary>
-        private static double WrapObliqueAngle(double angle)
+        internal static double WrapObliqueAngle(double angle)
         {
             const double Turn = 2.0 * Math.PI;
             double wrapped = angle % Turn;

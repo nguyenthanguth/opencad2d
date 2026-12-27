@@ -498,27 +498,48 @@ namespace OpenCAD2D.UnitTest
             Assert.EndsWith(" 16.0)", Listed(session, 10));
         }
 
-        // A machine without AutoCAD's fonts: the first point is worked out from the height alone, in the plane of the text.
+        // A font not found: the first point is worked out from the words as they are drawn, in the plane of the text. How wide
+        // the words are drawn is the machine's, so the same words upright say where the first point stands across.
         [Theory]
-        [InlineData("(72 . 1)", "(-10.0 -13.0 16.0)")]
-        [InlineData("(72 . 1) (73 . 2)", "(-10.0 -14.25 16.0)")]
-        [InlineData("(72 . 1) (73 . 2) (71 . 4)", "(-10.0 -11.75 16.0)")]
+        [InlineData("(72 . 1)", " -13.0 16.0)")]
+        [InlineData("(72 . 1) (73 . 2)", " -14.25 16.0)")]
+        [InlineData("(72 . 1) (73 . 2) (71 . 4)", " -11.75 16.0)")]
         public void AnAlignmentPointOfATiltedText_TakesTheFirstPointWithIt_WhereTheFontIsNotFound(
             string held,
-            string first
+            string rest
         )
         {
-            CadCommandSession session = Made(
-                "(entmake '((0 . \"TEXT\") (10 100.0 80.0 5.0) (11 120.0 80.0 5.0) (40 . 2.5) (1 . \"Hello\") (210 0.0 0.6 0.8) "
-                    + held
-                    + "))"
+            string Placed(string normal, out string alignment)
+            {
+                CadCommandSession session = Made(
+                    "(entmake '((0 . \"TEXT\") (10 100.0 80.0 5.0) (11 120.0 80.0 5.0) (40 . 2.5) (1 . \"Hello\") (210 "
+                        + normal
+                        + ") "
+                        + held
+                        + "))"
+                );
+                NoFont(session.Document);
+                Set(session, "AlignmentPoint", "'(10.0 20.0 5.0)");
+                alignment = Listed(session, 11);
+                return Listed(session, 10);
+            }
+
+            string upright = Placed("0.0 0.0 1.0", out _);
+            string tilted = Placed("0.0 0.6 0.8", out string alignment);
+
+            // Held at (-10, -13, 16) in its plane: the world's X is the plane's.
+            Assert.Equal("(-10.0 -13.0 16.0)", alignment);
+            Assert.EndsWith(rest, tilted);
+            double across = double.Parse(
+                upright.Substring(1).Split(' ')[0],
+                System.Globalization.CultureInfo.InvariantCulture
             );
-            NoFont(session.Document);
-
-            Set(session, "AlignmentPoint", "'(10.0 20.0 5.0)");
-
-            Assert.Equal("(-10.0 -13.0 16.0)", Listed(session, 11));
-            Assert.Equal(first, Listed(session, 10));
+            double first = double.Parse(
+                tilted.Substring(1).Split(' ')[0],
+                System.Globalization.CultureInfo.InvariantCulture
+            );
+            Assert.True(first < 10.0 - 1.0, tilted);
+            Assert.Equal(across - 20.0, first, 3);
         }
     }
 }

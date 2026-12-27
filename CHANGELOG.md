@@ -27,6 +27,31 @@ border.
 
 **CHANGED.** A preview is made once for a cursor that stands still, not again at each repaint.
 
+**FIXED.** A preview of a drawing file that cannot be made (External References, DesignCenter, tool palettes) always says
+why in the log, with the exception's type and stack; a failure outside the reading itself was logged nowhere.
+
+**NEW.** `setpropertyvalue` sets what AutoCAD 2021 sets and was read only here: `Annotative`, normals, the flags of an
+attribute definition, a multileader's contents, scale and text location, a hatch's elevation, an MTEXT's flow direction,
+text styles, linetypes and dimension styles.
+
+**CHANGED.** `setpropertyvalue` takes values as AutoCAD 2021 does: a linetype scale of 0, a transparency of -3 or 91 (fully
+transparent), the color "300,1,1" (44,1,1), a negative vertex width, an attribute tag with spaces; a dimension's
+`TextPosition` takes its dimension line along (DIMTMOVE 0), and `DimLinePoint` is kept on the second extension line.
+
+**FIXED.** A session with no window (Core, MCP, Remote) answers and sets `SNAPMODE`, `GRIDMODE`, `SNAPUNIT`, `GRIDUNIT`,
+`SNAPBASE`, `SNAPSTYL`, `SNAPISOPAIR`, `GRIDMAJOR` and `GRIDDISPLAY`, which were nil there.
+
+**FIXED.** A justified TEXT whose font is not found is placed the same way by TEXT, `entmake`, `entmod`,
+`setpropertyvalue` and `vla-put-TextString`: by the words as they are drawn, in a tilted plane too. `entmod` put its first point at the held point.
+
+**FIXED.** A text style's `ObliquingAngle` to the left (-0.3, read 5.9832 as in AutoCAD 2021) is taken by
+`setpropertyvalue`.
+
+**FIXED.** An annotative TEXT whose font is not found is placed at every scale it has by `setpropertyvalue`,
+`vla-put-TextString`, `vla-put-Height` and the Properties palette, as `entmod` places it.
+
+**FIXED.** An edit in a drawing with many entities no longer looks through every space for clipped viewports: 300
+annotative texts edited by `entmod` in a drawing of 9,000 entities take about 150 ms, not 1.1 s.
 **FIXED.** A constraint asked again on the same objects is answered `The constraint already exists on the selected objects.`,
 as AutoCAD 2021 answers it; it was refused as over-constraining, or added twice. Between objects held by fixes GCHORIZONTAL,
 GCVERTICAL, GCPARALLEL, GCPERPENDICULAR, GCCOLLINEAR, GCCONCENTRIC, GCTANGENT and GCEQUAL (of lines fixed whole GCEQUAL is
