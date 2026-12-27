@@ -228,7 +228,7 @@ namespace OpenCAD2D
         /// same, "Auditing Blocks" with the blocks that insert themselves as AutoCAD words them ("Blocks are self referencing",
         /// <c>Block "A" references block "A"</c> and, with Yes, <c>The reference to block "A" from block "A" will be deleted</c>)
         /// and the blocks audited, "Auditing AcDsRecords", each other error the presenter found as
-        /// <see cref="DxfDatabase.Audit"/> words it, "Total errors found 1 fixed 0" and "Erased 0 objects". With Yes, what can be
+        /// <see cref="DxfDatabase.Audit(bool)"/> words it, "Total errors found 1 fixed 0" and "Erased 0 objects". With Yes, what can be
         /// fixed is fixed as one undo step; the INSERT that closes a loop of blocks is replaced by a text, as AutoCAD does.
         /// </summary>
         /// <summary>
