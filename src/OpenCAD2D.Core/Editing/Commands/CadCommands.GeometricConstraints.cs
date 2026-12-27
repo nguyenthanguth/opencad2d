@@ -306,7 +306,8 @@ namespace OpenCAD2D
             HashSet<string> radii =
                 constraint.Kind == CadGeoKind.Tangent
                     ? new HashSet<string>(
-                        constraint.Refs.Where(r => IsRound(work, r)).Select(r => r.Handle),
+                        work.Shapes.Where(s => s.Value.Kind == CadShapeKind.Circle || s.Value.Kind == CadShapeKind.Arc)
+                            .Select(s => s.Key),
                         StringComparer.OrdinalIgnoreCase
                     )
                     : null;
@@ -486,7 +487,7 @@ namespace OpenCAD2D
         }
 
         // For GCEQUAL of two segments fixed whole, one of them a polyline's: every number held heavy but those of the one
-        // vertex AutoCAD 2021 slides along the second's line, its end where no other segment joins it there, else its start.
+        // vertex AutoCAD 2021 slides along the second's line, its end, or its start where a segment a fix holds joins the end.
         private static IReadOnlyDictionary<string, HashSet<int>> FreeVertexOfEqual(
             CadCommandContext c,
             CadConstraints.Work work,
@@ -513,7 +514,11 @@ namespace OpenCAD2D
             {
                 start = second.Segment;
                 end = (second.Segment + 1) % shape.Vertices;
-                moveStart = !shape.Closed && start == 0 && end < shape.Vertices - 1;
+                moveStart =
+                    !shape.Closed
+                    && start == 0
+                    && end < shape.Vertices - 1
+                    && IsHeldByFixes(c, work, new CadRef(second.Handle, end, CadPart.Whole), false);
             }
 
             var held = new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase);

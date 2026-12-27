@@ -78,6 +78,23 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expected, Shapes(s));
         }
 
+        // The circles made tangent before keep their radii too, not those of the new pair alone.
+        [Fact]
+        public void Three_circles_made_tangent_in_turn_keep_their_radii()
+        {
+            CadCommandSession s = New();
+            Run(s, "CIRCLE", P(0, 0), "20");
+            Run(s, "CIRCLE", P(100, 10), "30");
+            Run(s, "CIRCLE", P(40, 80), "10");
+            Run(s, "GCTANGENT", P(20, 0), P(130, 10));
+            Run(s, "GCTANGENT", P(100, 40), P(50, 80));
+            DxfCircle[] circles = All<DxfCircle>(s.Document.ModelSpace).ToArray();
+
+            Run(s, "GCTANGENT", P(circles[2].Center.X + 10, circles[2].Center.Y), P(-20, 0));
+
+            Assert.Equal(new[] { "20", "30", "10" }, All<DxfCircle>(s.Document.ModelSpace).Select(c => R(c.Radius)));
+        }
+
         [Fact]
         public void A_tangent_line_moves_as_it_stands_to_a_fixed_circle_and_a_circle_to_a_fixed_line()
         {
@@ -117,6 +134,20 @@ namespace OpenCAD2D.UnitTest
             }
 
             Assert.Equal(expected, Shapes(s));
+        }
+
+        // A segment beside it that no fix holds does not keep the end: it goes with it.
+        [Fact]
+        public void The_end_of_a_fixed_segment_slides_where_the_segment_after_it_is_free()
+        {
+            CadCommandSession s = New();
+            Run(s, "LINE", P(80, -60), P(150, -20), Enter);
+            Run(s, "PLINE", P(0, 0), P(100, 30), P(150, 0), Enter);
+            Run(s, "GCFIX", "O", P(105.9, -45.2));
+            Run(s, "GCFIX", "O", P(37, 11.1));
+            Run(s, "GCEQUAL", P(105.9, -45.2), P(37, 11.1));
+
+            Assert.Equal("L 80,-60 150,-20 P 0,0 77.222,23.167 150,0", Shapes(s));
         }
 
         [Fact]

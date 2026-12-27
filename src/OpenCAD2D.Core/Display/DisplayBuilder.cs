@@ -4318,8 +4318,11 @@ namespace OpenCAD2D
                     return;
                 }
 
-                case DxfPolygonMesh grid when TryExplode(grid, out IReadOnlyList<DxfEntity> cells):
-                    // A polygon mesh is drawn by the edges of its cells, of a smoothed one those of its surface.
+                case DxfEntity grid
+                    when (grid is DxfPolygonMesh || grid is DxfPolyFaceMesh)
+                        && TryExplode(grid, out IReadOnlyList<DxfEntity> cells):
+                    // A polygon mesh is drawn by the edges of its cells, of a smoothed one those of its surface; a polyface
+                    // mesh by those of its faces.
                     foreach (DxfEntity part in cells)
                     {
                         Draw(part, frame, list, handle, shown);

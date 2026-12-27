@@ -65,5 +65,32 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("A A B off C locked off D off", Layers(s));
         }
+
+        // AutoCAD 2021 keeps a layer's state with the layer, not with its name: one renamed since LAYISO gets its state back.
+        [Fact]
+        public void A_layer_renamed_after_LAYISO_is_restored_under_its_new_name()
+        {
+            var (s, a, _) = Drawing();
+            Run(s, "LAYISO", "S", "O", "O", new[] { a }, Enter);
+            Run(s, "-RENAME", "LA", "B", "BB");
+
+            Run(s, "LAYUNISO");
+
+            Assert.Equal("0 A BB C locked D off", Layers(s));
+        }
+
+        // The last LAYISO is the one undone though it changed no layer: what it left is what LAYUNISO leaves.
+        [Fact]
+        public void A_second_LAYISO_that_changes_nothing_is_the_one_LAYUNISO_undoes()
+        {
+            var (s, a, _) = Drawing();
+            Run(s, "LAYISO", "S", "O", "O", new[] { a }, Enter);
+            Run(s, "LAYISO", new[] { a }, Enter);
+            string isolated = Layers(s);
+
+            Run(s, "LAYUNISO");
+
+            Assert.Equal(isolated, Layers(s));
+        }
     }
 }

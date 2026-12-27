@@ -422,11 +422,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                if (switched)
-                {
-                    RememberPreviousIsolatedCurrent(c, previousCurrent);
-                }
-                else
+                if (!switched)
                 {
                     kept.Add(previousCurrent);
                 }
@@ -479,32 +475,29 @@ namespace OpenCAD2D
                 changed = CadLayerEditor.SetOn(c.Document, others, false);
             }
 
-            if (changed.Succeeded && others.Count > 0)
+            // LAYUNISO undoes the last LAYISO alone, as AutoCAD 2021's, one that found nothing to change too: what an earlier
+            // one saved is let go.
+            foreach (
+                string key in c
+                    .Session.Remembered.Keys.Where(k => k.StartsWith(Isolated, StringComparison.Ordinal))
+                    .ToList()
+            )
             {
-                // LAYUNISO undoes the last LAYISO alone, as AutoCAD 2021's: what an earlier one saved is let go.
-                foreach (
-                    string key in c
-                        .Session.Remembered.Keys.Where(k =>
-                            k.StartsWith(Isolated, StringComparison.Ordinal)
-                            && !k.StartsWith(IsolatedCurrent, StringComparison.Ordinal)
-                        )
-                        .ToList()
-                )
-                {
-                    c.Session.Remembered.Remove(key);
-                }
+                c.Session.Remembered.Remove(key);
+            }
 
-                foreach (KeyValuePair<string, double> state in states)
-                {
-                    c.Remember(IsolatedState + state.Key, state.Value);
-                }
+            foreach (KeyValuePair<string, double> state in states)
+            {
+                c.Remember(IsolatedState + state.Key, state.Value);
+            }
 
-                if (viewport != null)
+            c.Remember(IsolatedCurrent + previousCurrent, 1.0);
+
+            if (viewport != null && changed.Succeeded)
+            {
+                foreach (string name in others)
                 {
-                    foreach (string name in others)
-                    {
-                        c.Remember(IsolatedVpFreeze + viewport.Handle + "|" + name, 1.0);
-                    }
+                    c.Remember(IsolatedVpFreeze + viewport.Handle + "|" + LayerKey(c.Database.LayerTable[name]), 1.0);
                 }
             }
 
@@ -580,25 +573,16 @@ namespace OpenCAD2D
             }
         }
 
-        private static void RememberPreviousIsolatedCurrent(CadCommandContext c, string previousCurrent)
-        {
-            foreach (
-                string key in c
-                    .Session.Remembered.Keys.Where(k => k.StartsWith(IsolatedCurrent, StringComparison.Ordinal))
-                    .ToList()
-            )
-            {
-                c.Session.Remembered.Remove(key);
-            }
-
-            c.Remember(IsolatedCurrent + previousCurrent, 1.0);
-        }
+        // What LAYISO saves a layer under: its handle, as AutoCAD 2021 gives a layer renamed since its state back; its name
+        // where it has no handle yet ('=' is in no layer's name).
+        private static string LayerKey(DxfLayerTableRecord record) =>
+            string.IsNullOrEmpty(record.Handle) ? "=" + record.Name : record.Handle;
 
         // Whether each layer is off (1), frozen (2) and locked (4) as it stands; what reads the keys sorts them.
         private static List<KeyValuePair<string, double>> LayerStatesNow(CadCommandContext c) =>
             c
                 .Database.LayerTable.Select(r => new KeyValuePair<string, double>(
-                    r.Name,
+                    LayerKey(r),
                     (r.IsOff ? 1 : 0) + (r.IsFrozen ? 2 : 0) + (r.IsLocked ? 4 : 0)
                 ))
                 .ToList();
@@ -683,7 +667,7 @@ namespace OpenCAD2D
 
             // What is restored is changed in one edit for each kind, so that the window is told three times at most and not once
             // for each layer: the layers locked, those turned off, and those frozen in a viewport, a viewport at a time.
-            var present = new HashSet<string>(LayerNames(c), StringComparer.OrdinalIgnoreCase);
+            var saved = c.Database.LayerTable.ToDictionary(LayerKey, StringComparer.OrdinalIgnoreCase);
             var unlock = new List<string>();
             var lockAgain = new List<string>();
             var turnOn = new List<string>();
@@ -716,16 +700,16 @@ namespace OpenCAD2D
                             thaw[vpHandle] = names;
                         }
 
-                        AddLayerOf(present, names, rest.Substring(bar + 1));
+                        if (saved.TryGetValue(rest.Substring(bar + 1), out DxfLayerTableRecord frozen))
+                        {
+                            names.Add(frozen.Name);
+                        }
                     }
                 }
                 else if (key.StartsWith(IsolatedState, StringComparison.Ordinal))
                 {
-                    string name = key.Substring(IsolatedState.Length);
-
-                    if (present.Contains(name))
+                    if (saved.TryGetValue(key.Substring(IsolatedState.Length), out DxfLayerTableRecord record))
                     {
-                        var record = c.Database.LayerTable[name];
                         int was = (int)state;
 
                         if (record.IsOff != ((was & 1) != 0))
@@ -936,15 +920,6 @@ namespace OpenCAD2D
 
             names.Sort(StringComparer.Ordinal);
             return names;
-        }
-
-        /// <summary>Adds the name of a layer to a list where the drawing still has the layer, as the names of its layers say.</summary>
-        private static void AddLayerOf(HashSet<string> present, List<string> names, string name)
-        {
-            if (!string.IsNullOrWhiteSpace(name) && present.Contains(name))
-            {
-                names.Add(name);
-            }
         }
     }
 }

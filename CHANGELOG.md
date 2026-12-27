@@ -8,9 +8,11 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 spline-fitted one by its frame); they stayed where they were. A polygon mesh is drawn by the edges of its cells; only a dot
 showed. A 3D mesh has a grip at each point.
 
-**FIXED.** A TEXT or an MTEXT cuts TRIM and EXTEND by the frame round its words, and a spline selected among the edges is
-extended to where it meets itself, as AutoCAD 2021 does. Of 200 random crossings and fences, 33 differ from AutoCAD now
-instead of 40.
+**FIXED.** A TEXT, an MTEXT and an attribute a block reference shows cut TRIM and EXTEND by the frame round their words, and
+a spline selected among the edges is extended to where it meets itself, as AutoCAD 2021 does. Of 400 random cases with words,
+50 differ from AutoCAD now instead of 294, 38 of them in blocks scaled unevenly.
+
+**FIXED.** A polyface mesh whose faces close a solid was not drawn, so nothing could select it.
 
 **FIXED.** ARRAYPATH turns the items on a climbing leg of a 3D polyline as AutoCAD 2021 does, and by 180 degrees where the
 path starts straight up; they were turned by the leg's heading in plan, up to 180 degrees off. ARRAYEDIT leaves the items of
@@ -28,7 +30,8 @@ by 3.6E-9.
 typed value; it answered `No selection`.
 
 **CHANGED.** LAYUNISO puts every layer back as it was on, frozen and locked before the last LAYISO, as AutoCAD 2021 does; it
-turned on or unlocked only what LAYISO had changed, those of every LAYISO since the last LAYUNISO.
+turned on or unlocked only what LAYISO had changed, those of every LAYISO since the last LAYUNISO. A layer renamed since gets
+its state back too.
 
 **FIXED.** A hatch pick in a room beside 20,000 blocks that each hold a RAY takes 0.39 s instead of 0.86 s.
 **FIXED.** A preview of a drawing file that cannot be made (External References, DesignCenter, tool palettes) always says

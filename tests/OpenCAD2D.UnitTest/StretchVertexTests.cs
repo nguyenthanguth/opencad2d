@@ -221,6 +221,30 @@ namespace OpenCAD2D.UnitTest
             AssertReopens(document);
         }
 
+        // A polyface mesh is drawn by its faces, so that a window across an edge takes it, as AutoCAD 2021's does: a pyramid
+        // of four triangles, whose shape the library gives as a solid.
+        [Fact]
+        public void A_window_across_an_edge_of_a_polyface_mesh_takes_it()
+        {
+            var mesh = new DxfPolyFaceMesh();
+            CadDocument document = Blank();
+            document.Database.ModelSpace.AppendEntity(mesh);
+
+            foreach (GeoPoint3 at in new[] { X(0, 0, 0), X(100, 0, 0), X(100, 80, 0), X(0, 80, 0), X(50, 40, 15) })
+            {
+                mesh.AppendVertex(new DxfPolyFaceMeshVertex(at));
+            }
+
+            mesh.AppendFaceRecord(new DxfFaceRecord(1, 2, 5, 0));
+            mesh.AppendFaceRecord(new DxfFaceRecord(2, 3, 5, 0));
+            mesh.AppendFaceRecord(new DxfFaceRecord(3, 4, 5, 0));
+            mesh.AppendFaceRecord(new DxfFaceRecord(4, 1, 5, 0));
+
+            Run(Session(document), "ERASE", "C", P(60, 5), P(40, -5), Enter);
+
+            Assert.True(mesh.IsErased);
+        }
+
         [Fact]
         public void A_path_array_follows_its_3d_polyline_stretched()
         {
