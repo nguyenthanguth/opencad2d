@@ -872,6 +872,7 @@ namespace OpenCAD2D.Wpf
             ["CTABLESTYLE"] = "The table style new tables take",
             ["DIMLINEAR"] = "Horizontal or vertical dimension",
             ["DIMALIGNED"] = "Dimension along two points",
+            ["DIMROTATED"] = "Dimension along a line at an angle",
             ["DIMRADIUS"] = "Radius of an arc or circle",
             ["DIMDIAMETER"] = "Diameter of an arc or circle",
             ["DIMANGULAR"] = "Angle between two lines",

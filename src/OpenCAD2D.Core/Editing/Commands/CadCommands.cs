@@ -90,6 +90,7 @@ namespace OpenCAD2D
 
             registry.Add(new CadCommand("DIMLINEAR", DimLinear));
             registry.Add(new CadCommand("DIMALIGNED", DimAligned));
+            registry.Add(new CadCommand("DIMROTATED", DimRotated));
             registry.Add(new CadCommand("DIMRADIUS", c => DimRadial(c, false)));
             registry.Add(new CadCommand("DIMDIAMETER", c => DimRadial(c, true)));
             registry.Add(new CadCommand("DIMANGULAR", DimAngular));
