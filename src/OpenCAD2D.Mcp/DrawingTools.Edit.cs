@@ -351,10 +351,10 @@ namespace OpenCAD2D.Mcp
                     plot_preview,
                     plot_style
                 );
-                // Attached, the app draws it: a cancel stops it there.
+                // Attached, the app draws it: a cancel stops it there, as one of a drawing file stops it here.
                 byte[] png = drawing is RemoteBackend app
                     ? app.Watched(() => app.RenderPng(request), null, cancel)
-                    : drawing.RenderPng(request);
+                    : McpOutput.Heard(cancel, "Drawing a picture", () => drawing.RenderPng(request));
                 return new CallToolResult
                 {
                     Content = new List<ContentBlock>

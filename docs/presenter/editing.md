@@ -901,8 +901,13 @@ hook line stands where the last segment is more than 15 degrees off the directio
 where it is put until its note is next changed. A leader whose note is erased or exploded, or left behind by a copy, points
 to none and loses its hook line; so does one whose note CHSPACE takes to another space, whether the leader goes too or not.
 A level last segment that is no hook line, as through (0, 0), (8, 20) and (20, 20) in a DWG, is a vertex like any other and
-stays; LIST says `Hook Line: Off` of such a leader, and of one of a DXF that gives no group 75. A DWG saved by 5.1.0 or
-before holds the hook line of a leader as such a vertex. A copy of a pair, by COPY,
+stays; LIST says `Hook Line: Off` of such a leader, and of one of a DXF that gives no group 75. A DWG of R2004, R2010, R2013 or
+R2018 saved by 5.1.0 or before lists the start of a hook line as a vertex; it is told by the writer it names, and where the leader fits
+its note and that last segment is as long as the arrow, it is the hook line again as the drawing is opened. EXPLODE, BURST
+and INSERT `*` of a block keep its leaders tied to the notes that come out with them and make them again from those notes,
+under a scale the same along both axes: the pair of a block inserted at (100, 100) at a scale of 2 ends at (140.625, 140),
+with a hook line of the arrow's 2.5. Under a scale unlike along the axes the leader comes out tied to none. BLOCK of a
+leader without its note and NCOPY let the leader go. A copy of a pair, by COPY,
 ARRAY, a mirroring or a rotation that keeps the source, is made again from the copy of its note, so that a leader that did
 not fit its note fits it there; so is the leader of a note put in a group by GROUP. The words are then taken as wide as the
 leader last found them, whatever the fonts at hand measure. `entmod` of a note inside a block definition moves the leaders

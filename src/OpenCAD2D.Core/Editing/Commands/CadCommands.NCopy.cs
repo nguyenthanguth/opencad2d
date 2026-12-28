@@ -244,7 +244,7 @@ namespace OpenCAD2D
                         copies.Add(copy);
                     }
 
-                    CadLeaderNotes.PointToNone(copies);
+                    CadLeaderNotes.LetGo(copies);
                 }
 
                 if (_table is GeoTransform3 placing)

@@ -65,9 +65,19 @@ cancels or goes away (Remote, and MCP attached to the app): nothing is written, 
 program whose plot the user stopped by Esc is told it was cancelled.
 
 **CHANGED.** LIST, Properties and STRETCH take a leader of a DWG with no hook line, and one of a DXF with no group 75, as
-having none, as AutoCAD 2021 does; an elbow as long as the arrow is no longer taken for a hook. A DWG saved by 5.1.0 or
-before holds the hook of a LEADER as a vertex of its own, which AutoCAD 2021 reads so too: such a leader looks as it did,
-and when its note moves, that vertex stays where it is. DXF files are as before.
+having none, as AutoCAD 2021 does; an elbow as long as the arrow is no longer taken for a hook. DXF files are as before.
+
+**FIXED.** A DWG of R2004, R2010, R2013 or R2018 saved by 5.1.0 or before holds the hook line of a LEADER as a vertex of
+its own, which AutoCAD 2021 reads as an elbow. Such a drawing is told by the writer it names and is put right as it is
+opened: where the leader's end fits its note and the last segment lies along it, as long as the arrow, it is the hook line
+again, and saved again it is right in AutoCAD too. Opening changes nothing else and does not mark the drawing as changed.
+An elbow you drew just like that in such a file is taken for a hook line as well. Left as they are: a leader that no longer
+fits its note, a DWG of R2000 or R2007, and a DXF saved from such a DWG, which names no writer.
+
+**FIXED.** EXPLODE, BURST and INSERT with `*` keep a LEADER of a block tied to the note that comes out with it, and make its
+end and hook line again from that note, as AutoCAD 2021 does, under any scale that is the same along both axes, mirrored,
+turned or nested; before, the leader pointed to none. A leader that comes out without its note, one BLOCK takes without its
+note and one NCOPY copies are let go and lose the hook line.
 
 **FIXED.** A copy of a leader with its note (COPY, ARRAY, a path array) and a note put or added to a group make the leader fit the note again, as
 AutoCAD 2021 does; `entmod` of a note in a block definition moves its leader there; the leader of each scale of an
@@ -137,6 +147,10 @@ or stopped, made an undo step and forgot the REDO.
 
 **NEW.** The MCP server attached to an app tells the app's progress of `audit` and of a recovery, and a cancelled request
 stops them in the app; one cancelled while it waits for another program's work is not done once that work ends.
+
+**FIXED.** A stop of a plot or a picture is heard while the objects of a large drawing are made ready for it, which was
+most of the wait, and the MCP server on a drawing file stops `plot_pdf`, `publish_pdf`, `export_svg` and `render_png` when
+the request is cancelled: nothing is written.
 
 **FIXED.** In a DXF with no TABLES section, as some programs write one of version 2018 with its entities alone, the
 pictures of the blocks and the previews of the pages went on showing the drawing as it was before an edit.

@@ -237,26 +237,28 @@ namespace OpenCAD2D.UnitTest
             return session;
         }
 
+        // AutoCAD 2021's EXPLODE and INSERT * keep the leader on the note that came out with it, never on the block's own.
         [Theory]
         [InlineData("EXPLODE")]
         [InlineData("BURST")]
-        public void APieceOfABlock_PointsIntoTheBlockNoMore(string command)
+        public void APieceOfABlock_PointsAtTheNoteThatCameOutWithIt(string command)
         {
             CadCommandSession session = Block();
 
             Run(session, command, Pick<DxfBlockReference>(session), Enter);
 
-            Assert.Equal(DxfAnnotationType.NoAnnotation, Leaders(session).Single().AnnoType);
+            AssertOwnNotes(Leaders(session), 1);
+            Assert.Equal(Notes(session).Single().Handle, Leaders(session).Single().Annotation.Handle);
         }
 
         [Fact]
-        public void ABlockInsertedExploded_PointsIntoTheBlockNoMore()
+        public void ABlockInsertedExploded_PointsAtTheNoteItBrought()
         {
             CadCommandSession session = Block();
 
             Run(session, "-INSERT", "*NOTED", "0,200", "1", "0");
 
-            Assert.Equal(DxfAnnotationType.NoAnnotation, Leaders(session).Single().AnnoType);
+            Assert.Equal(Notes(session).Single().Handle, Leaders(session).Single().Annotation.Handle);
         }
 
         [Fact]
