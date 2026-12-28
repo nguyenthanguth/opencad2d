@@ -184,6 +184,28 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Makes the step just made one with the group a form left open before it, where it is right before it: a command that
+        /// changed something closed the group (<see cref="CadUndoStep.ClosesGroup"/>).
+        /// </summary>
+        internal void JoinGroupLeftOpen(CadUndoStep closer)
+        {
+            int at = _position - 1;
+
+            if (
+                _undoControl == CadUndoControl.All
+                && GroupLeftOpen?.Routine != null
+                && !GroupLeftOpen.WordedAsGroup
+                && at > 0
+                && ReferenceEquals(_steps[at], closer)
+                && ReferenceEquals(_steps[at - 1], GroupLeftOpen)
+            )
+            {
+                closer.ClosesGroup = true;
+                closer.JoinsPrevious = true;
+            }
+        }
+
         /// <summary>Gets whether the step U takes next is that of the group left open.</summary>
         internal bool IsAtGroupLeftOpen => IsGroupLeftOpen && ReferenceEquals(_steps[_position - 1], GroupLeftOpen);
 
@@ -696,8 +718,14 @@ namespace OpenCAD2D
             step.Routine == null ? step.Name
             : step.WordedAsGroup ? "GROUP"
             : step.StandsAlone ? step.Routine
-            : redo || step.IsEmpty ? "GROUP " + step.Routine
+            : redo || (step.IsEmpty && !step.CountsAsChange) ? "GROUP " + step.Routine
             : step.Routine + " GROUP";
+
+        // A command that closed the group a form left open is one step with it: "CIRCLE GROUP TE" for U, "GROUP TE CIRCLE" for REDO.
+        private static string ClosingLabel(CadUndoStep opener, CadUndoStep closer, bool redo) =>
+            redo
+                ? "GROUP " + opener.Routine + " " + (closer.Routine ?? closer.Name)
+                : (closer.Routine ?? closer.Name) + " GROUP " + opener.Routine;
 
         /// <summary>Adds a step of a group to the words U and REDO write for it; the step of a group with nothing in it has none.</summary>
         private static void AddName(List<string> names, CadUndoStep step)
@@ -742,7 +770,12 @@ namespace OpenCAD2D
             {
                 for (int i = 0; i < steps.Count; i++)
                 {
-                    if (!steps[i].JoinsPrevious || i == 0)
+                    if (i + 1 < steps.Count && steps[i + 1].ClosesGroup)
+                    {
+                        combined.Add(ClosingLabel(steps[i], steps[i + 1], true));
+                        i++;
+                    }
+                    else if (!steps[i].JoinsPrevious || i == 0)
                     {
                         combined.Add(RoutineLabel(steps[i], true));
                     }
@@ -752,7 +785,12 @@ namespace OpenCAD2D
             {
                 for (int i = steps.Count - 1; i >= 0; i--)
                 {
-                    if (!steps[i].JoinsPrevious || i == 0)
+                    if (i > 0 && steps[i].ClosesGroup)
+                    {
+                        combined.Add(ClosingLabel(steps[i - 1], steps[i], false));
+                        i--;
+                    }
+                    else if (!steps[i].JoinsPrevious || i == 0)
                     {
                         combined.Add(RoutineLabel(steps[i], false));
                     }

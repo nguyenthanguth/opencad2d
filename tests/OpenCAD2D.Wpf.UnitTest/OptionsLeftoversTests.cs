@@ -338,7 +338,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 // The list that is long is the one drawn over more lines, not the one cut.
                 TextBox longest = aliases.OrderByDescending(a => a.Text.Length).First();
                 TextBox shortest = aliases.First(a => a.Text.Length > 0);
-                Assert.True(longest.Text.Length > 40, longest.Text);
+                // DIMLINEAR's, 39 characters now that DIMROTATED is a command of its own, as in AutoCAD 2021.
+                Assert.True(longest.Text.Length > 35, longest.Text);
                 Assert.True(longest.ActualHeight > shortest.ActualHeight, longest.Text);
                 Assert.Empty(cut);
                 window.Close();

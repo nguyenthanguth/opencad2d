@@ -160,6 +160,13 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The dimension would measure nothing with its grip there.");
             }
 
+            // A grip clicked and let go changes nothing, so that words put by hand stay where they are: AutoCAD 2021's
+            // MoveGripPointsAt brings them in a tenth even for a move of nought.
+            if ((to - from).Length <= least)
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
             var record = new CadEditRecord(
                 CadEditRecordKind.Reshaped,
                 handle,
@@ -229,7 +236,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Writes into a dimension what dragging one of its grips to a point does. <paramref name="grip"/> is false where
-        /// STRETCH moves the point, which takes words put free of an ordinate's leader along where a grip leaves them.
+        /// STRETCH moves the point, which takes words put free of an ordinate's leader along where a grip leaves them; a
+        /// radius's or a diameter's chord point STRETCH moves passes true, and brings words in as its grip does.
         /// </summary>
         internal static void MoveDimensionPoint(DxfDimension dimension, int gripIndex, GeoPoint2 to, bool grip = false)
         {
@@ -258,7 +266,7 @@ namespace OpenCAD2D
                         GeoPoint2 center = P2(radial.Center);
                         GeoPoint2 chord = P2(radial.ChordPoint);
                         GeoPoint2 moved = center + Unit(to - center, chord - center) * (chord - center).Length;
-                        TurnWords(dimension, center, chord, moved);
+                        TurnWords(dimension, center, chord, moved, grip ? GripReach : 1.0);
                         radial.ChordPoint = At(moved, radial.ChordPoint);
                     }
                     else if (gripIndex == 1)
@@ -302,7 +310,7 @@ namespace OpenCAD2D
                         GeoPoint2 dragged = gripIndex == 0 ? near : far;
                         GeoPoint2 moved = middle + Unit(to - middle, dragged - middle) * (dragged - middle).Length;
                         GeoPoint2 across = middle - (moved - middle);
-                        TurnWords(dimension, middle, dragged, moved);
+                        TurnWords(dimension, middle, dragged, moved, grip ? GripReach : 1.0);
                         diametric.ChordPoint = At(gripIndex == 0 ? moved : across, diametric.ChordPoint);
                         diametric.FarChordPoint = At(gripIndex == 0 ? across : moved, diametric.FarChordPoint);
                     }
@@ -313,7 +321,7 @@ namespace OpenCAD2D
 
                     break;
                 case DxfRadialDimensionLarge jogged:
-                    CadCommands.MoveJogged(jogged, gripIndex, to);
+                    CadCommands.MoveJogged(jogged, gripIndex, to, grip);
                     break;
                 case DxfPoint3AngularDimension three:
                     switch (gripIndex)
@@ -520,17 +528,42 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Turns words the user placed about a centre by the turn from one point to another, as a chord point goes round.</summary>
-        private static void TurnWords(DxfDimension dimension, GeoPoint2 center, GeoPoint2 from, GeoPoint2 to)
+        /// <summary>
+        /// How much of the way from the centre words placed by hand keep once a chord point's grip is dragged, as AutoCAD 2021
+        /// leaves them, whatever the drag's length: words 40 from the centre of a radius of 18.808 go to 36, then to 32.4.
+        /// </summary>
+        internal const double GripReach = 0.9;
+
+        /// <summary>
+        /// Turns words the user placed about a centre by the turn from one point to another, as a chord point goes round, their
+        /// distance from the centre times <paramref name="reach"/>. Level words outside the circle keep their distance: AutoCAD
+        /// 2021 runs its landing on from the point a tenth in, which leaves level words 45.39 out at 45.77.
+        /// </summary>
+        internal static void TurnWords(
+            DxfDimension dimension,
+            GeoPoint2 center,
+            GeoPoint2 from,
+            GeoPoint2 to,
+            double reach
+        )
         {
             if (dimension.UsingDefaultTextPosition)
             {
                 return;
             }
 
+            if (
+                reach != 1.0
+                && (P2(dimension.TextPosition) - center).Length > (from - center).Length
+                && dimension.GetDimstyleData().Dimtoh
+            )
+            {
+                reach = 1.0;
+            }
+
             double turn =
                 Math.Atan2(to.Y - center.Y, to.X - center.X) - Math.Atan2(from.Y - center.Y, from.X - center.X);
-            GeoVector2 off = P2(dimension.TextPosition) - center;
+            GeoVector2 off = (P2(dimension.TextPosition) - center) * reach;
             double cos = Math.Cos(turn);
             double sin = Math.Sin(turn);
             dimension.TextPosition = At(

@@ -5,10 +5,10 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// <c>ssnamex</c>, with the rows AutoCAD 2021's accoreconsole gave (probes e1 and e2 of the C4b measurements, kept in the
-    /// transcripts of the lispux scratch). The corners AutoCAD gives for a window are those of the console's own view, a few
-    /// thousandths wider than the corners typed and an upper edge it takes from its view: the presenter gives the corners as they
-    /// were typed. An entity name is written <c>*</c>, as the harness normalises it.
+    /// <c>ssnamex</c>, with the rows AutoCAD 2021's accoreconsole gave (probes e1 and e2 of the C4b measurements, and feeds a,
+    /// d and f of C43). The corners of a window or a crossing are half a pixel of the view outside those typed and cut to the
+    /// view; the view here is 534 high, a pixel a unit on the 942 by 534 screen of no canvas. An entity name is written
+    /// <c>*</c>, as the harness normalises it.
     /// </summary>
     public sealed class LispSsnamexTests : IDisposable
     {
@@ -25,6 +25,7 @@ namespace OpenCAD2D.UnitTest
             Value(session, "(setq l1 (progn (entmake '((0 . \"LINE\")(10 0.0 0.0 0.0)(11 10.0 0.0 0.0))) (entlast)))");
             Value(session, "(setq l2 (progn (entmake '((0 . \"LINE\")(10 0.0 5.0 0.0)(11 10.0 5.0 0.0))) (entlast)))");
             Value(session, "(setq c1 (progn (entmake '((0 . \"CIRCLE\")(10 5.0 5.0 0.0)(40 . 1.0))) (entlast)))");
+            Value(session, "(command \"_.ZOOM\" \"_C\" \"5,2.5\" 534)");
             return session;
         }
 
@@ -74,16 +75,16 @@ namespace OpenCAD2D.UnitTest
             // round; the corners are given with an index too, and as a last item of the list of all of them; added to
             // or deleted from, the set keeps its method.
             Assert.Equal(
-                "((2 <Entity name: *> 0 -1) (2 <Entity name: *> 0 -1) (2 <Entity name: *> 0 -1) (-1 (0 (-1.0 6.0 0.0)) (0 (11.0 6.0 0.0)) (0 (11.0 -1.0 0.0)) (0 (-1.0 -1.0 0.0))))",
+                "((2 <Entity name: *> 0 -1) (2 <Entity name: *> 0 -1) (2 <Entity name: *> 0 -1) (-1 (0 (-1.5 6.5 0.0)) (0 (11.5 6.5 0.0)) (0 (11.5 -1.5 0.0)) (0 (-1.5 -1.5 0.0))))",
                 Value(session, "(ssnamex w)")
             );
             Assert.Equal(
-                "((2 <Entity name: *> 0 -1) (-1 (0 (-1.0 6.0 0.0)) (0 (11.0 6.0 0.0)) (0 (11.0 -1.0 0.0)) (0 (-1.0 -1.0 0.0))))",
+                "((2 <Entity name: *> 0 -1) (-1 (0 (-1.5 6.5 0.0)) (0 (11.5 6.5 0.0)) (0 (11.5 -1.5 0.0)) (0 (-1.5 -1.5 0.0))))",
                 Value(session, "(ssnamex w 1)")
             );
             Value(session, "(ssdel c1 w)");
             Assert.Equal(
-                "((2 <Entity name: *> 0 -1) (2 <Entity name: *> 0 -1) (-1 (0 (-1.0 6.0 0.0)) (0 (11.0 6.0 0.0)) (0 (11.0 -1.0 0.0)) (0 (-1.0 -1.0 0.0))))",
+                "((2 <Entity name: *> 0 -1) (2 <Entity name: *> 0 -1) (-1 (0 (-1.5 6.5 0.0)) (0 (11.5 6.5 0.0)) (0 (11.5 -1.5 0.0)) (0 (-1.5 -1.5 0.0))))",
                 Value(session, "(ssnamex w)")
             );
         }
@@ -108,7 +109,7 @@ namespace OpenCAD2D.UnitTest
 
             // AutoCAD 2021 (e2): (3 E 0 -1) and the corners; the circle only is crossed.
             Assert.Equal(
-                "((3 <Entity name: *> 0 -1) (-1 (0 (4.0 4.5 0.0)) (0 (6.0 4.5 0.0)) (0 (6.0 2.0 0.0)) (0 (4.0 2.0 0.0))))",
+                "((3 <Entity name: *> 0 -1) (-1 (0 (3.5 5.0 0.0)) (0 (6.5 5.0 0.0)) (0 (6.5 1.5 0.0)) (0 (3.5 1.5 0.0))))",
                 Value(session, "(ssnamex w)")
             );
         }
@@ -145,16 +146,82 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void SsnamexOfAFence_GivesTheMethod4ForEachEntity()
+        public void SsnamexOfAFence_GivesTheMethod4AndThePlacesItCrosses()
         {
             CadCommandSession session = Drawn();
-            Value(session, "(setq f (ssget \"_F\" '((5 -1) (5 6))))");
+            Value(session, "(setq f (ssget \"_F\" '((5 -1) (5 7) (8 7) (8 -1))))");
 
-            // AutoCAD 2021 (e1) gives (4 E 0 (0 (x y z)) ...) with the points the fence crosses each entity at; the presenter
-            // gives (4 E 0): the method, and no points.
+            // AutoCAD 2021 (e1; C43 a): (4 E 0 (0 (x y z)) ...), the places in order along the fence.
             Assert.Equal(
-                "((4 <Entity name: *> 0) (4 <Entity name: *> 0) (4 <Entity name: *> 0))",
-                Value(session, "(ssnamex f)")
+                "((4 <Entity name: *> 0 (0 (5.0 0.0 0.0)) (0 (8.0 0.0 0.0))))",
+                Value(session, "(ssnamex f 0)")
+            );
+            Assert.Equal(
+                "((4 <Entity name: *> 0 (0 (5.0 5.0 0.0)) (0 (8.0 5.0 0.0))))",
+                Value(session, "(ssnamex f 2)")
+            );
+            Assert.Equal(
+                "((4 <Entity name: *> 0 (0 (5.0 4.0 0.0)) (0 (5.0 6.0 0.0))))",
+                Value(session, "(ssnamex f 1)")
+            );
+        }
+
+        [Fact]
+        public void SsnamexOfAWindowPartlyOffTheView_IsCutToTheView()
+        {
+            CadCommandSession session = Drawn();
+            Value(session, "(command \"_.ZOOM\" \"_C\" \"0,0\" 53.4)");
+
+            // AutoCAD 2021 (C43 d): a corner past an edge of the view is at the edge, the others half a pixel outside. A pixel
+            // is 0.1 here and the view 94.2 by 53.4.
+            Value(session, "(setq w (ssget \"_W\" '(-100 -5) '(15 100)))");
+            Assert.EndsWith(
+                "(-1 (0 (-47.1 26.7 0.0)) (0 (15.05 26.7 0.0)) (0 (15.05 -5.05 0.0)) (0 (-47.1 -5.05 0.0))))",
+                Value(session, "(ssnamex w)")
+            );
+        }
+
+        [Fact]
+        public void SsnamexUnderATurnedUcs_GivesEveryPointInTheWorld()
+        {
+            CadCommandSession session = Drawn();
+            Value(session, "(command \"_.UCS\" \"_Z\" 90)");
+
+            // AutoCAD 2021 (C43 f): under a UCS turned 90 degrees, the pick (0,-5) is (5,0) and the points of a polygon and of
+            // a window are those of the world.
+            Value(session, "(setq p (ssget '(0 -5)))");
+            // The turn leaves a y of 1E-16.
+            Assert.Matches(
+                @"^\(\(1 <Entity name: \*> 0 \(0 \(5\.0 (0\.0|-?[0-9.]+e-1[5-9]) 0\.0\)\)\)\)$",
+                Value(session, "(ssnamex p)")
+            );
+            Value(session, "(setq w (ssget \"_W\" '(-1 -11) '(6 1)))");
+            Assert.EndsWith(
+                "(-1 (0 (-1.5 6.5 0.0)) (0 (11.5 6.5 0.0)) (0 (11.5 -1.5 0.0)) (0 (-1.5 -1.5 0.0))))",
+                Value(session, "(ssnamex w)")
+            );
+            Value(session, "(setq cp (ssget \"_CP\" '((-1 -11) (6 -11) (6 1))))");
+            Assert.EndsWith(
+                "(-1 (0 (-1.0 6.0 0.0)) (0 (11.0 6.0 0.0)) (0 (11.0 -1.0 0.0))))",
+                Value(session, "(ssnamex cp)")
+            );
+        }
+
+        [Fact]
+        public void SsnamexOfAWindowTheUserGave_GrowsAsAProgramsDoes()
+        {
+            CadCommandSession session = Drawn();
+            session.Feed("SELECT");
+            session.Feed("W");
+            session.Feed("-1,-1");
+            session.Feed("11,6");
+            session.Feed("");
+
+            // AutoCAD 2021 (C43 a): a window answered at "Select objects:" lists the same corners.
+            Value(session, "(setq w (ssget \"_P\"))");
+            Assert.EndsWith(
+                "(-1 (0 (-1.5 6.5 0.0)) (0 (11.5 6.5 0.0)) (0 (11.5 -1.5 0.0)) (0 (-1.5 -1.5 0.0))))",
+                Value(session, "(ssnamex w)")
             );
         }
 

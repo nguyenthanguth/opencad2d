@@ -594,6 +594,9 @@ namespace OpenCAD2D
 
             public Thread Thread { get; set; }
 
+            /// <summary>The work of the request being done, where the client watches it; null otherwise.</summary>
+            public Watched Work { get; set; }
+
             /// <summary>Closes the server end; a second caller returns once the first has closed it.</summary>
             public void Close()
             {

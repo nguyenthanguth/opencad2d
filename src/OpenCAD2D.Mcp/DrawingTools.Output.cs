@@ -645,8 +645,15 @@ namespace OpenCAD2D.Mcp
         }
 
         // AUDIT with Yes, which a cancelled request stops: the command is then taken back as at Esc, and leaves no step.
-        private static void TypeFix(IDrawingBackend drawing, CancellationToken cancel)
+        private static void TypeFix(IDrawingBackend drawing, IProgress<double> progress, CancellationToken cancel)
         {
+            if (drawing is RemoteBackend attached)
+            {
+                // The app's own command is stopped, and says how far it is.
+                attached.Watched(() => TypeFixed(drawing, "AUDIT\nYes"), progress, cancel);
+                return;
+            }
+
             bool stopped = false;
             CadProgress.StopAsked = () => stopped = cancel.IsCancellationRequested;
 
@@ -687,7 +694,7 @@ namespace OpenCAD2D.Mcp
                 if (fix && audit.Found > 0)
                 {
                     cancel.ThrowIfCancellationRequested();
-                    TypeFix(drawing, cancel);
+                    TypeFix(drawing, told.Part(0.4, 0.6), cancel);
                     told.Report(0.6);
                     remaining = McpOutput.Audit(drawing, told.Part(0.6, 1.0)).Found;
                 }

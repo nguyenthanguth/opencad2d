@@ -330,9 +330,10 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// How the objects a program's <c>ssget</c> found were taken, for <c>ssnamex</c>: the corners of a window, crossing
-        /// or polygon (a window's four corners from the top left round, a polygon's points the other way round from the last)
-        /// or the point of a pick, as the routine gave them. The Previous set is as it was taken.
+        /// How the objects a program's <c>ssget</c> found were taken, for <c>ssnamex</c>: the corners of a window or crossing
+        /// (<see cref="CadSelectionHow.Box"/>), of a polygon (the other way round from the last), the places a fence crosses
+        /// each object, or the point of a pick, all in the world as AutoCAD 2021 lists them: under a UCS turned 90 degrees the
+        /// pick (0,-5) is (5,0). The Previous set is as it was taken.
         /// </summary>
         private static Dictionary<string, CadSelectionHow> HowTaken(
             CadCommandSession session,
@@ -341,30 +342,34 @@ namespace OpenCAD2D.Lisp
         )
         {
             CadSelectionHow how = null;
+            Func<string, CadSelectionHow> each = null;
 
             switch (request.Mode)
             {
                 case "PICK":
-                    how = CadSelectionHow.Pick(request.Point.Value);
+                    how = CadSelectionHow.Pick(session.Ucs.ToWorld(request.Point.Value));
                     break;
                 case "W":
                 case "C":
-                    GeoPoint2 a = request.Point.Value;
-                    GeoPoint2 b = request.Corner.Value;
+                    GeoPoint2 a = session.Ucs.ToWorld(request.Point.Value);
+                    GeoPoint2 b = session.Ucs.ToWorld(request.Corner.Value);
                     how = CadSelectionHow.Box(
                         Math.Min(a.X, b.X),
                         Math.Min(a.Y, b.Y),
                         Math.Max(a.X, b.X),
                         Math.Max(a.Y, b.Y),
-                        crossing: request.Mode == "C"
+                        request.Mode == "C",
+                        session.CornerView
                     );
                     break;
                 case "WP":
                 case "CP":
-                    how = CadSelectionHow.Polygon(request.Points, request.Mode == "CP");
+                    how = CadSelectionHow.Polygon(InWorld(session, request.Points), request.Mode == "CP");
                     break;
                 case "F":
-                    how = new CadSelectionHow(4, Array.Empty<GeoPoint2>());
+                    List<GeoPoint2> fence = InWorld(session, request.Points);
+                    PickIndex index = session.Document.GetPickIndex(session.Document.WorkingSpace);
+                    each = handle => new CadSelectionHow(4, index.FenceCrossings(handle, fence));
                     break;
                 case "P":
                     return session.PreviousHow;
@@ -372,7 +377,7 @@ namespace OpenCAD2D.Lisp
                     break;
             }
 
-            if (how == null && request.Added.Count == 0)
+            if (how == null && each == null && request.Added.Count == 0)
             {
                 return null;
             }
@@ -382,7 +387,7 @@ namespace OpenCAD2D.Lisp
 
             foreach (string handle in handles)
             {
-                CadSelectionHow taken = request.Added.Contains(handle) ? with : how;
+                CadSelectionHow taken = request.Added.Contains(handle) ? with : each?.Invoke(handle) ?? how;
 
                 if (taken != null)
                 {
@@ -392,6 +397,10 @@ namespace OpenCAD2D.Lisp
 
             return record;
         }
+
+        // Points given in the UCS, in the world.
+        private static List<GeoPoint2> InWorld(CadCommandSession session, IEnumerable<GeoPoint2> points) =>
+            points.Select(p => session.Ucs.ToWorld(p)).ToList();
 
         /// <summary>Converts an <c>ssname</c>/<c>ssnamex</c> index argument (integer or real, truncated toward zero) and rejects non-numbers, NaN, infinity or out-of-range values.</summary>
         private static int SelectionIndex(object value)
@@ -1367,12 +1376,7 @@ namespace OpenCAD2D.Lisp
                 case "WP":
                 case "CP":
                 case "F":
-                    var ring = new List<GeoPoint2>();
-
-                    foreach (GeoPoint2 point in request.Points)
-                    {
-                        ring.Add(session.Ucs.ToWorld(point));
-                    }
+                    List<GeoPoint2> ring = InWorld(session, request.Points);
 
                     PickIndex index = document.GetPickIndex(document.WorkingSpace);
                     found.AddRange(

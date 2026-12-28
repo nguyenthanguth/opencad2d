@@ -219,6 +219,12 @@ namespace OpenCAD2D
             {
                 DisplayItem2 item = _list.Items[i];
 
+                // An arc seen whole is crossed where it is, not where the chords it is picked by are.
+                if (item is DisplayArc2 arc && item.BlockClip == null && CrossArc(arc, fence, along))
+                {
+                    continue;
+                }
+
                 if (!IsDisplayOnlyFill(item))
                 {
                     VisitAlong(item, bounds, Cross);
@@ -256,6 +262,60 @@ namespace OpenCAD2D
             }
 
             return places;
+        }
+
+        // Adds how far along a fence each place it crosses an arc is, the number of the fence's segment and the share of it;
+        // false where it crosses it nowhere, as a fence that meets a chord of the arc alone.
+        private static bool CrossArc(DisplayArc2 arc, IReadOnlyList<GeoPoint2> fence, List<double> along)
+        {
+            bool crossed = false;
+
+            for (int i = 1; i < fence.Count; i++)
+            {
+                double dx = fence[i].X - fence[i - 1].X;
+                double dy = fence[i].Y - fence[i - 1].Y;
+                double length = Hypot(dx, dy);
+
+                if (!(length > 0.0))
+                {
+                    continue;
+                }
+
+                double ux = dx / length;
+                double uy = dy / length;
+                double fx = fence[i - 1].X - arc.Cx;
+                double fy = fence[i - 1].Y - arc.Cy;
+                double nearest = -(fx * ux + fy * uy);
+                double off = fx * uy - fy * ux;
+
+                // A hair past the radius is a tangent.
+                if (Math.Abs(off) > arc.Radius * (1.0 + 1E-12))
+                {
+                    continue;
+                }
+
+                double half = Math.Sqrt(Math.Max(0.0, (arc.Radius - off) * (arc.Radius + off)));
+
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    double at = nearest + side * half;
+
+                    if (at < -1E-9 * length || at > length * (1.0 + 1E-9))
+                    {
+                        continue;
+                    }
+
+                    double angle = Math.Atan2(fy + at * uy, fx + at * ux);
+
+                    if (AngleInSubArc(angle, arc.Start, arc.Sweep))
+                    {
+                        along.Add(i - 1 + Math.Max(0.0, Math.Min(1.0, at / length)));
+                        crossed = true;
+                    }
+                }
+            }
+
+            return crossed;
         }
 
         private void VisitAlong(DisplayItem2 item, DisplayBox bounds, Action<double, double, double, double> segment)

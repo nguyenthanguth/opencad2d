@@ -2046,8 +2046,9 @@ namespace OpenCAD2D
             bool textInside;
             bool arrowsInside;
             bool arrowsLeftOut = false;
-            // DIMJUST 3 and 4 put an angle's words over an extension line, not on the arc; words put by hand stay where put.
-            bool overExtension = !arcLength && !placed.HasValue && (style.Dimjust == 3 || style.Dimjust == 4);
+            // DIMJUST 3 and 4 put an angle's words, or an arc length's, over an extension line, not on the arc; words put by hand
+            // stay where put. An arc length's line is the ray from the arc's centre through its end of the dimension's arc.
+            bool overExtension = !placed.HasValue && (style.Dimjust == 3 || style.Dimjust == 4);
 
             // Words put by DIMTEDIT leave the arrowheads where words at their default place would (AutoCAD 2021: an angle of 60
             // degrees 10.6 out keeps them outside, the words and the arrowheads being too long for it), and so do words put under
@@ -2374,6 +2375,7 @@ namespace OpenCAD2D
                     : tad == 4 ? -lift
                     : lift;
                 textAngle = turned ?? readable;
+                // An arc length's symbol is put before the words where they stand, and takes no room of its own here.
                 at = foot + unit * (beyond + gap + width / 2.0) + beside * off;
                 wordsFirst = side == 0;
 

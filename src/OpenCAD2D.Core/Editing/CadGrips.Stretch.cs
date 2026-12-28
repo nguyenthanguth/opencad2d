@@ -393,7 +393,18 @@ namespace OpenCAD2D
                 }
 
                 case DxfDimension dimension:
-                    if (unique.Count == grips.Count)
+                    // As one grip does, several clicked and let go change nothing.
+                    if (offset.Length <= Tolerance.Default.EqualPoint)
+                    {
+                        return CadEditResult.Done(Array.Empty<CadEditRecord>());
+                    }
+
+                    // Any two grips of a radius or a diameter hot move it whole, as AutoCAD 2021 does.
+                    if (
+                        unique.Count == grips.Count
+                        || dimension is DxfRadialDimension
+                        || dimension is DxfDiametricDimension
+                    )
                     {
                         return Move(document, handle, property, shift, CadCommands.Values(shift.X, shift.Y));
                     }

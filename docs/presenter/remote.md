@@ -665,7 +665,9 @@ the result says so, and the command goes on in the app; type the answer with ano
 Where Esc stops a long work the text started, the words and lines of the text after it are dropped, not typed at the
 `Command:` prompt.
 A program that goes away while the app works for it, its process ended or its connection closed, stops a long work that can
-be stopped, an AUDIT or a RECOVER among them: the app takes it back as at Esc, with no undo step.
+be stopped, an AUDIT or a RECOVER among them: the app takes it back as at Esc, with no undo step. An app that announces
+`work` also lets a client ask, over a second connection, how far the work of a request has got and stop it while the client
+stays; the MCP server attached to an app uses it for the progress and the cancel of `audit` and `open_drawing`.
 `drawing.Save()` and `drawing.SaveAs(path, version)` write the file (`SaveAs("A-101.dwg", "AC1024")` writes a DWG of
 AutoCAD 2010); `SaveAs` makes the new path the drawing's name from then on. While the drawing remains open, the `command`
 answer also includes its updated `document` entry so `Name`, `Path`, `IsActive` and `IsModified` reflect commands such as
@@ -929,7 +931,7 @@ the first app to announce one is the one that has the operation. The words so fa
 [pictures, plots and copies](#pictures-plots-and-copies-the-app-makes), `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
 `saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, `ignoreSelection`, the flag of a `command` request described under
 [Edits for the MCP server](#edits-for-the-mcp-server), `selectedHandles` for `selected` with `handlesOnly: true`, `refuseLockedDelete` for `delete` operations with `refuseLocked: true`, `dynamicBlocks` for the `set_dynamic_property` and `reset_block` edits of a `make` request (a dynamic block's property set, and put back to the block's own, as the Properties palette and RESETBLOCK do), `makeDynamic` for its `make_dynamic` edit (a plain block made dynamic from a spec of parameters and actions, in one undo step), and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
-`undo`, `redo`, `undoGroup` (with `undoGroupCancel` for its `cancel` action) and `dryRun`, `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit, `events` for [the log of what happened](#the-log-of-what-happened), `tableNames` for the request that lists the names of the linetypes, text styles and dimension styles ([reading and writing](#reading-and-writing)), and `queryDxfType` for the `DxfType` member of the filter of `GetObjects` ([reading and writing](#reading-and-writing)).
+`undo`, `redo`, `undoGroup` (with `undoGroupCancel` for its `cancel` action) and `dryRun`, `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit, `events` for [the log of what happened](#the-log-of-what-happened), `tableNames` for the request that lists the names of the linetypes, text styles and dimension styles ([reading and writing](#reading-and-writing)), `queryDxfType` for the `DxfType` member of the filter of `GetObjects` ([reading and writing](#reading-and-writing)), and `work` for the progress and the cancel of a request asked over a second connection.
 
 ## Errors
 

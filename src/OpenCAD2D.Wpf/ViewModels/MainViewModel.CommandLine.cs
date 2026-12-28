@@ -263,6 +263,7 @@ namespace OpenCAD2D.Wpf
             ["LIST"] = "GhIconList",
             ["DIMLINEAR"] = "GhIconDimension",
             ["DIMALIGNED"] = "GhIconAligned",
+            ["DIMROTATED"] = "GhIconDimension",
             ["DIMANGULAR"] = "GhIconAngular",
             ["DIMRADIUS"] = "GhIconRadius",
             ["DIMDIAMETER"] = "GhIconDiameter",

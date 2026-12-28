@@ -1170,6 +1170,12 @@ namespace OpenCAD2D
                     across = laid.Height;
                 }
 
+                // AutoCAD 2021 writes how far the end stands from a block's insertion point (212).
+                if (leader.Annotation is DxfBlockReference noted)
+                {
+                    CadLeaderNotes.KeepBlockOffset(leader, noted);
+                }
+
                 // Reuse Next: this annotation (text, frame, block or copied insert) is reused from now on, switching to Reuse Current.
                 if (quick && settings.Reuse == CadQLeaderReuse.ReuseNext && leader.Annotation != null)
                 {
