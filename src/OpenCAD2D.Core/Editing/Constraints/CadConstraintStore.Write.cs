@@ -1119,8 +1119,16 @@ namespace OpenCAD2D
                     return SectorOf(c);
                 }
 
+                // A ray drawn as a construction line runs from the vertex to its point, against nothing.
+                List<CadRef> arms = ArmEnds(c, shape).ToList();
+
                 bool Against(CadRef end)
                 {
+                    if (arms.Contains(end))
+                    {
+                        return false;
+                    }
+
                     GeoPoint2? vertex = CadConstraintShapes.PointOf(shape, c.Refs[0]);
                     GeoPoint2? point = CadConstraintShapes.PointOf(shape, end);
 

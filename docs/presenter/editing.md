@@ -4904,7 +4904,7 @@ about (0, 0), runs from (20, 20) to (50, 60). Of two objects with a distance bet
 first moves.
 
 BREAK, TRIM, EXTEND, FILLET and CHAMFER take the constraints off an end they cut away or move and keep those on the whole
-object, but for an equal length of a line or segment they make shorter or longer, and say how many went
+object, but for an equal length whose two lines or segments they leave unequal, and say how many went
 (`1 constraint(s) removed`): a level line from 0 to 100 with a line joined to each end, broken from 30 to 60, stays level and
 joined at 0 only, and the new piece has none. The segments of a polyline keep their geometric and dimensional constraints
 through all five, those BREAK takes to the new polyline too; what was on a segment that was cut stays with what the first
