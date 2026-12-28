@@ -1,6 +1,7 @@
 <Solution>
     <Folder Name="/src/">
         <Project Path="src/OpenCAD2D.App/OpenCAD2D.App.csproj" />
+        <Project Path="src/OpenCAD2D.Converter/OpenCAD2D.Converter.csproj" />
         <Project Path="src/OpenCAD2D.Mcp/OpenCAD2D.Mcp.csproj" />
         <Project Path="src/OpenCAD2D.Mgd/OpenCAD2D.Mgd.csproj" />
         <Project Path="src/OpenCAD2D.Remote/OpenCAD2D.Remote.csproj" />
@@ -10,6 +11,7 @@
         <Project Path="src/OpenCAD2D.Core/OpenCAD2D.Core.csproj" />
     </Folder>
     <Folder Name="/tests/">
+        <Project Path="tests/OpenCAD2D.Converter.UnitTest/OpenCAD2D.Converter.UnitTest.csproj" />
         <Project Path="tests/OpenCAD2D.Mcp.UnitTest/OpenCAD2D.Mcp.UnitTest.csproj" />
         <Project Path="tests/OpenCAD2D.Mgd.UnitTest/OpenCAD2D.Mgd.UnitTest.csproj" />
         <Project Path="tests/OpenCAD2D.Plugins.Net8Runner/OpenCAD2D.Plugins.Net8Runner.csproj" />
