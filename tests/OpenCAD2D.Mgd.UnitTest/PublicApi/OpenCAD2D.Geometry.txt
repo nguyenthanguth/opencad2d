@@ -180,10 +180,9 @@ public sealed class OpenCAD2D.Geometry.IntegerCollectionEnumerator : System.Coll
     public IntegerCollectionEnumerator(OpenCAD2D.Geometry.IntegerCollection col)
     public bool MoveNext()
     public void Reset()
-public sealed class OpenCAD2D.Geometry.Interval : System.IDisposable
+public sealed class OpenCAD2D.Geometry.Interval : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
     public bool Contains(OpenCAD2D.Geometry.Interval otherInterval)
     public bool Contains(double value)
-    public void Dispose()
     public double Element { get; }
     public double[] GetBounds()
     public OpenCAD2D.Geometry.Interval GetMerge(OpenCAD2D.Geometry.Interval otherInterval)
@@ -323,12 +322,11 @@ public enum OpenCAD2D.Geometry.OffsetCurveExtensionType : int
     Fillet = 0
     Chamfer = 1
     Extend = 2
-public abstract class OpenCAD2D.Geometry.PlanarEntity : System.ICloneable, System.IDisposable
+public abstract class OpenCAD2D.Geometry.PlanarEntity : OpenCAD2D.Runtime.DisposableWrapper, System.ICloneable, System.IDisposable
     public object Clone()
     public OpenCAD2D.Geometry.Point3d[] ClosestPointToPlanarEntity(OpenCAD2D.Geometry.PlanarEntity otherPlane)
     public OpenCAD2D.Geometry.Point3d[] ClosestPointToPlanarEntity(OpenCAD2D.Geometry.PlanarEntity otherPlane, OpenCAD2D.Geometry.Tolerance tolerance)
     public OpenCAD2D.Geometry.PlanarEquationCoefficients Coefficients { get; }
-    public void Dispose()
     public OpenCAD2D.Geometry.CoordinateSystem3d GetCoordinateSystem()
     public bool IsCoplanarTo(OpenCAD2D.Geometry.PlanarEntity otherPlanarEntity)
     public bool IsCoplanarTo(OpenCAD2D.Geometry.PlanarEntity otherPlanarEntity, OpenCAD2D.Geometry.Tolerance tolerance)
@@ -463,13 +461,13 @@ public struct OpenCAD2D.Geometry.Point3d : System.IFormattable
     public static OpenCAD2D.Geometry.Point3d op_Subtraction(OpenCAD2D.Geometry.Point3d a, OpenCAD2D.Geometry.Vector3d b)
     public static OpenCAD2D.Geometry.Vector3d op_Subtraction(OpenCAD2D.Geometry.Point3d a, OpenCAD2D.Geometry.Point3d b)
 [DefaultMember("Item")]
-public sealed class OpenCAD2D.Geometry.Point3dCollection : System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.IDisposable
+public sealed class OpenCAD2D.Geometry.Point3dCollection : OpenCAD2D.Runtime.DisposableWrapper, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.IDisposable
     public int Add(OpenCAD2D.Geometry.Point3d value)
     public void Clear()
     public bool Contains(OpenCAD2D.Geometry.Point3d value)
     public void CopyTo(OpenCAD2D.Geometry.Point3d[] array, int index)
     public int Count { get; }
-    public void Dispose()
+    protected virtual void Dispose(bool A_0)
     public System.Collections.IEnumerator GetEnumerator()
     public int IndexOf(OpenCAD2D.Geometry.Point3d value)
     public void Insert(int index, OpenCAD2D.Geometry.Point3d value)

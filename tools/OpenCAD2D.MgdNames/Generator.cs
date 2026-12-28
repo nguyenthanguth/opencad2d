@@ -70,7 +70,8 @@ namespace OpenCAD2D.MgdNames
             string classes = Path.Combine(library, "Tables", "Classes.tsv");
             if (File.Exists(classes))
             {
-                files["OpenCAD2D.DatabaseServices.Classes.g.cs"] = Classes.File(classes);
+                files["OpenCAD2D.DatabaseServices.Classes.g.cs"] = Classes.Objects(classes);
+                files["OpenCAD2D.Runtime.RXClasses.g.cs"] = Classes.RxClasses(classes);
             }
 
             return files;

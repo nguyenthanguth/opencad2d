@@ -1,4 +1,5 @@
 using System;
+using OpenCAD2D.Runtime;
 
 namespace OpenCAD2D.Geometry
 {
@@ -10,13 +11,12 @@ namespace OpenCAD2D.Geometry
     /// The two directions are kept as they were given: of any length, and at any angle to each other. The normal is of length
     /// 1; where the two run one way, or one has no length, it is nought and what is measured from it is NaN, as AutoCAD's.
     /// </remarks>
-    public abstract partial class PlanarEntity : ICloneable, IDisposable
+    public abstract partial class PlanarEntity : DisposableWrapper, ICloneable
     {
         private Point3d _origin;
         private Vector3d _u;
         private Vector3d _v;
         private Vector3d _normal;
-        private bool _disposed;
 
         private protected PlanarEntity() => Put(default, Vector3d.XAxis, Vector3d.YAxis, Vector3d.ZAxis);
 
@@ -130,13 +130,6 @@ namespace OpenCAD2D.Geometry
             return MemberwiseClone();
         }
 
-        /// <summary>Gives the plane up: what is asked of it afterwards throws.</summary>
-        public void Dispose()
-        {
-            _disposed = true;
-            GC.SuppressFinalize(this);
-        }
-
         // The point so many times each of the two directions from nought.
         internal Vector3d Along(double x, double y) => (Live(_u) * x) + (_v * y);
 
@@ -172,7 +165,7 @@ namespace OpenCAD2D.Geometry
         private protected double Height(Point3d point) => Normal.DotProduct(point - PointOnPlane);
 
         // AutoCAD 2021 stops with a fatal error at a plane disposed of.
-        private T Live<T>(T value) => _disposed ? throw new ObjectDisposedException(GetType().Name) : value;
+        private T Live<T>(T value) => IsDisposed ? throw new ObjectDisposedException(GetType().Name) : value;
     }
 
     /// <summary>A plane without end, as AutoCAD's <c>Plane</c>.</summary>

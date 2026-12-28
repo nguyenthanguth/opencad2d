@@ -5,16 +5,45 @@
 | Name | What is not there | Bundle |
 |---|---|---|
 | `Runtime.Variable` | every member; only the nested enums are made | M18 |
-| `Runtime.CommandClassAttribute`, `Runtime.ExtensionApplicationAttribute` | the types; every public class is read | M19 |
-| `Runtime.CommandMethodAttribute` | `GROUP.NAME` typed; `CommandFlags` other than `Transparent` and `UsePickSet` are taken and change nothing; `LocalizedNameId`, the shortcut menu and the help are kept and not used; the interface `ICommandLineCallable` | M19 |
-| `Runtime.Exception` | the constructors with an inner exception and the members that read it | M04 |
-| `Runtime.RXClass` | every member but `Name` and `DxfName`; its base `RXObject` | M07 |
+| `Runtime.Variable` | every member; only the nested enums are made | M18 |
+| `Runtime.CommandMethodAttribute` | `GROUP.NAME` typed; `CommandFlags` other than `Transparent` and `UsePickSet` are taken and change nothing; `LocalizedNameId`, the shortcut menu and the help are kept and not used | M19 |
+| `Runtime.Dictionary.AtKeyAndIdPut`, `Runtime.Dictionary.AtPut`, `Runtime.Dictionary.Remove`, `Runtime.Dictionary.ResetKey` | a tool's own classes and services are not registered: the class dictionary is read only | M19 |
+| `Runtime.SystemObjects.ServiceDictionary`, `Runtime.DynamicLinker.ModuleLoadAborted`, `Runtime.DynamicLinker.ModuleLoaded`, `Runtime.DynamicLinker.ModuleLoading`, `Runtime.DynamicLinker.ModuleUnloadAborted`, `Runtime.DynamicLinker.ModuleUnloaded`, `Runtime.DynamicLinker.ModuleUnloading`, `Runtime.DynamicLinkerEventArgs`, `Runtime.ModuleLoadAbortedEventHandler`, `Runtime.ModuleLoadedEventHandler`, `Runtime.ModuleLoadingEventHandler`, `Runtime.ModuleUnloadAbortedEventHandler`, `Runtime.ModuleUnloadedEventHandler`, `Runtime.ModuleUnloadingEventHandler`, `Runtime.ExtensionLoader`, `Runtime.Factory`, `Runtime.ICondition`, `Runtime.EnvVarExistsConditionAttribute`, `Runtime.FileExistsConditionAttribute`, `Runtime.PerDocumentClassAttribute`, `Runtime.LenientResourceManager`, `Runtime.SynchronizationContext` | not made: loading, the conditions of a bundle and their events | M19 |
+| `Runtime.SystemObjects.Variables`, `Runtime.Variables`, `Runtime.Variable.RangeInfo`, `Runtime.SystemVariableEnumerator`, `Runtime.VariableChangedEventArgs`, `Runtime.VariableChangedEventHandler`, `Runtime.VariableChangingEventArgs`, `Runtime.VariableChangingEventHandler`, `Runtime.ProgressMeter`, `Runtime.ExceptionFilter`, `Runtime.UnhandledExceptionFilter`, `Runtime.ShowExceptionDialogHandler` | not made: system variables, the progress meter and the dialog of an unhandled exception | M18 |
+| `Runtime.Dictionary` | the protected members of `IDictionary` (they are explicit ones here) | M19 |
+| `Runtime.Overrule` | not made | M23, M24 |
+| `Runtime.IMenuItem` | not made: menus | M28 |
 
 ## Differs
 
 | Name | How it differs, and why | Bundle |
 |---|---|---|
 | `Runtime.IExtensionApplication` | `Terminate` runs when the tool is unloaded or reloaded as well as when the app closes: AutoCAD unloads no .NET tool | M01 |
-| `Runtime.CommandMethodAttribute` | an `async void` command goes on after `await` on the window's thread, its command already ended; with no window the command waits for it. Another command started while a tool waits at a question hands the tool Cancel first and starts once the tool's code has returned. A tool that asks again each time it is told Cancel is stopped by `OperationCanceledException`; one that catches that and asks again is asked for real in the window, where it can keep the app from closing, and is left waiting for good on a thread of its own | M01 |
+| `Runtime.CommandMethodAttribute` | an `async void` command goes on after `await` on the window's thread, its command already ended; with no window the command waits for it. Another command started while a tool waits at a question hands the tool Cancel first and starts once the tool's code has returned. A tool that asks again each time it is told Cancel is stopped by `OperationCanceledException`; one that catches that and asks again is asked for real in the window, where it can keep the app from closing, and is left waiting for good on a thread of its own. AutoCAD 2021 refuses to load a tool (`eDuplicateKey`) where a public class and one that derives from it both give a command and no `CommandClass` names the classes; here it loads | M01 |
 | `Runtime.CommandMethodAttribute.GlobalName`, `Runtime.CommandMethodAttribute.GroupName`, `Runtime.CommandMethodAttribute.LocalizedNameId`, `Runtime.CommandMethodAttribute.Flags`, `Runtime.CommandMethodAttribute.ContextMenuExtensionType`, `Runtime.CommandMethodAttribute.HelpFileName`, `Runtime.CommandMethodAttribute.HelpTopic` | not virtual, which no code of a tool can tell in a sealed class | M01 |
-| `Runtime.Exception.ErrorStatus` | read only here; AutoCAD's can be set | M04 |
+| `Runtime.DisposableWrapper.Create`, `Runtime.DisposableWrapper.UnmanagedObject`, `Runtime.DisposableWrapper.DeleteUnmanagedObject`, `Runtime.DisposableWrapper.DisposableWrapper`, `Runtime.RXObject.Create`, `Runtime.RXObject.DeleteUnmanagedObject`, `Runtime.RXObject.QueryX`, `Runtime.RXObject.X`, `Runtime.RXObject.RXObject`, `Runtime.Interop.AttachUnmanagedObject`, `Runtime.Interop.DetachUnmanagedObject`, `Runtime.Interop.SetAutoDelete`, `Runtime.Dictionary.Dictionary` | there is no native object behind a wrapper: a tool has no pointer to make one of, ask or delete | M04 |
+| `Runtime.DisposableWrapper.Dispose` | on a class, the class dictionary and the dynamic linker it does nothing, as there is one of each for every tool: AutoCAD 2021 ends the wrapper it gave, which then says `IsDisposed`, and after the linker's the next one it gives throws `NullReferenceException` | M04 |
+| `Runtime.DynamicLinker.IsAppBusy`, `Runtime.DynamicLinker.IsAppMdiAware`, `Runtime.DynamicLinker.IsApplicationLocked`, `Runtime.DynamicLinker.SetAppBusy` | these ask about a loaded ARX application, and OpenCAD2D loads none | M04 |
+| `Runtime.DynamicLinker` | no native module is loaded: `IsModuleLoaded` is false, `GetLoadedModules` empty, and loading or unloading throws `InvalidOperationException`, as AutoCAD 2021 does for a module it does not find | M04 |
+| `Runtime.Exception`, `Runtime.Exception.Exception`, `Runtime.Exception.GetObjectData` | no serialization: .NET 8 marks it obsolete | M04 |
+| `Runtime.RegistryKey.GetBaseKey`, `Runtime.RegistryKey.Dispose` | without the protected `GetBaseKey(hive, view)` and `Dispose(bool)`, which no code of a tool can reach in a sealed class | M04 |
+| `Runtime.Converter` | a unit that is none of the enum (0, 6) is eInvalidInput, where AutoCAD 2021 gives whatever is in memory; an angle that is not a number is written as 0; a raw angle of 1e300 or of infinity is written 6E+99 and 0, where AutoCAD 2021 writes a hundred and more digits of no meaning; at 20 places the last digit of a raw angle's seconds can differ | M04 |
+| `Runtime.RXClass` | one object per class, so `ReferenceEquals` is true where AutoCAD gives two wrappers that are equal; no `AddX`, `DelX`, `GetX`, `QueryX` (protocol extensions) and no `EntityAlignment`; `GetRuntimeType` of an abstract class is that class, and of a class OpenCAD2D.Mgd has no type for yet the nearest above it; the application of an image's, a wipeout's and a polygon's classes is named by its first words (`WipeOut`, `AcDbDimAssoc`); an entity OpenCAD2D has no class of AutoCAD's for (a light, a surface) is `AcDbEntity` with its DXF name, another object `AcDbObject`; `AcDbSun`, `AcDbImage` and the enablers' classes are in the dictionary without their modules loaded | M04, M29 |
+| `Runtime.RXClass.AddX`, `Runtime.RXClass.DelX`, `Runtime.RXClass.GetX`, `Runtime.RXClass.QueryX`, `Runtime.RXClass.EntityAlignment` | no protocol extensions, and no alignment event yet | M29 |
+| `Runtime.RXClass.Create` | answers `object`, as `DBObject` is not an `RXObject` here yet, and so has no `GetRXClass`: `ObjectId.ObjectClass` gives the class | M07 |
+| `Runtime.Dictionary.Item` | read only | M19 |
+| `Runtime.Dictionary` | the members of `IDictionary` are explicit ones; only the classes OpenCAD2D knows are in the class dictionary (AutoCAD 2021 has some 1,450) | M19 |
+| `Runtime.LispFunctionAttribute`, `Runtime.LispFunctionAttribute.GlobalName`, `Runtime.LispFunctionAttribute.HelpFileName`, `Runtime.LispFunctionAttribute.HelpTopic`, `Runtime.LispFunctionAttribute.LocalizedNameId` | the method is not yet a function of AutoLISP; the properties are not virtual | M19 |
+| `Runtime.Utilities.GetRedirectedRegistryValue`, `Runtime.Utilities.GetRedirectedRegistryValueMap` | there is no product key in the registry | M18 |
+| `Runtime.CommandClassAttribute`, `Runtime.ExtensionApplicationAttribute` | without the COM interface `_Attribute` | M04 |
+
+## Not made
+
+Types of the two namespaces and of the root one that no bundle makes.
+
+| Name | Why |
+|---|---|
+| `Autodesk.AutoCAD.UniqueString` | interns strings for native modules |
+| `Runtime.ProfileCurve2d`, `Runtime.ExtractOption` | point clouds are left out of OpenCAD2D.Mgd |
+| `Runtime.Marshaler`, `Runtime.ManagedHost`, `Runtime.RuntimeSystem`, `Runtime.WrapperAttribute`, `Runtime.SecuredApplicationAttribute` | native pointers, the host of .NET inside AutoCAD, custom ARX classes and RealDWG licences |
+| `Runtime.IJavaScriptCallable`, `Runtime.JavaScriptCallbackAttribute`, `Runtime.JavaScriptClassAttribute` | web palettes |

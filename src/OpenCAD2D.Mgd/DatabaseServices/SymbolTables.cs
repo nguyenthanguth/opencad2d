@@ -1,9 +1,11 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.Colors;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
 using Point3d = OpenCAD2D.Geometry.Point3d;
@@ -264,6 +266,73 @@ namespace OpenCAD2D.DatabaseServices
             : base(database, handle) { }
 
         private DxfLayerTableRecord Layer => (DxfLayerTableRecord)Dxf;
+
+        // The application whose data keeps a layer's transparency.
+        private const string Clear = "AcCmTransparency";
+
+        /// <summary>
+        /// Gets or sets the colour of the layer, of an index or red, green and blue of its own; 7 as it is made. By layer and
+        /// by block are taken and change nothing, as in AutoCAD 2021.
+        /// </summary>
+        public Color Color
+        {
+            get => Color.Of(Layer.Color);
+            set
+            {
+                EntityColor given = (value ?? throw new NullReferenceException()).EntityColor;
+
+                if (given.IsByLayer || given.IsByBlock)
+                {
+                    return;
+                }
+
+                // A layer takes a colour of the index or a true colour in a drawing.
+                DxfColor color =
+                    given.IsByColor || (given.IsByAci && given.ColorIndex > 0)
+                        ? value.ToDxf()
+                        : throw new Exception(ErrorStatus.InvalidInput, "A layer of OpenCAD2D holds no such colour.");
+                Change<DxfLayerTableRecord>(layer => layer.Color = color);
+            }
+        }
+
+        /// <summary>Gets <see cref="Color"/> as one number.</summary>
+        public EntityColor EntityColor => Color.EntityColor;
+
+        /// <summary>
+        /// Gets or sets how much the layer's entities by layer let show through them: by layer where the layer says nothing,
+        /// by block or an alpha from 0, clear, to 255, solid.
+        /// </summary>
+        public Transparency Transparency
+        {
+            get
+            {
+                foreach (DxfTypedValue data in Layer.GetXDataForApplication(Clear) ?? Array.Empty<DxfTypedValue>())
+                {
+                    if (
+                        data.TypeCode == 1071
+                        && int.TryParse(data.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number)
+                    )
+                    {
+                        return Transparency.OfNumber(number);
+                    }
+                }
+
+                return new Transparency(TransparencyMethod.ByLayer);
+            }
+            set
+            {
+                // Refused before anything is written.
+                value.ToDxf();
+                var data = new List<DxfTypedValue> { new DxfTypedValue(1001, Clear) };
+
+                if (!value.IsByLayer)
+                {
+                    data.Add(new DxfTypedValue(1071, value.Number.ToString(CultureInfo.InvariantCulture)));
+                }
+
+                Change<DxfLayerTableRecord>(layer => layer.XData = data);
+            }
+        }
 
         /// <summary>Gets or sets whether the layer is switched off.</summary>
         public bool IsOff

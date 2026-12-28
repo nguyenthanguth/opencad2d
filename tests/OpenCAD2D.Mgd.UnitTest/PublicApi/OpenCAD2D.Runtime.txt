@@ -5,6 +5,10 @@ public enum OpenCAD2D.Runtime.AngularUnitFormat : int
     Grads = 2
     Radians = 3
     Surveyor = 4
+[AttributeUsage(1, AllowMultiple = true, Inherited = false)]
+public sealed class OpenCAD2D.Runtime.CommandClassAttribute : System.Attribute
+    public CommandClassAttribute(System.Type name)
+    public System.Type Type { get; }
 [Flags]
 public enum OpenCAD2D.Runtime.CommandFlags : int
     Modal = 0
@@ -33,7 +37,7 @@ public enum OpenCAD2D.Runtime.CommandFlags : int
     NoInferConstraint = 1073741824
     TempShowDynDimension = -2147483648
 [AttributeUsage(64, AllowMultiple = true, Inherited = false)]
-public sealed class OpenCAD2D.Runtime.CommandMethodAttribute : System.Attribute
+public sealed class OpenCAD2D.Runtime.CommandMethodAttribute : System.Attribute, OpenCAD2D.Runtime.ICommandLineCallable
     public CommandMethodAttribute(string globalName)
     public CommandMethodAttribute(string globalName, OpenCAD2D.Runtime.CommandFlags flags)
     public CommandMethodAttribute(string groupName, string globalName, OpenCAD2D.Runtime.CommandFlags flags)
@@ -48,6 +52,44 @@ public sealed class OpenCAD2D.Runtime.CommandMethodAttribute : System.Attribute
     public string HelpFileName { get; }
     public string HelpTopic { get; }
     public string LocalizedNameId { get; }
+public sealed class OpenCAD2D.Runtime.Converter
+    public static string AngleToString(double value)
+    public static string AngleToString(double value, OpenCAD2D.Runtime.AngularUnitFormat units, int precision)
+    public static string DistanceToString(double value)
+    public static string DistanceToString(double value, OpenCAD2D.Runtime.DistanceUnitFormat units, int precision)
+    public static string RawAngleToString(double value)
+    public static string RawAngleToString(double value, OpenCAD2D.Runtime.AngularUnitFormat units, int precision)
+    public static double StringToAngle(string value)
+    public static double StringToAngle(string value, OpenCAD2D.Runtime.AngularUnitFormat units)
+    public static double StringToDistance(string value)
+    public static double StringToDistance(string value, OpenCAD2D.Runtime.DistanceUnitFormat units)
+    public static double StringToRawAngle(string value)
+    public static double StringToRawAngle(string value, OpenCAD2D.Runtime.AngularUnitFormat units)
+[DefaultMember("Item")]
+public class OpenCAD2D.Runtime.Dictionary : OpenCAD2D.Runtime.RXObject, System.Collections.ICollection, System.Collections.IDictionary, System.Collections.IEnumerable, System.ICloneable, System.IDisposable
+    public virtual OpenCAD2D.Runtime.RXObject At(int id)
+    public virtual OpenCAD2D.Runtime.RXObject At(string key)
+    public virtual bool Contains(int id)
+    public virtual bool Contains(string key)
+    public void CopyTo(System.Collections.DictionaryEntry[] array, int index)
+    public virtual int Count { get; }
+    public virtual bool DeletesObjects { get; }
+    public virtual System.Collections.IDictionaryEnumerator GetEnumerator()
+    public virtual int IdAt(string key)
+    public virtual bool IsCaseSensitive { get; }
+    public virtual bool IsSorted { get; }
+    public virtual OpenCAD2D.Runtime.RXObject this[string key] { get; }
+    public virtual string KeyAt(int id)
+public abstract class OpenCAD2D.Runtime.DisposableWrapper : System.MarshalByRefObject, System.IDisposable
+    public bool AutoDelete { get; }
+    protected DisposableWrapper()
+    protected virtual void Dispose(bool A_0)
+    public void Dispose()
+    public virtual bool Equals(object obj)
+    public virtual int GetHashCode()
+    public bool IsDisposed { get; }
+    public static bool op_Equality(OpenCAD2D.Runtime.DisposableWrapper a, OpenCAD2D.Runtime.DisposableWrapper b)
+    public static bool op_Inequality(OpenCAD2D.Runtime.DisposableWrapper a, OpenCAD2D.Runtime.DisposableWrapper b)
 public enum OpenCAD2D.Runtime.DistanceUnitFormat : int
     Current = -1
     Scientific = 1
@@ -55,6 +97,14 @@ public enum OpenCAD2D.Runtime.DistanceUnitFormat : int
     Engineering = 3
     Architectural = 4
     Fractional = 5
+public sealed class OpenCAD2D.Runtime.DynamicLinker : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public System.Collections.Specialized.StringCollection GetLoadedModules()
+    public bool IsModuleLoaded(string fileName)
+    public void LoadApp(string appName, bool printIt, bool asCmd)
+    public void LoadModule(string fileName, bool printIt, bool asCmd)
+    public int ProductLcid { get; }
+    public void UnloadApp(string appName, bool asCmd)
+    public void UnloadModule(string fileName, bool asCmd)
 public enum OpenCAD2D.Runtime.ErrorStatus : int
     OK = 0
     NotImplementedYet = 1
@@ -460,15 +510,37 @@ public enum OpenCAD2D.Runtime.ErrorStatus : int
     AlreadyActive = 20051
     AlreadyInactive = 20052
 public class OpenCAD2D.Runtime.Exception : System.Exception, System.Runtime.Serialization.ISerializable
-    public OpenCAD2D.Runtime.ErrorStatus ErrorStatus { get; }
+    public OpenCAD2D.Runtime.ErrorStatus ErrorStatus { get; set; }
+    public Exception()
     public Exception(OpenCAD2D.Runtime.ErrorStatus es)
     public Exception(OpenCAD2D.Runtime.ErrorStatus es, string message)
+    public Exception(OpenCAD2D.Runtime.ErrorStatus es, string message, System.Exception innerException)
+[AttributeUsage(1, AllowMultiple = false, Inherited = false)]
+public sealed class OpenCAD2D.Runtime.ExtensionApplicationAttribute : System.Attribute
+    public ExtensionApplicationAttribute(System.Type entryPointType)
+    public System.Type Type { get; }
 public enum OpenCAD2D.Runtime.ExtractionType : int
     OutLine = 0
     AllLine = 1
+public interface OpenCAD2D.Runtime.ICommandLineCallable
+    public System.Type ContextMenuExtensionType { get; }
+    public OpenCAD2D.Runtime.CommandFlags Flags { get; }
+    public string GlobalName { get; }
+    public string GroupName { get; }
+    public string HelpFileName { get; }
+    public string HelpTopic { get; }
+    public string LocalizedNameId { get; }
 public interface OpenCAD2D.Runtime.IExtensionApplication
     public void Initialize()
     public void Terminate()
+public sealed class OpenCAD2D.Runtime.Interop
+    public static void Check(int returnValue)
+    public static void CheckAds(int returnValue)
+    public static bool CheckAdsForCancel(int returnValue)
+    public static void CheckBool(bool returnValue)
+    public static void CheckBoolean(int returnValue)
+    public static void CheckNull(System.IntPtr returnValue)
+    public static void ThrowExceptionForErrorStatus(int errorStatus)
 public enum OpenCAD2D.Runtime.LispDataType : int
     None = 5000
     Double = 5001
@@ -487,12 +559,76 @@ public enum OpenCAD2D.Runtime.LispDataType : int
     DottedPair = 5018
     Nil = 5019
     T_atom = 5021
+[AttributeUsage(64, AllowMultiple = true, Inherited = false)]
+public sealed class OpenCAD2D.Runtime.LispFunctionAttribute : System.Attribute, OpenCAD2D.Runtime.ICommandLineCallable
+    public string GlobalName { get; }
+    public string HelpFileName { get; }
+    public string HelpTopic { get; }
+    public LispFunctionAttribute(string globalName)
+    public LispFunctionAttribute(string globalName, string localizedNameId)
+    public LispFunctionAttribute(string globalName, string localizedNameId, string helpFileName, string helpTopic)
+    public LispFunctionAttribute(string globalName, string localizedNameId, string helpTopic)
+    public string LocalizedNameId { get; }
 public enum OpenCAD2D.Runtime.ProfileCurveType : int
     LineSeg = 0
     Arc = 1
-public sealed class OpenCAD2D.Runtime.RXClass
+public sealed class OpenCAD2D.Runtime.RXClass : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public string AppName { get; }
+    public System.Version ClassVersion { get; }
+    public object Create()
     public string DxfName { get; }
+    public System.Type GetRuntimeType()
+    public bool IsDerivedFrom(OpenCAD2D.Runtime.RXClass runtimeClass)
+    public OpenCAD2D.Runtime.RXClass MyParent { get; }
     public string Name { get; }
+    public int ProxyFlags { get; }
+public abstract class OpenCAD2D.Runtime.RXObject : OpenCAD2D.Runtime.DisposableWrapper, System.ICloneable, System.IDisposable
+    public virtual object Clone()
+    public int CompareTo(object obj)
+    public virtual void CopyFrom(OpenCAD2D.Runtime.RXObject source)
+    public static OpenCAD2D.Runtime.RXClass GetClass(System.Type type)
+    public OpenCAD2D.Runtime.RXClass GetRXClass()
+public sealed class OpenCAD2D.Runtime.Registry
+    public static OpenCAD2D.Runtime.RegistryKey ClassesRoot { get; }
+    public static OpenCAD2D.Runtime.RegistryKey CurrentConfig { get; }
+    public static OpenCAD2D.Runtime.RegistryKey CurrentUser { get; }
+    public static OpenCAD2D.Runtime.RegistryKey LocalMachine { get; }
+public sealed class OpenCAD2D.Runtime.RegistryKey : System.IDisposable
+    public void Close()
+    public OpenCAD2D.Runtime.RegistryKey CreateSubKey(string subkey)
+    public OpenCAD2D.Runtime.RegistryKey CreateSubKey(string subkey, Microsoft.Win32.RegistryKeyPermissionCheck permissionCheck)
+    public OpenCAD2D.Runtime.RegistryKey CreateSubKey(string subkey, Microsoft.Win32.RegistryKeyPermissionCheck permissionCheck, Microsoft.Win32.RegistryOptions options)
+    public OpenCAD2D.Runtime.RegistryKey CreateSubKey(string subkey, Microsoft.Win32.RegistryKeyPermissionCheck permissionCheck, Microsoft.Win32.RegistryOptions registryOptions, System.Security.AccessControl.RegistrySecurity registrySecurity)
+    public OpenCAD2D.Runtime.RegistryKey CreateSubKey(string subkey, Microsoft.Win32.RegistryKeyPermissionCheck permissionCheck, System.Security.AccessControl.RegistrySecurity registrySecurity)
+    public void DeleteSubKey(string subkey)
+    public void DeleteSubKeyTree(string subkey)
+    public void DeleteValue(string name)
+    public void Dispose()
+    public static OpenCAD2D.Runtime.RegistryKey GetBaseKey(Microsoft.Win32.RegistryHive hKey)
+    public string[] GetSubKeyNames()
+    public object GetValue(string name)
+    public object GetValue(string name, object defaultValue)
+    public object GetValue(string name, object defaultValue, Microsoft.Win32.RegistryValueOptions options)
+    public Microsoft.Win32.RegistryValueKind GetValueKind(string name)
+    public string[] GetValueNames()
+    public static OpenCAD2D.Runtime.RegistryKey OpenBaseKey(Microsoft.Win32.RegistryHive hKey, Microsoft.Win32.RegistryView view)
+    public OpenCAD2D.Runtime.RegistryKey OpenSubKey(string name)
+    public OpenCAD2D.Runtime.RegistryKey OpenSubKey(string name, Microsoft.Win32.RegistryKeyPermissionCheck permissionCheck)
+    public OpenCAD2D.Runtime.RegistryKey OpenSubKey(string name, Microsoft.Win32.RegistryKeyPermissionCheck permissionCheck, System.Security.AccessControl.RegistryRights rights)
+    public OpenCAD2D.Runtime.RegistryKey OpenSubKey(string name, bool writable)
+    public RegistryKey(Microsoft.Win32.RegistryKey hKey)
+    public void SetValue(string name, object value)
+    public void SetValue(string name, object value, Microsoft.Win32.RegistryValueKind kind)
+    public int SubKeyCount { get; }
+    public int ValueCount { get; }
+public sealed class OpenCAD2D.Runtime.SystemObjects
+    public static OpenCAD2D.Runtime.Dictionary ClassDictionary { get; }
+    public static OpenCAD2D.Runtime.DynamicLinker DynamicLinker { get; }
+public class OpenCAD2D.Runtime.Utilities
+    public static string GetErrorStatus(OpenCAD2D.Runtime.ErrorStatus eStatus)
+    public static string GetReservedString(OpenCAD2D.DatabaseServices.ReservedStringEnumType reservedType, bool bGetLocalized)
+    public static string TranslateReservedString(string pGlobalName)
+    public Utilities()
 public class OpenCAD2D.Runtime.Variable
 public enum OpenCAD2D.Runtime.Variable.SecondaryTypeInfo : int
     None = 0

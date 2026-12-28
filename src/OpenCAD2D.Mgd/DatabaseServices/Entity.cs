@@ -1,5 +1,6 @@
 using System;
 using GeometryHelper.Dxf;
+using OpenCAD2D.Colors;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
 
@@ -98,6 +99,39 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        /// <summary>
+        /// Gets or sets the colour: of an index, red, green and blue of its own, by layer or by block. A new entity in no
+        /// drawing has none (index 257) until it is given one, and then takes the drawing's <c>Cecolor</c>.
+        /// </summary>
+        public Color Color
+        {
+            get =>
+                Unset(Given.Color) ? Color.FromEntityColor(new EntityColor(ColorMethod.None)) : Color.Of(Shape.Color);
+            set
+            {
+                DxfColor color = (value ?? throw new NullReferenceException()).ToDxf();
+                Change<DxfEntity>(e => Paint(e, color));
+                Set |= Given.Color;
+            }
+        }
+
+        /// <summary>Gets <see cref="Color"/> as one number.</summary>
+        public EntityColor EntityColor => Color.EntityColor;
+
+        /// <summary>
+        /// Gets or sets how much lets show through the entity: by layer as it is made, by block, or an alpha from 0, clear,
+        /// to 255, solid. A new entity by layer takes the drawing's <c>Cetransparency</c> where it is appended, as in AutoCAD.
+        /// </summary>
+        public Transparency Transparency
+        {
+            get => Transparency.Of(Shape.Transparency);
+            set
+            {
+                DxfTransparency transparency = value.ToDxf();
+                Change<DxfEntity>(e => e.Transparency = transparency);
+            }
+        }
+
         /// <summary>Gets or sets the linetype's name; one the drawing has, else eKeyNotFound.</summary>
         public string Linetype
         {
@@ -143,7 +177,8 @@ namespace OpenCAD2D.DatabaseServices
             var entity = (DxfEntity)Dxf;
             string layer = (Set & Given.Layer) != 0 ? drawing.LayerName(entity.Layer) : null;
             string linetype = (Set & Given.Linetype) != 0 ? drawing.LinetypeName(entity.Linetype) : null;
-            int color = entity.ColorIndex;
+            DxfColor color = entity.Color;
+            DxfTransparency transparency = entity.Transparency;
             double scale = entity.LinetypeScale;
             CadCommands.CurrentIn(drawing.Drawing, entity);
             TakeOwnDefaults(drawing.Drawing);
@@ -160,13 +195,29 @@ namespace OpenCAD2D.DatabaseServices
 
             if ((Set & Given.Color) != 0)
             {
-                entity.ColorIndex = color;
+                Paint(entity, color);
+            }
+            else
+            {
+                // The name of a current colour of a book goes with its true colour.
+                CadBookColors.Name(entity, drawing.Drawing.CurrentColor.ColorName);
+            }
+
+            if (!transparency.IsByLayer)
+            {
+                entity.Transparency = transparency;
             }
 
             if ((Set & Given.LinetypeScale) != 0)
             {
                 entity.LinetypeScale = scale;
             }
+        }
+
+        private static void Paint(DxfEntity entity, DxfColor color)
+        {
+            entity.Color = color;
+            CadBookColors.Name(entity, color.ColorName);
         }
 
         private protected virtual void TakeOwnDefaults(DxfDatabase drawing) { }
