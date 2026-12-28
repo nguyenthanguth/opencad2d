@@ -1,5 +1,7 @@
 # kind, name, type, parameters, what is under it, check, units and coordinates, summary, what it throws.
 # A class line has the base in the third cell and the Dxf type in the fifth. A check is a method of Wrapping.
+# kind is class, ctor, property (read and written), get (only read) or method. A method of type void writes; one with a
+# type only reads. A type written "Ours=Theirs" is an enum cast both ways: HatchStyle=DxfHatchStyle.
 class	DatabaseServices.DBPoint	Entity	-	DxfDBPoint	-	-	A point object, as AutoCAD's <c>DBPoint</c>.	-
 ctor	DBPoint	-	-	new DxfDBPoint()	-	-	Makes a point at the origin, in no drawing.	-
 ctor	DBPoint	-	Point3d position	new DxfDBPoint(Wrapping.To(position))	-	-	Makes a point at a place, in no drawing.	-

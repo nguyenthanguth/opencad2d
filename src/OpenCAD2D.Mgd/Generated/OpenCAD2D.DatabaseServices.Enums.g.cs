@@ -33,7 +33,7 @@ namespace OpenCAD2D.DatabaseServices
     /// <summary>What a leader carries at its end.</summary>
     public enum AnnotationType
     {
-        /// <summary>M text.</summary>
+        /// <summary>An MText.</summary>
         MText = 0,
 
         /// <summary>Feature control frame.</summary>
@@ -495,7 +495,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Merge all.</summary>
         MergeAll = 32768,
 
-        /// <summary>Flow dir bto T.</summary>
+        /// <summary>The table flows from bottom to top.</summary>
         FlowDirBtoT = 65536,
     }
 
@@ -620,13 +620,13 @@ namespace OpenCAD2D.DatabaseServices
     /// <summary>What a multileader or a table cell holds.</summary>
     public enum ContentType
     {
-        /// <summary>None content.</summary>
+        /// <summary>No content.</summary>
         NoneContent = 0,
 
         /// <summary>Block content.</summary>
         BlockContent = 1,
 
-        /// <summary>M text content.</summary>
+        /// <summary>MText content.</summary>
         MTextContent = 2,
 
         /// <summary>Tolerance content.</summary>
@@ -862,28 +862,28 @@ namespace OpenCAD2D.DatabaseServices
     /// <summary>The version of a DWG or DXF file.</summary>
     public enum DwgVersion
     {
-        /// <summary>MC0 To0.</summary>
+        /// <summary>The format MC0.0.</summary>
         MC0To0 = 0,
 
-        /// <summary>AC1 To2.</summary>
+        /// <summary>The format AC1.2.</summary>
         AC1To2 = 1,
 
-        /// <summary>AC1 To40.</summary>
+        /// <summary>The format AC1.40.</summary>
         AC1To40 = 2,
 
-        /// <summary>AC1 To50.</summary>
+        /// <summary>The format AC1.50.</summary>
         AC1To50 = 3,
 
-        /// <summary>AC2 To20.</summary>
+        /// <summary>The format AC2.20.</summary>
         AC2To20 = 4,
 
-        /// <summary>AC2 To10.</summary>
+        /// <summary>The format AC2.10.</summary>
         AC2To10 = 5,
 
-        /// <summary>AC2 To21.</summary>
+        /// <summary>The format AC2.21.</summary>
         AC2To21 = 6,
 
-        /// <summary>AC2 To22.</summary>
+        /// <summary>The format AC2.22.</summary>
         AC2To22 = 7,
 
         /// <summary>AC1001.</summary>
@@ -1012,7 +1012,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Text.</summary>
         Text = 1,
 
-        /// <summary>X ref path.</summary>
+        /// <summary>The path of a referenced file.</summary>
         XRefPath = 1,
 
         /// <summary>Shape name.</summary>
@@ -1048,7 +1048,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Description.</summary>
         Description = 3,
 
-        /// <summary>Dim post string.</summary>
+        /// <summary>The text before and after a dimension's number.</summary>
         DimPostString = 3,
 
         /// <summary>Text big font file.</summary>
@@ -1057,7 +1057,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Dimension alternative prefix suffix.</summary>
         DimensionAlternativePrefixSuffix = 4,
 
-        /// <summary>CL shape name.</summary>
+        /// <summary>The shape name of a complex linetype.</summary>
         CLShapeName = 4,
 
         /// <summary>Symbol table record comments.</summary>
@@ -1069,13 +1069,13 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Dimension block.</summary>
         DimensionBlock = 5,
 
-        /// <summary>Dim Blk1.</summary>
+        /// <summary>The first arrowhead block of a dimension.</summary>
         DimBlk1 = 6,
 
         /// <summary>Linetype name.</summary>
         LinetypeName = 6,
 
-        /// <summary>Dim Blk2.</summary>
+        /// <summary>The second arrowhead block of a dimension.</summary>
         DimBlk2 = 7,
 
         /// <summary>Text style name.</summary>
@@ -1084,7 +1084,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Layer name.</summary>
         LayerName = 8,
 
-        /// <summary>CL shape text.</summary>
+        /// <summary>The text of a complex linetype.</summary>
         CLShapeText = 9,
 
         /// <summary>X coordinate.</summary>
@@ -1108,10 +1108,10 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Viewport height.</summary>
         ViewportHeight = 40,
 
-        /// <summary>Txt size.</summary>
+        /// <summary>The height of a text.</summary>
         TxtSize = 40,
 
-        /// <summary>Txt style X scale.</summary>
+        /// <summary>The width factor of a text style.</summary>
         TxtStyleXScale = 41,
 
         /// <summary>View width.</summary>
@@ -1120,7 +1120,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Viewport aspect.</summary>
         ViewportAspect = 41,
 
-        /// <summary>Txt style P size.</summary>
+        /// <summary>The last height used with a text style.</summary>
         TxtStylePSize = 42,
 
         /// <summary>View lens length.</summary>
@@ -1216,16 +1216,16 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Viewport snap pair.</summary>
         ViewportSnapPair = 78,
 
-        /// <summary>Reg app flags.</summary>
+        /// <summary>The flags of a registered application.</summary>
         RegAppFlags = 71,
 
-        /// <summary>Txt style flags.</summary>
+        /// <summary>The flags of a text style.</summary>
         TxtStyleFlags = 71,
 
         /// <summary>Linetype align.</summary>
         LinetypeAlign = 72,
 
-        /// <summary>Linetype pdc.</summary>
+        /// <summary>The count of dashes of a linetype.</summary>
         LinetypePdc = 73,
 
         /// <summary>Int32.</summary>
@@ -1243,7 +1243,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Dim var handle.</summary>
         DimVarHandle = 105,
 
-        /// <summary>UCS org.</summary>
+        /// <summary>The origin of a UCS.</summary>
         UcsOrg = 110,
 
         /// <summary>UCS orientation X.</summary>
@@ -1252,7 +1252,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>UCS orientation Y.</summary>
         UcsOrientationY = 112,
 
-        /// <summary>X real.</summary>
+        /// <summary>A real number of group 140.</summary>
         XReal = 140,
 
         /// <summary>View brightness.</summary>
@@ -1264,7 +1264,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Int64.</summary>
         Int64 = 160,
 
-        /// <summary>X Int16.</summary>
+        /// <summary>A 16-bit integer of group 170.</summary>
         XInt16 = 170,
 
         /// <summary>Normal X.</summary>
@@ -1276,7 +1276,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Normal Z.</summary>
         NormalZ = 230,
 
-        /// <summary>XX Int16.</summary>
+        /// <summary>A 16-bit integer of group 270.</summary>
         XXInt16 = 270,
 
         /// <summary>Int8.</summary>
@@ -1288,7 +1288,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Bool.</summary>
         Bool = 290,
 
-        /// <summary>X text string.</summary>
+        /// <summary>A text of group 300.</summary>
         XTextString = 300,
 
         /// <summary>Binary chunk.</summary>
@@ -1705,7 +1705,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Embedded image file.</summary>
         EmbeddedImageFile = 4,
 
-        /// <summary>X ref drawing.</summary>
+        /// <summary>A referenced drawing.</summary>
         XRefDrawing = 5,
 
         /// <summary>Pattern file.</summary>
@@ -1926,10 +1926,10 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Block mark.</summary>
         BlockMark = 15004,
 
-        /// <summary>M text mark.</summary>
+        /// <summary>The MText.</summary>
         MTextMark = 15001,
 
-        /// <summary>M text under line mark.</summary>
+        /// <summary>The line under the MText.</summary>
         MTextUnderLineMark = 15002,
 
         /// <summary>Tolerance mark.</summary>
@@ -2198,7 +2198,7 @@ namespace OpenCAD2D.DatabaseServices
     /// <summary>Whether a leader is straight, a spline or hidden.</summary>
     public enum LeaderType
     {
-        /// <summary>In visible leader.</summary>
+        /// <summary>An invisible leader.</summary>
         InVisibleLeader = 0,
 
         /// <summary>Straight leader.</summary>
@@ -2312,7 +2312,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Same db.</summary>
         SameDb = 0,
 
-        /// <summary>X ref db.</summary>
+        /// <summary>From a referenced drawing.</summary>
         XRefDb = 1,
 
         /// <summary>Unrelated db.</summary>
@@ -2878,7 +2878,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Overwrite duplicates.</summary>
         OverwriteDuplicates = 2,
 
-        /// <summary>Convert duplicates to overrrides.</summary>
+        /// <summary>Turn duplicates into overrides.</summary>
         ConvertDuplicatesToOverrrides = 4,
 
         /// <summary>Ignore new styles.</summary>
@@ -3622,43 +3622,43 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>1/128 inch on paper is 1 foot.</summary>
         Scale1To128inAnd1ft = 19,
 
-        /// <summary>Scale1 To64inch And1ft.</summary>
+        /// <summary>1/64 inch on paper is 1 foot.</summary>
         Scale1To64inchAnd1ft = 20,
 
-        /// <summary>Scale1 To32inch And1ft.</summary>
+        /// <summary>1/32 inch on paper is 1 foot.</summary>
         Scale1To32inchAnd1ft = 21,
 
-        /// <summary>Scale1 To16inch And1ft.</summary>
+        /// <summary>1/16 inch on paper is 1 foot.</summary>
         Scale1To16inchAnd1ft = 22,
 
-        /// <summary>Scale3 To32inch And1ft.</summary>
+        /// <summary>3/32 inch on paper is 1 foot.</summary>
         Scale3To32inchAnd1ft = 23,
 
-        /// <summary>Scale1 To8inch And1ft.</summary>
+        /// <summary>1/8 inch on paper is 1 foot.</summary>
         Scale1To8inchAnd1ft = 24,
 
-        /// <summary>Scale3 To16inch And1ft.</summary>
+        /// <summary>3/16 inch on paper is 1 foot.</summary>
         Scale3To16inchAnd1ft = 25,
 
-        /// <summary>Scale1 To4inch And1ft.</summary>
+        /// <summary>1/4 inch on paper is 1 foot.</summary>
         Scale1To4inchAnd1ft = 26,
 
-        /// <summary>Scale3 To8inch And1ft.</summary>
+        /// <summary>3/8 inch on paper is 1 foot.</summary>
         Scale3To8inchAnd1ft = 27,
 
-        /// <summary>Scale1 To2inch And1ft.</summary>
+        /// <summary>1/2 inch on paper is 1 foot.</summary>
         Scale1To2inchAnd1ft = 28,
 
-        /// <summary>Scale3 To4inch And1ft.</summary>
+        /// <summary>3/4 inch on paper is 1 foot.</summary>
         Scale3To4inchAnd1ft = 29,
 
         /// <summary>1 inch on paper is 1 foot.</summary>
         Scale1inAnd1ft = 30,
 
-        /// <summary>3 inch on paper is 1 foot.</summary>
+        /// <summary>3 inches on paper are 1 foot.</summary>
         Scale3inAnd1ft = 32,
 
-        /// <summary>6 inch on paper is 1 foot.</summary>
+        /// <summary>6 inches on paper are 1 foot.</summary>
         Scale6inAnd1ft = 33,
 
         /// <summary>1 foot on paper is 1 foot.</summary>
@@ -3707,10 +3707,10 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>1 inch on paper is 1 foot.</summary>
         StdScale1InchIs1ft = 12,
 
-        /// <summary>3 inch on paper is 1 foot.</summary>
+        /// <summary>3 inches on paper are 1 foot.</summary>
         StdScale3InchIs1ft = 13,
 
-        /// <summary>6 inch on paper is 1 foot.</summary>
+        /// <summary>6 inches on paper are 1 foot.</summary>
         StdScale6InchIs1ft = 14,
 
         /// <summary>1 foot on paper is 1 foot.</summary>
@@ -4438,8 +4438,8 @@ namespace OpenCAD2D.DatabaseServices
     }
 
     /// <summary>
-    /// The time zone of a drawing's geographic location. The number is the offset from Greenwich in thousandths that
-    /// the name stands for.
+    /// The time zone of a drawing's geographic location. The number holds the offset from Greenwich as hours, minutes
+    /// and a serial: -3300 is 3 h 30 behind, 5450 is 5 h 45 ahead, and -7001 is the second zone 7 h behind.
     /// </summary>
     public enum TimeZone
     {
@@ -4753,7 +4753,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Hectometers.</summary>
         Hectometers = 16,
 
-        /// <summary>Giga meters.</summary>
+        /// <summary>Gigameters.</summary>
         GigaMeters = 17,
 
         /// <summary>Astronomical.</summary>
@@ -5011,31 +5011,31 @@ namespace OpenCAD2D.DatabaseServices
     /// <summary>What is being done to a referenced file.</summary>
     public enum XrefOperation
     {
-        /// <summary>xref attach operation.</summary>
+        /// <summary>Xref attach operation.</summary>
         XrefAttachOperation = 0,
 
-        /// <summary>xref bind operation.</summary>
+        /// <summary>Xref bind operation.</summary>
         XrefBindOperation = 1,
 
-        /// <summary>xref detach operation.</summary>
+        /// <summary>Xref detach operation.</summary>
         XrefDetachOperation = 2,
 
-        /// <summary>xref overlay operation.</summary>
+        /// <summary>Xref overlay operation.</summary>
         XrefOverlayOperation = 3,
 
-        /// <summary>xref path operation.</summary>
+        /// <summary>Xref path operation.</summary>
         XrefPathOperation = 4,
 
-        /// <summary>xref reload operation.</summary>
+        /// <summary>Xref reload operation.</summary>
         XrefReloadOperation = 5,
 
-        /// <summary>xref resolve operation.</summary>
+        /// <summary>Xref resolve operation.</summary>
         XrefResolveOperation = 6,
 
-        /// <summary>xref unload operation.</summary>
+        /// <summary>Xref unload operation.</summary>
         XrefUnloadOperation = 7,
 
-        /// <summary>xref X bind operation.</summary>
+        /// <summary>Xbind of a referenced file's names.</summary>
         XrefXBindOperation = 1,
     }
 
@@ -5630,19 +5630,19 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>The form of text being inserted.</summary>
         public enum InsertTextType
         {
-            /// <summary>Unicode M text format.</summary>
+            /// <summary>Unicode text in MText format.</summary>
             UnicodeMTextFormat = 0,
 
-            /// <summary>M text format.</summary>
+            /// <summary>Text in MText format.</summary>
             MTextFormat = 1,
 
             /// <summary>Rich text format.</summary>
             RichTextFormat = 2,
 
-            /// <summary>Unicode D text format.</summary>
+            /// <summary>Unicode text in DText format.</summary>
             UnicodeDTextFormat = 3,
 
-            /// <summary>D text format.</summary>
+            /// <summary>Text in DText format.</summary>
             DTextFormat = 4,
 
             /// <summary>Unicode text format.</summary>

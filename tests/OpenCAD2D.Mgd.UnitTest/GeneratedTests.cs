@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using OpenCAD2D.MgdNames;
 using Xunit;
 
@@ -47,12 +48,63 @@ namespace OpenCAD2D.Mgd.UnitTest
             }
         }
 
+        // What a name split into words can leave behind, and no person writes.
+        private static readonly string[] Broken =
+        {
+            "M text",
+            "D text",
+            "X ref",
+            "DW fx",
+            "To64inch",
+            "To32inch",
+            "To16inch",
+            "To8inch",
+            "To4inch",
+            "To2inch",
+            "Internet internet",
+            "needs A ",
+            "Overrrides",
+            "overrrides",
+            "Dwf6e",
+            "eplot",
+            " opt for ",
+            "Arg1",
+            "Arg2",
+            "Accept3d",
+            "Solid6",
+            "In visible",
+            "Undefine shape",
+            "auto CAD",
+            "Cant ",
+            "Dim Blk",
+            "Txt ",
+            "that the name stands for",
+        };
+
+        [Fact]
+        public void EverySummaryOfAnEnum_ReadsAsASentence()
+        {
+            string[] summaries = Generator
+                .Generate(Library)
+                .Where(f => f.Key.EndsWith(".Enums.g.cs", StringComparison.Ordinal))
+                .SelectMany(f => Regex.Matches(f.Value, @"<summary>(.*?)</summary>", RegexOptions.Singleline))
+                .Select(m => Regex.Replace(m.Groups[1].Value, @"\s*///\s*|\s+", " ").Trim())
+                .ToArray();
+
+            Assert.True(summaries.Length > 3000);
+            Assert.DoesNotContain(summaries, s => !s.EndsWith('.') || char.IsLower(s[0]));
+            Assert.DoesNotContain(summaries, s => Regex.IsMatch(s, @"^[36] inch "));
+            Assert.DoesNotContain(summaries, s => Broken.Any(b => s.Contains(b, StringComparison.Ordinal)));
+        }
+
         [Theory]
         [InlineData("TopLeft", "Top left.")]
         [InlineData("R2010Dxf", "R2010 DXF.")]
         [InlineData("OK", "OK.")]
         [InlineData("NullObjectId", "Null object id.")]
         [InlineData("WindowWPolygon", "Window W polygon.")]
+        [InlineData("XrefAttachOperation", "Xref attach operation.")]
+        [InlineData("InternetInXref", "Internet in xref.")]
         public void AValueWithNoWordsOfItsOwn_HasItsNameAsASentence(string name, string sentence)
         {
             var table = Path.Combine(Path.GetTempPath(), "mgdnames-" + Guid.NewGuid().ToString("N"));

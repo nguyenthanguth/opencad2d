@@ -32,7 +32,7 @@ v	AntiParallelClockwise	1
 v	ParallelClockwise	2
 v	AntiParallelAntiClockwise	3
 enum	AnnotationType	int	-	What a leader carries at its end.
-v	MText	0
+v	MText	0	An MText
 v	FeatureControlFrame	1
 v	BlockRef	2	A block reference
 v	NoAnnotation	3	Nothing
@@ -201,7 +201,7 @@ v	MarginHorzSpacing	131072
 v	MarginVertSpacing	262144
 v	ContentLayout	16384
 v	MergeAll	32768
-v	FlowDirBtoT	65536
+v	FlowDirBtoT	65536	The table flows from bottom to top
 enum	CellStates	int	Flags	What is locked, linked or changed in a cell.
 v	None	0
 v	ContentLocked	1
@@ -247,9 +247,9 @@ v	TurnHeight	0
 v	Turns	1
 v	Height	2
 enum	ContentType	int	-	What a multileader or a table cell holds.
-v	NoneContent	0
+v	NoneContent	0	No content
 v	BlockContent	1
-v	MTextContent	2
+v	MTextContent	2	MText content
 v	ToleranceContent	3
 enum	DataLinkGetSourceContext	int	-	Why the file of a data link is asked for.
 v	Unknown	0
@@ -328,14 +328,14 @@ v	RefMangleName	3	Name it after the reference, as binding does
 v	MangleName	4	Give the copy a name of the drawing it came from and a number
 v	UnmangleName	5	Take a reference's name off again
 enum	DwgVersion	int	-	The version of a DWG or DXF file.
-v	MC0To0	0
-v	AC1To2	1
-v	AC1To40	2
-v	AC1To50	3
-v	AC2To20	4
-v	AC2To10	5
-v	AC2To21	6
-v	AC2To22	7
+v	MC0To0	0	The format MC0.0
+v	AC1To2	1	The format AC1.2
+v	AC1To40	2	The format AC1.40
+v	AC1To50	3	The format AC1.50
+v	AC2To20	4	The format AC2.20
+v	AC2To10	5	The format AC2.10
+v	AC2To21	6	The format AC2.21
+v	AC2To22	7	The format AC2.22
 v	AC1001	8
 v	AC1002	9
 v	AC1003	10
@@ -377,7 +377,7 @@ v	FirstEntityId	-2	The first entity of a selection
 v	End	-1	The end
 v	Start	0	The type of an object
 v	Text	1
-v	XRefPath	1
+v	XRefPath	1	The path of a referenced file
 v	ShapeName	2
 v	BlockName	2
 v	AttributeTag	2
@@ -389,19 +389,19 @@ v	DimStyleName	3
 v	LinetypeProse	3
 v	TextFontFile	3
 v	Description	3
-v	DimPostString	3
+v	DimPostString	3	The text before and after a dimension's number
 v	TextBigFontFile	4
 v	DimensionAlternativePrefixSuffix	4
-v	CLShapeName	4
+v	CLShapeName	4	The shape name of a complex linetype
 v	SymbolTableRecordComments	4
 v	Handle	5
 v	DimensionBlock	5
-v	DimBlk1	6
+v	DimBlk1	6	The first arrowhead block of a dimension
 v	LinetypeName	6
-v	DimBlk2	7
+v	DimBlk2	7	The second arrowhead block of a dimension
 v	TextStyleName	7
 v	LayerName	8
-v	CLShapeText	9
+v	CLShapeText	9	The text of a complex linetype
 v	XCoordinate	10
 v	YCoordinate	20
 v	ZCoordinate	30
@@ -409,11 +409,11 @@ v	Elevation	38
 v	Thickness	39
 v	Real	40
 v	ViewportHeight	40
-v	TxtSize	40
-v	TxtStyleXScale	41
+v	TxtSize	40	The height of a text
+v	TxtStyleXScale	41	The width factor of a text style
 v	ViewWidth	41
 v	ViewportAspect	41
-v	TxtStylePSize	42
+v	TxtStylePSize	42	The last height used with a text style
 v	ViewLensLength	42
 v	ViewFrontClip	43
 v	ViewBackClip	44
@@ -445,31 +445,31 @@ v	ViewportSnap	75
 v	ViewportGrid	76
 v	ViewportSnapStyle	77
 v	ViewportSnapPair	78
-v	RegAppFlags	71
-v	TxtStyleFlags	71
+v	RegAppFlags	71	The flags of a registered application
+v	TxtStyleFlags	71	The flags of a text style
 v	LinetypeAlign	72
-v	LinetypePdc	73
+v	LinetypePdc	73	The count of dashes of a linetype
 v	Int32	90
 v	Subclass	100
 v	EmbeddedObjectStart	101
 v	ControlString	102
 v	DimVarHandle	105
-v	UcsOrg	110
+v	UcsOrg	110	The origin of a UCS
 v	UcsOrientationX	111
 v	UcsOrientationY	112
-v	XReal	140
+v	XReal	140	A real number of group 140
 v	ViewBrightness	141
 v	ViewContrast	142
 v	Int64	160
-v	XInt16	170
+v	XInt16	170	A 16-bit integer of group 170
 v	NormalX	210
 v	NormalY	220
 v	NormalZ	230
-v	XXInt16	270
+v	XXInt16	270	A 16-bit integer of group 270
 v	Int8	280
 v	RenderMode	281
 v	Bool	290
-v	XTextString	300
+v	XTextString	300	A text of group 300
 v	BinaryChunk	310
 v	ArbitraryHandle	320
 v	SoftPointerId	330
@@ -602,7 +602,7 @@ v	FontFile	1
 v	CompiledShapeFile	2
 v	TrueTypeFontFile	3
 v	EmbeddedImageFile	4
-v	XRefDrawing	5
+v	XRefDrawing	5	A referenced drawing
 v	PatternFile	6
 v	ArxApplication	7
 v	FontMapFile	8
@@ -726,8 +726,8 @@ v	ArrowMark	1
 v	LeaderLineMark	5001
 v	DoglegMark	10001
 v	BlockMark	15004
-v	MTextMark	15001
-v	MTextUnderLineMark	15002
+v	MTextMark	15001	The MText
+v	MTextUnderLineMark	15002	The line under the MText
 v	ToleranceMark	15003
 enum	HatchEdgeType	int	-	The kind of an edge of a hatch boundary.
 v	Line	1
@@ -810,7 +810,7 @@ v	RightLeader	2
 v	TopLeader	3
 v	BottomLeader	4
 enum	LeaderType	int	-	Whether a leader is straight, a spline or hidden.
-v	InVisibleLeader	0
+v	InVisibleLeader	0	An invisible leader
 v	StraightLeader	1
 v	SplineLeader	2
 enum	LineSpacingStyle	int	-	How the line spacing of an MText is held.
@@ -847,7 +847,7 @@ v	ByLineWeightDefault	-3	The program's default line weight
 v	ByDIPs	-4	A width in device pixels
 enum	LongTransactionType	int	-	How a long edit of objects checked out of a drawing was made.
 v	SameDb	0
-v	XRefDb	1
+v	XRefDb	1	From a referenced drawing
 v	UnrelatedDb	2
 enum	LoopDirection	int	-	The role of a loop of an MPolygon.
 v	Exterior	0
@@ -1034,7 +1034,7 @@ enum	MergeCellStyleOption	int	-	What merging cell styles of one table style into
 v	None	0
 v	CopyDuplicates	1
 v	OverwriteDuplicates	2
-v	ConvertDuplicatesToOverrrides	4
+v	ConvertDuplicatesToOverrrides	4	Turn duplicates into overrides
 v	IgnoreNewStyles	8
 enum	MlineJustification	int	-	Which line of a multiline the picked points lie on.
 v	Top	0
@@ -1280,19 +1280,19 @@ v	Scale8To1	16	8 : 1
 v	Scale10To1	17	10 : 1
 v	Scale100To1	18	100 : 1
 v	Scale1To128inAnd1ft	19	1/128 inch on paper is 1 foot
-v	Scale1To64inchAnd1ft	20
-v	Scale1To32inchAnd1ft	21
-v	Scale1To16inchAnd1ft	22
-v	Scale3To32inchAnd1ft	23
-v	Scale1To8inchAnd1ft	24
-v	Scale3To16inchAnd1ft	25
-v	Scale1To4inchAnd1ft	26
-v	Scale3To8inchAnd1ft	27
-v	Scale1To2inchAnd1ft	28
-v	Scale3To4inchAnd1ft	29
+v	Scale1To64inchAnd1ft	20	1/64 inch on paper is 1 foot
+v	Scale1To32inchAnd1ft	21	1/32 inch on paper is 1 foot
+v	Scale1To16inchAnd1ft	22	1/16 inch on paper is 1 foot
+v	Scale3To32inchAnd1ft	23	3/32 inch on paper is 1 foot
+v	Scale1To8inchAnd1ft	24	1/8 inch on paper is 1 foot
+v	Scale3To16inchAnd1ft	25	3/16 inch on paper is 1 foot
+v	Scale1To4inchAnd1ft	26	1/4 inch on paper is 1 foot
+v	Scale3To8inchAnd1ft	27	3/8 inch on paper is 1 foot
+v	Scale1To2inchAnd1ft	28	1/2 inch on paper is 1 foot
+v	Scale3To4inchAnd1ft	29	3/4 inch on paper is 1 foot
 v	Scale1inAnd1ft	30	1 inch on paper is 1 foot
-v	Scale3inAnd1ft	32	3 inch on paper is 1 foot
-v	Scale6inAnd1ft	33	6 inch on paper is 1 foot
+v	Scale3inAnd1ft	32	3 inches on paper are 1 foot
+v	Scale6inAnd1ft	33	6 inches on paper are 1 foot
 v	Scale1ftAnd1ft	34	1 foot on paper is 1 foot
 enum	StdScaleType	int	-	The standard scales of a plot.
 v	ScaleToFit	0	Scaled to fill the paper
@@ -1308,8 +1308,8 @@ v	StdScale3To8InchIs1ft	9	3/8 inch on paper is 1 foot
 v	StdScale1To2InchIs1ft	10	1/2 inch on paper is 1 foot
 v	StdScale3To4InchIs1ft	11	3/4 inch on paper is 1 foot
 v	StdScale1InchIs1ft	12	1 inch on paper is 1 foot
-v	StdScale3InchIs1ft	13	3 inch on paper is 1 foot
-v	StdScale6InchIs1ft	14	6 inch on paper is 1 foot
+v	StdScale3InchIs1ft	13	3 inches on paper are 1 foot
+v	StdScale6InchIs1ft	14	6 inches on paper are 1 foot
 v	StdScale1ftIs1ft	15	1 foot on paper is 1 foot
 v	StdScale1To1	16	1 : 1
 v	StdScale1To2	17	1 : 2
@@ -1572,11 +1572,11 @@ v	FlowTop	2
 v	FlowBase	0
 v	FlowCenter	1
 enum	TextEditorSelectionbase.InsertTextType	int	-	The form of text being inserted.
-v	UnicodeMTextFormat	0
-v	MTextFormat	1
+v	UnicodeMTextFormat	0	Unicode text in MText format
+v	MTextFormat	1	Text in MText format
 v	RichTextFormat	2
-v	UnicodeDTextFormat	3
-v	DTextFormat	4
+v	UnicodeDTextFormat	3	Unicode text in DText format
+v	DTextFormat	4	Text in DText format
 v	UnicodeTextFormat	5
 v	MultibyteTextFormat	6
 enum	TextEditorStack.StackType	int	-	How a stacked fraction is drawn.
@@ -1596,7 +1596,7 @@ v	TextBase	0	On the baseline
 v	TextBottom	1
 v	TextVerticalMid	2	Halfway up the capitals
 v	TextTop	3
-enum	TimeZone	int	-	The time zone of a drawing's geographic location. The number is the offset from Greenwich in thousandths that the name stands for.
+enum	TimeZone	int	-	The time zone of a drawing's geographic location. The number holds the offset from Greenwich as hours, minutes and a serial: -3300 is 3 h 30 behind, 5450 is 5 h 45 ahead, and -7001 is the second zone 7 h behind.
 v	InternationalDateLine	-12000
 v	MidwayIsland	-11000
 v	Hawaii	-10000
@@ -1699,7 +1699,7 @@ v	Microns	13
 v	Decimeters	14
 v	Dekameters	15
 v	Hectometers	16
-v	GigaMeters	17
+v	GigaMeters	17	Gigameters
 v	Astronomical	18
 v	LightYears	19
 v	Parsecs	20
@@ -1789,7 +1789,7 @@ v	XrefPathOperation	4
 v	XrefReloadOperation	5
 v	XrefResolveOperation	6
 v	XrefUnloadOperation	7
-v	XrefXBindOperation	1
+v	XrefXBindOperation	1	Xbind of a referenced file's names
 enum	XrefStatus	int	-	The state of a referenced file.
 v	NotAnXref	0
 v	Resolved	1

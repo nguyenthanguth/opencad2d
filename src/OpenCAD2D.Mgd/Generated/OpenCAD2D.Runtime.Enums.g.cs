@@ -336,13 +336,13 @@ namespace OpenCAD2D.Runtime
         /// <summary>Nothing to read from.</summary>
         NoInputFiler = 68,
 
-        /// <summary>DWG needs A full save.</summary>
+        /// <summary>The DWG file needs a full save.</summary>
         DwgNeedsAFullSave = 69,
 
         /// <summary>Reading the DXB file was given up.</summary>
         DxbReadAborted = 70,
 
-        /// <summary>File locked by auto CAD.</summary>
+        /// <summary>The file is locked by AutoCAD.</summary>
         FileLockedByAutoCAD = 71,
 
         /// <summary>File access err.</summary>
@@ -399,7 +399,7 @@ namespace OpenCAD2D.Runtime
         /// <summary>Is write protected.</summary>
         IsWriteProtected = 91,
 
-        /// <summary>Is X ref object.</summary>
+        /// <summary>The object belongs to a referenced file.</summary>
         IsXRefObject = 92,
 
         /// <summary>Not an entity.</summary>
@@ -822,7 +822,7 @@ namespace OpenCAD2D.Runtime
         /// <summary>Profile is in use.</summary>
         ProfileIsInUse = 363,
 
-        /// <summary>Cant open file.</summary>
+        /// <summary>The file cannot be opened.</summary>
         CantOpenFile = 364,
 
         /// <summary>No file name.</summary>
@@ -855,10 +855,10 @@ namespace OpenCAD2D.Runtime
         /// <summary>Not initialized yet.</summary>
         NotInitializedYet = 374,
 
-        /// <summary>Invalid Dxf2d point.</summary>
+        /// <summary>Not a valid 2D point of a DXF file.</summary>
         InvalidDxf2dPoint = 375,
 
-        /// <summary>Invalid Dxf3d point.</summary>
+        /// <summary>Not a valid 3D point of a DXF file.</summary>
         InvalidDxf3dPoint = 376,
 
         /// <summary>The application data groups are not nested properly.</summary>
@@ -891,7 +891,7 @@ namespace OpenCAD2D.Runtime
         /// <summary>Bad plot style name handle.</summary>
         BadPlotStyleNameHandle = 387,
 
-        /// <summary>Undefine shape name.</summary>
+        /// <summary>A shape name that is not defined.</summary>
         UndefineShapeName = 388,
 
         /// <summary>Duplicate block definition.</summary>
@@ -909,7 +909,7 @@ namespace OpenCAD2D.Runtime
         /// <summary>No thumbnail bitmap.</summary>
         NoThumbnailBitmap = 393,
 
-        /// <summary>Guid no address.</summary>
+        /// <summary>The GUID has no address.</summary>
         GuidNoAddress = 394,
 
         /// <summary>The number must be from 0 to 2.</summary>
@@ -951,7 +951,7 @@ namespace OpenCAD2D.Runtime
         /// <summary>Plot style in color dependent mode.</summary>
         PlotStyleInColorDependentMode = 407,
 
-        /// <summary>Max layouts.</summary>
+        /// <summary>The drawing has as many layouts as it may.</summary>
         MaxLayouts = 408,
 
         /// <summary>The class has no identifier.</summary>
@@ -1239,13 +1239,13 @@ namespace OpenCAD2D.Runtime
         /// <summary>Internet protocol not supported.</summary>
         InternetProtocolNotSupported = 20018,
 
-        /// <summary>Internet create internet session failed.</summary>
+        /// <summary>No internet session could be created.</summary>
         InternetCreateInternetSessionFailed = 20019,
 
-        /// <summary>Internet internet session connect failed.</summary>
+        /// <summary>The internet session could not connect.</summary>
         InternetInternetSessionConnectFailed = 20020,
 
-        /// <summary>Internet internet session open failed.</summary>
+        /// <summary>The internet session could not be opened.</summary>
         InternetInternetSessionOpenFailed = 20021,
 
         /// <summary>Internet invalid access type.</summary>
@@ -1326,7 +1326,7 @@ namespace OpenCAD2D.Runtime
         /// <summary>Internet http version not supported.</summary>
         InternetHttpVersionNotSupported = 20047,
 
-        /// <summary>Internet internet error.</summary>
+        /// <summary>An internal error of the internet operation.</summary>
         InternetInternetError = 20048,
 
         /// <summary>Internet generic exception.</summary>
@@ -1400,7 +1400,7 @@ namespace OpenCAD2D.Runtime
         /// <summary>The dot of a dotted pair.</summary>
         DottedPair = 5018,
 
-        /// <summary>nil.</summary>
+        /// <summary>The symbol nil.</summary>
         Nil = 5019,
 
         /// <summary>The symbol T.</summary>

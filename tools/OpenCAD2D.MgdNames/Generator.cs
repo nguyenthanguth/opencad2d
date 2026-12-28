@@ -52,7 +52,9 @@ namespace OpenCAD2D.MgdNames
             string wrappers = Path.Combine(library, "Tables", "Wrappers.tsv");
             if (File.Exists(wrappers))
             {
-                foreach ((string name, string text) in Wrappers.Files(wrappers))
+                string checks = Path.Combine(library, "DatabaseServices", "Wrapping.cs");
+                checks = File.Exists(checks) ? File.ReadAllText(checks) : string.Empty;
+                foreach ((string name, string text) in Wrappers.Files(wrappers, checks))
                 {
                     files[name] = text;
                 }
@@ -106,7 +108,9 @@ namespace OpenCAD2D.MgdNames
                 }
             }
 
-            return string.Join(" ", words) + ".";
+            // "xref" is written so inside a sentence, and with a capital where it begins one.
+            string sentence = string.Join(" ", words) + ".";
+            return char.ToUpperInvariant(sentence[0]) + sentence.Substring(1);
         }
 
         internal static string Xml(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");

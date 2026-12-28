@@ -14,6 +14,7 @@ namespace OpenCAD2D.MgdNames
     public sealed class Differences
     {
         private readonly Dictionary<string, bool> _names = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _toCome = new(StringComparer.Ordinal);
 
         /// <summary>Gets the names of the rows and whether each is under "Differs", sorted by name.</summary>
         public IEnumerable<(string Name, bool Differs)> Names =>
@@ -61,6 +62,11 @@ namespace OpenCAD2D.MgdNames
 
                 foreach (string name in names)
                 {
+                    if (!differs)
+                    {
+                        found._toCome.Add(name);
+                    }
+
                     found._names[name] = differs || (found._names.TryGetValue(name, out bool before) && before);
                 }
             }
@@ -68,9 +74,13 @@ namespace OpenCAD2D.MgdNames
             return found;
         }
 
-        // What is not there is said by a row of the type or of the member, in either table.
+        // A base, interface or attribute that is not there is said by a row of the type, in either table.
+        internal bool SaysMissing(string type) => _names.ContainsKey(type) || _names.ContainsKey(type + ".*");
+
+        // A member or nested type that is not there is said by a row of the type under "To come", or of the member or of all
+        // members in either table: a type's row under "Differs" is about what the type is.
         internal bool SaysMissing(string type, string member) =>
-            _names.ContainsKey(type) || _names.ContainsKey(type + ".*") || _names.ContainsKey(type + "." + member);
+            _toCome.Contains(type) || _names.ContainsKey(type + ".*") || _names.ContainsKey(type + "." + member);
 
         // What is there and is otherwise needs a row under "Differs".
         internal bool SaysDiffers(string name) => _names.TryGetValue(name, out bool differs) && differs;

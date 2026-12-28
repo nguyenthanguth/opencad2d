@@ -1,16 +1,16 @@
 # enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
 # holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
 enum	AddedKeywords	int	-	Keywords of the selection prompt that are added to the usual ones.
-v	LastAllPrevious	1
+v	LastAllPrevious	1	Last, All and Previous
 v	PickImplied	2
 v	All	4
-v	WindowCrossingBoxWPolygonCPolygon	8
+v	WindowCrossingBoxWPolygonCPolygon	8	Window, Crossing, Box, WPolygon and CPolygon
 v	Multiple	16
-v	CrossingCPolygon	32
+v	CrossingCPolygon	32	Crossing and CPolygon
 v	Fence	64
 v	Last	128
 v	Previous	256
-v	WindowWPolygon	512
+v	WindowWPolygon	512	Window and WPolygon
 v	Group	1024
 enum	CursorType	int	-	The shape of the cursor while a prompt waits.
 v	NoSpecialCursor	-1
@@ -129,18 +129,18 @@ v	Group	13
 v	Previous	14
 v	Multiple	15
 enum	SubtractedKeywords	int	-	Keywords of the selection prompt that are taken away.
-v	LastAllGroupPrevious	1
+v	LastAllGroupPrevious	1	Last, All, Group and Previous
 v	PickImplied	2
 v	All	4
-v	BoxAuto	8
+v	BoxAuto	8	Box and Auto
 v	Multiple	16
-v	CrossingCPolygon	32
+v	CrossingCPolygon	32	Crossing and CPolygon
 v	Fence	64
 v	Last	128
 v	Previous	256
-v	WindowWPolygon	512
+v	WindowWPolygon	512	Window and WPolygon
 v	Group	1024
-v	AddRemove	2048
+v	AddRemove	2048	Add and Remove
 enum	UserInputControls	int	Flags	What input a jig's question accepts.
 v	GovernedByOrthoMode	1
 v	NullResponseAccepted	2
@@ -149,7 +149,7 @@ v	DoNotUpdateLastPoint	8
 v	NoDwgLimitsChecking	16
 v	NoZeroResponseAccepted	32
 v	NoNegativeResponseAccepted	64
-v	Accept3dCoordinates	128
+v	Accept3dCoordinates	128	Accepts 3D coordinates
 v	AcceptMouseUpAsPoint	256
 v	AnyBlankTerminatesInput	512
 v	InitialBlankTerminatesInput	1024

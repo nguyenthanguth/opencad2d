@@ -217,6 +217,36 @@ namespace OpenCAD2D.MgdNames
                 }
             }
 
+            // A type a bundle makes is made with the types nested in it.
+            foreach (
+                CatalogueType nested in _theirs
+                    .Values.Where(t => t.InScope && Outer(t.Shape.Name) == theirs.Name && Mine(t.Shape.Name) == null)
+                    .OrderBy(t => t.Shape.Name, StringComparer.Ordinal)
+            )
+            {
+                string inner = nested.Shape.Name.Substring(theirs.Name.Length + 1);
+                missing.Add("nested type " + inner);
+                if (!_said.SaysMissing(name, inner))
+                {
+                    Faults.Add(name + "." + inner + ": the nested type is not there, and no row says so.");
+                }
+            }
+
+            // Of two names with one number, ToString gives the one that is declared first.
+            if (theirs.Kind.Contains(" enum ", StringComparison.Ordinal))
+            {
+                IEnumerable<string> mine = ours.Members.Where(m => known.Contains(m.Signature)).Select(m => m.Name);
+                IEnumerable<string> its = theirs.Members.Where(m => there.Contains(m.Signature)).Select(m => m.Name);
+                if (!mine.SequenceEqual(its, StringComparer.Ordinal))
+                {
+                    differs.Add("the order of the values");
+                    if (!_said.SaysDiffers(name))
+                    {
+                        Faults.Add(name + ": the values are declared in another order than AutoCAD's.");
+                    }
+                }
+            }
+
             if (missing.Count == 0 && differs.Count == 0)
             {
                 count[0]++;
@@ -231,6 +261,8 @@ namespace OpenCAD2D.MgdNames
             Begun.Add(line.ToString());
         }
 
+        private static string Outer(string name) => name.Substring(0, Math.Max(name.LastIndexOf('.'), 0));
+
         // A parent's constructors are not the child's.
         private static IEnumerable<MemberShape> Inherited(TypeShape from, TypeShape into)
         {
@@ -243,7 +275,7 @@ namespace OpenCAD2D.MgdNames
             void Missing(string what)
             {
                 missing.Add(what);
-                if (!_said.SaysMissing(name, "*"))
+                if (!_said.SaysMissing(name))
                 {
                     Faults.Add(name + ": not there, and no row says so: " + what);
                 }

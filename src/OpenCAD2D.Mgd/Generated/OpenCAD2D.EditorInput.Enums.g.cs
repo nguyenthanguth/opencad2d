@@ -8,7 +8,7 @@ namespace OpenCAD2D.EditorInput
     /// <summary>Keywords of the selection prompt that are added to the usual ones.</summary>
     public enum AddedKeywords
     {
-        /// <summary>Last all previous.</summary>
+        /// <summary>Last, All and Previous.</summary>
         LastAllPrevious = 1,
 
         /// <summary>Pick implied.</summary>
@@ -17,13 +17,13 @@ namespace OpenCAD2D.EditorInput
         /// <summary>All.</summary>
         All = 4,
 
-        /// <summary>Window crossing box W polygon C polygon.</summary>
+        /// <summary>Window, Crossing, Box, WPolygon and CPolygon.</summary>
         WindowCrossingBoxWPolygonCPolygon = 8,
 
         /// <summary>Multiple.</summary>
         Multiple = 16,
 
-        /// <summary>Crossing C polygon.</summary>
+        /// <summary>Crossing and CPolygon.</summary>
         CrossingCPolygon = 32,
 
         /// <summary>Fence.</summary>
@@ -35,7 +35,7 @@ namespace OpenCAD2D.EditorInput
         /// <summary>Previous.</summary>
         Previous = 256,
 
-        /// <summary>Window W polygon.</summary>
+        /// <summary>Window and WPolygon.</summary>
         WindowWPolygon = 512,
 
         /// <summary>Group.</summary>
@@ -407,7 +407,7 @@ namespace OpenCAD2D.EditorInput
     /// <summary>Keywords of the selection prompt that are taken away.</summary>
     public enum SubtractedKeywords
     {
-        /// <summary>Last all group previous.</summary>
+        /// <summary>Last, All, Group and Previous.</summary>
         LastAllGroupPrevious = 1,
 
         /// <summary>Pick implied.</summary>
@@ -416,13 +416,13 @@ namespace OpenCAD2D.EditorInput
         /// <summary>All.</summary>
         All = 4,
 
-        /// <summary>Box auto.</summary>
+        /// <summary>Box and Auto.</summary>
         BoxAuto = 8,
 
         /// <summary>Multiple.</summary>
         Multiple = 16,
 
-        /// <summary>Crossing C polygon.</summary>
+        /// <summary>Crossing and CPolygon.</summary>
         CrossingCPolygon = 32,
 
         /// <summary>Fence.</summary>
@@ -434,13 +434,13 @@ namespace OpenCAD2D.EditorInput
         /// <summary>Previous.</summary>
         Previous = 256,
 
-        /// <summary>Window W polygon.</summary>
+        /// <summary>Window and WPolygon.</summary>
         WindowWPolygon = 512,
 
         /// <summary>Group.</summary>
         Group = 1024,
 
-        /// <summary>Add remove.</summary>
+        /// <summary>Add and Remove.</summary>
         AddRemove = 2048,
     }
 
@@ -469,7 +469,7 @@ namespace OpenCAD2D.EditorInput
         /// <summary>No negative response accepted.</summary>
         NoNegativeResponseAccepted = 64,
 
-        /// <summary>Accept3d coordinates.</summary>
+        /// <summary>Accepts 3D coordinates.</summary>
         Accept3dCoordinates = 128,
 
         /// <summary>Accept mouse up as point.</summary>

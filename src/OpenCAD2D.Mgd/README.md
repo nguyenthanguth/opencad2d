@@ -41,8 +41,20 @@ class; delete the line when you write the type, and keep your class `partial`.
 ### Partial classes: what is plain
 
 A line of `Wrappers.tsv` is one member of ours that reads or writes one member of the `Dxf*` object, with at most the
-conversion of a point or a vector and one check of what is given (a method of `Wrapping`). Everything else is written by
-hand in another part of the same `partial` class:
+conversion of a point, a vector or an enum and one check of what is given (a method of `Wrapping`):
+
+| Kind | What is made |
+|---|---|
+| `property` | read, and written through `Change`, which refuses an object open for read |
+| `get` | read only (`Hatch.PatternName`) |
+| `method` of type `void` | a write, through `Change` |
+| `method` with a type | a read; one that writes and answers is written by hand |
+
+A type written `HatchStyle=DxfHatchStyle` is cast both ways: the numbers of the two enums have to agree, which the
+compiler does not say. A wrong line is refused with its number; a member the `Dxf*` class does not have is an error of
+the compiler in `Generated`.
+
+Everything else is written by hand in another part of the same `partial` class:
 
 - what needs the drawing: names and ids of layers, styles and blocks (`Entity.LayerId`);
 - what depends on whether the object is in a drawing yet (`DBText.Height`, the current values it takes);
@@ -53,7 +65,14 @@ hand in another part of the same `partial` class:
 The bundles of the entities (M07 to M15) begin with the table and end by hand: put a member in the table only where the
 library and AutoCAD answer alike, measured (below), bit for bit of the refusals.
 
-A new wrapper is found again in a drawing through `GeneratedWrappers.Of`, which `Database.Wrap` asks.
+A new wrapper is found again in a drawing through `GeneratedWrappers.Of`, which `Database.Wrap` asks. What follows from
+how the table is written:
+
+- A `class` line makes the constructor `Database.Wrap` calls, so it is for a class that can be made: the members of an
+  abstract one (`Entity`, `Curve`, `Dimension`) are written by hand.
+- A class written by hand takes lines of the table once it is `partial` and has given up that constructor.
+- Where one `Dxf*` class derives from another (`DxfAttributeDefinition` from `DxfDBText`), the line of the derived one
+  comes first; the other way the compiler says the second is never reached.
 
 ## Errors
 

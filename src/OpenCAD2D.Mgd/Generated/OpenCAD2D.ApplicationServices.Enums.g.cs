@@ -228,10 +228,10 @@ namespace OpenCAD2D.ApplicationServices
             /// <summary>Undo auto symbol.</summary>
             UndoAutoSymbol = 30,
 
-            /// <summary>Undo auto D text escape.</summary>
+            /// <summary>Undo of the automatic DText escape codes.</summary>
             UndoAutoDTextEscape = 31,
 
-            /// <summary>Undo auto mif or cif.</summary>
+            /// <summary>Undo of the automatic conversion of MIF or CIF codes.</summary>
             UndoAutoMifOrCif = 32,
 
             /// <summary>Undo auto dimension.</summary>

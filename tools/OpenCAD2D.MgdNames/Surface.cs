@@ -395,8 +395,10 @@ namespace OpenCAD2D.MgdNames
             return text.ToString();
         }
 
+        // A tool calls an extension method as one of the type it extends: without "this" its rebuild fails.
         private static string Parameters(MethodBase method, List<string> uses) =>
-            string.Join(", ", method.GetParameters().Select(p => Parameter(p, uses)));
+            (Has(method, "ExtensionAttribute") ? "this " : string.Empty)
+            + string.Join(", ", method.GetParameters().Select(p => Parameter(p, uses)));
 
         private static string Parameter(ParameterInfo parameter, List<string> uses)
         {

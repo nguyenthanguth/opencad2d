@@ -110,9 +110,9 @@ v	DwgCrcDoesNotMatch	65
 v	DwgSentinelDoesNotMatch	66	A marker inside the DWG file is wrong: the file is damaged
 v	DwgObjectImproperlyRead	67
 v	NoInputFiler	68	Nothing to read from
-v	DwgNeedsAFullSave	69
+v	DwgNeedsAFullSave	69	The DWG file needs a full save
 v	DxbReadAborted	70	Reading the DXB file was given up
-v	FileLockedByAutoCAD	71
+v	FileLockedByAutoCAD	71	The file is locked by AutoCAD
 v	FileAccessErr	72
 v	FileSystemErr	73
 v	FileInternalErr	74
@@ -131,7 +131,7 @@ v	MustOpenThruOwner	88	The object is opened through the object that owns it
 v	SubentitiesStillOpen	89	Parts of the object are still open
 v	AtMaxReaders	90
 v	IsWriteProtected	91
-v	IsXRefObject	92
+v	IsXRefObject	92	The object belongs to a referenced file
 v	NotAnEntity	93
 v	HadMultipleReaders	94
 v	DuplicateRecordName	95
@@ -272,7 +272,7 @@ v	InvalidFileExtension	360
 v	InvalidProfileName	361
 v	FileExists	362
 v	ProfileIsInUse	363
-v	CantOpenFile	364
+v	CantOpenFile	364	The file cannot be opened
 v	NoFileName	365
 v	RegistryAccessError	366
 v	RegistryCreateError	367
@@ -283,8 +283,8 @@ v	InvalidDxfSectionName	371
 v	NotDxfHeaderGroupCode	372	Not a group code of the DXF header
 v	UndefinedDxfGroupCode	373	A group code that does not exist
 v	NotInitializedYet	374
-v	InvalidDxf2dPoint	375
-v	InvalidDxf3dPoint	376
+v	InvalidDxf2dPoint	375	Not a valid 2D point of a DXF file
+v	InvalidDxf3dPoint	376	Not a valid 3D point of a DXF file
 v	BadlyNestedAppData	378	The application data groups are not nested properly
 v	IncompleteBlockDefinition	379
 v	IncompleteComplexObject	380
@@ -295,13 +295,13 @@ v	BadPlotStyleName	384
 v	DuplicateBlockName	385
 v	BadPlotStyleType	386
 v	BadPlotStyleNameHandle	387
-v	UndefineShapeName	388
+v	UndefineShapeName	388	A shape name that is not defined
 v	DuplicateBlockDefinition	389
 v	MissingBlockName	390
 v	BinaryDataSizeExceeded	391
 v	ObjectIsReferenced	392
 v	NoThumbnailBitmap	393
-v	GuidNoAddress	394
+v	GuidNoAddress	394	The GUID has no address
 v	MustBe0to2	395	The number must be from 0 to 2
 v	MustBe0to3	396	The number must be from 0 to 3
 v	MustBe0to4	397	The number must be from 0 to 4
@@ -315,7 +315,7 @@ v	MustBeNonZero	404
 v	MustBe1to6	405	The number must be from 1 to 6
 v	NoPlotStyleTranslationTable	406
 v	PlotStyleInColorDependentMode	407
-v	MaxLayouts	408
+v	MaxLayouts	408	The drawing has as many layouts as it may
 v	NoClassId	409	The class has no identifier
 v	UndoOperationNotAvailable	410
 v	UndoNoGroupBegin	411	An undo group is ended that was never begun
@@ -411,9 +411,9 @@ v	InternetOldWinInternet	20015
 v	InternetNoInternetSupport	20016
 v	InternetNotImplemented	20017
 v	InternetProtocolNotSupported	20018
-v	InternetCreateInternetSessionFailed	20019
-v	InternetInternetSessionConnectFailed	20020
-v	InternetInternetSessionOpenFailed	20021
+v	InternetCreateInternetSessionFailed	20019	No internet session could be created
+v	InternetInternetSessionConnectFailed	20020	The internet session could not connect
+v	InternetInternetSessionOpenFailed	20021	The internet session could not be opened
 v	InternetInvalidAccessType	20022
 v	InternetFileOpenFailed	20023
 v	InternetHttpOpenRequestFailed	20024
@@ -440,7 +440,7 @@ v	InternetHttpBadGateway	20044
 v	InternetHttpServiceUnavailable	20045
 v	InternetHttpGatewayTimeout	20046
 v	InternetHttpVersionNotSupported	20047
-v	InternetInternetError	20048
+v	InternetInternetError	20048	An internal error of the internet operation
 v	InternetGenericException	20049
 v	InternetUnknownError	20050
 v	AlreadyActive	20051
@@ -464,7 +464,7 @@ v	Void	5014	Nothing is printed back
 v	ListBegin	5016	The start of a list
 v	ListEnd	5017	The end of a list
 v	DottedPair	5018	The dot of a dotted pair
-v	Nil	5019	nil
+v	Nil	5019	The symbol nil
 v	T_atom	5021	The symbol T
 enum	ProfileCurveType	int	-	The kind of one curve of a profile.
 v	LineSeg	0

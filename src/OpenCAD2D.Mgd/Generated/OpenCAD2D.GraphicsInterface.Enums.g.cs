@@ -445,7 +445,7 @@ namespace OpenCAD2D.GraphicsInterface
         /// <summary>Line type none.</summary>
         LineTypeNone = 31,
 
-        /// <summary>Solid6 pixels Blank6 pixels.</summary>
+        /// <summary>6 pixels drawn, 6 pixels blank.</summary>
         Solid6PixelsBlank6Pixels = 32,
     }
 
@@ -582,10 +582,10 @@ namespace OpenCAD2D.GraphicsInterface
     /// <summary>When the RapidRT renderer stops.</summary>
     public enum RapidRTQuitCondition
     {
-        /// <summary>E render level.</summary>
+        /// <summary>At a render level.</summary>
         ERenderLevel = 0,
 
-        /// <summary>E render time.</summary>
+        /// <summary>After a render time.</summary>
         ERenderTime = 1,
     }
 
@@ -708,10 +708,10 @@ namespace OpenCAD2D.GraphicsInterface
         /// <summary>Transparency off.</summary>
         TransparencyOff = 0,
 
-        /// <summary>Transparency1 bit.</summary>
+        /// <summary>Transparency of 1 bit.</summary>
         Transparency1Bit = 1,
 
-        /// <summary>Transparency8 bit.</summary>
+        /// <summary>Transparency of 8 bits.</summary>
         Transparency8Bit = 2,
     }
 

@@ -16,14 +16,14 @@ v	OK	0
 v	This	1	The object itself is wrong
 v	Arg1	2	The first argument is wrong
 v	Arg2	3	The second argument is wrong
-v	PerpendicularArg1Arg2	4
-v	EqualArg1Arg2	5
-v	EqualArg1Arg3	6
-v	EqualArg2Arg3	7
-v	LinearlyDependentArg1Arg2Arg3	8
-v	Arg1TooBig	9
-v	Arg1OnThis	10
-v	Arg1InsideThis	11
+v	PerpendicularArg1Arg2	4	The first and second arguments are perpendicular
+v	EqualArg1Arg2	5	The first and second arguments are equal
+v	EqualArg1Arg3	6	The first and third arguments are equal
+v	EqualArg2Arg3	7	The second and third arguments are equal
+v	LinearlyDependentArg1Arg2Arg3	8	The three arguments are linearly dependent
+v	Arg1TooBig	9	The first argument is too large
+v	Arg1OnThis	10	The first argument lies on the object
+v	Arg1InsideThis	11	The first argument lies inside the object
 enum	ExternalEntityKind	int	-	What kind of outside geometry a curve wraps.
 v	AcisEntity	0
 v	ExternalEntityUndefined	1

@@ -46,16 +46,16 @@ namespace OpenCAD2D.PlottingServices
         /// <summary>Rotation required.</summary>
         RotationRequired = 2,
 
-        /// <summary>PC3 dir read only.</summary>
+        /// <summary>The PC3 folder is read only.</summary>
         PC3DirReadOnly = 4,
 
-        /// <summary>Pmp dir read only.</summary>
+        /// <summary>The PMP folder is read only.</summary>
         PmpDirReadOnly = 8,
 
-        /// <summary>Pmp dir missing.</summary>
+        /// <summary>The PMP folder is missing.</summary>
         PmpDirMissing = 16,
 
-        /// <summary>Unknown err pmp dir.</summary>
+        /// <summary>Unknown error in the PMP folder.</summary>
         UnknownErrPmpDir = 32,
 
         /// <summary>PC3 file read only.</summary>
@@ -67,10 +67,10 @@ namespace OpenCAD2D.PlottingServices
         /// <summary>Exception.</summary>
         Exception = 256,
 
-        /// <summary>Unknown err PC3 file.</summary>
+        /// <summary>Unknown error in the PC3 file.</summary>
         UnknownErrPC3File = 512,
 
-        /// <summary>Unknown err pmp file.</summary>
+        /// <summary>Unknown error in the PMP file.</summary>
         UnknownErrPmpFile = 1024,
 
         /// <summary>Pmp file read only.</summary>
@@ -367,10 +367,10 @@ namespace OpenCAD2D.PlottingServices
         /// <summary>Original device.</summary>
         OriginalDevice = 2,
 
-        /// <summary>Single dwfx.</summary>
+        /// <summary>Single DWFx.</summary>
         SingleDwfx = 3,
 
-        /// <summary>Multi dwfx.</summary>
+        /// <summary>Multi DWFx.</summary>
         MultiDwfx = 4,
 
         /// <summary>Single PDF.</summary>
@@ -386,31 +386,31 @@ namespace OpenCAD2D.PlottingServices
         /// <summary>None device.</summary>
         NoneDevice = 0,
 
-        /// <summary>Default windows sys printer.</summary>
+        /// <summary>The default system printer of Windows.</summary>
         DefaultWindowsSysPrinter = 1,
 
-        /// <summary>Dwf6e plot.</summary>
+        /// <summary>DWF 6 ePlot.</summary>
         Dwf6ePlot = 2,
 
-        /// <summary>DWF eplot opt for plotting.</summary>
+        /// <summary>DWF ePlot, made for plotting.</summary>
         DwfEplotOptForPlotting = 3,
 
-        /// <summary>DWF eplot opt for viewing.</summary>
+        /// <summary>DWF ePlot, made for viewing.</summary>
         DwfEplotOptForViewing = 4,
 
-        /// <summary>Publish to web DWF.</summary>
+        /// <summary>Publish to the web as DWF.</summary>
         PublishToWebDwf = 5,
 
-        /// <summary>Publish to web jpg.</summary>
+        /// <summary>Publish to the web as JPG.</summary>
         PublishToWebJpg = 6,
 
-        /// <summary>Publish to web png.</summary>
+        /// <summary>Publish to the web as PNG.</summary>
         PublishToWebPng = 7,
 
-        /// <summary>DW fxe plot.</summary>
+        /// <summary>DWFx ePlot.</summary>
         DWFxePlot = 8,
 
-        /// <summary>Publish to web DW fx.</summary>
+        /// <summary>Publish to the web as DWFx.</summary>
         PublishToWebDWFx = 9,
     }
 }

@@ -53,28 +53,28 @@ namespace OpenCAD2D.Geometry
         /// <summary>The second argument is wrong.</summary>
         Arg2 = 3,
 
-        /// <summary>Perpendicular Arg1 Arg2.</summary>
+        /// <summary>The first and second arguments are perpendicular.</summary>
         PerpendicularArg1Arg2 = 4,
 
-        /// <summary>Equal Arg1 Arg2.</summary>
+        /// <summary>The first and second arguments are equal.</summary>
         EqualArg1Arg2 = 5,
 
-        /// <summary>Equal Arg1 Arg3.</summary>
+        /// <summary>The first and third arguments are equal.</summary>
         EqualArg1Arg3 = 6,
 
-        /// <summary>Equal Arg2 Arg3.</summary>
+        /// <summary>The second and third arguments are equal.</summary>
         EqualArg2Arg3 = 7,
 
-        /// <summary>Linearly dependent Arg1 Arg2 Arg3.</summary>
+        /// <summary>The three arguments are linearly dependent.</summary>
         LinearlyDependentArg1Arg2Arg3 = 8,
 
-        /// <summary>Arg1 too big.</summary>
+        /// <summary>The first argument is too large.</summary>
         Arg1TooBig = 9,
 
-        /// <summary>Arg1 on this.</summary>
+        /// <summary>The first argument lies on the object.</summary>
         Arg1OnThis = 10,
 
-        /// <summary>Arg1 inside this.</summary>
+        /// <summary>The first argument lies inside the object.</summary>
         Arg1InsideThis = 11,
     }
 

@@ -13,15 +13,15 @@ enum	CustomSizeResults	int	Flags	Whether a custom paper size can be added, and w
 v	Possible	0
 v	MustCreatePC3	1
 v	RotationRequired	2
-v	PC3DirReadOnly	4
-v	PmpDirReadOnly	8
-v	PmpDirMissing	16
-v	UnknownErrPmpDir	32
+v	PC3DirReadOnly	4	The PC3 folder is read only
+v	PmpDirReadOnly	8	The PMP folder is read only
+v	PmpDirMissing	16	The PMP folder is missing
+v	UnknownErrPmpDir	32	Unknown error in the PMP folder
 v	PC3FileReadOnly	64
 v	SizeTooBig	128
 v	Exception	256
-v	UnknownErrPC3File	512
-v	UnknownErrPmpFile	1024
+v	UnknownErrPC3File	512	Unknown error in the PC3 file
+v	UnknownErrPmpFile	1024	Unknown error in the PMP file
 v	PmpFileReadOnly	2048
 v	WidthAndHeightMustBePositive	4096
 v	DeviceLoadFailed	8192
@@ -115,18 +115,18 @@ enum	SheetType	int	-	The kind of file a set of sheets is published to.
 v	SingleDwf	0
 v	MultiDwf	1
 v	OriginalDevice	2
-v	SingleDwfx	3
-v	MultiDwfx	4
+v	SingleDwfx	3	Single DWFx
+v	MultiDwfx	4	Multi DWFx
 v	SinglePdf	5
 v	MultiPdf	6
 enum	StdConfiguration	int	-	The standard plot devices.
 v	NoneDevice	0
-v	DefaultWindowsSysPrinter	1
-v	Dwf6ePlot	2
-v	DwfEplotOptForPlotting	3
-v	DwfEplotOptForViewing	4
-v	PublishToWebDwf	5
-v	PublishToWebJpg	6
-v	PublishToWebPng	7
-v	DWFxePlot	8
-v	PublishToWebDWFx	9
+v	DefaultWindowsSysPrinter	1	The default system printer of Windows
+v	Dwf6ePlot	2	DWF 6 ePlot
+v	DwfEplotOptForPlotting	3	DWF ePlot, made for plotting
+v	DwfEplotOptForViewing	4	DWF ePlot, made for viewing
+v	PublishToWebDwf	5	Publish to the web as DWF
+v	PublishToWebJpg	6	Publish to the web as JPG
+v	PublishToWebPng	7	Publish to the web as PNG
+v	DWFxePlot	8	DWFx ePlot
+v	PublishToWebDWFx	9	Publish to the web as DWFx

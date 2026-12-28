@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -87,6 +88,59 @@ namespace OpenCAD2D.Mgd.UnitTest
         }
 
         [Fact]
+        public void ATypesRowUnderDiffers_DoesNotCoverAMemberThatIsNotThere()
+        {
+            var ours = new[] { Type("OpenCAD2D.Sample.Base", "") };
+
+            Comparison answer = Comparison.Of(
+                Catalogue(),
+                ours,
+                Differences.Read(new[] { "## Differs", "| `Sample.Base` | sealed here | M03 |" })
+            );
+
+            Assert.Contains("Sample.Base.Count", Assert.Single(answer.Faults));
+        }
+
+        [Fact]
+        public void ANestedTypeThatIsNotThere_LeavesItsTypeBegun_AndIsAFaultUntilARowSaysIt()
+        {
+            var catalogue = Catalogue();
+            catalogue.Add(new(true, Type("Autodesk.AutoCAD.Sample.Base.Kind", "")));
+            var ours = new[] { Type("OpenCAD2D.Sample.Base", "", Count) };
+
+            Comparison silent = Comparison.Of(catalogue, ours, Differences.Read(Array.Empty<string>()));
+            Comparison said = Comparison.Of(
+                catalogue,
+                ours,
+                Differences.Read(new[] { "## To come", "| `Sample.Base.Kind` | the nested type | M07 |" })
+            );
+
+            Assert.Contains("Sample.Base.Kind", Assert.Single(silent.Faults));
+            Assert.Empty(silent.Whole);
+            Assert.Empty(said.Faults);
+            Assert.Contains("missing nested type Kind", Assert.Single(said.Begun));
+        }
+
+        [Fact]
+        public void TheValuesOfAnEnumInAnotherOrder_Differ()
+        {
+            static TypeShape Enum(string name, params string[] values)
+            {
+                TypeShape shape = Type(name, "", values.Select(v => (v, v + " = 0")).ToArray());
+                shape.Kind = "public enum : int";
+                return shape;
+            }
+
+            Comparison answer = Comparison.Of(
+                new List<CatalogueType> { new(true, Enum("Autodesk.AutoCAD.Sample.Kind", "Old", "New")) },
+                new[] { Enum("OpenCAD2D.Sample.Kind", "New", "Old") },
+                Differences.Read(Array.Empty<string>())
+            );
+
+            Assert.Contains("order", Assert.Single(answer.Faults));
+        }
+
+        [Fact]
         public void ARowThatNamesNothing_IsAFault()
         {
             Comparison answer = Compare(new TypeShape[0], "| `Sample.Gone`, `Sample.Base.Lost` | nothing | M07 |");
@@ -125,6 +179,14 @@ namespace OpenCAD2D.Mgd.UnitTest
             );
         }
 
+        [Fact]
+        public void AShape_SaysWhichMethodExtendsAType()
+        {
+            TypeShape shape = Surface.Describe(typeof(SampleExtensions));
+
+            Assert.Equal("public static void Twice(this int value)", Assert.Single(shape.Members).Signature);
+        }
+
         /// <summary>A type with what a signature can have.</summary>
         public class Sample<T>
             where T : class, new()
@@ -141,5 +203,12 @@ namespace OpenCAD2D.Mgd.UnitTest
                 return at == steps + Few + names.Length;
             }
         }
+    }
+
+    /// <summary>An extension method.</summary>
+    public static class SampleExtensions
+    {
+        /// <summary>A method a tool calls as <c>1.Twice()</c>.</summary>
+        public static void Twice(this int value) { }
     }
 }

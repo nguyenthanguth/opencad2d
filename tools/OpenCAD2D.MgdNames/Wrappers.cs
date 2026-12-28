@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace OpenCAD2D.MgdNames
 {
@@ -15,9 +18,10 @@ namespace OpenCAD2D.MgdNames
         // kind, name, type, parameters, what is under it, check, units, summary, throws
         private const int Cells = 9;
 
-        internal static IEnumerable<(string Name, string Text)> Files(string path)
+        internal static IEnumerable<(string Name, string Text)> Files(string path, string checks)
         {
             var classes = new List<Wrapper>();
+            var made = new HashSet<string>(StringComparer.Ordinal);
 
             foreach ((string[] cells, string place) in Tables.Rows(path))
             {
@@ -27,11 +31,32 @@ namespace OpenCAD2D.MgdNames
                 }
 
                 var row = new Row(cells, place);
+                string wrong = Wrong(row, classes.Count > 0 ? classes[^1].Name : null, checks);
+                if (wrong != null)
+                {
+                    throw new InvalidDataException(place + ": " + wrong);
+                }
+
+                // Two of one class with the same parameters would not build.
+                string twice =
+                    row.Kind == "class" ? row.Name.Substring(row.Name.LastIndexOf('.') + 1)
+                    : classes.Count == 0 ? row.Name
+                    : classes[^1].Name
+                        + "."
+                        + row.Name
+                        + "("
+                        + string.Join(",", row.Arguments.Select(a => a.Type))
+                        + ")";
+                if (!made.Add(twice))
+                {
+                    throw new InvalidDataException(place + ": " + row.Name + " is in the table already.");
+                }
+
                 if (row.Kind == "class")
                 {
                     classes.Add(new Wrapper(row, new List<Row>()));
                 }
-                else if (classes.Count > 0 && (row.Kind == "ctor" || row.Kind == "property" || row.Kind == "method"))
+                else if (classes.Count > 0 && (row.Kind is "ctor" or "property" or "get" or "method"))
                 {
                     classes[^1].Members.Add(row);
                 }
@@ -46,6 +71,77 @@ namespace OpenCAD2D.MgdNames
                 yield return ("OpenCAD2D." + space.Key + ".Wrappers.g.cs", File(space.Key, space.ToList()));
             }
         }
+
+        // What in a line would not build, or would say something else than the line; null where the line is right. The
+        // names of the library's members are left to the compiler.
+        private static string Wrong(Row row, string made, string checks)
+        {
+            bool parameters = row
+                .Parameters.Split(", ", StringSplitOptions.RemoveEmptyEntries)
+                .All(p => p.Split(' ') is { Length: 2 } two && IsPassed(two[0]) && Tables.IsName(two[1]));
+            if (!parameters)
+            {
+                return "the parameters are not \"type name, type name\".";
+            }
+
+            foreach (string prose in new[] { row.Units, row.Summary, row.Throws })
+            {
+                try
+                {
+                    XElement.Parse("<x>" + prose + "</x>");
+                }
+                catch (XmlException)
+                {
+                    return "\"" + prose + "\" is not text of an XML comment.";
+                }
+            }
+
+            if (row.Summary.Length == 0 || row.Units.Length == 0 || row.Throws.Length == 0)
+            {
+                return "a cell that says nothing has \"-\", and a summary has words.";
+            }
+
+            if (row.Check != "-" && !Regex.IsMatch(checks, @"\bvoid " + Regex.Escape(row.Check) + @"\("))
+            {
+                return "Wrapping has no check named \"" + row.Check + "\".";
+            }
+
+            switch (row.Kind)
+            {
+                case "class":
+                    return Tables.IsDotted(row.Name) && row.Name.Contains('.') && IsType(row.Type) && IsType(row.Under)
+                        ? null
+                        : "a class line is Namespace.Name, its base, and the Dxf type.";
+                case "ctor" when made != null:
+                    return row.Name == made && row.Under.StartsWith("new ", StringComparison.Ordinal)
+                        ? null
+                        : "a constructor has the name of its class, " + made + ", and \"new ...\" under it.";
+                case "property" when made != null:
+                case "get" when made != null:
+                    return
+                        Tables.IsName(row.Name)
+                        && IsPassed(row.Type)
+                        && row.Type != "void"
+                        && row.Parameters.Length == 0
+                        && Tables.IsName(row.Under)
+                        ? null
+                        : "a property has a name, a type, no parameters and one member under it.";
+                case "method" when made != null:
+                    return Tables.IsName(row.Name) && IsPassed(row.Type) && Tables.IsName(row.Under)
+                        ? null
+                        : "a method has a name, a type and one member under it.";
+                default:
+                    return "this is not a line of the wrapper table.";
+            }
+        }
+
+        private static bool IsType(string text) => Regex.IsMatch(text, @"^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*(\[\])?$");
+
+        // A type of a member: "double", or "Ours=Theirs" for an enum that the library has under another name.
+        private static bool IsPassed(string text) => text.Split('=') is { Length: <= 2 } names && names.All(IsType);
+
+        // The name of the type in our signature.
+        private static string Shown(string type) => type.Split('=')[0];
 
         private static string File(string space, List<Wrapper> classes)
         {
@@ -119,7 +215,7 @@ namespace OpenCAD2D.MgdNames
                     text.Append("The ").Append(parameter).Append(".</param>\n");
                 }
 
-                if (member.Kind == "method")
+                if (member.Kind == "method" && member.Type != "void")
                 {
                     text.Append("        /// <returns>The answer.</returns>\n");
                 }
@@ -134,8 +230,10 @@ namespace OpenCAD2D.MgdNames
                 if (member.Kind == "method")
                 {
                     string arguments = string.Join(", ", member.Arguments.Select(a => a.Name));
-                    text.Append("        public ").Append(member.Type).Append(' ').Append(member.Name);
-                    text.Append('(').Append(member.Parameters).Append(")\n        {\n");
+                    string passed = string.Join(", ", member.Arguments.Select(a => To(a.Type, a.Name)));
+                    string shown = string.Join(", ", member.Arguments.Select(a => Shown(a.Type) + " " + a.Name));
+                    text.Append("        public ").Append(Shown(member.Type)).Append(' ').Append(member.Name);
+                    text.Append('(').Append(shown).Append(")\n        {\n");
                     if (member.Check != "-")
                     {
                         text.Append("            Wrapping.")
@@ -145,14 +243,31 @@ namespace OpenCAD2D.MgdNames
                             .Append(");\n");
                     }
 
-                    text.Append("            return ")
-                        .Append(From(member.Type, read + member.Under + "(" + arguments + ")"));
-                    text.Append(";\n        }\n");
+                    // A method with no answer writes: through Change, as a property's setter.
+                    if (member.Type == "void")
+                    {
+                        text.Append("            Change<" + dxf + ">(o => o." + member.Under + "(" + passed + "));");
+                    }
+                    else
+                    {
+                        text.Append("            return ")
+                            .Append(From(member.Type, read + member.Under + "(" + passed + ")"))
+                            .Append(';');
+                    }
+
+                    text.Append("\n        }\n");
+                    continue;
+                }
+
+                if (member.Kind == "get")
+                {
+                    text.Append("        public ").Append(Shown(member.Type)).Append(' ').Append(member.Name);
+                    text.Append(" => ").Append(From(member.Type, read + member.Under)).Append(";\n");
                     continue;
                 }
 
                 text.Append("        public ")
-                    .Append(member.Type)
+                    .Append(Shown(member.Type))
                     .Append(' ')
                     .Append(member.Name)
                     .Append("\n        {\n");
@@ -173,12 +288,16 @@ namespace OpenCAD2D.MgdNames
             text.Append("    }\n");
         }
 
-        // A point or a vector is converted; every other type of a plain member is the same on both sides.
+        // A point or a vector is converted and an enum of two names cast; every other type is the same on both sides.
         private static string From(string type, string value) =>
-            type == "Point3d" || type == "Vector3d" ? "Wrapping.From(" + value + ")" : value;
+            type == "Point3d" || type == "Vector3d" ? "Wrapping.From(" + value + ")"
+            : type.Contains('=') ? "(" + Shown(type) + ")" + value
+            : value;
 
         private static string To(string type, string value) =>
-            type == "Point3d" || type == "Vector3d" ? "Wrapping.To(" + value + ")" : value;
+            type == "Point3d" || type == "Vector3d" ? "Wrapping.To(" + value + ")"
+            : type.Contains('=') ? "(" + type.Split('=')[1] + ")" + value
+            : value;
 
         private sealed record Wrapper(Row Head, List<Row> Members)
         {

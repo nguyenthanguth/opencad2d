@@ -74,8 +74,8 @@ v	UndoSymbolInsert	27
 v	UndoAutoField	28
 v	UndoAutoStack	29
 v	UndoAutoSymbol	30
-v	UndoAutoDTextEscape	31
-v	UndoAutoMifOrCif	32
+v	UndoAutoDTextEscape	31	Undo of the automatic DText escape codes
+v	UndoAutoMifOrCif	32	Undo of the automatic conversion of MIF or CIF codes
 v	UndoAutoDimension	33
 v	UndoAutoDimBreak	34
 v	UndoAutoSpell	35
