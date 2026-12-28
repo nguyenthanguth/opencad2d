@@ -51,6 +51,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether the command may run transparently though it is none of AutoCAD's own, as a tool's says with <c>CommandFlags.Transparent</c>.</summary>
         internal bool IsTransparent { get; set; }
 
+        /// <summary>Gets or sets whether what the command changed stays where it fails, as AutoCAD keeps what a tool committed.</summary>
+        internal bool KeepsWorkWhenItFails { get; set; }
+
         /// <inheritdoc/>
         public override string ToString() => Name;
     }

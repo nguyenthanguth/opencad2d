@@ -38,6 +38,11 @@ namespace OpenCAD2D.Plugins
             }
         }
 
+        /// <summary>Says why an assembly cannot be a plugin, as one built for another program; null where it can.</summary>
+        /// <param name="assembly">The assembly.</param>
+        /// <returns>The words, or null.</returns>
+        internal virtual string Refuses(Assembly assembly) => null;
+
         /// <summary>Reads one class of a plugin.</summary>
         /// <param name="type">The class.</param>
         /// <param name="commands">Takes the commands it holds, in the order the class declares them.</param>

@@ -173,6 +173,19 @@ namespace OpenCAD2D.Plugins
                 );
             }
 
+            foreach (CadCommandReader reader in CadCommandReader.All)
+            {
+                foreach (Assembly assembly in sorted)
+                {
+                    string refused = reader.Refuses(assembly);
+
+                    if (refused != null)
+                    {
+                        throw new CadPluginException(name, "The plugin " + name + " cannot be loaded: " + refused);
+                    }
+                }
+            }
+
             var plugin = new CadPlugin(
                 name,
                 version ?? (sorted.Count > 0 ? VersionOf(sorted[0]) : string.Empty),

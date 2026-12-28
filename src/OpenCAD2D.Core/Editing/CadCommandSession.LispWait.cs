@@ -80,6 +80,7 @@ namespace OpenCAD2D
         {
             // The same for a tool's plain code that waits: its next Esc ends the command, and the session is let go.
             _endingCode = true;
+            _afterCode.Clear();
             _lisp?.Abort();
         }
 

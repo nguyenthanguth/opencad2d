@@ -4,7 +4,7 @@ using System.Globalization;
 namespace OpenCAD2D.Geometry
 {
     /// <summary>A point in space, in drawing units.</summary>
-    public readonly partial struct Point3d : IFormattable
+    public partial struct Point3d : IFormattable
     {
         /// <summary>Makes a point.</summary>
         /// <param name="x">Its X.</param>

@@ -96,7 +96,11 @@ namespace OpenCAD2D
                     switch (token.Kind)
                     {
                         case MacroKind.Cancel:
-                            EscapeAll();
+                            if (!EndCodeForNext())
+                            {
+                                EscapeAll();
+                            }
+
                             break;
                         case MacroKind.Enter:
                             type(string.Empty);

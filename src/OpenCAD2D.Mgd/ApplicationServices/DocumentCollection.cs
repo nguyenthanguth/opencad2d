@@ -20,7 +20,9 @@ namespace OpenCAD2D.ApplicationServices
             {
                 CadCommandSession session = CadCodeRun.Current?.Session
                     ?? CadCodeHost.Loading
-                    ?? CadCodeHost.ActiveSession?.Invoke();
+                    ?? CadCodeHost.ActiveSession?.Invoke()
+                    // A thread the tool started: given the drawing, so that using it says what is wrong.
+                    ?? CadCodeRun.Running;
                 return session == null ? null : _documents.GetValue(session, s => new Document(s));
             }
         }

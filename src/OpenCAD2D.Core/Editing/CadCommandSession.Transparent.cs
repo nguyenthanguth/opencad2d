@@ -404,6 +404,14 @@ namespace OpenCAD2D
             // the host itself ended the nested one (EndNested).
             if (outcome == CadCommandOutcome.Cancelled && (!outer.Silent || (outer.Nested && !outer.Abandoned)))
             {
+                // A tool's question is told the Esc and its code goes on, as at its own prompt.
+                if (Prompt?.IsAskedByCode == true && !_endingCode)
+                {
+                    _context.Input = CadInput.Escaped;
+                    Advance();
+                    return;
+                }
+
                 Finish(CadCommandOutcome.Cancelled);
                 return;
             }

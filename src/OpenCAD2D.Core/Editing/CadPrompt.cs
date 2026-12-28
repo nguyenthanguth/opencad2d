@@ -1139,14 +1139,21 @@ namespace OpenCAD2D
         /// </summary>
         internal bool ReturnsOnEscape { get; private set; }
 
-        /// <summary>Gets whether a tool's plain code asks the prompt (<see cref="CadCodeRun"/>), which an end from outside does not stop at.</summary>
-        internal bool IsAskedByCode { get; private set; }
+        /// <summary>Gets the run of the tool's plain code (<see cref="CadCodeRun"/>) the prompt is of; null for any other prompt.</summary>
+        internal CadCodeRun CodeRun { get; private set; }
 
-        /// <summary>Marks the prompt as asked by a tool's code (<see cref="IsAskedByCode"/>).</summary>
+        /// <summary>Gets whether a tool's plain code asks the prompt, which an end from outside does not stop at.</summary>
+        internal bool IsAskedByCode => CodeRun != null && !IsWaiting;
+
+        /// <summary>Gets whether the prompt is that of code at work on the window's thread, which takes nothing until the code goes on.</summary>
+        internal bool IsCodeAtWork => IsWaiting && CodeRun != null && CodeRun.IsInLoop;
+
+        /// <summary>Marks the prompt as one of a tool's code.</summary>
+        /// <param name="run">The run.</param>
         /// <returns>The prompt.</returns>
-        internal CadPrompt AskedByCode()
+        internal CadPrompt AskedByCode(CadCodeRun run)
         {
-            IsAskedByCode = true;
+            CodeRun = run;
             return this;
         }
 

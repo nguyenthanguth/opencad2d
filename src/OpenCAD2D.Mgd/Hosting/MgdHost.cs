@@ -6,9 +6,9 @@ namespace OpenCAD2D.Hosting
     /// What the app calls once, before it loads its plugins, so that a plugin's <c>[CommandMethod]</c> methods are commands
     /// too. A tool never calls it.
     /// </summary>
-    public static class MgdHost
+    internal static class MgdHost
     {
         /// <summary>Teaches the plugin loader to read a tool's commands and its <see cref="Runtime.IExtensionApplication"/>.</summary>
-        public static void Register() => CadCommandReader.Add(new MgdCommandReader());
+        internal static void Register() => CadCommandReader.Add(new MgdCommandReader());
     }
 }

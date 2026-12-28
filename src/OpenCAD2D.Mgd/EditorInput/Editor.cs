@@ -388,6 +388,7 @@ namespace OpenCAD2D.EditorInput
 
             if (run == null)
             {
+                Document.VerifyThread();
                 return CadCodeRun.AskOutside(Session, prompt);
             }
 

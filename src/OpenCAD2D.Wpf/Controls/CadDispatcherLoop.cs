@@ -23,13 +23,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Makes the loop of the thread it is made on.</summary>
         /// <param name="main">The app's main window.</param>
         internal CadDispatcherLoop(Window main)
-            : this(
-                () => new WindowInteropHelper(main).Handle,
-                () =>
-                    Application.Current?.Windows.OfType<Window>().Select(w => new WindowInteropHelper(w).Handle)
-                    ?? Enumerable.Empty<IntPtr>(),
-                new WindowCalls()
-            ) { }
+            : this(() => new WindowInteropHelper(main).Handle, ThreadWindows, new WindowCalls()) { }
 
         /// <summary>Makes a loop whose windows are given, which a test does with none shown.</summary>
         internal CadDispatcherLoop(Func<IntPtr> main, Func<IEnumerable<IntPtr>> windows, IWindowCalls calls)
@@ -39,6 +33,33 @@ namespace OpenCAD2D.Wpf
             _windows = windows;
             _calls = calls;
         }
+
+        /// <summary>
+        /// The top windows of this thread, a Windows Forms dialog of a tool among them, which WPF's list of windows lacks.
+        /// </summary>
+        internal static IEnumerable<IntPtr> ThreadWindows()
+        {
+            var windows = new List<IntPtr>();
+            EnumThreadWindows(
+                GetCurrentThreadId(),
+                (window, _) =>
+                {
+                    windows.Add(window);
+                    return true;
+                },
+                IntPtr.Zero
+            );
+            return windows;
+        }
+
+        private delegate bool WindowFound(IntPtr window, IntPtr parameter);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool EnumThreadWindows(uint thread, WindowFound found, IntPtr parameter);
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
 
         /// <summary>The three calls of Windows that set a modal dialog aside.</summary>
         internal interface IWindowCalls

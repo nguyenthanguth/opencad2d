@@ -3,7 +3,7 @@ using System;
 namespace OpenCAD2D.Geometry
 {
     /// <summary>A point of a plane, in drawing units.</summary>
-    public readonly partial struct Point2d : IFormattable
+    public partial struct Point2d : IFormattable
     {
         /// <summary>Makes a point.</summary>
         /// <param name="x">Its X.</param>

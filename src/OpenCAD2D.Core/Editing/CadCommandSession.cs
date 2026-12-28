@@ -576,6 +576,12 @@ namespace OpenCAD2D
                 CancelLisp();
             }
 
+            if (EndCodeForNext())
+            {
+                _afterCode.Enqueue(() => Start(typed, tool));
+                return true;
+            }
+
             EscapeAll();
 
             string raw = (typed ?? string.Empty).Trim();
@@ -1518,7 +1524,7 @@ namespace OpenCAD2D
             // A command at work for a program takes nothing typed: only Esc ends it.
             if (Prompt != null && Prompt.IsWaiting)
             {
-                return false;
+                return KeptForCode(() => Feed(text));
             }
 
             // grread takes the text as the keys of a line typed, whatever it looks like.
@@ -2247,6 +2253,7 @@ namespace OpenCAD2D
 
             if (Prompt.IsWaiting)
             {
+                KeptForCode(Enter);
                 return;
             }
 
@@ -3714,6 +3721,8 @@ namespace OpenCAD2D
 
         private void Advance()
         {
+            _ownerThread = Environment.CurrentManagedThreadId;
+
             // The prompt still set is the one this answers, unless the body is just starting.
             bool starting = _firstAdvance;
             _firstAdvance = false;
@@ -3874,7 +3883,7 @@ namespace OpenCAD2D
                 Write("*Error* " + exception.Message);
             }
 
-            if (_grouped && !SharesGroup)
+            if (_grouped && !SharesGroup && Current?.KeepsWorkWhenItFails != true)
             {
                 Document.CancelGroup();
                 _grouped = false;

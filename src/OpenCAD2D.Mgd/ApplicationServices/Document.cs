@@ -31,7 +31,31 @@ namespace OpenCAD2D.ApplicationServices
         internal T OnOwner<T>(Func<T> work)
         {
             CadCodeRun run = CadCodeRun.Current;
-            return run == null ? work() : run.OnOwner(work);
+
+            if (run != null)
+            {
+                return run.OnOwner(work);
+            }
+
+            VerifyThread();
+            return work();
+        }
+
+        // A thread the tool started would change the drawing and the window under their owner: it is told so. Allowed are
+        // the window's thread, the thread that runs or last ran a command of the drawing, and a plugin being loaded.
+        internal void VerifyThread()
+        {
+            if (
+                CadCodeRun.Current == null
+                && CadCodeHost.Loop == null
+                && CadCodeHost.Loading == null
+                && !Session.IsOwnerThread
+            )
+            {
+                throw new InvalidOperationException(
+                    "The editor is used on the thread the command runs on; this call comes from another thread of the tool."
+                );
+            }
         }
 
         internal void OnOwner(Action work) =>

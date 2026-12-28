@@ -39,6 +39,9 @@ namespace OpenCAD2D
         [ThreadStatic]
         private static List<CadCommandSession> _looping;
 
+        // The sessions of the code runs started and not ended, the last started last, for a thread a tool started itself.
+        private static readonly List<CadCommandSession> RunningNow = new List<CadCommandSession>();
+
         private static int _threads;
         private static int _letGo;
 
@@ -77,6 +80,22 @@ namespace OpenCAD2D
         /// <summary>Gets how many waits run in this thread's loop now.</summary>
         internal static int Waits => _looping?.Count ?? 0;
 
+        /// <summary>Gets the session of the tool's code that runs now, whichever thread asks; null where none runs.</summary>
+        internal static CadCommandSession Running
+        {
+            get
+            {
+                lock (RunningNow)
+                {
+                    return RunningNow.Count == 0 ? null : RunningNow[RunningNow.Count - 1];
+                }
+            }
+        }
+
+        /// <summary>Gets whether a question of the session waits in this thread's loop.</summary>
+        /// <param name="session">The session.</param>
+        internal static bool WaitsInLoop(CadCommandSession session) => _looping?.Contains(session) == true;
+
         /// <summary>Gets the session the command runs in.</summary>
         internal CadCommandSession Session { get; }
 
@@ -88,6 +107,8 @@ namespace OpenCAD2D
         {
             CadCommandSession session = context.Session;
             var run = new CadCodeRun(context);
+            // As AutoCAD: what the tool committed before it failed stays, one step U takes back.
+            context.Command.KeepsWorkWhenItFails = true;
             ICadCodeLoop loop = CadCodeHost.Loop;
             bool looping =
                 loop != null
@@ -169,6 +190,12 @@ namespace OpenCAD2D
                 throw new InvalidOperationException("A question is asked on the thread the command runs on.");
             }
 
+            // The app is closing: there is no loop to wait in, and a tool that asks again would spin.
+            if (_thread == null && !(CadCodeHost.Loop?.CanRun ?? false))
+            {
+                _ending = true;
+            }
+
             if (_ending)
             {
                 if (++_cancelled > CancelledAsks)
@@ -181,13 +208,19 @@ namespace OpenCAD2D
                         Thread.Sleep(Timeout.Infinite);
                     }
 
+                    // On the window's thread it cannot be held: the user is really asked, so that the window lives.
+                    if (_thread == null && _cancelled > 2 * CancelledAsks && (CadCodeHost.Loop?.CanRun ?? false))
+                    {
+                        return AskOutside(Session, prompt);
+                    }
+
                     throw new OperationCanceledException("The command was cancelled.");
                 }
 
                 return CadInput.Escaped;
             }
 
-            _ask = prompt.ReturningOnEscape().AskedByCode();
+            _ask = prompt.ReturningOnEscape().AskedByCode(this);
             _answer = CadInput.Escaped;
 
             if (_thread != null)
@@ -264,10 +297,21 @@ namespace OpenCAD2D
             return result;
         }
 
+        /// <summary>Gets whether the code runs on the window's thread and waits in its loop.</summary>
+        internal bool IsInLoop => _thread == null;
+
+        /// <summary>Answers every question from now on with Esc: the command is to end once its code has returned.</summary>
+        internal void End() => _ending = true;
+
         private void Run(Action code)
         {
             CadCodeRun was = _current;
             _current = this;
+
+            lock (RunningNow)
+            {
+                RunningNow.Add(Session);
+            }
 
             try
             {
@@ -280,6 +324,12 @@ namespace OpenCAD2D
             finally
             {
                 _current = was;
+
+                lock (RunningNow)
+                {
+                    RunningNow.RemoveAt(RunningNow.LastIndexOf(Session));
+                }
+
                 _done = true;
             }
         }
@@ -287,7 +337,7 @@ namespace OpenCAD2D
         private IEnumerable<CadPrompt> InLoop(ICadCodeLoop loop, Action code)
         {
             // What shows while the code is not yet run, or runs with no question: it takes nothing typed.
-            CadPrompt working = CadPrompt.ForWaiting(string.Empty);
+            CadPrompt working = CadPrompt.ForWaiting(string.Empty).AskedByCode(this);
             loop.Post(() =>
             {
                 if (_ending)
@@ -334,12 +384,30 @@ namespace OpenCAD2D
 
         private IEnumerable<CadPrompt> OnThread(Action code)
         {
+            // What code that awaits goes on with: the window's loop where there is one, as AutoCAD goes on on its main thread;
+            // with none, this thread, which the command keeps until the code is done.
+            SynchronizationContext window = CadCodeHost.Loop != null ? SynchronizationContext.Current : null;
             _thread = new Thread(() =>
             {
                 try
                 {
                     _toolTurn.Wait();
-                    Run(code);
+
+                    if (window != null)
+                    {
+                        SynchronizationContext.SetSynchronizationContext(window);
+                        Run(code);
+                    }
+                    else
+                    {
+                        var pump = new CadCodePump();
+                        SynchronizationContext.SetSynchronizationContext(pump);
+                        Run(() =>
+                        {
+                            code();
+                            pump.Run();
+                        });
+                    }
                 }
                 finally
                 {

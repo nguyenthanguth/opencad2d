@@ -83,10 +83,12 @@ namespace SampleTool
         }
 
         // And one that will not even be stopped by the exception.
+        public static volatile bool StopDeaf;
+
         [CommandMethod("DEAF")]
         public static void Deaf()
         {
-            while (true)
+            while (!StopDeaf)
             {
                 try
                 {
@@ -98,5 +100,85 @@ namespace SampleTool
 
         [CommandMethod("ALERT1")]
         public static void Alert() => Application.ShowAlertDialog("Careful\nTwo lines");
+
+        // Writes after an await, as a tool that reads a file or a service does.
+        [CommandMethod("LATER")]
+        public static async void Later()
+        {
+            Editor ed = Ed;
+            await System.Threading.Tasks.Task.Delay(20);
+            ed.WriteMessage("\nlater on thread " + (Environment.CurrentManagedThreadId == LastThread));
+        }
+
+        // Asks after an await.
+        [CommandMethod("LATERASK")]
+        public static async void LaterAsk()
+        {
+            await System.Threading.Tasks.Task.Delay(20);
+            var r = Ed.GetPoint("\nLate point: ");
+            Say(r, r.Value);
+        }
+
+        [CommandMethod("LATERBOOM")]
+        public static async void LaterBoom()
+        {
+            await System.Threading.Tasks.Task.Delay(20);
+            throw new InvalidOperationException("late boom");
+        }
+
+        public static string Elsewhere;
+
+        // Calls the editor from a thread of its own, and reaches for the drawing there.
+        [CommandMethod("ELSEWHERE")]
+        public static void FromElsewhere()
+        {
+            var thread = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    Ed.WriteMessage("\nfrom elsewhere");
+                    Elsewhere = "written";
+                }
+                catch (System.Exception exception)
+                {
+                    Elsewhere = exception.GetType().Name + ": " + exception.Message;
+                }
+            });
+            thread.Start();
+            thread.Join();
+        }
+
+        /// <summary>Shows the tool's modal window: a test gives what its thread does while it is up.</summary>
+        public static Action ShowDialog;
+
+        [CommandMethod("DIALOG")]
+        public static void Dialog()
+        {
+            ShowDialog();
+            Ed.WriteMessage("\nDialog closed.");
+        }
+
+        /// <summary>The button of the tool's window: asks for a point.</summary>
+        public static void AskByButton()
+        {
+            var r = Ed.GetPoint("\nButton point: ");
+            Say(r, r.Value);
+        }
+
+        [CommandMethod("PICK")]
+        public static void Pick()
+        {
+            var r = Ed.GetKeywords("\nPick", "Alpha", "BEta");
+            Say(r, r.StringResult);
+        }
+
+        // A tool whose class cannot be made.
+        public class Broken
+        {
+            public Broken() => throw new InvalidOperationException("no settings file");
+
+            [CommandMethod("BROKEN")]
+            public void Run() { }
+        }
     }
 }

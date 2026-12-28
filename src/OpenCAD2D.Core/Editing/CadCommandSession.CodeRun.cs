@@ -17,6 +17,71 @@ namespace OpenCAD2D
         // set for good once the session's drawing closes.
         private bool _endingCode;
 
+        // What a program fed, or the command the user started, while code was at work on the window's thread: run in turn at
+        // the next question or once the command has ended, as AutoCAD reads what was typed ahead.
+        private readonly Queue<Action> _afterCode = new Queue<Action>();
+
+        // The thread that last went on with a command of the session: a tool's editor is used there.
+        private int _ownerThread = Environment.CurrentManagedThreadId;
+
+        /// <summary>Gets whether this thread may use the command line for a tool's code.</summary>
+        internal bool IsOwnerThread => Environment.CurrentManagedThreadId == _ownerThread;
+
+        // Keeps what a program feeds while the code is at work; false where the prompt takes it, or nobody keeps it.
+        private bool KeptForCode(Action feed)
+        {
+            if (Prompt == null || !Prompt.IsCodeAtWork || !(IsAnsweredByProgram || _macroFeeding || _scriptFeeding))
+            {
+                return false;
+            }
+
+            _afterCode.Enqueue(feed);
+            return true;
+        }
+
+        /// <summary>
+        /// Where a tool's code waits for an answer on the window's thread and something else is to run, tells the code Esc and
+        /// keeps the command: it ends once the code has returned, and what follows waits for that. AutoCAD 2021 hands the code
+        /// Cancel before the next command starts.
+        /// </summary>
+        /// <returns>False where no code of the session waits there.</returns>
+        private bool EndCodeForNext()
+        {
+            if (!CadCodeRun.WaitsInLoop(this))
+            {
+                return false;
+            }
+
+            // What runs inside the question goes first; then the code is answered.
+            for (int guard = 0; guard < 16 && IsRunning && Prompt?.IsCodeAtWork != true; guard++)
+            {
+                if (Prompt?.IsAskedByCode == true && Prompt.CodeRun.IsInLoop)
+                {
+                    Prompt.CodeRun.End();
+                    Escape();
+                    break;
+                }
+
+                Escape();
+            }
+
+            return IsRunning;
+        }
+
+        // Runs what was kept while the code was at work, as far as the prompts take it.
+        private void RunKeptForCode()
+        {
+            while (_afterCode.Count > 0 && !_endingCode && Prompt?.IsWaiting != true)
+            {
+                Action next = _afterCode.Dequeue();
+
+                using (_afterCode.Count > 0 ? FeedingMore() : null)
+                {
+                    next();
+                }
+            }
+        }
+
         /// <summary>
         /// Gets whether what is fed now is one of several answers a program gives one after another: AutoLISP's <c>command</c>,
         /// a script, a Remote client or the MCP server, the text of <c>SendCommand</c>, a macro or a line with words left.
@@ -80,11 +145,14 @@ namespace OpenCAD2D
         {
             if (!ReferenceEquals(Current, command) || _body == null)
             {
+                // Ended from outside: what was typed ahead for it goes with it.
+                _afterCode.Clear();
                 return false;
             }
 
             _context.Input = CadInput.Nothing;
             Advance();
+            RunKeptForCode();
             return true;
         }
 

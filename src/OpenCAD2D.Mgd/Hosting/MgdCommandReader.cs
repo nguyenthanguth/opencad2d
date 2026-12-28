@@ -88,10 +88,45 @@ namespace OpenCAD2D.Hosting
             }
             catch (System.Exception exception)
             {
-                problems.Add("The class " + type.FullName + " could not be made: " + exception.Message);
+                problems.Add(
+                    "The class "
+                        + type.FullName
+                        + " could not be made: "
+                        + ((exception as TargetInvocationException)?.InnerException ?? exception).Message
+                );
                 return null;
             }
         }
+
+        // A tool still built against AutoCAD's libraries cannot load: it is told what to change.
+        internal override string Refuses(Assembly assembly)
+        {
+            string[] references = assembly.GetReferencedAssemblies().Select(r => r.Name).ToArray();
+            string[] theirs = references
+                .Where(r => AutoCad.Contains(r, StringComparer.OrdinalIgnoreCase))
+                .OrderBy(r => r, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            return Words(assembly.GetName().Name, theirs, references.Contains("OpenCAD2D.Core"));
+        }
+
+        private static readonly string[] AutoCad =
+        {
+            "accoremgd",
+            "acdbmgd",
+            "acmgd",
+            "AcCui",
+            "AcWindows",
+            "AdWindows",
+        };
+
+        internal static string Words(string name, string[] theirs, bool plugin) =>
+            theirs.Length == 0 || plugin
+                ? null
+                : name
+                    + " is built against AutoCAD's libraries ("
+                    + string.Join(", ", theirs)
+                    + "): refer to OpenCAD2D.Mgd.dll instead, change the namespaces from Autodesk.AutoCAD to OpenCAD2D, "
+                    + "and build it for .NET 8 (net8.0-windows).";
 
         private static void Invoke(
             MethodInfo method,
@@ -99,9 +134,18 @@ namespace OpenCAD2D.Hosting
             CadCommandContext context
         )
         {
+            // Without wrapping, so that a constructor that throws is said in its own words.
             object target = method.IsStatic
                 ? null
-                : objects.GetValue(context.Document, _ => Activator.CreateInstance(method.DeclaringType));
+                : objects.GetValue(context.Document, _ =>
+                    Activator.CreateInstance(
+                        method.DeclaringType,
+                        BindingFlags.Public | BindingFlags.Instance | BindingFlags.DoNotWrapExceptions,
+                        null,
+                        null,
+                        null
+                    )
+                );
 
             // A delegate, so that what the tool throws reaches the command line as it was thrown.
             ((Action)method.CreateDelegate(typeof(Action), target))();

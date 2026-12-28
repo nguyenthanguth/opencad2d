@@ -27,5 +27,9 @@ namespace OpenCAD2D.ApplicationServices
     }
 
     /// <summary>The app, as a tool reaches it: the same members as <see cref="Core.Application"/>.</summary>
-    public abstract class Application : Core.Application { }
+    public abstract class Application : Core.Application
+    {
+        // AutoCAD's has no constructor a tool can reach.
+        private protected Application() { }
+    }
 }

@@ -41,7 +41,7 @@ namespace OpenCAD2D.Mgd.UnitTest
         }
 
         // Runs what the user does, one step after another, each once what the one before started has run or is waiting.
-        private static void InWindow(params Action[] steps) => InWindow(IntPtr.Zero, new Calls(), steps);
+        internal static void InWindow(params Action[] steps) => InWindow(IntPtr.Zero, new Calls(), steps);
 
         private static void InWindow(IntPtr main, Calls calls, params Action[] steps)
         {
