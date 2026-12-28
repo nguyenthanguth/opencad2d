@@ -35,6 +35,31 @@ namespace OpenCAD2D.Mcp
             public JsonObject Arguments { get; set; }
 
             public string BlockEditor { get; set; }
+
+            /// <summary>Gets or sets what says the client cancelled the request.</summary>
+            public CancellationToken Stop { get; set; }
+        }
+
+        /// <summary>Stands a call of a tool up as the server does for a request: a test calls the tool itself and cancels it.</summary>
+        internal static IDisposable Calling(string tool, CancellationToken stop)
+        {
+            Call outer = ActiveCall.Value;
+            ActiveCall.Value = new Call
+            {
+                Tool = tool,
+                Arguments = new JsonObject(),
+                Stop = stop,
+            };
+            return new Ended(outer);
+        }
+
+        private sealed class Ended : IDisposable
+        {
+            private readonly Call _outer;
+
+            public Ended(Call outer) => _outer = outer;
+
+            public void Dispose() => ActiveCall.Value = _outer;
         }
 
         /// <summary>Wraps a tool.</summary>
@@ -82,7 +107,12 @@ namespace OpenCAD2D.Mcp
                 string previous = ActiveTool.Value;
                 ActiveTool.Value = ProtocolTool.Name;
                 Call outer = ActiveCall.Value;
-                var call = new Call { Tool = ProtocolTool.Name, Arguments = arguments };
+                var call = new Call
+                {
+                    Tool = ProtocolTool.Name,
+                    Arguments = arguments,
+                    Stop = cancellationToken,
+                };
                 ActiveCall.Value = call;
 
                 try

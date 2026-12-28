@@ -108,7 +108,48 @@ namespace OpenCAD2D.Mcp
                     throw new McpException(CadDocument.DryRunRefusal);
                 }
 
-                return Guarded(tool, () => DrawingTools.RunInEditor(Backend, writes, work));
+                return Guarded(tool, () => Stoppable(writes, () => DrawingTools.RunInEditor(Backend, writes, work)));
+            }
+        }
+
+        // A tool that changes the drawing hears its request cancelled while it works, as a solve of many constraints does:
+        // in the app the work stops as at Esc, and nothing is changed.
+        private T Stoppable<T>(bool writes, Func<T> job)
+        {
+            CancellationToken stop = CheckedTool.Current?.Stop ?? default;
+
+            // A tool that watches its own work (audit, plot) has set one of the two already.
+            if (!writes || !stop.CanBeCanceled || CadProgress.StopAsked != null)
+            {
+                return job();
+            }
+
+            stop.ThrowIfCancellationRequested();
+            bool done = false;
+
+            try
+            {
+                if (Options.Attach)
+                {
+                    return Application.Watched(job, null, stop);
+                }
+
+                CadProgress.StopAsked = () => stop.IsCancellationRequested;
+
+                T result = job();
+                done = true;
+                return result;
+            }
+            catch (Exception) when (!done && stop.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(stop);
+            }
+            finally
+            {
+                if (!Options.Attach)
+                {
+                    CadProgress.StopAsked = null;
+                }
             }
         }
 

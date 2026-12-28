@@ -615,6 +615,12 @@ namespace OpenCAD2D
         /// <summary>Where a line about a dynamic block reshaped without entities goes: the command line of the drawing.</summary>
         internal Action<string> ReshapeTold { get; set; }
 
+        /// <summary>The meters of the command line of the drawing, on which a long work of an edit is shown; null for a drawing with none.</summary>
+        internal Func<CadProgress> ProgressOf { get; set; }
+
+        /// <summary>Whether Esc stopped the solve of the constraints in the edit last applied by the command line.</summary>
+        internal bool SolveStopped { get; set; }
+
         /// <summary>Writes an edit: the action run, the records kept as a step or in the open group, the change announced.</summary>
         private CadEditResult Write(
             string name,

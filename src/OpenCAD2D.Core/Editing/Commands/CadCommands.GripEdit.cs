@@ -745,6 +745,12 @@ namespace OpenCAD2D
 
                 CadEditResult result = CadGrips.DragMany(c.Document, handle, indices, way, c.Session.GripUnitsPerPixel);
 
+                // Esc stopped the solve of the constraints: the grip edit ends cancelled, what it had done taken back.
+                if (result.IsStopped)
+                {
+                    throw new OperationCanceledException();
+                }
+
                 if (!result.Succeeded)
                 {
                     c.Write(result.Message);

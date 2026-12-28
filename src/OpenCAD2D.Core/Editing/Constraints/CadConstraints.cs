@@ -235,6 +235,7 @@ namespace OpenCAD2D
             ISet<string> edited = null
         )
         {
+            using CadProgressMeter meter = LongSolve(work);
             Func<string, double?> parameter = name =>
             {
                 CadParameter p = work.Set.Parameter(name);
@@ -313,8 +314,36 @@ namespace OpenCAD2D
                 keep: keep,
                 edited: edited,
                 locked: work.Locked,
-                heldNumbers: work.Held
+                heldNumbers: work.Held,
+                // No edit placed anything and no constraint is being put on: a value made or changed. Measured in AutoCAD 2021
+                // in model space only, so the constraints of a block definition are solved as before.
+                dimensioned: work.Space.Block.IsLayout
+                    && pinned == null
+                    && pinnedVars == null
+                    && pivotVars == null
+                    && keepLengths == null
+                    && keepRadii == null
+                    && !mild
             );
+        }
+
+        // The constraints from which a solve is a long work: the panel shows it, and Esc stops it.
+        private const int LongSolveFrom = 50;
+
+        // The meter of the solve of many constraints, made the current one of the thread so that the solver asks it whether
+        // Esc went down; null where the figure is small, or a meter hears for the work already.
+        private static CadProgressMeter LongSolve(Work work)
+        {
+            if (
+                CadProgressMeter.Current != null
+                || work.Set.Geometric.Count + work.Set.Dimensional.Count < LongSolveFrom
+            )
+            {
+                return null;
+            }
+
+            CadProgress progress = work.Document.ProgressOf?.Invoke() ?? new CadProgress();
+            return progress.Start("Solving constraints", null, true).MakeCurrent();
         }
 
         /// <summary>
@@ -774,6 +803,17 @@ namespace OpenCAD2D
 
                     var refs = MapRefs(geo.Refs, copies, work);
                     var clone = new CadGeoConstraint(geo.Kind, refs) { Side = geo.Side };
+
+                    // A copy turned or mirrored off the level takes no GCHORIZONTAL with it, nor off the upright GCVERTICAL,
+                    // as AutoCAD 2021.
+                    if (
+                        (geo.Kind == CadGeoKind.Horizontal || geo.Kind == CadGeoKind.Vertical)
+                        && !CadConstraintSolver.Meets(work.Set, work.Shapes, clone, null, 0.0)
+                    )
+                    {
+                        continue;
+                    }
+
                     newGeometric.Add(clone);
                 }
 
@@ -1032,6 +1072,7 @@ namespace OpenCAD2D
             var cut = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             var whole = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             var scaled = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var mirrored = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (IReadOnlyList<CadEditRecord> records in new[] { planned, made })
             {
@@ -1066,6 +1107,10 @@ namespace OpenCAD2D
                                     if (record.Property == "Scale")
                                     {
                                         scaled.Add(record.Handle);
+                                    }
+                                    else if (record.Property == "Mirror")
+                                    {
+                                        mirrored.Add(record.Handle);
                                     }
                                 }
                             }
@@ -1129,7 +1174,8 @@ namespace OpenCAD2D
                         null,
                         reshaped,
                         cut,
-                        scaled
+                        scaled,
+                        mirrored
                     );
                 }
             }
@@ -1219,7 +1265,8 @@ namespace OpenCAD2D
             IReadOnlyDictionary<string, DxfEntity> own = null,
             ISet<string> reshaped = null,
             ISet<string> cut = null,
-            ISet<string> scaled = null
+            ISet<string> scaled = null,
+            ISet<string> mirrored = null
         )
         {
             Work work = Open(document, space, true, own);
@@ -1301,6 +1348,14 @@ namespace OpenCAD2D
                 taken |= dropped > 0;
             }
 
+            if (mirrored != null && mirrored.Count > 0)
+            {
+                int broken = DropBroken(work, mirrored, followed);
+                dropped += broken;
+                taken |= broken > 0;
+            }
+
+            using CadProgressMeter meter = LongSolve(work);
             var mine = new HashSet<string>(work.Set.Handles(), StringComparer.OrdinalIgnoreCase);
             var editedMine = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -1357,6 +1412,11 @@ namespace OpenCAD2D
             {
                 result = SolveBesideFixed(work, editedMine, asEdited);
             }
+            catch (OperationCanceledException) when (meter != null)
+            {
+                document.SolveStopped = true;
+                throw;
+            }
             finally
             {
                 foreach (KeyValuePair<string, CadShape> pair in asEdited)
@@ -1376,6 +1436,68 @@ namespace OpenCAD2D
             }
 
             Commit(work, result, edited);
+
+            return dropped;
+        }
+
+        // MIRROR with its source erased moves nothing else in AutoCAD 2021: a constraint the mirrored object still meets
+        // stays, its direction, sector or side turned over where that is what meets it, and any other goes. Gives how many
+        // went.
+        private static int DropBroken(Work work, ISet<string> mirrored, List<CadEditRecord> followed)
+        {
+            bool Touched(List<CadRef> refs) =>
+                refs.Exists(r => mirrored.Contains(r.Handle)) && refs.TrueForAll(r => work.Take(r.Handle));
+            int dropped = 0;
+
+            for (int i = work.Set.Geometric.Count - 1; i >= 0; i--)
+            {
+                CadGeoConstraint g = work.Set.Geometric[i];
+
+                if (!Touched(g.Refs) || CadConstraintSolver.Meets(work.Set, work.Shapes, g, null, 0.0))
+                {
+                    continue;
+                }
+
+                if (g.Kind == CadGeoKind.Tangent && g.Side != 0)
+                {
+                    g.Side = -g.Side;
+
+                    if (CadConstraintSolver.Meets(work.Set, work.Shapes, g, null, 0.0))
+                    {
+                        continue;
+                    }
+                }
+
+                work.Set.Geometric.RemoveAt(i);
+                dropped++;
+            }
+
+            for (int i = work.Set.Dimensional.Count - 1; i >= 0; i--)
+            {
+                CadDimConstraint d = work.Set.Dimensional[i];
+
+                if (d.IsReference || !Touched(d.Refs) || !(work.Set.Parameter(d.Name) is CadParameter parameter))
+                {
+                    continue;
+                }
+
+                if (CadConstraintSolver.Meets(work.Set, work.Shapes, null, d, parameter.Value))
+                {
+                    continue;
+                }
+
+                d.Direction = -d.Direction;
+
+                if (CadConstraintSolver.Meets(work.Set, work.Shapes, null, d, parameter.Value))
+                {
+                    continue;
+                }
+
+                work.Set.Dimensional.RemoveAt(i);
+                EraseDimension(work, d, followed);
+                DropParameter(work, d.Name);
+                dropped++;
+            }
 
             return dropped;
         }
