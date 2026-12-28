@@ -1,12 +1,11 @@
 using System;
+using OpenCAD2D.Runtime;
 
 namespace OpenCAD2D.Geometry
 {
     /// <summary>What every point, curve and box of the plane is, as AutoCAD's <c>Entity2d</c>.</summary>
-    public abstract class Entity2d : ICloneable, IDisposable
+    public abstract class Entity2d : DisposableWrapper, ICloneable
     {
-        private bool _disposed;
-
         private protected Entity2d() { }
 
         /// <summary>A copy that shares nothing with this one.</summary>
@@ -15,13 +14,6 @@ namespace OpenCAD2D.Geometry
         {
             Live();
             return Copy();
-        }
-
-        /// <summary>Gives it up: what is asked of it afterwards throws.</summary>
-        public void Dispose()
-        {
-            _disposed = true;
-            GC.SuppressFinalize(this);
         }
 
         /// <summary>Whether another is of the same kind and made of the same numbers, by <see cref="Tolerance.Global"/>.</summary>
@@ -82,7 +74,7 @@ namespace OpenCAD2D.Geometry
 
         internal void Live()
         {
-            if (_disposed)
+            if (IsDisposed)
             {
                 throw new ObjectDisposedException(GetType().Name);
             }

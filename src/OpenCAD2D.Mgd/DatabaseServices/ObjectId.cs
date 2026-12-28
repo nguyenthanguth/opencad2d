@@ -39,7 +39,7 @@ namespace OpenCAD2D.DatabaseServices
         public Database Database => _database;
 
         /// <summary>Gets the class of the object; <c>AcRxObject</c> for <see cref="Null"/>.</summary>
-        public RXClass ObjectClass => _database == null ? new RXClass("AcRxObject", null) : _database.ClassOf(_handle);
+        public RXClass ObjectClass => _database == null ? RXClasses.Named("AcRxObject") : _database.ClassOf(_handle);
 
         internal ulong Number => _handle;
 

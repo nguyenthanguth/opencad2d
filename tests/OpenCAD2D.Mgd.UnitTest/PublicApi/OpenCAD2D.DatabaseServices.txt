@@ -324,6 +324,8 @@ public enum OpenCAD2D.DatabaseServices.DataType : int
     General = 512
 public sealed class OpenCAD2D.DatabaseServices.Database : System.IDisposable
     public OpenCAD2D.DatabaseServices.ObjectId BlockTableId { get; }
+    public OpenCAD2D.Colors.Color Cecolor { get; set; }
+    public OpenCAD2D.Colors.Transparency Cetransparency { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId Clayer { get; set; }
     public void CloseInput(bool closeFile)
     public Database()
@@ -596,11 +598,14 @@ public enum OpenCAD2D.DatabaseServices.EndCap : int
     Square = 3
 public abstract class OpenCAD2D.DatabaseServices.Entity : OpenCAD2D.DatabaseServices.DBObject, System.IDisposable
     public OpenCAD2D.DatabaseServices.ObjectId BlockId { get; }
+    public OpenCAD2D.Colors.Color Color { get; set; }
     public int ColorIndex { get; set; }
+    public OpenCAD2D.Colors.EntityColor EntityColor { get; }
     public string Layer { get; set; }
     public OpenCAD2D.DatabaseServices.ObjectId LayerId { get; set; }
     public string Linetype { get; set; }
     public double LinetypeScale { get; set; }
+    public OpenCAD2D.Colors.Transparency Transparency { get; set; }
     public bool Visible { get; set; }
 [Flags]
 public enum OpenCAD2D.DatabaseServices.EraseFlags : int
@@ -941,12 +946,15 @@ public enum OpenCAD2D.DatabaseServices.LayerStateMasks : int
     LastRestored = 65536
 public sealed class OpenCAD2D.DatabaseServices.LayerTable : OpenCAD2D.DatabaseServices.SymbolTable, System.Collections.IEnumerable, System.IDisposable
 public class OpenCAD2D.DatabaseServices.LayerTableRecord : OpenCAD2D.DatabaseServices.SymbolTableRecord, System.IDisposable
+    public OpenCAD2D.Colors.Color Color { get; set; }
     public string Description { get; set; }
+    public OpenCAD2D.Colors.EntityColor EntityColor { get; }
     public bool IsFrozen { get; set; }
     public bool IsLocked { get; set; }
     public bool IsOff { get; set; }
     public bool IsPlottable { get; set; }
     public LayerTableRecord()
+    public OpenCAD2D.Colors.Transparency Transparency { get; set; }
 public enum OpenCAD2D.DatabaseServices.LeaderDirectionType : int
     UnknownLeader = 0
     LeftLeader = 1
@@ -1917,6 +1925,17 @@ public enum OpenCAD2D.DatabaseServices.TypeOfCoordinates : int
     CoordinateTypeLocal = 1
     CoordinateTypeGrid = 2
     CoordinateTypeGeographic = 3
+public readonly struct OpenCAD2D.DatabaseServices.TypedValue
+    public bool Equals(object obj)
+    public int GetHashCode()
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
+    public short TypeCode { get; }
+    public TypedValue(int typeCode)
+    public TypedValue(int typeCode, object value)
+    public object Value { get; }
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.TypedValue a, OpenCAD2D.DatabaseServices.TypedValue b)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.TypedValue a, OpenCAD2D.DatabaseServices.TypedValue b)
 [Flags]
 public enum OpenCAD2D.DatabaseServices.UnderlayLayerState : int
     On = 1

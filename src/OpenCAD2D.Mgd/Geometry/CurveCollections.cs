@@ -1,11 +1,12 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using OpenCAD2D.Runtime;
 
 namespace OpenCAD2D.Geometry
 {
     /// <summary>A list of curves of the plane, as AutoCAD's <c>Curve2dCollection</c>. A curve is found as the same object, not one alike.</summary>
-    public sealed class Curve2dCollection : IList, IDisposable
+    public sealed class Curve2dCollection : DisposableWrapper, IList
     {
         private readonly List<Curve2d> _items = new();
 
@@ -83,9 +84,6 @@ namespace OpenCAD2D.Geometry
         /// <returns>An enumerator.</returns>
         public IEnumerator GetEnumerator() => _items.GetEnumerator();
 
-        /// <summary>There is nothing unmanaged to give up.</summary>
-        public void Dispose() => GC.SuppressFinalize(this);
-
         void ICollection.CopyTo(Array array, int index) => ((ICollection)_items).CopyTo(array, index);
 
         int IList.Add(object value) => Add((Curve2d)value);
@@ -106,7 +104,7 @@ namespace OpenCAD2D.Geometry
     }
 
     /// <summary>A list of curves of space, as AutoCAD's <c>Curve3dCollection</c>. A curve is found as the same object, not one alike.</summary>
-    public sealed class Curve3dCollection : IList, IDisposable
+    public sealed class Curve3dCollection : DisposableWrapper, IList
     {
         private readonly List<Curve3d> _items = new();
 
@@ -183,9 +181,6 @@ namespace OpenCAD2D.Geometry
         /// <summary>Walks the list.</summary>
         /// <returns>An enumerator.</returns>
         public IEnumerator GetEnumerator() => _items.GetEnumerator();
-
-        /// <summary>There is nothing unmanaged to give up.</summary>
-        public void Dispose() => GC.SuppressFinalize(this);
 
         void ICollection.CopyTo(Array array, int index) => ((ICollection)_items).CopyTo(array, index);
 

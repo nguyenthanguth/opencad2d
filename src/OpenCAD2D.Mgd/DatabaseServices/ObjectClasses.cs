@@ -1,28 +1,28 @@
 using System;
 using GeometryHelper.Dxf;
+using OpenCAD2D.Runtime;
 
 namespace OpenCAD2D.DatabaseServices
 {
-    /// <summary>One line of Tables/Classes.tsv.</summary>
+    /// <summary>One row of Tables/Classes.tsv that has a type of the library.</summary>
     internal sealed class ObjectClass
     {
-        internal ObjectClass(Func<Database, ulong, DBObject> make, string name, string dxfName, string parent)
+        internal ObjectClass(Func<Database, ulong, DBObject> make, RXClass made)
         {
             Make = make;
-            Name = name;
-            DxfName = dxfName;
-            Parent = parent;
+            Class = made;
         }
 
         /// <summary>Gets what makes our wrapper of the class; null where none is made yet.</summary>
         internal Func<Database, ulong, DBObject> Make { get; }
 
-        internal string Name { get; }
+        /// <summary>Gets the RXClass of the objects of the type, the one there is.</summary>
+        internal RXClass Class { get; }
 
-        internal string DxfName { get; }
+        internal string Name => Class.Name;
 
         /// <summary>Gets the name of the RXClass this one derives from.</summary>
-        internal string Parent { get; }
+        internal string Parent => Class.MyParent?.Name;
     }
 
     internal static partial class ObjectClasses

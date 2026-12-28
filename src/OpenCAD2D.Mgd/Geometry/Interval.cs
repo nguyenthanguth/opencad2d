@@ -1,4 +1,5 @@
 using System;
+using OpenCAD2D.Runtime;
 
 namespace OpenCAD2D.Geometry
 {
@@ -9,7 +10,7 @@ namespace OpenCAD2D.Geometry
     /// A range from 1 to 4 with a tolerance of 0.25 contains 0.8 and 4.2 and not 4.3. A bound that is not there still holds a
     /// number, which means nothing.
     /// </remarks>
-    public sealed class Interval : IDisposable
+    public sealed class Interval : DisposableWrapper
     {
         private const double Usual = 1e-12;
 
@@ -18,7 +19,6 @@ namespace OpenCAD2D.Geometry
         private bool _above;
         private double _lower;
         private double _upper;
-        private bool _disposed;
 
         /// <summary>Makes a copy.</summary>
         /// <param name="other">The range to copy.</param>
@@ -262,9 +262,6 @@ namespace OpenCAD2D.Geometry
             return Contains(value);
         }
 
-        /// <summary>Gives the range up: what is asked of it afterwards throws.</summary>
-        public void Dispose() => _disposed = true;
-
-        private T Live<T>(T value) => _disposed ? throw new ObjectDisposedException(nameof(Interval)) : value;
+        private T Live<T>(T value) => IsDisposed ? throw new ObjectDisposedException(nameof(Interval)) : value;
     }
 }

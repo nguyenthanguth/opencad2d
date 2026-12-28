@@ -70,11 +70,19 @@ cursor's point; it is refused with "No Endpoint found for specified point." and 
 it on the side named), and its preview starts at the top left tile.
 
 **FIXED.** -PLOT's "?" listed only the plot style tables of the drawing's kind; it lists the .stb and the .ctb ones.
+
 **NEW.** `OpenCAD2D.Mgd.dll`, begun: NETLOAD and the Plugins folder take a .NET 8 tool written for AutoCAD with its
 namespaces changed. Its `[CommandMethod]` methods are commands, `Editor.GetPoint`, `GetString`, `GetInteger`, `GetDouble`
 and `GetKeywords` wait for the answer inside the method with AutoCAD 2021's prompts and refusals, and `IExtensionApplication`
-runs. `Database`, transactions, object ids and drawings opened in the background are there; the files of
-`src/OpenCAD2D.Mgd/Differences` list what is not.
+runs. `Database`, `Transaction`, `ObjectId`, `Line`, `Circle`, `DBText` and the layer and block tables draw, inside a
+transaction that U takes back as one step, and drawings are opened in the background. `Runtime` has `Exception` with
+AutoCAD's words (`eInvalidInput`), `RXObject` and `RXClass` with the class dictionary, `TypedValue`, `Interop`,
+`Utilities`, `Registry`, the attributes `CommandClass`, `ExtensionApplication` and `LispFunction` (a tool that names its
+classes has their commands alone; a LISP function is not called yet), and `Converter`, which writes 15.5 in architectural
+units as `1'-3 1/2"`. `Colors` has `Color`, `EntityColor`, `Transparency`, their lists and `ColorConverter`; entities,
+layers and `Database.Cecolor` and `Cetransparency` take them as AutoCAD 2021 does, and a colour read from a drawing keeps
+the name of its colour book (there are no colour books to choose from). More is to come; the files of
+`src/OpenCAD2D.Mgd/Differences` list what is not there.
 
 ## 6.0.0 (2026-12-29)
 

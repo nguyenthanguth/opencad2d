@@ -7,7 +7,7 @@ namespace OpenCAD2D.Runtime
     /// method that is not static gets one object of its class for each drawing.
     /// </summary>
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = true, Inherited = false)]
-    public sealed class CommandMethodAttribute : Attribute
+    public sealed class CommandMethodAttribute : Attribute, ICommandLineCallable
     {
         /// <summary>Names the command.</summary>
         /// <param name="globalName">The name typed.</param>

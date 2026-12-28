@@ -8,7 +8,7 @@ using Xunit;
 namespace OpenCAD2D.Mgd.UnitTest
 {
     /// <summary>Commands ended in every way with transactions open, and code that runs beside a tool that waits.</summary>
-    [Collection("tool threads")]
+    [Collection(DrawingCollection.Name)]
     public sealed class EndingReviewTests
     {
         private static double[] Drawn(CadCommandSession session) =>

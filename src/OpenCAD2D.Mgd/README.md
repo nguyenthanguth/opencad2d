@@ -20,7 +20,7 @@ is otherwise, is in the files of [Differences](Differences), one a namespace.
 |---|---|---|
 | `Tables/Enums/<namespace>.tsv` | every enum: name, number, words | hand |
 | `Tables/Wrappers.tsv` | the plain members of the wrappers | hand |
-| `Tables/Classes.tsv` | each class of the library: our wrapper, RXClass name, DXF name, parent | hand |
+| `Tables/Classes.tsv` | one row per RXClass: the library's type, our wrapper, name, DXF name, parent, version, application, flags | hand |
 | `Differences/<namespace>.md` | what is not there yet and what is otherwise | hand |
 | `Tables/Collections.tsv` | the lists of Geometry that are alike but for what they hold | hand |
 | `Generated/*.g.cs` | the C# of the tables | `OpenCAD2D.MgdNames generate` |
@@ -75,13 +75,23 @@ Everything else is written by hand in another part of the same `partial` class:
 The bundles of the entities (M07 to M15) begin with the table and end by hand: put a member in the table only where the
 library and AutoCAD answer alike, measured (below), bit for bit of the refusals.
 
-A new wrapper is found again in a drawing by its line of `Classes.tsv`: put its name in the second cell. The line of the
+A new wrapper is found again in a drawing by its line of `Classes.tsv`: put its name in the second cell, in brackets
+where it cannot be made of a handle (an abstract one, `(Entity)`). The line of the
 object's own type is used, else that of the nearest type it derives from that names a wrapper (an attribute definition is
 read as a `DBText`), so the order of the lines does not matter. What follows from how `Wrappers.tsv` is written:
 
 - A `class` line makes the constructor `Classes.tsv` calls, so it is for a class that can be made: the members of an
   abstract one (`Entity`, `Curve`, `Dimension`) are written by hand.
 - A class written by hand takes lines of the table once it is `partial` and has given up that constructor.
+
+## Classes and disposing
+
+Every class is a row of `Tables/Classes.tsv`, with its name, DXF name, parent, version, application and flags as AutoCAD
+2021's class dictionary has them (`Measured/Classes.txt` of the tests): the generator makes one `RXClass` of each, which
+`RXObject.GetClass`, `ObjectId.ObjectClass`, `GetRXClass` and the class dictionary all give. A new wrapper of a drawing's
+object is named in its row's second cell, and `RuntimeTests` is red for a `DBObject` of ours that has none. A class the
+library has no type for (`3DSOLID`, a proxy) is a row with `-` as its type, told by its DXF name. A type AutoCAD derives from `DisposableWrapper` derives from
+ours; it has no `DeleteUnmanagedObject` to write, as there is no native object.
 
 ## Errors
 

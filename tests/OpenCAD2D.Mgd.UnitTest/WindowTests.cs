@@ -11,7 +11,7 @@ using Xunit;
 namespace OpenCAD2D.Mgd.UnitTest
 {
     /// <summary>A command of plain code in the window's loop: a real dispatcher, its windows none and never shown.</summary>
-    [Collection("tool threads")]
+    [Collection(DrawingCollection.Name)]
     public sealed class WindowTests
     {
         private sealed class Calls : CadDispatcherLoop.IWindowCalls
