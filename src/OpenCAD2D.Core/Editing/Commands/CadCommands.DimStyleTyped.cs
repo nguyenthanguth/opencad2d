@@ -586,6 +586,13 @@ namespace OpenCAD2D
 
                 any = true;
                 string line = "  " + style.Name;
+
+                if (style.IsDependent && IsOfReference(style.Name))
+                {
+                    c.Write(line.PadRight(36) + "Xdep: " + style.Name.Substring(0, style.Name.IndexOf('|')));
+                    continue;
+                }
+
                 c.Write(style.Annotative == DxfAnnotativeStates.True ? line.PadRight(34) + "Annotative" : line);
             }
 

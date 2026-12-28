@@ -4,6 +4,17 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** An external reference gives the drawing its text styles and dimension styles, `xs|NOTES` flagged 48, on attaching,
+opening and reloading, as AutoCAD 2021 does. TEXT on one is made by `entmake`, `entmod` and `setpropertyvalue`; a name
+typed at -STYLE, TEXT Style, -DIMSTYLE, -RENAME or SETVAR is refused, and -DIMSTYLE ? lists the dimension styles with
+`Xdep: xs`. A record is written to a file only where something uses it. AutoCAD 2021 writes none of them, and opens no
+DXF that names one; here a dimension in one is saved in a bound style (`xs$0$XSD`), and in a DXF a text style an MTEXT is
+written in is bound too, so that the file opens with AUDIT 0.
+
+**FIXED.** A layer, linetype, text style or dimension style of the drawing's own with a | (`x|z`) is made current by the
+Layer manager, the ribbon, SETVAR, LAYMCUR and LISP, and objects are drawn on it, as in AutoCAD 2021. A name typed at
+-LAYER Set or Make and CHPROP is refused, as there.
+
 **FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
 of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,
 arc or polyline arc that a tilted or unevenly scaled reference shows as an ellipse has CEN; an ellipse in an unevenly scaled
@@ -165,8 +176,7 @@ does, not the copy made last: after a pick outside a circle, a pick inside gives
 pick that makes nothing ends the object, and with Erase on the object is erased when the next one is asked for.
 
 **FIXED.** A layer, linetype, text style or dimension style with a | of the drawing's own is kept in a DWG and by WBLOCK,
-purged by PURGE, taken by SETVAR CELTYPE, and left alone by an xref of the same name; it was renamed `x$0$z`. Such a layer
-is not made current yet: LAYMCUR says `Cannot set CLAYER to that value.`, and LAYISO of it turns the other layers off.
+purged by PURGE, taken by SETVAR CELTYPE, and left alone by an xref of the same name; it was renamed `x$0$z`.
 
 **FIXED.** A layer or linetype of an attached reference that a DXF of another program holds without the flag of a reference
 is the reference's again, and goes with it when it is detached. In a DWG it stays the drawing's own, as in AutoCAD 2021.

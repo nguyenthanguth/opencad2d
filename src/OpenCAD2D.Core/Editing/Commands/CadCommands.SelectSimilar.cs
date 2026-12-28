@@ -136,12 +136,11 @@ namespace OpenCAD2D
 
             try
             {
-                // A layer with a | is made current by no one, and could not be given back.
+                // A layer of an external reference cannot be current.
                 if (
                     database.LayerTable.Has(source.Layer)
                     && !database.LayerTable[source.Layer].IsFrozen
-                    && !IsOfReference(source.Layer)
-                    && !IsOfReference(layer)
+                    && !database.LayerTable[source.Layer].IsDependent
                 )
                 {
                     database.Clayer = database.LayerTable[source.Layer].Name;
@@ -172,11 +171,7 @@ namespace OpenCAD2D
             }
             finally
             {
-                if (!IsOfReference(layer))
-                {
-                    database.Clayer = layer;
-                }
-
+                database.Clayer = layer;
                 database.CurrentColor = color;
                 database.Celtype = linetype;
                 database.Celtscale = scale;

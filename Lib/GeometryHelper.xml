@@ -53702,7 +53702,7 @@
             <summary>Whether a transformation that scales alike in every direction turns the space over (a mirror).</summary>
             <exception cref="T:System.NotSupportedException">Thrown when the transformation scales more one way than another, or shears.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.AcisBody.Create(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve}},System.Double,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.AcisBody.Create(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve}},System.Double,System.Boolean,System.Nullable{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec}})">
             <summary>
             Makes the body of one face from the curves of an outer loop and of the holes in it, each a set of edges that join end
             to end in any order and direction. An outer loop is turned to run counter-clockwise about the normal of its plane,
@@ -53712,6 +53712,11 @@
             <param name="holes">The edges of each hole.</param>
             <param name="tolerance">The distance within which two ends meet and a point lies in the plane.</param>
             <param name="checkSimple">Whether to reject self-intersecting loops; false only for faces already validated by <see cref="T:GeometryHelper.Dxf.AcisBoolean"/>.</param>
+            <param name="plane">
+            The plane the edges are known to lie in, its origin and normal, as the operands of a boolean give it: taken where the
+            outer loop's own normal does not hold its edges, as of a sliver far from the origin, whose area is too little beside
+            its coordinates to say which way it faces.
+            </param>
             <exception cref="T:System.ArgumentException">Thrown when a loop does not close, has no area, intersects itself, or does not lie in one plane.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.AcisBody.TryPlaneNormal(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Double,GeometryHelper.Dxf.AcisVec@)">
@@ -53797,6 +53802,22 @@
             </para>
             </remarks>
         </member>
+        <member name="T:GeometryHelper.Dxf.AcisBoolean.Meeting">
+            <summary>A meeting of the curves of two bodies: the curves, its parameter on each, and the point.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisBoolean.Meeting.Stray">
+            <summary>How far the two chords there stray from their curves together.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.AcisBoolean.Imprint">
+            <summary>A point an outline has to be cut at beside its own: where on the curve, and whether two curves meet there.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisBoolean.Imprints(GeometryHelper.Dxf.AcisBoolean.Sources,System.Collections.Generic.List{System.Int32},GeometryHelper.Dxf.AcisBoolean.Frame,System.Double,System.Boolean,System.Boolean@,System.Boolean@)">
+            <summary>
+            The points the outlines have to be cut at beside their own, by the number of the curve; null where the chords serve.
+            <paramref name="thin"/> says that a lens thinner than the booleans' own measure of a loop is among them; with
+            <paramref name="every"/>, every meeting is one. <paramref name="coarse"/> says that chords at a meeting stray far.
+            </summary>
+        </member>
         <member name="F:GeometryHelper.Dxf.AcisBoolean.ChordShare">
             <summary>The share of the point tolerance a chord may stray from its arc (a quarter of it).</summary>
         </member>
@@ -53817,6 +53838,9 @@
         </member>
         <member name="F:GeometryHelper.Dxf.AcisBoolean.Sources.Cuts">
             <summary>The parameters of the curves of regions too large to be cut fine everywhere, in the order they are flattened; null for the rest.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.AcisBoolean.Sources.Extra">
+            <summary>The points curves are cut at beside their own, where the chords alone would lose what two bodies share.</summary>
         </member>
         <member name="F:GeometryHelper.Dxf.AcisBoolean.Sources.SplineChords">
             <summary>The first chord of each spline and the one after its last, by the number of its curve.</summary>
@@ -53858,7 +53882,7 @@
         <member name="T:GeometryHelper.Dxf.AcisBoolean.Piece">
             <summary>One edge of a loop of the answer: where it runs from and to (the loop's points), the curve it lies on (-1 for none) and whether it runs with that chord.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.AcisBoolean.Followed(GeometryHelper.Geometry.GeoFace2,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve}},GeometryHelper.Dxf.AcisBoolean.Sources,System.Double)">
+        <member name="M:GeometryHelper.Dxf.AcisBoolean.Followed(GeometryHelper.Geometry.GeoFace2,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve}},GeometryHelper.Dxf.AcisBoolean.Sources,System.Double,System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec})">
             <summary>
             The face of the edges traced back where splines are among the curves, checked against the face of chords they were
             traced from: each side of it is within the tolerance of its curve, so their areas are within the tolerance along
@@ -53874,7 +53898,7 @@
             input curve is that curve between the two points the run ends at, a side on none a line.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.AcisBoolean.Part(GeometryHelper.Dxf.AcisCurve,GeometryHelper.Dxf.AcisBoolean.Piece,GeometryHelper.Dxf.AcisBoolean.Piece,GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec,System.Boolean,GeometryHelper.Dxf.AcisBoolean.Sources)">
+        <member name="M:GeometryHelper.Dxf.AcisBoolean.Part(GeometryHelper.Dxf.AcisCurve,GeometryHelper.Dxf.AcisBoolean.Piece,GeometryHelper.Dxf.AcisBoolean.Piece,GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec,System.Boolean,GeometryHelper.Dxf.AcisBoolean.Sources,System.Double)">
             <summary>
             The piece of an input spline a run of sides follows, between two points: from the parameter of the first to that of
             the second, found near the sides at the run's ends.
@@ -54328,6 +54352,9 @@
             <summary>
             The spline ACIS data gives of an edge or of an isoline: a clamped B-spline, rational where the weights are not all one.
             </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.AcisSpline.Nurbs">
+            <summary>The same spline as the walker of SPLINE records has it.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.AcisSpline.Weights">
             <summary>One weight to each point; null for a spline that is not rational.</summary>
@@ -58605,6 +58632,10 @@
             coordinates are the file's own, no unit scaled. Editing is for one thread at a time.
             </para>
             </remarks>
+            <content>
+            The records of the text styles and dimension styles of an external reference, grid|TXT, as AutoCAD 2021 makes them when
+            it attaches, opens or reloads one (flags 16 and 32), for the program that reads the drawing referenced.
+            </content>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.ObjectContextManager">
             <summary>
@@ -59432,7 +59463,8 @@
             </summary>
             <value>Set, the name of a layer: one the layer table does not list is added to it, as <see cref="P:GeometryHelper.Dxf.DxfEntity.Layer"/> adds one.</value>
             <exception cref="T:System.ArgumentNullException">Thrown when the name set is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the name set is one AutoCAD does not take.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the name set is one AutoCAD does not take: with a | in it, one the
+            drawing has no layer of its own of.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Insunits">
             <summary>
@@ -60505,7 +60537,8 @@
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimstyle">
             <summary>Gets or sets the style new dimensions are drawn in (<c>$DIMSTYLE</c>), by name: <c>Standard</c> where the header gives none.</summary>
             <exception cref="T:System.ArgumentNullException">Thrown when the name set is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the name set is one AutoCAD does not take.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the name set is one AutoCAD does not take: with a | in it, one the
+            drawing has no dimension style of its own of.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Lunits">
             <summary>Gets or sets how lengths are shown (<c>$LUNITS</c>): 1 scientific, 2 decimal, 3 engineering, 4 architectural, 5 fractional; 2 where the header gives none.</summary>
@@ -62478,7 +62511,8 @@
             <summary>
             Detaches an external reference, as AutoCAD's <c>DetachXref</c>: every INSERT of it erased, in model space, paper
             space and the blocks, then the records it brought, those named after it with a | (the layer <c>COLUMN|steel</c> and
-            the like, of the layer, linetype, text style, dimension style and block tables), and last its block. A record of the
+            the like, of the layer, linetype, text style, dimension style and block tables), and last its block. A text or a
+            dimension of the drawing left written in a text style or dimension style of the reference is put in Standard. A record of the
             drawing's own of such a name, its flag 16 not set, stays, as AutoCAD 2021 leaves a layer x|z of the drawing when x is
             detached.
             </summary>
@@ -62496,7 +62530,9 @@
             named block of the drawing comes under the reference's name, <c>$0$</c> and its own, the 0 raised past a name the
             drawing has (<c>GRID$1$WALL</c> where <c>GRID$0$WALL</c> is taken), as AutoCAD 2021's -XREF Bind names them; layer 0,
             Defpoints, ByBlock, ByLayer and Continuous are this drawing's. Inserted (true), each keeps its own name and is merged
-            by name, this drawing's own kept, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(System.String,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> merges them.
+            by name, this drawing's own kept, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(System.String,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> merges them. Either way, a layer,
+            linetype or text style of the reference that this drawing has a record of its own of under the reference's name, its
+            layer <c>GRID|WALL</c> with flag 16 not set, is that record: AutoCAD 2021 keeps the reference's objects on it.
             </summary>
             <remarks>
             <para>
@@ -62579,7 +62615,17 @@
             <paramref name="targetName"/>.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.RenameBound(GeometryHelper.Dxf.DxfDatabase,System.String,System.Collections.Generic.Dictionary{System.String,System.Collections.Generic.Dictionary{System.String,System.String}})">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.OwnBarRecords(GeometryHelper.Dxf.DxfDatabase,System.String)">
+            <summary>
+            The layers, linetypes and text styles of a copy of a drawing referenced that this drawing has records of its own of
+            under the reference's name, a | between, each by its own name with that record's: AutoCAD 2021 keeps the
+            reference's objects on this drawing's layer x|WALL, bound and inserted, and makes no x$0$WALL.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.RenameTables(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.Dictionary{System.String,System.Collections.Generic.Dictionary{System.String,System.String}})">
+            <summary>Renames the layers, linetypes and text styles of a copy of a drawing, with what draws by each.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.RenameBound(GeometryHelper.Dxf.DxfDatabase,System.String,System.Collections.Generic.Dictionary{System.String,System.Collections.Generic.Dictionary{System.String,System.String}},System.Collections.Generic.Dictionary{System.String,System.Collections.Generic.Dictionary{System.String,System.String}})">
             <summary>
             Renames the records of a copy of a drawing referenced as binding names them: <c>GRID$0$WALL</c> for its layer WALL,
             the number raised past a name this drawing or the copy has; layer 0, Defpoints, ByBlock, ByLayer, Continuous, the
@@ -62639,6 +62685,49 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Xref(System.String,System.String,System.Int32)">
             <summary>Adds the block of an external reference, its BLOCK's flags those given, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.AttachXref(System.String,System.String)"/> says.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.BringReferenceStyles(GeometryHelper.Dxf.DxfDatabase,System.String,System.Boolean)">
+            <summary>
+            Gives this drawing a record grid|NAME of every text style and dimension style of a drawing referenced, flags 48, as
+            AutoCAD 2021 gives it them, used or not; those it has of the drawing referenced are resolved, those the reference no
+            longer holds are taken out, or flagged 16 where something is written in them. A record made here is written to a
+            file only where something uses it, and takes the reference's values anew each time; one read from a file keeps the
+            drawing's own values under VISRETAIN 1. A record grid|NAME of the drawing's own, its flag 16 not set, is left.
+            </summary>
+            <param name="referenced">The drawing the reference names.</param>
+            <param name="xref">The name of the reference.</param>
+            <param name="write">Whether to change the drawing; false only says whether anything would change.</param>
+            <returns>Whether anything changes.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.BringReferenceStyles(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{System.String,GeometryHelper.Dxf.DxfDatabase}})">
+            <summary>
+            As <see cref="M:GeometryHelper.Dxf.DxfDatabase.BringReferenceStyles(GeometryHelper.Dxf.DxfDatabase,System.String,System.Boolean)"/> for several references at once, as on opening a
+            drawing: its own records are read once for all of them.
+            </summary>
+            <param name="references">Each reference's name with the drawing it names, in the order their records are written in.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.DropReferenceStyles(System.String,System.Boolean)">
+            <summary>
+            Takes out the text styles and dimension styles of an external reference unloaded or gone, those something uses kept
+            flagged 16, as AutoCAD 2021 keeps a used one (grid|TXT under a text of the drawing: 70 of 16).
+            </summary>
+            <param name="xref">The name of the reference.</param>
+            <param name="write">Whether to change the drawing.</param>
+            <returns>Whether anything changes.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.IsWrittenWhereUsed(GeometryHelper.Dxf.DxfSymbolTableRecord)">
+            <summary>
+            Whether a record of a text style or dimension style is one <see cref="M:GeometryHelper.Dxf.DxfDatabase.BringReferenceStyles(GeometryHelper.Dxf.DxfDatabase,System.String,System.Boolean)"/> made, written only
+            where something uses it.
+            </summary>
+            <param name="record">The record, of this drawing.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.UsedReferenceDimStyles">
+            <summary>
+            The names of the dimension styles <see cref="M:GeometryHelper.Dxf.DxfDatabase.BringReferenceStyles(GeometryHelper.Dxf.DxfDatabase,System.String,System.Boolean)"/> made that a dimension, leader or tolerance of
+            the drawing names, in the order of the table: AutoCAD 2021 opens no DXF with a record of one, so what writes the
+            drawing binds them first.
+            </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDatabaseSummaryInfo">
             <summary>
@@ -63985,11 +64074,18 @@
             by the context of the scale shown, so that one left behind stayed where it was.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBObject.RefreshLeaderContext">
+        <member name="P:GeometryHelper.Dxf.DxfDBObject.HasContexts">
+            <summary>Whether the object may hold annotation contexts: it opens with an extension dictionary, or was copied with them.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.ChangeLeaderContext(System.Action{System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3}})">
             <summary>
-            Writes the context of the default scale of a LEADER anew from its record, after its vertices were changed: AutoCAD
-            draws an annotative leader by its context. The contexts of other scales are left as they are.
+            Changes the points of the context of a LEADER that AutoCAD 2021's vertex methods change: that of the scale
+            CANNOSCALE names (1:1 in paper space), else the default one; the contexts of other scales are left as they are.
+            AutoCAD draws an annotative leader by its context, which holds no end of its hook line.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.LayLeaderContexts(System.Func{GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3},System.Func{GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3})">
+            <summary>Lays the points and the direction of every context of a LEADER as its record's were laid in a plane set.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.AddFirstAttributeContext(GeometryHelper.Dxf.DxfAnnotationScale)">
             <summary>
@@ -75160,8 +75256,9 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Arrayed(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.String)">
             <summary>
             The parameters whose arrays the INSERT draws. AutoCAD 2021 draws the copies only once the array's own parameter has
-            been set: a LINE arrayed 5 apart along a distance of 10 stays one after a flip, a move or a visibility state, even a
-            flip or a rotate that takes the parameter along, and is two once the distance is set, to 10 too (check dyn4). Its
+            been set: a LINE arrayed 5 apart along a distance of 10 stays one after a move or a visibility state, or a flip of
+            other entities, even a flip or a rotate that takes the parameter along, and is two once the distance is set, to 10
+            too (check dyn4), or once a flip of the LINE itself is set, to either state (plugin G40OPS). Its
             history (ACAD_ENHANCEDBLOCKHISTORY) tells: a record of the parameter or of a grip of it, or of a table that ties it to
             other parameters, a lookup or the block properties table, or of one of those: of a lookup of Side and Mid and one of
             Mid and Run, a Side set draws the copies along Run. A parameter that stands elsewhere than the block's own counts too.
@@ -75882,7 +75979,7 @@
             <summary>The move of the end point: the base point's move, and along the line the distance now less the block's own.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Linear.Take(System.Double,System.Double)">
-            <summary>A value, in the INSERT's units (the block's scaled), taken to the value set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double)"/> says.</summary>
+            <summary>A value, in the INSERT's units (the block's scaled), taken to the value set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double,System.Boolean)"/> says.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Linear.Free">
             <summary>Whether the parameter's value set holds nothing, so that a distance is taken to itself.</summary>
@@ -75916,7 +76013,7 @@
             <summary>Whether two distances are the same, to 1E-12 of the larger or of 1: a constraint parameter at such a distance keeps the block's own geometry.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.Take(System.Double,System.Double)">
-            <summary>A value, in the INSERT's units (the block's scaled), taken to the value set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double)"/> says.</summary>
+            <summary>A value, in the INSERT's units (the block's scaled), taken to the value set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double,System.Boolean)"/> says.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.TakeAngle(System.Double,System.String)">
             <summary>
@@ -75940,7 +76037,7 @@
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.AllTurn">
             <summary>Whether the set bounds no angle of a turn: no list, no increment, no minimum above nought, and no maximum below a turn, as AutoCAD 2021 keeps the angular parameters it makes, from 0 to 6.283185.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double,System.Boolean)">
             <summary>
             A distance of a linear, an XY or a polar parameter, in the INSERT's units (the block's scaled), taken to the value
             set as AutoCAD 2021 took it, from the block's own distance (in the INSERT's units) whatever the value before: a list
@@ -75951,8 +76048,9 @@
             for an own 250, and 125 to 150 of the same list written from 300 down for an own 200; the block's own value is
             one of the list where the list was written without it, as AutoCAD 2021 took 120, 125 and 75 to the own 100 of the
             list 50, 150, 200, and 250 to 300 of the list written 300, 200, 50 (plugin D26b); else to the nearest step of
-            the increment from the minimum (flags 4), a tie to the step below, 95 to 90 for an own 100 as AutoCAD took all 100
-            such ties, then into the minimum (flags 1) and the maximum (flags 2). Ties within the point tolerance of
+            the increment (flags 4) from the block's own distance, a tie to the step below, 95 to 90 for an own 100 as
+            AutoCAD took all 100 such ties, within the minimum (flags 1) and the maximum (flags 2) as the body says; a
+            constraint parameter's from the minimum, then into the two. Ties within the point tolerance of
             <see cref="P:GeometryHelper.Tolerance.Default"/>.
             </summary>
         </member>
@@ -76025,7 +76123,7 @@
             <summary>The way the end point lies from the base point along x and along y, 1 or -1 each.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Planar.Take(System.Int32,System.Double,System.Double)">
-            <summary>A distance along x (part 0) or y (part 1), in the INSERT's units, taken to its value set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double)"/> says.</summary>
+            <summary>A distance along x (part 0) or y (part 1), in the INSERT's units, taken to its value set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double,System.Boolean)"/> says.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Planar.Free(System.Int32)">
             <summary>Whether the value set of a distance (along x, part 0, or along y) holds nothing, so that a distance is taken to itself.</summary>
@@ -77830,6 +77928,10 @@
             file.Save("copy.dxf");                              // every other record the same bytes
             </code>
             </remarks>
+            <content>
+            The records of the styles of external references made in the drawing, and their leaving out of what is written where
+            nothing uses them.
+            </content>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.AcisPlace">
             <summary>Where a record of the data store stands: a record of the file as read (no piece), or one of a piece written.</summary>
@@ -78883,6 +78985,12 @@
             </summary>
             <exception cref="T:System.ArgumentException">Thrown where this file's version cannot hold the entity's type or look, or its
             linetype is not in this file's linetype table.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CheckBarName(GeometryHelper.Dxf.DxfFile,System.String,System.String,GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            Refuses a name with a | of an entity in no file that neither this drawing has a record of its own of, nor the drawing
+            the entity was copied from a record of: made in code, the setters took it for no drawing.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.LoweredFrom">
             <summary>
@@ -80892,6 +81000,19 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.IsLayerName(System.String)">
             <summary>Whether a name of a layer is one <see cref="M:GeometryHelper.Dxf.DxfFile.CheckName(System.String,System.String)"/> takes.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.TakesBarName(System.String,System.String,System.Boolean)">
+            <summary>
+            Whether a name with a | between other letters is one a setter takes: one the table has a record of the drawing's own
+            of (its flag 16 not set), letters of either case the same, as AutoCAD 2021 took CLAYER x|z and a TextStyleId of
+            x|zs; for an entity in no file, any such name, which the drawing it is added to checks.
+            </summary>
+            <param name="table">The table: LAYER, STYLE or DIMSTYLE.</param>
+            <param name="name">The name set.</param>
+            <param name="own">Whether a record of an external reference is none: an object takes a text style xr|TXT of one.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HasRecordNamed(System.String,System.String,System.Boolean)">
+            <summary>Whether a table lists a record of a name, letters of either case the same; of the drawing's own alone where asked.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CheckName(System.String,System.String)">
             <summary>A name of a layer AutoCAD takes: not empty, no space at either end, no control character and none of &lt;&gt;/":;?*|=`.</summary>
         </member>
@@ -82490,6 +82611,40 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Write(GeometryHelper.Dxf.DxfFile.Builder,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Taken},System.Int32)">
             <summary>Writes the pointers of a queue that stood at or before an ordinal, and takes them out of it.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Unfiled">
+            <summary>
+            The handles of the STYLE and DIMSTYLE records made of the styles of a reference, which are written only where
+            something uses them; null where there is none. Never changed in place, for the steps of an undo list share it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.DependentStyles(System.String)">
+            <summary>The records of text styles and dimension styles flagged 16 whose names begin with a prefix.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.DropStyles(System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem},System.Boolean)">
+            <summary>Takes out the styles given that nothing uses, and flags the others 16 alone; whether any is changed.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UsedStyles">
+            <summary>
+            The STYLE and DIMSTYLE records something uses: a dimension style by a dimension, leader or tolerance that names it; a
+            text style by what names it (group 7), or points at it, a dimension style that is itself written among them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UnusedUnfiled">
+            <summary>The records a save leaves out: those made of a reference's styles that are still its own and nothing uses.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.LeavingOutUnused">
+            <summary>
+            Takes the unused styles of references out of the file while it is written: disposed, they are back as they were.
+            Null where there is none to take out, or they are out already.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.BringReferenceStyles(System.Collections.Generic.IReadOnlyList{System.Collections.Generic.KeyValuePair{System.String,GeometryHelper.Dxf.DxfFile}},System.Boolean,System.Boolean)">
+            <summary>
+            The work of <see cref="M:GeometryHelper.Dxf.DxfDatabase.BringReferenceStyles(GeometryHelper.Dxf.DxfDatabase,System.String,System.Boolean)"/>, for every reference given at
+            once: this drawing's records are read once for all of them, not once for each (20 references of 15 styles walked
+            400 records three times apiece). The text styles first, for a dimension style points at one.
+            </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfSolidHistory">
             <summary>
@@ -84218,6 +84373,9 @@
         <member name="M:GeometryHelper.Dxf.DxfNurbs.Evaluate(System.Double,System.Int32,GeometryHelper.Geometry.GeoPoint3@,GeometryHelper.Geometry.GeoVector3@,GeometryHelper.Geometry.GeoVector3@)">
             <summary>The point, first and second derivatives by the parameter at a parameter, of a span.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfNurbs.Origin">
+            <summary>The first control point, which <see cref="M:GeometryHelper.Dxf.DxfNurbs.Bezier(System.Double,System.Double)"/> measures from.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfNurbs.Degree">
             <summary>The degree.</summary>
         </member>
@@ -85883,11 +86041,20 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSplineOffset.Offset(GeometryHelper.Dxf.DxfNurbs,System.Collections.Generic.IReadOnlyList{System.Double},System.Int32,System.Boolean,GeometryHelper.Geometry.GeoVector3,System.Double,System.Collections.Generic.List{System.ValueTuple{System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.List{System.Double},System.Boolean}})">
             <summary>
-            The cubics at a distance from a spline, each its control points and knots and whether it is closed: over the spline's
-            domain, or the parts of it left after trimming, where the spline has no corner; past corners, from the spline's start
-            over the length along the offset.
+            The curves at a distance from a spline, each a cubic's control points and knots and whether it is closed, or, with no
+            knots, an arc about a corner: its centre, start and end, counter-clockwise about the normal. Over the spline's domain,
+            or the parts of it left after trimming; a spline of degree one with corners gives one cubic over the length along the
+            offset from its start.
             </summary>
-            <exception cref="T:System.InvalidOperationException">Thrown when the spline runs along the normal somewhere, or stands still.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the spline runs along the normal somewhere or stands still, or
+            is of degree one and its offset would cross itself.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSplineOffset.Cornered(GeometryHelper.Dxf.DxfNurbs,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Double},System.Boolean,System.Boolean,GeometryHelper.Geometry.GeoVector3,System.Double,System.Collections.Generic.List{System.ValueTuple{System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.List{System.Double},System.Boolean}})">
+            <summary>
+            The offset of a spline with corners inside its domain, as AutoCAD 2021 gives it: each smooth piece offset on its own,
+            an arc of the distance about a corner the offset passes outside of, and of all of them what keeps the distance from
+            the whole spline, so that past a corner the offset passes inside of, the two pieces end where they cross.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSplineOffset.Whole(GeometryHelper.Dxf.DxfNurbs,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Double[]}}},System.Boolean)">
             <summary>The fitted cubics and lines of an offset past corners as one, over its length from the spline's start.</summary>
@@ -85962,6 +86129,28 @@
         <member name="T:GeometryHelper.Dxf.DxfSplineOffset.Piece">
             <summary>A smooth piece of the offset: its parameters on the spline, its points, their shares along the fit, and the fit.</summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfSplineSelf">
+            <summary>
+            Where a spline comes to within the tolerance of where it has been, for <see cref="M:GeometryHelper.Dxf.DxfSpline.GetSelfIntersections(GeometryHelper.Tolerance)"/> and
+            the check of a region's loops.
+            </summary>
+            <remarks>
+            Each span is halved, as a Bezier curve, until its control polygon turns by less than a quarter turn, which such a curve
+            cannot cross itself in. Two pieces are looked at where their boxes are within the tolerance and the spline turns by more
+            than 149 degrees from the start of the one to the end of the other (with less, two places within the tolerance have
+            nothing two tolerances away between them), so a piece is not tried against its neighbours
+            where the spline runs on smoothly; they are halved until straight within a quarter of the tolerance, and the nearest
+            places of the two are then found on the spline itself by Newton's steps. A place found is given where no step along
+            either side comes nearer, and where the spline leaves it by more than two tolerances in between: the two sides of a
+            corner come together at the corner alone, and are not given.
+            </remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSplineSelf.Find(GeometryHelper.Dxf.DxfNurbs,System.Collections.Generic.IReadOnlyList{System.Double},System.Double)">
+            <summary>
+            The places where a spline meets itself, with the parameters of the two passes, the first below the second, in order
+            of the first.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfSplineTrim">
             <summary>
             The parts of the true offset of a smooth spline that keep the distance from all of it: what comes nearer, the loop of a
@@ -85986,6 +86175,22 @@
             <summary>
             The parts of the spline's domain whose offset keeps the distance, in order; null where all of it does, and nothing
             is trimmed. A part whose offset stays within two point tolerances of its start is none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSplineTrim.Cornered(GeometryHelper.Dxf.DxfNurbs,System.Collections.Generic.List{System.Double},GeometryHelper.Geometry.GeoVector3,System.Double,System.Collections.Generic.List{System.Double})">
+            <summary>
+            The trimming of a spline with corners inside its domain (<paramref name="corners"/>, its ends among them), whose
+            smooth pieces' offsets and the arcs about its corners are then asked for by <see cref="M:GeometryHelper.Dxf.DxfSplineTrim.Piece(System.Collections.Generic.List{System.Double},System.Double,System.Double)"/> and
+            <see cref="M:GeometryHelper.Dxf.DxfSplineTrim.Arc(System.Func{System.Double,GeometryHelper.Geometry.GeoPoint3},System.Double)"/>: each keeps the distance from all of the spline.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSplineTrim.Piece(System.Collections.Generic.List{System.Double},System.Double,System.Double)">
+            <summary>The parts of one smooth piece, between two corners, whose offset keeps the distance.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSplineTrim.Arc(System.Func{System.Double,GeometryHelper.Geometry.GeoPoint3},System.Double)">
+            <summary>
+            The parts of an arc about a corner, from an angle of its own over a sweep, that keep the distance from all of the
+            spline, as shares of the sweep.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfStackShape">
@@ -88963,7 +89168,8 @@
             </summary>
             <param name="attribute">The attribute, made in code, as <see cref="M:GeometryHelper.Dxf.DxfAttributeReference.SetAttributeFromBlock(GeometryHelper.Dxf.DxfAttributeDefinition,GeometryHelper.Geometry.GeoTransform3)"/> fills one.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the attribute is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the attribute has no tag, or a look the file's version cannot hold.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the attribute has no tag, a look the file's version cannot hold, or
+            a layer of a name with a | the drawing has no record of its own of, not the INSERT's own layer.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the attribute is in a file or of an INSERT already, or the INSERT is erased.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfAttributeCollection.GetEnumerator">
@@ -94083,15 +94289,20 @@
             <para>
             A distance or a position is a number (a <see cref="T:System.Double"/>, or a whole number taken as one); a linear distance is
             taken, as AutoCAD 2021 took it (plugins v17 to v20), to the nearest step of an increment set, a tie between two steps
-            to the step below (85 to 80 and 95 to 90 of 50 to 300 by 10 for an own 100), and then into the minimum and the
-            maximum (400 to 300); to the nearest of a list, a tie to the block's own value where it is one of the two, else to
+            to the step below (85 to 80 and 95 to 90 of 50 to 300 by 10 for an own 100), the steps counted from the block's own
+            distance (check G40), within the minimum and the maximum (400 to 300), though a value up to the maximum goes to the
+            nearest step past it too; to the nearest of a list, a tie to the block's own value where it is one of the two, else to
             the one written first, the lesser of a list written from the least up, whatever the value the property had: of 50,
             100 ... 300, 75 and 125 go to 100 and 175 to 150 for an own 100, 125 to 100 and 225 to 250 for an own 250, as
             AutoCAD 2021 took all 358 ties of lists of 3 to 6 values of a linear, an XY and a polar parameter, from every value
             before and in two sessions alike (plugin D25b); and is kept as given where the parameter has no set. A distance of
             an XY or a polar parameter is taken so too. A distance or a position of an INSERT
-            scaled by 2 is twice the block's, as it is read. A distance of an XY or a polar parameter is above the point
-            tolerance. An angle is a number of radians, taken into a turn, from nought up to 2 pi, and to the value set of a
+            scaled by 2 is twice the block's, as it is read. A linear distance below nought is refused, and nought is taken
+            unless a scale action follows the parameter; a flipped one standing at nought is not set again until flipped back.
+            An XY distance below nought leaves the parameter as it was; one of its distances that is nought is set by a value
+            below nought alone, taken without its sign, and left by one above. A polar distance of nought leaves it too, and one below nought turns it by half a turn and is taken
+            without its sign: -30 set on a Reach of 90 at no angle reads 30 at pi. All as AutoCAD 2021 did (check G40). An
+            angle is a number of radians, taken into a turn, from nought up to 2 pi, and to the value set of a
             rotation or a polar parameter round the circle, as AutoCAD 2021 took it (plugin D25): to the nearest of a list, 338
             degrees to 0 of 0, 90, 180 and 270; outside a minimum and a maximum to the one nearer round the circle, 300 degrees to
             0 of 0 to 90; within them to the nearest step of an increment, 40 to 45 of steps of 15. A tie goes to the value
@@ -94173,12 +94384,14 @@
             <exception cref="T:System.ArgumentException">Thrown when the value set is not a finite number for a distance, a position or an
             angle, not a point for an Origin, not a whole number for a flip state or a block properties table, not the name of a state of a visibility
             parameter, not the label of a row of a lookup's table, or not a string for a user parameter of text.</exception>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when a distance, taken to the value set, is not above the point
-            tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/>, a flip state is neither 0 nor 1, or a row is not one of the block
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when a linear distance is below nought, a linear distance a scale
+            action follows or a polar distance, taken to the value set, is not above the point tolerance of
+            <see cref="P:GeometryHelper.Tolerance.Default"/>, a constraint distance is not above it, a flip state is neither 0 nor 1, or a row is not one of the block
             properties table's, as AutoCAD 2021 refused -1 and the row after the last (eInvalidInput).</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the property is read only, or its INSERT is erased, in no
             drawing, or scaled unlike along its axes, which AutoCAD does not take as a dynamic block's.</exception>
-            <exception cref="T:System.NotSupportedException">Thrown when the block holds a parameter or an action of a kind the library does
+            <exception cref="T:System.NotSupportedException">Thrown when a linear parameter at nought with what its actions work on flipped
+            is set above it, as AutoCAD 2021 grew it the other way; when the block holds a parameter or an action of a kind the library does
             not work out (an aligned constraint parameter), constraints it does not solve (a constraint of a kind other than a
             coincidence, a point on a curve, parallel, perpendicular, horizontal, colinear, tangent, a middle, a centre, fixed,
             equal lengths or radii, a distance along x or y, an angle of two lines or of three points and a radius; geometry
@@ -94942,7 +95155,9 @@
             </value>
             <exception cref="T:System.ArgumentNullException">Thrown when the name set is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the name set is empty, has a space at either end, or has a control
-            character or one of &lt; &gt; / " : ; ? * | = ` in it, which AutoCAD does not take in a name.</exception>
+            character or one of &lt; &gt; / " : ; ? * | = ` in it, which AutoCAD does not take in a name. A name with a | between
+            other letters is taken where the drawing has a layer of its own of it, its flag 16 not set, as AutoCAD 2021 takes
+            x|z; for an entity in no drawing it is taken, and the drawing it is added to has to have the record.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the entity is erased.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfEntity.RenameLayer(System.String)">
@@ -98273,7 +98488,8 @@
             through (0, 0, 0), (10, 10, 0) and (20, 10, 0), its normal (0, 0, 1). A vertex and a direction in the plane already
             keep their numbers, a hook (2, 0, 0) as a scale of 2 leaves it among them, and a normal the plane's to 1E-12 keeps
             its own, so that the leader put in its own plane changes nothing. The annotation is an entity of its own,
-            and stays where it is; the offsets of the last vertex from it (212 and 213) are kept.
+            and stays where it is; the offsets of the last vertex from it (212 and 213) are kept. The points and direction of
+            every annotation context are laid in the plane too.
             </summary>
             <param name="value">The plane.</param>
             <exception cref="T:System.ArgumentException">Thrown when the plane is not valid: a point not finite, or a normal of no length.</exception>
@@ -98397,7 +98613,11 @@
         <member name="M:GeometryHelper.Dxf.DxfLeader.AppendVertex(GeometryHelper.Geometry.GeoPoint3)">
             <summary>
             Adds a vertex after the last, as AutoCAD's <c>AppendVertex</c>: written as <see cref="T:GeometryHelper.Dxf.DxfWriter"/> writes a number,
-            with the count of the vertices (76).
+            with the count of the vertices (76). Of an annotative leader the context of the scale <c>CANNOSCALE</c> names
+            (1:1 in paper space), else the default one, is given the vertex too, and the others are left, as AutoCAD 2021's
+            vertex methods changed the scale shown alone. A leader that lists no vertex for its hook line, one read from a DWG,
+            loses its hook (75) where the vertex added makes the last segment lie along its horizontal direction, as AutoCAD
+            2021 answered <c>HasHookLine</c> false then; so do <see cref="M:GeometryHelper.Dxf.DxfLeader.SetVertexAt(System.Int32,GeometryHelper.Geometry.GeoPoint3)"/> and <see cref="M:GeometryHelper.Dxf.DxfLeader.RemoveLastVertex"/>.
             </summary>
             <param name="pointToAdd">The vertex, in the world.</param>
             <returns>True, as AutoCAD answers for a vertex added.</returns>
@@ -98405,7 +98625,11 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the leader is erased.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLeader.SetVertexAt(System.Int32,GeometryHelper.Geometry.GeoPoint3)">
-            <summary>Moves a vertex, as AutoCAD's <c>SetVertexAt</c>: its three groups written anew where a coordinate differs, the others kept.</summary>
+            <summary>
+            Moves a vertex, as AutoCAD's <c>SetVertexAt</c>: its three groups written anew where a coordinate differs, the others
+            kept. Of an annotative leader the context of the scale shown moves the same vertex of its own, as
+            <see cref="M:GeometryHelper.Dxf.DxfLeader.AppendVertex(GeometryHelper.Geometry.GeoPoint3)"/> says; a context has none for the start of a hook line the record lists.
+            </summary>
             <param name="index">The index of the vertex, from nought.</param>
             <param name="pointValue">Where it is to be, in the world.</param>
             <returns>True, as AutoCAD answers for a vertex moved.</returns>
@@ -98416,7 +98640,8 @@
         <member name="M:GeometryHelper.Dxf.DxfLeader.RemoveLastVertex">
             <summary>
             Takes the last vertex out, as AutoCAD's <c>RemoveLastVertex</c>. A leader keeps two vertices, as AutoCAD keeps one: the
-            vertex is not taken out where fewer would be left.
+            vertex is not taken out where fewer would be left. An annotative leader's context of the scale shown loses its last
+            too, as <see cref="M:GeometryHelper.Dxf.DxfLeader.AppendVertex(GeometryHelper.Geometry.GeoPoint3)"/> says.
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the leader has two vertices or fewer, or is erased.</exception>
         </member>
@@ -98760,6 +98985,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLeader.Vertices">
             <summary>The vertices, in the world.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLeader.EndsInHook(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3},GeometryHelper.Geometry.GeoVector3)">
+            <summary>
+            Whether the last segment of a leader of three vertices or more is its hook line: within 15 degrees of the horizontal
+            direction, off which AutoCAD 2021 adds a hook only where the segment before stands further.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLeader.Vertices(System.Int32@)">
             <summary>The vertices, in the world, and in the same pass the colour for DIMCLRD BYBLOCK (77), -1 where there is none.</summary>
@@ -107171,13 +107402,16 @@
             <param name="outer">The curves of the outer loop: <see cref="T:GeometryHelper.Dxf.DxfLine"/>, <see cref="T:GeometryHelper.Dxf.DxfArc"/>, <see cref="T:GeometryHelper.Dxf.DxfCircle"/>,
             <see cref="T:GeometryHelper.Dxf.DxfEllipse"/>, <see cref="T:GeometryHelper.Dxf.DxfSpline"/> (one of fit points alone is the cubic through them),
             <see cref="T:GeometryHelper.Dxf.DxfPolyline"/> or <see cref="T:GeometryHelper.Dxf.DxfPolyline2d"/>, the polylines with their bulges.</param>
-            <param name="holes">The curves of each hole, or null for none. A hole is not checked to lie inside the outer loop.</param>
+            <param name="holes">The curves of each hole, or null for none. A hole lies inside the outer loop and apart from the
+            other holes: it may touch them, but not go more than the tolerance over. Circles of some thousands of
+            kilometres are compared by chords that stray up to 0.005 from them: of those, going over by 0.01 may pass.</param>
             <param name="tolerance">The tolerance: two ends within its point tolerance meet, and a point within it of the plane lies in it.</param>
             <returns>The shape.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the outer curves or a curve is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when a curve is of a type that cannot bound a region (a ray, a polyline of
-            one vertex, a spline whose data makes no curve or breaks apart), a loop does not close, a loop intersects itself, or
-            the loops do not lie in one plane. A spline with a cusp is refused too, as a loop that intersects itself: AutoCAD
+            one vertex, a spline whose data makes no curve or breaks apart), a loop does not close, a loop intersects itself, a
+            hole does not lie inside the outer loop (a circle of radius 5 on the side of a box), two holes overlap, or the loops
+            do not lie in one plane. A spline with a cusp is refused too, as a loop that intersects itself: AutoCAD
             approximates such a curve.</exception>
             <example>
             A box 40 by 30 with a hole of radius 5: <c>DxfRegionShape.Create(new[] { box }, new[] { new[] { circle } },
@@ -108629,8 +108863,16 @@
             ends where it starts), in AutoCAD's order. The parabola of degree 2 on (0, 0), (10, 20), (20, 0), of radius 5 at
             its top, offset by 7 gives two splines 6.87 long that meet at (10, 2.6), and by 20 none. Of a closed spline the
             parts that run round in a ring are given, and no part left open; a smooth one is cut at its seam too, and one with a
-            corner there runs on round it, outside the corner, as past any corner. The offset of a spline with a corner inside
-            its domain is trimmed at its corners alone, and may cross itself elsewhere, where AutoCAD trims it too.
+            corner there runs on round it, outside the corner, as past any corner.
+            </para>
+            <para>
+            Of a spline of degree 2 or more with a corner inside its domain, each smooth piece is offset on its own, an arc of the
+            distance joins them outside a corner, and what comes nearer the spline than the distance goes, as AutoCAD 2021 gives
+            it: the L above offset by 1 is a spline, a quarter arc about (10, 0) and a spline, and by -1 two splines that end at
+            (9, 1); the parts come in the order of the spline, those of a closed one, as AutoCAD's, from after the last place
+            before its start at which the offset was cut off: of a square of side 20 offset inwards by 4 the fourth side comes
+            first. A spline of degree one, which AutoCAD does not offset, is one cubic that runs round or cuts back at each
+            corner, and is refused where that would cross itself.
             </para>
             </summary>
             <param name="planeNormal">The normal of the plane, square to the spline.</param>
@@ -108639,6 +108881,22 @@
             distance of nought.</returns>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the distance is not finite.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the normal has no length, or the spline does not lie in a plane square to it.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the spline has no data that make a spline, runs along the
+            normal or stands still somewhere, or is of degree one and its offset would cross itself.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.GetSelfIntersections(GeometryHelper.Tolerance)">
+            <summary>
+            Gets the points where the spline meets itself: where it crosses itself, where an end stops on another part of it,
+            and where it comes back to within the tolerance of where it has been. Worked out on the curve, not on chords: the
+            cubic on (0, 0), (30, 20), (-20, 20), (10, 0) gives the one point of its loop, on x = 5, and a spline of 2 000 spans
+            that crosses itself nowhere is asked in some milliseconds. The two sides of a corner or a cusp, which come together
+            there alone, are no such point, and a closed spline does not meet itself where its end comes to its start. Where
+            the spline runs along itself, some points of that stretch are given, not the whole of it, and the more often it runs
+            over one stretch the longer the question takes: three turns of a circle drawn as one spline take half a second.
+            </summary>
+            <param name="tolerance">The tolerance: two places no further apart than its point tolerance are one.</param>
+            <returns>The points, in the order the spline first passes them; empty where it meets itself nowhere. Points no further
+            apart than twice the point tolerance are given once.</returns>
             <exception cref="T:System.InvalidOperationException">Thrown when the spline has no data that make a spline.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.Extend(System.Double)">

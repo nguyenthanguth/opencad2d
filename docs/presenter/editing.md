@@ -1621,7 +1621,7 @@ parameters they read. A dimension in the block binds its dimension style the sam
 of it and the text style it uses: a dimension in MYDIM (text 5 high, arrows 3, scale 2, text style MYSTYLE) comes in
 `grid$0$MYDIM`, of the same contents, whose text style is `grid$0$MYSTYLE`; one in Standard comes in `grid$0$Standard`, with
 `grid$0$Standard` for its text style, and the drawing's own Standard is not touched. XBIND's Dimstyle and Style kinds list the
-reference's styles only where the drawing holds them as records, which the presenter does not make of a reference's styles. The command ends immediately after binding or reporting `No matching ... names found.` (empty input included), as AutoCAD 2021 does, and is one undo step. In the window XBIND shows the Xbind dialog: the Xrefs on the left, a tree of each reference
+reference's styles, which the drawing holds as records while the reference is attached. The command ends immediately after binding or reporting `No matching ... names found.` (empty input included), as AutoCAD 2021 does, and is one undo step. In the window XBIND shows the Xbind dialog: the Xrefs on the left, a tree of each reference
 with its Block, Dimstyle, Layer, Linetype and Textstyle definitions (the blocks read from the file it names), closed to start,
 a reference or a kind opened and closed by its ▸ or ▾ or a double-click (a definition's double-click adds it), Definitions to Bind
 on the right, Add (a definition, or every one under a kind or a reference, each listed once) and Remove between them. OK
@@ -3643,15 +3643,29 @@ LWeight, 128 TRansparency, 1024 Description). `VISRETAIN` (`0..1`, default `1`, 
 2021 keeps it with VISRETAINMODE 0, its default, which syncs nothing: `x|WALL` green in the record stayed green when x.dwg
 made WALL blue, reloaded and opened anew alike. Under VISRETAIN 0 what is marked is drawn as the drawing keeps it and the
 rest as the file has it, and Reload writes the file's properties back with 1071 0, as AutoCAD 2021's reload wrote
-`x|WALL` made red back as the file's blue; Unload takes the records out. The presenter takes VISRETAINMODE as 0; it does
+`x|WALL` made red back as the file's blue; Unload takes the records out.
+
+A reference gives the drawing its text styles and dimension styles too, `x|NOTES` flagged 48, every one of them whether
+anything uses it or not, those of a reference nested in it under that reference's name, as AutoCAD 2021 does on attaching,
+opening and reloading. Multiline, table and multileader styles do not come. TEXT and MTEXT on one are made by `entmake`,
+`entmod` and `setpropertyvalue`; SETVAR, -STYLE, TEXT Style, -DIMSTYLE and -RENAME refuse a name of one typed, PURGE and
+the style boxes leave them out, and -DIMSTYLE ? lists the dimension styles with `Xdep: x`. A record is written to a file only
+where something uses it. Unload takes them out but the used ones, flagged 16; Reload takes the file's anew (one read from the
+host's own file keeps its values under VISRETAIN 1); Detach takes all out, a text in one going to Standard; Bind makes them
+`x$0$NOTES`, Insert `NOTES`, the objects following. AutoCAD 2021 writes no record of them and refuses a DXF that names one,
+so a dimension in one is saved in the bound style `x$0$NAME`, and in a DXF a text style an MTEXT is written in is bound the
+same way. Once a reference is unloaded, a DXF of the drawing opened in AutoCAD shows its texts in Standard, as AutoCAD's own;
+a DWG keeps them. The presenter takes VISRETAINMODE as 0; it does
 not write the records again from the file when it opens a drawing of VISRETAIN 0, as AutoCAD does. The current layer, a new name with a | and deleting are refused in AutoCAD 2021's words:
 "Cannot set CLAYER to that value." (the layer box, the Layer manager, CLAYER), "Invalid layer name." (-LAYER Set) and
 `"grid|X" is an invalid layer name.` (-LAYER New). A linetype of a reference, `grid|DASHED`, is drawn but
 not given to an object or a layer of the drawing, nor made current, as AutoCAD 2021 refuses it: `Invalid linetype name.`
 (-LINETYPE Set, -LAYER Ltype, CHPROP and CHANGE), `Cannot set CELTYPE to that value.` (CELTYPE typed), and `setvar`, `entmod`
 and `entmake` refuse it too. A name with a | that no reference brought, a layer `x|z` or a linetype `x|zl` of the drawing's own,
-is kept in a DWG, by WBLOCK and by an xref `x` attached, detached or bound; PURGE purges it, and SETVAR and CELTYPE take the
-linetype, while a name typed at CHPROP, -LINETYPE or -LAYER is refused, as AutoCAD 2021 refuses it. DIMLTYPE takes it, as AutoCAD's does. A drawing that holds such a name where AutoCAD does not take it is saved so that AutoCAD opens the file, the drawing
+is kept in a DWG, by WBLOCK and by an xref `x` attached, detached or bound; PURGE purges it. It is made current by the Layer
+manager, the ribbon, SETVAR, CELTYPE, LAYMCUR and AutoLISP, and objects are drawn on it, a text style `x|zs` and a
+dimension style `x|zd` alike, while a name typed at CHPROP, -LINETYPE, -LAYER Set or Make, -STYLE, TEXT Style or -DIMSTYLE
+Restore is refused, as AutoCAD 2021 refuses it. DIMLTYPE takes it, as AutoCAD's does. A drawing that holds such a name where AutoCAD does not take it is saved so that AutoCAD opens the file, the drawing
 open unchanged: the file is written from a copy in which a current linetype `grid|DASHED` is ByLayer, the linetype of a layer
 of the drawing is Continuous and that of an object ByLayer; in a DXF a record `grid|NAME` not marked as a reference's, and
 every dimension style of such a name, is bound as `grid$0$NAME` (a DWG keeps the drawing's own); and a dimension or text in a style that has no record is in

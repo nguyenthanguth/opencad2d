@@ -1406,6 +1406,11 @@ namespace OpenCAD2D
                 return "Cannot find text style \"" + typed + "\".";
             }
 
+            if (c.Database.TextStyleTable[name].IsDependent)
+            {
+                return RefuseInvalidValue(c, "TEXTSTYLE");
+            }
+
             SetTextStyleTyped(c, name);
             return null;
         }

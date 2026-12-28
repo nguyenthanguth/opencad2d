@@ -215,7 +215,7 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        // AutoCAD 2021 turns off the other layers where x|z is isolated; making x|z current is what the library does not take.
+        // AutoCAD 2021 turns off the other layers where x|z is isolated.
         [Fact]
         public void LayisoOfAnOwnLayer_TurnsTheOthersOff()
         {
@@ -230,20 +230,108 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.Database.LayerTable["plain"].IsOff);
         }
 
+        // AutoCAD 2021 takes x|z as the current layer (SETVAR, LAYMCUR, measured), x|zs and x|zl as the current style and
+        // linetype, and draws on them; a name typed at -LAYER is refused.
         [Fact]
-        public void WhatWouldMakeAnOwnLayerCurrent_RefusesOrPassesOver_WithoutAFailedEdit()
+        public void AnOwnLayer_IsMadeCurrent_AndDrawnOn()
         {
             CadDocument document = Own();
+            document.Database.Clayer = "0";
+            CadCommandSession session = Session(document);
 
             CadEditResult set = CadLayerEditor.SetCurrent(document, "x|z");
 
-            Assert.False(set.Succeeded);
-            Assert.Equal("Cannot set CLAYER to that value.", set.Message);
+            Assert.True(set.Succeeded, set.Message);
+            Assert.Equal("x|z", document.Database.Clayer);
+            Run(session, "SETVAR", "CLAYER", "0", "SETVAR", "CLAYER", "x|z");
+            Assert.Equal("x|z", document.Database.Clayer);
+            Run(
+                session,
+                "SETVAR",
+                "CLAYER",
+                "0",
+                "LAYMCUR",
+                new[] { All<DxfLine>(document.ModelSpace).First().Handle }
+            );
+            Assert.Equal("x|z", document.Database.Clayer);
+            Run(session, "SETVAR", "CLAYER", "0");
+            Assert.Equal("nil", Lisp(session, "(progn (setvar \"CLAYER\" \"x|z\") nil)"));
+            Assert.Equal("x|z", document.Database.Clayer);
+            Run(session, "SETVAR", "TEXTSTYLE", "x|zs", "SETVAR", "CELTYPE", "x|zl");
+            Assert.True(CadTextStyleEditor.SetCurrent(document, "x|zs").Succeeded);
+            Assert.True(CadDimStyleEditor.SetCurrent(document, "x|zd").Succeeded);
+
+            Run(session, "LINE", P(0, 100), P(10, 100), Enter);
+            Run(session, "CIRCLE", P(0, 120), "5");
+            Run(session, "TEXT", P(0, 140), "2.5", "0", "drawn", Enter);
+            Run(session, "DIMLINEAR", P(0, 160), P(100, 160), P(50, 180));
+            Run(session, "RECTANG", P(200, 0), P(210, 10));
+            Run(session, "-BLOCK", "b1", P(200, 0), P(200, 0), Enter);
+            Run(session, "-INSERT", "b1", P(250, 0), "1", "1", "0");
+            Run(session, "RECTANG", P(300, 0), P(310, 10));
+            Run(session, "-HATCH", "S", "L", Enter, Enter);
+
+            Assert.DoesNotContain("The command was taken back after an edit of it failed.", session.History);
+            DxfEntity[] drawn = document.Database.ModelSpace.OfType<DxfEntity>().Skip(3).ToArray();
+            Assert.Contains(drawn, e => e is DxfLine);
+            Assert.Contains(drawn, e => e is DxfCircle);
+            Assert.Contains(drawn, e => e is DxfDimension);
+            Assert.Contains(drawn, e => e is DxfBlockReference);
+            Assert.Contains(drawn, e => e is DxfHatch);
+            Assert.All(drawn, e => Assert.Equal("x|z", e.Layer));
+            Assert.All(drawn, e => Assert.Equal("x|zl", e.Linetype));
+            Assert.Equal("x|zs", drawn.OfType<DxfDBText>().Single().TextStyleName);
+            Assert.Equal("x|zd", drawn.OfType<DxfDimension>().Single().DimensionStyleName);
+        }
+
+        [Fact]
+        public void ATypedNameOfAnOwnLayerOrStyle_IsStillRefused()
+        {
+            CadDocument document = Own();
+            document.Database.Clayer = "0";
+            CadCommandSession session = Session(document);
+
+            Run(session, "-LAYER", "Set", "x|z");
+            Assert.Equal("0", document.Database.Clayer);
+            Run(session, Esc, Esc, "-STYLE", "x|zs");
+            Assert.True(session.History.Contains("Invalid text style name."), string.Join(" | ", session.History));
+            Run(session, Esc, "-DIMSTYLE", "Restore", "x|zd");
+            Assert.Contains("Invalid style name.", session.History);
+            Assert.Equal("ISO-25", document.Database.Dimstyle);
+        }
+
+        [Fact]
+        public void LayerPrevious_GivesAnOwnCurrentLayerBack()
+        {
+            CadDocument document = Own();
+            CadCommandSession session = Session(document);
+            document.Database.Clayer = "0";
+            Assert.True(CadLayerEditor.SetCurrent(document, "x|z").Succeeded);
+            Assert.True(CadLayerEditor.SetCurrent(document, "plain").Succeeded);
+
+            Run(session, "LAYERP");
+
+            Assert.Equal("x|z", document.Database.Clayer);
+        }
+
+        [Fact]
+        public void AddSelectedOfAnObjectOnAnOwnLayer_DrawsOnIt_AndLeavesTheCurrentOne()
+        {
+            CadDocument document = Own();
+            document.Database.Clayer = "0";
             CadCommandSession session = Session(document);
             string first = All<DxfLine>(document.ModelSpace).First().Handle;
+
             Run(session, "ADDSELECTED", new[] { first }, P(0, 300), P(10, 300), Enter);
-            Assert.DoesNotContain("The command was taken back after an edit of it failed.", session.History);
-            Assert.Equal(4, document.Database.ModelSpace.OfType<DxfEntity>().Count());
+
+            Assert.Equal("x|z", All<DxfLine>(document.ModelSpace).Last().Layer);
+            Assert.Equal("0", document.Database.Clayer);
+        }
+
+        private static string Lisp(CadCommandSession session, string code)
+        {
+            OpenCAD2D.Lisp.LispResult result = session.Lisp.Run(code);
+            return result.Failed ? "error: " + result.Error : OpenCAD2D.Lisp.LispInterpreter.Print(result.Value, true);
         }
 
         // A DXF another program wrote, a reference's layer without flag 16: AutoCAD 2021 opens no such file, so the record can

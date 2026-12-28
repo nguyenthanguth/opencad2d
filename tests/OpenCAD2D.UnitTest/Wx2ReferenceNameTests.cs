@@ -191,7 +191,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DIMLINEAR", P(0, 30), P(10, 30), P(5, 40));
             Run(session, "-TEXT", P(0, 50), "5", "0", "words", Enter);
             string text = session.Document.Database.ToText();
-            text = Regex.Replace(text, @"(\n  3\r?\n)ISO-25\r?(?=\n)", "$1xr|ISO-25");
+            text = Regex.Replace(text, @"(\n  3\r?\n)ISO-25\r?(?=\n)", "$1xr|NOSUCH");
 
             // The groups of the TEXT, from its words to the next record; its style's group is left out where it is Standard.
             Match words = Regex.Match(text, @"\nwords\r?\n(?:(?!  0\r?\n)[^\n]*\n[^\n]*\n)*");
@@ -204,7 +204,7 @@ namespace OpenCAD2D.UnitTest
             string broken = Path.Combine(_folder, "broken.dxf");
             File.WriteAllText(broken, text);
             CadDocument document = CadDocument.Open(broken);
-            Assert.Equal("xr|ISO-25", Dimension(document.Database).DimensionStyleName);
+            Assert.Equal("xr|NOSUCH", Dimension(document.Database).DimensionStyleName);
             Assert.Equal("xr|XS", Words(document.Database).TextStyleName);
             return document;
         }
@@ -229,7 +229,7 @@ namespace OpenCAD2D.UnitTest
             DxfDatabase written = CadDrawingFile.Open(path);
             Assert.Equal("Standard", Dimension(written).DimensionStyleName);
             Assert.Equal("Standard", Words(written).TextStyleName);
-            Assert.Equal("xr|ISO-25", Dimension(document.Database).DimensionStyleName);
+            Assert.Equal("xr|NOSUCH", Dimension(document.Database).DimensionStyleName);
             Assert.Equal("xr|XS", Words(document.Database).TextStyleName);
             Assert.False(document.IsModified);
         }

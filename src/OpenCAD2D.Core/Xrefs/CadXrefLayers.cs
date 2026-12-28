@@ -165,6 +165,62 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gives a drawing just read the records of the text styles and dimension styles of its references, as AutoCAD 2021
+        /// makes them on opening it: those of every reference loaded and found, and of the references nested in it. Its file
+        /// holds those something is written in alone, so this is part of reading it: no edit, and nothing to undo.
+        /// </summary>
+        internal static void BringStylesAsRead(CadDocument document)
+        {
+            DxfDatabase host = document.Database;
+            List<DxfBlockTableRecord> blocks = host
+                .BlockTable.Where(b => b.IsFromExternalReference && !b.IsLayout && !IsBlockUnloaded(host, b.Name))
+                .OrderBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(b => b.Name, StringComparer.Ordinal)
+                .ToList();
+
+            var brought = new List<KeyValuePair<string, DxfDatabase>>();
+
+            foreach (DxfBlockTableRecord block in blocks)
+            {
+                CadXrefContent content;
+
+                try
+                {
+                    content = document.Xrefs.ContentOf(block, document.DrawingFolder, out _);
+                }
+                catch (Exception e)
+                {
+                    // A drawing referenced that cannot be read gives no style; the drawing opens all the same.
+                    GeometryHelperLog.Warn(
+                        "CadXrefLayers: the styles of " + block.Name + " are not read: " + e.Message
+                    );
+                    continue;
+                }
+
+                if (content?.Database == null)
+                {
+                    continue;
+                }
+
+                brought.Add(new KeyValuePair<string, DxfDatabase>(block.Name, content.Database));
+                string folder = Path.GetDirectoryName(content.FullPath);
+
+                foreach (
+                    (string name, DxfDatabase nested, string _) in document.Xrefs.NestedDrawings(
+                        content.Database,
+                        folder,
+                        block.Name
+                    )
+                )
+                {
+                    brought.Add(new KeyValuePair<string, DxfDatabase>(name, nested));
+                }
+            }
+
+            host.BringReferenceStyles(brought);
+        }
+
+        /// <summary>
         /// Flags 16 the layers and linetypes of a DXF named after an external reference it holds, as xr|WALL with the reference
         /// xr, whose flags another program left off. AutoCAD 2021 discards such a DXF, so the record can only be the reference's;
         /// in a DWG it keeps one as the drawing's own, and this is not asked of a DWG.
@@ -260,6 +316,9 @@ namespace OpenCAD2D
                 }
             }
 
+            // The text styles and dimension styles after the linetypes, which a dimension style draws by.
+            changes |= host.BringReferenceStyles(referenced, xref, write);
+
             foreach (DxfLayerTableRecord layer in referenced.LayerTable)
             {
                 string own = layer.Name;
@@ -354,6 +413,7 @@ namespace OpenCAD2D
                     }
                 }
 
+                changes |= host.DropReferenceStyles(name, write);
                 changes |= Remove(host, name + "|", write);
             }
 
@@ -520,6 +580,7 @@ namespace OpenCAD2D
         {
             string prefix = xref + "|";
             bool changes = Resolve(host, xref, false, write, unloaded);
+            changes |= host.DropReferenceStyles(xref, write);
 
             if (!host.Visretain)
             {

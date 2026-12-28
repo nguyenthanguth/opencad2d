@@ -654,6 +654,7 @@ namespace OpenCAD2D
             );
             _builder = new DisplayBuilder(database, this);
             ShowDatabase(database);
+            CadXrefLayers.BringStylesAsRead(this);
             var model = new CadSpace(this, "Model", true, database.ModelSpace, null);
             _spaces.Add(model);
 
