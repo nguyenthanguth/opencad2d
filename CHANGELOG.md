@@ -4,6 +4,11 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** `OpenCAD2D.Mgd.dll`, begun: NETLOAD and the Plugins folder take a .NET 8 tool written for AutoCAD with its
+namespaces changed. Its `[CommandMethod]` methods are commands, `Editor.GetPoint`, `GetString`, `GetInteger`, `GetDouble`
+and `GetKeywords` wait for the answer inside the method with AutoCAD 2021's prompts and refusals, and `IExtensionApplication`
+runs. Drawing objects and transactions are to come; `src/OpenCAD2D.Mgd/DIFFERENCES.md` lists what is not there.
+
 ## 6.0.0 (2026-12-29)
 
 A major version for the changes that break, marked **BREAKING.** below. Needs GeometryHelper 15.1.0.

@@ -11,6 +11,8 @@
     </Folder>
     <Folder Name="/tests/">
         <Project Path="tests/OpenCAD2D.Mcp.UnitTest/OpenCAD2D.Mcp.UnitTest.csproj" />
+        <Project Path="tests/OpenCAD2D.Mgd.SampleNetload/OpenCAD2D.Mgd.SampleNetload.csproj" />
+        <Project Path="tests/OpenCAD2D.Mgd.SampleTool/OpenCAD2D.Mgd.SampleTool.csproj" />
         <Project Path="tests/OpenCAD2D.Mgd.UnitTest/OpenCAD2D.Mgd.UnitTest.csproj" />
         <Project Path="tests/OpenCAD2D.Plugins.Net8Runner/OpenCAD2D.Plugins.Net8Runner.csproj" />
         <Project Path="tests/OpenCAD2D.Plugins.UnitTest/OpenCAD2D.Plugins.UnitTest.csproj" />

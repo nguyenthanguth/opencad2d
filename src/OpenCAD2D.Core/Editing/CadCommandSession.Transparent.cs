@@ -174,7 +174,7 @@ namespace OpenCAD2D
             else if (
                 command != null
                 && (
-                    Array.IndexOf(Transparents, command.Name) < 0
+                    (Array.IndexOf(Transparents, command.Name) < 0 && !command.IsTransparent)
                     || (command.Name == "FILTER" && IsCommandActive("FILTER"))
                 )
             )
@@ -268,7 +268,7 @@ namespace OpenCAD2D
                 return lookup.FindVariable(named) != null;
             }
 
-            return Array.IndexOf(Transparents, command.Name) >= 0;
+            return command.IsTransparent || Array.IndexOf(Transparents, command.Name) >= 0;
         }
 
         /// <summary>Gets whether the named command is currently running or suspended on the transparent stack.</summary>
@@ -404,6 +404,14 @@ namespace OpenCAD2D
             // the host itself ended the nested one (EndNested).
             if (outcome == CadCommandOutcome.Cancelled && (!outer.Silent || (outer.Nested && !outer.Abandoned)))
             {
+                // A tool's question is told the Esc and its code goes on, as at its own prompt.
+                if (Prompt?.IsAskedByCode == true && !_endingCode)
+                {
+                    _context.Input = CadInput.Escaped;
+                    Advance();
+                    return;
+                }
+
                 Finish(CadCommandOutcome.Cancelled);
                 return;
             }

@@ -576,6 +576,12 @@ namespace OpenCAD2D
                 CancelLisp();
             }
 
+            if (EndCodeForNext())
+            {
+                _afterCode.Enqueue(() => Start(typed, tool));
+                return true;
+            }
+
             EscapeAll();
 
             string raw = (typed ?? string.Empty).Trim();
@@ -1518,7 +1524,7 @@ namespace OpenCAD2D
             // A command at work for a program takes nothing typed: only Esc ends it.
             if (Prompt != null && Prompt.IsWaiting)
             {
-                return false;
+                return KeptForCode(() => Feed(text));
             }
 
             // grread takes the text as the keys of a line typed, whatever it looks like.
@@ -2247,6 +2253,7 @@ namespace OpenCAD2D
 
             if (Prompt.IsWaiting)
             {
+                KeptForCode(Enter);
                 return;
             }
 
@@ -2341,7 +2348,14 @@ namespace OpenCAD2D
             // the command with command: Esc cancels the routine then, as before.
             CadPrompt asking = _option != null ? _asked : Prompt;
 
-            if (asking != null && asking.ReturnsOnEscape && _modifiers.Count == 0 && !RunsForLisp && !IsLispWaiting)
+            if (
+                asking != null
+                && asking.ReturnsOnEscape
+                && !(asking.IsAskedByCode && _endingCode)
+                && _modifiers.Count == 0
+                && !RunsForLisp
+                && !IsLispWaiting
+            )
             {
                 if (asking.Kind == CadPromptKind.Selection)
                 {
@@ -2366,9 +2380,19 @@ namespace OpenCAD2D
         /// </summary>
         internal void EscapeAll()
         {
-            for (int guard = 0; guard < 16 && (IsRunning || _lispText != null); guard++)
+            bool was = _endingCode;
+            _endingCode = true;
+
+            try
             {
-                Escape();
+                for (int guard = 0; guard < 16 && (IsRunning || _lispText != null); guard++)
+                {
+                    Escape();
+                }
+            }
+            finally
+            {
+                _endingCode = was;
             }
         }
 
@@ -3697,6 +3721,8 @@ namespace OpenCAD2D
 
         private void Advance()
         {
+            _ownerThread = Environment.CurrentManagedThreadId;
+
             // The prompt still set is the one this answers, unless the body is just starting.
             bool starting = _firstAdvance;
             _firstAdvance = false;
@@ -3857,7 +3883,7 @@ namespace OpenCAD2D
                 Write("*Error* " + exception.Message);
             }
 
-            if (_grouped && !SharesGroup)
+            if (_grouped && !SharesGroup && Current?.KeepsWorkWhenItFails != true)
             {
                 Document.CancelGroup();
                 _grouped = false;
@@ -4453,7 +4479,12 @@ namespace OpenCAD2D
                     _scriptStepRefused = false;
 
                     // As typed, a blank between words is not an Enter, and a word refused leaves the rest to be fed.
-                    bool accepted = (asTyped && length == 0) || FeedTyped(rest.Substring(0, length));
+                    bool accepted;
+
+                    using (line.Substring(at + length).Trim().Length > 0 ? FeedingMore() : null)
+                    {
+                        accepted = (asTyped && length == 0) || FeedTyped(rest.Substring(0, length));
+                    }
 
                     if (!accepted || (!asTyped && _scriptStepRefused))
                     {

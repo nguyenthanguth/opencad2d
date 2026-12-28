@@ -1,0 +1,509 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
+using System.Threading;
+using GeometryHelper;
+
+namespace OpenCAD2D
+{
+    /// <summary>
+    /// A command written as plain code, as a tool's <c>[CommandMethod]</c> is: the code calls <see cref="Ask"/> and the call
+    /// returns when the user has answered, though the command line knows only commands that yield their prompts.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Where the window's loop is there (<see cref="CadCodeHost.Loop"/>) and the user typed or clicked the command, the code
+    /// runs on the window's thread, so that the windows it makes are the window's own: it is run once the call that started
+    /// the command has returned, and <see cref="Ask"/> shows the prompt and runs the loop until it is answered.
+    /// </para>
+    /// <para>
+    /// Where the answers are given by calls that come one after another (a test, the MCP server, Remote, a script, AutoLISP's
+    /// <c>command</c>, a macro with words left), the code runs on a thread of its own that takes turns with the caller's, as
+    /// the interpreter of AutoLISP does: exactly one of the two runs at any time, and what the code does to the drawing it does
+    /// on the caller's thread (<see cref="OnOwner{T}"/>). So it is too for a command started in a second drawing while another
+    /// waits in the loop, since a loop inside a loop ends first.
+    /// </para>
+    /// </remarks>
+    internal sealed class CadCodeRun
+    {
+        // A tool that asks again and again after it was cancelled is told so this often, then stopped by an exception.
+        private const int CancelledAsks = 100;
+
+        // How long the caller waits for a tool it has cancelled before it lets the tool's thread go.
+        private const int AbandonMilliseconds = 5000;
+
+        [ThreadStatic]
+        private static CadCodeRun _current;
+
+        // The sessions with a wait running in this thread's loop, the outermost first.
+        [ThreadStatic]
+        private static List<CadCommandSession> _looping;
+
+        // The sessions of the code runs started and not ended, the last started last, for a thread a tool started itself.
+        private static readonly List<CadCommandSession> RunningNow = new List<CadCommandSession>();
+
+        private static int _threads;
+        private static int _letGo;
+
+        private readonly SemaphoreSlim _ownerTurn = new SemaphoreSlim(0);
+        private readonly SemaphoreSlim _toolTurn = new SemaphoreSlim(0);
+        private Thread _thread;
+        private readonly CadCommandContext _context;
+        private readonly CadCommand _command;
+        private CadPrompt _ask;
+        private CadInput _answer;
+        private ICadCodeWait _wait;
+        private Action _work;
+        private Exception _workFailure;
+        private ExceptionDispatchInfo _failure;
+        private int _cancelled;
+        private bool _ending;
+        private bool _abandoned;
+        private bool _done;
+
+        private CadCodeRun(CadCommandContext context)
+        {
+            Session = context.Session;
+            _context = context;
+            _command = context.Command;
+        }
+
+        /// <summary>Gets the run whose code this thread is running now; null where it runs none, or is waiting in the loop.</summary>
+        internal static CadCodeRun Current => _current;
+
+        /// <summary>Gets how many threads of tools are alive: 0 once every command has ended.</summary>
+        internal static int Threads => Volatile.Read(ref _threads);
+
+        /// <summary>Gets how many tools that did not end when cancelled have been let go, since the app started.</summary>
+        internal static int LetGo => Volatile.Read(ref _letGo);
+
+        /// <summary>Gets how many waits run in this thread's loop now.</summary>
+        internal static int Waits => _looping?.Count ?? 0;
+
+        /// <summary>Gets the session of the tool's code that runs now, whichever thread asks; null where none runs.</summary>
+        internal static CadCommandSession Running
+        {
+            get
+            {
+                lock (RunningNow)
+                {
+                    return RunningNow.Count == 0 ? null : RunningNow[RunningNow.Count - 1];
+                }
+            }
+        }
+
+        /// <summary>Gets whether a question of the session waits in this thread's loop.</summary>
+        /// <param name="session">The session.</param>
+        internal static bool WaitsInLoop(CadCommandSession session) => _looping?.Contains(session) == true;
+
+        /// <summary>Gets the session the command runs in.</summary>
+        internal CadCommandSession Session { get; }
+
+        /// <summary>The body of the command: runs <paramref name="code"/>, yielding each question it asks.</summary>
+        /// <param name="context">The command's context.</param>
+        /// <param name="code">The code.</param>
+        /// <returns>The prompts.</returns>
+        internal static IEnumerable<CadPrompt> Body(CadCommandContext context, Action code)
+        {
+            CadCommandSession session = context.Session;
+            var run = new CadCodeRun(context);
+            // As AutoCAD: what the tool committed before it failed stays, one step U takes back.
+            context.Command.KeepsWorkWhenItFails = true;
+            ICadCodeLoop loop = CadCodeHost.Loop;
+            bool looping =
+                loop != null
+                && loop.CanRun
+                && !session.IsAnsweredByProgram
+                && (_looping == null || _looping.TrueForAll(other => ReferenceEquals(other, session)));
+            return looping ? run.InLoop(loop, code) : run.OnThread(code);
+        }
+
+        /// <summary>
+        /// Asks a question of code that runs in no command, as the click of a button of a tool's own window does: the prompt
+        /// is a command of its own, which interrupts a command running, and the call returns when it is answered.
+        /// </summary>
+        /// <param name="session">The session asked.</param>
+        /// <param name="prompt">The question.</param>
+        /// <returns>The answer; <see cref="CadInput.Escaped"/> where Esc ended it.</returns>
+        /// <exception cref="InvalidOperationException">Thrown where there is no window to wait in.</exception>
+        internal static CadInput AskOutside(CadCommandSession session, CadPrompt prompt)
+        {
+            ICadCodeLoop loop = CadCodeHost.Loop;
+
+            if (loop == null || !loop.CanRun)
+            {
+                throw new InvalidOperationException(
+                    "A question can be asked inside a command, or by a window of the app on its own thread; there is neither."
+                );
+            }
+
+            CadInput answer = CadInput.Escaped;
+            ICadCodeWait wait = loop.BeginWait();
+            var carrier = new CadCommand("ASK", c => Carry(prompt.ReturningOnEscape(), wait, c, got => answer = got));
+            session.StartAsking(carrier);
+            Loop(session, wait);
+            return answer;
+        }
+
+        private static IEnumerable<CadPrompt> Carry(
+            CadPrompt prompt,
+            ICadCodeWait wait,
+            CadCommandContext context,
+            Action<CadInput> take
+        )
+        {
+            try
+            {
+                yield return prompt;
+                take(context.Input);
+            }
+            finally
+            {
+                wait.End();
+            }
+        }
+
+        private static void Loop(CadCommandSession session, ICadCodeWait wait)
+        {
+            (_looping ?? (_looping = new List<CadCommandSession>())).Add(session);
+
+            try
+            {
+                wait.Wait();
+            }
+            finally
+            {
+                _looping.RemoveAt(_looping.Count - 1);
+            }
+        }
+
+        /// <summary>
+        /// Asks a question of the code that runs, and returns when it is answered. Once the command has been ended from
+        /// outside, every question is answered Esc at once.
+        /// </summary>
+        /// <param name="prompt">The question.</param>
+        /// <returns>The answer; <see cref="CadInput.Escaped"/> for Esc.</returns>
+        internal CadInput Ask(CadPrompt prompt)
+        {
+            if (_thread != null && Thread.CurrentThread != _thread)
+            {
+                throw new InvalidOperationException("A question is asked on the thread the command runs on.");
+            }
+
+            // The app is closing: there is no loop to wait in, and a tool that asks again would spin.
+            if (_thread == null && !(CadCodeHost.Loop?.CanRun ?? false))
+            {
+                _ending = true;
+            }
+
+            if (_ending)
+            {
+                if (++_cancelled > CancelledAsks)
+                {
+                    // It catches the exception and asks again: its thread is held here for good, spinning no core.
+                    if (_thread != null && _cancelled > 2 * CancelledAsks)
+                    {
+                        LetItGo();
+                        _ownerTurn.Release();
+                        Thread.Sleep(Timeout.Infinite);
+                    }
+
+                    // On the window's thread it cannot be held: the user is really asked, so that the window lives.
+                    if (_thread == null && _cancelled > 2 * CancelledAsks && (CadCodeHost.Loop?.CanRun ?? false))
+                    {
+                        return AskOutside(Session, prompt);
+                    }
+
+                    throw new OperationCanceledException("The command was cancelled.");
+                }
+
+                return CadInput.Escaped;
+            }
+
+            _ask = prompt.ReturningOnEscape().AskedByCode(this);
+            _answer = CadInput.Escaped;
+
+            if (_thread != null)
+            {
+                _ownerTurn.Release();
+                _toolTurn.Wait();
+                return _answer;
+            }
+
+            ICadCodeWait wait = CadCodeHost.Loop.BeginWait();
+            _wait = wait;
+            CadCodeRun was = _current;
+            _current = null;
+
+            try
+            {
+                if (Session.ResumeCode(_command))
+                {
+                    Loop(Session, wait);
+                }
+            }
+            finally
+            {
+                _current = was;
+                _wait = null;
+                _ask = null;
+            }
+
+            return _answer;
+        }
+
+        private void LetItGo()
+        {
+            if (!_abandoned)
+            {
+                _abandoned = true;
+                Interlocked.Decrement(ref _threads);
+                Interlocked.Increment(ref _letGo);
+                GeometryHelperLog.Warn("CadCodeRun: " + _command.Name + " did not end when it was cancelled.");
+            }
+        }
+
+        /// <summary>
+        /// Runs what reads or changes the drawing or the command line on the caller's thread, whose events the window takes
+        /// there; runs it at once where this is that thread.
+        /// </summary>
+        /// <typeparam name="T">What the work gives.</typeparam>
+        /// <param name="work">The work.</param>
+        /// <returns>What it gave.</returns>
+        internal T OnOwner<T>(Func<T> work)
+        {
+            if (_thread == null || Thread.CurrentThread != _thread)
+            {
+                return work();
+            }
+
+            if (_abandoned)
+            {
+                throw new OperationCanceledException("The command was cancelled.");
+            }
+
+            T result = default;
+            _work = () => result = work();
+            _ownerTurn.Release();
+            _toolTurn.Wait();
+            Exception failure = _workFailure;
+            _workFailure = null;
+
+            if (failure != null)
+            {
+                ExceptionDispatchInfo.Capture(failure).Throw();
+            }
+
+            return result;
+        }
+
+        /// <summary>Gets whether the code runs on the window's thread and waits in its loop.</summary>
+        internal bool IsInLoop => _thread == null;
+
+        /// <summary>Answers every question from now on with Esc: the command is to end once its code has returned.</summary>
+        internal void End() => _ending = true;
+
+        private void Run(Action code)
+        {
+            CadCodeRun was = _current;
+            _current = this;
+
+            lock (RunningNow)
+            {
+                RunningNow.Add(Session);
+            }
+
+            try
+            {
+                code();
+            }
+            catch (Exception exception)
+            {
+                _failure = ExceptionDispatchInfo.Capture(exception);
+            }
+            finally
+            {
+                _current = was;
+
+                lock (RunningNow)
+                {
+                    RunningNow.RemoveAt(RunningNow.LastIndexOf(Session));
+                }
+
+                _done = true;
+            }
+        }
+
+        private IEnumerable<CadPrompt> InLoop(ICadCodeLoop loop, Action code)
+        {
+            // What shows while the code is not yet run, or runs with no question: it takes nothing typed.
+            CadPrompt working = CadPrompt.ForWaiting(string.Empty).AskedByCode(this);
+            loop.Post(() =>
+            {
+                if (_ending)
+                {
+                    return;
+                }
+
+                Run(code);
+
+                if (!Session.ResumeCode(_command) && _failure != null)
+                {
+                    GeometryHelperLog.Warn("CadCodeRun: " + _command.Name + " failed.", _failure.SourceException);
+                }
+            });
+
+            try
+            {
+                while (!_done)
+                {
+                    CadPrompt asked = _ask;
+                    yield return asked ?? working;
+
+                    if (asked != null)
+                    {
+                        _answer = _context.Input;
+                        _ask = null;
+                        _wait?.End();
+                    }
+                }
+
+                _failure?.Throw();
+            }
+            finally
+            {
+                // Ended from outside, by another command or the drawing closing: the code is told Esc as it goes on.
+                if (!_done)
+                {
+                    _ending = true;
+                    _answer = CadInput.Escaped;
+                    _wait?.End();
+                }
+            }
+        }
+
+        private IEnumerable<CadPrompt> OnThread(Action code)
+        {
+            // What code that awaits goes on with: the window's loop where there is one, as AutoCAD goes on on its main thread;
+            // with none, this thread, which the command keeps until the code is done.
+            SynchronizationContext window = CadCodeHost.Loop != null ? SynchronizationContext.Current : null;
+            _thread = new Thread(() =>
+            {
+                try
+                {
+                    _toolTurn.Wait();
+
+                    if (window != null)
+                    {
+                        SynchronizationContext.SetSynchronizationContext(window);
+                        Run(code);
+                    }
+                    else
+                    {
+                        var pump = new CadCodePump();
+                        SynchronizationContext.SetSynchronizationContext(pump);
+                        Run(() =>
+                        {
+                            code();
+                            pump.Run();
+                        });
+                    }
+                }
+                finally
+                {
+                    if (!_abandoned)
+                    {
+                        Interlocked.Decrement(ref _threads);
+                    }
+
+                    _ownerTurn.Release();
+                }
+            })
+            {
+                IsBackground = true,
+                Name = "Command " + _command.Name,
+            };
+            _thread.SetApartmentState(ApartmentState.STA);
+            Interlocked.Increment(ref _threads);
+            _thread.Start();
+
+            try
+            {
+                Pump();
+
+                while (!_done)
+                {
+                    yield return _ask;
+                    _answer = _context.Input;
+                    _ask = null;
+                    Pump();
+                }
+
+                _thread.Join();
+                _failure?.Throw();
+            }
+            finally
+            {
+                if (!_done)
+                {
+                    Cancel();
+                }
+            }
+        }
+
+        // Gives the tool its turn and does the work it hands over until it asks or ends; false where it was let go.
+        private bool Pump(int milliseconds = Timeout.Infinite)
+        {
+            _toolTurn.Release();
+
+            while (true)
+            {
+                if (!_ownerTurn.Wait(milliseconds))
+                {
+                    return false;
+                }
+
+                Action work = _work;
+
+                if (work == null)
+                {
+                    return true;
+                }
+
+                _work = null;
+
+                try
+                {
+                    work();
+                }
+                catch (Exception exception)
+                {
+                    _workFailure = exception;
+                }
+
+                _toolTurn.Release();
+            }
+        }
+
+        private void Cancel()
+        {
+            _ending = true;
+            _ask = null;
+            _answer = CadInput.Escaped;
+
+            if (!Pump(AbandonMilliseconds) || _abandoned)
+            {
+                LetItGo();
+            }
+            else
+            {
+                _thread.Join();
+
+                if (_failure != null)
+                {
+                    GeometryHelperLog.Warn("CadCodeRun: " + _command.Name + " failed.", _failure.SourceException);
+                }
+            }
+        }
+    }
+}

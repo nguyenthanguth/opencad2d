@@ -1,3 +1,16 @@
+public abstract class OpenCAD2D.ApplicationServices.Application : OpenCAD2D.ApplicationServices.Core.Application
+public abstract class OpenCAD2D.ApplicationServices.Core.Application
+    protected Application()
+    public static OpenCAD2D.ApplicationServices.DocumentCollection DocumentManager { get; }
+    public static void ShowAlertDialog(string message)
+public sealed class OpenCAD2D.ApplicationServices.Document
+    public OpenCAD2D.EditorInput.Editor Editor { get; }
+    public OpenCAD2D.ApplicationServices.DocumentLock LockDocument()
+    public string Name { get; }
+public sealed class OpenCAD2D.ApplicationServices.DocumentCollection : System.MarshalByRefObject
+    public OpenCAD2D.ApplicationServices.Document MdiActiveDocument { get; }
+public sealed class OpenCAD2D.ApplicationServices.DocumentLock : System.IDisposable
+    public void Dispose()
 public enum OpenCAD2D.ApplicationServices.DocumentLockMode : int
     None = 0
     AutoWrite = 1
@@ -1986,6 +1999,42 @@ public enum OpenCAD2D.EditorInput.DragCursor : int
     Normal = 0
     None = 1
     Selection = 2
+public sealed class OpenCAD2D.EditorInput.Editor
+    public OpenCAD2D.ApplicationServices.Document Document { get; }
+    public OpenCAD2D.EditorInput.PromptDoubleResult GetDouble(OpenCAD2D.EditorInput.PromptDoubleOptions options)
+    public OpenCAD2D.EditorInput.PromptDoubleResult GetDouble(string message)
+    public OpenCAD2D.EditorInput.PromptIntegerResult GetInteger(OpenCAD2D.EditorInput.PromptIntegerOptions options)
+    public OpenCAD2D.EditorInput.PromptIntegerResult GetInteger(string message)
+    public OpenCAD2D.EditorInput.PromptResult GetKeywords(OpenCAD2D.EditorInput.PromptKeywordOptions options)
+    public OpenCAD2D.EditorInput.PromptResult GetKeywords(string message, params string[] globalKeywords)
+    public OpenCAD2D.EditorInput.PromptPointResult GetPoint(OpenCAD2D.EditorInput.PromptPointOptions options)
+    public OpenCAD2D.EditorInput.PromptPointResult GetPoint(string message)
+    public OpenCAD2D.EditorInput.PromptResult GetString(OpenCAD2D.EditorInput.PromptStringOptions options)
+    public OpenCAD2D.EditorInput.PromptResult GetString(string message)
+    public void WriteMessage(string message)
+    public void WriteMessage(string message, params object[] parameter)
+public sealed class OpenCAD2D.EditorInput.Keyword
+    public string DisplayName { get; set; }
+    public bool Enabled { get; set; }
+    public string GlobalName { get; set; }
+    public bool IsReadOnly { get; }
+    public string LocalName { get; set; }
+    public bool Visible { get; set; }
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.EditorInput.KeywordCollection : System.Collections.ICollection, System.Collections.IEnumerable
+    public void Add(string globalName)
+    public void Add(string globalName, string localName)
+    public void Add(string globalName, string localName, string displayName)
+    public void Add(string globalName, string localName, string displayName, bool visible, bool enabled)
+    public void Clear()
+    public void CopyTo(OpenCAD2D.EditorInput.Keyword[] array, int index)
+    public int Count { get; }
+    public string Default { get; set; }
+    public string GetDisplayString(bool showNoDefault)
+    public System.Collections.IEnumerator GetEnumerator()
+    public bool IsReadOnly { get; }
+    public OpenCAD2D.EditorInput.Keyword this[int index] { get; }
+    public KeywordCollection()
 public enum OpenCAD2D.EditorInput.LivePreviewContextType : int
     EndPreview = 0
     UpdatePreview = 1
@@ -2038,6 +2087,60 @@ public enum OpenCAD2D.EditorInput.PointHistoryBits : int
     CoordinatePending = 458752
     FromKeyboard = 524288
     NotInteractive = 1048576
+public class OpenCAD2D.EditorInput.PromptCornerOptions : OpenCAD2D.EditorInput.PromptEditorOptions
+    public bool AllowArbitraryInput { get; set; }
+    public bool AllowNone { get; set; }
+    public OpenCAD2D.Geometry.Point3d BasePoint { get; set; }
+    public bool LimitsChecked { get; set; }
+    public PromptCornerOptions(string message, OpenCAD2D.Geometry.Point3d basePoint)
+    public PromptCornerOptions(string messageAndKeywords, string globalKeywords, OpenCAD2D.Geometry.Point3d basePoint)
+    public bool UseDashedLine { get; set; }
+public sealed class OpenCAD2D.EditorInput.PromptDoubleOptions : OpenCAD2D.EditorInput.PromptNumericalOptions
+    public double DefaultValue { get; set; }
+    public PromptDoubleOptions(string message)
+    public PromptDoubleOptions(string messageAndKeywords, string globalKeywords)
+public sealed class OpenCAD2D.EditorInput.PromptDoubleResult : OpenCAD2D.EditorInput.PromptResult
+    public double Value { get; }
+public abstract class OpenCAD2D.EditorInput.PromptEditorOptions : OpenCAD2D.EditorInput.PromptOptions
+    protected PromptEditorOptions(string message)
+    protected PromptEditorOptions(string messageAndKeywords, string globalKeywords)
+public sealed class OpenCAD2D.EditorInput.PromptIntegerOptions : OpenCAD2D.EditorInput.PromptNumericalOptions
+    public int DefaultValue { get; set; }
+    public int LowerLimit { get; set; }
+    public PromptIntegerOptions(string message)
+    public PromptIntegerOptions(string messageAndKeywords, string globalKeywords)
+    public PromptIntegerOptions(string messageAndKeywords, string globalKeywords, int lowerLimit, int upperLimit)
+    public int UpperLimit { get; set; }
+public sealed class OpenCAD2D.EditorInput.PromptIntegerResult : OpenCAD2D.EditorInput.PromptResult
+    public int Value { get; }
+public sealed class OpenCAD2D.EditorInput.PromptKeywordOptions : OpenCAD2D.EditorInput.PromptEditorOptions
+    public bool AllowArbitraryInput { get; set; }
+    public bool AllowNone { get; set; }
+    public PromptKeywordOptions(string message)
+    public PromptKeywordOptions(string messageAndKeywords, string globalKeywords)
+public class OpenCAD2D.EditorInput.PromptNumericalOptions : OpenCAD2D.EditorInput.PromptEditorOptions
+    public bool AllowArbitraryInput { get; set; }
+    public bool AllowNegative { get; set; }
+    public bool AllowNone { get; set; }
+    public bool AllowZero { get; set; }
+    public bool UseDefaultValue { get; set; }
+public abstract class OpenCAD2D.EditorInput.PromptOptions
+    public bool AppendKeywordsToMessage { get; set; }
+    public bool IsReadOnly { get; }
+    public OpenCAD2D.EditorInput.KeywordCollection Keywords { get; }
+    public string Message { get; set; }
+    protected PromptOptions(string message)
+    protected PromptOptions(string messageAndKeywords, string globalKeywords)
+    public void SetMessageAndKeywords(string messageAndKeywords, string globalKeywords)
+public class OpenCAD2D.EditorInput.PromptPointOptions : OpenCAD2D.EditorInput.PromptCornerOptions
+    public PromptPointOptions(string message)
+    public PromptPointOptions(string messageAndKeywords, string globalKeywords)
+    public bool UseBasePoint { get; set; }
+public sealed class OpenCAD2D.EditorInput.PromptPointResult : OpenCAD2D.EditorInput.PromptResult
+    public OpenCAD2D.Geometry.Point3d Value { get; }
+public class OpenCAD2D.EditorInput.PromptResult
+    public OpenCAD2D.EditorInput.PromptStatus Status { get; }
+    public string StringResult { get; }
 public enum OpenCAD2D.EditorInput.PromptStatus : int
     Cancel = -5002
     None = 5000
@@ -2046,6 +2149,11 @@ public enum OpenCAD2D.EditorInput.PromptStatus : int
     OK = 5100
     Modeless = 5027
     Other = 5028
+public sealed class OpenCAD2D.EditorInput.PromptStringOptions : OpenCAD2D.EditorInput.PromptEditorOptions
+    public bool AllowSpaces { get; set; }
+    public string DefaultValue { get; set; }
+    public PromptStringOptions(string message)
+    public bool UseDefaultValue { get; set; }
 public enum OpenCAD2D.EditorInput.SamplerStatus : int
     OK = 0
     NoChange = 1
@@ -2154,6 +2262,33 @@ public enum OpenCAD2D.Geometry.OffsetCurveExtensionType : int
     Fillet = 0
     Chamfer = 1
     Extend = 2
+public struct OpenCAD2D.Geometry.Point2d : System.IFormattable
+    public virtual bool Equals(object obj)
+    public virtual int GetHashCode()
+    public static OpenCAD2D.Geometry.Point2d Origin { get; }
+    public Point2d(double x, double y)
+    public Point2d(double[] xy)
+    public string ToString(System.IFormatProvider provider)
+    public string ToString(string format, System.IFormatProvider provider)
+    public virtual string ToString()
+    public double X { get; }
+    public double Y { get; }
+    public static bool op_Equality(OpenCAD2D.Geometry.Point2d a, OpenCAD2D.Geometry.Point2d b)
+    public static bool op_Inequality(OpenCAD2D.Geometry.Point2d a, OpenCAD2D.Geometry.Point2d b)
+public struct OpenCAD2D.Geometry.Point3d : System.IFormattable
+    public virtual bool Equals(object obj)
+    public virtual int GetHashCode()
+    public static OpenCAD2D.Geometry.Point3d Origin { get; }
+    public Point3d(double x, double y, double z)
+    public Point3d(double[] xyz)
+    public string ToString(System.IFormatProvider provider)
+    public string ToString(string format, System.IFormatProvider provider)
+    public virtual string ToString()
+    public double X { get; }
+    public double Y { get; }
+    public double Z { get; }
+    public static bool op_Equality(OpenCAD2D.Geometry.Point3d a, OpenCAD2D.Geometry.Point3d b)
+    public static bool op_Inequality(OpenCAD2D.Geometry.Point3d a, OpenCAD2D.Geometry.Point3d b)
 public enum OpenCAD2D.GraphicsInterface.ArcType : int
     ArcSimple = 0
     ArcSector = 1
@@ -2587,6 +2722,22 @@ public enum OpenCAD2D.Runtime.CommandFlags : int
     ActionMacro = 134217728
     NoInferConstraint = 1073741824
     TempShowDynDimension = -2147483648
+[AttributeUsage(64, AllowMultiple = true, Inherited = false)]
+public sealed class OpenCAD2D.Runtime.CommandMethodAttribute : System.Attribute
+    public CommandMethodAttribute(string globalName)
+    public CommandMethodAttribute(string globalName, OpenCAD2D.Runtime.CommandFlags flags)
+    public CommandMethodAttribute(string groupName, string globalName, OpenCAD2D.Runtime.CommandFlags flags)
+    public CommandMethodAttribute(string groupName, string globalName, string localizedNameId, OpenCAD2D.Runtime.CommandFlags flags)
+    public CommandMethodAttribute(string groupName, string globalName, string localizedNameId, OpenCAD2D.Runtime.CommandFlags flags, System.Type contextMenuExtensionType)
+    public CommandMethodAttribute(string groupName, string globalName, string localizedNameId, OpenCAD2D.Runtime.CommandFlags flags, System.Type contextMenuExtensionType, string helpFileName, string helpTopic)
+    public CommandMethodAttribute(string groupName, string globalName, string localizedNameId, OpenCAD2D.Runtime.CommandFlags flags, string helpTopic)
+    public System.Type ContextMenuExtensionType { get; }
+    public OpenCAD2D.Runtime.CommandFlags Flags { get; }
+    public string GlobalName { get; }
+    public string GroupName { get; }
+    public string HelpFileName { get; }
+    public string HelpTopic { get; }
+    public string LocalizedNameId { get; }
 public enum OpenCAD2D.Runtime.DistanceUnitFormat : int
     Current = -1
     Scientific = 1
@@ -3005,6 +3156,9 @@ public class OpenCAD2D.Runtime.Exception : System.Exception, System.Runtime.Seri
 public enum OpenCAD2D.Runtime.ExtractionType : int
     OutLine = 0
     AllLine = 1
+public interface OpenCAD2D.Runtime.IExtensionApplication
+    public void Initialize()
+    public void Terminate()
 public enum OpenCAD2D.Runtime.LispDataType : int
     None = 5000
     Double = 5001

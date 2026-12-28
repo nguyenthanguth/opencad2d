@@ -152,6 +152,7 @@ namespace OpenCAD2D
 
             RetireLispCarrier();
             int mark = _history.Count;
+            int said = _codeSaid.Count;
             bool keepLast = false;
             LispFeed fed;
 
@@ -195,8 +196,16 @@ namespace OpenCAD2D
                     {
                         _history.Add(last);
                     }
+
+                    // What a tool's code wrote is its own message, not an echo: CMDECHO 0 leaves it (AutoCAD 2021).
+                    for (int i = said; i < _codeSaid.Count; i++)
+                    {
+                        WriteLines(_codeSaid[i]);
+                    }
                 }
             }
+
+            _codeSaid.RemoveRange(said, _codeSaid.Count - said);
 
             if (muted)
             {

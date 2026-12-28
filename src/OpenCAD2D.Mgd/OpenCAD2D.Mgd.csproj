@@ -25,6 +25,8 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- The app, which registers the reader of [CommandMethod] as it starts. -->
+        <InternalsVisibleTo Include="OpenCAD2D" />
         <InternalsVisibleTo Include="OpenCAD2D.Mgd.UnitTest" />
     </ItemGroup>
 </Project>
