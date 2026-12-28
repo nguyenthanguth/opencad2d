@@ -28,6 +28,9 @@ namespace OpenCAD2D.App
             // The code pages of the big fonts (932, 936, 949, 950) and of old DXF files, which .NET (Core) reads only once registered.
             System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
 
+            // A plugin written for AutoCAD, its namespaces changed: its [CommandMethod] methods are commands too.
+            OpenCAD2D.Hosting.MgdHost.Register();
+
             // The start-up window, at once and on a thread of its own, for a start that opens the window; none for --screenshot,
             // --register or --unregister, nor for a start that hands its file to the app running. It closes when the main window
             // has drawn, or when Run ends, whatever way.

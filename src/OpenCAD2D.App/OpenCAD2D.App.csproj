@@ -152,6 +152,7 @@
     <ItemGroup>
         <ProjectReference Include="..\OpenCAD2D.Wpf\OpenCAD2D.Wpf.csproj" />
         <ProjectReference Include="..\OpenCAD2D.Core\OpenCAD2D.Core.csproj" />
+        <ProjectReference Include="..\OpenCAD2D.Mgd\OpenCAD2D.Mgd.csproj" />
         <Reference Include="GeometryHelper" HintPath="$(GeometryHelperLib)GeometryHelper.dll" />
     </ItemGroup>
 

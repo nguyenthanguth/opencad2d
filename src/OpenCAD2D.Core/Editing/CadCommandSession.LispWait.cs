@@ -76,7 +76,14 @@ namespace OpenCAD2D
         /// again cannot hold the document open. Esc then ends the wait and the routine unwinds; nothing happens where no
         /// evaluation goes on.
         /// </summary>
-        internal void AbortLisp() => _lisp?.Abort();
+        /// <param name="why">Why, as <see cref="EndCommands"/> takes it.</param>
+        internal void AbortLisp(CadEndReason why = CadEndReason.DrawingClosed)
+        {
+            // The same for a tool's plain code that waits: its next Esc ends the command, and the session is let go.
+            _ending = why;
+            _afterCode.Clear();
+            _lisp?.Abort();
+        }
 
         /// <summary>
         /// Closes the files a routine of this document left open, as AutoCAD does when the drawing closes, so that they can be

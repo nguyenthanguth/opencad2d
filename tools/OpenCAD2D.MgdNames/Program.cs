@@ -12,8 +12,8 @@ namespace OpenCAD2D.MgdNames
     {
         private const string Usage =
             "OpenCAD2D.MgdNames generate <src/OpenCAD2D.Mgd>\n"
-            + "OpenCAD2D.MgdNames api <OpenCAD2D.Mgd.dll> <PublicApi.txt>\n"
-            + "OpenCAD2D.MgdNames compare <catalog.json> <OpenCAD2D.Mgd.dll> <DIFFERENCES.md> <report.txt>";
+            + "OpenCAD2D.MgdNames api <OpenCAD2D.Mgd.dll> <folder PublicApi>\n"
+            + "OpenCAD2D.MgdNames compare <catalog.json> <OpenCAD2D.Mgd.dll> <folder Differences> <report.txt>";
 
         private static int Main(string[] args)
         {
@@ -23,11 +23,11 @@ namespace OpenCAD2D.MgdNames
                     Generate(args[1]);
                     return 0;
                 case "api" when args.Length == 3:
-                    File.WriteAllText(args[2], Surface.Write(Shapes(args[1])));
+                    WriteFiles(args[2], "*.txt", Surface.WriteByNamespace(Shapes(args[1])));
                     return 0;
                 case "compare" when args.Length == 5:
                     var catalogue = JsonSerializer.Deserialize<List<CatalogueType>>(File.ReadAllText(args[1]));
-                    var answer = Comparison.Of(catalogue, Shapes(args[2]), Differences.Read(File.ReadLines(args[3])));
+                    var answer = Comparison.Of(catalogue, Shapes(args[2]), Differences.ReadFolder(args[3]));
                     File.WriteAllText(args[4], answer.Report());
                     Console.WriteLine(answer.Report().Split("\n\n")[0]);
                     Console.WriteLine(answer.Faults.Count + " faults, the whole answer in " + args[4]);
@@ -41,10 +41,17 @@ namespace OpenCAD2D.MgdNames
         private static void Generate(string library)
         {
             string folder = Path.Combine(library, "Generated");
-            Directory.CreateDirectory(folder);
             SortedDictionary<string, string> files = Generator.Generate(library);
+            WriteFiles(folder, "*.g.cs", files);
+            Console.WriteLine(files.Count + " files in " + folder);
+        }
 
-            foreach (string old in Directory.GetFiles(folder, "*.g.cs"))
+        // Writes the files made, and takes away those of the pattern that are made no more.
+        private static void WriteFiles(string folder, string pattern, SortedDictionary<string, string> files)
+        {
+            Directory.CreateDirectory(folder);
+
+            foreach (string old in Directory.GetFiles(folder, pattern))
             {
                 if (!files.ContainsKey(Path.GetFileName(old)))
                 {
@@ -56,8 +63,6 @@ namespace OpenCAD2D.MgdNames
             {
                 File.WriteAllText(Path.Combine(folder, name), text);
             }
-
-            Console.WriteLine(files.Count + " files in " + folder);
         }
 
         // The exported types of a library, read without running any of it.

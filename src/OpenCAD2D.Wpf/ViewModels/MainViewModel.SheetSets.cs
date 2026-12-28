@@ -147,7 +147,7 @@ namespace OpenCAD2D.Wpf
             }
 
             KnownFile shown = _current;
-            EndCommands(file.Session);
+            file.Session.EndCommands(CadEndReason.WindowAction);
 
             if (file.Document.IsModified && !SaveFile(file))
             {

@@ -1,0 +1,27 @@
+public enum OpenCAD2D.Windows.ToolPalette.ContextMenuMode : int
+    ContextNone = -1
+    ContextMenuPaletteTool = 0
+    ContextMenuEditorImage = 1
+    ContextMenuPaletteBackground = 2
+    ContextMenuPaletteSetTab = 3
+    ContextMenuPaletteSetCaption = 4
+    ContextMenuPaletteSetOptionButton = 5
+public enum OpenCAD2D.Windows.ToolPalette.ExecutionContext : int
+    LeftButtonClicked = 0
+    DroppedInDrawing = 1
+public enum OpenCAD2D.Windows.ToolPalette.ReturnStatus : int
+    ContextMenuShow = 0
+    ContextMenuHide = 1
+    ExecutionCanceled = 2
+    ExecutionCancelRejected = 3
+    ContextMenuUpdatePalette = 4
+public enum OpenCAD2D.Windows.ToolPalette.TPOperationFlag : int
+    Pick = 1
+    Drag = 2
+    ContextMenu = 4
+[Flags]
+public enum OpenCAD2D.Windows.ToolPalette.ToolEditFlags : int
+    EditDefault = 0
+    EditCustom = 1
+    EditNone = 2
+    EditMultiple = 4

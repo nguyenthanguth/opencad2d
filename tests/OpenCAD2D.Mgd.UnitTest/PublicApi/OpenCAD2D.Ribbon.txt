@@ -1,0 +1,5 @@
+public class OpenCAD2D.Ribbon.Rule
+[Flags]
+public enum OpenCAD2D.Ribbon.Rule.TriggerCondition : int
+    Selection = 1
+    SystemVariable = 2

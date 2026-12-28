@@ -11446,6 +11446,8 @@ widths are those of the content: no panel has a floor of its own.
                                                 FontSize="12"
                                                 Text="{Binding CommandText, UpdateSourceTrigger=PropertyChanged}"
                                                 PreviewKeyDown="OnCommandKeyDown"
+                                                PreviewTextInput="OnCommandEdited"
+                                                PreviewMouseDown="OnCommandEdited"
                                             >
                                                 <!-- "Type a command" only while nothing is asked: beside a prompt, a command's or AutoLISP's, the box is empty. -->
                                                 <TextBox.Style>

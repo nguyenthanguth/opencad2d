@@ -16,6 +16,7 @@
 
     <ItemGroup>
         <Compile Include="..\Shared\ViewerSpeedCollection.cs" Link="ViewerSpeedCollection.cs" />
+        <Compile Include="..\Shared\SpeedGuard.cs" Link="SpeedGuard.cs" />
         <Compile Include="..\Shared\TimingTraitTests.cs" Link="TimingTraitTests.cs" />
     </ItemGroup>
 
@@ -24,10 +25,11 @@
         <ProjectReference Include="..\..\src\OpenCAD2D.Core\OpenCAD2D.Core.csproj" />
         <ProjectReference Include="..\..\src\OpenCAD2D.Mgd\OpenCAD2D.Mgd.csproj" />
         <ProjectReference Include="..\..\tools\OpenCAD2D.MgdNames\OpenCAD2D.MgdNames.csproj" />
-    </ItemGroup>
-
-    <!-- As in the library: the wrappers wait for M02's DBObject. -->
-    <ItemGroup Condition="!Exists('..\..\src\OpenCAD2D.Mgd\DatabaseServices\DBObject.cs')">
-        <Compile Remove="WrapperTests.cs" />
+        <ProjectReference Include="..\..\src\OpenCAD2D.Wpf\OpenCAD2D.Wpf.csproj" />
+        <ProjectReference Include="..\OpenCAD2D.Mgd.SampleTool\OpenCAD2D.Mgd.SampleTool.csproj" />
+        <ProjectReference
+            Include="..\OpenCAD2D.Mgd.SampleNetload\OpenCAD2D.Mgd.SampleNetload.csproj"
+            ReferenceOutputAssembly="false"
+        />
     </ItemGroup>
 </Project>

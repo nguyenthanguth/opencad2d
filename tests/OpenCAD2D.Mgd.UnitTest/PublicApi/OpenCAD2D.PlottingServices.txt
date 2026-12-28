@@ -1,0 +1,133 @@
+public enum OpenCAD2D.PlottingServices.AppPlotStatus : int
+    DwfFilePlotted = -3
+    PlottingMessage = -2
+    NoPlotYet = -1
+    PlotStart = 0
+    ViewPlotLog = 1
+    PlotSuccessful = 2
+    PlotHadErrors = 3
+    PlotHadSystemError = 4
+[Flags]
+public enum OpenCAD2D.PlottingServices.CustomSizeResults : int
+    Possible = 0
+    MustCreatePC3 = 1
+    RotationRequired = 2
+    PC3DirReadOnly = 4
+    PmpDirReadOnly = 8
+    PmpDirMissing = 16
+    UnknownErrPmpDir = 32
+    PC3FileReadOnly = 64
+    SizeTooBig = 128
+    Exception = 256
+    UnknownErrPC3File = 512
+    UnknownErrPmpFile = 1024
+    PmpFileReadOnly = 2048
+    WidthAndHeightMustBePositive = 4096
+    DeviceLoadFailed = 8192
+public enum OpenCAD2D.PlottingServices.DeviceType : int
+    SystemPrinter = 0
+    PC3File = 1
+    OneOffConfig = 2
+    Uninitialized = -1
+public enum OpenCAD2D.PlottingServices.MatchingPolicy : int
+    MatchDisabled = 1
+    MatchEnabled = 2
+    MatchEnabledCustom = 3
+    MatchEnabledTemporaryCustom = 4
+[Flags]
+public enum OpenCAD2D.PlottingServices.MergeStatus : int
+    NoChanges = 0
+    PlotConfigurationName = 1
+    PlotPaperMargins = 2
+    PlotPaperSize = 4
+    CanonicalMediaName = 8
+    PlotOrigin = 16
+    PlotPaperUnits = 32
+    PlotViewportBorders = 64
+    PlotPlotStyles = 128
+    ShowPlotStyles = 256
+    PlotRotation = 512
+    PlotCentered = 1024
+    PlotHidden = 2048
+    ShadePlot = 4096
+    ShadePlotResLevel = 8192
+    ShadePlotCustomDpi = 16384
+    PlotType = 32768
+    PlotWindowArea = 65536
+    PlotViewName = 131072
+    Scale = 262144
+    CurrentStyleSheet = 524288
+    ScaleLineWeights = 1048576
+    PrintLineWeights = 2097152
+    DrawViewportsFirst = 4194304
+    PlotTransparency = 8388608
+public enum OpenCAD2D.PlottingServices.PlotCancelStatus : int
+    Continue = 0
+    CanceledByCaller = 1
+    CanceledByCancelAllButton = 2
+public enum OpenCAD2D.PlottingServices.PlotMessageIndex : int
+    DialogTitle = 0
+    SheetName = 1
+    SheetNameToolTip = 2
+    Status = 3
+    SheetProgressCaption = 4
+    SheetSetProgressCaption = 5
+    MessageCanceling = 6
+    MessageCancelingCurrent = 7
+    CancelSheetButtonMessage = 8
+    CancelJobButtonMessage = 9
+    MessageCount = 10
+public enum OpenCAD2D.PlottingServices.PlotToFileCapability : int
+    NoPlotToFile = 0
+    PlotToFileAllowed = 1
+    MustPlotToFile = 2
+public enum OpenCAD2D.PlottingServices.PlotType : int
+    Plot = 0
+    Preview = 1
+    BackgroundPackaging = 2
+    BackgroundPlot = 3
+public enum OpenCAD2D.PlottingServices.PreviewEndPlotStatus : int
+    Normal = 0
+    Plot = 1
+    Cancel = 2
+    Next = 3
+    Previous = 4
+[Flags]
+public enum OpenCAD2D.PlottingServices.PreviewEngineFlags : int
+    Plot = 1
+    NextSheet = 2
+    PreviousSheet = 4
+public enum OpenCAD2D.PlottingServices.ProcessPlotState : int
+    NotPlotting = 0
+    ForegroundPlotting = 1
+    BackgroundPlotting = 2
+public enum OpenCAD2D.PlottingServices.RefreshCode : int
+    All = 0
+    RefreshDevicesList = 1
+    RefreshStyleList = 2
+    RefreshSystemDevicesList = 3
+    RefreshPC3DevicesList = 4
+public enum OpenCAD2D.PlottingServices.SheetCancelStatus : int
+    Continue = 0
+    CanceledByCancelButton = 1
+    CanceledByCancelAllButton = 2
+    CanceledByCaller = 3
+public enum OpenCAD2D.PlottingServices.SheetType : int
+    SingleDwf = 0
+    MultiDwf = 1
+    OriginalDevice = 2
+    SingleDwfx = 3
+    MultiDwfx = 4
+    SinglePdf = 5
+    MultiPdf = 6
+public enum OpenCAD2D.PlottingServices.StdConfiguration : int
+    NoneDevice = 0
+    DefaultWindowsSysPrinter = 1
+    Dwf6ePlot = 2
+    DwfEplotOptForPlotting = 3
+    DwfEplotOptForViewing = 4
+    PublishToWebDwf = 5
+    PublishToWebJpg = 6
+    PublishToWebPng = 7
+    DWFxePlot = 8
+    PublishToWebDWFx = 9

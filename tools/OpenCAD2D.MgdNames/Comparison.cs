@@ -29,7 +29,7 @@ namespace OpenCAD2D.MgdNames
             _said = said;
         }
 
-        /// <summary>Gets what is neither made nor said in DIFFERENCES.md, and rows that name nothing, sorted.</summary>
+        /// <summary>Gets what is neither made nor said in the files of Differences, and rows that name nothing, sorted.</summary>
         public List<string> Faults { get; } = new();
 
         /// <summary>Gets a line for each begun type: what is missing and what differs, sorted by name.</summary>
@@ -44,7 +44,7 @@ namespace OpenCAD2D.MgdNames
         /// <summary>Compares.</summary>
         /// <param name="catalogue">AutoCAD's types.</param>
         /// <param name="ours">The exported types of OpenCAD2D.Mgd.</param>
-        /// <param name="said">The rows of DIFFERENCES.md.</param>
+        /// <param name="said">The rows of the files of Differences.</param>
         /// <returns>The answer.</returns>
         public static Comparison Of(IEnumerable<CatalogueType> catalogue, IEnumerable<TypeShape> ours, Differences said)
         {
@@ -136,7 +136,7 @@ namespace OpenCAD2D.MgdNames
             {
                 if (!Names(name))
                 {
-                    Faults.Add(name + ": a row of DIFFERENCES.md names no type or member.");
+                    Faults.Add(name + ": a row of Differences names no type or member.");
                 }
             }
 
@@ -307,7 +307,11 @@ namespace OpenCAD2D.MgdNames
                 Missing("interface " + parent);
             }
 
-            foreach (string parent in ours.Interfaces.Except(theirs.Interfaces, StringComparer.Ordinal))
+            // C++/CLI writes IList alone, C# the two it stands on with it: to a tool they are the same.
+            IEnumerable<string> implied = theirs.Interfaces.Contains("System.Collections.IList")
+                ? new[] { "System.Collections.ICollection", "System.Collections.IEnumerable" }
+                : Array.Empty<string>();
+            foreach (string parent in ours.Interfaces.Except(theirs.Interfaces.Concat(implied), StringComparer.Ordinal))
             {
                 Differs("interface " + parent + " AutoCAD has not");
             }

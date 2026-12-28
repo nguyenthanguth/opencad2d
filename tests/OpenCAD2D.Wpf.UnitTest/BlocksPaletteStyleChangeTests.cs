@@ -103,7 +103,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         BlocksPalettePictureTests.Type(model, "I");
                         string before = BlocksPalettePictureTests.Shown(window)[block];
                         BlocksPalettePictureTests.Type(model, lines.Split('|'));
-                        model.Session.EscapeAll();
+                        model.Session.EndCommands(CadEndReason.Cancel);
                         BlocksPalettePictureTests.AssertRight(model, window);
                         Assert.NotEqual(before, BlocksPalettePictureTests.Shown(window)[block]);
                         BlocksPalettePictureTests.Type(model, "U");
@@ -155,7 +155,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         string before = BlocksPalettePictureTests.Shown(window)["DASH"];
                         System.IO.File.WriteAllText(lin, "*OWN,own\nA,12,-8\n");
                         BlocksPalettePictureTests.Type(model, "-LINETYPE", "L", "OWN", lin, "Y", "");
-                        model.Session.EscapeAll();
+                        model.Session.EndCommands(CadEndReason.Cancel);
                         BlocksPalettePictureTests.AssertRight(model, window);
                         Assert.True(
                             before != BlocksPalettePictureTests.Shown(window)["DASH"],

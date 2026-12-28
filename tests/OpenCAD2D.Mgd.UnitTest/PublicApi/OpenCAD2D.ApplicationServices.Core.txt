@@ -1,0 +1,4 @@
+public abstract class OpenCAD2D.ApplicationServices.Core.Application
+    protected Application()
+    public static OpenCAD2D.ApplicationServices.DocumentCollection DocumentManager { get; }
+    public static void ShowAlertDialog(string message)

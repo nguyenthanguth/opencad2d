@@ -58,6 +58,30 @@ name (`'car`), quote the lambda or write `(function (lambda ...))`. A name given
 is refused as before.
 
 **FIXED.** A get function asked after a command has ended is written after the `Command:` prompt on its line.
+**CHANGED.** The fields of a grip stretched follow AutoCAD 2021's: Tab goes through the length, the angle, the change in
+angle and the change in length (a line starts at the change in length), a polyline vertex has no angle field of its own, a
+circle's quadrant has "Radius change" beside "Radius", and DYNDIVIS 1 shows the field Tab has reached and the next one.
+
+**CHANGED.** A change in length typed while that length is locked is added to it, as AutoCAD 2021 does (a line of 100 with
+the change 5 locked takes 7 as 12), both fields of a locked dimension show the lock, and what a field refuses stays in it,
+selected, until it is typed over, the cursor moves or a click takes the point.
+
+**CHANGED.** With ORTHO on, an Extension gives the point where the extension crosses the ortho axis, and Parallel gives
+nothing, as AutoCAD 2021 does: from (0, 0), resting on the end (40, 55) of a line from (10, 40) and moving along its
+extension gives (0, 35).
+
+**FIXED.** A click on nothing after an object snap override (END typed, or chosen from the Shift+right-click menu) took the
+cursor's point; it is refused with "No Endpoint found for specified point." and the prompt asks again.
+
+**CHANGED.** The Viewports dialog's Four: Right and Four: Left are AutoCAD 2021's (a tile three quarters wide, three beside
+it on the side named), and its preview starts at the top left tile.
+
+**FIXED.** -PLOT's "?" listed only the plot style tables of the drawing's kind; it lists the .stb and the .ctb ones.
+**NEW.** `OpenCAD2D.Mgd.dll`, begun: NETLOAD and the Plugins folder take a .NET 8 tool written for AutoCAD with its
+namespaces changed. Its `[CommandMethod]` methods are commands, `Editor.GetPoint`, `GetString`, `GetInteger`, `GetDouble`
+and `GetKeywords` wait for the answer inside the method with AutoCAD 2021's prompts and refusals, and `IExtensionApplication`
+runs. `Database`, transactions, object ids and drawings opened in the background are there; the files of
+`src/OpenCAD2D.Mgd/Differences` list what is not.
 
 ## 6.0.0 (2026-12-29)
 
