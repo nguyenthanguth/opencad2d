@@ -2471,6 +2471,24 @@ namespace OpenCAD2D.Lisp
             CompletePoints(item.Type, changes);
             LeaveOutEmbedded(item.Type, changes);
 
+            // A plain INSERT is given no columns nor rows: AutoCAD 2021 stops on such a list (console), and a record of
+            // AcDbBlockReference with a 70 of 3 is one it does not open.
+            if (item.Type == "INSERT" && !(DxfEntity.Of(item) is DxfMInsertBlock))
+            {
+                changes.RemoveAll(p => MInsertCodes.Contains(p.Key));
+            }
+            else if (item.Type == "INSERT")
+            {
+                // A count of 0 is written 1, as PrepareInsert writes it.
+                for (int i = 0; i < changes.Count; i++)
+                {
+                    if ((changes[i].Key == 70 || changes[i].Key == 71) && changes[i].Value is int none && none == 0)
+                    {
+                        changes[i] = LispEntityData.Pair(changes[i].Key, 1);
+                    }
+                }
+            }
+
             if (item.Type == "BLOCK" && !TryBlockChanges(document, item, given, changes))
             {
                 return null;
@@ -3589,6 +3607,9 @@ namespace OpenCAD2D.Lisp
             "ARC_DIMENSION",
             "LARGE_RADIAL_DIMENSION",
         };
+
+        // The columns, rows and spacings only a MINSERT has.
+        private static readonly int[] MInsertCodes = { 70, 71, 44, 45 };
 
         /// <summary>Whether a group is a negative number of vertices (90) of an LWPOLYLINE.</summary>
         private static bool IsNegativeVertexCount(KeyValuePair<int, object> pair) =>
@@ -4898,21 +4919,30 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            double Scale(int code) => RealOf(groups, code, 1.0);
+            double Scale(int code, double missing) => RealOf(groups, code, missing);
 
             double rotation = CadUnits.NormalizeAngle(RealOf(groups, 50, 0.0));
+            int Count(int code) => groups.FindLast(p => p.Key == code).Value is int whole ? whole : 0;
+
+            // Columns (70) or rows (71) other than 0 make a MINSERT, as AutoCAD 2021 makes one; without them the spacings
+            // (44, 45) are dropped.
+            int columns = Count(70);
+            int rows = Count(71);
+            double columnSpacing = Scale(44, 0.0);
+            double rowSpacing = Scale(45, 0.0);
             return (s, block, space) =>
             {
                 EnsureLayer(s.Document, layer);
-                var insert = new DxfBlockReference(
-                    new GeoPoint3(at[0], at[1], at.Length > 2 ? at[2] : 0.0),
-                    database.BlockTable[blockName] as DxfBlockTableRecord
-                )
-                {
-                    Rotation = rotation,
-                    ScaleFactors = new GeoVector3(Scale(41), Scale(42), Scale(43)),
-                    Layer = layer,
-                };
+                var position = new GeoPoint3(at[0], at[1], at.Length > 2 ? at[2] : 0.0);
+                var source = database.BlockTable[blockName] as DxfBlockTableRecord;
+                bool array = columns != 0 || rows != 0;
+                DxfBlockReference insert = array
+                    ? new DxfMInsertBlock(position, source, 1, 1, 0.0, 0.0)
+                    : new DxfBlockReference(position, source);
+
+                insert.Rotation = rotation;
+                insert.ScaleFactors = new GeoVector3(Scale(41, 1.0), Scale(42, 1.0), Scale(43, 1.0));
+                insert.Layer = layer;
 
                 ApplyEntityLinetypeAndColor(database, insert, groups);
 
@@ -4935,6 +4965,30 @@ namespace OpenCAD2D.Lisp
                 else
                 {
                     block.AppendEntity(insert);
+                }
+
+                if (array)
+                {
+                    // As given, past the library's properties, which take counts of 1 and more: AutoCAD keeps -2. A count of 0 is
+                    // written 1: AutoCAD keeps the 0, and its AUDIT then reports "Rows <= 0 ... was not repaired".
+                    insert.Item.File.SetValues(
+                        insert.Item,
+                        new[]
+                        {
+                            new KeyValuePair<int, string>(
+                                70,
+                                (columns == 0 ? 1 : columns).ToString(CultureInfo.InvariantCulture)
+                            ),
+                            new KeyValuePair<int, string>(
+                                71,
+                                (rows == 0 ? 1 : rows).ToString(CultureInfo.InvariantCulture)
+                            ),
+                            new KeyValuePair<int, string>(44, GeometryHelper.Export.Numbers.Exact(columnSpacing)),
+                            new KeyValuePair<int, string>(45, GeometryHelper.Export.Numbers.Exact(rowSpacing)),
+                        },
+                        new[] { 100, 70, 71, 44, 45 },
+                        true
+                    );
                 }
 
                 if (attributes != null)

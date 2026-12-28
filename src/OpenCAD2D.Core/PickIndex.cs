@@ -1562,6 +1562,12 @@ namespace OpenCAD2D
         public DisplayList2 List => _list;
 
         /// <summary>
+        /// Gets or sets how the arcs of a polyline of model space in a tilted plane are had by its handle and the number of
+        /// pieces its chain has, for the object snaps; null where the index is of no drawing.
+        /// </summary>
+        internal Func<string, int, DisplaySnapArc[]> TiltedArcs { get; set; }
+
+        /// <summary>
         /// Gets whether a pick puts the entity drawn on top first, as AutoCAD does while bit 1 of SORTENTS (object selection)
         /// is set, else the one drawn first; true until set. <see cref="CadDocument.GetPickIndex"/> sets it from the drawing's
         /// <see cref="DxfDatabase.SortEnts"/> each time it gives the index.

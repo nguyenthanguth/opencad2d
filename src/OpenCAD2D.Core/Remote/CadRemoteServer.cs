@@ -596,6 +596,9 @@ namespace OpenCAD2D
 
             public Thread Thread { get; set; }
 
+            /// <summary>The work of the request being done, where the client watches it; null otherwise.</summary>
+            public Watched Work { get; set; }
+
             /// <summary>Whether the thread is in a read or write on the pipe, the only calls that keep the pipe's name after it is closed.</summary>
             public volatile bool InPipeCall;
 

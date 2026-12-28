@@ -22,6 +22,7 @@ namespace OpenCAD2D.UnitTest
             Value(session, "(entmake '((0 . \"LINE\")(10 0.0 0.0 0.0)(11 10.0 0.0 0.0)))");
             Value(session, "(entmake '((0 . \"LINE\")(10 0.0 5.0 0.0)(11 10.0 5.0 0.0)))");
             Value(session, "(entmake '((0 . \"CIRCLE\")(10 20.0 0.0 0.0)(40 . 3.0)))");
+            Value(session, "(command \"_.ZOOM\" \"_C\" \"5,2.5\" 534)");
             return session;
         }
 
@@ -35,9 +36,10 @@ namespace OpenCAD2D.UnitTest
 
         private const string Name = "<Entity name: *>";
 
-        // The corners of the window from (-3,-3) to (12,8) under the number given, from the top left round.
+        // The corners of the window from (-3,-3) to (12,8) under the number given, from the top left round: half a pixel
+        // outside, as AutoCAD 2021 lists them (C43), and a pixel is a unit in the view Drawn zooms to.
         private static string Window(int number) =>
-            "(" + number + " (0 (-3.0 8.0 0.0)) (0 (12.0 8.0 0.0)) (0 (12.0 -3.0 0.0)) (0 (-3.0 -3.0 0.0)))";
+            "(" + number + " (0 (-3.5 8.5 0.0)) (0 (12.5 8.5 0.0)) (0 (12.5 -3.5 0.0)) (0 (-3.5 -3.5 0.0)))";
 
         private static string At(double x, double y) => FormattableString.Invariant($"(0 ({x:0.0###} {y:0.0###} 0.0))");
 
@@ -114,8 +116,8 @@ namespace OpenCAD2D.UnitTest
                     + " 0 -1) (2 "
                     + Name
                     + " 0 -2) "
-                    + "(-2 (0 (-3.0 8.0 0.0)) (0 (12.0 8.0 0.0)) (0 (12.0 3.0 0.0)) (0 (-3.0 3.0 0.0))) "
-                    + "(-1 (0 (-3.0 2.0 0.0)) (0 (12.0 2.0 0.0)) (0 (12.0 -3.0 0.0)) (0 (-3.0 -3.0 0.0))))",
+                    + "(-2 (0 (-3.5 8.5 0.0)) (0 (12.5 8.5 0.0)) (0 (12.5 2.5 0.0)) (0 (-3.5 2.5 0.0))) "
+                    + "(-1 (0 (-3.5 2.5 0.0)) (0 (12.5 2.5 0.0)) (0 (12.5 -3.5 0.0)) (0 (-3.5 -3.5 0.0))))",
                 Picked(Drawn(), "W", "-3,-3", "12,2", "W", "-3,3", "12,8", Enter)
             );
         }
@@ -124,7 +126,7 @@ namespace OpenCAD2D.UnitTest
         public void ASetOfMoreThanOneKind_KeepsTheKindOfEach_AndOneAskedForIsNumberedFirst()
         {
             CadCommandSession session = Drawn();
-            string crossing = "(0 (15.0 2.0 0.0)) (0 (25.0 2.0 0.0)) (0 (25.0 -2.0 0.0)) (0 (15.0 -2.0 0.0))";
+            string crossing = "(0 (14.5 2.5 0.0)) (0 (25.5 2.5 0.0)) (0 (25.5 -2.5 0.0)) (0 (14.5 -2.5 0.0))";
 
             string all = Picked(session, "5,5", "C", "25,2", "15,-2", Enter);
 

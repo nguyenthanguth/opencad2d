@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -154,44 +155,35 @@ namespace OpenCAD2D
 
             if (expandGroups)
             {
-                foreach (DxfGroup group in Groups())
+                IndexSelectableGroups();
+                var hit = new HashSet<string[]>();
+
+                foreach (string handle in given)
                 {
-                    if (!group.Selectable)
+                    for (
+                        int link = _groupOf.TryGetValue(handle, out int last) ? last : -1;
+                        link >= 0;
+                        link = _groupLinks[link].Value
+                    )
                     {
-                        continue;
-                    }
+                        string[] members = _groupLinks[link].Key;
 
-                    DxfEntity[] members = group.GetAllEntityIds();
-                    bool hit = false;
-
-                    foreach (DxfEntity member in members)
-                    {
-                        if (member.Handle != null && taken.Contains(member.Handle))
+                        if (!hit.Add(members))
                         {
-                            hit = true;
-                            break;
+                            continue;
                         }
-                    }
 
-                    if (!hit)
-                    {
-                        continue;
-                    }
-
-                    groupCount++;
-
-                    foreach (DxfEntity member in members)
-                    {
-                        if (
-                            member.Handle != null
-                            && !taken.Contains(member.Handle)
-                            && IsExpandableCandidate(member.Handle, targetSpace, viewportFrozen)
-                        )
+                        foreach (string member in members)
                         {
-                            added.Add(member.Handle);
+                            if (!taken.Contains(member) && IsExpandableCandidate(member, targetSpace, viewportFrozen))
+                            {
+                                added.Add(member);
+                            }
                         }
                     }
                 }
+
+                groupCount = hit.Count;
             }
 
             if (expandHatches)
@@ -496,6 +488,71 @@ namespace OpenCAD2D
             HandleOrders.Remove(block);
             HandleOrders.Add(block, made);
             return made;
+        }
+
+        // The selectable groups each object is in, as the drawing stood at the count of its changes: for each handle the last
+        // of its links, each link the handles of a group's members and the handle's link before it, -1 for none. A drawing
+        // changed or read again (an undo reads it again) makes them anew. They are emptied and filled again, not made again:
+        // a dictionary and a list an object, made after each edit, took as long again as the walk of 1 000 groups.
+        private readonly Dictionary<string, int> _groupOf = new Dictionary<string, int>(
+            StringComparer.OrdinalIgnoreCase
+        );
+        private readonly List<KeyValuePair<string[], int>> _groupLinks = new List<KeyValuePair<string[], int>>();
+        private DxfDatabase _groupsDatabase;
+        private int _groupsEditCount;
+
+        /// <summary>
+        /// Fills the groups each object is in, which a pick then looks up, where each pick walked every group of the drawing.
+        /// Made anew after any change of the drawing, never patched.
+        /// </summary>
+        private void IndexSelectableGroups()
+        {
+            // The file of the drawing, not that of its model space, which a DXF with no tables has no record of to ask by.
+            int edits = Database.File.EditCount;
+
+            if (ReferenceEquals(_groupsDatabase, Database) && _groupsEditCount == edits)
+            {
+                return;
+            }
+
+            _groupsDatabase = null;
+            _groupOf.Clear();
+            _groupLinks.Clear();
+
+            foreach (DxfGroup group in Groups())
+            {
+                if (!group.Selectable)
+                {
+                    continue;
+                }
+
+                DxfEntity[] entities = group.GetAllEntityIds();
+                var members = new string[entities.Length];
+                int count = 0;
+
+                foreach (DxfEntity entity in entities)
+                {
+                    if (entity.Handle != null)
+                    {
+                        members[count++] = entity.Handle;
+                    }
+                }
+
+                if (count < members.Length)
+                {
+                    Array.Resize(ref members, count);
+                }
+
+                foreach (string member in members)
+                {
+                    int before = _groupOf.TryGetValue(member, out int last) ? last : -1;
+                    _groupOf[member] = _groupLinks.Count;
+                    _groupLinks.Add(new KeyValuePair<string[], int>(members, before));
+                }
+            }
+
+            _groupsDatabase = Database;
+            _groupsEditCount = edits;
         }
 
         /// <summary>The groups of the drawing in the order of their dictionary; none where it has no ACAD_GROUP.</summary>

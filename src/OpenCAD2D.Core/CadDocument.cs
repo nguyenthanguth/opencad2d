@@ -1421,6 +1421,12 @@ namespace OpenCAD2D
             }
 
             index.ByDrawOrder = (Database.SortEnts & 1) != 0;
+
+            if (space.IsModel && index.TiltedArcs == null)
+            {
+                index.TiltedArcs = (handle, pieces) => DisplayBuilder.TiltedArcsOf(FindEntity(handle), pieces);
+            }
+
             return index;
         }
 

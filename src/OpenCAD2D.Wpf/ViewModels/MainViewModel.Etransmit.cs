@@ -48,7 +48,7 @@ namespace OpenCAD2D.Wpf
                 && (ConfirmEtransmitSave?.Invoke(document) != true || !Save() || document.IsModified)
             )
             {
-                Say("The transmittal was canceled.");
+                CancelTransmittal();
                 return;
             }
 
@@ -60,7 +60,7 @@ namespace OpenCAD2D.Wpf
 
             if (!accepted || dialog.PackagePath == null)
             {
-                Say("The transmittal was canceled.");
+                CancelTransmittal();
                 return;
             }
 
@@ -68,6 +68,13 @@ namespace OpenCAD2D.Wpf
             {
                 RunTransmittal(dialog.Transmittal, dialog.Files, dialog.PackagePath);
             }
+        }
+
+        // Cancelled in a window, the transmittal writes no drawing and its command makes no undo step.
+        private void CancelTransmittal()
+        {
+            Say("The transmittal was canceled.");
+            Session.LeaveNoStep();
         }
 
         /// <summary>
@@ -111,7 +118,7 @@ namespace OpenCAD2D.Wpf
 
             if (ConfirmEtransmitOverwrite?.Invoke(names) != true)
             {
-                Say("The transmittal was canceled.");
+                CancelTransmittal();
                 return false;
             }
 
@@ -169,7 +176,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (OperationCanceledException)
             {
-                Say("The transmittal was canceled.");
+                CancelTransmittal();
                 return;
             }
             catch (Exception exception) when (IsSheetSetPublishFailure(exception))
