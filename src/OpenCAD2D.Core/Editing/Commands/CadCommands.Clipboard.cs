@@ -143,7 +143,10 @@ namespace OpenCAD2D
                 }
             }
 
-            document.Database.CloneWithConstraints(entities, into, null, out _);
+            CadDimAssociation.TieVertexCopies(
+                entities,
+                document.Database.CloneWithConstraints(entities, into, null, out _)
+            );
             // COPYCLIP's base point is on the construction plane, which a paste takes to that of its own.
             fragment.Insbase = basePoint
                 ?? (box.IsEmpty ? GeoPoint3.Origin : new GeoPoint3(box.Min.X, box.Min.Y, baseElevation));
@@ -630,6 +633,9 @@ namespace OpenCAD2D
                     made?.Add(copy.Handle);
                 }
 
+                // The ties to 3D polylines are by their vertices, which the copy does not carry over.
+                CadDimAssociation.TieVertexCopies(held, copies);
+
                 // Last, as a clipped one is fitted to its boundary where that has been turned to.
                 foreach (DxfViewport viewport in viewports)
                 {
@@ -682,6 +688,8 @@ namespace OpenCAD2D
                     block = s.Database.Insert(name, fragment, true);
                     leftOut = s.Database.CopyWarnings;
                 }
+
+                CadDimAssociation.TieVertexCopies(new List<DxfEntity>(fragment.ModelSpace), new List<DxfEntity>(block));
                 var insert = new DxfBlockReference(P3(at, elevation), block);
                 Current(c, insert);
 

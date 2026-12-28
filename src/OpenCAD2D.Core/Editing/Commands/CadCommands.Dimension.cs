@@ -516,6 +516,7 @@ namespace OpenCAD2D
                 p1 = P2(line.StartPoint);
                 p2 = P2(line.EndPoint);
                 tied = CadDimAssociation.LineEnds(line);
+                NearerFirst(pickedAt, ref p1, ref p2, tied);
                 return true;
             }
 
@@ -530,6 +531,7 @@ namespace OpenCAD2D
                     p1 = P2(segLine.StartPoint);
                     p2 = P2(segLine.EndPoint);
                     tied = CadDimAssociation.SideEnds(polyline, segLine, segment + 1);
+                    NearerFirst(pickedAt, ref p1, ref p2, tied);
                     return true;
                 }
 
@@ -538,6 +540,7 @@ namespace OpenCAD2D
                     p1 = P2(segArc.StartPoint);
                     p2 = P2(segArc.EndPoint);
                     tied = CadDimAssociation.PolylineArcEnds(polyline, segment + 1);
+                    NearerFirst(pickedAt, ref p1, ref p2, tied);
                     return true;
                 }
 
@@ -550,6 +553,7 @@ namespace OpenCAD2D
                 p2 = P2(arc.EndPoint);
                 DxfOsnapPointRef[] ends = CadDimAssociation.ArcEnds(arc);
                 tied = new[] { ends[0], ends[1] };
+                NearerFirst(pickedAt, ref p1, ref p2, tied);
                 return true;
             }
 
@@ -571,6 +575,75 @@ namespace OpenCAD2D
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// For an angle of two lines, 1 where its first line (groups 13 and 14) runs away from the vertex and -1 where it runs
+        /// toward it; null for any other dimension.
+        /// </summary>
+        private static double? FirstLineWay(DxfDimension dimension, GeoPoint2 vertex)
+        {
+            if (!(dimension is DxfLineAngularDimension2 two))
+            {
+                return null;
+            }
+
+            GeoPoint2 start = P2(two.XLine1Start);
+            GeoPoint2 end = P2(two.XLine1End);
+            return (end - vertex).Length < (start - vertex).Length ? -1.0 : 1.0;
+        }
+
+        /// <summary>
+        /// The way from an extension line to the words over it (DIMJUST 3 and 4), square to the angle they are turned to, as
+        /// AutoCAD 2021 has it: back along <paramref name="along"/>, the dimension line (an angle's chord), as its words read,
+        /// left of a level one and below an upright one (on along it under DIMTAD 4, the words' offset turned round by the
+        /// caller); under DIMTAD 2 back along it where the line stands to its left (<paramref name="up"/> is the way the
+        /// extension line runs), on where to its right.
+        /// </summary>
+        private static GeoVector2 BesideExtension(
+            double turned,
+            GeoVector2 along,
+            GeoVector2 up,
+            int tad,
+            bool seenFromBelow
+        )
+        {
+            var beside = new GeoVector2(-Math.Sin(turned), Math.Cos(turned));
+            bool forward = tad == 2 ? Cross(along, up) >= 0.0 : along.X > 1E-9 || (along.X >= -1E-9 && along.Y > 0.0);
+
+            // In a plane seen from below the picture is laid out in the mirror of what AutoCAD 2021 goes by: left and
+            // right change, and so does the side the line stands on; an upright line keeps its own.
+            if (seenFromBelow && (tad == 2 || Math.Abs(along.X) > 1E-9))
+            {
+                forward = !forward;
+            }
+
+            return (beside.X * along.X + beside.Y * along.Y > 0.0) == forward ? -beside : beside;
+        }
+
+        /// <summary>
+        /// Puts the end of a picked object nearer the pick first, as AutoCAD 2021 does: a line from (0, 0) to (40, 0) picked at
+        /// x = 36 has its first origin at (40, 0); picked at its middle it keeps the line's start.
+        /// </summary>
+        private static void NearerFirst(
+            GeoPoint2? pickedAt,
+            ref GeoPoint2 p1,
+            ref GeoPoint2 p2,
+            DxfOsnapPointRef[] tied
+        )
+        {
+            if (
+                !pickedAt.HasValue
+                || (pickedAt.Value - p2).Length >= (pickedAt.Value - p1).Length - Tolerance.Default.EqualPoint
+            )
+            {
+                return;
+            }
+
+            (p1, p2) = (p2, p1);
+            DxfOsnapPointRef first = tied[1] == null ? null : CadDimAssociation.AsPoint(tied[1], 0);
+            tied[1] = tied[0] == null ? null : CadDimAssociation.AsPoint(tied[0], 1);
+            tied[0] = first;
         }
 
         /// <summary>
@@ -1687,17 +1760,15 @@ namespace OpenCAD2D
                     0.0,
                     turned,
                     out bool wordsOutside,
-                    out _
+                    out _,
+                    twoLines: FirstLineWay(made, vertex)
                 );
 
                 bool twoThirds = wordsOutside;
 
-                // Under DIMJUST 1 and 2 the side follows the ray the words are by, whether they fit or not, as AutoCAD 2021
+                // Under DIMJUST 1 to 4 the side follows the ray the words are by, whether they fit or not, as AutoCAD 2021
                 // writes it: two thirds round for words nearer the first ray.
-                if (
-                    (style.Dimjust == 1 || style.Dimjust == 2)
-                    && laid?.OfType<DxfMText>().FirstOrDefault() is DxfMText justified
-                )
+                if (style.Dimjust != 0 && laid?.OfType<DxfMText>().FirstOrDefault() is DxfMText justified)
                 {
                     double around = Math.Atan2(justified.Location.Y - vertex.Y, justified.Location.X - vertex.X);
                     twoThirds = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, from + sweep);
@@ -2955,9 +3026,16 @@ namespace OpenCAD2D
                 jogTo = segments.Count;
             }
 
+            // The pieces of a half suppressed are final: no line of them is joined to a short line outside below.
+            bool pieced = false;
+
             if (!suppressedWords && !flipFirst && !flipSecond && jogHeight <= 0.0 && !turned.HasValue)
             {
-                segments = SuppressedPieces(style, layout, q1, q2, along, width, gap, arrow) ?? segments;
+                if (SuppressedPieces(style, layout, q1, q2, along, width, gap, arrow) is var pieces && pieces != null)
+                {
+                    segments = pieces;
+                    pieced = true;
+                }
             }
 
             // An arrowhead flipped (Flip Arrow of the grip menu, groups 74 and 75) stands on the other side of its extension line,
@@ -3021,7 +3099,7 @@ namespace OpenCAD2D
 
             // A line run on to words put past an arrowhead outside begins at the back of that head, one line with the short
             // line it stands on, as AutoCAD 2021 draws it after DIMTEDIT.
-            for (int end = 0; end < 2 && placed.HasValue; end++)
+            for (int end = 0; end < 2 && placed.HasValue && !pieced; end++)
             {
                 GeoPoint2 tip = end == 0 ? q1 : q2;
                 GeoVector2 outward = end == 0 ? -along : along;
@@ -3972,29 +4050,7 @@ namespace OpenCAD2D
                     turned += Math.PI;
                 }
 
-                var beside = new GeoVector2(-Math.Sin(turned), Math.Cos(turned));
-
-                // Which of the two sides, as AutoCAD 2021 has it: back along the dimension line as its words read, left of a
-                // level one and below an upright one (on along it under DIMTAD 4, the words' offset turned round below);
-                // under DIMTAD 2 back along the way the points run where the line stands to their left, on where to their right.
-                bool forward = along.X > 1E-9 || (along.X >= -1E-9 && along.Y > 0.0);
-
-                if (tad == 2)
-                {
-                    forward = along.X * up.Y - along.Y * up.X >= 0.0;
-                }
-
-                // In a plane seen from below the picture is laid out in the mirror of what AutoCAD 2021 goes by: left and
-                // right change, and so does the side the line stands on; an upright line keeps its own.
-                if (seenFromBelow && (tad == 2 || Math.Abs(along.X) > 1E-9))
-                {
-                    forward = !forward;
-                }
-
-                if ((beside.X * along.X + beside.Y * along.Y > 0.0) == forward)
-                {
-                    beside = -beside;
-                }
+                GeoVector2 beside = BesideExtension(turned, along, up, tad, seenFromBelow);
 
                 layout.OverExtension = just - 2;
 
@@ -5041,7 +5097,7 @@ namespace OpenCAD2D
             {
                 // Nothing at all.
             }
-            else if (t.HasValue && !layout.ArrowsInside && !layout.TurnedOut)
+            else if (t.HasValue && !layout.ArrowsInside && !layout.TurnedOut && style.Dimtmove != 2)
             {
                 // Arrowheads turned out, words put by hand under DIMTMOVE 0 and one half suppressed: past the suppressed
                 // end one line runs from the other extension line on to them, and between the lines, over the line, from the
@@ -5113,7 +5169,9 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    Add(-arrow, 0.0);
+                    // Free words past the second end leave the first arrowhead its own short line, an arrowhead out.
+                    double head = past && style.Dimtmove == 2 ? arrow : 0.0;
+                    Add(-arrow - head, -head);
                     Add(0.0, length + tip);
                 }
 

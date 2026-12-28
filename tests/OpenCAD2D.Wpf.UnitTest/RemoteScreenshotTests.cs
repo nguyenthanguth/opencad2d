@@ -80,7 +80,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                                 object answer = null;
                                 Exception error = null;
                                 var frame = new DispatcherFrame();
-                                Task.Run(() =>
+                                OwnThread.Run(() =>
                                 {
                                     try
                                     {

@@ -356,7 +356,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             // The tool answers 100 ms after the question, on a thread of its own, as the pipe's reader does.
             link.OnSend = line =>
-                Task.Run(() =>
+                OwnThread.Run(() =>
                 {
                     Thread.Sleep(100);
                     link.Reply(
@@ -410,7 +410,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (var cleared = new ManualResetEventSlim(false))
             {
                 link.OnSend = line =>
-                    Task.Run(() =>
+                    OwnThread.Run(() =>
                     {
                         try
                         {

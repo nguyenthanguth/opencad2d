@@ -3582,6 +3582,7 @@ namespace OpenCAD2D
                 }
 
                 Database = database;
+                ForgetPreviewDisplay();
                 _builder = NewScreenBuilder(database);
                 ForgetKeptLayouts();
                 ShowDatabase(database);
@@ -4217,6 +4218,8 @@ namespace OpenCAD2D
                 ForgetOffTextExtents(handles.Values.SelectMany(named => named));
             }
 
+            // Before anything is told of the edit: a handler that asks for a preview sees it.
+            ForgetPreviewDisplay();
             List<string> changedLayers = !whole && layers ? _builder.LayersChangedSince(older) : new List<string>();
             bool modelChanged = touched.Contains(ModelSpace);
 

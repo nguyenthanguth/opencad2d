@@ -736,6 +736,7 @@ namespace OpenCAD2D
         // The editor's space drawn again whole, where what it shows of the block has changed.
         private void RedrawBlockEditor(CadBlockEditor editor)
         {
+            ForgetPreviewDisplay();
             _displays.Remove(editor.Space);
             _indexes.Remove(editor.Space);
             _stale.Remove(editor.Space);

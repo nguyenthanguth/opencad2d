@@ -813,13 +813,13 @@ namespace OpenCAD2D.Remote.UnitTest
             {
                 Assert.True(ready.Wait(WaitTimeoutMs), "Scripted pipe server did not become ready.");
                 var connection = new RemoteConnection(pipeName, 1, null) { ReadTimeout = 0 };
-                Task<Exception> blockedRequest = Task.Run(() =>
+                Task<Exception> blockedRequest = OwnThread.Run(() =>
                     Record.Exception(() => connection.Request(new JsonObject().Set("op", RemoteOps.Documents)))
                 );
 
                 Assert.True(enteredWait.Wait(WaitTimeoutMs), "Request never reached server.");
 
-                Task disposeTask = Task.Run(() => connection.Dispose());
+                Task disposeTask = OwnThread.Run(() => connection.Dispose());
                 Task disposeWinner = await Task.WhenAny(disposeTask, Task.Delay(WaitTimeoutMs));
                 Assert.True(disposeWinner == disposeTask, "Dispose deadlocked while Request was waiting.");
 
@@ -871,7 +871,7 @@ namespace OpenCAD2D.Remote.UnitTest
                     {
                         int worker = w;
                         tasks.Add(
-                            Task.Run(() =>
+                            OwnThread.Run(() =>
                             {
                                 try
                                 {
@@ -904,7 +904,7 @@ namespace OpenCAD2D.Remote.UnitTest
                     {
                         int worker = m;
                         tasks.Add(
-                            Task.Run(() =>
+                            OwnThread.Run(() =>
                             {
                                 try
                                 {

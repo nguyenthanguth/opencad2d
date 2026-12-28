@@ -235,7 +235,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 CadRemoteDocument drawing = first.Documents.Single();
 
                 // The first starts LINE and waits for it a second and a half; the second asks for the list meanwhile.
-                Task<CadRemoteCommandResult> slow = Task.Run(() =>
+                Task<CadRemoteCommandResult> slow = OwnThread.Run(() =>
                     drawing.SendCommand("LINE 0,0", TimeSpan.FromMilliseconds(1500))
                 );
                 var clock = Stopwatch.StartNew();

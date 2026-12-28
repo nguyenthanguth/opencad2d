@@ -73,6 +73,12 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("0", Feed(session, "(cdr (assoc 70 (tblsearch \"LAYER\" \"x|y\")))"));
             Feed(session, "(entmake '((0 . \"LINE\") (8 . \"u|v\") (10 0.0 1.0 0.0) (11 5.0 1.0 0.0)))");
             Assert.Equal("\"u|v\"", Feed(session, "(cdr (assoc 2 (tblsearch \"LAYER\" \"u|v\")))"));
+            Assert.Equal("\"u|v\"", Feed(session, "(cdr (assoc 8 (entget (entlast))))"));
+            Feed(session, "(entmake '((0 . \"TEXT\") (8 . \"p|q\") (10 0.0 2.0 0.0) (40 . 1.0) (1 . \"T\")))");
+            Assert.Equal("\"p|q\"", Feed(session, "(cdr (assoc 8 (entget (entlast))))"));
+            Assert.Equal("0", Feed(session, "(cdr (assoc 70 (tblsearch \"LAYER\" \"p|q\")))"));
+            Run(session, "U", "U");
+            Assert.Equal("nil", Feed(session, "(tblsearch \"LAYER\" \"u|v\")"));
         }
 
         [Theory]

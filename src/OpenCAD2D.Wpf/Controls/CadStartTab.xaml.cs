@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -56,34 +57,29 @@ namespace OpenCAD2D.Wpf
             return false;
         }
 
-        // Set while the template folder is read, so that a second click opens no second menu.
-        private bool _readingTemplates;
-
         private async void OnTemplates(object sender, RoutedEventArgs e)
         {
-            if (!(DataContext is MainViewModel model) || _readingTemplates)
+            if (!(DataContext is MainViewModel model))
             {
                 return;
             }
 
-            _readingTemplates = true;
+            // Opened with what is known; a folder that answers slowly fills the menu when it has, if it is still open.
+            ContextMenu menu = CadMenus.Make(
+                model.StartTemplateMenuAtOnce(out Task<IReadOnlyList<CadMenuItemViewModel>> rest)
+            );
+            menu.PlacementTarget = NewButton;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
 
-            try
+            if (rest != null)
             {
-                IReadOnlyList<CadMenuItemViewModel> items = await model.StartTemplateMenuAsync();
+                IReadOnlyList<CadMenuItemViewModel> items = await rest;
 
-                // The Start tab may have gone while the folder was read.
-                if (NewButton.IsVisible)
+                if (menu.IsOpen)
                 {
-                    ContextMenu menu = CadMenus.Make(items);
-                    menu.PlacementTarget = NewButton;
-                    menu.Placement = PlacementMode.Bottom;
-                    menu.IsOpen = true;
+                    CadMenus.Refill(menu, items);
                 }
-            }
-            finally
-            {
-                _readingTemplates = false;
             }
         }
     }
