@@ -10,7 +10,7 @@ namespace OpenCAD2D
         /// A drawing just read from a DXF as AutoCAD 2021 reads it: one of R12 is brought to AutoCAD 2018
         /// (<see cref="CadR12"/>), one that cannot be and was written without the HEADER or BLOCKS section,
         /// the tables LTYPE, LAYER, STYLE, APPID or DIMSTYLE, or the dimension style Standard is given them, and the header
-        /// values left out are AutoCAD's own (<see cref="CadHeaderDefaults"/>); the periodic and planar flags of its splines
+        /// values left out are AutoCAD's own (<see cref="CadHeaderDefaults"/>); the planar flags of its splines
         /// are settled (<see cref="CadSplines"/>). Open, RECOVER and a new drawing from a template read a DXF through it.
         /// </summary>
         /// <param name="database">The drawing just read.</param>

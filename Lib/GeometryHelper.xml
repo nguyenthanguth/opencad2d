@@ -47991,6 +47991,13 @@
         <member name="M:GeometryHelper.Dwg.DwgDrawing.IsChanged(GeometryHelper.Dwg.DwgRecord)">
             <summary>Whether a table has been changed since the drawing was read.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.MakeChangedContents">
+            <summary>
+            Lets no TABLECONTENT of a changed table go as the DWG it was read from held it: one the reader could not read, as of
+            a table with a block that has attributes in a cell, is made anew of the table's groups. AutoCAD 2021 draws a table by
+            this content, so that every edit of such a table was lost in a DWG written in its own version.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.DropUnusedAnonymousBlocks(System.Collections.Generic.ICollection{System.UInt64})">
             <summary>
             Leaves out the anonymous blocks nothing names, as AutoCAD 2021 leaves them out of a DWG it saves (and keeps them
@@ -50663,6 +50670,12 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Points(GeometryHelper.Dwg.DwgGroups,System.Int32)">
             <summary>The points of <paramref name="code"/> in the order of the record, each its x, then the y and z that follow it.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TryPeriodicForm(System.Int32,System.Int32,System.Collections.Generic.List{System.String}@,System.Collections.Generic.List{System.Double[]}@,System.Collections.Generic.List{System.String}@)">
+            <summary>
+            Puts a spline that is periodic into the periodic form, the knots and control points of one period; true for one
+            that stands in it already. False, nothing changed, for a spline that is not periodic.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TryEvaluateFitFromKnots(System.Int32,System.Collections.Generic.List{System.String},System.Collections.Generic.List{System.Double[]},System.Double,System.Int32,System.Boolean,System.Boolean,System.Collections.Generic.List{System.Double[]}@,System.Double[]@,System.Double[]@)">
             <summary>
             Evaluates a FitByKnots spline (flag 1024 without explicit 11 fit points) at its distinct domain knots by reusing
@@ -51097,6 +51110,14 @@
             the first the title and the second the header unless the table style suppresses them.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TakeWholeCells(GeometryHelper.Dwg.DwgTableContent,GeometryHelper.Dwg.DwgTableContent)">
+            <summary>
+            Gives back to the cells made of the groups what these hold as a block alone: the contents of a cell of several, which
+            AutoCAD 2021 writes in the groups as a block cell naming an anonymous block of them. The cells are taken in their
+            order, so that rows and columns put in or taken out elsewhere move none; where one of them is gone or a new one has
+            come, the groups stand.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TakeStyles(GeometryHelper.Dwg.DwgTableContent,GeometryHelper.Dwg.DwgTableContent,System.Collections.Generic.HashSet{System.Int32})">
             <summary>
             What the groups of R2007 cannot hold, from the TABLECONTENT AutoCAD keeps for the table's round trip, as AutoCAD
@@ -51258,6 +51279,9 @@
             the groups give what the content would give there (<see cref="M:GeometryHelper.Dwg.DwgObjectWriter.Gives(GeometryHelper.Dwg.DwgObjectWriter.Side[][][],GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32,System.Int32,System.Int32,System.Boolean)"/>).
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.IsAnonymousBlock(System.UInt64)">
+            <summary>Whether a handle names a block record whose name is an anonymous one, <c>*U4</c> and the like.</summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SameValue(GeometryHelper.Dwg.DwgTableCell,GeometryHelper.Dwg.DwgCellValue,GeometryHelper.Dwg.DwgCellValue)">
             <summary>
             Whether a value of the content is that of the groups. Where the groups hold a text, the words shown are compared: in
@@ -51270,11 +51294,19 @@
             compare: the checksum of its words, which AutoCAD keeps beside it to know a cell changed since, tells.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SameLook(GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32,GeometryHelper.Dwg.DwgTableCell)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SameLook(GeometryHelper.Dwg.DwgTableContent,System.Int32,System.Int32,GeometryHelper.Dwg.DwgTableCell,System.Collections.Generic.Dictionary{System.Int32,GeometryHelper.Dwg.DwgCellStyle})">
             <summary>
             Whether the alignment, fill, colour, text style, text height, turn and block's scale a cell gives in the groups are the
             content's: the cell's own there, or its row's, its column's or the table's; and whether no look of the content's own
-            format is gone from the groups, taken back since.
+            format is gone from the groups, taken back since. A cell given the style of the table's title or header where it
+            stands in another row takes its looks from that row style of the table style, which the content does not repeat.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.SameColour(System.Int32,System.Int32)">
+            <summary>
+            Whether a colour of the content is that of the groups. A drawing of R2000, read or written, holds in one of the two
+            the index nearest a true colour of the other: a cell filled 200,10,20 read as changed, so that its content was made
+            anew from the groups and its second content lost. A table changed here is not asked.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WordsOf(GeometryHelper.Dwg.DwgCellValue)">
@@ -51364,23 +51396,24 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.EntryOf(GeometryHelper.Dwg.DwgRecord,System.Int32,System.String)">
             <summary>The record named by the 360 after the group of <paramref name="code"/> that holds <paramref name="name"/>.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.ContentOfDxf(GeometryHelper.Dwg.DwgRecord,System.Boolean)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.ContentOfDxf(GeometryHelper.Dwg.DwgRecord)">
             <summary>
             The content of a TABLECONTENT from its DXF, the mirror of the reader's: its columns, rows, cells with their values,
             formats and custom data, its own cell style, merged ranges and table style. Null where it holds what no test drawing
             has shown (attributes of a block, a cell's geometry) or its groups are not of that order.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.CellOfDxf(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.Boolean)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.CellOfDxf(GeometryHelper.Dwg.DwgObjectWriter.Cursor)">
             <summary>A cell of a TABLECONTENT from its DXF: its linked part with its contents, its format and its style.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.CustomDataOf(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.String,GeometryHelper.Dwg.DwgCellValue}},System.Boolean)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.CustomDataOf(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.String,GeometryHelper.Dwg.DwgCellValue}})">
             <summary>Custom data from DXF: <c>CUSTOMDATA</c>, its count, then each item its name and its value.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.ValueOf(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.Boolean)">
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.ValueOf(GeometryHelper.Dwg.DwgObjectWriter.Cursor)">
             <summary>
-            A value from DXF, from its flags (93) to <c>ACVALUE_END</c>; where <paramref name="old"/> is set (a TABLECONTENT
-            written for R2004 or before) the type and the value alone, as the DXF of those versions holds a value.
+            A value from DXF, from its flags (93) to <c>ACVALUE_END</c>; where it has no flags, as a TABLECONTENT of a file of
+            R2004 or before holds one, the type and the value alone. The record tells which, not the version being written: a
+            drawing of R2000 written as R2018 keeps its records' form.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.ReadCellValuePayload(GeometryHelper.Dwg.DwgObjectWriter.Cursor,GeometryHelper.Dwg.DwgCellValue)">
@@ -51617,6 +51650,13 @@
         </member>
         <member name="F:GeometryHelper.Dwg.DwgRawObject.Variable">
             <summary>For an ACDBASSOCVARIABLE: its name, which no other of its network is to be given. Null for every other object.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRawObject.Content">
+            <summary>
+            What was read of a TABLECONTENT kept as the file holds it, with what the DXF of the read cannot say, as the
+            attributes of a block in a cell: the content made anew of a changed table takes its cells of several contents, its
+            attributes and its looks from it.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgRawObject.OwnedBy(System.UInt64)">
             <summary>The same object owned by another record, as an entity that goes to another block.</summary>
@@ -51983,6 +52023,9 @@
         </member>
         <member name="F:GeometryHelper.Dwg.DwgRecord.Raw">
             <summary>Of an object read from a DWG whose class is not read: what is written of it, in place of groups; null for any other.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgRecord.LeftContent">
+            <summary>The content of a TABLECONTENT whose raw object was let go (<see cref="F:GeometryHelper.Dwg.DwgRawObject.Content"/>).</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgRecord.Records">
             <summary>Of a TABLE record of the TABLES section: the records of the table.</summary>
@@ -52885,6 +52928,12 @@
         <member name="F:GeometryHelper.Dwg.DwgTableCell.StyleId">
             <summary>The cell style it takes, 0 for none.</summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgTableCell.Extent">
+            <summary>
+            The geometry AutoCAD keeps of a cell it has measured; null where it keeps none. One with the geometry of the
+            contents, which no drawing seen holds, is not kept here.
+            </summary>
+        </member>
         <member name="F:GeometryHelper.Dwg.DwgTableCell.Given">
             <summary>
             For a cell made from the groups of R2007: what they give of the edges its flags (172) hold, for each side (right,
@@ -52896,6 +52945,24 @@
             The colours of <see cref="F:GeometryHelper.Dwg.DwgTableCell.Given"/> that are true ones or of a book, by side, each as its one number and its name; null
             where the cell gives none, a side of an index alone 0.
             </summary>
+        </member>
+        <member name="T:GeometryHelper.Dwg.DwgCellExtent">
+            <summary>What <see cref="F:GeometryHelper.Dwg.DwgTableCell.Extent"/> holds: DXF's two 91, 40, 41 and 330 of a <c>TABLECELL</c>.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgCellExtent.Flag">
+            <summary>The flag, the first 91, not 0.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgCellExtent.Extra">
+            <summary>The second 91, 0 in the drawings seen.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgCellExtent.Width">
+            <summary>The width (40).</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgCellExtent.Height">
+            <summary>The height (41).</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgCellExtent.Handle">
+            <summary>The block record (330).</summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgCellContent">
             <summary>One content of a cell: a value (1), a field (2) or a block (4), with its format overrides.</summary>
@@ -59092,6 +59159,11 @@
             </summary>
             <param name="path">The path of the file.</param>
             <returns>The drawing, every byte of the file kept.</returns>
+            <remarks>
+            A SPLINE is read as AutoCAD 2021 reads it from a DXF: one in the periodic form is clamped at its seam, so that the
+            cubic of the points (0, 0), (30, 0), (30, 15) and (20, 15) with the knots 0, 30, 45, 55 and 80 takes 7 control points
+            and 11 knots, and a clamped record of the flag 2048 is not periodic.
+            </remarks>
             <exception cref="T:System.ArgumentNullException">Thrown when the path is null.</exception>
             <exception cref="T:System.FormatException">Thrown when the file is not a DXF, is binary, or is cut short, the message naming
             the line; or when its header names a code page that does not read each byte of ASCII as itself; as
@@ -59116,6 +59188,7 @@
             </summary>
             <param name="stream">The stream; it is read to its end and left open.</param>
             <returns>The drawing, every byte of it kept.</returns>
+            <remarks>Its records are read as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Open(System.String)"/> reads those of a file.</remarks>
             <exception cref="T:System.ArgumentNullException">Thrown when the stream is null.</exception>
             <exception cref="T:System.FormatException">Thrown when the file is not a DXF, is binary, or is cut short, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Open(System.String)"/> refuses it.</exception>
         </member>
@@ -59390,7 +59463,9 @@
             This is the drawing itself, not the file <see cref="M:GeometryHelper.Dxf.DxfDatabase.Save(System.String)"/> writes of it: a save adds what AutoCAD 2021 wants
             in a file and the drawing in the memory does not hold (the TABLECONTENT of a table made in code, a multiline attribute
             split into its ACAD_MLATT form before R2018) and leaves out the pointers to the objects of a DWG that were not read.
-            The text read again with <see cref="M:GeometryHelper.Dxf.DxfDatabase.Parse(System.String)"/> is the drawing as it is, which is what a copy of it wants. A
+            The text read again with <see cref="M:GeometryHelper.Dxf.DxfDatabase.Parse(System.String)"/> is the drawing as it is, which is what a copy of it wants: a
+            periodic spline is written in the periodic form, as a save writes it, its clamped record being one AutoCAD 2021 reads
+            as not periodic. A
             text written to a file by hand may also lack what AutoCAD 2021 opens a file with, where the file read lacked it:
             <see cref="M:GeometryHelper.Dxf.DxfDatabase.Save(System.String)"/> puts that in, this does not.
             </remarks>
@@ -62021,6 +62096,12 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the file is older than the version the variable came with.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the object is not an entry of the dictionary of this drawing.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.WithPeriodicSplines(GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            The file with each periodic spline in the periodic form, the one AutoCAD 2021 reads as periodic from a DXF, in a
+            copy; null where there is none. A drawing keeps such a spline clamped at its seam, as a DWG holds it.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.SaveState(System.IO.Stream,System.Threading.CancellationToken)">
             <summary>
             Writes the drawing as <see cref="M:GeometryHelper.Dxf.DxfDatabase.SaveState(System.IO.Stream)"/> does, giving it up with an
@@ -63988,6 +64069,14 @@
         <member name="M:GeometryHelper.Dxf.DxfDBObject.TakeRecordFrom(GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfItem,System.Double)">
             <summary>Gives the record of the object the data of the context that became its default, as AutoCAD 2021 rewrites it.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.DimensionKeptOfContext(GeometryHelper.Dxf.DxfItem,System.Boolean,System.Double)">
+            <summary>
+            Gives a dimension about to be taken out of annotation the picture block of a context, and what gives its record the
+            rest of what AutoCAD 2021 keeps of that context: at a scale other than the default's the words' place, turn and
+            whether they stand at their default one, and the points of its kind; its DIMSCALE becomes the drawing units of one
+            unit of the paper at the scale, 2 at 1:2.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.TakeHatchLines(GeometryHelper.Dxf.DxfItem)">
             <summary>The groups of a hatch context's pattern lines (43, 44, 45, 46 and 49 after its 78) replace those of the record, in order.</summary>
         </member>
@@ -64107,6 +64196,17 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDBObject.HasContexts">
             <summary>Whether the object may hold annotation contexts: it opens with an extension dictionary, or was copied with them.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.CurrentScaleKept">
+            <summary>
+            What writes into the record of an object, once it is out of annotation, what AutoCAD 2021 keeps of it: what it shows
+            at the scale CANNOSCALE names (1:1 in paper space), where it holds that scale, else at its default one (check G49).
+            Null where there is nothing to write. A TEXT or an MTEXT takes its place and sizes, a LEADER its vertices, a
+            HATCH the lines of its pattern, a multileader its context data and a dimension its picture, words and points; a
+            LEADER and a dimension take the DIMSCALE of the scale kept, a multileader the scale CANNOSCALE names as its own,
+            held or not.
+            </summary>
+            <remarks>A dimension is given its picture block at once, so that the pictures of the other scales are the ones erased.</remarks>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.ChangeLeaderContext(System.Action{System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3}})">
             <summary>
@@ -72946,7 +73046,7 @@
             block took 31 s to be given a length each, and 7 s so.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Solve(System.Collections.Generic.IDictionary{System.String,System.Double},System.Collections.Generic.IDictionary{System.String,GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.IReadOnlyList{System.String},GeometryHelper.Dxf.DxfBlockConstraints,System.Collections.Generic.ICollection{System.String})">
+        <member name="M:GeometryHelper.Dxf.DxfBlockConstraints.Solve(System.Collections.Generic.IDictionary{System.String,System.Double},System.Collections.Generic.IDictionary{System.String,GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.IReadOnlyList{System.String},GeometryHelper.Dxf.DxfBlockConstraints,System.Collections.Generic.ICollection{System.String},System.Boolean)">
             <summary>
             Solves the constraints at the values of the variables given, by name (letters of either case the same), the others
             at the values the network keeps, those of an expression worked out from it: null where no dimensional constraint
@@ -72960,6 +73060,9 @@
             <param name="from">The constraints the geometry is moved from, as AutoCAD 2021 moves it: those of the block, or of
             the anonymous block an INSERT places now (<see cref="M:GeometryHelper.Dxf.DxfBlockConstraints.Copy(GeometryHelper.Dxf.DxfBlockTableRecord,System.Collections.Generic.IReadOnlyDictionary{System.String,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.IReadOnlyDictionary{System.String,GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.IDictionary{System.String,System.Double},System.Collections.Generic.IReadOnlyDictionary{System.String,System.Object})"/>); null where the values set before are not known.</param>
             <param name="own">The variables whose parameters hold the block's own values: see <see cref="M:GeometryHelper.Dxf.DxfBlockConstraints.Snapped(System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.Dictionary{System.String,System.Double},System.Collections.Generic.ICollection{System.String})"/>.</param>
+            <param name="placed">Whether the values are an INSERT's. AutoCAD 2021 kept the parameter's base point there in 500
+            blocks with hung lines, 86 of which -PARAMETERS on the block itself draws about the other point: see
+            <c>Gives</c>.</param>
             <exception cref="T:System.NotSupportedException">Thrown when the constraints hold a node the library does not work out, an
             expression it does not evaluate, or cannot be met at the values.</exception>
         </member>
@@ -75445,7 +75548,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Solve(GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block,System.Collections.Generic.Dictionary{System.String,System.Double[]},System.Collections.Generic.Dictionary{System.String,System.Object},GeometryHelper.Dxf.DxfBlockTableRecord,System.Collections.Generic.List{System.String},GeometryHelper.Dxf.DxfBlockConstraints)">
             <summary>
             Solves the block's constraints at the distances its constraint parameters have now, as
-            <see cref="M:GeometryHelper.Dxf.DxfBlockConstraints.Solve(System.Collections.Generic.IDictionary{System.String,System.Double},System.Collections.Generic.IDictionary{System.String,GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.IReadOnlyList{System.String},GeometryHelper.Dxf.DxfBlockConstraints,System.Collections.Generic.ICollection{System.String})"/> says, before anything is written, its ties to the block's entities checked;
+            <see cref="M:GeometryHelper.Dxf.DxfBlockConstraints.Solve(System.Collections.Generic.IDictionary{System.String,System.Double},System.Collections.Generic.IDictionary{System.String,GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.IReadOnlyList{System.String},GeometryHelper.Dxf.DxfBlockConstraints,System.Collections.Generic.ICollection{System.String},System.Boolean)"/> says, before anything is written, its ties to the block's entities checked;
             each parameter given its two points as the solution places them. Null where every constraint parameter keeps the
             block's own distance, the copies then left as the block has them. The parameters being set are given by their
             nodes, in their order (<paramref name="set"/>), and the constraints the INSERT stands at as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.StandsAt(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block)"/>
@@ -76302,6 +76405,13 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.ByBaseY">
             <summary>The same for y (BaseYDelta).</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.FollowsFlip">
+            <summary>
+            Whether a move follows its point where a flip takes it: the action of a point parameter with Chain actions on,
+            held by a flip that mirrors nothing the move works on. AutoCAD 2021 ran it again at the flip: a point at (10, 8)
+            flipped about the x axis took a circle at (30, 8) to (30, -8). Without Chain actions the circle stays.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.BlockAction.Handle">
             <summary>The handle of the action's node, which a move that takes the action along lists among what it moves.</summary>
@@ -82226,6 +82336,29 @@
             and lineweight kept, the text standing as the file reads it from then on.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SplinesToRead(System.Boolean,System.Boolean@)">
+            <summary>
+            The handles of the SPLINEs of a file just read in the periodic form; where <paramref name="asFile"/>, also those
+            AutoCAD 2021 reads otherwise than their records say, as <see cref="M:GeometryHelper.Dxf.DxfFile.IsSplineToRead(GeometryHelper.Dxf.DxfItem,System.Boolean)"/> tells them.
+            <paramref name="unnamed"/> says that one of them has no handle, as a file of another program's may have none. The
+            records are read as they stand, no item made of any.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.IsSplineToRead(GeometryHelper.Dxf.DxfItem,System.Boolean)">
+            <summary>
+            Whether a SPLINE is to be read otherwise than its record stands: one in the periodic form; and where
+            <paramref name="asFile"/>, one of the flag 2048, one with flags of fit data and no fit points, and one of control
+            points whose flag 8 is not the one their heights suggest: all in one height and not flagged, or flagged and not all
+            in one height. A spline in space not flagged is left as it stands: a tilted plane is not looked for, which costs the
+            parsing of every spline in space.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PeriodicSplines(System.Boolean@)">
+            <summary>
+            The handles of the SPLINEs of the flag 2048, those a DXF may have to hold in the periodic form;
+            <paramref name="unnamed"/> says that one of them has no handle.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.JoinedImage">
             <summary>The records of a piece as they stand joined with those of its neighbours in one array, which is never changed.</summary>
         </member>
@@ -84403,6 +84536,9 @@
         <member name="M:GeometryHelper.Dxf.DxfNurbs.HasPeriodicForm">
             <summary>Whether the spline, clamped at its ends, has a periodic form, as <see cref="M:GeometryHelper.Dxf.DxfNurbsEdit.IsPeriodicForm(System.Int32,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Double[]})"/> reads one.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfNurbs.TryPeriodicForm(System.Collections.Generic.List{System.Double}@,System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3}@,System.Collections.Generic.List{System.Double}@)">
+            <summary>The periodic form of the spline, as <see cref="M:GeometryHelper.Dxf.DxfNurbsEdit.TryPeriodicForm(System.Int32,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Double[]},System.Collections.Generic.List{System.Double}@,System.Collections.Generic.List{System.Double[]}@)"/> gives it.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfNurbs.Evaluate(System.Double,GeometryHelper.Geometry.GeoPoint3@,GeometryHelper.Geometry.GeoVector3@,GeometryHelper.Geometry.GeoVector3@)">
             <summary>The point, first and second derivatives by the parameter at a parameter of the domain.</summary>
         </member>
@@ -84507,6 +84643,25 @@
             Makes the knots of a spline clamped over its domain, the curve kept: the knot at each end of the domain (that of index
             degree and that of index count of the points) raised to the degree, and the knots and points outside it dropped. A
             spline clamped already is left as it is.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.IsPeriodicFormRecord(System.Int32,System.Collections.Generic.List{System.Double},System.Int32,System.Int32)">
+            <summary>
+            Whether a record is in the periodic form: a knot for each control point of one period and one for its end, three
+            points or more, the knots rising from the first to the last, and weights for every point or none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.ClampPeriodic(System.Int32,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Double[]},System.Collections.Generic.List{System.Double}@,System.Collections.Generic.List{System.Double[]}@)">
+            <summary>
+            The periodic form clamped at its seam: the knots and points of the curve a degree before and after one period,
+            clamped at the period's ends. The point k of them is the point (k - degree) of the period, as AutoCAD 2021 clamped
+            its periodic splines.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.TryPeriodicForm(System.Int32,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Double[]},System.Collections.Generic.List{System.Double}@,System.Collections.Generic.List{System.Double[]}@)">
+            <summary>
+            The periodic form of a curve clamped at both ends that has one (<see cref="M:GeometryHelper.Dxf.DxfNurbsEdit.IsPeriodicForm(System.Int32,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Double[]})"/>):
+            the knots of one period and its control points, those <see cref="M:GeometryHelper.Dxf.DxfNurbsEdit.ClampPeriodic(System.Int32,System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Double[]},System.Collections.Generic.List{System.Double}@,System.Collections.Generic.List{System.Double[]}@)"/> gives the curve back from.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfNurbsEdit.Reverse(System.Collections.Generic.List{System.Double},System.Collections.Generic.List{System.Double[]})">
@@ -92666,6 +92821,13 @@
             default's scale: the definition 3 high filled where 1:2 is the default writes 40 6.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.KeptOfContext(GeometryHelper.Dxf.DxfItem,System.Double)">
+            <summary>
+            What gives the record the point, the second point, the angle and the height of the context given, whose height is
+            the record's multiplied by the factor: the context is read now, the record written when the action is called, once
+            the text is out of annotation.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.ContextsMoved(GeometryHelper.Geometry.GeoTransform3,System.Boolean)">
             <summary>
             The contexts as a transformation carries them, each with its new numbers, as <see cref="T:GeometryHelper.Dxf.DxfDBText.ContextText"/> numbers them,
@@ -97307,7 +97469,8 @@
             its middle in the normal style gives 14, the three lines that cross the circle broken in two. The parts run pattern
             line by pattern line, then by the index of the line from the base point, the least first, then along the line, each
             from its start along the angle of its pattern line. Where a loop is flagged <see cref="F:GeometryHelper.Dxf.DxfHatchLoopTypes.NotClosed"/>, or
-            an end of one of its curves meets no other's, a line with an odd count of crossings leaves the middle one out, as
+            an end of one of its curves meets no other's, a line through the end of an edge is counted as AutoCAD 2021 counts it,
+            not at all at the point of a V, and a line with an odd count of crossings leaves the middle one out, as
             AutoCAD 2021 does: over a rectangle from 0 to 400 with loose lines across it at 50, 90 and 150, it is drawn from 0 to
             50 and from 150 to 400.
             </summary>
@@ -97486,7 +97649,8 @@
             that meet (<see cref="M:GeometryHelper.Dxf.DxfHatch.Stretches.Meet(System.Double)"/>) joined within one loop, not from one loop into another nor across a slit; the parts of each stretch
             counted, one that gives none not kept. Where a loop is flagged not closed or is loose
             and a line has an odd count of crossings, the middle one is left out, as AutoCAD 2021 draws it, and a line through the
-            end of an edge crosses it as <see cref="M:GeometryHelper.Dxf.DxfHatch.Stretches.CrossLoose(System.Collections.Generic.List{GeometryHelper.Dxf.DxfHatch.Stretches.Piece},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int64,System.Double}})"/> says.
+            end of an edge crosses it as <see cref="M:GeometryHelper.Dxf.DxfHatch.Stretches.CrossLoose(System.Collections.Generic.List{GeometryHelper.Dxf.DxfHatch.Stretches.Piece},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int64,System.Double}})"/> says: across all the loops where one is flagged, within
+            each loop where one is loose alone, so that two squares side by side stay two.
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown, before they are worked out, when the crossings would be more than
             32 000 000, which holds them to half a gigabyte, or a line's index is past 2^52, where the next index is no other
@@ -99041,6 +99205,14 @@
             <exception cref="T:System.ArgumentException">Thrown when it takes the plane of the leader to no plane.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the leader is erased.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfLeader.KeptOfContext(GeometryHelper.Dxf.DxfItem,System.Boolean,System.Double)">
+            <summary>
+            What gives the record of a LEADER, once it is out of annotation, what AutoCAD 2021 keeps of the context given: at a
+            scale other than the default's its vertices, direction (211), offsets (212, 213) and side of the hook line (74), and
+            its DIMSCALE made the drawing units of one unit of the paper at the scale, its sizes kept. A context lists no
+            vertex for the start of a hook line: that vertex goes as the last one does. The context is read now.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfLeader.Vertices">
             <summary>The vertices, in the world.</summary>
         </member>
@@ -99809,6 +99981,13 @@
             Replaces the context data of the record (the groups between <c>CONTEXT_DATA{</c> and its closing brace) by the groups
             of the context of a scale that has become the default, as AutoCAD 2021 rewrites the record when the default scale is
             deleted; the groups before and after it are kept.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMLeader.KeptOfContext(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Double)">
+            <summary>
+            What gives the record of a multileader, once it is out of annotation, what AutoCAD 2021 keeps: the context data
+            given, where the scale kept is not the one the record holds, and the factor given as its scale (group 40 of the
+            context data and 45 of the record), marked as overriding the style where it is not one.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMLeader.#ctor">
@@ -103196,10 +103375,13 @@
             where it is in none, as AutoCAD 2021 writes them.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfMText.KeepContextColumns(GeometryHelper.Dxf.DxfItem)">
+        <member name="M:GeometryHelper.Dxf.DxfMText.KeptOfContext(GeometryHelper.Dxf.DxfItem,System.Boolean,System.Double)">
             <summary>
-            Gives an MTEXT about to be taken out of annotation the columns of its default context in its record, where the
-            record holds none, so that they stay.
+            What gives the record of an MTEXT, once it is out of annotation, what AutoCAD 2021 keeps of it, that of the context
+            given: its columns, and at a scale other than the default's its location, direction, width and attachment, its text
+            height and defined height multiplied by the factor (check G49). The context is read now, the record written when the
+            action is called. Of the default's context only the columns are written, where the record's are another scale's: AutoCAD
+            2021 left in the record of a text of 1:1 and 1:2, saved at 1:2, the columns of 1:2.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfMText.HasColumnsInContextAlone">
@@ -108093,6 +108275,9 @@
             reads no period from it: its periodic cubic of 70 3115 is periodic, its closed cubic of 70 11 is not, and either is
             the other with the flag 2048 alone taken out or put in (its 17-h). Its 2059 with the control point 1 moved down by 5,
             or the point 5 up by 5, a corner at the seam, is not periodic (17-n, 17-o).
+            Those are records as the drawing holds them: of a DXF, AutoCAD reads a clamped record as not periodic and its
+            periodic form, a knot for each control point of one period and one for its end, as periodic, and so the library
+            reads and writes it.
             </summary>
             <value>
             The seam is read as AutoCAD's periodic form is made: the curve clamped at its ends, then unclamped at its start and at
@@ -108588,6 +108773,25 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.Point(System.Int32,GeometryHelper.Geometry.GeoPoint3,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.String)">
             <summary>The groups of a point of a code, those of a point it was kept where a coordinate is the same to the bit.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.ReadRecord(System.Boolean)">
+            <summary>
+            Takes the record as the drawing holds a spline. A record of N control points and N + 1 knots with the flag 2, the
+            periodic form a DXF and a DWG hold a periodic spline in, is clamped at its seam and flagged 2048, as AutoCAD 2021
+            holds it: the cubic of the points (0, 0), (30, 0), (30, 15) and (20, 15) with the knots 0, 30, 45, 55 and 80 takes 7
+            control points and 11 knots. Where <paramref name="asFile"/>, the record of a DXF is taken as AutoCAD reads it: a
+            clamped record loses the flag 2048, its own periodic splines saved to a DXF being read as not periodic; with no fit
+            points, a record flagged 1024 has the fit points at its knots (the flag 256) and the flags 32, 64 and 128 of fit
+            data go; and the flags 8 and 16 and the normal are worked out from the points.
+            True where the record was in the periodic form and is now clamped.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.WritePeriodicForm">
+            <summary>
+            Writes a periodic spline in the periodic form, the control points of one period and a knot for each and one for its
+            end, the flags 1 and 2 set: the form AutoCAD 2021 reads as periodic from a DXF, its clamped record it reads as not.
+            False, nothing written, where the spline is not periodic or has fit points.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfSpline.NurbsData">
             <summary>
@@ -110902,6 +111106,13 @@
             <see cref="M:GeometryHelper.Dxf.DxfTable.InheritedKind(System.String)"/>, 4 for one of a block or a field) with the format of the other's content
             (FORMATTEDCELLCONTENT), else no content; the other's format (FORMATTEDTABLEDATACELL), its margins and lines, as it
             stands. A cell of no format in the form AutoCAD writes gives a cell of no content (<see cref="M:GeometryHelper.Dxf.DxfTable.CellGroups(System.String)"/>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.ValuesBeforeR2007(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
+            <summary>
+            Writes each value of a cell's groups that has its flags (93) as a drawing before R2007 holds one: its kind (90) and
+            its data, without the flags, the unit, the format, the text shown and <c>ACVALUE_END</c>. A value of no data is
+            given that of nothing of its kind. Values written so already are left.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.RowTail(System.String,System.String)">

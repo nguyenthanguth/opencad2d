@@ -10,6 +10,14 @@ showed the layout). A tab dragged and dropped back on itself shows its layout to
 **CHANGED.** A `command` in a routine writes its prompts as AutoCAD 2021: a get function or `princ` among the arguments
 follows the prompt on its line (`Specify first point: PA: 30,1`).
 
+**FIXED.** A periodic spline stays periodic through U, REDO, COPYCLIP and PASTECLIP, OOPS and the Block Editor, one of fit
+points too, and a list in the periodic form given to `entmake` or `entmod` makes one.
+
+**CHANGED.** `entmod` of a periodic spline gives it as not periodic, as AutoCAD 2021 does.
+
+**FIXED.** A table of a DWG AutoCAD made, with a block with attributes in a cell, keeps what was edited in it when the drawing
+is saved in its own version: the file held the table as it was before.
+
 **BREAKING.** A routine takes `command` by its name alone, as AutoCAD 2021:
 `vl-catch-all-apply`, `vl-some`, `vl-sort` and the other `vl-` list functions answer `bad order function: COMMAND`,
 `(setq f command) (f)` is `cannot apply special form: COMMAND`, and `(apply command ...)` with the function's value is

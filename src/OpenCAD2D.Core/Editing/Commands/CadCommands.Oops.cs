@@ -102,7 +102,7 @@ namespace OpenCAD2D
             {
                 if (_data != null)
                 {
-                    before = DxfDatabase.Parse(_data.Drawing);
+                    before = DxfDatabase.ParseState(_data.Drawing);
                     List<DxfEntity> held = Held(before);
 
                     if (held.Count != _handles.Count)
@@ -131,7 +131,7 @@ namespace OpenCAD2D
                 }
 
                 byte[] bytes = _before.Bytes.Unpack();
-                DxfDatabase opened = DxfDatabase.Open(bytes, bytes.Length);
+                DxfDatabase opened = DxfDatabase.OpenState(bytes, bytes.Length);
                 Keep(() => opened.Insunits = _insunits, opened.Insunits != _insunits);
                 before = opened;
                 var entities = new List<DxfEntity>(handles.Count);

@@ -258,7 +258,7 @@ namespace OpenCAD2D
 
             stop.ThrowIfCancellationRequested();
             byte[] bytes = latin.GetBytes(made.ToString());
-            DxfDatabase read = DxfDatabase.Open(bytes, bytes.Length, stop);
+            DxfDatabase read = DxfDatabase.OpenState(bytes, bytes.Length, stop);
 
             // The drawing is of the file it was read from: an external reference beside it is looked for there.
             read.Filename = database.Filename;

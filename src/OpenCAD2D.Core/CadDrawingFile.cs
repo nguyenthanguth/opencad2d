@@ -564,7 +564,7 @@ namespace OpenCAD2D
             {
                 database.SaveState(state);
                 state.Position = 0;
-                DxfDatabase copy = DxfDatabase.Open(state);
+                DxfDatabase copy = DxfDatabase.OpenState(state);
                 copy.CarryUnread(database);
                 return copy;
             }
@@ -573,7 +573,7 @@ namespace OpenCAD2D
         // The drawing read from a text of it, with what the program holds of it beside its text.
         private static DxfDatabase CopyOf(DxfDatabase database, string text)
         {
-            DxfDatabase copy = DxfDatabase.Parse(text);
+            DxfDatabase copy = DxfDatabase.ParseState(text);
             copy.CarryUnread(database);
             return Held(copy, database);
         }
