@@ -13,7 +13,11 @@ waited for, up to 3 seconds by a command. Typed SAVE, SAVEAS and QSAVE, opening 
 window and the hatch pattern folders go the same way.
 
 **NEW.** A plot whose plot style table is on a server that has not answered says so and what it uses instead: on the
-command line, in the Plot dialog, in PUBLISH's report, and as `warning` of each page a plot by Remote or MCP answers.
+command line, in the Plot dialog, in PUBLISH's report, and as `warning` of each page a plot by Remote, MCP or Python
+answers; it says so too where a table may lie beside a drawing whose folder has not answered.
+
+**BREAKING.** Python: `PlotInfo`, what `layout.plot_pdf` gives, has a fifth name, `warning`: code that takes it apart into
+four (`file, sheet, scale, area = ...`) takes five, or reads `info.scale` by name.
 
 **CHANGED.** GCTANGENT of two segments, or a segment and an arc, that do not touch moves what AutoCAD 2021 moves: the
 object picked second goes as it is (a line along its normal, an arc or circle along the line of centres), and of two
@@ -21,8 +25,11 @@ neighbouring segments of a polyline the one picked first keeps its place, the ve
 they touch. Neighbouring segments were refused before, and others could jump to the far side. Two circles or arcs of one
 radius come to lie on each other, and a pick of another object, as a spline, is refused in AutoCAD's words.
 
-**CHANGED.** Esc stops EXPLODE, XPLODE, BURST, JOIN, JUSTIFYTEXT and PEDIT (Join, Width and its other options, and the conversion of lines
-to polylines): the drawing is as before the command, with nothing to undo.
+**CHANGED.** Esc stops EXPLODE, XPLODE, BURST, JOIN, JUSTIFYTEXT, TXT2MTXT and PEDIT (Join, Width and its other
+options, and the conversion of lines to polylines): the drawing is as before the command, with nothing to undo.
+
+**FIXED.** TXT2MTXT and JUSTIFYTEXT of many texts no longer slow down with the square of their count: 100 000 texts
+combined by TXT2MTXT in 2 s, not 30; 40 000 justified in 3 s, not 7.
 
 **FIXED.** Esc while an old drawing with no handles is opened is heard at once: a drawing of 1 000 000 lines of R12 could
 go on for 2 seconds more.

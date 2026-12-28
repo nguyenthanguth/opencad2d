@@ -38,17 +38,19 @@ namespace OpenCAD2D.UnitTest
         }
 
         // From here the folder is a server's that does not answer before so long.
-        private void Silence(int answersAfter = 60000)
+        private void Silence(int answersAfter = 60000) => Silence(new[] { _share }, answersAfter);
+
+        // As above, for several folders, each a server of its own.
+        private void Silence(string[] shares, int answersAfter = 60000)
         {
             _slow = answersAfter;
             Func<string, string> serverOf = _serverOf;
             Func<string, bool> reach = _reach;
-            string share = _share;
             CadShareProbe.Shared.ServerOf = path =>
-                path.StartsWith(share, StringComparison.OrdinalIgnoreCase) ? share : serverOf(path);
+                shares.FirstOrDefault(s => path.StartsWith(s, StringComparison.OrdinalIgnoreCase)) ?? serverOf(path);
             CadShareProbe.Shared.Reach = server =>
             {
-                if (server != share)
+                if (!shares.Contains(server))
                 {
                     return reach(server);
                 }
@@ -56,6 +58,116 @@ namespace OpenCAD2D.UnitTest
                 _answer.Wait(_slow);
                 return true;
             };
+        }
+
+        // A table that plots every colour red.
+        private static void RedTable(string folder, string name)
+        {
+            CadPlotStyleSheet sheet = CadPlotStyleSheet.NewColorDependent();
+
+            foreach (CadPlotStyle style in sheet.Styles)
+            {
+                style.Rgb = 0xFF0000;
+            }
+
+            sheet.Save(Path.Combine(folder, name));
+        }
+
+        // A drawing saved in a folder of its own, with a plot style folder of its own.
+        private CadDocument Drawing(out string beside, out string styles)
+        {
+            beside = Path.Combine(_folder, "drawings");
+            styles = Path.Combine(_folder, "styles");
+            Directory.CreateDirectory(beside);
+            CadPlotStyleFolder.EnsureBuiltIns(styles);
+            CadDocument document = Blank();
+            document.SaveAs(Path.Combine(beside, "plan.dxf"));
+            document.PlotStyleFolder = styles;
+            return document;
+        }
+
+        [Fact]
+        public void ATableBesideTheDrawing_IsUsedAndSaidSo_WhereThePlotStyleFolderIsSilent()
+        {
+            CadDocument document = Drawing(out string beside, out string styles);
+            RedTable(beside, "site.ctb");
+            Silence(new[] { styles });
+
+            CadPlotStyleResolver resolver = CadPlotStyleResolver.Create(document, "site.ctb");
+
+            Assert.Equal(0xFF0000, resolver.PlottedColor(0x0000FF));
+            Assert.Equal(
+                "The plot style table site.ctb is not read: The server "
+                    + styles
+                    + " has not answered yet. The table of that name beside the drawing is used.",
+                resolver.Warning
+            );
+        }
+
+        [Fact]
+        public void ADrawingsFolderThatIsSilent_IsSaidWhereThePlotStyleFolderLacksTheTable()
+        {
+            CadDocument document = Drawing(out string beside, out string styles);
+            RedTable(beside, "site.ctb");
+            RedTable(styles, "mine.ctb");
+            Silence(new[] { beside });
+
+            // The table of the plot style folder is read, and the drawing's folder not asked about.
+            Assert.Null(CadPlotStyleResolver.Create(document, "mine.ctb").Warning);
+            Assert.Equal(
+                "The plot style table site.ctb is not read: The server "
+                    + beside
+                    + " has not answered yet. The plot is made without it.",
+                CadPlotStyleResolver.Create(document, "site.ctb").Warning
+            );
+            Assert.Null(CadPlotStyleResolver.Create(document, "monochrome.ctb").Warning);
+        }
+
+        [Fact]
+        public void BothFoldersSilent_AreSaidByTheFirstAsked()
+        {
+            CadDocument document = Drawing(out string beside, out string styles);
+            RedTable(beside, "site.ctb");
+            Silence(new[] { beside, styles });
+
+            Assert.Equal(
+                "The plot style table site.ctb is not read: The server "
+                    + styles
+                    + " has not answered yet. The plot is made without it.",
+                CadPlotStyleResolver.Create(document, "site.ctb").Warning
+            );
+            Assert.EndsWith(
+                " The built-in table of that name is used.",
+                CadPlotStyleResolver.Create(document, "monochrome.ctb").Warning
+            );
+        }
+
+        [Fact]
+        public void QsaveOfADrawingWhoseShareIsSilent_SaysSoAndWritesNothing()
+        {
+            string file = Path.Combine(_share, "a.dwg");
+            CadDocument document = Blank();
+            document.SaveAs(file);
+            byte[] before = File.ReadAllBytes(file);
+            CadCommandSession session = Session(document);
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Silence();
+
+            Run(session, "QSAVE");
+
+            Assert.Contains("Cannot save " + file + ": The server ", Said(session));
+            Assert.Equal(before, File.ReadAllBytes(file));
+        }
+
+        [Fact]
+        public void HatchPatternFoldersOfASilentShare_AreNotHandedToTheLibrary()
+        {
+            CadDocument document = Blank();
+            document.SupportFolders = new[] { _share };
+            Assert.Contains(_share, document.PatternSearchPath.Split(';'));
+            Silence();
+
+            Assert.DoesNotContain(_share, document.PatternSearchPath.Split(';'));
         }
 
         private static string Said(CadCommandSession session) =>

@@ -76,6 +76,8 @@ namespace OpenCAD2D
             meter.SetLimit(texts.Count);
 
             // Every box is measured before any text moves.
+            var pictures = new TextPictures();
+
             foreach (string handle in texts)
             {
                 meter.ThrowIfCancelled();
@@ -88,7 +90,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                TextFrame frame = FrameOf(c, entity);
+                TextFrame frame = FrameOf(c, entity, pictures);
 
                 if (frame == null)
                 {

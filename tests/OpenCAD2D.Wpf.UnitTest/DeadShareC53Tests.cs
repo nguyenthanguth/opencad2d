@@ -130,6 +130,90 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
+        private string Drawing(string folder)
+        {
+            string file = Path.Combine(folder, "a.dwg");
+            CadDocument.From(CadTemplate.CreateMetric(), "a").SaveAs(file);
+            return file;
+        }
+
+        // A drawing whose Model space plots by a table of a plot style folder that does not answer.
+        private CadDocument ByASilentTable(out string file)
+        {
+            file = Path.Combine(_folder, "site.dxf");
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "site");
+            CadSpace space = document.ModelSpace;
+            CadPlotSettings settings = CadPlotSettings.Read(document, space);
+            settings.StyleSheet = "company.ctb";
+            Assert.True(settings.ApplyTo(document, space).Succeeded);
+            document.SaveAs(file);
+            document.PlotStyleFolder = _share;
+            Silence(_share);
+            return document;
+        }
+
+        [Fact]
+        public void OpenOfADrawingOnASilentShare_SaysSo()
+        {
+            string file = Drawing(_share);
+            MainViewModel model = Model();
+            Silence(_share);
+
+            Assert.False(model.Open(file));
+
+            Assert.Contains("Cannot open " + file + ": The server ", Said(model));
+        }
+
+        [Fact]
+        public void ADrawingDroppedFromASilentShare_IsSaidNotOpened()
+        {
+            string file = Drawing(_share);
+            MainViewModel model = Model();
+            model.NewDrawing();
+            Silence(_share);
+
+            model.DropFiles(new[] { file });
+
+            Assert.Contains("a.dwg was not opened. The server ", Said(model));
+            Assert.Empty(model.Document.ModelSpace.Block);
+        }
+
+        [Fact]
+        public void ThePlotDialogsNote_SaysTheTableIsNotRead()
+        {
+            CadDocument document = ByASilentTable(out _);
+            var job = new CadPlotJob(
+                document.ModelSpace,
+                CadPlotSettings.Read(document, document.ModelSpace),
+                DisplayBox.Empty,
+                null
+            );
+            var dialog = new PlotDialogViewModel(document, job, false, new IPlotPrinter[0]);
+
+            Assert.Equal(
+                "The plot style table company.ctb is not read: The server "
+                    + _share
+                    + " has not answered yet. The plot is made without it.",
+                dialog.StyleNote
+            );
+        }
+
+        [Fact]
+        public void PublishWithATableOfASilentShare_SaysSoForTheSheet()
+        {
+            CadDocument current = ByASilentTable(out string site);
+            var list = new CadPublishList(current);
+            list.Options.IncludeLayouts = false;
+            list.Options.FileName = Path.Combine(_folder, "set.pdf");
+            list.AddDrawing(site, out string problem);
+            Assert.Null(problem);
+
+            CadPublishResult result = CadPublisher.Publish(list, null);
+
+            Assert.Contains(result.Messages, m => m.Contains("company.ctb is not read: The server "));
+            Assert.DoesNotContain(result.Messages, m => m.Contains("is not in the plot style folder"));
+        }
+
         [Fact]
         public void ASheetSetOnASilentShare_IsNotOpened()
         {

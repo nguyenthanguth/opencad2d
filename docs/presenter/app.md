@@ -544,8 +544,14 @@ A network share that no longer answers is not waited for the 20 seconds or so Wi
 asked on a thread of its own: a menu or a dialog waits half a second for it, a command that reads a file 3 seconds, and
 what lies on it then counts as absent, said as "The server \\\\plans\\drawings has not answered yet." This goes for QNEW's
 and NEW's template, -LINETYPE Load, plot style tables, GETFILED's starting folder, files dropped on APPLOAD, external
-references, sheet sets and their drawings, and the list of a drawing's folder. While the server is silent no second
+references, sheet sets and their drawings, the list of a drawing's folder, typed SAVE, SAVEAS and QSAVE, opening a
+drawing, a drawing dropped on the window and the folders of hatch patterns. While the server is silent no second
 question is sent; a server that answers, however late, is asked again after 10 seconds.
+
+A plot whose plot style table is not read for this says so and what it uses instead (another table of the name, the
+built-in one, the one beside the drawing, or none): on the command line, in the Plot dialog, in PUBLISH's report and as
+`warning` of each page a plot by Remote, MCP or Python answers. It says so too where the plot style folder has no table
+of the name and the drawing's folder, where one may lie, has not answered.
 
 ## Drawings in use and read-only drawings
 
@@ -619,7 +625,7 @@ greys the bar, and the panel goes when the work has ended, after half a second a
 | Work | Esc leaves |
 |---|---|
 | OVERKILL, PURGE, DATAEXTRACTION | the drawing as before; no edit |
-| EXPLODE, XPLODE, BURST, JOIN, JUSTIFYTEXT, PEDIT | the drawing as before; no edit |
+| EXPLODE, XPLODE, BURST, JOIN, JUSTIFYTEXT, PEDIT, TXT2MTXT | the drawing as before; no edit |
 | HATCH, -HATCH, BOUNDARY and SUPERHATCH, while the boundary of a picked point is traced | nothing made |
 | REGEN | the drawing drawn as before |
 | AUDIT, RECOVER | the drawing, undo and redo as before; a stopped RECOVER opens nothing. Both show their percent; an AUDIT that has begun to fix is taken back once it has ended |

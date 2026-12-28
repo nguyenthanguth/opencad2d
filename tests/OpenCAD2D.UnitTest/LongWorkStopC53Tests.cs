@@ -9,7 +9,7 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// EXPLODE, XPLODE, BURST, JOIN, JUSTIFYTEXT and PEDIT Multiple stopped at any of their moments leave the drawing and its undo list as before
+    /// EXPLODE, XPLODE, BURST, JOIN, JUSTIFYTEXT, PEDIT Multiple and TXT2MTXT stopped at any of their moments leave the drawing and its undo list as before
     /// them, and run whole they are one step of U.
     /// </summary>
     public class LongWorkStopC53Tests
@@ -82,6 +82,8 @@ namespace OpenCAD2D.UnitTest
                     return (Inserts(), d => new object[] { "XPLODE", All(d), Enter, "G", "E" });
                 case "JUSTIFYTEXT":
                     return (Texts(), d => new object[] { "JUSTIFYTEXT", All(d), Enter, "R" });
+                case "TXT2MTXT":
+                    return (Texts(), d => new object[] { "TXT2MTXT", All(d), Enter });
                 case "JOIN":
                     return (Chains(), d => new object[] { "JOIN", All(d), Enter });
                 case "PEDIT":
@@ -131,6 +133,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("JOIN")]
         [InlineData("JUSTIFYTEXT")]
         [InlineData("PEDIT")]
+        [InlineData("TXT2MTXT")]
         public void StoppedAtAnyMoment_TheDrawingIsAsBefore(string name)
         {
             (DxfDatabase database, Func<CadDocument, object[]> inputs) = Of(name);

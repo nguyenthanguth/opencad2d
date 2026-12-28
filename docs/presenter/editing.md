@@ -4816,7 +4816,8 @@ as they are): a line along its normal, an arc or circle along the line of centre
 polyline the one picked first keeps its line, or its centre, radius and far end, and the vertex they share goes to the
 point where they touch: of (100, 0) bulge 0.5, (140, 30), (170, 30), picked arc then line, the line goes up to y = 61.25,
 the vertex to (108.75, 61.25) and the bulge to 1.153. A line after such an arc, its far end fixed, turns about that end.
-Two segments that touch already, as the two corners of a rounded corner do, are taken as they stand. GCEQUAL keeps the start of a polyline segment
+Two segments that touch already, as the two corners of a rounded corner do, are taken as they stand. Two circles or arcs of
+one radius come to lie on each other, and a pick of another object, as a spline, is refused in AutoCAD's words. GCEQUAL keeps the start of a polyline segment
 picked second and runs its end along it. GCTANGENT keeps the radius of every circle and arc and moves the free
 object, the second picked, or the first where the second is fixed: beside a circle of radius 20 fixed at (0, 0), one of
 radius 30 at (100, 0) moves to (50, 0). GCEQUAL of polyline segments fixed whole slides one vertex of the second along
