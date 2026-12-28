@@ -234,6 +234,87 @@ namespace OpenCAD2D.Geometry
             Weights = weights;
         }
 
+        // The curve with its last span between knots taken off: how AutoCAD 2021 opens a closed spline.
+        internal SplinePath Opened()
+        {
+            var whole = (SplinePath)Clone();
+            if (whole.IsPeriodic)
+            {
+                whole.Unwrap();
+            }
+
+            double at = whole.Knots.FindLast(k => k < whole.End - 1e-9);
+            return at > whole.Start + 1e-9 ? (SplinePath)whole.Split(at)[0] : whole;
+        }
+
+        // The same curve clamped at both bounds and not periodic.
+        internal SplinePath Unwrapped()
+        {
+            var whole = (SplinePath)Clone();
+            if (whole.IsPeriodic)
+            {
+                whole.Unwrap();
+            }
+            else
+            {
+                whole.Clamped();
+            }
+
+            return whole;
+        }
+
+        // A knot and a control point put in where the knot falls, the curve changed by them.
+        internal void Add(double knot, Point3d point, double weight)
+        {
+            int at = Knots.FindIndex(k => k >= knot);
+            int place = IsPeriodic ? Around(at + Degree - 1, Control.Count + 1) : at - Degree + 1;
+            Knots.Insert(at, knot);
+            Control.Insert(place, point);
+            Weights?.Insert(place, weight);
+        }
+
+        // A control point and a knot taken out: of a spline that is not periodic, clamped first, the first knot inside for
+        // one of the first points, else the one by the point; with no knot inside, the degree goes down by one.
+        internal void Remove(int i)
+        {
+            if (IsPeriodic)
+            {
+                if (Control.Count <= 2)
+                {
+                    throw new Runtime.Exception(Runtime.ErrorStatus.InvalidInput);
+                }
+
+                Control.RemoveAt(i);
+                Weights?.RemoveAt(i);
+                Knots.RemoveAt(Math.Max(i, 1));
+            }
+            else
+            {
+                Clamped();
+                i = Math.Min(i, Control.Count - 1);
+                int n = Control.Count;
+                if (n > Degree + 1)
+                {
+                    Knots.RemoveAt(i < Degree ? Degree + 1 : Math.Min(i + Degree, n - 1));
+                }
+                else if (Degree > 1)
+                {
+                    Degree--;
+                    Knots.RemoveAt(Knots.Count - 1);
+                    Knots.RemoveAt(0);
+                }
+                else
+                {
+                    throw new Runtime.Exception(Runtime.ErrorStatus.InvalidInput);
+                }
+
+                Control.RemoveAt(i);
+                Weights?.RemoveAt(i);
+            }
+
+            Bounds();
+        }
+
         internal override Path[] Split(double t)
         {
             var whole = (SplinePath)Clone();
@@ -560,7 +641,12 @@ namespace OpenCAD2D.Geometry
 
         // The spline of degree 3 through points, its knots the lengths of the chords: the second derivative nought at an end
         // with no tangent, else the tangent as given, its length too. This is what AutoCAD 2021 makes of fit points.
-        internal static SplinePath Fit(IReadOnlyList<Point3d> points, Vector3d? first, Vector3d? last)
+        internal static SplinePath Fit(
+            IReadOnlyList<Point3d> points,
+            Vector3d? first,
+            Vector3d? last,
+            IReadOnlyList<double> parameters = null
+        )
         {
             int n = points.Count;
             if (n < 2)
@@ -571,13 +657,14 @@ namespace OpenCAD2D.Geometry
             var u = new double[n];
             for (int i = 1; i < n; i++)
             {
-                double chord = points[i - 1].DistanceTo(points[i]);
+                double chord =
+                    parameters == null ? points[i - 1].DistanceTo(points[i]) : parameters[i] - parameters[i - 1];
                 if (!(chord > 0.0))
                 {
                     throw new Runtime.Exception(Runtime.ErrorStatus.InvalidInput);
                 }
 
-                u[i] = u[i - 1] + chord;
+                u[i] = parameters == null ? u[i - 1] + chord : parameters[i];
             }
 
             // The derivative at each point, from three in a row.
@@ -608,7 +695,7 @@ namespace OpenCAD2D.Geometry
             {
                 mid[0] = 2.0;
                 high[0] = 1.0;
-                right[0] = (points[1] - points[0]) * (3.0 / u[1]);
+                right[0] = (points[1] - points[0]) * (3.0 / (u[1] - u[0]));
             }
 
             if (last.HasValue)
@@ -640,19 +727,169 @@ namespace OpenCAD2D.Geometry
             return Join(points, slope, u);
         }
 
+        // The spline of degree 3 through points with a derivative given at each, as AutoCAD 2021 makes of a list of
+        // tangents: each knot inside stands twice.
+        internal static SplinePath Hermite(IReadOnlyList<Point3d> points, IReadOnlyList<Vector3d> slope, double[] u)
+        {
+            int n = points.Count;
+            var knots = new List<double> { u[0], u[0] };
+            var control = new List<Point3d> { points[0] };
+            for (int i = 0; i + 1 < n; i++)
+            {
+                double third = (u[i + 1] - u[i]) / 3.0;
+                if (!(third > 0.0))
+                {
+                    throw new Runtime.Exception(Runtime.ErrorStatus.InvalidInput);
+                }
+
+                knots.Add(u[i]);
+                knots.Add(u[i]);
+                control.Add(points[i] + (slope[i] * third));
+                control.Add(points[i + 1] - (slope[i + 1] * third));
+            }
+
+            knots.AddRange(new[] { u[n - 1], u[n - 1], u[n - 1], u[n - 1] });
+            control.Add(points[n - 1]);
+            return new SplinePath(3, knots, control, null, false);
+        }
+
+        // The spline of a degree through points, its knots the means of the parameters of the points, the parameters the
+        // lengths of the chords: what AutoCAD 2021 makes of a polyline and a degree.
+        internal static SplinePath Through(IReadOnlyList<Point3d> points, int degree)
+        {
+            int n = points.Count;
+            if (degree < 1 || n <= degree)
+            {
+                throw new Runtime.Exception(Runtime.ErrorStatus.InvalidInput);
+            }
+
+            var u = new double[n];
+            for (int i = 1; i < n; i++)
+            {
+                double chord = points[i - 1].DistanceTo(points[i]);
+                if (!(chord > 0.0))
+                {
+                    throw new Runtime.Exception(Runtime.ErrorStatus.InvalidInput);
+                }
+
+                u[i] = u[i - 1] + chord;
+            }
+
+            var knots = new List<double>(n + degree + 1);
+            for (int i = 0; i <= degree; i++)
+            {
+                knots.Add(0.0);
+            }
+
+            for (int j = 1; j < n - degree; j++)
+            {
+                double sum = 0.0;
+                for (int i = j; i < j + degree; i++)
+                {
+                    sum += u[i];
+                }
+
+                knots.Add(sum / degree);
+            }
+
+            for (int i = 0; i <= degree; i++)
+            {
+                knots.Add(u[n - 1]);
+            }
+
+            var rows = new double[n, n];
+            var right = new double[n, 4];
+            var basis = new double[degree + 1];
+            for (int i = 0; i < n; i++)
+            {
+                int span = SpanOf(knots, degree, n, u[i]);
+                Basis(knots, degree, span, u[i], basis);
+                for (int j = 0; j <= degree; j++)
+                {
+                    rows[i, span - degree + j] = basis[j];
+                }
+
+                (right[i, 0], right[i, 1], right[i, 2]) = (points[i].X, points[i].Y, points[i].Z);
+            }
+
+            // The matrix of a spline's values needs no pivoting, and is nought further than the degree from the diagonal.
+            for (int i = 0; i < n; i++)
+            {
+                for (int below = i + 1; below < Math.Min(n, i + degree + 1); below++)
+                {
+                    double ratio = rows[below, i] / rows[i, i];
+                    for (int j = i; j < Math.Min(n, i + degree + 1); j++)
+                    {
+                        rows[below, j] -= ratio * rows[i, j];
+                    }
+
+                    for (int c = 0; c < 3; c++)
+                    {
+                        right[below, c] -= ratio * right[i, c];
+                    }
+                }
+            }
+
+            var control = new Point3d[n];
+            for (int i = n - 1; i >= 0; i--)
+            {
+                for (int c = 0; c < 3; c++)
+                {
+                    for (int j = i + 1; j < Math.Min(n, i + degree + 1); j++)
+                    {
+                        right[i, c] -= rows[i, j] * right[j, c];
+                    }
+
+                    right[i, c] /= rows[i, i];
+                }
+
+                control[i] = new Point3d(right[i, 0], right[i, 1], right[i, 2]);
+            }
+
+            return new SplinePath(degree, knots, new List<Point3d>(control), null, false);
+        }
+
+        // The knots inside where the curve does not run on smoothly: its derivative before and after is another, or with
+        // direction only another way.
+        internal List<double> Breaking(bool direction, double tolerance)
+        {
+            var found = new List<double>();
+            double last = Start;
+            foreach (double knot in Knots)
+            {
+                if (knot > last && knot < End)
+                {
+                    last = knot;
+                    Vector3d before = Derivative(Math.BitDecrement(knot), 1);
+                    Vector3d after = Derivative(knot, 1);
+                    if (direction)
+                    {
+                        (before, after) = (before.GetNormal(), after.GetNormal());
+                    }
+
+                    if ((after - before).Length > tolerance * Math.Max(1.0, after.Length))
+                    {
+                        found.Add(knot);
+                    }
+                }
+            }
+
+            return found;
+        }
+
         // The control points of the cubic spline with knots at the fit points: one at each end, the two beside them, and
         // for each knot inside one found from the span before it.
         private static SplinePath Join(IReadOnlyList<Point3d> points, Vector3d[] slope, double[] u)
         {
             int n = points.Count;
-            var knots = new List<double> { 0.0, 0.0, 0.0, 0.0 };
+            var knots = new List<double> { u[0], u[0], u[0], u[0] };
             for (int i = 1; i < n - 1; i++)
             {
                 knots.Add(u[i]);
             }
 
             knots.AddRange(new[] { u[n - 1], u[n - 1], u[n - 1], u[n - 1] });
-            var control = new List<Point3d> { points[0], points[0] + (slope[0] * (u[1] / 3.0)) };
+            var control = new List<Point3d> { points[0], points[0] + (slope[0] * ((u[1] - u[0]) / 3.0)) };
             for (int i = 1; i < n - 1; i++)
             {
                 // The blossom of the span at the knot before, this one and the next, from the point and its two

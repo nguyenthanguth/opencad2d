@@ -7,9 +7,11 @@ using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Geometry
 {
-    // The trimmed offset of a polyline or a composite curve of segments and circular arcs, as AutoCAD 2021 gives it: each
-    // piece moved, corners that open filled as asked, corners that close trimmed. GeometryHelper's offset of chains does the
-    // work, in the plane of the curve; a positive distance is to the left seen from the end of the normal.
+    // The trimmed offset of a polyline or a composite curve, as AutoCAD 2021 gives it: each piece moved, corners that open
+    // filled as asked, corners that close trimmed. For segments and circular arcs GeometryHelper's offset of chains does the
+    // work, in the plane of the curve; where an ellipse, a spline or an offset curve is among the pieces, each is offset by
+    // itself and the pieces are joined corner by corner (ChainJoin). A positive distance is to the left seen from the end of
+    // the normal.
     internal static class ChainOffset
     {
         internal static Curve3d[] Of(
@@ -23,6 +25,11 @@ namespace OpenCAD2D.Geometry
             var parts = new List<Path>();
             Flatten(path, parts);
             double near = tolerance.EqualPoint;
+            if (!parts.TrueForAll(p => p is LinePath || (p is ConicPath c && c.A == c.B)))
+            {
+                return ChainJoin.Of(parts, normal, distance, extensionType, tolerance);
+            }
+
             Vector3d u = Conics.AxisOf(normal);
             Vector3d v = normal.CrossProduct(u);
             double level = parts[0].Point(parts[0].Start).GetAsVector().DotProduct(normal);
@@ -48,11 +55,6 @@ namespace OpenCAD2D.Geometry
                 var arc = part as ConicPath;
                 if (arc != null)
                 {
-                    if (arc.A != arc.B)
-                    {
-                        throw new Runtime.Exception(Runtime.ErrorStatus.NotImplementedYet);
-                    }
-
                     if (arc.Normal.CrossProduct(normal).Length > tolerance.EqualVector)
                     {
                         return Array.Empty<Curve3d>();
@@ -61,11 +63,6 @@ namespace OpenCAD2D.Geometry
                     sweep = (arc.End - arc.Start) * Math.Sign(arc.Normal.DotProduct(normal));
                     arcs.Add(arc);
                 }
-                else if (part is not LinePath)
-                {
-                    throw new Runtime.Exception(Runtime.ErrorStatus.NotImplementedYet);
-                }
-
                 // An arc of more than half a turn goes in as two halves: a whole one has no bulge.
                 int pieces = arc != null && (halved || Math.Abs(sweep) > Math.PI) ? 2 : 1;
                 for (int i = 0; i < pieces; i++)
@@ -137,8 +134,18 @@ namespace OpenCAD2D.Geometry
                 {
                     var run = new List<GeoEdge2>(found.GetEdges());
                     Join(run, near);
+
+                    // A loop cut out of a chain that is open starts with its last piece, as AutoCAD 2021's.
+                    if (run.Count > 1 && run[^1].EndPoint.DistanceTo(run[0].StartPoint) <= near)
+                    {
+                        run.Insert(0, run[^1]);
+                        run.RemoveAt(run.Count - 1);
+                    }
+
                     results.Add(Curve(run));
                 }
+
+                Meeting(results, near);
             }
 
             return results.ToArray();
@@ -146,14 +153,52 @@ namespace OpenCAD2D.Geometry
             Curve3d Curve(List<GeoEdge2> run)
             {
                 var curves = run.ConvertAll(edge =>
-                    edge.IsArc
-                        ? (Path)Arc(edge)
-                        : new LinePath(Up(edge.StartPoint), default, 0.0, 1.0)
-                        {
-                            Vector = Up(edge.EndPoint) - Up(edge.StartPoint),
-                        }
+                    edge.IsArc ? (Path)Arc(edge) : Line(Up(edge.StartPoint), Up(edge.EndPoint))
                 );
                 return Curve3d.Wrap(curves.Count == 1 ? curves[0] : new ChainPath(curves));
+            }
+
+            // A piece of a given segment moved keeps that segment's parameters, as AutoCAD 2021's: the first of a polyline
+            // (0, 0), (10, 0), (10, 10) offset by 1 to the left runs from 0 to 0.9. A line that fills a chamfer has its
+            // nought in the middle and counts lengths.
+            LinePath Line(Point3d from, Point3d to)
+            {
+                LinePath best = null;
+                double off = double.PositiveInfinity;
+                foreach (Path part in parts)
+                {
+                    if (part is not LinePath line || line.Vector.DotProduct(to - from) <= 0.0)
+                    {
+                        continue;
+                    }
+
+                    Vector3d shift = normal.CrossProduct(line.Vector.GetNormal()) * distance;
+                    var moved = new LinePath(line.Origin + shift, line.Vector, 0.0, 1.0);
+                    double a = moved.ParameterOf(from);
+                    double b = moved.ParameterOf(to);
+                    if (moved.Point(a).DistanceTo(from) > near || moved.Point(b).DistanceTo(to) > near)
+                    {
+                        continue;
+                    }
+
+                    // Of two segments on one line, the one whose own stretch the piece lies on.
+                    double outside = Math.Abs((0.5 * (a + b)) - (0.5 * (line.Start + line.End)));
+                    if (outside < off)
+                    {
+                        off = outside;
+                        moved.Start = a;
+                        moved.End = b;
+                        best = moved;
+                    }
+                }
+
+                if (best != null)
+                {
+                    return best;
+                }
+
+                double half = 0.5 * from.DistanceTo(to);
+                return new LinePath(from + ((to - from) * 0.5), (to - from).GetNormal(), -half, half);
             }
 
             // An arc about the centre of one given, the same way round, is counted from that one's axis, as AutoCAD 2021's.
@@ -175,7 +220,57 @@ namespace OpenCAD2D.Geometry
                     }
                 }
 
+                // A corner filled keeps the parameters of the whole arc about it, as AutoCAD 2021's: nought where it leaves
+                // the piece before, also where the piece after has trimmed that away.
+                foreach (Path part in parts)
+                {
+                    if (part is LinePath line && line.Point(line.End).DistanceTo(center) <= near)
+                    {
+                        Vector3d side = normal.CrossProduct(line.Vector.GetNormal()) * Math.Sign(distance);
+                        double from = Math.Atan2(about.CrossProduct(side).DotProduct(start), side.DotProduct(start));
+                        from += from < -1e-9 ? Path.TwoPi : 0.0;
+                        from = Math.Max(from, 0.0);
+                        return Conics.Arc(center, about, side, flat.Radius, from, from + sweep);
+                    }
+                }
+
                 return Conics.Arc(center, about, start, flat.Radius, 0.0, sweep);
+            }
+        }
+
+        // Pieces of which one ends where another starts are one curve, as AutoCAD 2021 gives the two halves of a chain that
+        // crosses itself.
+        private static void Meeting(List<Curve3d> results, double near)
+        {
+            for (int i = 0; i < results.Count; i++)
+            {
+                for (int j = 0; j < results.Count; j++)
+                {
+                    if (j == i || results[i].EndPoint.DistanceTo(results[j].StartPoint) > near)
+                    {
+                        continue;
+                    }
+
+                    var parts = new List<Path>();
+                    Unchain(results[i].Path, parts);
+                    Unchain(results[j].Path, parts);
+                    results[i] = Curve3d.Wrap(new ChainPath(parts));
+                    results.RemoveAt(j);
+                    i -= j < i ? 1 : 0;
+                    j = -1;
+                }
+            }
+        }
+
+        private static void Unchain(Path path, List<Path> parts)
+        {
+            if (path is ChainPath chain)
+            {
+                parts.AddRange(chain.Parts);
+            }
+            else
+            {
+                parts.Add(path);
             }
         }
 

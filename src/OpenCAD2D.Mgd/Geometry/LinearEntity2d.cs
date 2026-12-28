@@ -1,3 +1,5 @@
+using System;
+
 namespace OpenCAD2D.Geometry
 {
     /// <summary>A line, a ray or a segment of the plane, as AutoCAD's <c>LinearEntity2d</c>.</summary>
@@ -238,5 +240,28 @@ namespace OpenCAD2D.Geometry
         /// <param name="point1">The start.</param>
         /// <param name="point2">The end.</param>
         public void Set(Point2d point1, Point2d point2) => Set(point1, point2 - point1);
+
+        /// <summary>Makes it the segment from a point to where it touches a curve.</summary>
+        /// <param name="curve">A curve that bends.</param>
+        /// <param name="point">Where it starts.</param>
+        /// <param name="parameter">Near which parameter of the curve it shall touch.</param>
+        /// <exception cref="InvalidOperationException">No segment touches it.</exception>
+        public void Set(Curve2d curve, Point2d point, double parameter)
+        {
+            (Point3d from, Point3d to) = Touching.FromPoint(curve.Space, Up(point), parameter);
+            Set(Down(from), Down(to));
+        }
+
+        /// <summary>Makes it the segment that touches two curves, from the first to the second.</summary>
+        /// <param name="curve1">A curve that bends.</param>
+        /// <param name="curve2">Another.</param>
+        /// <param name="parameter1">Near which parameter of the first it shall touch.</param>
+        /// <param name="parameter2">Near which parameter of the second.</param>
+        /// <exception cref="InvalidOperationException">No segment touches both.</exception>
+        public void Set(Curve2d curve1, Curve2d curve2, double parameter1, double parameter2)
+        {
+            (Point3d from, Point3d to) = Touching.Between(curve1.Space, curve2.Space, parameter1, parameter2);
+            Set(Down(from), Down(to));
+        }
     }
 }

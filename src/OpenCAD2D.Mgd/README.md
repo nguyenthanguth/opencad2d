@@ -40,7 +40,9 @@ dotnet tools/OpenCAD2D.MgdNames/bin/Release/net8.0/OpenCAD2D.MgdNames.dll genera
 A curve is a `Path` (`Geometry/Curves`): a point and its derivatives for each parameter between two bounds. `Curve3d` holds
 one and writes each behaviour once; `Curve2d` holds the `Curve3d` of the same curve at z = 0 and converts what goes in and
 out. Meetings are `Curves/Meet.cs`, nearest pairs `Curves/Nearest.cs`, offsets of polylines and composite curves
-`Curves/ChainOffset.cs` (GeometryHelper's offset of chains).
+`Curves/ChainOffset.cs` (GeometryHelper's offset of chains), or `Curves/ChainJoin.cs` where an ellipse or a spline is in
+the chain; `Curves/OffsetLoops.cs` cuts the loops off an offset that folds, and `Curves/Touching.cs` finds the tangent
+segments, fillets and circles of the `Set` methods.
 
 ### Enums
 

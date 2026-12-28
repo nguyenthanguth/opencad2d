@@ -74,7 +74,8 @@ namespace OpenCAD2D.Geometry
             Tolerance fitTolerance,
             bool tangentsExist,
             Vector2d startTangent,
-            Vector2d endTangent
+            Vector2d endTangent,
+            KnotParameterizationEnum knotParam
         )
         {
             FitPoints = fitPoints;
@@ -82,6 +83,7 @@ namespace OpenCAD2D.Geometry
             TangentsExist = tangentsExist;
             StartTangent = startTangent;
             EndTangent = endTangent;
+            KnotParam = knotParam;
         }
 
         /// <summary>Gets 0, as AutoCAD's reads.</summary>
@@ -103,7 +105,7 @@ namespace OpenCAD2D.Geometry
         public Vector2d EndTangent { get; }
 
         /// <summary>Gets how the knots were chosen: by the lengths of the chords.</summary>
-        public KnotParameterizationEnum KnotParam => KnotParameterizationEnum.Chord;
+        public KnotParameterizationEnum KnotParam { get; }
 
         /// <summary>Whether two hold the same list.</summary>
         /// <param name="a">One.</param>

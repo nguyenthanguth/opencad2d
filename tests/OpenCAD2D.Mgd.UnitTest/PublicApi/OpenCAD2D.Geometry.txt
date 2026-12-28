@@ -1,3 +1,18 @@
+public sealed class OpenCAD2D.Geometry.AugmentedPolylineCurve3d : OpenCAD2D.Geometry.PolylineCurve3d, System.ICloneable, System.IDisposable
+    public double ApproximateTolerance { get; set; }
+    public AugmentedPolylineCurve3d()
+    public AugmentedPolylineCurve3d(OpenCAD2D.Geometry.Curve3d curve, double fromParameter, double toParameter, double eps)
+    public AugmentedPolylineCurve3d(OpenCAD2D.Geometry.KnotCollection knots, OpenCAD2D.Geometry.Point3dCollection controlPoints, OpenCAD2D.Geometry.Vector3dCollection vectorBundle)
+    public AugmentedPolylineCurve3d(OpenCAD2D.Geometry.Point3dCollection controlPoints, OpenCAD2D.Geometry.Vector3dCollection vectorBundle)
+    public OpenCAD2D.Geometry.Vector3dCollection D1Vectors { get; }
+    public OpenCAD2D.Geometry.Vector3dCollection D2Vectors { get; }
+    public OpenCAD2D.Geometry.Vector3d GetD2VectorAt(int index)
+    public OpenCAD2D.Geometry.Point3d GetPointAt(int index)
+    public OpenCAD2D.Geometry.Vector3d GetVectorAt(int index)
+    public OpenCAD2D.Geometry.Point3dCollection Points { get; }
+    public void SetD2VectorAt(int index, OpenCAD2D.Geometry.Vector3d point)
+    public void SetPointAt(int index, OpenCAD2D.Geometry.Point3d point)
+    public void SetVectorAt(int index, OpenCAD2D.Geometry.Vector3d point)
 public sealed class OpenCAD2D.Geometry.BoundBlock2d : OpenCAD2D.Geometry.Entity2d, System.ICloneable, System.IDisposable
     public OpenCAD2D.Geometry.Point2d BasePoint { get; }
     public BoundBlock2d()
@@ -59,6 +74,8 @@ public sealed class OpenCAD2D.Geometry.CircularArc2d : OpenCAD2D.Geometry.Curve2
     public bool IsInside(OpenCAD2D.Geometry.Point2d point, OpenCAD2D.Geometry.Tolerance tolerance)
     public double Radius { get; set; }
     public OpenCAD2D.Geometry.Vector2d ReferenceVector { get; set; }
+    public void Set(OpenCAD2D.Geometry.Curve2d curve1, OpenCAD2D.Geometry.Curve2d curve2, OpenCAD2D.Geometry.Curve2d curve3, double parameter1, double parameter2, double parameter3)
+    public void Set(OpenCAD2D.Geometry.Curve2d curve1, OpenCAD2D.Geometry.Curve2d curve2, double radius, double parameter1, double parameter2)
     public void Set(OpenCAD2D.Geometry.Point2d center, double radius)
     public void Set(OpenCAD2D.Geometry.Point2d center, double radius, double angle1, double angle2, OpenCAD2D.Geometry.Vector2d referenceVector, bool isClockWise)
     public void Set(OpenCAD2D.Geometry.Point2d startPoint, OpenCAD2D.Geometry.Point2d endPoint, double bulge, bool bulgeFlag)
@@ -91,12 +108,31 @@ public sealed class OpenCAD2D.Geometry.CircularArc3d : OpenCAD2D.Geometry.Curve3
     public OpenCAD2D.Geometry.Point3d[] ProjectedIntersectWith(OpenCAD2D.Geometry.LinearEntity3d line, OpenCAD2D.Geometry.Vector3d projectionDirection, OpenCAD2D.Geometry.Tolerance tolerance)
     public double Radius { get; set; }
     public OpenCAD2D.Geometry.Vector3d ReferenceVector { get; }
+    public void Set(OpenCAD2D.Geometry.Curve3d curve1, OpenCAD2D.Geometry.Curve3d curve2, OpenCAD2D.Geometry.Curve3d curve3, double param1, double param2, double param3)
+    public void Set(OpenCAD2D.Geometry.Curve3d curve1, OpenCAD2D.Geometry.Curve3d curve2, double radius, double param1, double param2)
     public void Set(OpenCAD2D.Geometry.Point3d center, OpenCAD2D.Geometry.Vector3d normal, OpenCAD2D.Geometry.Vector3d referenceVector, double radius, double startAngle, double endAngle)
     public void Set(OpenCAD2D.Geometry.Point3d center, OpenCAD2D.Geometry.Vector3d normal, double radius)
     public void Set(OpenCAD2D.Geometry.Point3d startPoint, OpenCAD2D.Geometry.Point3d pointOnArc, OpenCAD2D.Geometry.Point3d endPoint)
     public void SetAngles(double startAngle, double endAngle)
     public void SetAxes(OpenCAD2D.Geometry.Vector3d normal, OpenCAD2D.Geometry.Vector3d referenceVector)
     public double StartAngle { get; }
+public sealed class OpenCAD2D.Geometry.ClipBoundary2d : OpenCAD2D.Geometry.Entity2d, System.ICloneable, System.IDisposable
+    public ClipBoundary2d()
+    public ClipBoundary2d(OpenCAD2D.Geometry.Point2d firstCorner, OpenCAD2D.Geometry.Point2d secondCorner)
+    public ClipBoundary2d(OpenCAD2D.Geometry.Point2dCollection clipBoundary)
+    public OpenCAD2D.Geometry.ClipBoundary2dData ClipPolygon(OpenCAD2D.Geometry.Point2dCollection rawVertices)
+    public OpenCAD2D.Geometry.ClipBoundary2dData ClipPolyline(OpenCAD2D.Geometry.Point2dCollection rawVertices)
+    public OpenCAD2D.Geometry.ClipError Set(OpenCAD2D.Geometry.Point2d firstCorner, OpenCAD2D.Geometry.Point2d secondCorner)
+    public OpenCAD2D.Geometry.ClipError Set(OpenCAD2D.Geometry.Point2dCollection clipBoundary)
+public struct OpenCAD2D.Geometry.ClipBoundary2dData
+    public OpenCAD2D.Geometry.ClipCondition ClipCondition { get; }
+    public OpenCAD2D.Geometry.IntegerCollection ClippedSegmentSourceLabel { get; }
+    public OpenCAD2D.Geometry.Point2dCollection ClippedVertices { get; }
+    public bool Equals(object obj)
+    public int GetHashCode()
+    public bool IsEqualTo(OpenCAD2D.Geometry.ClipBoundary2dData a)
+    public static bool op_Equality(OpenCAD2D.Geometry.ClipBoundary2dData a, OpenCAD2D.Geometry.ClipBoundary2dData b)
+    public static bool op_Inequality(OpenCAD2D.Geometry.ClipBoundary2dData a, OpenCAD2D.Geometry.ClipBoundary2dData b)
 public enum OpenCAD2D.Geometry.ClipCondition : int
     Invalid = 0
     AllSegmentsInside = 1
@@ -158,12 +194,40 @@ public struct OpenCAD2D.Geometry.CoordinateSystem3d : System.IFormattable
     public OpenCAD2D.Geometry.Vector3d Zaxis { get; }
     public static bool op_Equality(OpenCAD2D.Geometry.CoordinateSystem3d a, OpenCAD2D.Geometry.CoordinateSystem3d b)
     public static bool op_Inequality(OpenCAD2D.Geometry.CoordinateSystem3d a, OpenCAD2D.Geometry.CoordinateSystem3d b)
+public sealed class OpenCAD2D.Geometry.CubicSplineCurve2d : OpenCAD2D.Geometry.SplineEntity2d, System.ICloneable, System.IDisposable
+    public CubicSplineCurve2d()
+    public CubicSplineCurve2d(OpenCAD2D.Geometry.Curve2d curve, double epsilon)
+    public CubicSplineCurve2d(OpenCAD2D.Geometry.KnotCollection knots, OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Vector2dCollection firstDerivatives, bool periodic)
+    public CubicSplineCurve2d(OpenCAD2D.Geometry.Point2dCollection fitPoints)
+    public CubicSplineCurve2d(OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Tolerance tolerance)
+    public CubicSplineCurve2d(OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Vector2d startDerivative, OpenCAD2D.Geometry.Vector2d endDerivative)
+    public CubicSplineCurve2d(OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Vector2d startDerivative, OpenCAD2D.Geometry.Vector2d endDerivative, OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.Vector2d GetFirstDerivativeAt(int index)
+    public OpenCAD2D.Geometry.Point2d GetFitPointAt(int index)
+    public int NumFitPoints { get; }
+    public void SetFirstDerivativeAt(int index, OpenCAD2D.Geometry.Vector2d derivative)
+    public void SetFitPointAt(int index, OpenCAD2D.Geometry.Point2d point)
+public sealed class OpenCAD2D.Geometry.CubicSplineCurve3d : OpenCAD2D.Geometry.SplineEntity3d, System.ICloneable, System.IDisposable
+    public CubicSplineCurve3d()
+    public CubicSplineCurve3d(OpenCAD2D.Geometry.Curve3d curve, double epsilon)
+    public CubicSplineCurve3d(OpenCAD2D.Geometry.KnotCollection knots, OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Vector3dCollection firstDerivatives, bool periodic)
+    public CubicSplineCurve3d(OpenCAD2D.Geometry.Point3dCollection points)
+    public CubicSplineCurve3d(OpenCAD2D.Geometry.Point3dCollection points, OpenCAD2D.Geometry.Tolerance tolerance)
+    public CubicSplineCurve3d(OpenCAD2D.Geometry.Point3dCollection points, OpenCAD2D.Geometry.Vector3d startDerivative, OpenCAD2D.Geometry.Vector3d endDerivative)
+    public CubicSplineCurve3d(OpenCAD2D.Geometry.Point3dCollection points, OpenCAD2D.Geometry.Vector3d startDerivative, OpenCAD2D.Geometry.Vector3d endDerivative, OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.Vector3d FirstDerivativeAt(int i)
+    public OpenCAD2D.Geometry.Point3d FitPointAt(int i)
+    public int NumberOfFitPoints { get; }
+    public void SetFirstDerivativeAt(int i, OpenCAD2D.Geometry.Vector3d derivative)
+    public void SetFitPointAt(int i, OpenCAD2D.Geometry.Point3d point)
 public abstract class OpenCAD2D.Geometry.Curve2d : OpenCAD2D.Geometry.Entity2d, System.ICloneable, System.IDisposable
     public OpenCAD2D.Geometry.BoundBlock2d BoundBlock { get; }
     public OpenCAD2D.Geometry.Point2d EndPoint { get; }
     public OpenCAD2D.Geometry.Point2d EvaluatePoint(double parameter)
+    public OpenCAD2D.Geometry.Curve2d[] Explode(OpenCAD2D.Geometry.Interval interval)
     public double GetArea(double startParameter, double endParameter)
     public double GetArea(double startParameter, double endParameter, OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.BoundBlock2d GetBoundBlockOf(OpenCAD2D.Geometry.Interval range)
     public OpenCAD2D.Geometry.PointOnCurve2d GetClosestPointTo(OpenCAD2D.Geometry.Point2d point)
     public OpenCAD2D.Geometry.PointOnCurve2d GetClosestPointTo(OpenCAD2D.Geometry.Point2d point, OpenCAD2D.Geometry.Tolerance tolerance)
     public OpenCAD2D.Geometry.PointOnCurve2d[] GetClosestPointTo(OpenCAD2D.Geometry.Curve2d curve)
@@ -177,6 +241,7 @@ public abstract class OpenCAD2D.Geometry.Curve2d : OpenCAD2D.Geometry.Entity2d, 
     public double GetLength(double fromParameter, double toParameter, OpenCAD2D.Geometry.Tolerance tolerance)
     public OpenCAD2D.Geometry.PointOnCurve2d GetNormalPoint(OpenCAD2D.Geometry.Point2d point)
     public OpenCAD2D.Geometry.PointOnCurve2d GetNormalPoint(OpenCAD2D.Geometry.Point2d point, OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.BoundBlock2d GetOrthoBoundBlockOf(OpenCAD2D.Geometry.Interval range)
     public double GetParameterAtLength(double datumParameter, double length, bool parameterDirection)
     public double GetParameterAtLength(double datumParameter, double length, bool parameterDirection, OpenCAD2D.Geometry.Tolerance tolerance)
     public double GetParameterOf(OpenCAD2D.Geometry.Point2d point)
@@ -224,8 +289,10 @@ public abstract class OpenCAD2D.Geometry.Curve3d : OpenCAD2D.Geometry.Entity3d, 
     public OpenCAD2D.Geometry.BoundBlock3d BoundBlock { get; }
     public OpenCAD2D.Geometry.Point3d EndPoint { get; }
     public OpenCAD2D.Geometry.Point3d EvaluatePoint(double value)
+    public OpenCAD2D.Geometry.Curve3d[] Explode(OpenCAD2D.Geometry.Interval interval)
     public double GetArea(double startingParameter, double endingParameter)
     public double GetArea(double startingParameter, double endingParameter, OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.BoundBlock3d GetBoundBlockOf(OpenCAD2D.Geometry.Interval range)
     public OpenCAD2D.Geometry.PointOnCurve3d GetClosestPointTo(OpenCAD2D.Geometry.Point3d point)
     public OpenCAD2D.Geometry.PointOnCurve3d GetClosestPointTo(OpenCAD2D.Geometry.Point3d point, OpenCAD2D.Geometry.Tolerance tolerance)
     public OpenCAD2D.Geometry.PointOnCurve3d[] GetClosestPointTo(OpenCAD2D.Geometry.Curve3d curve3d)
@@ -239,9 +306,18 @@ public abstract class OpenCAD2D.Geometry.Curve3d : OpenCAD2D.Geometry.Entity3d, 
     public OpenCAD2D.Geometry.PointOnCurve3d[] GetNewSamplePoints(double fromParameter, double toParameter, double chordHeight)
     public OpenCAD2D.Geometry.PointOnCurve3d GetNormalPoint(OpenCAD2D.Geometry.Point3d point)
     public OpenCAD2D.Geometry.PointOnCurve3d GetNormalPoint(OpenCAD2D.Geometry.Point3d point, OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.BoundBlock3d GetOrthoBoundBlockOf(OpenCAD2D.Geometry.Interval range)
+    public OpenCAD2D.Geometry.Entity3d GetOrthoProjectEntity(OpenCAD2D.Geometry.Plane projectionPlane)
+    public OpenCAD2D.Geometry.Entity3d GetOrthoProjectEntity(OpenCAD2D.Geometry.Plane projectionPlane, OpenCAD2D.Geometry.Tolerance tolerance)
     public double GetParameterAtLength(double datumParameter, double length, bool direction, double tolerance)
     public double GetParameterOf(OpenCAD2D.Geometry.Point3d point)
     public double GetParameterOf(OpenCAD2D.Geometry.Point3d point, OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.PointOnCurve3d GetProjectedClosestPointTo(OpenCAD2D.Geometry.Point3d point, OpenCAD2D.Geometry.Vector3d projectDirection)
+    public OpenCAD2D.Geometry.PointOnCurve3d GetProjectedClosestPointTo(OpenCAD2D.Geometry.Point3d point, OpenCAD2D.Geometry.Vector3d projectDirection, OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.PointOnCurve3d[] GetProjectedClosestPointTo(OpenCAD2D.Geometry.Curve3d curve3d, OpenCAD2D.Geometry.Vector3d projectDirection)
+    public OpenCAD2D.Geometry.PointOnCurve3d[] GetProjectedClosestPointTo(OpenCAD2D.Geometry.Curve3d curve3d, OpenCAD2D.Geometry.Vector3d projectDirection, OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.Entity3d GetProjectedEntity(OpenCAD2D.Geometry.Plane projectionPlane, OpenCAD2D.Geometry.Vector3d projectDirection)
+    public OpenCAD2D.Geometry.Entity3d GetProjectedEntity(OpenCAD2D.Geometry.Plane projectionPlane, OpenCAD2D.Geometry.Vector3d projectDirection, OpenCAD2D.Geometry.Tolerance tolerance)
     public OpenCAD2D.Geometry.Curve3d GetReverseParameterCurve()
     public OpenCAD2D.Geometry.PointOnCurve3d[] GetSamplePoints(double fromParameter, double toParameter, double chordHeight)
     public OpenCAD2D.Geometry.PointOnCurve3d[] GetSamplePoints(int numSample)
@@ -285,6 +361,29 @@ public sealed class OpenCAD2D.Geometry.Curve3dCollection : System.Collections.IC
     public OpenCAD2D.Geometry.Curve3d this[int index] { get; set; }
     public void Remove(OpenCAD2D.Geometry.Curve3d value)
     public void RemoveAt(int index)
+public sealed class OpenCAD2D.Geometry.CurveBoundary : System.ICloneable, System.IDisposable
+    public object Clone()
+    public OpenCAD2D.Geometry.CurveBoundaryData Contour { get; set; }
+    public CurveBoundary()
+    public CurveBoundary(int numberOfCurves, OpenCAD2D.Geometry.Curve3d[] curve3d, OpenCAD2D.Geometry.Curve2d[] curve2d, bool orientation3d, bool orientation2d)
+    public OpenCAD2D.Geometry.Curve2d DegenerateCurve { get; }
+    public OpenCAD2D.Geometry.Position3d DegeneratePosition { get; }
+    public void Dispose()
+    public bool IsDegenerate { get; }
+    public bool IsOwnerOfCurves { get; }
+    public int NumElements { get; }
+    public void Set(int numElements, OpenCAD2D.Geometry.Entity3d[] curve3ds, OpenCAD2D.Geometry.Curve2d[] curve2ds, bool orientation3d, bool orientation2d)
+    public void SetToOwnCurves()
+public struct OpenCAD2D.Geometry.CurveBoundaryData
+    public bool Equals(object obj)
+    public OpenCAD2D.Geometry.Curve2d[] GetCurve2ds()
+    public OpenCAD2D.Geometry.Entity3d[] GetCurve3ds()
+    public int GetHashCode()
+    public bool IsEqualTo(OpenCAD2D.Geometry.CurveBoundaryData a)
+    public bool Orientation2d { get; }
+    public bool Orientation3d { get; }
+    public static bool op_Equality(OpenCAD2D.Geometry.CurveBoundaryData a, OpenCAD2D.Geometry.CurveBoundaryData b)
+    public static bool op_Inequality(OpenCAD2D.Geometry.CurveBoundaryData a, OpenCAD2D.Geometry.CurveBoundaryData b)
 public sealed class OpenCAD2D.Geometry.CurveCurveIntersector2d : OpenCAD2D.Geometry.Entity2d, System.ICloneable, System.IDisposable
     public void ChangeCurveOrder()
     public OpenCAD2D.Geometry.Curve2d Curve1 { get; }
@@ -596,6 +695,7 @@ public sealed class OpenCAD2D.Geometry.KnotCollection : System.Collections.IColl
     public double EndParameter { get; }
     public OpenCAD2D.Geometry.DoubleCollection GetDistinctKnots()
     public System.Collections.IEnumerator GetEnumerator()
+    public int GetInterval(int order, double parameter, out OpenCAD2D.Geometry.Interval interval)
     public int GetMultiplicityAt(int i)
     public void Insert(int index, double value)
     public bool IsOn(double knot)
@@ -605,6 +705,7 @@ public sealed class OpenCAD2D.Geometry.KnotCollection : System.Collections.IColl
     public void RemoveAt(int index)
     public void Reverse()
     public void SetRange(double lower, double upper)
+    public OpenCAD2D.Geometry.KnotCollection[] Split(double parameter, int multiplicityLast, int multiplicityFirst)
     public double StartParameter { get; }
     public double Tolerance { get; set; }
 public enum OpenCAD2D.Geometry.KnotParameterizationEnum : int
@@ -649,6 +750,8 @@ public sealed class OpenCAD2D.Geometry.LineSegment2d : OpenCAD2D.Geometry.Linear
     public LineSegment2d(OpenCAD2D.Geometry.Point2d point, OpenCAD2D.Geometry.Vector2d vector)
     public LineSegment2d(OpenCAD2D.Geometry.Point2d point1, OpenCAD2D.Geometry.Point2d point2)
     public OpenCAD2D.Geometry.Point2d MidPoint { get; }
+    public void Set(OpenCAD2D.Geometry.Curve2d curve, OpenCAD2D.Geometry.Point2d point, double parameter)
+    public void Set(OpenCAD2D.Geometry.Curve2d curve1, OpenCAD2D.Geometry.Curve2d curve2, double parameter1, double parameter2)
     public void Set(OpenCAD2D.Geometry.Point2d point, OpenCAD2D.Geometry.Vector2d vector)
     public void Set(OpenCAD2D.Geometry.Point2d point1, OpenCAD2D.Geometry.Point2d point2)
 public sealed class OpenCAD2D.Geometry.LineSegment3d : OpenCAD2D.Geometry.LinearEntity3d, System.ICloneable, System.IDisposable
@@ -659,6 +762,8 @@ public sealed class OpenCAD2D.Geometry.LineSegment3d : OpenCAD2D.Geometry.Linear
     public LineSegment3d(OpenCAD2D.Geometry.Point3d point, OpenCAD2D.Geometry.Vector3d vector)
     public LineSegment3d(OpenCAD2D.Geometry.Point3d point1, OpenCAD2D.Geometry.Point3d point2)
     public OpenCAD2D.Geometry.Point3d MidPoint { get; }
+    public void Set(OpenCAD2D.Geometry.Curve3d curve, OpenCAD2D.Geometry.Point3d point, double parameter)
+    public void Set(OpenCAD2D.Geometry.Curve3d curve1, OpenCAD2D.Geometry.Curve3d curve2, double parameter1, double parameter2)
     public void Set(OpenCAD2D.Geometry.Point3d point, OpenCAD2D.Geometry.Vector3d vector)
     public void Set(OpenCAD2D.Geometry.Point3d point1, OpenCAD2D.Geometry.Point3d point2)
 public abstract class OpenCAD2D.Geometry.LinearEntity2d : OpenCAD2D.Geometry.Curve2d, System.ICloneable, System.IDisposable
@@ -807,16 +912,31 @@ public class OpenCAD2D.Geometry.Matrix3dBuilder
     public Matrix3dBuilder(OpenCAD2D.Geometry.Matrix3d value)
     public OpenCAD2D.Geometry.Matrix3d ToMatrix3d()
 public sealed class OpenCAD2D.Geometry.NurbCurve2d : OpenCAD2D.Geometry.SplineEntity2d, System.ICloneable, System.IDisposable
+    public void AddControlPointAt(double newKnot, OpenCAD2D.Geometry.Point2d point, double weight)
     public bool AddFitPointAt(int index, OpenCAD2D.Geometry.Point2d point)
+    public void AddKnot(double newKnot)
     public OpenCAD2D.Geometry.NurbCurve2dData DefinitionData { get; }
+    public void DeleteControlPointAt(int index)
     public bool DeleteFitPointAt(int index)
+    public void ElevateDegree(int plusDegree)
+    public bool EvalMode { get; }
     public OpenCAD2D.Geometry.NurbCurve2dFitData FitData { get; }
+    public OpenCAD2D.Geometry.KnotParameterizationEnum FitKnotParameterization { get; set; }
     public OpenCAD2D.Geometry.Tolerance FitTolerance { get; set; }
     public OpenCAD2D.Geometry.Point2d GetFitPointAt(int index)
+    public OpenCAD2D.Geometry.Vector2d[] GetFitTangents()
+    public OpenCAD2D.Geometry.DoubleCollection GetParametersOfC1Discontinuity()
+    public OpenCAD2D.Geometry.DoubleCollection GetParametersOfC1Discontinuity(OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.DoubleCollection GetParametersOfG1Discontinuity()
+    public OpenCAD2D.Geometry.DoubleCollection GetParametersOfG1Discontinuity(OpenCAD2D.Geometry.Tolerance tolerance)
     public double GetWeightAt(int index)
     public void HardTrimByParams(double newStartParameter, double newEndParameter)
     public void InsertKnot(double newKnot)
     public void JoinWith(OpenCAD2D.Geometry.NurbCurve2d curve)
+    public void MakeClosed()
+    public void MakeNonPeriodic()
+    public void MakeOpen()
+    public void MakePeriodic()
     public void MakeRational(double weight)
     public int NumFitPoints { get; }
     public int NumWeights { get; }
@@ -826,11 +946,25 @@ public sealed class OpenCAD2D.Geometry.NurbCurve2d : OpenCAD2D.Geometry.SplineEn
     public NurbCurve2d(OpenCAD2D.Geometry.Point2dCollection fitPoints)
     public NurbCurve2d(OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Tolerance fitTolerance)
     public NurbCurve2d(OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Vector2d startTangent, OpenCAD2D.Geometry.Vector2d endTangent, bool startTangentDefined, bool endTangentDefined)
+    public NurbCurve2d(OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Vector2d startTangent, OpenCAD2D.Geometry.Vector2d endTangent, bool startTangentDefined, bool endTangentDefined, OpenCAD2D.Geometry.KnotParameterizationEnum knotParam)
+    public NurbCurve2d(OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Vector2d startTangent, OpenCAD2D.Geometry.Vector2d endTangent, bool startTangentDefined, bool endTangentDefined, OpenCAD2D.Geometry.KnotParameterizationEnum knotParam, OpenCAD2D.Geometry.Tolerance fitTolerance)
     public NurbCurve2d(OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Vector2d startTangent, OpenCAD2D.Geometry.Vector2d endTangent, bool startTangentDefined, bool endTangentDefined, OpenCAD2D.Geometry.Tolerance fitTolerance)
+    public NurbCurve2d(OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Vector2dCollection fitTangents, OpenCAD2D.Geometry.Tolerance fitTolerance, bool periodic)
+    public NurbCurve2d(OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Vector2dCollection fitTangents, bool periodic)
     public NurbCurve2d(int degree, OpenCAD2D.Geometry.KnotCollection knots, OpenCAD2D.Geometry.Point2dCollection controlPoints, OpenCAD2D.Geometry.DoubleCollection weights, bool periodic)
     public NurbCurve2d(int degree, OpenCAD2D.Geometry.KnotCollection knots, OpenCAD2D.Geometry.Point2dCollection controlPoints, bool periodic)
+    public NurbCurve2d(int degree, OpenCAD2D.Geometry.PolylineCurve2d fitPolyline, bool periodic)
     public bool PurgeFitData()
+    public void SetEvaluateMode(bool evaluateMode)
+    public void SetFitData(OpenCAD2D.Geometry.KnotCollection fitKnots, OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Vector2d startTangent, OpenCAD2D.Geometry.Vector2d endTangent, OpenCAD2D.Geometry.Tolerance fitTolerance, bool periodic)
+    public void SetFitData(OpenCAD2D.Geometry.KnotCollection fitKnots, OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Vector2d startTangent, OpenCAD2D.Geometry.Vector2d endTangent, bool periodic)
+    public void SetFitData(OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Vector2d startTangent, OpenCAD2D.Geometry.Vector2d endTangent)
+    public void SetFitData(OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Vector2d startTangent, OpenCAD2D.Geometry.Vector2d endTangent, OpenCAD2D.Geometry.KnotParameterizationEnum knotParam, OpenCAD2D.Geometry.Tolerance fitTolerance)
+    public void SetFitData(OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Vector2d startTangent, OpenCAD2D.Geometry.Vector2d endTangent, OpenCAD2D.Geometry.Tolerance fitTolerance)
+    public void SetFitData(int degree, OpenCAD2D.Geometry.Point2dCollection fitPoints)
+    public void SetFitData(int degree, OpenCAD2D.Geometry.Point2dCollection fitPoints, OpenCAD2D.Geometry.Tolerance fitTolerance)
     public bool SetFitPointAt(int index, OpenCAD2D.Geometry.Point2d point)
+    public bool SetFitTangents(OpenCAD2D.Geometry.Vector2d startTangent, OpenCAD2D.Geometry.Vector2d endTangent)
     public void SetWeightAt(int index, double value)
 public struct OpenCAD2D.Geometry.NurbCurve2dData
     public OpenCAD2D.Geometry.Point2dCollection ControlPoints { get; }
@@ -858,16 +992,31 @@ public struct OpenCAD2D.Geometry.NurbCurve2dFitData
     public static bool op_Equality(OpenCAD2D.Geometry.NurbCurve2dFitData a, OpenCAD2D.Geometry.NurbCurve2dFitData b)
     public static bool op_Inequality(OpenCAD2D.Geometry.NurbCurve2dFitData a, OpenCAD2D.Geometry.NurbCurve2dFitData b)
 public sealed class OpenCAD2D.Geometry.NurbCurve3d : OpenCAD2D.Geometry.SplineEntity3d, System.ICloneable, System.IDisposable
+    public void AddControlPointAt(double newKnot, OpenCAD2D.Geometry.Point3d point, double weight)
     public bool AddFitPointAt(int index, OpenCAD2D.Geometry.Point3d point)
+    public void AddKnot(double newKnot)
     public OpenCAD2D.Geometry.NurbCurve3dData DefinitionData { get; }
+    public void DeleteControlPointAt(int index)
     public bool DeleteFitPointAt(int index)
+    public void ElevateDegree(int plusDegree)
+    public bool EvalMode { get; }
     public OpenCAD2D.Geometry.NurbCurve3dFitData FitData { get; }
+    public OpenCAD2D.Geometry.KnotParameterizationEnum FitKnotParameterization { get; set; }
     public OpenCAD2D.Geometry.Tolerance FitTolerance { get; set; }
     public OpenCAD2D.Geometry.Point3d GetFitPointAt(int index)
+    public OpenCAD2D.Geometry.Vector3d[] GetFitTangents()
+    public OpenCAD2D.Geometry.DoubleCollection GetParametersOfC1Discontinuity()
+    public OpenCAD2D.Geometry.DoubleCollection GetParametersOfC1Discontinuity(OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.DoubleCollection GetParametersOfG1Discontinuity()
+    public OpenCAD2D.Geometry.DoubleCollection GetParametersOfG1Discontinuity(OpenCAD2D.Geometry.Tolerance tolerance)
     public double GetWeightAt(int index)
     public void HardTrimByParams(double newStartParameter, double newEndParameter)
     public void InsertKnot(double newKnot)
     public void JoinWith(OpenCAD2D.Geometry.NurbCurve3d curve)
+    public void MakeClosed()
+    public void MakeNonPeriodic()
+    public void MakeOpen()
+    public void MakePeriodic()
     public void MakeRational(double weight)
     public int NumFitPoints { get; }
     public int NumWeights { get; }
@@ -877,11 +1026,25 @@ public sealed class OpenCAD2D.Geometry.NurbCurve3d : OpenCAD2D.Geometry.SplineEn
     public NurbCurve3d(OpenCAD2D.Geometry.Point3dCollection fitPoints)
     public NurbCurve3d(OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Tolerance fitTolerance)
     public NurbCurve3d(OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Vector3d startTangent, OpenCAD2D.Geometry.Vector3d endTangent, bool startTangentDefined, bool endTangentDefined)
+    public NurbCurve3d(OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Vector3d startTangent, OpenCAD2D.Geometry.Vector3d endTangent, bool startTangentDefined, bool endTangentDefined, OpenCAD2D.Geometry.KnotParameterizationEnum knotParam)
+    public NurbCurve3d(OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Vector3d startTangent, OpenCAD2D.Geometry.Vector3d endTangent, bool startTangentDefined, bool endTangentDefined, OpenCAD2D.Geometry.KnotParameterizationEnum knotParam, OpenCAD2D.Geometry.Tolerance fitTolerance)
     public NurbCurve3d(OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Vector3d startTangent, OpenCAD2D.Geometry.Vector3d endTangent, bool startTangentDefined, bool endTangentDefined, OpenCAD2D.Geometry.Tolerance fitTolerance)
+    public NurbCurve3d(OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Vector3dCollection fitTangents, OpenCAD2D.Geometry.Tolerance fitTolerance, bool periodic)
+    public NurbCurve3d(OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Vector3dCollection fitTangents, bool periodic)
     public NurbCurve3d(int degree, OpenCAD2D.Geometry.KnotCollection knots, OpenCAD2D.Geometry.Point3dCollection controlPoints, OpenCAD2D.Geometry.DoubleCollection weights, bool periodic)
     public NurbCurve3d(int degree, OpenCAD2D.Geometry.KnotCollection knots, OpenCAD2D.Geometry.Point3dCollection controlPoints, bool periodic)
+    public NurbCurve3d(int degree, OpenCAD2D.Geometry.PolylineCurve3d fitPolyline, bool periodic)
     public bool PurgeFitData()
+    public void SetEvaluateMode(bool evaluateMode)
+    public void SetFitData(OpenCAD2D.Geometry.KnotCollection fitKnots, OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Vector3d startTangent, OpenCAD2D.Geometry.Vector3d endTangent, OpenCAD2D.Geometry.Tolerance fitTolerance, bool periodic)
+    public void SetFitData(OpenCAD2D.Geometry.KnotCollection fitKnots, OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Vector3d startTangent, OpenCAD2D.Geometry.Vector3d endTangent, bool periodic)
+    public void SetFitData(OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Vector3d startTangent, OpenCAD2D.Geometry.Vector3d endTangent)
+    public void SetFitData(OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Vector3d startTangent, OpenCAD2D.Geometry.Vector3d endTangent, OpenCAD2D.Geometry.KnotParameterizationEnum knotParam, OpenCAD2D.Geometry.Tolerance fitTolerance)
+    public void SetFitData(OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Vector3d startTangent, OpenCAD2D.Geometry.Vector3d endTangent, OpenCAD2D.Geometry.Tolerance fitTolerance)
+    public void SetFitData(int degree, OpenCAD2D.Geometry.Point3dCollection fitPoints)
+    public void SetFitData(int degree, OpenCAD2D.Geometry.Point3dCollection fitPoints, OpenCAD2D.Geometry.Tolerance fitTolerance)
     public bool SetFitPointAt(int index, OpenCAD2D.Geometry.Point3d point)
+    public bool SetFitTangents(OpenCAD2D.Geometry.Vector3d startTangent, OpenCAD2D.Geometry.Vector3d endTangent)
     public void SetWeightAt(int index, double value)
 public struct OpenCAD2D.Geometry.NurbCurve3dData
     public OpenCAD2D.Geometry.Point3dCollection ControlPoints { get; }
@@ -1125,6 +1288,7 @@ public sealed class OpenCAD2D.Geometry.PolylineCurve2d : OpenCAD2D.Geometry.Spli
     public OpenCAD2D.Geometry.Point2d FitPointAt(int i)
     public int NumberOfFitPoints { get; }
     public PolylineCurve2d()
+    public PolylineCurve2d(OpenCAD2D.Geometry.Curve2d curve, double epsilon)
     public PolylineCurve2d(OpenCAD2D.Geometry.KnotCollection knots, OpenCAD2D.Geometry.Point2dCollection controlPoints)
     public PolylineCurve2d(OpenCAD2D.Geometry.Point2dCollection points)
     public void SetFitPointAt(int i, OpenCAD2D.Geometry.Point2d point)
@@ -1132,6 +1296,7 @@ public class OpenCAD2D.Geometry.PolylineCurve3d : OpenCAD2D.Geometry.SplineEntit
     public OpenCAD2D.Geometry.Point3d FitPointAt(int i)
     public int NumberOfFitPoints { get; }
     public PolylineCurve3d()
+    public PolylineCurve3d(OpenCAD2D.Geometry.Curve3d curve, double epsilon)
     public PolylineCurve3d(OpenCAD2D.Geometry.KnotCollection knots, OpenCAD2D.Geometry.Point3dCollection controlPoints)
     public PolylineCurve3d(OpenCAD2D.Geometry.Point3dCollection points)
     public void SetFitPointAt(int i, OpenCAD2D.Geometry.Point3d point)
