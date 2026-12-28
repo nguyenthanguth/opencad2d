@@ -7,6 +7,7 @@ using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
 {
@@ -479,12 +480,11 @@ namespace OpenCAD2D.Mcp
                 && !string.Equals(linetype, "CONTINUOUS", StringComparison.OrdinalIgnoreCase)
             )
             {
+                // A linetype of a reference is given to no object; one of the drawing's own with a | (x|zl) is.
                 if (
-                    linetype.IndexOf('|') >= 0
-                    || (
-                        !database.LinetypeTable.Has(linetype)
-                        && !(records != null && records.LinetypeTable.Has(linetype))
-                    )
+                    database.LinetypeTable.Has(linetype)
+                        ? database.LinetypeTable[linetype].IsDependent
+                        : !(records != null && records.LinetypeTable.Has(linetype))
                 )
                 {
                     throw new ArgumentException("The drawing has no linetype " + linetype + ".");
@@ -492,7 +492,7 @@ namespace OpenCAD2D.Mcp
 
                 if (!batch.LinetypeTable.Has(linetype))
                 {
-                    batch.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = linetype });
+                    CadRemoteDocument.AddNamed(batch.LinetypeTable, new DxfLinetypeTableRecord(), linetype);
                 }
             }
 
@@ -512,7 +512,7 @@ namespace OpenCAD2D.Mcp
 
                 if (!batch.TextStyleTable.Has(style))
                 {
-                    batch.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = style });
+                    CadRemoteDocument.AddNamed(batch.TextStyleTable, new DxfTextStyleTableRecord(), style);
                 }
             }
 
@@ -560,7 +560,7 @@ namespace OpenCAD2D.Mcp
 
                     if (!batch.DimStyleTable.Has(dimStyle))
                     {
-                        batch.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = dimStyle });
+                        CadRemoteDocument.AddNamed(batch.DimStyleTable, new DxfDimStyleTableRecord(), dimStyle);
                     }
                 }
             }

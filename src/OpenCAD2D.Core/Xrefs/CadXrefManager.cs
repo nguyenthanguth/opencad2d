@@ -519,13 +519,33 @@ namespace OpenCAD2D
             }
         }
 
+        private bool _readingForStyles;
+
+        /// <summary>
+        /// Runs what makes the records of the references' styles (<see cref="CadDocument.EnsureReferenceStyles"/>): a file it
+        /// is the first to read counts as not loaded to Reload, which then says it loaded it, as nothing has shown it yet.
+        /// </summary>
+        internal void ReadForStyles(Action bring)
+        {
+            _readingForStyles = true;
+
+            try
+            {
+                bring();
+            }
+            finally
+            {
+                _readingForStyles = false;
+            }
+        }
+
         /// <summary>Snapshot of the full paths currently cached as loaded (with a valid database).</summary>
         internal HashSet<string> LoadedPaths()
         {
             lock (_loadedLock)
             {
                 return new HashSet<string>(
-                    _loaded.Where(kv => kv.Value.Database != null).Select(kv => kv.Key),
+                    _loaded.Where(kv => kv.Value.Database != null && !kv.Value.ForStylesAlone).Select(kv => kv.Key),
                     StringComparer.OrdinalIgnoreCase
                 );
             }
@@ -927,6 +947,8 @@ namespace OpenCAD2D
                 {
                     if (existing.Database != null || !existing.HasChanged)
                     {
+                        // Asked for by what shows or lists it now, so read for that too.
+                        existing.ForStylesAlone &= _readingForStyles;
                         return existing;
                     }
 
@@ -934,7 +956,7 @@ namespace OpenCAD2D
                 }
             }
 
-            var fresh = new CadXrefContent(fullPath);
+            var fresh = new CadXrefContent(fullPath) { ForStylesAlone = _readingForStyles };
             CadXrefContent kept;
 
             lock (_loadedLock)
@@ -1378,6 +1400,9 @@ namespace OpenCAD2D
         internal string FullPath { get; }
 
         internal DxfDatabase Database { get; }
+
+        // Read for the records of its styles and shown or listed by nothing since (CadXrefManager.ReadForStyles).
+        internal bool ForStylesAlone { get; set; }
 
         /// <summary>
         /// The objects of the model space a pick can reach (not erased, with a handle, no attribute definition), each with its box

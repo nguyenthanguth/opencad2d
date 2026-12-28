@@ -895,7 +895,13 @@ hook line stands where the last segment is more than 15 degrees off the directio
 where it is put until its note is next changed. A leader whose note is erased or exploded, or left behind by a copy, points
 to none and loses its hook line; so does one whose note CHSPACE takes to another space, whether the leader goes too or not.
 A level last segment that is no hook line, as through (0, 0), (8, 20) and (20, 20) in a DWG, is a vertex like any other and
-stays. `setpropertyvalue` takes `DimensionStyle` for a LEADER and a TOLERANCE.
+stays; LIST says `Hook Line: Off` of such a leader, and of one of a DXF that gives no group 75. A DWG saved by 5.1.0 or
+before holds the hook line of a leader as such a vertex. A copy of a pair, by COPY,
+ARRAY, a mirroring or a rotation that keeps the source, is made again from the copy of its note, so that a leader that did
+not fit its note fits it there; so is the leader of a note put in a group by GROUP. The words are then taken as wide as the
+leader last found them, whatever the fonts at hand measure. `entmod` of a note inside a block definition moves the leaders
+of that block. Of an annotative TOLERANCE or block, the leader of each scale is made from where the note stands at that
+scale. `setpropertyvalue` takes `DimensionStyle` for a LEADER and a TOLERANCE.
 
 In OFFSET Multiple each offset is of the object picked, as many distances from it as picks have gone to that side: a circle of
 100 offset by 10 outside, outside, inside and outside gives 110, 120, 90 and 130, and a spline that comes apart is offset at
@@ -924,6 +930,8 @@ reference point of the last selected object (center for circle/arc/ellipse, star
 insertion point for text/mtext/block/point) unless `Base` is specified. In `-OVERKILL`, `Optimize polylines = Yes` still merges
 consecutive collinear segments within a polyline even when both `Combine partial overlap` and `Combine end-to-end` are `No`,
 while suppressing the overlap count line as AutoCAD 2021 does.
+Two MINSERTs that differ in their spacing alone are both kept, where AutoCAD 2021 deletes the one made first: they draw
+different things.
 
 In the window MLEDIT shows the Multiline Edit Tools dialog (`-MLEDIT` always prompts on the command line): the twelve
 tools as pictures in AutoCAD's rows of four (Closed Cross, Closed Tee, Corner Joint, Cut Single; Open Cross, Open Tee,
@@ -1637,7 +1645,7 @@ parameters they read. A dimension in the block binds its dimension style the sam
 of it and the text style it uses: a dimension in MYDIM (text 5 high, arrows 3, scale 2, text style MYSTYLE) comes in
 `grid$0$MYDIM`, of the same contents, whose text style is `grid$0$MYSTYLE`; one in Standard comes in `grid$0$Standard`, with
 `grid$0$Standard` for its text style, and the drawing's own Standard is not touched. XBIND's Dimstyle and Style kinds list the
-reference's styles only where the drawing holds them as records, which the presenter does not make of a reference's styles. The command ends immediately after binding or reporting `No matching ... names found.` (empty input included), as AutoCAD 2021 does, and is one undo step. In the window XBIND shows the Xbind dialog: the Xrefs on the left, a tree of each reference
+reference's styles, which the drawing holds as records while the reference is attached. The command ends immediately after binding or reporting `No matching ... names found.` (empty input included), as AutoCAD 2021 does, and is one undo step. In the window XBIND shows the Xbind dialog: the Xrefs on the left, a tree of each reference
 with its Block, Dimstyle, Layer, Linetype and Textstyle definitions (the blocks read from the file it names), closed to start,
 a reference or a kind opened and closed by its ▸ or ▾ or a double-click (a definition's double-click adds it), Definitions to Bind
 on the right, Add (a definition, or every one under a kind or a reference, each listed once) and Remove between them. OK
@@ -3671,15 +3679,32 @@ LWeight, 128 TRansparency, 1024 Description). `VISRETAIN` (`0..1`, default `1`, 
 2021 keeps it with VISRETAINMODE 0, its default, which syncs nothing: `x|WALL` green in the record stayed green when x.dwg
 made WALL blue, reloaded and opened anew alike. Under VISRETAIN 0 what is marked is drawn as the drawing keeps it and the
 rest as the file has it, and Reload writes the file's properties back with 1071 0, as AutoCAD 2021's reload wrote
-`x|WALL` made red back as the file's blue; Unload takes the records out. The presenter takes VISRETAINMODE as 0; it does
+`x|WALL` made red back as the file's blue; Unload takes the records out.
+
+A reference gives the drawing its text styles and dimension styles too, `x|NOTES` flagged 48, every one of them whether
+anything uses it or not, those of a reference nested in it under that reference's name, as AutoCAD 2021 does on attaching,
+opening and reloading. Opening reads no reference for them: the records are made at the first command, line of AutoLISP,
+edit or Remote request, so a program that opens a drawing with `CadDocument.Open` and only reads its `Database` finds those the
+file holds. Multiline, table and multileader styles do not come. TEXT and MTEXT on one are made by `entmake`,
+`entmod` and `setpropertyvalue`; SETVAR, -STYLE, TEXT Style, -DIMSTYLE and -RENAME refuse a name of one typed, PURGE and
+the style boxes leave them out, and -DIMSTYLE ? lists the dimension styles with `Xdep: x`. A record is written to a file only
+where something uses it. Unload takes them out but the used ones, flagged 16; Reload takes the file's anew (one read from the
+host's own file keeps its values under VISRETAIN 1); Detach takes all out, a text in one going to Standard; Bind makes them
+`x$0$NOTES`, Insert `NOTES`, the objects following. AutoCAD 2021 writes no record of them and refuses a DXF that names one,
+so a dimension in one is saved in the bound style `x$0$NAME`, and in a DXF a text style an MTEXT is written in is bound the
+same way. Once a reference is unloaded, a DXF of the drawing opened in AutoCAD shows its texts in Standard, as AutoCAD's own;
+a DWG keeps them, but for a text in a style of a reference nested in the unloaded one, which AutoCAD shows in no style. The
+presenter takes VISRETAINMODE as 0; it does
 not write the records again from the file when it opens a drawing of VISRETAIN 0, as AutoCAD does. The current layer, a new name with a | and deleting are refused in AutoCAD 2021's words:
 "Cannot set CLAYER to that value." (the layer box, the Layer manager, CLAYER), "Invalid layer name." (-LAYER Set) and
 `"grid|X" is an invalid layer name.` (-LAYER New). A linetype of a reference, `grid|DASHED`, is drawn but
 not given to an object or a layer of the drawing, nor made current, as AutoCAD 2021 refuses it: `Invalid linetype name.`
 (-LINETYPE Set, -LAYER Ltype, CHPROP and CHANGE), `Cannot set CELTYPE to that value.` (CELTYPE typed), and `setvar`, `entmod`
 and `entmake` refuse it too. A name with a | that no reference brought, a layer `x|z` or a linetype `x|zl` of the drawing's own,
-is kept in a DWG, by WBLOCK and by an xref `x` attached, detached or bound; PURGE purges it, and SETVAR and CELTYPE take the
-linetype, while a name typed at CHPROP, -LINETYPE or -LAYER is refused, as AutoCAD 2021 refuses it. DIMLTYPE takes it, as AutoCAD's does. A drawing that holds such a name where AutoCAD does not take it is saved so that AutoCAD opens the file, the drawing
+is kept in a DWG, by WBLOCK and by an xref `x` attached, detached or bound; PURGE purges it. It is made current by the Layer
+manager, the ribbon, SETVAR, CELTYPE, LAYMCUR and AutoLISP, and objects are drawn on it, a text style `x|zs` and a
+dimension style `x|zd` alike, while a name typed at CHPROP, -LINETYPE, -LAYER Set or Make, -STYLE, TEXT Style or -DIMSTYLE
+Restore is refused, as AutoCAD 2021 refuses it. DIMLTYPE takes it, as AutoCAD's does. A drawing that holds such a name where AutoCAD does not take it is saved so that AutoCAD opens the file, the drawing
 open unchanged: the file is written from a copy in which a current linetype `grid|DASHED` is ByLayer, the linetype of a layer
 of the drawing is Continuous and that of an object ByLayer; in a DXF a record `grid|NAME` not marked as a reference's, and
 every dimension style of such a name, is bound as `grid$0$NAME` (a DWG keeps the drawing's own); and a dimension or text in a style that has no record is in
@@ -4774,7 +4799,9 @@ GCEQUAL of two lines fixed whole is added, their ends running along them, and so
 their points; of lines fixed at their ends GCEQUAL adds nothing. GCCOINCIDENT of two points moves a second line or arc that
 nothing but GCHORIZONTAL or GCVERTICAL holds bodily to the first point, and of a polyline the segment picked (at a vertex,
 the one that starts there), as AutoCAD 2021 does. GCTANGENT takes lines, circles, arcs and
-ellipses and arc segments of polylines; with a line or an ellipse it moves the second object picked as it is, the first where the
+ellipses and arc segments of polylines. Two segments of one polyline, one an arc, are taken where
+they touch already, as the two corners of a rounded corner do; where they do not touch so, the constraint is refused
+(AutoCAD moves them). With a line or an ellipse it moves the second object picked as it is, the first where the
 second is fixed, a line along its normal, where no other constraint ties it. GCEQUAL keeps the start of a polyline segment
 picked second and runs its end along it. GCTANGENT keeps the radius of every circle and arc and moves the free
 object, the second picked, or the first where the second is fixed: beside a circle of radius 20 fixed at (0, 0), one of
@@ -4861,7 +4888,25 @@ the segment's vertices when vertices are put in before it or the polyline is rev
 the grips keep the circle of a constrained arc segment neither end of which they move. An object on a locked layer is never moved by an edit of another, and
 the edited one gives way to it: of those two lines with the second on a locked layer, MOVE of the first by (5, -6) moves its
 start and leaves the shared end. A segment of a polyline that was an arc with constraints and is straightened takes every
-constraint of that polyline with it, as AutoCAD 2021 does. Where the constraints cannot be kept the edit is taken back with `Constraints cannot be satisfied.`;
+constraint of that polyline with it, as AutoCAD 2021 does.
+
+SCALE leaves a dimensioned size as it was: an arc with a radius or diameter keeps both ends where the chord still fits,
+about a new centre, else its start and sweep (an arc of radius 15 about (40, 80) from 0 to 120 degrees, scaled 2 about
+(0, 0), stands about (95, 160)). An aligned, horizontal or vertical distance of a line or a polyline segment holds its
+start, or the end GCFIX holds, and moves the other: a line from (10, 10) to (40, 30) with a horizontal distance, scaled 2
+about (0, 0), runs from (20, 20) to (50, 60). Of two objects with a distance between them, both scaled, the point picked
+first moves.
+
+BREAK, TRIM, EXTEND, FILLET and CHAMFER take the constraints off an end they cut away or move and keep those on the whole
+object, but for an equal length of a line or segment they make shorter or longer, and say how many went
+(`1 constraint(s) removed`): a level line from 0 to 100 with a line joined to each end, broken from 30 to 60, stays level and
+joined at 0 only, and the new piece has none. The segments of a polyline keep their geometric and dimensional constraints
+through all five, those BREAK takes to the new polyline too; what was on a segment that was cut stays with what the first
+piece keeps of it. A circle broken into an arc loses its constraints. JOIN keeps the source's and drops the others', and
+LENGTHEN moves what is joined to the end.
+
+A figure of many equations is solved over its sparse form, so that MOVE beside a fixed line in a chain of 500 lines takes
+under a second, met or refused. Where the constraints cannot be kept the edit is taken back with `Constraints cannot be satisfied.`;
 an object erased takes its constraints and their dimensions with it.
 
 **AUTOCONSTRAIN** (`Select objects or [Settings]:`) applies the constraints the objects nearly meet: Horizontal, Vertical,

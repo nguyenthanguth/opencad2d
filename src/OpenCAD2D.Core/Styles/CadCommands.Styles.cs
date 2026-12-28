@@ -51,9 +51,22 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> StyleTyped(CadCommandContext c)
         {
             string current = CadTextStyleEditor.Current(c.Database);
-            yield return CadPrompt.ForString("Enter name of text style or [?]", current);
-            string name =
-                c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : current;
+            string name;
+
+            // A name with a | is typed at no prompt: neither a reference's nor one of the drawing's own (AutoCAD 2021).
+            while (true)
+            {
+                yield return CadPrompt.ForString("Enter name of text style or [?]", current);
+                name =
+                    c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : current;
+
+                if (!IsOfReference(name) || string.Equals(name, current, StringComparison.OrdinalIgnoreCase))
+                {
+                    break;
+                }
+
+                c.Write("Invalid text style name.");
+            }
 
             if (name == "?")
             {

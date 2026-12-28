@@ -55,6 +55,32 @@ namespace OpenCAD2D.UnitTest
             return session;
         }
 
+        // AutoCAD 2021 deletes the first of two MINSERTs of 3 by 2 that differ in their column spacing alone, 20 and 30
+        // (C47); they draw different things, and both are kept here on purpose.
+        [Fact]
+        public void MInsertsThatDifferInSpacingAlone_AreBothKept()
+        {
+            CadDocument doc = Blank();
+            CadCommandSession session = Start(doc);
+            session.Feed("(entmake (list '(0 . \"BLOCK\") '(2 . \"B\") '(70 . 0) '(10 0.0 0.0 0.0)))");
+            session.Feed("(entmake (list '(0 . \"LINE\") '(10 0.0 0.0 0.0) '(11 5.0 0.0 0.0)))");
+            session.Feed("(entmake (list '(0 . \"ENDBLK\")))");
+            Run(session, "MINSERT", "B", "0,0", "1", "1", "0", "2", "3", "10", "20");
+            Run(session, "MINSERT", "B", "0,0", "1", "1", "0", "2", "3", "10", "30");
+            Assert.Equal(2, AllHandles(doc).Length);
+
+            RunOverkill(doc);
+
+            Assert.Equal(
+                new[] { 20.0, 30.0 },
+                doc.ModelSpace.Block.OfType<DxfMInsertBlock>()
+                    .Where(m => !m.IsErased)
+                    .Select(m => m.ColumnSpacing)
+                    .OrderBy(x => x)
+                    .ToArray()
+            );
+        }
+
         // ---- L1: -OVERKILL prompt wording and non-numeric tolerance refusal ----
 
         [Fact]

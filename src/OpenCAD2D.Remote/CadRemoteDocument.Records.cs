@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -160,14 +161,18 @@ namespace OpenCAD2D.Remote
             if (
                 !string.IsNullOrEmpty(linetype)
                 && !batch.LinetypeTable.Has(linetype)
-                // A linetype of a reference is given to no object: left out here, the object is refused.
-                && linetype.IndexOf('|') < 0
                 && !string.Equals(linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
-                && AppHas("LTYPE", linetype)
+                // A linetype of a reference is given to no object: left out here, the object is refused. Which of the names
+                // with a | are the drawing's own the app says with its names; an app that gives none has none taken.
+                && (
+                    linetype.IndexOf('|') < 0
+                        ? AppHas("LTYPE", linetype)
+                        : _app.Features.Contains("tableNames") && SpellingOf(0, linetype, true) != null
+                )
             )
             {
-                batch.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = linetype });
+                AddNamed(batch.LinetypeTable, new DxfLinetypeTableRecord(), linetype);
             }
 
             string text =
@@ -177,7 +182,7 @@ namespace OpenCAD2D.Remote
 
             if (!string.IsNullOrEmpty(text) && !batch.TextStyleTable.Has(text) && AppHas("STYLE", text))
             {
-                batch.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = text });
+                AddNamed(batch.TextStyleTable, new DxfTextStyleTableRecord(), text);
             }
 
             // The attributes an INSERT carries are texts of their own, in the style (and linetype) of their definitions.

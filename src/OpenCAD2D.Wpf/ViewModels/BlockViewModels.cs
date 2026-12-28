@@ -1633,7 +1633,8 @@ namespace OpenCAD2D.Wpf
             _shownY = new ShownNumber(_y, request.Point.Y);
             _shownZ = new ShownNumber(_z, request.Point.Z);
             Styles = request
-                .Document.Database.TextStyleTable.Select(s => s.Name)
+                .Document.Database.TextStyleTable.Where(s => !s.IsDependent)
+                .Select(s => s.Name)
                 .Where(n => n.Length > 0)
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(n => n, StringComparer.Ordinal)
@@ -2245,7 +2246,8 @@ namespace OpenCAD2D.Wpf
 
             DxfDatabase database = request.Document.Database;
             Styles = database
-                .TextStyleTable.Select(s => s.Name)
+                .TextStyleTable.Where(s => !s.IsDependent)
+                .Select(s => s.Name)
                 .Where(n => n.Length > 0)
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(n => n, StringComparer.Ordinal)

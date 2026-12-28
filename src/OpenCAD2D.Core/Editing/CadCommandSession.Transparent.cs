@@ -314,6 +314,7 @@ namespace OpenCAD2D
             _lispAnswers = true;
             _lispTyped = true;
             RaiseLispStarts("(C:" + named.ToUpperInvariant() + ")");
+            Document.EnsureReferenceStyles();
             LispResult result = Lisp.RunCommand(named);
             _lispTyped = false;
 

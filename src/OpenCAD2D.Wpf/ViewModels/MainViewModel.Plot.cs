@@ -216,14 +216,30 @@ namespace OpenCAD2D.Wpf
 
             try
             {
+                using (StartPlotting((CadCommandSession)sender, file))
+                {
+                    if (book != null)
+                    {
+                        CadPdfWriter.WritePages(file, document, book.Pages);
+                    }
+                    else
+                    {
+                        PlotDialogViewModel.Write(file, document, job.Space, job.Settings, job.Display);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
                 if (book != null)
                 {
-                    CadPdfWriter.WritePages(file, document, book.Pages);
+                    book.Failed = true;
                 }
                 else
                 {
-                    PlotDialogViewModel.Write(file, document, job.Space, job.Settings, job.Display);
+                    job.Failed = true;
                 }
+
+                ((CadCommandSession)sender).Write("*Cancel*");
             }
             catch (Exception exception)
                 when (exception is InvalidOperationException
@@ -284,6 +300,10 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // The meter of a plot to a file, which the panel of a long work shows and Esc stops: the plot stopped writes nothing.
+        private static CadProgressMeter StartPlotting(CadCommandSession session, string file) =>
+            session.Progress.Start("Plotting " + System.IO.Path.GetFileName(file), null, true).MakeCurrent();
+
         /// <summary>A plot written, its file named on the command line, or why it was not.</summary>
         private void Plotted(object sender, Func<CadPlotPage> plot, string path)
         {
@@ -291,8 +311,16 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                plot();
+                using (StartPlotting(session, path))
+                {
+                    plot();
+                }
+
                 session.Write("Plot written to " + path + ".");
+            }
+            catch (OperationCanceledException)
+            {
+                session.Write("*Cancel*");
             }
             catch (Exception exception)
                 when (exception is InvalidOperationException

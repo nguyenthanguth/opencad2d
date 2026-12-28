@@ -138,6 +138,10 @@ namespace OpenCAD2D
             result.Path = file;
         }
 
+        // The meter of a vector file being made, which Esc stops: the command then ends with *Cancel* and writes nothing.
+        private static CadProgressMeter Writing(CadCommandContext c, string file) =>
+            c.Session.Progress.Start("Writing " + Path.GetFileName(file), null, true).MakeCurrent();
+
         /// <summary>Writes bytes to a file, or says "Can't open file." where it cannot be written; true where it was written.</summary>
         private static bool WriteOutFile(CadCommandContext c, string file, byte[] bytes)
         {
@@ -146,6 +150,8 @@ namespace OpenCAD2D
                 c.Write(dryRun);
                 return false;
             }
+
+            CadProgressMeter.Current?.ThrowIfCancelled();
 
             try
             {
@@ -257,15 +263,18 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            CadVectorPicture picture = CadVectorPicture.Of(c.Document, c.Space, c.Input.Handles, DisplayBox.Empty);
-
-            if (picture.IsEmpty)
+            using (Writing(c, file))
             {
-                c.Write("Nothing to export: the objects selected have no vector form.");
-                yield break;
-            }
+                CadVectorPicture picture = CadVectorPicture.Of(c.Document, c.Space, c.Input.Handles, DisplayBox.Empty);
 
-            WriteOutFile(c, file, CadWmfWriter.Write(picture));
+                if (picture.IsEmpty)
+                {
+                    c.Write("Nothing to export: the objects selected have no vector form.");
+                    yield break;
+                }
+
+                WriteOutFile(c, file, CadWmfWriter.Write(picture));
+            }
         }
 
         // SVGOUT
@@ -299,15 +308,18 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForSelection("Select objects or <all objects and viewports>");
-            CadVectorPicture picture = CadVectorPicture.Of(c.Document, c.Space, c.Input.Handles, DisplayBox.Empty);
-
-            if (picture.IsEmpty)
+            using (Writing(c, file.Path))
             {
-                c.Write("Nothing to export: no objects to draw.");
-                yield break;
-            }
+                CadVectorPicture picture = CadVectorPicture.Of(c.Document, c.Space, c.Input.Handles, DisplayBox.Empty);
 
-            WriteOutFile(c, file.Path, CadSvgWriter.Write(picture));
+                if (picture.IsEmpty)
+                {
+                    c.Write("Nothing to export: no objects to draw.");
+                    yield break;
+                }
+
+                WriteOutFile(c, file.Path, CadSvgWriter.Write(picture));
+            }
         }
 
         // STLOUT
@@ -950,25 +962,37 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            CadVectorPicture picture = CadVectorPicture.Of(c.Document, space, null, plotted);
+            CadVectorPicture picture;
 
-            if (picture.IsEmpty)
+            using (Writing(c, file))
             {
-                c.Write("Nothing to export: the area to plot holds no objects.");
-                yield break;
-            }
+                picture = CadVectorPicture.Of(c.Document, space, null, plotted);
 
-            string title = Path.GetFileNameWithoutExtension(c.Document.Title ?? "Drawing1");
+                if (picture.IsEmpty)
+                {
+                    c.Write("Nothing to export: the area to plot holds no objects.");
+                    yield break;
+                }
 
-            if (
-                !WriteOutFile(
-                    c,
-                    file,
-                    CadEpsWriter.Write(picture, plotted, scale * points, outWidth * points, outHeight * points, title)
+                string title = Path.GetFileNameWithoutExtension(c.Document.Title ?? "Drawing1");
+
+                if (
+                    !WriteOutFile(
+                        c,
+                        file,
+                        CadEpsWriter.Write(
+                            picture,
+                            plotted,
+                            scale * points,
+                            outWidth * points,
+                            outHeight * points,
+                            title
+                        )
+                    )
                 )
-            )
-            {
-                yield break;
+                {
+                    yield break;
+                }
             }
 
             c.Write(

@@ -356,7 +356,7 @@ namespace OpenCAD2D
             double length = hook.Length;
             GeoVector3 horizontal = HorizontalOf(leader, out _);
 
-            // Only a last segment along the leader's horizontal is a hook line: a record of no group 75 reads as having one.
+            // Only a last segment along the leader's horizontal is a hook line: one read from a DWG lists no vertex for it.
             if (
                 !(length > Tolerance.Default.EqualPoint)
                 || hook.CrossProduct(horizontal).Length > Tolerance.Default.EqualPoint
