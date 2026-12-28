@@ -350,7 +350,8 @@ namespace OpenCAD2D.MgdNames
             inInterface ? string.Empty
             : method.IsStatic ? " static"
             : method.IsAbstract ? " abstract"
-            : method.IsVirtual && !method.IsFinal ? " virtual"
+            // Nothing derives from a value: whether its override is sealed, as C++/CLI's, or not, is the same to a tool.
+            : method.IsVirtual && !method.IsFinal && !method.DeclaringType.IsValueType ? " virtual"
             : string.Empty;
 
         private static string TypeArguments(Type[] arguments) =>

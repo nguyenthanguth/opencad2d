@@ -37,7 +37,11 @@ a member is named for itself; a pipe in a cell is written `\|`.
 | `EditorInput.Editor` | every member but `Document`, `WriteMessage`, `GetPoint`, `GetString`, `GetInteger`, `GetDouble` and `GetKeywords` (`GetCorner`, `GetDistance`, `GetAngle`, selection, `Command`, `StartUserInteraction`) | M16, M17 |
 | `EditorInput.PromptOptions` | `FormatPrompt`, `GetDefaultValueString`, `DoIt` | M16 |
 | `EditorInput.PromptResult` | `ToString` as AutoCAD writes it, here and in the results made from it | M16 |
-| `Geometry.Point3d`, `Geometry.Point2d` | every member but the constructors from numbers, `X`, `Y`, `Z`, `Origin`, equality and `ToString` | M05 |
+| `Geometry.Point2d.Mirror`, `Geometry.Matrix2d.Mirroring`, `Geometry.Matrix3d.Mirroring` | the reflections in a line, which take `Line2d` and `Line3d` | M06 |
+| `Geometry.PlanarEntity` | the base `Entity3d` and what comes with it (`IsOn`, `TransformBy`, `ClosestPointTo`, `DistanceTo` and the rest of a surface's), and what takes or gives lines (`IntersectWith`, `ClosestPointToLinearEntity`, `IsParallelTo` and `IsPerpendicularTo` of a `LinearEntity3d`) | M06 |
+| `Geometry.Plane.IntersectWith`, `Geometry.BoundedPlane.IntersectWith` | the lines and segments two planes meet in | M06 |
+| `Geometry.Interval`, `Geometry.Point3dCollection` | the base `Runtime.DisposableWrapper` and what it gives (`IsDisposed`, `UnmanagedObject`) | M04 |
+| `DatabaseServices.Extents3d.AddBlockExtents` | the box of a block's entities | M07 |
 
 ## Differs
 
@@ -54,3 +58,13 @@ a member is named for itself; a pipe in a cell is written `\|`.
 | `EditorInput.PromptOptions` | a `null` options object throws `ArgumentNullException` (AutoCAD 2021: `NullReferenceException`) | M01 |
 | `EditorInput.Keyword` | a keyword with a space in it is one keyword (AutoCAD 2021 takes the first word) | M01 |
 | `Runtime.Exception.ErrorStatus` | read only here; AutoCAD's can be set | M04 |
+| `Geometry.Matrix3d.IsInverse` | not made: AutoCAD 2021 answers true for every pair of matrices measured, so a true test would send a tool another way than there | M05 |
+| `Geometry.Interval.Subtract` | not made: AutoCAD 2021 throws `NullReferenceException` whatever it is given | M05 |
+| `Geometry.Interval.DeleteUnmanagedObject`, `Geometry.Point3dCollection.DeleteUnmanagedObject` | there is nothing unmanaged to delete | M05 |
+| `Geometry.Plane.Create`, `Geometry.PlanarEntity.Create`, `Geometry.BoundedPlane.Create` | not made: they take a pointer into AutoCAD's own memory | M05 |
+| `Geometry.PlanarEntity.Clone` | declared here until `Entity3d`, which declares it in AutoCAD, is made | M06 |
+| `Geometry.Interval.IsPeriodicallyOn` | a period of nought or less gives false (AutoCAD 2021 never comes back); without two bounds `value` is 0, where AutoCAD leaves what was in memory. What the caller's variable holds is not read, as measured | M05 |
+| `Geometry.Point3dCollection.Point3dCollection` | reading the place `Count` throws `ArgumentOutOfRangeException`: AutoCAD 2021 gives what is in memory after the last point | M05 |
+| `Geometry.Matrix3d.Mirroring` | in a plane of no normal (two directions that run one way) the numbers are not AutoCAD's | M05 |
+| `Geometry.PlanarEntity.Dispose` | a plane disposed of throws `ObjectDisposedException`, where AutoCAD 2021 stops with a fatal error | M05 |
+| `Geometry.Point3d.ToString`, `Geometry.Point2d.ToString`, `Geometry.Vector3d.ToString`, `Geometry.Vector2d.ToString` | a format with more than 15 digits (`F20`) shows the number's own further digits, where .NET Framework wrote noughts | M05 |

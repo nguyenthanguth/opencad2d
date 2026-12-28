@@ -20,6 +20,7 @@ is otherwise, is in [DIFFERENCES.md](DIFFERENCES.md).
 |---|---|---|
 | `Tables/Enums/<namespace>.tsv` | every enum: name, number, words | hand |
 | `Tables/Wrappers.tsv` | the plain members of the wrappers | hand |
+| `Tables/Collections.tsv` | the lists of Geometry that are alike but for what they hold | hand |
 | `Generated/*.g.cs` | the C# of the tables | `OpenCAD2D.MgdNames generate` |
 | the folders named after the namespaces | what is not plain | hand |
 
