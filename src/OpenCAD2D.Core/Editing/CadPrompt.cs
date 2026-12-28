@@ -818,7 +818,16 @@ namespace OpenCAD2D
         /// prompts made with <see cref="AsRaw"/> and <c>endsAtSpace: true</c> (<c>getstring</c> without its first argument,
         /// <c>getint</c>/<c>getreal</c>), excluding <c>grread</c> which reads every key directly.
         /// </summary>
-        internal bool EndsAtSpaceWhenTyped => _raw && !_takesSpaces && !ReadsInput;
+        internal bool EndsAtSpaceWhenTyped => (_raw && !_takesSpaces && !ReadsInput) || _endsAtSpace;
+
+        private bool _endsAtSpace;
+
+        /// <summary>Makes a space end a text typed on the command line, as a tool's <c>GetString</c> with no <c>AllowSpaces</c> does.</summary>
+        internal CadPrompt EndingAtSpace()
+        {
+            _endsAtSpace = true;
+            return this;
+        }
 
         /// <summary>
         /// Gets whether typed input on the command line keeps the rest of the line whole (with spaces) at this prompt while
@@ -1129,6 +1138,17 @@ namespace OpenCAD2D
         /// one, as AutoCAD's -LAYER takes Esc at any prompt after its option: "*Cancel*" is written and the option prompt asked again.
         /// </summary>
         internal bool ReturnsOnEscape { get; private set; }
+
+        /// <summary>Gets whether a tool's plain code asks the prompt (<see cref="CadCodeRun"/>), which an end from outside does not stop at.</summary>
+        internal bool IsAskedByCode { get; private set; }
+
+        /// <summary>Marks the prompt as asked by a tool's code (<see cref="IsAskedByCode"/>).</summary>
+        /// <returns>The prompt.</returns>
+        internal CadPrompt AskedByCode()
+        {
+            IsAskedByCode = true;
+            return this;
+        }
 
         /// <summary>Makes Esc at the prompt an answer the command goes on from (<see cref="ReturnsOnEscape"/>).</summary>
         /// <returns>The prompt.</returns>

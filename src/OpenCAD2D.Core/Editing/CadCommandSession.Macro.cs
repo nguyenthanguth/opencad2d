@@ -90,6 +90,9 @@ namespace OpenCAD2D
                 {
                     MacroToken token = tokens[i];
 
+                    // A command of plain code started here cannot wait in the window's loop: the words after it feed it.
+                    using IDisposable more = i + 1 < tokens.Count ? FeedingMore() : null;
+
                     switch (token.Kind)
                     {
                         case MacroKind.Cancel:

@@ -48,6 +48,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether the command is a program's own run (<see cref="CadRemoteServer.CreateRunCommand"/>), not one the user typed.</summary>
         internal bool IsProgramRun { get; set; }
 
+        /// <summary>Gets or sets whether the command may run transparently though it is none of AutoCAD's own, as a tool's says with <c>CommandFlags.Transparent</c>.</summary>
+        internal bool IsTransparent { get; set; }
+
         /// <inheritdoc/>
         public override string ToString() => Name;
     }

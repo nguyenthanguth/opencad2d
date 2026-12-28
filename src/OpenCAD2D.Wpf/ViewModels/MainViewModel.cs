@@ -1743,6 +1743,9 @@ namespace OpenCAD2D.Wpf
 
             if (space >= 0)
             {
+                // The words after the name feed the command: one of plain code does not wait in the window's loop.
+                using IDisposable more = _current.Session.FeedingMore();
+
                 if (_current.Session.Start(commandName))
                 {
                     foreach (

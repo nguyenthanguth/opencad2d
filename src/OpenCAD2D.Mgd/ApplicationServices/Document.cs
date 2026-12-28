@@ -1,0 +1,44 @@
+using System;
+using OpenCAD2D.EditorInput;
+
+namespace OpenCAD2D.ApplicationServices
+{
+    /// <summary>One drawing open in the app.</summary>
+    public sealed partial class Document
+    {
+        internal Document(CadCommandSession session)
+        {
+            Session = session;
+            Editor = new Editor(this);
+        }
+
+        internal CadCommandSession Session { get; }
+
+        /// <summary>Gets the full path of the drawing's file, or the name of a drawing with none, as Drawing1.dwg.</summary>
+        public string Name => Session.Document.FileName ?? "Drawing1.dwg";
+
+        /// <summary>Gets the command line of the drawing: its questions and its messages.</summary>
+        public Editor Editor { get; }
+
+        /// <summary>
+        /// Locks the drawing for a change made outside a command, until the value returned is disposed of. OpenCAD2D runs a
+        /// tool on one thread at a time, so there is nothing to wait for.
+        /// </summary>
+        /// <returns>The lock.</returns>
+        public DocumentLock LockDocument() => new DocumentLock();
+
+        // What changes the drawing or the command line is done on the thread of the drawing (CadCodeRun.OnOwner).
+        internal T OnOwner<T>(Func<T> work)
+        {
+            CadCodeRun run = CadCodeRun.Current;
+            return run == null ? work() : run.OnOwner(work);
+        }
+
+        internal void OnOwner(Action work) =>
+            OnOwner(() =>
+            {
+                work();
+                return true;
+            });
+    }
+}

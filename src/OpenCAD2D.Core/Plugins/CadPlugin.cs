@@ -581,17 +581,16 @@ namespace OpenCAD2D.Plugins
                     alias = null;
                 }
 
-                commands.Add(
+                var made = new CadPluginCommand(
+                    this,
                     pending.Name,
-                    new CadPluginCommand(
-                        this,
-                        pending.Name,
-                        alias,
-                        pending.Description,
-                        pending.UsesSelection,
-                        pending.Body
-                    )
+                    alias,
+                    pending.Description,
+                    pending.UsesSelection,
+                    pending.Body
                 );
+                made.Command.IsTransparent = pending.IsTransparent;
+                commands.Add(pending.Name, made);
             }
 
             Commands = new List<CadPluginCommand>(commands.Values);
@@ -635,6 +634,7 @@ namespace OpenCAD2D.Plugins
             }
 
             bool implementsApplication = !type.IsAbstract && typeof(ICadPluginApplication).IsAssignableFrom(type);
+            ReadForeign(type, found, names, problems);
 
             if (methods.Count == 0 && properties.Count == 0 && !implementsApplication)
             {
@@ -819,6 +819,53 @@ namespace OpenCAD2D.Plugins
                             + Unwrap(exception).Message
                             + ")."
                     );
+                }
+            }
+        }
+
+        // The commands and the entry point a library the app carries finds in a class (CadCommandReader).
+        private void ReadForeign(Type type, List<PendingCommand> found, HashSet<string> names, List<string> problems)
+        {
+            foreach (CadCommandReader reader in CadCommandReader.All)
+            {
+                var commands = new List<CadReadCommand>();
+                ICadPluginApplication application = reader.Read(type, commands, problems);
+
+                if (application != null)
+                {
+                    _applications.Add(application);
+                }
+
+                foreach (CadReadCommand command in commands)
+                {
+                    string name = command.Name.Trim().ToUpperInvariant();
+                    string at = type.FullName + "." + command.Method.Name;
+
+                    if (name.Length == 0 || HasWhiteSpace(name))
+                    {
+                        problems.Add(
+                            "The command " + name + " (" + at + ") is left out: a command's name is one word."
+                        );
+                    }
+                    else if (!names.Add(name))
+                    {
+                        problems.Add(
+                            "The command "
+                                + name
+                                + " ("
+                                + at
+                                + ") is left out: the plugin has a command of that name already."
+                        );
+                    }
+                    else
+                    {
+                        found.Add(
+                            new PendingCommand(name, null, null, command.UsesSelection, command.Body)
+                            {
+                                IsTransparent = command.IsTransparent,
+                            }
+                        );
+                    }
                 }
             }
         }
@@ -1085,6 +1132,8 @@ namespace OpenCAD2D.Plugins
             internal bool UsesSelection { get; }
 
             internal Func<CadCommandContext, IEnumerable<CadPrompt>> Body { get; }
+
+            internal bool IsTransparent { get; set; }
         }
     }
 

@@ -23,5 +23,11 @@
         <Reference Include="GeometryHelper" HintPath="$(GeometryHelperLib)GeometryHelper.dll" />
         <ProjectReference Include="..\..\src\OpenCAD2D.Core\OpenCAD2D.Core.csproj" />
         <ProjectReference Include="..\..\src\OpenCAD2D.Mgd\OpenCAD2D.Mgd.csproj" />
+        <ProjectReference Include="..\..\src\OpenCAD2D.Wpf\OpenCAD2D.Wpf.csproj" />
+        <ProjectReference Include="..\OpenCAD2D.Mgd.SampleTool\OpenCAD2D.Mgd.SampleTool.csproj" />
+        <ProjectReference
+            Include="..\OpenCAD2D.Mgd.SampleNetload\OpenCAD2D.Mgd.SampleNetload.csproj"
+            ReferenceOutputAssembly="false"
+        />
     </ItemGroup>
 </Project>

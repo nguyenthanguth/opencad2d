@@ -620,7 +620,10 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            StartCommand(words[0]);
+            using (words.Length > 1 ? _current?.Session.FeedingMore() : null)
+            {
+                StartCommand(words[0]);
+            }
 
             for (int i = 1; i < words.Length && IsCommandRunning; i++)
             {
