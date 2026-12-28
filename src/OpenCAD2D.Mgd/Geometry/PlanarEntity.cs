@@ -10,13 +10,12 @@ namespace OpenCAD2D.Geometry
     /// The two directions are kept as they were given: of any length, and at any angle to each other. The normal is of length
     /// 1; where the two run one way, or one has no length, it is nought and what is measured from it is NaN, as AutoCAD's.
     /// </remarks>
-    public abstract partial class PlanarEntity : ICloneable, IDisposable
+    public abstract partial class PlanarEntity : Entity3d
     {
         private Point3d _origin;
         private Vector3d _u;
         private Vector3d _v;
         private Vector3d _normal;
-        private bool _disposed;
 
         private protected PlanarEntity() => Put(default, Vector3d.XAxis, Vector3d.YAxis, Vector3d.ZAxis);
 
@@ -122,20 +121,111 @@ namespace OpenCAD2D.Geometry
             return new[] { near, near };
         }
 
-        /// <summary>A copy of the plane.</summary>
-        /// <returns>The copy.</returns>
-        public object Clone()
+        /// <summary>Where a straight curve goes through the plane, by <see cref="Tolerance.Global"/>.</summary>
+        /// <param name="linearEntity">The straight curve.</param>
+        /// <returns>One point; null where it does not, or lies in the plane.</returns>
+        public Point3d[] IntersectWith(LinearEntity3d linearEntity) => IntersectWith(linearEntity, Tolerance.Global);
+
+        /// <summary>Where a straight curve goes through the plane.</summary>
+        /// <param name="linearEntity">The straight curve.</param>
+        /// <param name="tolerance">The tolerance.</param>
+        /// <returns>One point; null where it does not, or lies in the plane.</returns>
+        public Point3d[] IntersectWith(LinearEntity3d linearEntity, Tolerance tolerance)
         {
-            Live(0);
-            return MemberwiseClone();
+            var line = (LinePath)linearEntity.Path;
+            double rise = Normal.DotProduct(line.Vector);
+            if (Math.Abs(rise) <= tolerance.EqualVector * line.Vector.Length)
+            {
+                return null;
+            }
+
+            double t = -Height(line.Origin) / rise;
+            Point3d point = line.Point(t);
+            return
+                line.Within(t, tolerance.EqualPoint)
+                && (this is not BoundedPlane part || part.Holds2d(point, tolerance))
+                ? new[] { point }
+                : null;
         }
 
-        /// <summary>Gives the plane up: what is asked of it afterwards throws.</summary>
-        public void Dispose()
+        /// <summary>Whether a straight curve runs beside or in the plane, by <see cref="Tolerance.Global"/>.</summary>
+        /// <param name="linearEntity">The straight curve.</param>
+        /// <returns>True where it does.</returns>
+        public bool IsParallelTo(LinearEntity3d linearEntity) => IsParallelTo(linearEntity, Tolerance.Global);
+
+        /// <summary>Whether a straight curve runs beside or in the plane.</summary>
+        /// <param name="linearEntity">The straight curve.</param>
+        /// <param name="tolerance">The tolerance.</param>
+        /// <returns>True where it does.</returns>
+        public bool IsParallelTo(LinearEntity3d linearEntity, Tolerance tolerance) =>
+            Normal.IsPerpendicularTo(linearEntity.Direction, tolerance);
+
+        /// <summary>Whether a straight curve stands square to the plane, by <see cref="Tolerance.Global"/>.</summary>
+        /// <param name="linearEntity">The straight curve.</param>
+        /// <returns>True where it does.</returns>
+        public bool IsPerpendicularTo(LinearEntity3d linearEntity) => IsPerpendicularTo(linearEntity, Tolerance.Global);
+
+        /// <summary>Whether a straight curve stands square to the plane.</summary>
+        /// <param name="linearEntity">The straight curve.</param>
+        /// <param name="tolerance">The tolerance.</param>
+        /// <returns>True where it does.</returns>
+        public bool IsPerpendicularTo(LinearEntity3d linearEntity, Tolerance tolerance) =>
+            Normal.IsParallelTo(linearEntity.Direction, tolerance);
+
+        /// <summary>The points of the plane and of a straight curve nearest each other.</summary>
+        /// <param name="line">The straight curve.</param>
+        /// <returns>The plane's point and the curve's.</returns>
+        public Point3d[] ClosestPointToLinearEntity(LinearEntity3d line) =>
+            ClosestPointToLinearEntity(line, Tolerance.Global);
+
+        /// <summary>
+        /// The points of the plane and of a straight curve nearest each other: where they meet, that point twice; else the
+        /// end of the curve nearer the plane, or for a curve beside it the plane's point under the curve's first.
+        /// </summary>
+        /// <param name="line">The straight curve.</param>
+        /// <param name="tolerance">The tolerance.</param>
+        /// <returns>The plane's point and the curve's.</returns>
+        public Point3d[] ClosestPointToLinearEntity(LinearEntity3d line, Tolerance tolerance)
         {
-            _disposed = true;
-            GC.SuppressFinalize(this);
+            Point3d[] meet = IntersectWith(line, tolerance);
+            if (meet != null)
+            {
+                return new[] { meet[0], meet[0] };
+            }
+
+            var path = (LinePath)line.Path;
+            Point3d near = path.Point(double.IsFinite(path.Start) ? path.Start : 0.0);
+            if (
+                double.IsFinite(path.End)
+                && Math.Abs(Height(path.Point(path.End))) < Math.Abs(Height(near)) - tolerance.EqualPoint
+            )
+            {
+                near = path.Point(path.End);
+            }
+
+            return new[] { near - (Normal * Height(near)), near };
         }
+
+        private protected override Entity3d Copy() => (Entity3d)MemberwiseClone();
+
+        private protected override void Apply(Matrix3d transform)
+        {
+            Vector3d u = _u.TransformBy(transform);
+            Vector3d v = _v.TransformBy(transform);
+            Put(_origin.TransformBy(transform), u, v);
+        }
+
+        private protected override bool Same(Entity3d other, Tolerance tolerance)
+        {
+            var plane = (PlanarEntity)other;
+            return PointOnPlane.IsEqualTo(plane.PointOnPlane, tolerance)
+                && _u.IsEqualTo(plane._u, tolerance)
+                && _v.IsEqualTo(plane._v, tolerance);
+        }
+
+        private protected override bool Holds(Point3d point, Tolerance tolerance) =>
+            Math.Abs(Height(point)) <= tolerance.EqualPoint
+            && (this is not BoundedPlane part || part.Holds2d(point, tolerance));
 
         // The point so many times each of the two directions from nought.
         internal Vector3d Along(double x, double y) => (Live(_u) * x) + (_v * y);
@@ -155,7 +245,7 @@ namespace OpenCAD2D.Geometry
 
         private protected void Put(Point3d origin, Vector3d u, Vector3d v, Vector3d normal)
         {
-            Live(0);
+            Live();
             _origin = origin;
             _u = u;
             _v = v;
@@ -168,11 +258,23 @@ namespace OpenCAD2D.Geometry
         private protected void CopyFrom(PlanarEntity source) =>
             Put(source.PointOnPlane, source._u, source._v, source._normal);
 
+        // The point of the line this plane and another meet in that is nearest this one's point.
+        private protected Point3d Meeting(PlanarEntity other)
+        {
+            Vector3d toward = Normal.CrossProduct(Normal.CrossProduct(other.Normal));
+            double way = other.Normal.DotProduct(other.PointOnPlane - PointOnPlane) / other.Normal.DotProduct(toward);
+            return PointOnPlane + (toward * way);
+        }
+
         // How far a point is from the plane, along the normal.
         private protected double Height(Point3d point) => Normal.DotProduct(point - PointOnPlane);
 
         // AutoCAD 2021 stops with a fatal error at a plane disposed of.
-        private T Live<T>(T value) => _disposed ? throw new ObjectDisposedException(GetType().Name) : value;
+        private T Live<T>(T value)
+        {
+            Live();
+            return value;
+        }
     }
 
     /// <summary>A plane without end, as AutoCAD's <c>Plane</c>.</summary>
@@ -252,6 +354,41 @@ namespace OpenCAD2D.Geometry
         /// <param name="pointValue">The point.</param>
         /// <returns>The distance, in drawing units.</returns>
         public double GetSignedDistanceTo(Point3d pointValue) => Height(pointValue);
+
+        /// <summary>The line two planes meet in, by <see cref="Tolerance.Global"/>.</summary>
+        /// <param name="otherPlane">The other plane.</param>
+        /// <returns>See the other overload.</returns>
+        public Line3d IntersectWith(Plane otherPlane) => IntersectWith(otherPlane, Tolerance.Global);
+
+        /// <summary>
+        /// The line two planes meet in: through the point of it nearest this plane's point, running along this normal
+        /// cross the other.
+        /// </summary>
+        /// <param name="otherPlane">The other plane.</param>
+        /// <param name="tolerance">The tolerance.</param>
+        /// <returns>A new line; null for parallel planes.</returns>
+        public Line3d IntersectWith(Plane otherPlane, Tolerance tolerance)
+        {
+            Vector3d along = Normal.CrossProduct(otherPlane.Normal);
+            if (!(along.Length > tolerance.EqualVector))
+            {
+                return null;
+            }
+
+            return new Line3d(Meeting(otherPlane), along.GetNormal());
+        }
+
+        /// <summary>The part of a bounded plane's parallelogram this plane cuts, by <see cref="Tolerance.Global"/>.</summary>
+        /// <param name="boundPlane">The bounded plane.</param>
+        /// <returns>A segment, or null.</returns>
+        public LineSegment3d IntersectWith(BoundedPlane boundPlane) => IntersectWith(boundPlane, Tolerance.Global);
+
+        /// <summary>The part of a bounded plane's parallelogram this plane cuts.</summary>
+        /// <param name="boundPlane">The bounded plane.</param>
+        /// <param name="tolerance">The tolerance.</param>
+        /// <returns>A segment, or null.</returns>
+        public LineSegment3d IntersectWith(BoundedPlane boundPlane, Tolerance tolerance) =>
+            boundPlane.IntersectWith(this, tolerance);
     }
 
     /// <summary>
@@ -285,6 +422,78 @@ namespace OpenCAD2D.Geometry
         /// <param name="origin">The corner between them.</param>
         /// <param name="p2">The end of the second.</param>
         public void Set(Point3d p1, Point3d origin, Point3d p2) => Put(origin, p1 - origin, p2 - origin);
+
+        /// <summary>The segment in which a plane cuts the parallelogram, by <see cref="Tolerance.Global"/>.</summary>
+        /// <param name="plane">The plane.</param>
+        /// <returns>A segment, or null.</returns>
+        public LineSegment3d IntersectWith(Plane plane) => IntersectWith(plane, Tolerance.Global);
+
+        /// <summary>The segment in which a plane cuts the parallelogram, running along this normal cross the plane's.</summary>
+        /// <param name="plane">The plane.</param>
+        /// <param name="tolerance">The tolerance.</param>
+        /// <returns>A segment, or null.</returns>
+        public LineSegment3d IntersectWith(Plane plane, Tolerance tolerance) =>
+            Cut(plane, Normal.CrossProduct(plane.Normal), null, tolerance);
+
+        /// <summary>The segment two parallelograms share, by <see cref="Tolerance.Global"/>.</summary>
+        /// <param name="plane">The other.</param>
+        /// <returns>A segment, or null.</returns>
+        public LineSegment3d IntersectWith(BoundedPlane plane) => IntersectWith(plane, Tolerance.Global);
+
+        /// <summary>The segment two parallelograms share, running along the other's normal cross this one's.</summary>
+        /// <param name="plane">The other.</param>
+        /// <param name="tolerance">The tolerance.</param>
+        /// <returns>A segment, or null.</returns>
+        public LineSegment3d IntersectWith(BoundedPlane plane, Tolerance tolerance) =>
+            Cut(plane, plane.Normal.CrossProduct(Normal), plane, tolerance);
+
+        // Whether a point of the plane is in the parallelogram.
+        internal bool Holds2d(Point3d point, Tolerance tolerance)
+        {
+            Vector2d at = Within(point - PointOnPlane);
+            double x = tolerance.EqualPoint / Along(1.0, 0.0).Length;
+            double y = tolerance.EqualPoint / Along(0.0, 1.0).Length;
+            return at.X >= -x && at.X <= 1.0 + x && at.Y >= -y && at.Y <= 1.0 + y;
+        }
+
+        private LineSegment3d Cut(PlanarEntity plane, Vector3d along, BoundedPlane other, Tolerance tolerance)
+        {
+            if (!(along.Length > tolerance.EqualVector))
+            {
+                return null;
+            }
+
+            Point3d origin = Meeting(plane);
+            Vector3d unit = along.GetNormal();
+            double low = double.NegativeInfinity;
+            double high = double.PositiveInfinity;
+            Narrow(origin, unit, ref low, ref high, tolerance);
+            other?.Narrow(origin, unit, ref low, ref high, tolerance);
+            return high - low > tolerance.EqualPoint
+                ? new LineSegment3d(origin + (unit * low), origin + (unit * high))
+                : null;
+        }
+
+        // Cuts the range of a line of the plane to what the two pairs of sides hold.
+        private void Narrow(Point3d origin, Vector3d unit, ref double low, ref double high, Tolerance tolerance)
+        {
+            Vector2d at = Within(origin - PointOnPlane);
+            Vector2d way = Within(unit);
+            for (int i = 0; i < 2; i++)
+            {
+                if (Math.Abs(way[i]) > 1e-12)
+                {
+                    double one = -at[i] / way[i];
+                    double two = (1.0 - at[i]) / way[i];
+                    low = Math.Max(low, Math.Min(one, two));
+                    high = Math.Min(high, Math.Max(one, two));
+                }
+                else if (at[i] < -tolerance.EqualPoint || at[i] > 1.0 + tolerance.EqualPoint)
+                {
+                    high = double.NegativeInfinity;
+                }
+            }
+        }
     }
 
     /// <summary>The numbers of a plane A x + B y + C z + D = 0, as AutoCAD's <c>PlanarEquationCoefficients</c>.</summary>
