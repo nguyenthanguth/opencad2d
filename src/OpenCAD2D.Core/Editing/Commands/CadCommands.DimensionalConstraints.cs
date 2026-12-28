@@ -642,17 +642,17 @@ namespace OpenCAD2D
             }
         }
 
-        // A vertex of a polyline ends one segment and starts the next, and which of the two a dimension names decides what goes
-        // with the point when its value is changed. AutoCAD 2021 names the two ends of one segment both on that one, else a
-        // vertex on the segment that starts there; the vertex a closed polyline starts at is named on segment 0, also where
-        // the closing segment was picked. Where only the segment that ends there is constrained already, it is named on that
-        // one.
+        // A vertex of a polyline ends one segment and starts the next, and which of the two a constraint names decides what
+        // goes with the point. AutoCAD 2021 names a vertex on the segment that ends there where that one is constrained
+        // already, else on the one that starts there; the vertex a closed polyline starts at is named on segment 0, also
+        // where the closing segment was picked. The two ends of one segment are named on it, but for that first rule.
         private static void NameVertices(CadConstraints.Work work, ref CadRef first, ref CadRef second)
         {
             if (!OnOneSegment(work, ref first, ref second))
             {
-                first = OnSegmentStartingThere(work, first);
-                second = OnSegmentStartingThere(work, second);
+                first = NameVertex(work, first);
+                second = NameVertex(work, second);
+                return;
             }
             else
             {
@@ -663,6 +663,10 @@ namespace OpenCAD2D
             first = OnTheSegmentConstrained(work, first);
             second = OnTheSegmentConstrained(work, second);
         }
+
+        // The name of one vertex picked by itself, as GCFIX and GCCOINCIDENT name it too.
+        private static CadRef NameVertex(CadConstraints.Work work, CadRef r) =>
+            OnTheSegmentConstrained(work, OnSegmentStartingThere(work, r));
 
         private static bool OnOneSegment(CadConstraints.Work work, ref CadRef first, ref CadRef second)
         {
@@ -737,9 +741,7 @@ namespace OpenCAD2D
                         o.Segment == segment && string.Equals(o.Handle, r.Handle, StringComparison.OrdinalIgnoreCase)
                     );
 
-            return !Constrained(r.Segment) && Constrained(r.Segment - 1)
-                ? new CadRef(r.Handle, r.Segment - 1, CadPart.End)
-                : r;
+            return Constrained(r.Segment - 1) ? new CadRef(r.Handle, r.Segment - 1, CadPart.End) : r;
         }
 
         /// <summary>

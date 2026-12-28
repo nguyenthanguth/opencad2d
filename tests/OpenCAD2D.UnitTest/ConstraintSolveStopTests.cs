@@ -87,8 +87,32 @@ namespace OpenCAD2D.UnitTest
                 case "-PARAMETERS":
                     Run(session, "-PARAMETERS", "Edit", "d1", "25");
                     break;
+                case "ENTMOD":
+                    session.Feed(
+                        "(progn (setq d (entget (handent \""
+                            + lines[21].Handle
+                            + "\"))) (entmod (subst (list 11 117.0 108.0 0.0) (assoc 11 d) d))"
+                            + " (command \"_.LINE\" \"0,-90\" \"1,-90\" \"\") (princ))"
+                    );
+                    break;
                 case "VALUE":
                     CadParameters.Edit(document, "d1", "25");
+                    break;
+                case "GRIPEDIT":
+                    session.StartGripEdit(new[] { new KeyValuePair<string, int>(lines[21].Handle, 1) });
+                    Run(session, P(117, 108));
+                    break;
+                case "MIRROR":
+                    Run(session, "MIRROR", new[] { lines[20].Handle }, Enter, P(200, 0), P(200, 10), "Y");
+                    break;
+                case "ROTATE":
+                    Run(session, "ROTATE", new[] { lines[20].Handle }, Enter, P(100, 100), "30");
+                    break;
+                case "GCEQUAL":
+                    Run(session, "GCEQUAL", P(5, 0), P(35, 30));
+                    break;
+                case "DCALIGNED":
+                    Run(session, "DCALIGNED", "Object", P(35, 30), P(35, 34), "18");
                     break;
             }
         }
@@ -99,6 +123,12 @@ namespace OpenCAD2D.UnitTest
         [InlineData("GRIP")]
         [InlineData("-PARAMETERS")]
         [InlineData("VALUE")]
+        [InlineData("GRIPEDIT")]
+        [InlineData("ENTMOD")]
+        [InlineData("MIRROR")]
+        [InlineData("ROTATE")]
+        [InlineData("GCEQUAL")]
+        [InlineData("DCALIGNED")]
         public void EscStopsTheSolve_AndTheDrawingIsAsBefore(string work)
         {
             // How many times the work asks whether Esc went down, and what it does when let alone.
@@ -116,7 +146,13 @@ namespace OpenCAD2D.UnitTest
             Assert.NotEqual(untouched, document.Database.ToText());
             Assert.True(all > 2, work + " asked " + all + " times.");
 
-            foreach (int moment in new[] { 1, all / 2, all - 1 })
+            // The first and the last question, and every tenth between them.
+            foreach (
+                int moment in Enumerable
+                    .Range(0, 11)
+                    .Select(tenth => Math.Max(1, Math.Min(all - 1, all * tenth / 10)))
+                    .Distinct()
+            )
             {
                 (document, session, lines) = Chain(60);
                 // A step to undo and one undone to redo.
@@ -153,14 +189,29 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(undo, document.NextUndo?.Name);
                 Assert.Equal(redo, document.NextRedo?.Name);
 
-                if (work == "MOVE" || work == "STRETCH" || work == "-PARAMETERS")
+                if (work != "GRIP" && work != "VALUE")
                 {
-                    Assert.Contains("*Cancel*", session.History.Skip(said));
-                    Assert.False(session.IsRunning && work != "-PARAMETERS");
+                    string cancel = work == "ENTMOD" ? "; error: Function cancelled" : "*Cancel*";
+                    Assert.Single(session.History.Skip(said), line => line == cancel);
+                    // Esc ends the command, as AutoCAD's does.
+                    Assert.False(session.IsRunning);
                 }
 
                 Assert.True(document.Redo());
                 Assert.True(document.Undo());
+                Assert.Equal(before, document.Database.ToText());
+
+                // The next command works.
+                session.Progress.CancelPoll = null;
+                Do(work, document, session, lines);
+                Assert.NotEqual(before, document.Database.ToText());
+
+                // A routine makes a step of its entmod and one of its command.
+                do
+                {
+                    Assert.True(document.Undo());
+                } while (document.NextUndo?.Name != undo);
+
                 Assert.Equal(before, document.Database.ToText());
             }
         }

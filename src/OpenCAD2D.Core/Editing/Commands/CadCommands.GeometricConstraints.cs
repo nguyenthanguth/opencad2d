@@ -365,7 +365,8 @@ namespace OpenCAD2D
             CadGeoConstraint constraint,
             bool allowPartialRank = false,
             IReadOnlyDictionary<string, HashSet<int>> pivotVars = null,
-            string anchorOverride = null
+            string anchorOverride = null,
+            CadRef pickedSecond = null
         )
         {
             // What the solver does not read it does not move either: the library writes the constraint where the objects meet it.
@@ -445,6 +446,7 @@ namespace OpenCAD2D
             work.Set.Geometric.Add(constraint);
             CadSolveResult result;
             KeyValuePair<string, CadShape>? carried = CarriedToFirst(work, constraint)
+                ?? CarriedOntoCurve(work, constraint, pickedSecond)
                 ?? CarriedToTouch(work, constraint);
 
             // Where the second object is moved bodily the solver starts from there; what it changes is told from where it stands.
@@ -724,11 +726,102 @@ namespace OpenCAD2D
                 return null;
             }
 
-            // Of a polyline's vertex AutoCAD takes the segment that starts there, where there is one.
+            return new KeyValuePair<string, CadShape>(second.Handle, Translated(shape, second, to - from));
+        }
+
+        // Of GCCOINCIDENT of a point and an object AutoCAD 2021 moves the object of the second pick as it is, straight onto
+        // the other, the first where GCFIX holds the second whole: a line 50.99 long whose end is put on a line 10 away stays
+        // 50.99 long. So for one no other constraint but Horizontal or Vertical ties.
+        private static KeyValuePair<string, CadShape>? CarriedOntoCurve(
+            CadConstraints.Work work,
+            CadGeoConstraint constraint,
+            CadRef pickedSecond
+        )
+        {
+            if (constraint.Kind != CadGeoKind.PointOnCurve || pickedSecond == null)
+            {
+                return null;
+            }
+
+            CadRef onIt = constraint.Refs[0];
+            CadRef curve = constraint.Refs[1];
+
+            if (
+                SameHandle(onIt.Handle, curve.Handle)
+                || !(CadConstraintShapes.PointOf(work.Shapes[onIt.Handle], onIt) is GeoPoint2 from)
+                || !(Foot(work.Shapes[curve.Handle], curve, from) is GeoPoint2 foot)
+            )
+            {
+                return null;
+            }
+
+            bool Fixed(CadRef r) =>
+                work.Set.Geometric.Any(g =>
+                    g.Kind == CadGeoKind.Fix && !g.Refs[0].IsPoint && SameHandle(g.Refs[0].Handle, r.Handle)
+                );
+
+            CadRef mover =
+                !Fixed(pickedSecond) ? pickedSecond
+                : pickedSecond.Equals(onIt) ? curve
+                : onIt;
+            CadShape shape = work.Shapes[mover.Handle];
+
+            if (
+                (
+                    shape.Kind != CadShapeKind.Line
+                    && shape.Kind != CadShapeKind.Circle
+                    && shape.Kind != CadShapeKind.Arc
+                    && shape.Kind != CadShapeKind.Polyline
+                )
+                || work.Set.Geometric.Any(g =>
+                    g != constraint
+                    && g.Kind != CadGeoKind.Horizontal
+                    && g.Kind != CadGeoKind.Vertical
+                    && g.Refs.Any(r => SameHandle(r.Handle, mover.Handle))
+                )
+            )
+            {
+                return null;
+            }
+
+            GeoVector2 by = mover.Equals(onIt) ? foot - from : from - foot;
+            return new KeyValuePair<string, CadShape>(mover.Handle, Translated(shape, mover, by));
+        }
+
+        // Where a point goes straight onto a line, a straight segment, a circle or an arc; null for another curve.
+        private static GeoPoint2? Foot(CadShape shape, CadRef curve, GeoPoint2 from)
+        {
+            CadShape round = shape.RoundOf(curve);
+
+            if (round.Kind == CadShapeKind.Circle || round.Kind == CadShapeKind.Arc)
+            {
+                var centre = new GeoPoint2(round.Values[0], round.Values[1]);
+                GeoVector2 out_ = from - centre;
+                return out_.Length > 1E-9 ? centre + out_ * (round.Values[2] / out_.Length) : (GeoPoint2?)null;
+            }
+
+            if (
+                (shape.Kind != CadShapeKind.Line && shape.Kind != CadShapeKind.Polyline)
+                || !(CadConstraintShapes.PointOf(shape, curve.Of(CadPart.Start)) is GeoPoint2 p)
+                || !(CadConstraintShapes.PointOf(shape, curve.Of(CadPart.End)) is GeoPoint2 q)
+                || !((q - p).Length > 1E-9)
+            )
+            {
+                return null;
+            }
+
+            GeoVector2 along = (q - p) * (1.0 / (q - p).Length);
+            return p + along * ((from - p).X * along.X + (from - p).Y * along.Y);
+        }
+
+        // The object moved bodily: all of it, of a polyline the segment the reference names, at a vertex the one that starts
+        // there, where there is one.
+        private static CadShape Translated(CadShape shape, CadRef reference, GeoVector2 by)
+        {
             int segment =
-                second.Part == CadPart.End && (shape.Closed || second.Segment + 1 < shape.Segments)
-                    ? (second.Segment + 1) % shape.Vertices
-                    : second.Segment;
+                reference.Part == CadPart.End && (shape.Closed || reference.Segment + 1 < shape.Segments)
+                    ? (reference.Segment + 1) % shape.Vertices
+                    : reference.Segment;
             double[] values = (double[])shape.Values.Clone();
 
             for (int i = 0; i < values.Length; i++)
@@ -744,11 +837,11 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    values[i] += axis == 0 ? to.X - from.X : to.Y - from.Y;
+                    values[i] += axis == 0 ? by.X : by.Y;
                 }
             }
 
-            return new KeyValuePair<string, CadShape>(second.Handle, shape.WithValues(values));
+            return shape.WithValues(values);
         }
 
         // Of GCEQUAL AutoCAD 2021 keeps the start of a polyline segment picked second and runs its end along it: a segment
@@ -1333,11 +1426,13 @@ namespace OpenCAD2D
                         continue;
                     }
 
+                    onIt = NameVertex(work, onIt);
                     ApplyGeometric(
                         c,
                         work,
                         new CadGeoConstraint(CadGeoKind.PointOnCurve, new[] { onIt, curve }),
-                        anchorOverride: curve.Handle
+                        anchorOverride: curve.Handle,
+                        pickedSecond: onIt
                     );
 
                     if (!multiple)
@@ -1379,7 +1474,11 @@ namespace OpenCAD2D
                             ApplyGeometric(
                                 c,
                                 work,
-                                new CadGeoConstraint(CadGeoKind.PointOnCurve, new[] { first, curve2 })
+                                new CadGeoConstraint(
+                                    CadGeoKind.PointOnCurve,
+                                    new[] { NameVertex(work, first), curve2 }
+                                ),
+                                pickedSecond: curve2
                             );
                             yield break;
                         }
@@ -1843,6 +1942,7 @@ namespace OpenCAD2D
 
             if (c.Input.Kind == CadInputKind.Selection && PickedRef(c, work, true, out CadRef point))
             {
+                point = NameVertex(work, point);
                 ApplyGeometric(c, work, new CadGeoConstraint(CadGeoKind.Fix, new[] { point }), allowPartialRank: true);
             }
         }

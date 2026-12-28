@@ -8,13 +8,22 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 held and the other line or segment goes with it. A segment of a polyline 100 long given 120 now runs from 0 to 120 (was
 -10 to 110); an arc given another radius keeps its centre (it moved by half the change); of an angle between two segments
 the first stays. A dimension picked on the closing segment of a closed polyline names its start as segment 0, as
-AutoCAD, so that a value changed there moves the same vertices.
+AutoCAD, so that a value changed there moves the same vertices. Two values changed at once, as of a rectangle's height
+written `d1/2`, hold the first point too, where the whole figure moved.
+
+**CHANGED.** GCCOINCIDENT of a point and an object moves the object of the second pick as it is onto the other, as
+AutoCAD 2021: a line put by its start on another 10 below keeps its length, where only its start moved. GCFIX,
+GCCOINCIDENT and the dimensional constraints name a vertex of a polyline on the segment AutoCAD names.
+
+**FIXED.** MIRROR and ROTATE that keep the source gave a copy turned off the level GCHORIZONTAL, or off the upright
+GCVERTICAL; it takes none, as AutoCAD 2021.
 
 **CHANGED.** MIRROR with the source objects erased leaves every other object where it is, as AutoCAD 2021: a constraint
 the mirrored object no longer meets goes (`1 constraint(s) removed`), where the other object was dragged after it before.
 
 **NEW.** The solve of 50 constraints or more shows `Solving constraints` on the panel of long work and stops at Esc, a
-Remote call that is cancelled or an MCP request that is cancelled, the drawing left as it was.
+Remote call that is cancelled or an MCP request that is cancelled, the command ended and the drawing left as it was.
+
 **CHANGED.** Selection as AutoCAD 2021: U at `Remove objects:` goes back to `Select objects:`, and a pick of objects taken
 already is a step of U; with PICKADD 0 `(ssget ":E")` gathers its picks and a Multiple that takes nothing says
 `1 selected, 0 found, 0 total`; SCALETEXT, JUSTIFYTEXT and DIMDISASSOCIATE say `0 found` for a line; `M` then `AU` draws

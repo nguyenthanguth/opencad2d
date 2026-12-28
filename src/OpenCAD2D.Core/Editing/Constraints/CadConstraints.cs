@@ -803,6 +803,17 @@ namespace OpenCAD2D
 
                     var refs = MapRefs(geo.Refs, copies, work);
                     var clone = new CadGeoConstraint(geo.Kind, refs) { Side = geo.Side };
+
+                    // A copy turned or mirrored off the level takes no GCHORIZONTAL with it, nor off the upright GCVERTICAL,
+                    // as AutoCAD 2021.
+                    if (
+                        (geo.Kind == CadGeoKind.Horizontal || geo.Kind == CadGeoKind.Vertical)
+                        && !CadConstraintSolver.Meets(work.Set, work.Shapes, clone, null, 0.0)
+                    )
+                    {
+                        continue;
+                    }
+
                     newGeometric.Add(clone);
                 }
 

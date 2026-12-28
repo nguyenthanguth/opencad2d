@@ -4809,7 +4809,9 @@ GCTANGENT of circles and arcs fixed whole (or of one and a fixed line), add noth
 GCEQUAL of two lines fixed whole is added, their ends running along them, and so is GCHORIZONTAL or GCVERTICAL of two of
 their points; of lines fixed at their ends GCEQUAL adds nothing. GCCOINCIDENT of two points moves a second line or arc that
 nothing but GCHORIZONTAL or GCVERTICAL holds bodily to the first point, and of a polyline the segment picked (at a vertex,
-the one that starts there), as AutoCAD 2021 does. GCTANGENT takes lines, circles, arcs and
+the one that starts there), as AutoCAD 2021 does. GCCOINCIDENT of a point and an object moves the object of the second
+pick the same way, straight onto the other, or the first where GCFIX holds the second whole: a line from (50, 10) to
+(70, 60) whose start is put on the line y = 0 goes to (50, 0) - (70, 50). GCTANGENT takes lines, circles, arcs and
 ellipses and arc segments of polylines. Two segments of one polyline, one an arc, are taken where
 they touch already, as the two corners of a rounded corner do; where they do not touch so, the constraint is refused
 (AutoCAD moves them). With a line or an ellipse it moves the second object picked as it is, the first where the
@@ -4891,20 +4893,23 @@ whole where nothing holds its other end. Of a polyline (0, 0), (100, 0), (130, 6
 (160, 60)-(230, 60). Where the point held is the start of a line or segment, or a centre, the whole of that object is
 held. Of an angle the line or segment picked first stays and the other turns, keeping its length. A radius or diameter
 grows an arc about its centre, its ends keeping their directions; a line joined to the arc stays, and the centre then
-moves. A dimension between two points names a vertex of a polyline on the segment that starts there, both ends of one
-segment on that segment, and the vertex a closed polyline starts at on segment 0, also where the closing segment was
-picked. Where the constraints allow no such answer, the least change that keeps them is taken. This holds in model space and on
+moves. Several values changed at once, as a parameter two dimensions use, are taken in the order their constraints were
+made, a point an earlier one moved held no longer: a rectangle 100 by 50 with its height written `d1/2`, given 140 at d1,
+becomes 140 by 70 with its first corner where it was. A dimension, GCFIX and GCCOINCIDENT name a vertex of a polyline on
+the segment that ends there where a constraint is on that one already, else on the one that starts there, and the vertex
+a closed polyline starts at on segment 0, also where the closing segment was picked. Where the constraints allow no such answer, the least change that keeps them is taken. This holds in model space and on
 layouts; the constraints of a block in the Block Editor are solved as before.
 
 **MIRROR.** With the source objects erased, nothing else moves: a constraint the mirrored object still meets stays and
 any other goes, and the command line says how many (`1 constraint(s) removed`), as AutoCAD 2021. Of two lines joined at
 their ends one mirrored loses the coincidence; of two equal lines it keeps the equal length; a horizontal line mirrored
-across a slanting line loses GCHORIZONTAL and across an upright one keeps it.
+across a slanting line loses GCHORIZONTAL and across an upright one keeps it. The copies MIRROR and ROTATE make with
+the source kept take GCHORIZONTAL and GCVERTICAL only where the copy is still level or upright.
 
 **Long solves.** The solve of 50 constraints or more is a long work: once it has run a second the panel over the canvas
 says `Solving constraints`, and Esc stops it, in an edit, a grip, a value changed, a Remote program's call and a request
-of the MCP server that is cancelled. The drawing, its undo and its redo are then as before, and the command line says
-`*Cancel*`.
+of the MCP server that is cancelled. The command ends, the drawing, its undo and its redo are as before, and the command
+line says `*Cancel*`.
 
 **Editing.** A constrained object edited by a grip, MOVE, STRETCH or Properties carries the others with it in the same undo step:
 the points or radius that the edit actually moved are pinned, the rest moves the least way that keeps the constraints, so that

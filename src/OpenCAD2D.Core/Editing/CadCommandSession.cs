@@ -2789,12 +2789,10 @@ namespace OpenCAD2D
                 {
                     Write(result.Message);
                 }
-                // Esc stopped the solve of the constraints, of which the command knows nothing: said as AutoCAD says it, and
-                // no empty step, which would forget the redo.
+                // Esc stopped the solve of the constraints, of which the command knows nothing: it ends cancelled here.
                 else if (Document.SolveStopped)
                 {
-                    Write("*Cancel*");
-                    LeaveNoStep();
+                    throw new OperationCanceledException();
                 }
             }
             else if (!deferNotices && result.Notices != null)

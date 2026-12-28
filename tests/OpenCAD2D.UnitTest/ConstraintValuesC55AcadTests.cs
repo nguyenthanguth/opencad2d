@@ -184,7 +184,12 @@ namespace OpenCAD2D.UnitTest
 
                 // The last command is the edit measured, or the last two where two values were changed.
                 bool edit =
-                    w[1] == "-PARAMETERS" || w[1] == "MIRROR" || w[1] == "ROTATE" || w[1] == "SCALE" || w[1] == "MOVE";
+                    (w[1] == "-PARAMETERS" && w[2] == "Edit")
+                    || w[1] == "MIRROR"
+                    || w[1] == "ROTATE"
+                    || w[1] == "SCALE"
+                    || w[1] == "MOVE"
+                    || (c == commands.Length - 1 && (w[1] == "GCCOINCIDENT" || w[1] == "GCFIX"));
 
                 if (before == null && (edit || IsTyped(w)))
                 {
@@ -229,7 +234,7 @@ namespace OpenCAD2D.UnitTest
             if (before != null)
             {
                 string after = State(document);
-                int steps = commands.Count(c => c.StartsWith("do -PARAMETERS", StringComparison.Ordinal));
+                int steps = commands.Count(c => c.StartsWith("do -PARAMETERS Edit", StringComparison.Ordinal));
                 steps = Math.Max(1, steps);
 
                 for (int i = 0; i < steps; i++)
@@ -250,7 +255,8 @@ namespace OpenCAD2D.UnitTest
 
         // A dimension made with a value typed, which moves what it measures.
         private static bool IsTyped(string[] w) =>
-            w[1].StartsWith("DC", StringComparison.Ordinal) && w[w.Length - 1] != "-";
+            w[1].StartsWith("DC", StringComparison.Ordinal)
+            && double.TryParse(w[w.Length - 1], NumberStyles.Float, CultureInfo.InvariantCulture, out _);
 
         /// <summary>
         /// A value changed or typed holds the point picked first; the line or segment of the other point goes with it as a
@@ -1401,5 +1407,670 @@ namespace OpenCAD2D.UnitTest
             string script,
             string expected
         ) => Check(tag, removed, script, expected);
+
+        // What the review wrote starts here.
+        // The review's cases: two and more values changed at once are taken in the order their constraints were made.
+        [Theory]
+        [InlineData(
+            "x1",
+            0,
+            "line 0,0 100,0;line 0,40 60,70;do DCALIGNED 0,0 100,0 50,-18 -;do DCALIGNED 0,40 60,70 38.05,38.9 d1/2;do -PARAMETERS Edit d1 130 -",
+            "LINE (0.0000,0.0000) (130.0000,0.0000) | LINE (0.0000,40.0000) (58.1378,69.0689);D Aligned e0.Start e0.End;D Aligned e1.Start e1.End"
+        )]
+        [InlineData(
+            "x2",
+            0,
+            "plc 0,0 100,0 100,60 0,60;do GCHORIZONTAL 50,0;do GCVERTICAL 100,30;do GCHORIZONTAL 50,60;do GCVERTICAL 0,30;do DCALIGNED 0,0 100,0 50,-18 -;do DCALIGNED 100,0 100,60 118,30 d1/2;do -PARAMETERS Edit d1 140 -",
+            "LWPOLYLINE (0.0000,0.0000) (140.0000,0.0000) (140.0000,70.0000) (0.0000,70.0000);D Aligned e0.s0.End e0.s1.End;D Aligned e0.s0.Start e0.s0.End;G Horizontal e0.s0.Whole;G Horizontal e0.s2.Whole;G Vertical e0.s1.Whole;G Vertical e0.s3.Whole"
+        )]
+        [InlineData(
+            "x3",
+            0,
+            "plc 0,0 100,0 100,60 0,60;do GCHORIZONTAL 50,0;do GCVERTICAL 100,30;do GCHORIZONTAL 50,60;do GCVERTICAL 0,30;do DCALIGNED 0,0 100,0 50,-18 -;do DCALIGNED 100,0 100,60 118,30 d1/2;do -PARAMETERS Edit d2 90 -",
+            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (100.0000,90.0000) (-0.0000,90.0000);D Aligned e0.s0.End e0.s1.End;D Aligned e0.s0.Start e0.s0.End;G Horizontal e0.s0.Whole;G Horizontal e0.s2.Whole;G Vertical e0.s1.Whole;G Vertical e0.s3.Whole"
+        )]
+        [InlineData(
+            "x4",
+            0,
+            "plc 0,0 100,0 100,60 0,60;do GCHORIZONTAL 50,0;do GCVERTICAL 100,30;do GCHORIZONTAL 50,60;do GCVERTICAL 0,30;do -PARAMETERS N w 100;do DCALIGNED 100,0 0,0 50,18 w;do DCALIGNED 100,60 100,0 82,30 w/2;do -PARAMETERS Edit w 150 -",
+            "LWPOLYLINE (-50.0000,10.0000) (100.0000,10.0000) (100.0000,85.0000) (-50.0000,85.0000);D Aligned e0.s0.End e0.s0.Start;D Aligned e0.s1.End e0.s0.End;G Horizontal e0.s0.Whole;G Horizontal e0.s2.Whole;G Vertical e0.s1.Whole;G Vertical e0.s3.Whole"
+        )]
+        [InlineData(
+            "t0f",
+            0,
+            "plc 0,0 90,10 30,70;do DCALIGNED 0,0 90,10 46.988,-12.89 -;do -PARAMETERS Edit d1 113.192 -",
+            "LWPOLYLINE (0.0000,0.0000) (112.4997,12.5000) (30.0000,70.0000);D Aligned e0.s0.Start e0.s0.End"
+        )]
+        [InlineData(
+            "t2f",
+            0,
+            "plc 0,0 90,10 30,70;do DCALIGNED 30,70 0,0 -1.545,42.091 -;do -PARAMETERS Edit d1 60.9262 -",
+            "LWPOLYLINE (6.0000,14.0000) (96.0000,24.0000) (30.0000,70.0000);D Aligned e0.s2.Start e0.s0.Start"
+        )]
+        [InlineData(
+            "t4o",
+            0,
+            "plc 0,0 90,10 30,70;do DCALIGNED Object 21,49 -1.545,42.091 -;do -PARAMETERS Edit d1 95.1972 -",
+            "LWPOLYLINE (-7.5000,-17.5000) (82.5000,-7.5000) (30.0000,70.0000);D Aligned e0.s2.Start e0.s0.Start"
+        )]
+        [InlineData(
+            "pe2",
+            0,
+            "plc 0,0 80,-10 120,40 60,90 -10,50;do DCALIGNED -10,50 0,0 -22.65,21.47 -;do -PARAMETERS Edit d1 61.1882 -",
+            "LWPOLYLINE (2.0000,-10.0000) (82.0000,-20.0000) (120.0000,40.0000) (60.0000,90.0000) (-10.0000,50.0000);D Aligned e0.s4.Start e0.s0.Start"
+        )]
+        [InlineData(
+            "pe4",
+            0,
+            "plc 0,0 80,-10 120,40 60,90 -10,50;do DCHORIZONTAL 0,0 120,40 50,-40 -;do -PARAMETERS Edit d1 144 -",
+            "LWPOLYLINE (0.0000,0.0000) (80.0000,-10.0000) (144.0000,40.0000) (84.0000,90.0000) (-10.0000,50.0000);D Horizontal e0.s0.Start e0.s2.Start"
+        )]
+        [InlineData(
+            "pe8",
+            0,
+            "plc 0,0 80,-10 120,40 60,90 -10,50;do DCALIGNED -10,50 80,-10 25.015,5.023 -;do -PARAMETERS Edit d1 129.8 -",
+            "LWPOLYLINE (0.0000,0.0000) (98.0001,-22.0001) (138.0001,27.9999) (60.0000,90.0000) (-10.0000,50.0000);D Aligned e0.s4.Start e0.s1.Start"
+        )]
+        [InlineData(
+            "g3",
+            0,
+            "line 0,0 100,0;line 30,20 80,70;do DCANGULAR 10,0 70,60 -10,10 -;do -PARAMETERS Edit ang1 120 -",
+            "LINE (0.0000,0.0000) (100.0000,0.0000) | LINE (24.1421,24.4949) (59.4975,85.7321);D Angular e0.Whole e1.Whole dir -2"
+        )]
+        [InlineData(
+            "g5",
+            0,
+            "line 0,0 100,0;line 50,-30 70,50;do DCANGULAR 90,0 66,34 85,20 -;do -PARAMETERS Edit ang1 60 -",
+            "LINE (0.0000,0.0000) (100.0000,0.0000) | LINE (42.0384,-26.7804) (83.2694,44.6339);D Angular e0.Whole e1.Whole dir 1"
+        )]
+        [InlineData(
+            "g8",
+            0,
+            "plc 0,0 90,10 30,70;do DCANGULAR 15,35 45,5 20,20 -;do -PARAMETERS Edit ang1 80 -",
+            "LWPOLYLINE (0.0000,0.0000) (88.1618,-20.6759) (30.0000,70.0000);D Angular e0.s2.Whole e0.s0.Whole dir -2"
+        )]
+        [InlineData(
+            "a1a",
+            0,
+            "arc 20,10 40 -60 60;do DCANGULAR 60,10 90,20 -;do -PARAMETERS Edit ang1 90 -",
+            "ARC (20.0000,10.0000) r40.0000 r5.2360 r0.5236;D Angular e0.Center e0.Start e0.End dir 1"
+        )]
+        [InlineData(
+            "a2v",
+            0,
+            "arc 0,0 60 150 300;do DCVERTICAL 30,-51.9615 -51.9615,30 -90,0 -;do -PARAMETERS Edit d1 70 -",
+            "ARC (6.1474,3.0935) r60.0000 r2.8899 r5.1212;D Vertical e0.End e0.Start"
+        )]
+        [InlineData(
+            "a1c",
+            0,
+            "arc 20,10 40 -60 60;do DCALIGNED 40,44.641 40,-24.641 80,10 -;do -PARAMETERS Edit d1 50 -",
+            "ARC (8.7750,19.6410) r40.0000 r5.6081 r0.6751;D Aligned e0.End e0.Start"
+        )]
+        [InlineData(
+            "j1",
+            0,
+            "arc 0,0 50 0 90;line 50,0 50,-60;do GCCOINCIDENT 50,-5 49.9,3;do DCRADIUS 35.3553,35.3553 60,60 -;do -PARAMETERS Edit rad1 70 -",
+            "ARC (-20.0000,0.0000) r70.0000 r0.0000 r1.5708 | LINE (50.0000,0.0000) (50.0000,-60.0000);D Radius e0.Whole;G Coincident e1.Start e0.Start"
+        )]
+        [InlineData(
+            "j3",
+            0,
+            "arc 0,0 50 0 90;line 0,50 -60,50;do GCCOINCIDENT -5,50 3,49.9;do DCRADIUS 35.3553,35.3553 60,60 -;do -PARAMETERS Edit rad1 70 -",
+            "ARC (-0.0000,-20.0000) r70.0000 r0.0000 r1.5708 | LINE (0.0000,50.0000) (-60.0000,50.0000);D Radius e0.Whole;G Coincident e1.Start e0.End"
+        )]
+        [InlineData(
+            "r2",
+            0,
+            "circle 10,5 25;do DCDIAMETER 10,30 30,45 -;do -PARAMETERS Edit dia1 20 -",
+            "CIRCLE (10.0000,5.0000) r10.0000;D Diameter e0.Whole"
+        )]
+        [InlineData(
+            "w3",
+            0,
+            "line 0,0 50,0;line 50,0 80,40;line 80,40 130,40;do GCCOINCIDENT 45,0 53,4;do GCCOINCIDENT 77,36 85,40;do DCALIGNED 0,0 130,40 76.763,-18.231 -;do -PARAMETERS Edit d1 160 -",
+            "LINE (0.0000,0.0000) (50.0000,0.0000) | LINE (50.0000,0.0000) (80.0000,40.0000) | LINE (80.0000,40.0000) (152.9246,47.0537);D Aligned e0.Start e2.End;G Coincident e0.End e1.Start;G Coincident e1.End e2.Start"
+        )]
+        [InlineData(
+            "w4",
+            0,
+            "line 0,0 50,0;line 50,0 80,40;line 80,40 130,40;do GCCOINCIDENT 45,0 53,4;do GCCOINCIDENT 77,36 85,40;do DCALIGNED 130,40 0,0 53.237,58.231 -;do -PARAMETERS Edit d1 160 -",
+            "LINE (-22.9246,-7.0537) (27.0754,-7.0537) | LINE (27.0754,-7.0537) (57.0754,32.9463) | LINE (57.0754,32.9463) (130.0000,40.0000);D Aligned e2.End e0.Start;G Coincident e0.End e1.Start;G Coincident e1.End e2.Start"
+        )]
+        [InlineData(
+            "f2",
+            0,
+            "line 0,0 100,0;line 100,0 130,60;do GCCOINCIDENT 90,0 106,12;do GCFIX 130,60;do DCALIGNED 0,0 100,0 50,-18 -;do -PARAMETERS Edit d1 120 -",
+            "LINE (0.0000,0.0000) (120.0000,0.0000) | LINE (120.0000,0.0000) (130.0000,60.0000);D Aligned e0.Start e1.Start;G Coincident e0.End e1.Start;G Fix e1.End"
+        )]
+        [InlineData(
+            "f3",
+            0,
+            "plc 0,0 100,0 100,60 0,60;do GCHORIZONTAL 50,0;do GCVERTICAL 100,30;do GCHORIZONTAL 50,60;do GCVERTICAL 0,30;do GCFIX Object 0,30;do DCALIGNED 0,60 100,60 50,42 -;do -PARAMETERS Edit d1 140 -",
+            "LWPOLYLINE (0.0000,0.0000) (140.0000,0.0000) (140.0000,60.0000) (0.0000,60.0000);D Aligned e0.s2.End e0.s1.End;G Fix e0.s3.Whole;G Horizontal e0.s0.Whole;G Horizontal e0.s2.Whole;G Vertical e0.s1.Whole;G Vertical e0.s3.Whole"
+        )]
+        [InlineData(
+            "f4",
+            0,
+            "plc 0,0 100,0 100,60 0,60;do GCHORIZONTAL 50,0;do GCVERTICAL 100,30;do GCHORIZONTAL 50,60;do GCVERTICAL 0,30;do GCFIX Object 0,30;do DCALIGNED 100,60 0,60 50,78 -;do -PARAMETERS Edit d1 140 -",
+            "LWPOLYLINE (0.0000,0.0000) (140.0000,0.0000) (140.0000,60.0000) (0.0000,60.0000);D Aligned e0.s1.End e0.s2.End;G Fix e0.s3.Whole;G Horizontal e0.s0.Whole;G Horizontal e0.s2.Whole;G Vertical e0.s1.Whole;G Vertical e0.s3.Whole"
+        )]
+        [InlineData(
+            "f5",
+            0,
+            "circle 0,0 15;line 60,40 100,40;do GCFIX Object 0,15;do DCALIGNED 0,0 60,40 39.985,5.023 -;do -PARAMETERS Edit d1 90 -",
+            "CIRCLE (0.0000,0.0000) r15.0000 | LINE (60.0000,40.0000) (100.0000,40.0000);G Fix e0.Whole"
+        )]
+        [InlineData(
+            "f6",
+            0,
+            "circle 0,0 15;line 60,40 100,40;do GCFIX Object 0,15;do DCALIGNED 60,40 0,0 20.015,34.977 -;do -PARAMETERS Edit d1 90 -",
+            "CIRCLE (0.0000,0.0000) r15.0000 | LINE (60.0000,40.0000) (100.0000,40.0000);G Fix e0.Whole"
+        )]
+        [InlineData(
+            "pbr",
+            0,
+            "plc 0,0,0 80,0,0.5 80,60,0 0,60,0;do DCRADIUS 95,30 130,30 -;do -PARAMETERS Edit rad1 31 -",
+            "LWPOLYLINE (0.0000,0.0000) (76.1000,5.2000) b0.5000 (76.1000,54.8000) (0.0000,60.0000);D Radius e0.s1.Whole"
+        )]
+        [InlineData(
+            "pbc",
+            0,
+            "plc 0,0,0 80,0,0.5 80,60,0 0,60,0;do DCALIGNED 80,60 80,0 130,30 -;do -PARAMETERS Edit d1 72 -",
+            "LWPOLYLINE (0.0000,0.0000) (80.0000,-12.0000) b0.7500 (80.0000,60.0000) (0.0000,60.0000);D Aligned e0.s1.End e0.s1.Start"
+        )]
+        public void TheReviewsValuesAsAutoCad(string tag, int removed, string script, string expected) =>
+            Check(tag, removed, script, expected);
+
+        // Which segment GCFIX and a dimensional constraint name a vertex on: the one that ends there where it is constrained
+        // already, else the one that starts there.
+        [Theory]
+        [InlineData(
+            "n1",
+            0,
+            "plc 0,0 100,0 100,60 0,60;do GCVERTICAL 100,30;do GCHORIZONTAL 50,0;do DCALIGNED 100,0 100,60 118,30 -",
+            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (100.0000,60.0000) (0.0000,60.0000);D Aligned e0.s0.End e0.s1.End;G Horizontal e0.s0.Whole;G Vertical e0.s1.Whole"
+        )]
+        [InlineData(
+            "n4",
+            0,
+            "plc 0,0 100,0 100,60 0,60;do GCHORIZONTAL 50,0;do GCVERTICAL 100,30;do DCALIGNED 100,0 0,60 59.261,45.435 -",
+            "LWPOLYLINE (-0.0000,0.0000) (100.0000,0.0000) (100.0000,60.0000) (-0.0000,60.0000);D Aligned e0.s0.End e0.s3.Start;G Horizontal e0.s0.Whole;G Vertical e0.s1.Whole"
+        )]
+        [InlineData(
+            "n5",
+            0,
+            "plc 0,0 100,0 100,60 0,60;do GCHORIZONTAL 50,0;do GCVERTICAL 100,30;do DCALIGNED 100,60 0,0 40.739,45.435 -",
+            "LWPOLYLINE (-0.0000,-0.0000) (100.0000,-0.0000) (100.0000,60.0000) (0.0000,60.0000);D Aligned e0.s1.End e0.s0.Start;G Horizontal e0.s0.Whole;G Vertical e0.s1.Whole"
+        )]
+        [InlineData(
+            "n9",
+            0,
+            "pl 0,0 100,0 130,60 200,60;do GCHORIZONTAL 170,60;do GCHORIZONTAL 50,0;do DCALIGNED 0,0 130,60 72.543,13.657 -",
+            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (130.0000,60.0000) (200.0000,60.0000);D Aligned e0.s0.Start e0.s2.Start;G Horizontal e0.s0.Whole;G Horizontal e0.s2.Whole"
+        )]
+        [InlineData(
+            "n11",
+            0,
+            "pl 0,0 100,0 130,60 200,60;do GCHORIZONTAL 170,60;do DCALIGNED 100,0 200,60 159.261,14.565 -",
+            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (130.0000,60.0000) (200.0000,60.0000);D Aligned e0.s1.Start e0.s2.End;G Horizontal e0.s2.Whole"
+        )]
+        [InlineData(
+            "n14",
+            0,
+            "pl 0,0 100,0 130,60 200,60;do GCFIX 100,0;do DCALIGNED 100,0 200,60 159.261,14.565 -",
+            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (130.0000,60.0000) (200.0000,60.0000);D Aligned e0.s1.Start e0.s2.End;G Fix e0.s1.Start"
+        )]
+        [InlineData(
+            "m2",
+            0,
+            "plc 0,0 100,0 100,60 0,60;do GCHORIZONTAL 50,0;do DCALIGNED Object 100,18 118,30 -",
+            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (100.0000,60.0000) (0.0000,60.0000);D Aligned e0.s0.End e0.s1.End;G Horizontal e0.s0.Whole"
+        )]
+        [InlineData(
+            "m5",
+            0,
+            "pl 0,0 100,0 130,60 200,60;do GCFIX 100,0",
+            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (130.0000,60.0000) (200.0000,60.0000);G Fix e0.s1.Start"
+        )]
+        [InlineData(
+            "m6",
+            0,
+            "pl 0,0 100,0 130,60 200,60;do GCHORIZONTAL 50,0;do GCFIX 100,0",
+            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (130.0000,60.0000) (200.0000,60.0000);G Fix e0.s0.End;G Horizontal e0.s0.Whole"
+        )]
+        [InlineData(
+            "m12",
+            0,
+            "pl 0,0 100,0 130,60 200,60;do DCALIGNED 100,0 200,60 159.261,14.565 -;do GCFIX 100,0",
+            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (130.0000,60.0000) (200.0000,60.0000);D Aligned e0.s1.Start e0.s2.End;G Fix e0.s1.Start"
+        )]
+        [InlineData(
+            "m13",
+            0,
+            "pl 0,0 100,0 130,60 200,60;do DCALIGNED 0,0 130,60 72.543,13.657 -;do GCFIX 130,60",
+            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (130.0000,60.0000) (200.0000,60.0000);D Aligned e0.s0.Start e0.s2.Start;G Fix e0.s2.Start"
+        )]
+        [InlineData(
+            "m14",
+            0,
+            "pl 0,0 100,0 130,60 200,60;do GCFIX 130,60;do DCALIGNED 130,60 0,0 57.457,46.343 -",
+            "LWPOLYLINE (-0.0000,-0.0000) (100.0000,-0.0000) (130.0000,60.0000) (200.0000,60.0000);D Aligned e0.s2.Start e0.s0.Start;G Fix e0.s2.Start"
+        )]
+        [InlineData(
+            "m16",
+            0,
+            "plc 0,0 100,0 100,60 0,60;do GCHORIZONTAL 50,0;do DCANGULAR 60,0 100,40 80,20 -;do DCALIGNED 100,0 100,60 118,30 -",
+            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (100.0000,60.0000) (0.0000,60.0000);D Aligned e0.s0.End e0.s1.End;D Angular e0.s0.Whole e0.s1.Whole dir 1;G Horizontal e0.s0.Whole"
+        )]
+        public void AVertexIsNamedAsAutoCadNamesIt(string tag, int removed, string script, string expected) =>
+            Check(tag, removed, script, expected);
+
+        // GCCOINCIDENT of a point and an object: the object of the second pick goes onto the other as it is.
+        [Theory]
+        [InlineData(
+            "q1",
+            0,
+            "line 200,100 300,100;line 250,110 270,160;do GCCOINCIDENT Object 220,100 250,110",
+            "LINE (200.0000,100.0000) (300.0000,100.0000) | LINE (250.0000,100.0000) (270.0000,150.0000);G PointOnCurve e1.Start e0.Whole"
+        )]
+        [InlineData(
+            "q2",
+            0,
+            "line 200,100 300,100;line 250,110 270,160;do GCCOINCIDENT Object 220,100 270,160",
+            "LINE (200.0000,100.0000) (300.0000,100.0000) | LINE (250.0000,50.0000) (270.0000,100.0000);G PointOnCurve e1.End e0.Whole"
+        )]
+        [InlineData(
+            "q3",
+            0,
+            "line 200,100 300,100;line 250,110 270,160;do GCCOINCIDENT 250,110 Object 220,100",
+            "LINE (200.0000,110.0000) (300.0000,110.0000) | LINE (250.0000,110.0000) (270.0000,160.0000);G PointOnCurve e1.Start e0.Whole"
+        )]
+        [InlineData(
+            "q4",
+            0,
+            "line 200,100 300,100;arc 260,140 20 180 300;do GCCOINCIDENT Object 220,100 240,140",
+            "LINE (200.0000,100.0000) (300.0000,100.0000) | ARC (260.0000,100.0000) r20.0000 r3.1416 r5.2360;G PointOnCurve e1.Start e0.Whole"
+        )]
+        [InlineData(
+            "q6",
+            0,
+            "circle 200,100 30;line 250,110 270,160;do GCCOINCIDENT Object 200,130 250,110",
+            "CIRCLE (200.0000,100.0000) r30.0000 | LINE (229.4174,105.8835) (249.4174,155.8835);G PointOnCurve e1.Start e0.Whole"
+        )]
+        [InlineData(
+            "q7",
+            0,
+            "line 200,100 300,100;pl 230,120 250,150 290,160;do GCCOINCIDENT Object 220,100 230,120",
+            "LINE (200.0000,100.0000) (300.0000,100.0000) | LWPOLYLINE (230.0000,100.0000) (250.0000,130.0000) (290.0000,160.0000);G PointOnCurve e1.s0.Start e0.Whole"
+        )]
+        [InlineData(
+            "q8",
+            0,
+            "line 200,100 300,100;pl 230,120 250,150 290,160;do GCCOINCIDENT Object 220,100 250,150",
+            "LINE (200.0000,100.0000) (300.0000,100.0000) | LWPOLYLINE (230.0000,120.0000) (250.0000,100.0000) (290.0000,110.0000);G PointOnCurve e1.s1.Start e0.Whole"
+        )]
+        [InlineData(
+            "q9",
+            0,
+            "line 200,100 300,100;line 250,110 270,160;do GCCOINCIDENT Object 270,160 250,100",
+            "LINE (196.5517,101.3793) (296.5517,101.3793) | LINE (250.0000,110.0000) (270.0000,160.0000);G PointOnCurve e0.Mid e1.Whole"
+        )]
+        [InlineData(
+            "q11",
+            0,
+            "line 200,100 300,100;line 250,110 270,160;do GCHORIZONTAL 220,100;do GCCOINCIDENT Object 220,100 250,110",
+            "LINE (200.0000,100.0000) (300.0000,100.0000) | LINE (250.0000,100.0000) (270.0000,150.0000);G Horizontal e0.Whole;G PointOnCurve e1.Start e0.Whole"
+        )]
+        [InlineData(
+            "q12",
+            0,
+            "line 200,100 300,100;line 250,110 270,160;do GCFIX 270,160;do GCCOINCIDENT Object 220,100 250,110",
+            "LINE (200.0000,100.0000) (300.0000,100.0000) | LINE (250.0000,100.0000) (270.0000,160.0000);G Fix e1.End;G PointOnCurve e1.Start e0.Whole"
+        )]
+        [InlineData(
+            "s1",
+            0,
+            "line 250,110 270,160;pl 200,50 300,60 330,120;do GCCOINCIDENT 250,110 Object 240,54",
+            "LINE (250.0000,110.0000) (270.0000,160.0000) | LWPOLYLINE (194.5545,104.4554) (294.5545,114.4554) (330.0000,120.0000);G PointOnCurve e0.Start e1.s0.Whole"
+        )]
+        [InlineData(
+            "s2",
+            0,
+            "line 250,110 270,160;circle 250,60 20;do GCCOINCIDENT 250,110 Object 250,80",
+            "LINE (250.0000,110.0000) (270.0000,160.0000) | CIRCLE (250.0000,90.0000) r20.0000;G PointOnCurve e0.Start e1.Whole"
+        )]
+        [InlineData(
+            "s3",
+            0,
+            "line 250,110 270,160;arc 250,60 30 30 150;do GCCOINCIDENT 250,110 Object 250,90",
+            "LINE (250.0000,110.0000) (270.0000,160.0000) | ARC (250.0000,80.0000) r30.0000 r0.5236 r2.6180;G PointOnCurve e0.Start e1.Whole"
+        )]
+        [InlineData(
+            "s4",
+            0,
+            "circle 200,100 30;arc 280,140 20 180 300;do GCCOINCIDENT Object 200,130 260,140",
+            "CIRCLE (200.0000,100.0000) r30.0000 | ARC (244.9615,116.6410) r20.0000 r3.1416 r5.2360;G PointOnCurve e1.Start e0.Whole"
+        )]
+        [InlineData(
+            "s7",
+            0,
+            "line 200,100 300,100;line 250,110 270,160;do GCFIX Object 220,100;do GCCOINCIDENT 250,110 Object 220,100",
+            "LINE (200.0000,100.0000) (300.0000,100.0000) | LINE (250.0000,100.0000) (270.0000,150.0000);G Fix e0.Whole;G PointOnCurve e1.Start e0.Whole"
+        )]
+        [InlineData(
+            "s8",
+            0,
+            "pl 200,50 300,60 330,120;line 250,110 270,160;do GCCOINCIDENT Object 240,54 270,160",
+            "LWPOLYLINE (200.0000,50.0000) (300.0000,60.0000) (330.0000,120.0000) | LINE (260.1980,8.0198) (280.1980,58.0198);G PointOnCurve e1.End e0.s0.Whole"
+        )]
+        [InlineData(
+            "s9",
+            0,
+            "line 200,100 300,100;line 250,110 270,160;do DCALIGNED 250,110 270,160 290,130 -;do GCCOINCIDENT Object 220,100 250,110",
+            "LINE (200.0000,100.0000) (300.0000,100.0000) | LINE (250.0000,100.0000) (270.0000,150.0000);D Aligned e1.Start e1.End;G PointOnCurve e1.Start e0.Whole"
+        )]
+        [InlineData(
+            "s10",
+            0,
+            "line 200,100 300,100;line 250,110 270,160;do DCALIGNED 200,100 300,100 250,80 -;do GCCOINCIDENT 250,110 Object 220,100",
+            "LINE (200.0000,110.0000) (300.0000,110.0000) | LINE (250.0000,110.0000) (270.0000,160.0000);D Aligned e0.Start e0.End;G PointOnCurve e1.Start e0.Whole"
+        )]
+        [InlineData(
+            "s11",
+            0,
+            "line 200,100 300,100;plc 230,120 250,150 290,160;do GCCOINCIDENT Object 220,100 230,120",
+            "LINE (200.0000,100.0000) (300.0000,100.0000) | LWPOLYLINE (230.0000,100.0000) (250.0000,130.0000) (290.0000,160.0000);G PointOnCurve e1.s0.Start e0.Whole"
+        )]
+        [InlineData(
+            "s12",
+            0,
+            "line 250,110 270,160;line 200,100 300,130;do GCCOINCIDENT 270,160 Object 240,112",
+            "LINE (250.0000,110.0000) (270.0000,160.0000) | LINE (189.2661,135.7798) (289.2661,165.7798);G PointOnCurve e0.End e1.Whole"
+        )]
+        public void APointPutOnAnObjectMovesAsAutoCadMovesIt(string tag, int removed, string script, string expected) =>
+            Check(tag, removed, script, expected);
+
+        // MIRROR, ROTATE, SCALE and MOVE of one of two and of two of three tied objects, and the copies MIRROR and ROTATE
+        // make of level and upright lines.
+        [Theory]
+        [InlineData(
+            "j2mir0",
+            1,
+            "line 20,20 120,20;line 120,20 120,80;do GCCOINCIDENT 110,20 120,30;do MIRROR #0 - 0,-20 100,-50 Yes",
+            "LINE (-5.3211,-64.4037) (78.1651,-119.4495) | LINE (120.0000,20.0000) (120.0000,80.0000)"
+        )]
+        [InlineData(
+            "j2mik0",
+            0,
+            "line 20,20 120,20;line 120,20 120,80;do GCCOINCIDENT 110,20 120,30;do MIRROR #0 - 0,-20 100,-50 No",
+            "LINE (20.0000,20.0000) (120.0000,20.0000) | LINE (120.0000,20.0000) (120.0000,80.0000) | LINE (-5.3211,-64.4037) (78.1651,-119.4495);G Coincident e0.End e1.Start"
+        )]
+        [InlineData(
+            "j2rot0",
+            0,
+            "line 20,20 120,20;line 120,20 120,80;do GCCOINCIDENT 110,20 120,30;do ROTATE #0 - 20,20 40",
+            "LINE (20.0000,20.0000) (96.6044,84.2788) | LINE (96.6044,84.2788) (96.6044,144.2788);G Coincident e0.End e1.Start"
+        )]
+        [InlineData(
+            "j2mir1",
+            1,
+            "line 20,20 120,20;line 120,20 120,80;do GCCOINCIDENT 110,20 120,30;do MIRROR #1 - 0,-20 100,-50 Yes",
+            "LINE (20.0000,20.0000) (120.0000,20.0000) | LINE (78.1651,-119.4495) (45.1376,-169.5413)"
+        )]
+        [InlineData(
+            "j2miv1",
+            1,
+            "line 20,20 120,20;line 120,20 120,80;do GCCOINCIDENT 110,20 120,30;do MIRROR #1 - 200,0 200,10 Yes",
+            "LINE (20.0000,20.0000) (120.0000,20.0000) | LINE (280.0000,20.0000) (280.0000,80.0000)"
+        )]
+        [InlineData(
+            "j3mir01",
+            1,
+            "line 20,20 70,20;line 70,20 100,60;line 100,60 150,60;do GCCOINCIDENT 65,20 73,24;do GCCOINCIDENT 97,56 105,60;do MIRROR #0,1 - 0,-20 100,-50 Yes",
+            "LINE (-5.3211,-64.4037) (36.4220,-91.9266) | LINE (36.4220,-91.9266) (39.4495,-141.8349) | LINE (100.0000,60.0000) (150.0000,60.0000);G Coincident e0.End e1.Start"
+        )]
+        [InlineData(
+            "j3mik01",
+            0,
+            "line 20,20 70,20;line 70,20 100,60;line 100,60 150,60;do GCCOINCIDENT 65,20 73,24;do GCCOINCIDENT 97,56 105,60;do MIRROR #0,1 - 0,-20 100,-50 No",
+            "LINE (20.0000,20.0000) (70.0000,20.0000) | LINE (70.0000,20.0000) (100.0000,60.0000) | LINE (100.0000,60.0000) (150.0000,60.0000) | LINE (-5.3211,-64.4037) (36.4220,-91.9266) | LINE (36.4220,-91.9266) (39.4495,-141.8349);G Coincident e0.End e1.Start;G Coincident e1.End e2.Start;G Coincident e3.End e4.Start"
+        )]
+        [InlineData(
+            "j3rot01",
+            0,
+            "line 20,20 70,20;line 70,20 100,60;line 100,60 150,60;do GCCOINCIDENT 65,20 73,24;do GCCOINCIDENT 97,56 105,60;do ROTATE #0,1 - 20,20 40",
+            "LINE (20.0000,20.0000) (58.3022,52.1394) | LINE (58.3022,52.1394) (55.5721,102.0648) | LINE (55.5721,102.0648) (105.5721,102.0648);G Coincident e0.End e1.Start;G Coincident e1.End e2.Start"
+        )]
+        [InlineData(
+            "j3sca01",
+            0,
+            "line 20,20 70,20;line 70,20 100,60;line 100,60 150,60;do GCCOINCIDENT 65,20 73,24;do GCCOINCIDENT 97,56 105,60;do SCALE #0,1 - 20,20 1.4",
+            "LINE (20.0000,20.0000) (90.0000,20.0000) | LINE (90.0000,20.0000) (132.0000,76.0000) | LINE (132.0000,76.0000) (182.0000,76.0000);G Coincident e0.End e1.Start;G Coincident e1.End e2.Start"
+        )]
+        [InlineData(
+            "j3mov01",
+            0,
+            "line 20,20 70,20;line 70,20 100,60;line 100,60 150,60;do GCCOINCIDENT 65,20 73,24;do GCCOINCIDENT 97,56 105,60;do MOVE #0,1 - 0,0 -12,9",
+            "LINE (8.0000,29.0000) (58.0000,29.0000) | LINE (58.0000,29.0000) (88.0000,69.0000) | LINE (88.0000,69.0000) (138.0000,69.0000);G Coincident e0.End e1.Start;G Coincident e1.End e2.Start"
+        )]
+        [InlineData(
+            "j3mir12",
+            1,
+            "line 20,20 70,20;line 70,20 100,60;line 100,60 150,60;do GCCOINCIDENT 65,20 73,24;do GCCOINCIDENT 97,56 105,60;do MIRROR #1,2 - 0,-20 100,-50 Yes",
+            "LINE (20.0000,20.0000) (70.0000,20.0000) | LINE (36.4220,-91.9266) (39.4495,-141.8349) | LINE (39.4495,-141.8349) (81.1927,-169.3578);G Coincident e1.End e2.Start"
+        )]
+        [InlineData(
+            "j3miv12",
+            1,
+            "line 20,20 70,20;line 70,20 100,60;line 100,60 150,60;do GCCOINCIDENT 65,20 73,24;do GCCOINCIDENT 97,56 105,60;do MIRROR #1,2 - 200,0 200,10 Yes",
+            "LINE (20.0000,20.0000) (70.0000,20.0000) | LINE (330.0000,20.0000) (300.0000,60.0000) | LINE (300.0000,60.0000) (250.0000,60.0000);G Coincident e1.End e2.Start"
+        )]
+        [InlineData(
+            "j3mir02",
+            2,
+            "line 20,20 70,20;line 70,20 100,60;line 100,60 150,60;do GCCOINCIDENT 65,20 73,24;do GCCOINCIDENT 97,56 105,60;do MIRROR #0,2 - 0,-20 100,-50 Yes",
+            "LINE (-5.3211,-64.4037) (36.4220,-91.9266) | LINE (70.0000,20.0000) (100.0000,60.0000) | LINE (39.4495,-141.8349) (81.1927,-169.3578)"
+        )]
+        [InlineData(
+            "j3miv02",
+            2,
+            "line 20,20 70,20;line 70,20 100,60;line 100,60 150,60;do GCCOINCIDENT 65,20 73,24;do GCCOINCIDENT 97,56 105,60;do MIRROR #0,2 - 200,0 200,10 Yes",
+            "LINE (380.0000,20.0000) (330.0000,20.0000) | LINE (70.0000,20.0000) (100.0000,60.0000) | LINE (300.0000,60.0000) (250.0000,60.0000)"
+        )]
+        [InlineData(
+            "j3mir1",
+            2,
+            "line 20,20 70,20;line 70,20 100,60;line 100,60 150,60;do GCCOINCIDENT 65,20 73,24;do GCCOINCIDENT 97,56 105,60;do MIRROR #1 - 0,-20 100,-50 Yes",
+            "LINE (20.0000,20.0000) (70.0000,20.0000) | LINE (36.4220,-91.9266) (39.4495,-141.8349) | LINE (100.0000,60.0000) (150.0000,60.0000)"
+        )]
+        [InlineData(
+            "j3miv1",
+            2,
+            "line 20,20 70,20;line 70,20 100,60;line 100,60 150,60;do GCCOINCIDENT 65,20 73,24;do GCCOINCIDENT 97,56 105,60;do MIRROR #1 - 200,0 200,10 Yes",
+            "LINE (20.0000,20.0000) (70.0000,20.0000) | LINE (330.0000,20.0000) (300.0000,60.0000) | LINE (100.0000,60.0000) (150.0000,60.0000)"
+        )]
+        [InlineData(
+            "eqmir01",
+            0,
+            "line 20,20 100,20;line 20,50 84,98;line 110,40 110,110;do GCEQUAL 60,20 52,74;do GCEQUAL 60,20 110,75;do MIRROR #0,1 - 0,-20 100,-50 Yes",
+            "LINE (-5.3211,-64.4037) (61.4679,-108.4404) | LINE (-21.8349,-89.4495) (5.1743,-164.7523) | LINE (110.0000,40.0000) (110.0000,120.0000);G EqualLength e0.Whole e1.Whole;G EqualLength e0.Whole e2.Whole"
+        )]
+        [InlineData(
+            "eqmik01",
+            0,
+            "line 20,20 100,20;line 20,50 84,98;line 110,40 110,110;do GCEQUAL 60,20 52,74;do GCEQUAL 60,20 110,75;do MIRROR #0,1 - 0,-20 100,-50 No",
+            "LINE (20.0000,20.0000) (100.0000,20.0000) | LINE (20.0000,50.0000) (84.0000,98.0000) | LINE (110.0000,40.0000) (110.0000,120.0000) | LINE (-5.3211,-64.4037) (61.4679,-108.4404) | LINE (-21.8349,-89.4495) (5.1743,-164.7523);G EqualLength e0.Whole e1.Whole;G EqualLength e0.Whole e2.Whole;G EqualLength e3.Whole e4.Whole"
+        )]
+        [InlineData(
+            "eqrot01",
+            0,
+            "line 20,20 100,20;line 20,50 84,98;line 110,40 110,110;do GCEQUAL 60,20 52,74;do GCEQUAL 60,20 110,75;do ROTATE #0,1 - 20,20 40",
+            "LINE (20.0000,20.0000) (81.2836,71.4230) | LINE (0.7164,42.9813) (18.8894,120.8899) | LINE (110.0000,40.0000) (110.0000,120.0000);G EqualLength e0.Whole e1.Whole;G EqualLength e0.Whole e2.Whole"
+        )]
+        [InlineData(
+            "eqmir1",
+            0,
+            "line 20,20 100,20;line 20,50 84,98;line 110,40 110,110;do GCEQUAL 60,20 52,74;do GCEQUAL 60,20 110,75;do MIRROR #1 - 0,-20 100,-50 Yes",
+            "LINE (20.0000,20.0000) (100.0000,20.0000) | LINE (-21.8349,-89.4495) (5.1743,-164.7523) | LINE (110.0000,40.0000) (110.0000,120.0000);G EqualLength e0.Whole e1.Whole;G EqualLength e0.Whole e2.Whole"
+        )]
+        [InlineData(
+            "eqmiv1",
+            0,
+            "line 20,20 100,20;line 20,50 84,98;line 110,40 110,110;do GCEQUAL 60,20 52,74;do GCEQUAL 60,20 110,75;do MIRROR #1 - 200,0 200,10 Yes",
+            "LINE (20.0000,20.0000) (100.0000,20.0000) | LINE (380.0000,50.0000) (316.0000,98.0000) | LINE (110.0000,40.0000) (110.0000,120.0000);G EqualLength e0.Whole e1.Whole;G EqualLength e0.Whole e2.Whole"
+        )]
+        [InlineData(
+            "pamir01",
+            1,
+            "line 20,20 100,40;line 20,60 100,80;line 120,20 105,80;do GCPARALLEL 60,30 60,70;do GCPERPENDICULAR 60,30 112,50;do MIRROR #0,1 - 0,-20 100,-50 Yes",
+            "LINE (-5.3211,-64.4037) (50.4587,-125.1376) | LINE (-27.3394,-97.7982) (28.4404,-158.5321) | LINE (120.0000,20.0000) (105.0000,80.0000);G Parallel e0.Whole e1.Whole"
+        )]
+        [InlineData(
+            "pamik01",
+            0,
+            "line 20,20 100,40;line 20,60 100,80;line 120,20 105,80;do GCPARALLEL 60,30 60,70;do GCPERPENDICULAR 60,30 112,50;do MIRROR #0,1 - 0,-20 100,-50 No",
+            "LINE (20.0000,20.0000) (100.0000,40.0000) | LINE (20.0000,60.0000) (100.0000,80.0000) | LINE (120.0000,20.0000) (105.0000,80.0000) | LINE (-5.3211,-64.4037) (50.4587,-125.1376) | LINE (-27.3394,-97.7982) (28.4404,-158.5321);G Parallel e0.Whole e1.Whole;G Parallel e3.Whole e4.Whole;G Perpendicular e0.Whole e2.Whole"
+        )]
+        [InlineData(
+            "pamir2",
+            1,
+            "line 20,20 100,40;line 20,60 100,80;line 120,20 105,80;do GCPARALLEL 60,30 60,70;do GCPERPENDICULAR 60,30 112,50;do MIRROR #2 - 0,-20 100,-50 Yes",
+            "LINE (20.0000,20.0000) (100.0000,40.0000) | LINE (20.0000,60.0000) (100.0000,80.0000) | LINE (78.1651,-119.4495) (32.6147,-161.2844);G Parallel e0.Whole e1.Whole"
+        )]
+        [InlineData(
+            "pamiv2",
+            1,
+            "line 20,20 100,40;line 20,60 100,80;line 120,20 105,80;do GCPARALLEL 60,30 60,70;do GCPERPENDICULAR 60,30 112,50;do MIRROR #2 - 200,0 200,10 Yes",
+            "LINE (20.0000,20.0000) (100.0000,40.0000) | LINE (20.0000,60.0000) (100.0000,80.0000) | LINE (280.0000,20.0000) (295.0000,80.0000);G Parallel e0.Whole e1.Whole"
+        )]
+        [InlineData(
+            "tamir01",
+            1,
+            "circle 60,50 30;line 20,20 120,20;circle 110,50 20;do GCTANGENT 60,80 100,20;do GCTANGENT 60,80 110,70;do MIRROR #0,1 - 0,-20 100,-50 Yes",
+            "CIRCLE (11.5596,-111.4679) r30.0000 | LINE (-5.3211,-64.4037) (78.1651,-119.4495) | CIRCLE (110.0000,50.0000) r20.0000;G Tangent e0.Whole e1.Whole"
+        )]
+        [InlineData(
+            "tamik01",
+            0,
+            "circle 60,50 30;line 20,20 120,20;circle 110,50 20;do GCTANGENT 60,80 100,20;do GCTANGENT 60,80 110,70;do MIRROR #0,1 - 0,-20 100,-50 No",
+            "CIRCLE (60.0000,50.0000) r30.0000 | LINE (20.0000,20.0000) (120.0000,20.0000) | CIRCLE (110.0000,50.0000) r20.0000 | CIRCLE (11.5596,-111.4679) r30.0000 | LINE (-5.3211,-64.4037) (78.1651,-119.4495);G Tangent e0.Whole e1.Whole;G Tangent e0.Whole e2.Whole;G Tangent e3.Whole e4.Whole"
+        )]
+        [InlineData(
+            "tarot01",
+            0,
+            "circle 60,50 30;line 20,20 120,20;circle 110,50 20;do GCTANGENT 60,80 100,20;do GCTANGENT 60,80 110,70;do ROTATE #0,1 - 20,20 40",
+            "CIRCLE (31.3581,68.6928) r30.0000 | LINE (20.0000,20.0000) (96.6044,84.2788) | CIRCLE (80.0028,57.1302) r20.0000;G Tangent e0.Whole e1.Whole;G Tangent e0.Whole e2.Whole"
+        )]
+        [InlineData(
+            "tamov01",
+            0,
+            "circle 60,50 30;line 20,20 120,20;circle 110,50 20;do GCTANGENT 60,80 100,20;do GCTANGENT 60,80 110,70;do MOVE #0,1 - 0,0 -12,9",
+            "CIRCLE (48.0000,59.0000) r30.0000 | LINE (8.0000,29.0000) (108.0000,29.0000) | CIRCLE (97.4814,51.8172) r20.0000;G Tangent e0.Whole e1.Whole;G Tangent e0.Whole e2.Whole"
+        )]
+        [InlineData(
+            "tamir2",
+            1,
+            "circle 60,50 30;line 20,20 120,20;circle 110,50 20;do GCTANGENT 60,80 100,20;do GCTANGENT 60,80 110,70;do MIRROR #2 - 0,-20 100,-50 Yes",
+            "CIRCLE (60.0000,50.0000) r30.0000 | LINE (20.0000,20.0000) (120.0000,20.0000) | CIRCLE (53.3028,-138.9908) r20.0000;G Tangent e0.Whole e1.Whole"
+        )]
+        [InlineData(
+            "tamiv2",
+            1,
+            "circle 60,50 30;line 20,20 120,20;circle 110,50 20;do GCTANGENT 60,80 100,20;do GCTANGENT 60,80 110,70;do MIRROR #2 - 200,0 200,10 Yes",
+            "CIRCLE (60.0000,50.0000) r30.0000 | LINE (20.0000,20.0000) (120.0000,20.0000) | CIRCLE (290.0000,50.0000) r20.0000;G Tangent e0.Whole e1.Whole"
+        )]
+        [InlineData(
+            "tbmir1",
+            1,
+            "circle 60,50 30;circle 110,50 20;do GCTANGENT 60,80 110,70;do MIRROR #1 - 0,-20 100,-50 Yes",
+            "CIRCLE (60.0000,50.0000) r30.0000 | CIRCLE (53.3028,-138.9908) r20.0000"
+        )]
+        [InlineData(
+            "tbmik1",
+            0,
+            "circle 60,50 30;circle 110,50 20;do GCTANGENT 60,80 110,70;do MIRROR #1 - 0,-20 100,-50 No",
+            "CIRCLE (60.0000,50.0000) r30.0000 | CIRCLE (110.0000,50.0000) r20.0000 | CIRCLE (53.3028,-138.9908) r20.0000;G Tangent e0.Whole e1.Whole"
+        )]
+        [InlineData(
+            "tbrot1",
+            0,
+            "circle 60,50 30;circle 110,50 20;do GCTANGENT 60,80 110,70;do ROTATE #1 - 20,20 40",
+            "CIRCLE (60.3252,51.7114) r30.0000 | CIRCLE (69.6604,100.8322) r20.0000;G Tangent e0.Whole e1.Whole"
+        )]
+        [InlineData(
+            "symir02",
+            1,
+            "line 30,30 60,90;line 110,30 80,90;line 70,0 70,120;do GCSYMMETRIC 45,60 95,60 70,10;do MIRROR #0,2 - 0,-20 100,-50 Yes",
+            "LINE (-2.4771,-78.2569) (-10.4587,-144.8624) | LINE (110.0000,30.0000) (80.0000,90.0000) | LINE (47.4312,-75.2294) (-18.6239,-175.4128)"
+        )]
+        [InlineData(
+            "symik02",
+            0,
+            "line 30,30 60,90;line 110,30 80,90;line 70,0 70,120;do GCSYMMETRIC 45,60 95,60 70,10;do MIRROR #0,2 - 0,-20 100,-50 No",
+            "LINE (30.0000,30.0000) (60.0000,90.0000) | LINE (110.0000,30.0000) (80.0000,90.0000) | LINE (70.0000,0.0000) (70.0000,120.0000) | LINE (-2.4771,-78.2569) (-10.4587,-144.8624) | LINE (47.4312,-75.2294) (-18.6239,-175.4128);G Symmetric e0.Whole e1.Whole e2.Whole"
+        )]
+        [InlineData(
+            "syrot02",
+            0,
+            "line 30,30 60,90;line 110,30 80,90;line 70,0 70,120;do GCSYMMETRIC 45,60 95,60 70,10;do ROTATE #0,2 - 20,20 40",
+            "LINE (21.2326,34.0883) (5.6466,99.3346) | LINE (125.9090,66.7021) (64.3604,93.3812) | LINE (71.1580,36.8185) (-5.9765,128.7438);G Symmetric e0.Whole e1.Whole e2.Whole"
+        )]
+        [InlineData(
+            "symir2",
+            1,
+            "line 30,30 60,90;line 110,30 80,90;line 70,0 70,120;do GCSYMMETRIC 45,60 95,60 70,10;do MIRROR #2 - 0,-20 100,-50 Yes",
+            "LINE (30.0000,30.0000) (60.0000,90.0000) | LINE (110.0000,30.0000) (80.0000,90.0000) | LINE (47.4312,-75.2294) (-18.6239,-175.4128)"
+        )]
+        [InlineData(
+            "symiv2",
+            1,
+            "line 30,30 60,90;line 110,30 80,90;line 70,0 70,120;do GCSYMMETRIC 45,60 95,60 70,10;do MIRROR #2 - 200,0 200,10 Yes",
+            "LINE (30.0000,30.0000) (60.0000,90.0000) | LINE (110.0000,30.0000) (80.0000,90.0000) | LINE (330.0000,0.0000) (330.0000,120.0000)"
+        )]
+        [InlineData(
+            "hvmir1",
+            2,
+            "line 20,20 100,20;line 100,20 100,70;do GCHORIZONTAL 60,20;do GCVERTICAL 100,45;do GCCOINCIDENT 90,20 100,30;do MIRROR #1 - 0,-20 100,-50 Yes",
+            "LINE (20.0000,20.0000) (100.0000,20.0000) | LINE (61.4679,-108.4404) (33.9450,-150.1835);G Horizontal e0.Whole"
+        )]
+        [InlineData(
+            "hvmik1",
+            0,
+            "line 20,20 100,20;line 100,20 100,70;do GCHORIZONTAL 60,20;do GCVERTICAL 100,45;do GCCOINCIDENT 90,20 100,30;do MIRROR #1 - 0,-20 100,-50 No",
+            "LINE (20.0000,20.0000) (100.0000,20.0000) | LINE (100.0000,20.0000) (100.0000,70.0000) | LINE (61.4679,-108.4404) (33.9450,-150.1835);G Coincident e0.End e1.Start;G Horizontal e0.Whole;G Vertical e1.Whole"
+        )]
+        [InlineData(
+            "y1",
+            0,
+            "line 20,20 100,20;line 100,20 100,70;do GCHORIZONTAL 60,20;do GCVERTICAL 100,45;do GCCOINCIDENT 90,20 100,30;do MIRROR #0,1 - 0,-20 100,-50 No",
+            "LINE (20.0000,20.0000) (100.0000,20.0000) | LINE (100.0000,20.0000) (100.0000,70.0000) | LINE (-5.3211,-64.4037) (61.4679,-108.4404) | LINE (61.4679,-108.4404) (33.9450,-150.1835);G Coincident e0.End e1.Start;G Coincident e2.End e3.Start;G Horizontal e0.Whole;G Vertical e1.Whole"
+        )]
+        [InlineData(
+            "y2",
+            0,
+            "line 20,20 100,20;line 100,20 100,70;do GCHORIZONTAL 60,20;do GCVERTICAL 100,45;do GCCOINCIDENT 90,20 100,30;do MIRROR #0,1 - 200,0 200,10 No",
+            "LINE (20.0000,20.0000) (100.0000,20.0000) | LINE (100.0000,20.0000) (100.0000,70.0000) | LINE (380.0000,20.0000) (300.0000,20.0000) | LINE (300.0000,20.0000) (300.0000,70.0000);G Coincident e0.End e1.Start;G Coincident e2.End e3.Start;G Horizontal e0.Whole;G Horizontal e2.Whole;G Vertical e1.Whole;G Vertical e3.Whole"
+        )]
+        [InlineData(
+            "y3",
+            0,
+            "line 20,20 100,20;line 100,20 100,70;do GCHORIZONTAL 60,20;do GCVERTICAL 100,45;do GCCOINCIDENT 90,20 100,30;do ROTATE #0,1 - 20,20 Copy 40",
+            "LINE (20.0000,20.0000) (100.0000,20.0000) | LINE (100.0000,20.0000) (100.0000,70.0000) | LINE (20.0000,20.0000) (81.2836,71.4230) | LINE (81.2836,71.4230) (49.1442,109.7252);G Coincident e0.End e1.Start;G Coincident e2.End e3.Start;G Horizontal e0.Whole;G Vertical e1.Whole"
+        )]
+        [InlineData(
+            "y4",
+            0,
+            "line 20,20 100,20;line 100,20 100,70;do GCHORIZONTAL 60,20;do GCVERTICAL 100,45;do GCCOINCIDENT 90,20 100,30;do ROTATE #0,1 - 20,20 Copy 90",
+            "LINE (20.0000,20.0000) (100.0000,20.0000) | LINE (100.0000,20.0000) (100.0000,70.0000) | LINE (20.0000,20.0000) (20.0000,100.0000) | LINE (20.0000,100.0000) (-30.0000,100.0000);G Coincident e0.End e1.Start;G Coincident e2.End e3.Start;G Horizontal e0.Whole;G Vertical e1.Whole"
+        )]
+        [InlineData(
+            "y5",
+            0,
+            "line 20,20 100,20;line 100,20 100,70;do GCHORIZONTAL 60,20;do GCVERTICAL 100,45;do GCCOINCIDENT 90,20 100,30;do MIRROR #0 - 0,-20 100,-50 No",
+            "LINE (20.0000,20.0000) (100.0000,20.0000) | LINE (100.0000,20.0000) (100.0000,70.0000) | LINE (-5.3211,-64.4037) (61.4679,-108.4404);G Coincident e0.End e1.Start;G Horizontal e0.Whole;G Vertical e1.Whole"
+        )]
+        public void OneOfTwoTransformedAsAutoCad(string tag, int removed, string script, string expected) =>
+            Check(tag, removed, script, expected);
     }
 }

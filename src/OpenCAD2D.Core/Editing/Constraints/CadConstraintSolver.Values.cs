@@ -169,20 +169,34 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        if (
-                            refs[0].Part == CadPart.Start
-                            && TrySeg(problem, refs[0].Of(CadPart.Whole), out Seg own)
-                            && joined.Of(own.Q.A) != joined.Of(second.A)
-                        )
+                        // Several values changed at once are taken one after the other, in the order the constraints were
+                        // made: a point an earlier one moved is not held, and where an earlier one holds the second point the
+                        // first moves.
+                        if (held.Contains(joined.Of(second.A)))
                         {
-                            HoldSegment(own);
+                            moved.Add(joined.Of(first.A));
                         }
                         else
                         {
-                            HoldPoint(first.A);
+                            if (!moved.Contains(joined.Of(first.A)))
+                            {
+                                if (
+                                    refs[0].Part == CadPart.Start
+                                    && TrySeg(problem, refs[0].Of(CadPart.Whole), out Seg own)
+                                    && joined.Of(own.Q.A) != joined.Of(second.A)
+                                )
+                                {
+                                    HoldSegment(own);
+                                }
+                                else
+                                {
+                                    HoldPoint(first.A);
+                                }
+                            }
+
+                            moved.Add(joined.Of(second.A));
                         }
 
-                        moved.Add(joined.Of(second.A));
                         any = true;
                         translate = true;
                         break;
