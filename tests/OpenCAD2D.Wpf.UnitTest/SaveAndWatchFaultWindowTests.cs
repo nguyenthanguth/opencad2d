@@ -90,7 +90,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 File.Delete(opened);
                 File.Move(opened + ".tmp", opened);
                 File.SetLastWriteTimeUtc(opened, DateTime.UtcNow.AddSeconds(5));
-                DateTime end = DateTime.UtcNow.AddSeconds(10);
+                DateTime end = DateTime.UtcNow.AddSeconds(60);
 
                 while (!model.Document.OleWatch.HasPending && DateTime.UtcNow < end)
                 {

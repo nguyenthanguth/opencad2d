@@ -207,7 +207,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                     CadRemoteException refused = Client(
                         () =>
                         {
-                            Task holding = Task.Run(() => firstDrawing.SendCommand("LINE\n", TimeSpan.FromSeconds(15)));
+                            Task holding = OwnThread.Run(() =>
+                                firstDrawing.SendCommand("LINE\n", TimeSpan.FromSeconds(15))
+                            );
                             Assert.True(lineStarted.Wait(WpfTestSync.GenerousTimeout), "LINE did not start.");
                             CadRemoteException caught = Assert.Throws<CadRemoteException>(() =>
                             {

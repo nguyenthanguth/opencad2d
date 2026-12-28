@@ -620,8 +620,8 @@ greys the bar, and the panel goes when the work has ended, after half a second a
 
 SAVE cannot be stopped and shows no panel. STLOUT, -ETRANSMIT and PDFIMPORT show one while their work runs.
 
-A command Esc stops ends as cancelled, with one `*Cancel*`, and leaves in the undo list only what any command ended by Esc
-leaves. A routine of AutoLISP that called it gets `Function cancelled` there and goes no further, and a script ends at that
+A command whose long work Esc stops ends as cancelled, with one `*Cancel*`, and makes no undo step: the undo and the redo
+are as they were before it. A routine of AutoLISP that called it gets `Function cancelled` there and goes no further, and a script ends at that
 line (`RESUME` reads on).
 
 While a work runs, the app takes no keys but Esc and no clicks, and the drawing is held as during SAVE: closing the window,
@@ -816,7 +816,8 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   in the `DrawingTemplates` folder. Its Layout1 is a sheet of ISO A3 on its side, 420 by 297 mm, with the paper in
   millimetres, and its Model plots what the view shows fitted to that sheet, with lineweights and plot styles, as the Model of AutoCAD's acadiso.dwt does (the library's own new drawing
   has the paper in inches and no sheet, which reads as 25.4 millimetres to the unit: a room 4000 by 3000 plotted at 16 by 11 units
-  across); the imperial template's layouts stay in inches. Python's `new_file()` makes its
+  across); the imperial template's Layout1 has no sheet yet, as that of AutoCAD's acad.dwt, and reads and opens as a
+  Letter sheet on its side in inches. Python's `new_file()` makes its
   layout the same way. The current layer is 0, and a drawing opened from a file is left as it is. A new drawing has the
   styles of AutoCAD's acadiso.dwt (metric) or acad.dwt (imperial): the text styles Standard and Annotative (Arial); the
   dimension styles Standard, ISO-25 (current) and Annotative in millimetres, Standard (current) and Annotative in inches, where
@@ -1582,7 +1583,14 @@ and the errors.
 
 The Start tab (and the canvas with no drawing open) shows, at the left, the name of the app, **New** (Ctrl+N, QNEW) with a
 ▾ beside it that lists the templates of the template folder, QNEW's own ticked, and **Browse templates…** (NEW with Select
-Template, Ctrl+Shift+N), then **Open…** (Ctrl+O) and **Open a Sheet Set…** (OPENSHEETSET). At the right are the Recent
+Template, Ctrl+Shift+N). The menu opens at once: where the folder is not read within 200 ms (a slow share; one that is gone
+takes Windows some 20 s), it shows what was read last and "Reading the template folder…", and the list comes into the open
+menu when the folder has answered; clicking again starts no second read. The dialogs that look into a folder on a share or a
+network drive (Select Template, the plot style lists and the Plot Styles folder, STYLE's fonts, the hatch patterns,
+DesignCenter and its History, the tool palettes and the file dialogs) wait half a second for its server and show nothing of
+the folder while it does not answer; Select Template and the Plot Styles folder say so. A server that has answered before is
+waited for half a second longer than it took then, 3 s at most. The Sheet Set Manager keeps its tree as it is while the
+share of the set does not answer. Then **Open…** (Ctrl+O) and **Open a Sheet Set…** (OPENSHEETSET). At the right are the Recent
 Documents with the same files and pins as the application menu, under Pinned and Recent: a search of names and folders
 (Esc empties it), the sorts **By date opened**, **By name** and **By size** (the pinned ones stay first; the sort is kept
 in the settings), and the two views, a list and large pictures. The picture of a drawing is the preview its file keeps; a file of 5 MB at most that

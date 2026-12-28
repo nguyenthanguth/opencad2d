@@ -744,7 +744,10 @@ namespace OpenCAD2D.Wpf
             node != null
             && !node.IsDisabled
             && node.Browse != OptionsFileBrowse.None
-            && (node.Browse != OptionsFileBrowse.Open || Directory.Exists(node.OpenPath));
+            && (
+                node.Browse != OptionsFileBrowse.Open
+                || (CadShareProbe.Shared.Answers(node.OpenPath) && Directory.Exists(node.OpenPath))
+            );
 
         private void BrowseNode(OptionsFileNode node)
         {

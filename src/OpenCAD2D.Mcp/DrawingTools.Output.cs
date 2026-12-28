@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using ModelContextProtocol;
@@ -39,7 +40,7 @@ namespace OpenCAD2D.Mcp
         [WritesFile]
         [McpServerTool(Name = "plot_pdf", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
         [Description(
-            "Plots a layout (or model space) to a PDF file of one page, as PLOT to the PDF plotter does (model space where layout is left out, whatever layout is shown, as in the other tools): the layout's own page setup (its sheet and scale), lines at their lineweights, text as text. A space never set up is fitted to an A3 sheet. An empty space plotted by Extents or Display writes a blank page of the chosen sheet with area null (an attached app showing that space plots its view, area being the view). box plots only that window of the space, as PLOT's Window plot area (in the units of the space: millimetres of the sheet for a layout), so one drawing of a model space that holds several is plotted on its own, at its scale, with none of the words of the others; the plot is centred on the sheet where the setup centres the plot (a space never set up does). paper, scale or fit change the setup for this plot only and are not written into the drawing: paper is a sheet of the plotter's list (A0 to A4, ANSI A to E) and the plot is fitted to it unless a scale is given too; scale is 1:10 or 2:1, on the sheet the layout has or the paper given; fit fills the sheet. plot_style plots with the plot style table named (monochrome.ctb for black, grayscale.ctb for greys, none for the colours of the objects) for this plot only. The text of an SHX font is also written as invisible text over its strokes, so that a PDF reader's search and a program that reads the plot back find the words. An attached server has the app plot its own drawing as it stands, changes not saved included; no copy of the drawing is sent and the app's drawing and file are not touched. Refused with --read-only."
+            "Plots a layout (or model space) to a PDF file of one page, as PLOT to the PDF plotter does (model space where layout is left out, whatever layout is shown, as in the other tools): the layout's own page setup (its sheet and scale), lines at their lineweights, text as text. A space never set up is fitted to an A3 sheet (a layout with no sheet in an imperial drawing to ANSI A). An empty space plotted by Extents or Display writes a blank page of the chosen sheet with area null (an attached app showing that space plots its view, area being the view). box plots only that window of the space, as PLOT's Window plot area (in the units of the space: millimetres of the sheet for a layout), so one drawing of a model space that holds several is plotted on its own, at its scale, with none of the words of the others; the plot is centred on the sheet where the setup centres the plot (a space never set up does). paper, scale or fit change the setup for this plot only and are not written into the drawing: paper is a sheet of the plotter's list (A0 to A4, ANSI A to E) and the plot is fitted to it unless a scale is given too; scale is 1:10 or 2:1, on the sheet the layout has or the paper given; fit fills the sheet. plot_style plots with the plot style table named (monochrome.ctb for black, grayscale.ctb for greys, none for the colours of the objects) for this plot only. The text of an SHX font is also written as invisible text over its strokes, so that a PDF reader's search and a program that reads the plot back find the words. An attached server has the app plot its own drawing as it stands, changes not saved included; no copy of the drawing is sent and the app's drawing and file are not touched. Refused with --read-only."
         )]
         public PlotResult PlotPdf(
             [Description("The PDF file to write; .pdf is added where there is no extension.")] string path,
@@ -643,21 +644,57 @@ namespace OpenCAD2D.Mcp
             return drawing.RunCommand(text);
         }
 
+        // AUDIT with Yes, which a cancelled request stops: the command is then taken back as at Esc, and leaves no step.
+        private static void TypeFix(IDrawingBackend drawing, CancellationToken cancel)
+        {
+            bool stopped = false;
+            CadProgress.StopAsked = () => stopped = cancel.IsCancellationRequested;
+
+            try
+            {
+                TypeFixed(drawing, "AUDIT\nYes");
+            }
+            catch (Exception) when (stopped)
+            {
+                throw new OperationCanceledException(cancel);
+            }
+            finally
+            {
+                CadProgress.StopAsked = null;
+            }
+
+            if (stopped)
+            {
+                throw new OperationCanceledException(cancel);
+            }
+        }
+
         [ReadOnlyAllowed(WritesWhen = "fix")]
         [McpServerTool(Name = "audit", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
         [Description(
             "Checks the drawing for errors, as AUDIT does, and counts them by kind with the first sentences it says (a block reference of a block the drawing has not, a handle two records share, a layer a record names that is not there). With fix true it also fixes what it can, as AUDIT with Yes, as one undo step, then audits again; the fix is refused with --read-only, and in an app that has a command running. The check alone writes nothing and is allowed everywhere."
         )]
-        public AuditResult Audit([Description("True to fix what can be fixed.")] bool fix = false) =>
-            _session.Run("audit", fix, drawing =>
+        public AuditResult Audit(
+            [Description("True to fix what can be fixed.")] bool fix = false,
+            IProgress<ProgressNotificationValue> progress = null,
+            CancellationToken cancel = default
+        ) => _session.Run("audit", fix, drawing =>
             {
-                AuditRows audit = McpOutput.Audit(drawing);
+                var told = new McpProgress(progress, "Auditing");
+                AuditRows audit = McpOutput.Audit(drawing, told.Part(0.0, fix ? 0.4 : 1.0), cancel);
                 int remaining = audit.Found;
 
                 if (fix && audit.Found > 0)
                 {
-                    TypeFixed(drawing, "AUDIT\nYes");
-                    remaining = McpOutput.Audit(drawing).Found;
+                    cancel.ThrowIfCancellationRequested();
+                    TypeFix(drawing, cancel);
+                    told.Report(0.6);
+                    remaining = McpOutput.Audit(drawing, told.Part(0.6, 1.0)).Found;
+                }
+                else
+                {
+                    // Nothing to fix: the work is done, and its progress at the total.
+                    told.Report(1.0);
                 }
 
                 return new AuditResult

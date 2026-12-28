@@ -849,7 +849,11 @@ namespace OpenCAD2D
 
             jogged.ChordPoint = new GeoPoint3(center.X + u.X * radius, center.Y + u.Y * radius, jogged.ChordPoint.Z);
             jogged.OverrideCenter = new GeoPoint3(over.X, over.Y, jogged.OverrideCenter.Z);
-            GeoPoint2 put = JogOn(center, radius, u, over, jog, jogged.GetDimstyleData().Dimjogang);
+            // The centre drawn dragged puts the jog half way from it to the chord point, as AutoCAD 2021 does.
+            GeoPoint2 put =
+                gripIndex == 1
+                    ? new GeoPoint2((over.X + center.X + u.X * radius) / 2.0, (over.Y + center.Y + u.Y * radius) / 2.0)
+                    : JogOn(center, radius, u, over, jog, jogged.GetDimstyleData().Dimjogang);
             jogged.JogPoint = new GeoPoint3(put.X, put.Y, jogged.JogPoint.Z);
             jogged.TextPosition = new GeoPoint3(words.X, words.Y, jogged.TextPosition.Z);
         }

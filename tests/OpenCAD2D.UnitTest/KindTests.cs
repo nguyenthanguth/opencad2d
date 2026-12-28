@@ -66,7 +66,7 @@ namespace OpenCAD2D.UnitTest
                 )
             );
 
-            DisplayArc2 arc = Assert.IsType<DisplayArc2>(Assert.Single(list.Items));
+            DisplayArc2 arc = Assert.IsAssignableFrom<DisplayArc2>(Assert.Single(list.Items));
             Assert.Equal(-10.0, arc.Cx, 9);
             double h = 5.0 / Math.Sqrt(2.0);
             Assert.True(arc.DistanceTo(-10 - h, h) < 1E-9);

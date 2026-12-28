@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -36,10 +37,17 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>
         /// Opens a DXF or DWG file, a damaged one as what can be read of it where <paramref name="recover"/> is set; the
-        /// report is null where it was opened as it is.
+        /// report is null where it was opened as it is. A recovery tells <paramref name="progress"/> how far it has got and
+        /// is given up where <paramref name="stop"/> says so.
         /// </summary>
         /// <exception cref="ArgumentException">Thrown for a damaged DWG not asked to be recovered, and where nothing can be.</exception>
-        public static LocalBackend Open(string path, bool recover, out DxfRepairReport report)
+        public static LocalBackend Open(
+            string path,
+            bool recover,
+            out DxfRepairReport report,
+            IProgress<double> progress = null,
+            CancellationToken stop = default
+        )
         {
             string full = System.IO.Path.GetFullPath(path);
             report = null;
@@ -63,7 +71,7 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException(CadRecovery.NotAsked(System.IO.Path.GetFileName(full)), ex);
                 }
 
-                CadDocument recovered = CadRecovery.Open(full, out report);
+                CadDocument recovered = CadRecovery.Open(full, progress, stop, out report);
 
                 if (CadRecovery.NothingRecovered(report))
                 {

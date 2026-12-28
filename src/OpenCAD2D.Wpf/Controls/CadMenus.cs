@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO.Packaging;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -50,6 +51,65 @@ namespace OpenCAD2D.Wpf
             Fill(menu, items);
             return menu;
         }
+
+        /// <summary>
+        /// Puts items in the place of those of a menu <see cref="Make"/> made, open or not. An item whose words stay is the same
+        /// row afterwards, so that the keyboard focus and the chosen row of an open menu stay on it.
+        /// </summary>
+        /// <param name="menu">The menu.</param>
+        /// <param name="items">The items.</param>
+        internal static void Refill(ContextMenu menu, IEnumerable<CadMenuItemViewModel> items)
+        {
+            var made = new ContextMenu();
+            Fill(made, items);
+            List<object> wanted = made.Items.Cast<object>().ToList();
+            made.Items.Clear();
+
+            // The rows with no like one among the new go first: the focus is never on a row that only changed its place.
+            var unmatched = new List<object>(wanted);
+
+            foreach (object old in menu.Items.Cast<object>().ToList())
+            {
+                int at = unmatched.FindIndex(each => SameRow(old, each));
+
+                if (at < 0)
+                {
+                    menu.Items.Remove(old);
+                }
+                else
+                {
+                    unmatched.RemoveAt(at);
+                }
+            }
+
+            for (int i = 0; i < wanted.Count; i++)
+            {
+                if (i < menu.Items.Count && SameRow(menu.Items[i], wanted[i]))
+                {
+                    if (menu.Items[i] is MenuItem kept && wanted[i] is MenuItem now)
+                    {
+                        kept.Command = now.Command;
+                        kept.IsChecked = now.IsChecked;
+                        kept.ToolTip = now.ToolTip;
+                    }
+                }
+                else
+                {
+                    menu.Items.Insert(i, wanted[i]);
+                }
+            }
+
+            while (menu.Items.Count > wanted.Count)
+            {
+                menu.Items.RemoveAt(wanted.Count);
+            }
+        }
+
+        // Two separators, or two items of the same words: only a menu of plain words is filled again.
+        private static bool SameRow(object a, object b) =>
+            a is Separator
+                ? b is Separator
+                : a is MenuItem one && b is MenuItem other && Equals(one.Header, other.Header);
 
         /// <summary>Adds the items to a menu or to an item's own menu, as "Point Filters" opens the six filters.</summary>
         private static void Fill(ItemsControl menu, IEnumerable<CadMenuItemViewModel> items)

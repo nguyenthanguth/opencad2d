@@ -1400,6 +1400,31 @@ namespace OpenCAD2D
             return made;
         }
 
+        // The list a picture with plot styles takes where the plot is transparent and TRANSPARENCYDISPLAY off, of the space
+        // last pictured so: previews that follow one another make it once (300,000 lines took 400 ms a picture for 210). It
+        // is a second list beside the screen's, so it is let go by the next change of the drawing and by the next picture
+        // that is no such preview.
+        private (CadSpace Space, DisplayList2 List) _preview;
+
+        /// <summary>The list kept for the next preview of a transparent plot; null where none is kept.</summary>
+        internal DisplayList2 KeptPreviewDisplay => _preview.List;
+
+        /// <summary>The list <see cref="GetPlotDisplay"/> makes with transparency, kept until <see cref="ForgetPreviewDisplay"/>.</summary>
+        /// <param name="space">The space.</param>
+        internal DisplayList2 GetPreviewDisplay(CadSpace space)
+        {
+            if (_preview.List == null || !ReferenceEquals(_preview.Space, space))
+            {
+                _preview = default;
+                _preview = (space, GetPlotDisplay(space, true, null));
+            }
+
+            return _preview.List;
+        }
+
+        /// <summary>Lets go of the list kept by <see cref="GetPreviewDisplay"/>.</summary>
+        internal void ForgetPreviewDisplay() => _preview = default;
+
         /// <summary>
         /// Gets the index that picks in a space, made on the first call and kept. After small edits whose display list was
         /// patched in place, the index updates in place instead of rebuilding the whole grid; larger edits and regenerations

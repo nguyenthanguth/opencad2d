@@ -37,7 +37,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private Task Hold(string file, int milliseconds)
         {
             var open = new ManualResetEventSlim();
-            Task held = Task.Run(() =>
+            Task held = OwnThread.Run(() =>
             {
                 using (new FileStream(file, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
                 {
