@@ -436,13 +436,24 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        internal static List<string> StyleSheetsOf(string plotStyleFolder, bool plotsByName, string currentStyleSheet)
+        internal static List<string> StyleSheetsOf(
+            string plotStyleFolder,
+            bool plotsByName,
+            string currentStyleSheet,
+            string drawingFolder = null
+        )
         {
             var list = new List<string> { NoStyleSheet };
             // A folder on a share that does not answer lists nothing rather than hold the dialog.
             if (CadShareProbe.Shared.Answers(plotStyleFolder))
             {
                 list.AddRange(CadPlotStyleFolder.Names(plotStyleFolder, plotsByName));
+            }
+
+            // Those beside the drawing are plotted by too, and listed after the folder's.
+            if (CadShareProbe.Shared.Answers(drawingFolder))
+            {
+                list = new List<string>(CadCommands.StyleTablesListed(list, drawingFolder, plotsByName));
             }
 
             if (
@@ -457,7 +468,7 @@ namespace OpenCAD2D.Wpf
         }
 
         private List<string> StyleSheetsOf() =>
-            StyleSheetsOf(Document.PlotStyleFolder, PlotsByName, _settings.StyleSheet);
+            StyleSheetsOf(Document.PlotStyleFolder, PlotsByName, _settings.StyleSheet, Document.DrawingFolder);
 
         /// <summary>The table chosen has changed, or what is in the folder: the list, the choice, the note and the buttons are read again.</summary>
         private void RaiseStyleSheet()

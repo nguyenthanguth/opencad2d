@@ -807,7 +807,7 @@ namespace OpenCAD2D.UnitTest
             lisp.Run("(defun bad-cb (r a) (/ 1 0))");
             lisp.Run("(vlr-command-reactor nil '((:vlr-commandWillStart . bad-cb)))");
             lisp.Run(
-                "(defun *error* (msg) (if (not in-err) (progn (setq in-err T) (command-s \"_.LINE\" '(0 0) '(1 0) \"\") (setq after-cmd (vl-catch-all-apply 'command '(\"_.LINE\" (0 0) (1 0) \"\"))))))"
+                "(defun *error* (msg) (if (not in-err) (progn (setq in-err T) (command-s \"_.LINE\" '(0 0) '(1 0) \"\") (setq after-cmd (vl-catch-all-apply '(lambda () (command \"_.LINE\" '(0 0) '(1 0) \"\")) nil)))))"
             );
 
             lisp.Run("(/ 1 0)");

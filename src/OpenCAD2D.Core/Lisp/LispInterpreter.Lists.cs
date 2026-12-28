@@ -357,7 +357,25 @@ namespace OpenCAD2D.Lisp
                 throw new LispException("bad function: nil");
             }
 
-            return AsFunction(resolved) ?? throw new LispException("bad function: " + Print(resolved, true));
+            LispFunction function = AsFunction(resolved)
+                ?? throw new LispException("bad function: " + Print(resolved, true));
+
+            if (function is LispBuiltin builtin && builtin.RunsCommand)
+            {
+                // AutoCAD 2021 (c56): the value of command, vl-cmdf or command-s is no function to apply, mapcar or
+                // vl-catch-all-apply, and vl-catch-all-apply and the vl- functions of lists refuse command by its name too.
+                if (!(value is LispSymbol))
+                {
+                    throw new LispException("bad function: " + Print(resolved, true));
+                }
+
+                if (catchAll && builtin.OneByOne != null)
+                {
+                    throw new LispException("bad order function: " + builtin.Name);
+                }
+            }
+
+            return function;
         }
     }
 }

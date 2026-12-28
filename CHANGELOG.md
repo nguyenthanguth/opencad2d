@@ -4,6 +4,19 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** A `command` in a routine writes its prompts as AutoCAD 2021: a get function or `princ` among the arguments
+follows the prompt on its line (`Specify first point: PA: 30,1`).
+
+**BREAKING.** A routine takes `command` by its name alone, as AutoCAD 2021:
+`vl-catch-all-apply`, `vl-some`, `vl-sort` and the other `vl-` list functions answer `bad order function: COMMAND`,
+`(setq f command) (f)` is `cannot apply special form: COMMAND`, and `(apply command ...)` with the function's value is
+`bad function`.
+
+**FIXED.** The lines of a SCRIPT a routine runs answer the get functions, `entsel`, `ssget` and `PAUSE` that follow it,
+where the user was asked. A table beside the drawing is listed by -PLOT's `?` and the Plot dialog.
+
+**NEW.** `entmake` and `entmakex` make a LAYOUT, a VISUALSTYLE, an IDBUFFER and a LAYER_FILTER, which gave `nil`.
+
 **CHANGED.** Selection as AutoCAD 2021: U at `Remove objects:` goes back to `Select objects:`, and a pick of objects taken
 already is a step of U; with PICKADD 0 `(ssget ":E")` gathers its picks and a Multiple that takes nothing says
 `1 selected, 0 found, 0 total`; SCALETEXT, JUSTIFYTEXT and DIMDISASSOCIATE say `0 found` for a line; `M` then `AU` draws

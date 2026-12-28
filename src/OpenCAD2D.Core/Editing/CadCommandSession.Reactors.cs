@@ -342,6 +342,7 @@ namespace OpenCAD2D
         {
             // A line the last evaluation left open is closed by the one that starts.
             _openLine = -1;
+            _shownPrompt = null;
             LeaveQuiescence();
             List<string> forms = LispFormTexts(source);
             _lispReactForms = forms.Count;

@@ -51,6 +51,10 @@ namespace OpenCAD2D
         // command that answers it does not write the prompt again.
         private bool _lispTyped;
 
+        // The prompt of a routine's command that is written already, the routine's text or a get function's prompt after it on the
+        // same line, so that what answers it is written without the prompt again (AutoCAD 2021, c56: "Specify first point: PA: 30,1").
+        private CadPrompt _shownPrompt;
+
         // The command a routine started with command, whose end gives the Command prompt to the routine's next text.
         private CadCommand _lispStarted;
 
@@ -155,6 +159,11 @@ namespace OpenCAD2D
             {
                 _lispPrefix = tail;
             }
+            else if (HasLispCommand)
+            {
+                // What waits to open the routine's next text is the prompt the argument now answers.
+                _lispPrefix = null;
+            }
 
             DropPendingMiss();
 
@@ -196,6 +205,12 @@ namespace OpenCAD2D
             else if (fed == LispFeed.Refused)
             {
                 _lispPrefix = null;
+            }
+            else if (CommandEchoOn && HasLispCommand)
+            {
+                // AutoCAD writes the next prompt as soon as it is asked: what the routine writes while the next argument is
+                // evaluated, and the prompt of a get function there, follow it.
+                _lispPrefix = Prompt.Text + " ";
             }
 
             // A snap word of the routine is the override of its next argument: the refresh the window makes here must not end it.
@@ -323,6 +338,12 @@ namespace OpenCAD2D
             bool typed = _lispTyped;
             bool took;
             _lispTyped = false;
+            bool shown = ReferenceEquals(_shownPrompt, asked);
+            bool open = HasOpenLine;
+            _shownPrompt = null;
+            // The point typed that answered an entsel is its echo, not that of the argument the routine gives from inside it.
+            string typedPick = _typedPick;
+            _typedPick = null;
 
             _lispFeeding = true;
             _saidFound = false;
@@ -364,6 +385,7 @@ namespace OpenCAD2D
             {
                 _lispFeeding = false;
                 _fedHow = null;
+                _typedPick = typedPick;
             }
 
             // The form typed at the prompt wrote that prompt already, as the first line of what the argument answers.
@@ -371,10 +393,54 @@ namespace OpenCAD2D
             {
                 TakeBackHistory(mark, 1);
             }
+            else if (shown)
+            {
+                DropShownPrompt(mark, promptText, open);
+            }
 
             // "0 found" is the answer of "Select objects:", not a refusal; the prompt is asked again with nothing wrong.
             bool nothingFound = asked.Kind == CadPromptKind.Selection && _saidFound;
             return !took && ReferenceEquals(Prompt, asked) && !nothingFound ? LispFeed.Refused : LispFeed.Done;
+        }
+
+        /// <summary>
+        /// Takes the prompt off the line that answers it, which is written already: the answer goes on the line where it is
+        /// still open (<c>Specify first point: abc1,1</c>), else on a line of its own, and a point writes nothing.
+        /// </summary>
+        /// <param name="mark">The index of the first line the argument wrote.</param>
+        /// <param name="promptText">The prompt it answered.</param>
+        /// <param name="open">Whether the line before was still open as the argument was given.</param>
+        private void DropShownPrompt(int mark, string promptText, bool open)
+        {
+            if (_history.Count <= mark || !_history[mark].StartsWith(promptText, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            string rest = _history[mark].Substring(promptText.Length);
+
+            if (rest.StartsWith(" ", StringComparison.Ordinal))
+            {
+                rest = rest.Substring(1);
+            }
+
+            TakeBackHistory(mark, 1);
+            _openLine = -1;
+
+            if (rest.Length == 0)
+            {
+                // The line stays open for what the routine writes next.
+                _openLine = open ? mark - 1 : -1;
+            }
+            else if (open)
+            {
+                _history[mark - 1] += rest;
+                _extendedFrom = Math.Min(_extendedFrom, mark - 1);
+            }
+            else
+            {
+                _history.Insert(mark, rest);
+            }
         }
 
         /// <summary>An argument with no command running: a string starts one, <c>""</c> runs the last again, the rest does nothing.</summary>

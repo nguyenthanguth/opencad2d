@@ -343,8 +343,6 @@ namespace OpenCAD2D.UnitTest
         [InlineData("MATERIAL", "AcDbMaterial", "'((1 . \"m\") (72 . 7))")]
         [InlineData("MATERIAL", "AcDbMaterial", "'((1 . \"m\") (175 . 2))")]
         [InlineData("ACDBPLACEHOLDER", "AcDbPlaceHolder", "nil")]
-        [InlineData("LAYOUT", "AcDbPlotSettings", "'((100 . \"AcDbLayout\") (1 . \"L\"))")]
-        [InlineData("VISUALSTYLE", "AcDbVisualStyle", "'((2 . \"v\"))")]
         public void AListThatMakesNothingIsNil(string type, string marker, string body)
         {
             CadCommandSession session = Metric();
