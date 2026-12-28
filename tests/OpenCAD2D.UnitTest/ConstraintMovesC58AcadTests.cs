@@ -1,4 +1,10 @@
+using System.Globalization;
+using System.Linq;
+using GeometryHelper;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
 
 namespace OpenCAD2D.UnitTest
 {
@@ -286,10 +292,90 @@ namespace OpenCAD2D.UnitTest
         [InlineData(
             "line 0,0 0,50;line 0,50 80,50;line 80,50 80,0;line 80,0 0,0;do GCCOINCIDENT 0,45 8,50;do GCCOINCIDENT 72,50 80,45;do GCCOINCIDENT 80,5 72,0;do GCCOINCIDENT 8,0 0,5;do GCVERTICAL 24,50"
         )]
-        [InlineData(
-            "line 0,0 80,0;line 80,0 80,50;line 80,50 40,70;line 40,70 0,50;line 0,50 0,0;do GCCOINCIDENT 72,0 80,5;do GCCOINCIDENT 80,45 76,52;do GCCOINCIDENT 44,68 36,68;do GCCOINCIDENT 4,52 0,45;do GCCOINCIDENT 0,5 8,0;do GCHORIZONTAL 80,15"
-        )]
         public void A_rectangle_of_lines_is_not_taken_out_of_its_order(string script) =>
             ConstraintValuesC55AcadTests.Refused(script);
+
+        /// <summary>
+        /// A closed figure that is no rectangle, a trapezoid with two right angles, a pentagon, a figure in an L or a U and a
+        /// right triangle, is answered: AutoCAD 2021 answers each, keeping every line.
+        /// </summary>
+        [Theory]
+        [InlineData(
+            "line 0,0 100,0;line 100,0 60,50;line 60,50 0,50;line 0,50 0,0;do GCCOINCIDENT 90,0 96,5;do GCCOINCIDENT 64,45 54,50;do GCCOINCIDENT 6,50 0,45;do GCCOINCIDENT 0,5 10,0;do GCHORIZONTAL 0,31.5"
+        )]
+        [InlineData(
+            "line 0,0 80,0;line 80,0 80,40;line 80,40 40,70;line 40,70 0,40;line 0,40 0,0;do GCCOINCIDENT 72,0 80,4;do GCCOINCIDENT 80,36 76,43;do GCCOINCIDENT 44,67 36,67;do GCCOINCIDENT 4,43 0,36;do GCCOINCIDENT 0,4 8,0;do GCVERTICAL 29.6,0"
+        )]
+        [InlineData(
+            "line 0,0 80,0;line 80,0 80,30;line 80,30 40,30;line 40,30 40,60;line 40,60 0,60;line 0,60 0,0;do GCCOINCIDENT 72,0 80,3;do GCCOINCIDENT 80,27 76,30;do GCCOINCIDENT 44,30 40,33;do GCCOINCIDENT 40,57 36,60;do GCCOINCIDENT 4,60 0,54;do GCCOINCIDENT 0,6 8,0;do GCHORIZONTAL 40,41.1"
+        )]
+        [InlineData(
+            "line 0,0 80,0;line 80,0 80,30;line 80,30 40,30;line 40,30 40,60;line 40,60 0,60;line 0,60 0,0;do GCCOINCIDENT 72,0 80,3;do GCCOINCIDENT 80,27 76,30;do GCCOINCIDENT 44,30 40,33;do GCCOINCIDENT 40,57 36,60;do GCCOINCIDENT 4,60 0,54;do GCCOINCIDENT 0,6 8,0;do GCHORIZONTAL 0,37.8"
+        )]
+        [InlineData(
+            "line 0,0 80,0;line 80,0 80,30;line 80,30 40,30;line 40,30 40,60;line 40,60 0,60;line 0,60 0,0;do GCCOINCIDENT 72,0 80,3;do GCCOINCIDENT 80,27 76,30;do GCCOINCIDENT 44,30 40,33;do GCCOINCIDENT 40,57 36,60;do GCCOINCIDENT 4,60 0,54;do GCCOINCIDENT 0,6 8,0;do GCVERTICAL 29.6,0"
+        )]
+        [InlineData(
+            "line 0,0 80,0;line 80,0 0,60;line 0,60 0,0;do GCCOINCIDENT 72,0 72,6;do GCCOINCIDENT 8,54 0,54;do GCCOINCIDENT 0,6 8,0;do GCPARALLEL 29.6,0 0,37.8"
+        )]
+        [InlineData(
+            "line 0,0 80,0;line 80,0 80,50;line 80,50 40,50;line 40,50 0,30;line 0,30 0,0;do GCCOINCIDENT 72,0 80,5;do GCCOINCIDENT 80,45 76,50;do GCCOINCIDENT 44,50 36,48;do GCCOINCIDENT 4,32 0,27;do GCCOINCIDENT 0,3 8,0;do GCHORIZONTAL 80,18.5"
+        )]
+        [InlineData(
+            "line 0,0 80,0;line 80,0 80,50;line 80,50 40,50;line 40,50 0,30;line 0,30 0,0;do GCCOINCIDENT 72,0 80,5;do GCCOINCIDENT 80,45 76,50;do GCCOINCIDENT 44,50 36,48;do GCCOINCIDENT 4,32 0,27;do GCCOINCIDENT 0,3 8,0;do GCVERTICAL 65.2,50"
+        )]
+        [InlineData(
+            "line 0,0 90,0;line 90,0 90,60;line 90,60 60,60;line 60,60 60,20;line 60,20 30,20;line 30,20 30,60;line 30,60 0,60;line 0,60 0,0;do GCCOINCIDENT 81,0 90,6;do GCCOINCIDENT 90,54 87,60;do GCCOINCIDENT 63,60 60,56;do GCCOINCIDENT 60,24 57,20;do GCCOINCIDENT 33,20 30,24;do GCCOINCIDENT 30,56 27,60;do GCCOINCIDENT 3,60 0,54;do GCCOINCIDENT 0,6 9,0;do GCHORIZONTAL 60,45.2"
+        )]
+        [InlineData(
+            "line 0,0 90,0;line 90,0 90,60;line 90,60 60,60;line 60,60 60,20;line 60,20 30,20;line 30,20 30,60;line 30,60 0,60;line 0,60 0,0;do GCCOINCIDENT 81,0 90,6;do GCCOINCIDENT 90,54 87,60;do GCCOINCIDENT 63,60 60,56;do GCCOINCIDENT 60,24 57,20;do GCCOINCIDENT 33,20 30,24;do GCCOINCIDENT 30,56 27,60;do GCCOINCIDENT 3,60 0,54;do GCCOINCIDENT 0,6 9,0;do GCVERTICAL 48.9,20"
+        )]
+        public void A_closed_figure_that_is_no_rectangle_is_answered(string script)
+        {
+            string[] steps = script.Split(';');
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            session.PickAperture = 1.0;
+
+            foreach (string step in steps)
+            {
+                string[] words = step.Split(' ');
+
+                if (words[0] == "line")
+                {
+                    document.Database.ModelSpace.AppendEntity(new DxfLine(At(words[1]), At(words[2])));
+                    continue;
+                }
+
+                foreach (string word in words.Skip(1))
+                {
+                    if (word.Contains(","))
+                    {
+                        GeoPoint3 point = At(word);
+                        session.Feed(P(point.X, point.Y));
+                    }
+                    else
+                    {
+                        session.Feed(word);
+                    }
+                }
+            }
+
+            Assert.DoesNotContain(session.History, line => line.ToString().Contains("cannot be satisfied"));
+            Assert.Contains(CadConstraints.Open(document, document.ModelSpace).Set.Geometric, g =>
+                g.Kind != CadGeoKind.Coincident
+            );
+        }
+
+        private static GeoPoint3 At(string text)
+        {
+            string[] xy = text.Split(',');
+            return new GeoPoint3(
+                double.Parse(xy[0], CultureInfo.InvariantCulture),
+                double.Parse(xy[1], CultureInfo.InvariantCulture),
+                0
+            );
+        }
     }
 }

@@ -678,12 +678,33 @@ namespace OpenCAD2D
             private void TextNodes(Geometry geometry, string placed, string dependency, double[] v)
             {
                 DxfEntity entity = _entityOf(geometry.Handle);
-                var from = new GeoPoint2(v[0], v[1]);
+                var at = new GeoPoint2(v[0], v[1]);
+                GeoPoint2 from = at;
                 var way = new GeoVector2(v[2] - v[0], v[3] - v[1]);
                 way = way * (1.0 / way.Length);
                 double wide = WordsWide(entity);
+
+                // AutoCAD 2021 draws the line of a justified text through the point it is held by, not along the baseline,
+                // and ends it there for a text justified right, aligned or fit.
+                if (entity is DxfDBText { IsDefaultAlignment: false } text)
+                {
+                    var start = new GeoPoint2(text.Position.X, text.Position.Y);
+                    from = at + way * Dot(start - at, way);
+                }
+
                 GeoPoint2 to = from + way * wide;
-                GeoPoint2 at = from;
+
+                if (
+                    entity is DxfDBText
+                    {
+                        HorizontalMode: DxfTextHorizontalMode.TextRight
+                            or DxfTextHorizontalMode.TextAlign
+                            or DxfTextHorizontalMode.TextFit,
+                    }
+                )
+                {
+                    to = at;
+                }
 
                 if (entity is DxfMText mtext)
                 {
@@ -691,10 +712,6 @@ namespace OpenCAD2D
                     double back = (((int)mtext.Attachment - 1) % 3) * wide / 2.0;
                     from = from - way * back;
                     to = to - way * back;
-                }
-                else if (entity is DxfDBText text && !text.IsDefaultAlignment)
-                {
-                    at = new GeoPoint2(text.AlignmentPoint.X, text.AlignmentPoint.Y);
                 }
 
                 CadCenterMarks.Gs point = geometry.Point.Body;
@@ -720,6 +737,8 @@ namespace OpenCAD2D
                     Tie(tie, geometry.Own, geometry.Point);
                 }
             }
+
+            private static double Dot(GeoVector2 a, GeoVector2 b) => a.X * b.X + a.Y * b.Y;
 
             private double WordsWide(DxfEntity entity)
             {
@@ -890,13 +909,8 @@ namespace OpenCAD2D
                 switch (r.Part)
                 {
                     case CadPart.Start:
-                        // The point of a text placed by the start of its words is that point itself.
-                        if (geometry.Point != null && !(_entityOf(r.Handle) is DxfDBText { IsDefaultAlignment: false }))
-                        {
-                            return geometry.Point;
-                        }
-
-                        return geometry.Start;
+                        // The start of a text is the point it is held by, not the start of the line of its words.
+                        return geometry.Point ?? geometry.Start;
                     case CadPart.End:
                         return geometry.End;
                     case CadPart.Center:

@@ -9,6 +9,11 @@ finds no error in the DWG; so is a constrained `TEXT` or `MTEXT`, with its point
 middle point and a fixed point are written as AutoCAD writes them too, and AutoCAD's own fix of a spline's end and its
 coincidence with a text's point are read.
 
+**FIXED.** As AutoCAD 2021, a justified `TEXT` under a constraint is held by its alignment point: a line made coincident
+with a text justified right at (10, 10) goes to (10, 10), not to the start of the words at (-13.33, 10), and a text a
+constraint moves or turns takes both its points, so AutoCAD finds it where it was put. A text tied by its point alone keeps
+its angle where a constraint moves it; a level one taken from (10, 10) to (100, 80) came out turned by 271 degrees.
+
 **CHANGED.** A rectangle of lines whose upright side is asked to be level, or level side upright, is refused with
 `Constraints cannot be satisfied.` where it was drawn out of shape.
 

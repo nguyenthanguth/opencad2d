@@ -435,8 +435,17 @@ namespace OpenCAD2D
         }
 
         // The numbers of the objects, in the order of the handles, and the rows that hold each together.
-        private static void AddObjects(Problem problem, List<string> handles, Weighter weight)
+        private static void AddObjects(Problem problem, CadConstraintSet set, List<string> handles, Weighter weight)
         {
+            // The texts a constraint gives a direction: one that ties the whole text, not its point.
+            var turned = new HashSet<string>(
+                set.Geometric.SelectMany(c => c.Refs)
+                    .Concat(set.Dimensional.SelectMany(c => c.Refs))
+                    .Where(r => !r.IsPoint)
+                    .Select(r => r.Handle),
+                StringComparer.OrdinalIgnoreCase
+            );
+
             foreach (string handle in handles)
             {
                 CadShape shape = problem.Shapes[handle];
@@ -457,11 +466,23 @@ namespace OpenCAD2D
                 }
                 else if (shape.Kind == CadShapeKind.Text)
                 {
-                    // A text baseline keeps unit length so rotating it never shrinks it to a point.
                     int a = problem.At[handle];
-                    AddRow(problem, new[] { a, a + 1, a + 2, a + 3 }, v =>
-                        Math.Sqrt(Sq(v[a + 2] - v[a]) + Sq(v[a + 3] - v[a + 1])) - 1.0
-                    );
+                    int[] both = { a, a + 1, a + 2, a + 3 };
+
+                    if (turned.Contains(handle))
+                    {
+                        // A text baseline keeps unit length so rotating it never shrinks it to a point.
+                        AddRow(problem, both, v => Math.Sqrt(Sq(v[a + 2] - v[a]) + Sq(v[a + 3] - v[a + 1])) - 1.0);
+                    }
+                    else
+                    {
+                        // Tied by its point alone a text moves as it stands: AutoCAD 2021 keeps a text of 30 degrees at
+                        // 30 where a coincidence takes it 110 away.
+                        double dx = shape.Values[2] - shape.Values[0];
+                        double dy = shape.Values[3] - shape.Values[1];
+                        AddRow(problem, both, v => v[a + 2] - v[a] - dx);
+                        AddRow(problem, both, v => v[a + 3] - v[a + 1] - dy);
+                    }
                 }
             }
         }
@@ -560,7 +581,7 @@ namespace OpenCAD2D
 
             ChooseShift(problem, handles);
 
-            AddObjects(problem, handles, weight);
+            AddObjects(problem, set, handles, weight);
             int ofObjects = problem.X.Count;
 
             AddArcSegments(problem, set, weight, parameter);

@@ -47,7 +47,7 @@ namespace OpenCAD2D
             }
 
             ChooseShift(problem, handles);
-            AddObjects(problem, handles, null);
+            AddObjects(problem, set, handles, null);
             AddArcSegments(problem, set, null, null);
             int from = problem.Rows.Count;
             bool fits =

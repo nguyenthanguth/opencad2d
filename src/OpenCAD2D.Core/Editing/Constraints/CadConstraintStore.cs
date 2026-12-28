@@ -721,7 +721,20 @@ namespace OpenCAD2D
 
                     if (length > 0.0)
                     {
-                        node.Cached = new[] { p[2][0], p[2][1], p[2][0] + dx / length, p[2][1] + dy / length };
+                        double x = p[2][0];
+                        double y = p[2][1];
+
+                        // The line of a justified text runs through the point the text is held by, that far along it.
+                        if (entity is DxfDBText { IsDefaultAlignment: false } justified)
+                        {
+                            double along =
+                                (justified.AlignmentPoint.X - justified.Position.X) * Math.Cos(justified.Rotation)
+                                + (justified.AlignmentPoint.Y - justified.Position.Y) * Math.Sin(justified.Rotation);
+                            x += along * dx / length;
+                            y += along * dy / length;
+                        }
+
+                        node.Cached = new[] { x, y, x + dx / length, y + dy / length };
                     }
                 }
             }
@@ -753,9 +766,8 @@ namespace OpenCAD2D
             {
                 node.Cached = new[] { p[0][0], p[0][1] };
 
-                // The point of a text placed by the start of its words is its start; the line of its words says where the
-                // text stood. That of a justified text is another point, which the solver does not move a text by.
-                if (shape.Kind == CadShapeKind.Text && !(entity is DxfDBText { IsDefaultAlignment: false }))
+                // The point of a text is its start; the line of its words says where the text stood.
+                if (shape.Kind == CadShapeKind.Text)
                 {
                     node.Ref = new CadRef(handle, -1, CadPart.Start);
                     node.Owner = node;

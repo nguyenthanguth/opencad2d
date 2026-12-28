@@ -548,10 +548,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether a solve would bring a right-angled corner of a ring of lines to a straight line, a fold or a side of no
-        /// length. A rectangle whose upright side is asked to be level has no answer that keeps its corners: AutoCAD 2021
-        /// brings its lines to points there. Other corners may go straight or turn the other way, as AutoCAD takes a
-        /// trapezoid or a triangle.
+        /// Whether a solve would bring a corner of a rectangle of lines to a straight line, a fold or a side of no length. A
+        /// rectangle whose upright side is asked to be level has no answer that keeps its corners: AutoCAD 2021 brings its
+        /// lines to points there. A side of the rectangle may be of several lines. Any other figure is answered: AutoCAD 2021
+        /// makes the upright side of a right trapezoid, or of a figure in an L, level.
         /// </summary>
         /// <param name="work">The work, its objects where they stand or as turned for the solve.</param>
         /// <param name="added">The new constraint.</param>
@@ -591,25 +591,61 @@ namespace OpenCAD2D
                         ? new GeoPoint2(v[corners[i].Index], v[corners[i].Index + 1])
                         : PointAt(work, corners[i].Handle, corners[i].Index);
 
-                for (int i = 0; i < corners.Count; i++)
-                {
-                    int previous = (i + corners.Count - 1) % corners.Count;
-                    int following = (i + 1) % corners.Count;
-                    GeoVector2 into = Was(i) - Was(previous);
-                    GeoVector2 on = Was(following) - Was(i);
-                    bool square =
-                        into.Length > 0.0
-                        && on.Length > 0.0
-                        && Math.Abs(into.X * on.X + into.Y * on.Y) <= Straight * into.Length * on.Length;
+                List<int> square = RightCorners(corners.Count, Was);
 
-                    if (square && RunsOneLine(Now(previous), Now(i), Now(following)))
-                    {
-                        return true;
-                    }
+                if (
+                    square != null
+                    && square.Exists(i =>
+                        RunsOneLine(Now((i + corners.Count - 1) % corners.Count), Now(i), Now((i + 1) % corners.Count))
+                    )
+                )
+                {
+                    return true;
                 }
             }
 
             return false;
+        }
+
+        // The four right corners of a rectangle: every other corner of it runs straight on, and the four turn one way. Null
+        // for a figure that is no rectangle.
+        private static List<int> RightCorners(int count, Func<int, GeoPoint2> at)
+        {
+            var square = new List<int>();
+            int way = 0;
+
+            for (int i = 0; i < count; i++)
+            {
+                GeoVector2 into = at(i) - at((i + count - 1) % count);
+                GeoVector2 on = at((i + 1) % count) - at(i);
+                double along = into.X * on.X + into.Y * on.Y;
+                double across = into.X * on.Y - into.Y * on.X;
+                double least = Straight * into.Length * on.Length;
+
+                if (least <= 0.0)
+                {
+                    return null;
+                }
+
+                if (Math.Abs(along) <= least)
+                {
+                    int turn = Math.Sign(across);
+
+                    if (way != 0 && turn != way)
+                    {
+                        return null;
+                    }
+
+                    way = turn;
+                    square.Add(i);
+                }
+                else if (Math.Abs(across) > least || along < 0.0)
+                {
+                    return null;
+                }
+            }
+
+            return square.Count == 4 ? square : null;
         }
 
         // Whether the two sides of a corner run one line, one of them may be of no length.

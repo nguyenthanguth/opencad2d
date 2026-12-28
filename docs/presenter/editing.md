@@ -4805,7 +4805,9 @@ errors) with a plain block reference where the DXF has an array.
 The Parametric tab of AutoCAD 2021, for the objects a small solver can move: lines, circles, arcs, segments of light
 polylines, ellipses, texts, mtexts and splines, drawn in the plane of the world's XY. They are saved in the records
 AutoCAD 2021 writes: an elliptical arc with its start and end, a text with its point and the line of its words, a spline
-with its knots and a point for each control point. A constraint is applied by moving the objects
+with its knots and a point for each control point. The one point a constraint ties of a text is its alignment point where
+it is justified and its start where it is not, as AutoCAD 2021 ties it, and a text tied by that point alone keeps its angle
+where it is moved. A constraint is applied by moving the objects
 to meet it, the one picked first held and the others moved to it, and is one undo step; where no place meets it with the
 constraints already there nothing changes and the history says `Constraints cannot be satisfied.`, and a constraint the others
 already imply is refused as over-constraining (AutoCAD's console says nothing for these). The same constraint asked again on
