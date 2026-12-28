@@ -405,6 +405,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private string PlotFolder(PlotDialogViewModel dialog) =>
             !string.IsNullOrWhiteSpace(_settings.PlotToFileFolder)
+            && CadShareProbe.Shared.Answers(_settings.PlotToFileFolder)
             && System.IO.Directory.Exists(_settings.PlotToFileFolder)
                 ? _settings.PlotToFileFolder
                 : dialog.SuggestedFolder;

@@ -276,9 +276,11 @@ namespace OpenCAD2D
                 // What no paste can put at another point stays in the drawing, said: cut, it would be lost.
                 IReadOnlyList<string> gone = CadBodies.Going(c, c.Selected, AnyMove, "cut");
 
-                if (gone.Count > 0)
+                // Stopped by Esc while erasing: the copy made stays on the Clipboard, nothing is cut, and the command ends
+                // cancelled.
+                if (gone.Count > 0 && !EraseAll(c, gone))
                 {
-                    EraseAll(c, gone);
+                    meter.Token.ThrowIfCancellationRequested();
                 }
             }
         }

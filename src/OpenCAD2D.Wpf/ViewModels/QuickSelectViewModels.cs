@@ -600,6 +600,9 @@ namespace OpenCAD2D.Wpf
                 )
             );
 
+            // Stopped by Esc while the replacements were being gathered, before any edit was begun.
+            result = result ?? CadEditResult.Fail(new OperationCanceledException());
+
             if (result.Succeeded && replaced > 0)
             {
                 _session?.Write(replaced.ToString(CultureInfo.InvariantCulture) + " match(es) replaced.");

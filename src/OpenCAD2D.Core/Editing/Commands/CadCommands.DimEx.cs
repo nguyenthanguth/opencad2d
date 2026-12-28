@@ -170,12 +170,13 @@ namespace OpenCAD2D
 
             typed = Path.HasExtension(typed) ? typed : typed + ".dim";
 
-            if (Path.IsPathRooted(typed) || !c.Document.HasFile)
+            if (!Path.IsPathRooted(typed) && c.Document.HasFile)
             {
-                return typed;
+                typed = Path.Combine(Path.GetDirectoryName(c.Document.FileName) ?? string.Empty, typed);
             }
 
-            return Path.Combine(Path.GetDirectoryName(c.Document.FileName) ?? string.Empty, typed);
+            // Looked for and written only on a server that answers.
+            return Unanswered(c, typed) ? null : typed;
         }
 
         private static List<DxfDimStyleTableRecord> DimStylesNamed(DxfDatabase database, string typed)

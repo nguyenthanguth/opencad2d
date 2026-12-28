@@ -87,9 +87,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(fonts.Locate(font, null));
             Assert.Equal(1, _asked);
 
-            // The server answers: the same question is asked again, not answered by what was not found before.
+            // The server answers: the same question is asked again, not answered by what was not found before. The answer comes on a
+            // thread of its own, a moment after it is given.
             _answer.Set();
-            Assert.Equal(font, fonts.Locate("office", null));
+            Assert.True(SpinWait.SpinUntil(() => fonts.Locate("office", null) == font, 10000));
             Assert.Equal(font, fonts.Locate(font, null));
         }
 

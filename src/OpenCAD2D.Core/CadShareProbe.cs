@@ -85,7 +85,7 @@ namespace OpenCAD2D
                 if (asked != null && !asked.Answer.IsCompleted)
                 {
                     asking = asked.Answer;
-                    wait = first - asked.Waited.ElapsedMilliseconds;
+                    wait = Math.Min(first, asked.Most) - asked.Waited.ElapsedMilliseconds;
                 }
                 else
                 {
@@ -107,7 +107,11 @@ namespace OpenCAD2D
                     }
 
                     Func<string, bool> reach = Reach;
-                    var made = new Asked { Waited = Stopwatch.StartNew() };
+
+                    // Where the question before went unanswered, none of the callers of this one waits longer than a menu does.
+                    bool silent =
+                        asked != null && !(asked.Answer.Status == TaskStatus.RanToCompletion && asked.Answer.Result);
+                    var made = new Asked { Waited = Stopwatch.StartNew(), Most = silent ? WindowWait : int.MaxValue };
                     made.Answer = asking = Task.Factory.StartNew(
                         () =>
                         {
@@ -183,6 +187,27 @@ namespace OpenCAD2D
             return null;
         }
 
+        /// <summary>
+        /// Gets whether a file is there, its server asked first: false while the server does not answer, and at once for a
+        /// local path, which is only looked for.
+        /// </summary>
+        /// <param name="path">The file; false for null.</param>
+        /// <returns>Whether it is there.</returns>
+        internal bool FileExists(string path) => Answers(path, CommandWait) && File.Exists(path);
+
+        /// <summary>Refuses, as a file that cannot be read, a path whose server does not answer.</summary>
+        /// <param name="path">The path.</param>
+        /// <exception cref="IOException">Thrown while the server does not answer, saying so.</exception>
+        internal void Demand(string path)
+        {
+            string silent = Silence(path);
+
+            if (silent != null)
+            {
+                throw new IOException(silent);
+            }
+        }
+
         /// <summary>Gets what to say of a path on a server that has not answered.</summary>
         /// <param name="path">The path, on a share or a network drive.</param>
         /// <returns>The sentence, as "The server \\plans\drawings has not answered yet."</returns>
@@ -226,6 +251,8 @@ namespace OpenCAD2D
             public Task<bool> Answer { get; set; }
 
             public Stopwatch Waited { get; set; }
+
+            public int Most { get; set; }
 
             public Stopwatch Since { get; set; }
 

@@ -94,7 +94,7 @@ namespace OpenCAD2D.Dcl
 
                 if (CadSettingsFile.IsFullyQualifiedPath(withExtension))
                 {
-                    return File.Exists(withExtension) ? Path.GetFullPath(withExtension) : null;
+                    return CadShareProbe.Shared.FileExists(withExtension) ? Path.GetFullPath(withExtension) : null;
                 }
             }
             catch (Exception exception) when (IoFailure(exception))
@@ -116,7 +116,7 @@ namespace OpenCAD2D.Dcl
                 {
                     string candidate = Path.Combine(folder, withExtension);
 
-                    if (File.Exists(candidate))
+                    if (CadShareProbe.Shared.FileExists(candidate))
                     {
                         return Path.GetFullPath(candidate);
                     }

@@ -223,7 +223,7 @@ namespace OpenCAD2D
                 if (!Path.IsPathRooted(name) && !string.IsNullOrEmpty(folder))
                 {
                     string inFolder = Path.Combine(folder, name);
-                    return File.Exists(inFolder) ? Path.GetFullPath(inFolder) : null;
+                    return FileThere(c, inFolder) ? Path.GetFullPath(inFolder) : null;
                 }
             }
             catch (Exception exception)

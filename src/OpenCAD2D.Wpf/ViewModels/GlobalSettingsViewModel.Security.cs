@@ -62,7 +62,8 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                return Path.IsPathRooted(folder) && Directory.Exists(folder);
+                // A trusted folder on a server that does not answer is shown as not there, the dialog not held for it.
+                return Path.IsPathRooted(folder) && CadShareProbe.Shared.Answers(folder) && Directory.Exists(folder);
             }
             catch (ArgumentException)
             {

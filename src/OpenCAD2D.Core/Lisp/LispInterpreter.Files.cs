@@ -57,7 +57,7 @@ namespace OpenCAD2D.Lisp
             Define("VL-FILENAME-MKTEMP", 0, 3, MakeTempName);
             Define("VL-FILE-SIZE", 1, 1, a => FileSize(Str(a[0])));
             Define("VL-FILE-SYSTIME", 1, 1, a => FileSystemTime(Str(a[0])));
-            Define("VL-FILE-DIRECTORY-P", 1, 1, a => Bool(Directory.Exists(Resolve(Str(a[0])))));
+            Define("VL-FILE-DIRECTORY-P", 1, 1, a => Bool(FolderThere(Resolve(Str(a[0])))));
             Define("VL-FILE-COPY", 2, 3, a => CopyFile(Str(a[0]), Str(a[1]), a.Length > 2 && a[2] != null));
             Define("VL-FILE-RENAME", 2, 2, a => RenameFile(Str(a[0]), Str(a[1])));
             Define("VL-FILE-DELETE", 1, 1, a => DeleteFile(Str(a[0])));
@@ -137,9 +137,30 @@ namespace OpenCAD2D.Lisp
             || exception is NotSupportedException
             || exception is SecurityException;
 
+        // A server that does not answer is said, and what is on it is taken as not there: AutoLISP answers nil, as for a file
+        // that is not there, instead of holding the window for Windows' own wait.
+        private bool Answered(params string[] paths)
+        {
+            string silent = CadShareProbe.Shared.Silence(paths);
+
+            if (silent != null)
+            {
+                Write("\n" + silent);
+            }
+
+            return silent == null;
+        }
+
+        private bool FolderThere(string path) => Answered(path) && Directory.Exists(path);
+
         private bool Exists(string name)
         {
             string path = Resolve(name);
+
+            if (!Answered(path))
+            {
+                return false;
+            }
 
             try
             {
@@ -187,7 +208,8 @@ namespace OpenCAD2D.Lisp
                 CheckWritePath(resolved);
             }
 
-            LispFile file = mode.Length > 1 ? null : LispFile.Open(name, resolved, letter, encoding);
+            LispFile file =
+                mode.Length > 1 || !Answered(resolved) ? null : LispFile.Open(name, resolved, letter, encoding);
 
             if (file != null)
             {
@@ -409,6 +431,8 @@ namespace OpenCAD2D.Lisp
 
                 folders.AddRange(_supportFolders);
 
+                string silent = null;
+
                 foreach (string folder in folders)
                 {
                     if (string.IsNullOrEmpty(folder))
@@ -418,7 +442,21 @@ namespace OpenCAD2D.Lisp
 
                     string candidate = Path.Combine(folder, name);
 
-                    if (File.Exists(candidate) || Directory.Exists(candidate))
+                    // Said once, whatever the number of folders on the server.
+                    if (silent == null)
+                    {
+                        silent = CadShareProbe.Shared.Silence(candidate);
+
+                        if (silent != null)
+                        {
+                            Write("\n" + silent);
+                        }
+                    }
+
+                    if (
+                        CadShareProbe.Shared.Answers(candidate)
+                        && (File.Exists(candidate) || Directory.Exists(candidate))
+                    )
                     {
                         return Path.GetFullPath(candidate);
                     }
@@ -597,6 +635,11 @@ namespace OpenCAD2D.Lisp
 
         private bool FolderExists(string folder)
         {
+            if (!Answered(folder.Length == 2 && folder[1] == ':' ? folder + "\\" : Resolve(folder)))
+            {
+                return false;
+            }
+
             try
             {
                 if (folder.Length == 2 && folder[1] == ':' && char.IsLetter(folder[0]))
@@ -620,6 +663,11 @@ namespace OpenCAD2D.Lisp
         {
             string path = Resolve(name);
 
+            if (!Answered(path))
+            {
+                return null;
+            }
+
             try
             {
                 if (File.Exists(path))
@@ -638,6 +686,11 @@ namespace OpenCAD2D.Lisp
         private object FileSystemTime(string name)
         {
             string path = Resolve(name);
+
+            if (!Answered(path))
+            {
+                return null;
+            }
 
             try
             {
@@ -675,6 +728,12 @@ namespace OpenCAD2D.Lisp
         {
             string source = Resolve(from);
             string target = Resolve(to);
+
+            if (!Answered(source, target))
+            {
+                return null;
+            }
+
             CheckWritePath(target);
 
             try
@@ -727,6 +786,12 @@ namespace OpenCAD2D.Lisp
         {
             string source = Resolve(from);
             string target = Resolve(to);
+
+            if (!Answered(source, target))
+            {
+                return null;
+            }
+
             CheckWritePath(source);
             CheckWritePath(target);
 
@@ -847,6 +912,12 @@ namespace OpenCAD2D.Lisp
         private object DeleteFile(string name)
         {
             string path = Resolve(name);
+
+            if (!Answered(path))
+            {
+                return null;
+            }
+
             CheckWritePath(path);
 
             try
@@ -885,6 +956,11 @@ namespace OpenCAD2D.Lisp
             {
                 string full = Path.GetFullPath(Resolve(name));
 
+                if (!Answered(full))
+                {
+                    return null;
+                }
+
                 if (Directory.Exists(full))
                 {
                     return _true;
@@ -919,7 +995,7 @@ namespace OpenCAD2D.Lisp
             int flag = a.Length > 2 && a[2] != null ? Int(a[2]) : 0;
             string path = folder == null ? CurrentFolder?.Invoke() : Resolve(folder);
 
-            if (string.IsNullOrEmpty(path))
+            if (string.IsNullOrEmpty(path) || !Answered(path))
             {
                 return null;
             }

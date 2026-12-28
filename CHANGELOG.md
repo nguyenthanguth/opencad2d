@@ -10,7 +10,7 @@ is as before.
 
 **FIXED.** Esc is heard during CHPROP, CHANGE, MATCHPROP and the other property edits of many objects, FIND's Find and
 Replace All, COPYCLIP, CUTCLIP and WBLOCK, which leave the drawing as it was and write nothing; of 100,000 objects they
-ran up to 3.7 s without looking. The library's copy of the objects (about 1.5 s of WBLOCK and COPYCLIP) is still not
+ran up to 3.7 s without looking. The library's copy of the objects (1.5 to 2.5 s of WBLOCK and COPYCLIP) is still not
 stopped.
 
 **FIXED.** A layout tab being dragged is let go by Esc, as a drawing's tab is; a tab let go just off its own place, the
@@ -18,6 +18,10 @@ order unchanged, shows its layout as a click does.
 
 **FIXED.** Fonts, and files typed at -INSERT, -IMAGE Attach, PDFIMPORT, RECOVER, PSETUPIN, LAYOUT Template and the like,
 on a network share that does not answer held the window for Windows' own wait; they are asked about as other files are.
+So are AutoLISP's `findfile`, `load`, `open` and `vl-file-` functions, which answer nil there and say why, and the files
+of DIMEX, DIMIM, WMFIN, SCRIPT, -WBLOCK and Write Block, ATTEXT, OPENSHEETSET, data links, standards and layer states.
+
+**FIXED.** CUTCLIP stopped by Esc while it erased said nothing and could leave an empty undo step.
 
 **NEW.** `CadApplication.LastWarning`, `app.last_warning` of Python and `warning` of an MCP tool's answer say that a
 template, a font, a linetype file, a hatch pattern or a reference was left out because its server has not answered.

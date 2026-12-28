@@ -3235,6 +3235,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            if (Unanswered(c, full))
+            {
+                yield break;
+            }
+
             if (File.Exists(CadSettingsFile.LongIfNeeded(full)) && !ExpertAtLeast(c, 2))
             {
                 yield return CadPrompt
@@ -3536,6 +3541,11 @@ namespace OpenCAD2D
                     if (!TryResolveWriteBlockPath(c, path, out string full))
                     {
                         c.Write("\"" + path + "\": Invalid file name.");
+                        return;
+                    }
+
+                    if (Unanswered(c, full))
+                    {
                         return;
                     }
 

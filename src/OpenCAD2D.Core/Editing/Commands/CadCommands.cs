@@ -331,6 +331,19 @@ namespace OpenCAD2D
             return File.Exists(path);
         }
 
+        // Says a server that does not answer, before anything looks for a file there or writes one.
+        private static bool Unanswered(CadCommandContext c, string path)
+        {
+            string silent = CadShareProbe.Shared.Silence(path);
+
+            if (silent != null)
+            {
+                c.Write(silent);
+            }
+
+            return silent != null;
+        }
+
         private static IEnumerable<CadPrompt> Ask(CadCommandContext c, string name)
         {
             if (!c.Session.Request(name))

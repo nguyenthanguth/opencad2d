@@ -1298,6 +1298,7 @@ namespace OpenCAD2D.Wpf
                             full,
                             StringComparison.OrdinalIgnoreCase
                         )
+                        && CadShareProbe.Shared.Answers(p.Value.Path)
                         && !System.IO.File.Exists(p.Value.Path)
                     )
                     .ToList()

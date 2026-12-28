@@ -10,8 +10,8 @@ namespace OpenCAD2D
     /// What JOIN still has to join, and for each curve it joins into the few others the library could take, so that 20 000
     /// curves are not each handed all the rest. What is handed over always holds every curve the library would take, in the
     /// order all of them would have been handed in, so the library chooses as before: the lines near the line of a LINE, the
-    /// arcs and elliptical arcs about the same centre with the same radii, and the curves reached from the source's ends
-    /// from end to end. The cells and slacks only have to be generous; the library keeps its own tolerance.
+    /// arcs and elliptical arcs about the same centre with the same radii, and the curves connected to the source end to end.
+    /// The cells and slacks only have to be generous; the library keeps its own tolerance.
     /// </summary>
     internal sealed class CadJoinPool
     {
@@ -27,6 +27,10 @@ namespace OpenCAD2D
         private LineTree _lines;
         private CadPointCells _rounds;
         private CadPointCells _ends;
+
+        // The curves connected end to end: each one's way to the one that stands for its set, and the members of each set.
+        private int[] _set;
+        private List<int>[] _members;
 
         /// <summary>Holds the curves in the order they are first handed over, each with the handle it is known by.</summary>
         internal CadJoinPool(IReadOnlyList<string> handles, IReadOnlyList<DxfCurve> curves)
@@ -127,7 +131,7 @@ namespace OpenCAD2D
             List<int> found =
                 kind == typeof(DxfLine) ? Along((DxfLine)_curves[seed])
                 : kind == typeof(DxfArc) || kind == typeof(DxfEllipse) ? About(_curves[seed])
-                : Reached(_curves[seed]);
+                : Reached(_curves[seed], seed);
             found.RemoveAll(i => i == seed || !_alive[i] || (kind != null && _curves[i].GetType() != kind));
             Order(found);
             return found;
@@ -220,61 +224,95 @@ namespace OpenCAD2D
                 ? (arc.Radius, arc.Radius)
                 : (((DxfEllipse)curve).MajorAxis.Length, ((DxfEllipse)curve).MinorAxis.Length);
 
-        // Every curve still to join that the ends of one lead to, end to end.
-        private List<int> Reached(DxfCurve seed)
+        // Every curve still to join that is connected to one end to end. The sets are kept, not walked from the seed each
+        // time: in a mesh of 3,280 polylines that walk doubled the time JOIN took. A set may hold more than the seed's ends
+        // still lead to, which the library passes over.
+        private List<int> Reached(DxfCurve seed, int at)
         {
             if (_ends == null)
             {
                 _ends = new CadPointCells(Slack);
+                _set = new int[_curves.Length];
+                _members = new List<int>[_curves.Length];
+
+                for (int i = 0; i < _curves.Length; i++)
+                {
+                    _set[i] = i;
+                    _members[i] = new List<int> { i };
+                }
 
                 for (int i = 0; i < _curves.Length; i++)
                 {
                     if (_alive[i])
                     {
+                        CadProgressMeter.Current?.ThrowIfCancelled();
                         AddEnds(i);
                     }
                 }
             }
 
-            var found = new List<int>();
-            var seen = new HashSet<int>();
-            var from = new Stack<GeoPoint3>();
-            var near = new List<int>();
-
-            if (Ends(seed, out GeoPoint3 first, out GeoPoint3 last))
+            if (!Ends(seed, out _, out _))
             {
-                from.Push(first);
-                from.Push(last);
+                return new List<int>();
             }
 
-            while (from.Count > 0)
+            // Those joined away are dropped as they are met; one taken and returned is returned before anything is asked.
+            List<int> members = _members[SetOf(at)];
+            members.RemoveAll(i => !_alive[i]);
+            return new List<int>(members);
+        }
+
+        private int SetOf(int at)
+        {
+            while (_set[at] != at)
             {
-                near.Clear();
-                _ends.Near(from.Pop(), near);
-
-                foreach (int i in near)
-                {
-                    if (_alive[i] && seen.Add(i) && Ends(_curves[i], out first, out last))
-                    {
-                        found.Add(i);
-                        from.Push(first);
-                        from.Push(last);
-                    }
-                }
-
-                CadProgressMeter.Current?.ThrowIfCancelled();
+                at = _set[at] = _set[_set[at]];
             }
 
-            return found;
+            return at;
+        }
+
+        private void Unite(int a, int b)
+        {
+            a = SetOf(a);
+            b = SetOf(b);
+
+            if (a == b)
+            {
+                return;
+            }
+
+            if (_members[a].Count < _members[b].Count)
+            {
+                (a, b) = (b, a);
+            }
+
+            _set[b] = a;
+            _members[a].AddRange(_members[b]);
+            _members[b] = null;
         }
 
         private void AddEnds(int at)
         {
             if (Ends(_curves[at], out GeoPoint3 first, out GeoPoint3 last))
             {
-                _ends.Add(first, at);
-                _ends.Add(last, at);
+                AddEnd(first, at);
+                AddEnd(last, at);
             }
+        }
+
+        // One of each cell around is enough to unite with: those of a cell are of one set already.
+        private void AddEnd(GeoPoint3 end, int at)
+        {
+            var near = new List<int>();
+            _ends.FirstNear(end, near);
+
+            foreach (int i in near)
+            {
+                Unite(at, i);
+            }
+
+            _ends.Add(end, at);
         }
 
         // A curve with no points has no ends, and nothing is joined to it or it to anything.
@@ -433,11 +471,20 @@ namespace OpenCAD2D
                 _cells.Add(key, ids = new List<int>());
             }
 
-            ids.Add(id);
+            // A number added again at once, as an end that stayed where a curve grew, is kept once.
+            if (ids.Count == 0 || ids[ids.Count - 1] != id)
+            {
+                ids.Add(id);
+            }
         }
 
         /// <summary>Adds the numbers of the point's cell and of the cells around it, which holds all within a cell's size.</summary>
-        internal void Near(GeoPoint3 point, List<int> found)
+        internal void Near(GeoPoint3 point, List<int> found) => Near(point, found, false);
+
+        /// <summary>Adds the first number added to each of those cells.</summary>
+        internal void FirstNear(GeoPoint3 point, List<int> found) => Near(point, found, true);
+
+        private void Near(GeoPoint3 point, List<int> found, bool first)
         {
             double x = Math.Floor(point.X / _size);
             double y = Math.Floor(point.Y / _size);
@@ -451,7 +498,14 @@ namespace OpenCAD2D
                     {
                         if (_cells.TryGetValue((x + dx, y + dy, z + dz), out List<int> ids))
                         {
-                            found.AddRange(ids);
+                            if (first)
+                            {
+                                found.Add(ids[0]);
+                            }
+                            else
+                            {
+                                found.AddRange(ids);
+                            }
                         }
                     }
                 }

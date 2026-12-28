@@ -92,6 +92,7 @@ namespace OpenCAD2D
 
             try
             {
+                CadShareProbe.Shared.Demand(path);
                 file = CadDrawingFile.Open(path);
             }
             catch (Exception exception)

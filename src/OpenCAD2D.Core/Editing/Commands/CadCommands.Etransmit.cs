@@ -207,6 +207,11 @@ namespace OpenCAD2D
                     path += extension;
                 }
 
+                if (Unanswered(c, path))
+                {
+                    continue;
+                }
+
                 if (!File.Exists(CadSettingsFile.LongIfNeeded(path)))
                 {
                     break;

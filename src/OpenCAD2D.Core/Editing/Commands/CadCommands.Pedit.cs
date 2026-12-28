@@ -592,7 +592,9 @@ namespace OpenCAD2D
                 s =>
                 {
                     // The places are given once for all the lines of a space: one at a time, each reorders the whole
-                    // drawing, and 20,000 lines take the square of that.
+                    // drawing, and 20,000 lines take the square of that. One line alone is moved above its place while it
+                    // is still there, which the display follows without being made again.
+                    bool one = flat.Count == 1;
                     var places = new Dictionary<DxfBlockTableRecord, CadDrawPlaces>();
                     var order = new List<CadDrawPlaces>();
 
@@ -609,11 +611,18 @@ namespace OpenCAD2D
                         // AutoCAD 2021 gives the polyline the line's place at every DRAWORDERCTL.
                         if (!places.TryGetValue(space.Block, out CadDrawPlaces taken))
                         {
-                            places.Add(space.Block, taken = new CadDrawPlaces(space, true) { AmongThemselves = true });
+                            taken = new CadDrawPlaces(space, true, once: one) { AmongThemselves = true };
+                            places.Add(space.Block, taken);
                             order.Add(taken);
                         }
 
                         taken.Above(curve, new[] { converted });
+
+                        if (one)
+                        {
+                            taken.Finish(s);
+                        }
+
                         curve.Erase();
                     }
 

@@ -576,7 +576,13 @@ namespace OpenCAD2D.Wpf
             file.Views.Clear();
             string key = _files.FirstOrDefault(p => p.Value == file).Key;
 
-            if (key != null && !(Path.IsPathRooted(file.Path) && File.Exists(file.Path)))
+            // Where its server does not answer, nothing says the file is gone: it stays listed.
+            if (
+                key != null
+                && !(
+                    Path.IsPathRooted(file.Path) && (!CadShareProbe.Shared.Answers(file.Path) || File.Exists(file.Path))
+                )
+            )
             {
                 _files.Remove(key);
             }
@@ -680,7 +686,7 @@ namespace OpenCAD2D.Wpf
         {
             CadDocument document = _current?.Document;
 
-            if (document == null || !document.HasFile || !System.IO.File.Exists(document.FileName))
+            if (document == null || !document.HasFile || !CadShareProbe.Shared.FileExists(document.FileName))
             {
                 return false;
             }
@@ -704,6 +710,14 @@ namespace OpenCAD2D.Wpf
             }
 
             // Nothing is dropped where there is nothing to open again.
+            string silent = CadShareProbe.Shared.Silence(c.Document.FileName);
+
+            if (silent != null)
+            {
+                c.Write(silent);
+                yield break;
+            }
+
             if (!System.IO.File.Exists(c.Document.FileName))
             {
                 c.Write("The drawing's file is not there: " + c.Document.FileName);

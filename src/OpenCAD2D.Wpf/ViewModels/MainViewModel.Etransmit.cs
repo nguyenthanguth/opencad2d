@@ -37,6 +37,14 @@ namespace OpenCAD2D.Wpf
             e.Handled = true;
             CadDocument document = Document;
 
+            string silent = document.HasFile ? CadShareProbe.Shared.Silence(document.FileName) : null;
+
+            if (silent != null)
+            {
+                Say(silent);
+                return;
+            }
+
             if (document.HasFile && !File.Exists(CadSettingsFile.LongIfNeeded(document.FileName)))
             {
                 Say("Not found: " + document.FileName);

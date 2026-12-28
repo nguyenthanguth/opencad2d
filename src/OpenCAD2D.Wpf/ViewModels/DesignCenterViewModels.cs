@@ -637,7 +637,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>False where the file is not there or is not a drawing's name.</returns>
         public bool Load(string path)
         {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path) || !IsDrawingFile(path))
+            if (string.IsNullOrEmpty(path) || !CadShareProbe.Shared.FileExists(path) || !IsDrawingFile(path))
             {
                 Message = "Cannot find " + path + ".";
                 return false;
@@ -1171,7 +1171,7 @@ namespace OpenCAD2D.Wpf
             string folder = CadPaths.SafeDirectoryName(item.Path);
             string full = Path.IsPathRooted(path) || folder.Length == 0 ? path : Path.Combine(folder, path);
             string resolved = CadPaths.TryFullPath(full);
-            return resolved != null && File.Exists(resolved) ? resolved : null;
+            return CadShareProbe.Shared.FileExists(resolved) ? resolved : null;
         }
 
         private static IEnumerable<string> DefaultRoots()
