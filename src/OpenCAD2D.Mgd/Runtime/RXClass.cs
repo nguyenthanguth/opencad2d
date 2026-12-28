@@ -10,8 +10,17 @@ namespace OpenCAD2D.Runtime
     {
         private readonly Type _type;
 
-        internal RXClass(string name, string dxfName, string appName, Version version, RXClass parent, Type type)
+        internal RXClass(
+            string name,
+            string dxfName,
+            string appName,
+            Version version,
+            int proxyFlags,
+            RXClass parent,
+            Type type
+        )
         {
+            ProxyFlags = proxyFlags;
             Name = name;
             DxfName = dxfName;
             AppName = appName;
@@ -32,8 +41,8 @@ namespace OpenCAD2D.Runtime
         /// <summary>Gets the version of the class, as AutoCAD 2021 numbers it: 19.0.0.0 for a line.</summary>
         public Version ClassVersion { get; }
 
-        /// <summary>Gets the flags of a proxy of the class: 0 for those OpenCAD2D knows.</summary>
-        public int ProxyFlags => 0;
+        /// <summary>Gets the flags of a proxy of the class, as AutoCAD 2021 has them: 0 for a line, 1025 for a table.</summary>
+        public int ProxyFlags { get; }
 
         /// <summary>Gets the class this one derives from; null for <c>AcRxObject</c>.</summary>
         public RXClass MyParent { get; }

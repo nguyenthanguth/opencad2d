@@ -29,7 +29,8 @@ namespace OpenCAD2D.Runtime
 
     /// <summary>
     /// Names a class whose <c>[CommandMethod]</c>s are commands, as <c>[assembly: CommandClass(typeof(Tools))]</c>: once a
-    /// tool has one, the commands of no other class are made.
+    /// tool has one, the commands of no other class are made. A class named has the public commands of its own objects that
+    /// it inherits too.
     /// </summary>
     [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true, Inherited = false)]
     public sealed class CommandClassAttribute : Attribute
@@ -44,7 +45,7 @@ namespace OpenCAD2D.Runtime
 
     /// <summary>
     /// Names the one class of a tool whose <see cref="IExtensionApplication"/> runs, as
-    /// <c>[assembly: ExtensionApplication(typeof(App))]</c>; without it every one does.
+    /// <c>[assembly: ExtensionApplication(typeof(App))]</c>; without it the first public one the assembly declares does.
     /// </summary>
     [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false, Inherited = false)]
     public sealed class ExtensionApplicationAttribute : Attribute

@@ -50,7 +50,7 @@ namespace OpenCAD2D.Runtime
             Db("AcDbArc", "ARC", "AcDbCurve");
             Db("AcDbEllipse", "ELLIPSE", "AcDbCurve");
             Db("AcDbSpline", "SPLINE", "AcDbCurve");
-            Db("AcDbHelix", "HELIX", "AcDbSpline", version: "26.0");
+            Db("AcDbHelix", "HELIX", "AcDbSpline", version: "26.0", flags: 4095);
             Db("AcDbPolyline", "LWPOLYLINE", "AcDbCurve", version: "20.0");
             Db("AcDb2dPolyline", "POLYLINE", "AcDbCurve");
             Db("AcDb3dPolyline", "POLYLINE", "AcDbCurve");
@@ -66,7 +66,7 @@ namespace OpenCAD2D.Runtime
             Db("AcDbTrace", "TRACE", "AcDbEntity");
             Db("AcDbFace", "3DFACE", "AcDbEntity");
             Db("AcDbHatch", "HATCH", "AcDbEntity", version: "20.0");
-            Db("AcDbMLeader", "MULTILEADER", "AcDbEntity", version: "33.174", app: "ACDB_MLEADER_CLASS");
+            Db("AcDbMLeader", "MULTILEADER", "AcDbEntity", version: "33.174", app: "ACDB_MLEADER_CLASS", flags: 1025);
             Db("AcDbFcf", "TOLERANCE", "AcDbEntity");
             Plain("AcDbDimension", "AcDbEntity", null);
             Db("AcDbRotatedDimension", "DIMENSION", "AcDbDimension");
@@ -76,20 +76,26 @@ namespace OpenCAD2D.Runtime
             Db("AcDbRadialDimension", "DIMENSION", "AcDbDimension");
             Db("AcDbDiametricDimension", "DIMENSION", "AcDbDimension");
             Db("AcDbOrdinateDimension", "DIMENSION", "AcDbDimension");
-            Db("AcDbArcDimension", "ARC_DIMENSION", "AcDbDimension", version: "25.20");
-            Db("AcDbRadialDimensionLarge", "LARGE_RADIAL_DIMENSION", "AcDbDimension", version: "25.20");
+            Db("AcDbArcDimension", "ARC_DIMENSION", "AcDbDimension", version: "25.20", flags: 1025);
+            Db("AcDbRadialDimensionLarge", "LARGE_RADIAL_DIMENSION", "AcDbDimension", version: "25.20", flags: 1025);
             Db("AcDbBlockReference", "INSERT", "AcDbEntity");
             Db("AcDbMInsertBlock", "INSERT", "AcDbBlockReference");
-            Db("AcDbTable", "ACAD_TABLE", "AcDbBlockReference", version: "25.20");
+            Db("AcDbTable", "ACAD_TABLE", "AcDbBlockReference", version: "25.20", flags: 1025);
             Db("AcDbViewport", "VIEWPORT", "AcDbEntity");
             Db("AcDbMline", "MLINE", "AcDbEntity");
             Db("AcDbShape", "SHAPE", "AcDbEntity");
-            Db("AcDbRasterImage", "IMAGE", "AcDbEntity");
+            Plain("AcDbImage", "AcDbEntity", null);
+            Db("AcDbRasterImage", "IMAGE", "AcDbImage", version: "20.0", app: "ISM", flags: 2175);
+            // The applications of the enablers are named by their first words alone.
+            Db("AcDbWipeout", "WIPEOUT", "AcDbRasterImage", version: "33.174", app: "WipeOut", flags: 2175);
+            Db("AcDbMPolygon", "MPOLYGON", "AcDbEntity", version: "23.12", app: "AcMPolygonObj15", flags: 3071);
+            Plain("AcDbProxyEntity", "AcDbEntity", null);
+            Db("AcDbZombieEntity", "ACAD_PROXY_ENTITY", "AcDbProxyEntity");
             Db("AcDbOle2Frame", "OLE2FRAME", "AcDbEntity");
             Plain("AcDbUnderlayReference", "AcDbEntity", null);
-            Db("AcDbPdfReference", "PDFUNDERLAY", "AcDbUnderlayReference", version: "26.0");
-            Db("AcDbDwfReference", "DWFUNDERLAY", "AcDbUnderlayReference", version: "26.0");
-            Db("AcDbDgnReference", "DGNUNDERLAY", "AcDbUnderlayReference", version: "26.0");
+            Db("AcDbPdfReference", "PDFUNDERLAY", "AcDbUnderlayReference", version: "26.0", flags: 4095);
+            Db("AcDbDwfReference", "DWFUNDERLAY", "AcDbUnderlayReference", version: "26.0", flags: 1153);
+            Db("AcDbDgnReference", "DGNUNDERLAY", "AcDbUnderlayReference", version: "26.0", flags: 1153);
             Db("AcDb3dSolid", "3DSOLID", "AcDbEntity");
             Db("AcDbRegion", "REGION", "AcDbEntity");
             Db("AcDbBody", "BODY", "AcDbEntity");
@@ -103,6 +109,48 @@ namespace OpenCAD2D.Runtime
             Db("AcDbFaceRecord", "VERTEX", "AcDbVertex");
             Db("AcDbPolyFaceMesh", "POLYLINE", "AcDbEntity");
             Db("AcDbPolygonMesh", "POLYLINE", "AcDbEntity");
+
+            // What a drawing holds that is no entity, which a tool can ask for by handle.
+            Db("AcDbTextStyleTable", "TABLE", "AcDbSymbolTable");
+            Db("AcDbLinetypeTable", "TABLE", "AcDbSymbolTable");
+            Db("AcDbDimStyleTable", "TABLE", "AcDbSymbolTable");
+            Db("AcDbUCSTable", "TABLE", "AcDbSymbolTable");
+            Db("AcDbViewTable", "TABLE", "AcDbSymbolTable");
+            Db("AcDbViewportTable", "TABLE", "AcDbSymbolTable");
+            Db("AcDbTextStyleTableRecord", "STYLE", "AcDbSymbolTableRecord");
+            Db("AcDbLinetypeTableRecord", "LTYPE", "AcDbSymbolTableRecord");
+            Db("AcDbDimStyleTableRecord", "DIMSTYLE", "AcDbSymbolTableRecord");
+            Db("AcDbUCSTableRecord", "UCS", "AcDbSymbolTableRecord");
+            Plain("AcDbAbstractViewTableRecord", "AcDbSymbolTableRecord", null);
+            Db("AcDbViewTableRecord", "VIEW", "AcDbAbstractViewTableRecord");
+            Db("AcDbViewportTableRecord", "VPORT", "AcDbAbstractViewTableRecord");
+            Db("AcDbDictionary", "DICTIONARY", "AcDbObject");
+            Db("AcDbXrecord", "XRECORD", "AcDbObject");
+            Db("AcDbPlotSettings", "PLOTSETTINGS", "AcDbObject", version: "22.42");
+            Db("AcDbLayout", "LAYOUT", "AcDbPlotSettings", version: "22.42");
+            Db("AcDbGroup", "GROUP", "AcDbObject");
+            Db("AcDbMlineStyle", "MLINESTYLE", "AcDbObject");
+            Db(
+                "AcDbMLeaderStyle",
+                "MLEADERSTYLE",
+                "AcDbObject",
+                version: "33.174",
+                app: "ACDB_MLEADERSTYLE_CLASS",
+                flags: 4095
+            );
+            Db("AcDbTableStyle", "TABLESTYLE", "AcDbObject", version: "25.20", flags: 4095);
+            Db("AcDbRasterImageDef", "IMAGEDEF", "AcDbObject", version: "20.0", app: "ISM");
+            Db("AcDbRasterVariables", "RASTERVARIABLES", "AcDbObject", version: "20.0", app: "ISM");
+            Db("AcDbWipeoutVariables", "WIPEOUTVARIABLES", "AcDbObject", version: "25.0", app: "WipeOut");
+            Plain("AcDbUnderlayDefinition", "AcDbObject", null);
+            Db("AcDbPdfDefinition", "PDFDEFINITION", "AcDbUnderlayDefinition", version: "26.0", flags: 1153);
+            Db("AcDbFilter", "FILTER", "AcDbObject", version: "20.0");
+            Db("AcDbSpatialFilter", "SPATIAL_FILTER", "AcDbFilter", version: "20.0");
+            Db("AcDbDimAssoc", "DIMASSOC", "AcDbObject", version: "23.12", app: "AcDbDimAssoc");
+            Db("AcDbField", "FIELD", "AcDbObject", version: "25.20", flags: 1152);
+            Db("AcDbGeoData", "GEODATA", "AcDbObject", version: "27.45", flags: 4095);
+            Db("AcDbDataLink", "DATALINK", "AcDbObject", version: "27.1", flags: 1152);
+            Db("AcDbSortentsTable", "SORTENTSTABLE", "AcDbObject", version: "20.0");
         }
 
         internal static IEnumerable<RXClass> All => Declared;
@@ -132,6 +180,37 @@ namespace OpenCAD2D.Runtime
                 DxfLayerTable => Named("AcDbLayerTable"),
                 DxfBlockTableRecord => Named("AcDbBlockTableRecord"),
                 DxfLayerTableRecord => Named("AcDbLayerTableRecord"),
+                DxfTextStyleTable => Named("AcDbTextStyleTable"),
+                DxfLinetypeTable => Named("AcDbLinetypeTable"),
+                DxfDimStyleTable => Named("AcDbDimStyleTable"),
+                DxfUcsTable => Named("AcDbUCSTable"),
+                DxfViewTable => Named("AcDbViewTable"),
+                DxfViewportTable => Named("AcDbViewportTable"),
+                DxfTextStyleTableRecord => Named("AcDbTextStyleTableRecord"),
+                DxfLinetypeTableRecord => Named("AcDbLinetypeTableRecord"),
+                DxfDimStyleTableRecord => Named("AcDbDimStyleTableRecord"),
+                DxfUcsTableRecord => Named("AcDbUCSTableRecord"),
+                DxfViewTableRecord => Named("AcDbViewTableRecord"),
+                DxfViewportTableRecord => Named("AcDbViewportTableRecord"),
+                DxfDBDictionary => Named("AcDbDictionary"),
+                DxfXrecord => Named("AcDbXrecord"),
+                // A layout is a kind of plot settings.
+                DxfLayout => Named("AcDbLayout"),
+                DxfPlotSettings => Named("AcDbPlotSettings"),
+                DxfGroup => Named("AcDbGroup"),
+                DxfMlineStyle => Named("AcDbMlineStyle"),
+                DxfMLeaderStyle => Named("AcDbMLeaderStyle"),
+                DxfTableStyle => Named("AcDbTableStyle"),
+                DxfRasterImageDef => Named("AcDbRasterImageDef"),
+                DxfRasterVariables => Named("AcDbRasterVariables"),
+                DxfWipeoutVariables => Named("AcDbWipeoutVariables"),
+                DxfPdfDefinition => Named("AcDbPdfDefinition"),
+                DxfSpatialFilter => Named("AcDbSpatialFilter"),
+                DxfDimAssoc => Named("AcDbDimAssoc"),
+                DxfField => Named("AcDbField"),
+                DxfGeoData => Named("AcDbGeoData"),
+                DxfDataLink => Named("AcDbDataLink"),
+                DxfDrawOrderTable => Named("AcDbSortentsTable"),
                 _ => Named("AcDbObject"),
             };
 
@@ -149,6 +228,7 @@ namespace OpenCAD2D.Runtime
                 DxfRadialDimensionLarge => "AcDbRadialDimensionLarge",
                 DxfMInsertBlock => "AcDbMInsertBlock",
                 DxfTable => "AcDbTable",
+                DxfWipeout => "AcDbWipeout",
                 DxfPolyline2d => "AcDb2dPolyline",
                 DxfPolyline3d => "AcDb3dPolyline",
                 DxfPolyFaceMesh => "AcDbPolyFaceMesh",
@@ -186,6 +266,8 @@ namespace OpenCAD2D.Runtime
                     "MLINE" => "AcDbMline",
                     "SHAPE" => "AcDbShape",
                     "IMAGE" => "AcDbRasterImage",
+                    "MPOLYGON" => "AcDbMPolygon",
+                    "ACAD_PROXY_ENTITY" => "AcDbZombieEntity",
                     "OLE2FRAME" => "AcDbOle2Frame",
                     "PDFUNDERLAY" => "AcDbPdfReference",
                     "DWFUNDERLAY" => "AcDbDwfReference",
@@ -205,12 +287,13 @@ namespace OpenCAD2D.Runtime
                 n,
                 Dbx,
                 new Version(19, 0, 0, 0),
+                0,
                 Named("AcDbEntity"),
                 typeof(Entity)
             ));
 
         private static void Plain(string name, string parent, Type type) =>
-            Add(name, string.Empty, string.Empty, new Version(0, 0, 0, 0), parent, type);
+            Add(name, string.Empty, string.Empty, new Version(0, 0, 0, 0), 0, parent, type);
 
         private static void Db(
             string name,
@@ -218,12 +301,22 @@ namespace OpenCAD2D.Runtime
             string parent,
             Type type = null,
             string version = "19.0",
-            string app = Dbx
-        ) => Add(name, dxfName, app, Version.Parse(version + ".0.0"), parent, type);
+            string app = Dbx,
+            int flags = 0
+        ) => Add(name, dxfName, app, Version.Parse(version + ".0.0"), flags, parent, type);
 
-        private static void Add(string name, string dxfName, string app, Version version, string parent, Type type)
+        private static void Add(
+            string name,
+            string dxfName,
+            string app,
+            Version version,
+            int flags,
+            string parent,
+            Type type
+        )
         {
-            var added = new RXClass(name, dxfName, app, version, parent == null ? null : ByName[parent], type);
+            RXClass above = parent == null ? null : ByName[parent];
+            var added = new RXClass(name, dxfName, app, version, flags, above, type);
             ByName.Add(name, added);
             Declared.Add(added);
 

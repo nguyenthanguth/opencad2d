@@ -9,11 +9,18 @@ namespace OpenCAD2D.Runtime
     /// </summary>
     public abstract class DisposableWrapper : MarshalByRefObject, IDisposable
     {
+        // There is one of each for every tool, so a tool's using must not end it: AutoCAD gives a new wrapper each time.
+        private readonly bool _shared;
+
         /// <summary>Makes an object of the tool's own, which <see cref="AutoDelete"/> says.</summary>
         protected DisposableWrapper() => AutoDelete = true;
 
         // The classes and dictionaries, which are the library's and not the tool's to delete.
-        private protected DisposableWrapper(bool autoDelete) => AutoDelete = autoDelete;
+        private protected DisposableWrapper(bool autoDelete)
+        {
+            AutoDelete = autoDelete;
+            _shared = !autoDelete;
+        }
 
         /// <summary>Gets whether disposing the object ends it: true for one the tool made, false once it is disposed.</summary>
         public bool AutoDelete { get; private set; }
@@ -33,10 +40,13 @@ namespace OpenCAD2D.Runtime
         /// <returns>True when they are not.</returns>
         public static bool operator !=(DisposableWrapper a, DisposableWrapper b) => !ReferenceEquals(a, b);
 
-        /// <summary>Marks the object disposed; a second call does nothing.</summary>
+        /// <summary>
+        /// Marks the object disposed; a second call does nothing, and so does a call on an object the library shares between
+        /// all tools (a class, the class dictionary, the dynamic linker).
+        /// </summary>
         public void Dispose()
         {
-            if (!IsDisposed)
+            if (!IsDisposed && !_shared)
             {
                 Dispose(true);
             }

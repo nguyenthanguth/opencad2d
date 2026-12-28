@@ -27,7 +27,7 @@ namespace OpenCAD2D.Runtime
         /// <summary>Writes a length.</summary>
         /// <param name="value">The length.</param>
         /// <param name="units">The units; <see cref="DistanceUnitFormat.Current"/> the drawing's.</param>
-        /// <param name="precision">The places; -1 the drawing's.</param>
+        /// <param name="precision">The places; -1 the drawing's, another number below nought none.</param>
         /// <returns>The words.</returns>
         public static string DistanceToString(double value, DistanceUnitFormat units, int precision)
         {
@@ -132,12 +132,40 @@ namespace OpenCAD2D.Runtime
             return CadUnits.ToDirection(radians, drawing.Angbase, drawing.Angdir);
         }
 
-        // As angtof reads it, but for two things AutoCAD 2021's Converter does otherwise: a number, with or without g, is
-        // multiplied by the radians of one degree or grad (1.5 is one step above 1.5*pi/180), and minutes and seconds
+        // As angtof reads it, but for what AutoCAD 2021's Converter does otherwise: "<45" is 45 in the units asked and
+        // "<<45" 45 degrees; one or two signs may stand before the rest ("- -1" is 1); a number, with or without g, is
+        // multiplied by the radians of one degree or grad (1.5 is one step above 1.5*pi/180); and minutes and seconds
         // stand without degrees (18" is 18 seconds).
         private static double Read(string value, int mode)
         {
             string text = value.Trim();
+
+            if (text.StartsWith("<<", StringComparison.Ordinal))
+            {
+                (text, mode) = (text.Substring(2), 0);
+            }
+            else if (text.StartsWith('<'))
+            {
+                text = text.Substring(1);
+            }
+
+            text = text.Trim();
+            bool negative = false;
+
+            for (int sign = 0; sign < 2 && Signed(text); sign++)
+            {
+                negative ^= text[0] == '-';
+                text = text.Substring(1).TrimStart();
+            }
+
+            double radians = Signed(text) ? throw Refused() : Unsigned(text, mode);
+            return negative ? -radians : radians;
+        }
+
+        private static bool Signed(string text) => text.StartsWith('-') || text.StartsWith('+');
+
+        private static double Unsigned(string text, int mode)
+        {
             bool grads = text.EndsWith("g", StringComparison.OrdinalIgnoreCase);
 
             if (mode != 3 || grads)
@@ -153,14 +181,9 @@ namespace OpenCAD2D.Runtime
                 return radians;
             }
 
-            bool negative = text.StartsWith('-');
-
-            if (
-                (text.EndsWith('\'') || text.EndsWith('"'))
-                && CadUnits.TryAngle("0d" + (negative ? text.Substring(1) : text), 0, out radians)
-            )
+            if ((text.EndsWith('\'') || text.EndsWith('"')) && CadUnits.TryAngle("0d" + text, 0, out radians))
             {
-                return negative ? -radians : radians;
+                return radians;
             }
 
             throw Refused();
@@ -193,7 +216,8 @@ namespace OpenCAD2D.Runtime
                 return Math.Max(0, drawing);
             }
 
-            return precision >= 0 ? precision : throw Refused();
+            // AutoCAD 2021 takes every other number below nought as no places.
+            return Math.Max(0, precision);
         }
 
         private static Exception Refused() => new Exception(ErrorStatus.InvalidInput);

@@ -24,17 +24,18 @@ namespace OpenCAD2D.Hosting
             Type[] named = type.Assembly.GetCustomAttributes<CommandClassAttribute>().Select(a => a.Type).ToArray();
             Type entry = type.Assembly.GetCustomAttribute<ExtensionApplicationAttribute>()?.Type;
 
+            // A class named has the commands its objects inherit too, as in AutoCAD 2021, which takes no static one so.
             // The order the class declares them in, which reflection does not promise to give.
-            MethodInfo[] methods = type.GetMethods(all)
-                .Where(m =>
-                    (named.Length == 0 || named.Contains(type)) && m.IsDefined(typeof(CommandMethodAttribute), false)
-                )
+            MethodInfo[] methods =
+                named.Length == 0 ? type.GetMethods(all)
+                : named.Contains(type) ? type.GetMethods(all & ~BindingFlags.DeclaredOnly)
+                : Array.Empty<MethodInfo>();
+            methods = methods
+                .Where(m => m.IsDefined(typeof(CommandMethodAttribute), false))
+                .Where(m => m.DeclaringType == type || (m.IsPublic && !m.IsStatic))
                 .OrderBy(m => m.MetadataToken)
                 .ToArray();
-            bool application =
-                !type.IsAbstract
-                && (entry == null || entry == type)
-                && typeof(IExtensionApplication).IsAssignableFrom(type);
+            bool application = IsApplication(type) && (entry == type || (entry == null && IsFirst(type)));
 
             if (methods.Length == 0 && !application)
             {
@@ -80,7 +81,7 @@ namespace OpenCAD2D.Hosting
                             Method = method,
                             UsesSelection = (attribute.Flags & CommandFlags.UsePickSet) != 0,
                             IsTransparent = (attribute.Flags & CommandFlags.Transparent) != 0,
-                            Body = context => CadCodeRun.Body(context, () => Invoke(method, objects, context)),
+                            Body = context => CadCodeRun.Body(context, () => Invoke(type, method, objects, context)),
                         }
                     );
                 }
@@ -137,7 +138,33 @@ namespace OpenCAD2D.Hosting
                     + "): refer to OpenCAD2D.Mgd.dll instead, change the namespaces from Autodesk.AutoCAD to OpenCAD2D, "
                     + "and build it for .NET 8 (net8.0-windows).";
 
+        private static bool IsApplication(Type type) =>
+            !type.IsAbstract && typeof(IExtensionApplication).IsAssignableFrom(type);
+
+        // With no attribute AutoCAD 2021 initializes the first public application the assembly declares, and no other. Where
+        // none is public, each is told why it is left out.
+        private static bool IsFirst(Type type)
+        {
+            Type[] declared;
+
+            try
+            {
+                declared = type.Assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException exception)
+            {
+                declared = exception.Types.Where(t => t != null).ToArray();
+            }
+
+            Type first = declared
+                .Where(t => IsApplication(t) && t.IsVisible && !t.ContainsGenericParameters)
+                .OrderBy(t => t.MetadataToken)
+                .FirstOrDefault();
+            return first == null || first == type;
+        }
+
         private static void Invoke(
+            Type type,
             MethodInfo method,
             ConditionalWeakTable<CadDocument, object> objects,
             CadCommandContext context
@@ -148,7 +175,7 @@ namespace OpenCAD2D.Hosting
                 ? null
                 : objects.GetValue(context.Document, _ =>
                     Activator.CreateInstance(
-                        method.DeclaringType,
+                        type,
                         BindingFlags.Public | BindingFlags.Instance | BindingFlags.DoNotWrapExceptions,
                         null,
                         null,

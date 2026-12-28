@@ -77,13 +77,13 @@ namespace OpenCAD2D.Mgd.UnitTest
             var line = new GeometryHelper.Dxf.DxfLine();
             var ellipse = new GeometryHelper.Dxf.DxfEllipse();
             GeometryHelper.Dxf.DxfEntity other = GeometryHelper
-                .Dxf.DxfDatabase.Parse("0\nSECTION\n2\nENTITIES\n0\nWIPEOUT\n5\n100\n8\n0\n0\nENDSEC\n0\nEOF\n")
+                .Dxf.DxfDatabase.Parse("0\nSECTION\n2\nENTITIES\n0\nLIGHT\n5\n100\n8\n0\n0\nENDSEC\n0\nEOF\n")
                 .ModelSpace.Single();
 
             Assert.Same(Of<Line>(), RXClasses.Of(line));
             Assert.Equal(("AcDbEllipse", "ELLIPSE"), (RXClasses.Of(ellipse).Name, RXClasses.Of(ellipse).DxfName));
             RXClass unnamed = RXClasses.Of(other);
-            Assert.Equal(("AcDbEntity", "WIPEOUT"), (unnamed.Name, unnamed.DxfName));
+            Assert.Equal(("AcDbEntity", "LIGHT"), (unnamed.Name, unnamed.DxfName));
             Assert.Same(unnamed, RXClasses.Of(other));
             Assert.True(unnamed.IsDerivedFrom(Of<Entity>()));
         }
@@ -214,7 +214,8 @@ namespace OpenCAD2D.Mgd.UnitTest
         }
 
         [Theory]
-        [InlineData(false, "A B", "E1 E2")]
+        // With no attribute AutoCAD 2021 initializes the first application declared alone (measured with NETLOAD).
+        [InlineData(false, "A B", "E1")]
         [InlineData(true, "A", "E2")]
         public void AToolThatNamesItsClassesHasThoseAlone(bool named, string commands, string applications)
         {

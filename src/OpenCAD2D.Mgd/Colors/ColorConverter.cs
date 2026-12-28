@@ -33,7 +33,8 @@ namespace OpenCAD2D.Colors
             }
 
             var color = (Color)value ?? throw new NullReferenceException();
-            return Equals(culture, CultureInfo.InvariantCulture) && color.IsByAci
+            // AutoCAD 2021 takes the invariant culture itself, not one that equals it (new CultureInfo("")).
+            return ReferenceEquals(culture, CultureInfo.InvariantCulture) && color.IsByAci
                 ? Math.Abs(color.ColorIndex).ToString(CultureInfo.InvariantCulture)
                 : color.ColorNameForDisplay;
         }
