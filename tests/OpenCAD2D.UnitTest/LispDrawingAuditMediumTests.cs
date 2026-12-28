@@ -483,8 +483,8 @@ namespace OpenCAD2D.UnitTest
                     + "(caar (ssnamex (ssget \"P\")))"
             );
 
-            // Implied selection method is 0 (non-graphical), not stale 2 (window) from earlier ssget "W".
-            Assert.Equal("0", result);
+            // Implied selection method is 6, as AutoCAD 2021 (c52), not stale 2 (window) from earlier ssget "W".
+            Assert.Equal("6", result);
         }
 
         [Fact]

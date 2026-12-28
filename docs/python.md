@@ -502,7 +502,7 @@ arrow_size, **variables)` queue a style (the dimension style starts from ISO-25'
 and `Dimdec=1` or any other variable of the library sets one more; naming a text style, linetype or arrowhead block (`Dimblk`, `Dimblk1`,
 `Dimblk2`, `Dimldrblk`) that is neither built in nor in the drawing raises `ValueError`), and `linetypes.load(name, file=None)` queues a linetype of the
 built-in set (`OpenCAD2D.lin`: DASHED, HIDDEN, CENTER, PHANTOM, DOT, DASHDOT, DIVIDE, BORDER, each with its `2` and `X2`, GAS_LINE
-and the ISO ones) or of a `.lin` file of yours, in the units of the drawing. They are written first in the commit, so a layer or an
+and the ISO ones) or of a `.lin` file of yours, in the units of the drawing (`file="acadiso.lin"` or `"acad.lin"`, which do not ship, takes the built-in set in that file's units). They are written first in the commit, so a layer or an
 object of the same commit can name them:
 
 ```python

@@ -344,6 +344,12 @@ namespace OpenCAD2D.Lisp
                     return;
                 }
 
+                // CMLSTYLE goes with the current multiline style to its new name (AutoCAD 2021, c52).
+                bool current = string.Equals(
+                    s.Database.CmlstyleID?.Handle,
+                    targetHandle,
+                    StringComparison.OrdinalIgnoreCase
+                );
                 List<DictEntry> list = EntriesOf(f, inside);
                 list.RemoveAll(e => string.Equals(e.Name, was, StringComparison.Ordinal));
                 list.Insert(PlaceFor(list, newName), new DictEntry(newName, targetHandle, entries[at].Code));
@@ -352,6 +358,11 @@ namespace OpenCAD2D.Lisp
                 if (f.ObjectItem(targetHandle) is DxfItem renamed)
                 {
                     NameByKey(f, inside, renamed, newName);
+                }
+
+                if (current && s.Database.MLStyleDictionary is DxfDBDictionary styles && styles.Contains(newName))
+                {
+                    s.Database.CmlstyleID = styles.GetAt(newName);
                 }
             });
 

@@ -1295,6 +1295,13 @@ namespace OpenCAD2D
                 WritePick();
                 _trackPoints.Clear();
                 _multiple.Add(point);
+
+                // Each of its points is LASTPOINT, the last one staying, unless a routine's ssget asks (AutoCAD 2021, c52).
+                if (!ProgramSelects)
+                {
+                    SetLastPoint(new GeoPoint3(point.X, point.Y, CadCommands.DrawingElevation(this)));
+                }
+
                 Changed();
                 return true;
             }
@@ -1314,6 +1321,17 @@ namespace OpenCAD2D
                 case CadPromptKind.Entity:
                     // A pick is a point given, whatever it hits: a window's corners are offered at the next point prompt.
                     RememberPoint(point);
+
+                    // And LASTPOINT, at a command's selection or its pick of one object, not at a routine's ssget or entsel
+                    // (AutoCAD 2021, c52). The corners of a window or polygon an option asks set nothing.
+                    if (
+                        Prompt.Kind == CadPromptKind.Selection
+                            ? !ProgramSelects
+                            : !ReferenceEquals(Prompt, _lispAskPrompt)
+                    )
+                    {
+                        SetLastPoint(new GeoPoint3(point.X, point.Y, CadCommands.DrawingElevation(this)));
+                    }
 
                     IReadOnlyList<string> picked = Document
                         .GetPickIndex(Document.WorkingSpace)
@@ -1404,10 +1422,15 @@ namespace OpenCAD2D
                         if (!Prompt.QuietMiss)
                         {
                             _saidFound = Prompt.MissText == null;
-                            Write(
-                                Prompt.MissText
-                                    ?? (Prompt.Kind == CadPromptKind.Entity ? "Nothing selected." : "0 found")
-                            );
+                            string nothing = Prompt.Kind == CadPromptKind.Entity ? "Nothing selected." : "0 found";
+
+                            // With PICKADD 0 a miss of ":E" counts and says the total (AutoCAD 2021, c52).
+                            if (Document.PickAdd == 0 && EdgeAsk && _gatherPicks++ > 0)
+                            {
+                                nothing += ", " + _gathered.Count.ToString(CultureInfo.InvariantCulture) + " total";
+                            }
+
+                            Write(Prompt.MissText ?? nothing);
                         }
                         Changed();
                         return false;
@@ -2068,8 +2091,14 @@ namespace OpenCAD2D
             var gathered = new List<string>(PointOnlyAsk ? found : Document.WithGroups(found, out groupCount));
             List<string> leftOut = _lispFeeding || _fedValue ? LeaveOtherSpaces(gathered) : null;
 
-            // With PICKADD 0 what is picked last replaces those gathered, and Shift adds to them, as AutoCAD's.
-            if (Document.PickAdd == 0 && !_removing)
+            if (clicked.HasValue && !ProgramSelects)
+            {
+                SetLastPoint(new GeoPoint3(clicked.Value.X, clicked.Value.Y, CadCommands.DrawingElevation(this)));
+            }
+
+            // With PICKADD 0 what is picked last replaces those gathered, and Shift adds to them, as AutoCAD's; an ssget of
+            // ":E" gathers them all the same (AutoCAD 2021, c52).
+            if (Document.PickAdd == 0 && !_removing && !EdgeAsk)
             {
                 if (!remove)
                 {
@@ -2140,8 +2169,16 @@ namespace OpenCAD2D
                 }
             }
 
+            // A set or an entity name handed to the prompt is method 6 where nothing else was recorded (AutoCAD 2021, c52).
+            var given = (_lispFeeding || _fedValue) && taken == null ? CadSelectionHow.Given : null;
+
             return SayLeftOut(
-                Gather(gathered, false, groupCount, how: fed == null ? _ => taken : h => HowOf(fed, h)),
+                Gather(
+                    gathered,
+                    false,
+                    groupCount,
+                    how: fed == null ? _ => taken ?? given : h => HowOf(fed, h) ?? given
+                ),
                 leftOut
             );
         }
@@ -3055,7 +3092,13 @@ namespace OpenCAD2D
             List<string> replaced = _pickAdd0Replaced;
             _pickAdd0Replaced = null;
 
-            if (changed.Count > 0 || (replaced != null && replaced.Count > 0))
+            // A pick of duplicates alone is a step of Undo too, one that changes nothing, and so is taking out what is not in
+            // the set (AutoCAD 2021, c52).
+            if (
+                changed.Count > 0
+                || (replaced != null && replaced.Count > 0)
+                || (remove ? handles.Count > 0 : duplicates > 0)
+            )
             {
                 _steps.Add(
                     new KeyValuePair<List<string>, List<string>>(
@@ -3066,10 +3109,11 @@ namespace OpenCAD2D
             }
 
             // Multiple says how many points it took only where they found something: two points on nothing are "0 found"
-            // (AutoCAD 2021, ms1 m1b), three points of which one is on an object "3 selected, 1 found" (m1b, case 4).
+            // (AutoCAD 2021, ms1 m1b), three points of which one is on an object "3 selected, 1 found" (m1b, case 4); with
+            // PICKADD 0 the points are said all the same (c52).
             string foundText =
                 (
-                    selectedPrefix > 0 && found > 0
+                    selectedPrefix > 0 && (found > 0 || Document.PickAdd == 0)
                         ? selectedPrefix.ToString(CultureInfo.InvariantCulture) + " selected, "
                         : string.Empty
                 )
@@ -4115,6 +4159,12 @@ namespace OpenCAD2D
         {
             List<string> script = _script;
             bool isResume = _scriptIsResume;
+            // The lines of a SCRIPT a routine's command ran are read once the routine is done (AutoCAD 2021, c52).
+            if (script != null && outcome == CadCommandOutcome.Completed && _lispFeeding)
+            {
+                return;
+            }
+
             _script = null;
             _scriptIsResume = false;
 

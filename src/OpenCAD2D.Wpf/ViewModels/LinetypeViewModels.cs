@@ -692,6 +692,21 @@ namespace OpenCAD2D.Wpf
                 linetypes = null;
             }
 
+            // acad.lin and acadiso.lin, which do not ship here, are the presenter's set in their units, as LINETYPE Load takes them.
+            if (FilePath == null && CadLinetypeFile.StandInFor(name, out string standIn) is { } definitions)
+            {
+                FilePath = standIn;
+                Message = string.Empty;
+                Rows.Clear();
+
+                foreach (CadLinetypeDefinition linetype in definitions)
+                {
+                    Rows.Add(new LoadLinetypeRowViewModel(linetype));
+                }
+
+                return;
+            }
+
             Message = linetypes == null ? "Cannot read linetype file \"" + name + "\"." : string.Empty;
 
             // The file's linetypes after the set's, a name the set has passed over.

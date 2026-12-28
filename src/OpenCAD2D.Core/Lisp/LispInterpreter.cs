@@ -539,6 +539,11 @@ namespace OpenCAD2D.Lisp
                     return CallSpecial(builtin, call.Cdr);
                 }
 
+                if (builtin.OneByOne != null)
+                {
+                    return CallOneByOne(builtin, call.Cdr);
+                }
+
                 object[] values = EvalArguments(call.Cdr);
                 CheckArity(builtin, values.Length);
                 return CallBuiltin(builtin, values);
@@ -589,6 +594,27 @@ namespace OpenCAD2D.Lisp
 
         private static bool IsForeign(Exception exception) =>
             !(exception is LispException) && !(exception is ThreadAbortException);
+
+        private object CallOneByOne(LispBuiltin builtin, object forms)
+        {
+            try
+            {
+                return builtin.OneByOne(Length(forms), Evaluated(forms));
+            }
+            catch (Exception exception) when (IsForeign(exception))
+            {
+                throw new LispException("internal error: " + exception.Message);
+            }
+        }
+
+        // The values of the forms of a list, each evaluated when it is read.
+        private IEnumerable<object> Evaluated(object list)
+        {
+            for (object cell = list; cell is LispCons c; cell = c.Cdr)
+            {
+                yield return Eval(c.Car);
+            }
+        }
 
         private object[] EvalArguments(object list)
         {
