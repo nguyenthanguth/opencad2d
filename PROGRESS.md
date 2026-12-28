@@ -156,7 +156,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] (int164, C34; from an2, tx3) ActiveX StyleName: of TEXT and MTEXT the name alone, of a dimension drawn in the style, leaders, tables, tolerances too.
     - [x] (from ft2) .ttc faces (int151 G10), Wansung maps and .VnArialH (struck, int151 T1: AutoCAD takes another font too)
     - [x] (from wt1, done before V2) CadImageCache.Decoded holds its canvas weakly (CanvasPictureListenerTests); the viewer listens to no static event (V2).
-    - [ ] (running, C32; from dr2) dimensions: after 1 000 random sequences 1 802 of 5 000 pictures unlike AutoCAD's (2 173 before int163), most of them grips of the definition points of angles and radii; short ones with DIMSD, the extension arc with DIMSE1 off.
+    - [ ] (running, C48; from dr2) dimensions: 877 of 5 000 pictures after random sequences unlike AutoCAD's: DIMTEDIT of arc lengths, jogs and radii, STRETCH of a jog, DIMSAH after DIMTEDIT, ties of PEDIT Spline. (int166, int167, C32 and C44 did: definition points, DIMJUST of angles and arc lengths, grips of jogs and radii, DIMROTATED; 1 802 before)
     - [x] (from et1) the folder picker of ETRANSMIT and two runs into one folder (struck, int151 R2 and C1: done in int136)
     - [x] (from pf1) guessed text boxes, Off layers in extents and plots, tilted, low and tracked texts (done, int149 A3, int151 E1, T1)
     - [x] (from rw1) closing span of a control-vertex spline (int161, C20)
@@ -269,7 +269,7 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
     - [x] (int157) C8: annotative dimensions keep words, points and pictures at each scale, through copies, PURGE and WBLOCK; DIMUPT as AutoCAD.
           C9: SUPERHATCH, BREAKLINE Block, EXOFFSET's picks and duplicates, plot styles inside blocks, the values commands keep under U and REDO.
           LINE after U goes on from the point taken back.
-    - [ ] (running, C40; from int155) constraints: GCFIX as AutoCAD, DCRADIUS on arc segments, STRETCH beside tangent arcs (73 of 100), chains of 500; DCALIGNED after two point fixes parked. (int164, C33 did: arc segments, MOVE of networks 30 -> 123 of 200, locked layers)
+    - [ ] (running, C46; from int155) constraints: chains with a GCFIX, three-point angles, BREAK, TRIM, FILLET and SCALE of constrained objects, a tangent already there; DCALIGNED after two point fixes parked. (int166, C40 did: GCFIX as AutoCAD, DCRADIUS and the like on arc segments, STRETCH beside tangent arcs 42 of 60, chains of 500 in 0.1 s)
     - [x] (from int151) old versions (GeometryHelper): done: multiline ATTRIBs saved to R2000-R2010 (G13), annotation scales of AutoCAD's own R2000-R2007 files (G16), int157.
     - [x] speed: ARRAYPATH one after another 27 ms of its own; a hatch pick in a room of 20 000 blocks 1.27 to 0.63 s (int161, C21, C22)
     - [x] (from int151) hatches and arrays: a point pick then Select objects, a carried custom pattern under UCS 45, ARRAYEDIT of a moved item of a path array (done, int155 C6). Parked: the corner item of a reversed path array turned 180, AutoCAD 270
@@ -277,6 +277,14 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
     - [x] (from int151) drawings and scripts: UNDO of LASTANGLE as AutoCAD (int159, C12). (int157 C7 did: PASTECLIP at an ELEVATION; int155 C6: SAVEALL ends no waiting command; a sheet set that saves a modified open drawing stays, AutoCAD's help says nothing of it)
     - [ ] (open, from int151) snaps and selection: tracking under a one-shot snap (F1-08), window or crossing by direction or winding (F1-04); both need AutoCAD's window.
     - [x] (from int151) Express Tools left out (done, int157 C9)
+    - [x] (int167, 2026-12-28) C43: groups found by a map (500 ssget 726 -> 19 ms), stops of two Remote clients, MCP attached to the app shows its percent and
+          stops its work, MINSERT by LISP, snaps of tilted polylines, edits of a DXF with no tables counted. C44: dimensions as in the line above. x
+    - [x] (int166, 2026-12-28) C32: definition points of dimensions under grips, DIMJUST of angles, ties to 3D polylines. C40: constraints as in the line above.
+          C41: a LEADER follows its note, a Discard without the entities read, words of undo steps. Library G39 and G40 (GeometryHelper main 42a71b71: thin
+          overlaps of regions, self-crossings of splines, own names with `|` in every setter, annotative leaders scale by scale). F3INT166: Unit 32,692 of
+          32,693 and with hidden fonts 32,689 (a leader saved to DWG turned to AutoCAD's form after the check, 786 of its classes green), Wpf 6,814 of 6,816,
+          Python 1,926 twice, Mcp 1,181, Remote 611, Plugins 189 + 142, PyStubs 77, Viewer 74 twice; five speed tests over their limit under load, alone
+          green twice.
     - [x] (int165, 2026-12-28) C36: BOUNDARY and HATCH cut splines that cross themselves, members of regions in LISP and fields. C38: quadrants, ends and
           middles in turned and uneven blocks, a stopped work leaves the undo alone, Remote and MCP stop AUDIT and RECOVER, ssget takes groups. C39: a kept
           preview list, folders of a dead share, tests with threads of their own, the Remote server closes what it lets go. F3INT165: Unit
