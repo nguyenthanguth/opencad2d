@@ -132,5 +132,58 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>Gets or sets whether an object, by its handle, is on a locked layer, for <c>ssget</c> with <c>:L</c>, which leaves such objects out and says how many it did; null for a selection that keeps them.</summary>
         internal Func<string, bool> Locked { get; set; }
+
+        // What follows is asked for by a tool's GetSelection and GetEntity alone (OpenCAD2D.Mgd); AutoLISP sets none of it.
+
+        /// <summary>Gets or sets whether an object may be taken more than once, each time kept in the order of the picks.</summary>
+        internal bool Duplicates { get; set; }
+
+        /// <summary>Gets or sets whether a pick takes every object under it, not the newest alone.</summary>
+        internal bool Aperture { get; set; }
+
+        /// <summary>Gets or sets whether ALL takes the objects of every space, as AutoCAD 2021's <c>(ssget "A")</c>.</summary>
+        internal bool AllSpaces { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether an object, by its handle, is outside the current space and to be left out, which is said:
+        /// "1 was not in current space."; null to keep them.
+        /// </summary>
+        internal Func<string, bool> Elsewhere { get; set; }
+
+        /// <summary>Gets or sets the message of "Remove objects:", without a colon; null for those words.</summary>
+        internal string RemoveMessage { get; set; }
+
+        /// <summary>Gets or sets what takes a word typed that is a keyword of the tool's: true where it was one.</summary>
+        internal Func<string, bool> Word { get; set; }
+
+        /// <summary>Gets or sets what takes a word that names nothing, in place of "*Invalid selection*": true where it did.</summary>
+        internal Func<string, bool> UnknownWord { get; set; }
+
+        /// <summary>
+        /// Gets or sets what is told the objects about to be added to the set (false) or taken out of it (true), with those
+        /// gathered before and how each was taken; it gives those to add or take out.
+        /// </summary>
+        internal Func<
+            bool,
+            List<string>,
+            IReadOnlyList<string>,
+            Func<string, CadSelectionHow>,
+            List<string>
+        > Offered { get; set; }
+
+        /// <summary>Gets or sets whether the last pick at a question for one object lay on nothing.</summary>
+        internal bool Missed { get; set; }
+
+        /// <summary>
+        /// Gets or sets the options "Select objects:" takes, by their names (<c>"Window"</c>, <c>"ALL"</c>); null for all
+        /// of them. A tool narrows them with AutoCAD's keyword lists.
+        /// </summary>
+        internal IReadOnlyCollection<string> Options { get; set; }
+
+        /// <summary>Gets or sets whether the options listed at a wrong word are "Valid keywords:", with no point among them.</summary>
+        internal bool NoPointListed { get; set; }
+
+        /// <summary>Gets or sets whether what took a word or an object has given the selection up, as a handler that threw.</summary>
+        internal bool Abandoned { get; set; }
     }
 }

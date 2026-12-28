@@ -1148,6 +1148,21 @@ namespace OpenCAD2D
         /// <summary>Gets whether the prompt is that of code at work on the window's thread, which takes nothing until the code goes on.</summary>
         internal bool IsCodeAtWork => IsWaiting && CodeRun != null && CodeRun.IsInLoop;
 
+        /// <summary>
+        /// Gets the question of a program the prompt asks by itself, as a tool's GetSelection does; null for a command's own
+        /// prompt, and for those of AutoLISP, which the command line keeps beside them.
+        /// </summary>
+        internal Lisp.LispAsk Choosing { get; private set; }
+
+        /// <summary>Gives the prompt the question of a program (<see cref="Choosing"/>).</summary>
+        /// <param name="ask">The question.</param>
+        /// <returns>The prompt.</returns>
+        internal CadPrompt ChoosingBy(Lisp.LispAsk ask)
+        {
+            Choosing = ask;
+            return this;
+        }
+
         /// <summary>Marks the prompt as one of a tool's code.</summary>
         /// <param name="run">The run.</param>
         /// <returns>The prompt.</returns>

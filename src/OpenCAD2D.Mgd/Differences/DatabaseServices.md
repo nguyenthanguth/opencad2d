@@ -43,3 +43,6 @@
 | `DatabaseServices.ObjectId.Equals`, `DatabaseServices.ObjectId.GetHashCode`, `DatabaseServices.ObjectId.ToString` | the overrides of a C# struct, and `Equals(ObjectId)` of `IEquatable`; `ToString` writes the handle where AutoCAD writes an address | M02 |
 | `DatabaseServices.Handle` | a `readonly` struct that is also `IEquatable` | M02 |
 | `DatabaseServices.Handle.Equals`, `DatabaseServices.Handle.GetHashCode`, `DatabaseServices.Handle.ToString` | the overrides of a C# struct, and `Equals(Handle)` of `IEquatable` | M02 |
+| `DatabaseServices.ResultBuffer` | the base `Runtime.DisposableWrapper` and what it gives (`IsDisposed`, `AutoDelete`, `UnmanagedObject`) | M04 |
+| `DatabaseServices.ResultBuffer.Create`, `DatabaseServices.ResultBuffer.DeleteUnmanagedObject` | there is no native buffer here | M17 |
+| `DatabaseServices.ResultBuffer.Equals`, `DatabaseServices.ResultBuffer.GetHashCode`, `DatabaseServices.ResultBuffer.ToString` | overrides of the class; equal buffers have one hash, where AutoCAD 2021 gives them two | M17 |

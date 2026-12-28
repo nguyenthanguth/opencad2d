@@ -71,7 +71,16 @@ namespace OpenCAD2D.Hosting
                             Method = method,
                             UsesSelection = (attribute.Flags & CommandFlags.UsePickSet) != 0,
                             IsTransparent = (attribute.Flags & CommandFlags.Transparent) != 0,
-                            Body = context => CadCodeRun.Body(context, () => Run(method, objects, context)),
+                            Body = context =>
+                            {
+                                // Without UsePickSet the objects selected before are let go, as AutoCAD 2021 does.
+                                if ((attribute.Flags & (CommandFlags.UsePickSet | CommandFlags.Transparent)) == 0)
+                                {
+                                    context.Document.Selection.Clear();
+                                }
+
+                                return CadCodeRun.Body(context, () => Run(method, objects, context));
+                            },
                         }
                     );
                 }

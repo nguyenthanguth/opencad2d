@@ -1367,6 +1367,25 @@ public enum OpenCAD2D.DatabaseServices.ReservedStringEnumType : int
     VSXRay = 22
     VSShadedWithEdges = 23
     VSShaded = 24
+public sealed class OpenCAD2D.DatabaseServices.ResultBuffer : System.Collections.IEnumerable, System.IDisposable, System.IFormattable
+    public void Add(OpenCAD2D.DatabaseServices.TypedValue value)
+    public void Add(object value)
+    public OpenCAD2D.DatabaseServices.TypedValue[] AsArray()
+    public void Dispose()
+    public virtual bool Equals(object obj)
+    public OpenCAD2D.DatabaseServices.ResultBufferEnumerator GetEnumerator()
+    public virtual int GetHashCode()
+    public ResultBuffer()
+    public ResultBuffer(params OpenCAD2D.DatabaseServices.TypedValue[] values)
+    public string ToString(System.IFormatProvider provider)
+    public string ToString(string format, System.IFormatProvider provider)
+    public virtual string ToString()
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.ResultBuffer a, OpenCAD2D.DatabaseServices.ResultBuffer b)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.ResultBuffer a, OpenCAD2D.DatabaseServices.ResultBuffer b)
+public sealed class OpenCAD2D.DatabaseServices.ResultBufferEnumerator : System.Collections.IEnumerator
+    public OpenCAD2D.DatabaseServices.TypedValue Current { get; }
+    public bool MoveNext()
+    public void Reset()
 public enum OpenCAD2D.DatabaseServices.RigidSetTypeInfo : int
     NotRigidSet = 0
     ScalableRigidSet = 1
@@ -1917,6 +1936,17 @@ public enum OpenCAD2D.DatabaseServices.TypeOfCoordinates : int
     CoordinateTypeLocal = 1
     CoordinateTypeGrid = 2
     CoordinateTypeGeographic = 3
+public struct OpenCAD2D.DatabaseServices.TypedValue
+    public bool Equals(object obj)
+    public int GetHashCode()
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
+    public short TypeCode { get; }
+    public TypedValue(int typeCode)
+    public TypedValue(int typeCode, object value)
+    public object Value { get; }
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.TypedValue a, OpenCAD2D.DatabaseServices.TypedValue b)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.TypedValue a, OpenCAD2D.DatabaseServices.TypedValue b)
 [Flags]
 public enum OpenCAD2D.DatabaseServices.UnderlayLayerState : int
     On = 1
