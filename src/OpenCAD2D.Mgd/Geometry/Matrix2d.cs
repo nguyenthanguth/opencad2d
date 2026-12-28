@@ -127,6 +127,17 @@ namespace OpenCAD2D.Geometry
         public static Matrix2d Scaling(double scaleAll, Point2d center) =>
             About(new Vector2d(scaleAll, 0.0), new Vector2d(0.0, scaleAll), center);
 
+        /// <summary>A matrix that reflects in a line.</summary>
+        /// <param name="line">The line.</param>
+        /// <returns>The matrix.</returns>
+        public static Matrix2d Mirroring(Line2d line)
+        {
+            Matrix3d turn = Matrix3d.Mirroring(new Line3d(Curve2d.Up(line.PointOnLine), Curve2d.Up(line.Direction)));
+            return new Matrix2d(
+                new[] { turn[0, 0], turn[0, 1], turn[0, 3], turn[1, 0], turn[1, 1], turn[1, 3], 0.0, 0.0, 1.0 }
+            );
+        }
+
         /// <summary>A matrix that reflects through a point: half a turn about it.</summary>
         /// <param name="point">The point.</param>
         /// <returns>The matrix.</returns>

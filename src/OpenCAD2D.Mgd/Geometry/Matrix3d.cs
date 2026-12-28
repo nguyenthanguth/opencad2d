@@ -222,6 +222,11 @@ namespace OpenCAD2D.Geometry
             return About(x, y, z, plane.PointOnPlane);
         }
 
+        /// <summary>A matrix that reflects in a line: a half turn about it.</summary>
+        /// <param name="line">The line.</param>
+        /// <returns>The matrix.</returns>
+        public static Matrix3d Mirroring(Line3d line) => Rotation(Math.PI, line.Direction, line.PointOnLine);
+
         /// <summary>A matrix that brings points into a plane along a direction.</summary>
         /// <param name="projectionPlane">The plane.</param>
         /// <param name="projectDir">The direction; along the plane it gives infinities and NaN, as AutoCAD's.</param>
