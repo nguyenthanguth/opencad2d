@@ -390,6 +390,20 @@ namespace OpenCAD2D
                 double past = radius + way * (arrow + (onLine ? gap : 0.0) + reach);
                 double half = (radius + way * arrow + tBack) / 2.0;
                 words = center + u * (way > 0.0 ? Math.Min(past, half) : Math.Max(past, half));
+                return;
+            }
+
+            // Words whose box reaches back over the jog's end and out past the rim stand half way between that end and the
+            // arrowhead: "R21.12" put 16.9 out of a circle of 21.12, the jog's end 11.09 out, stands 14.85 out, where one put
+            // 17.25 out, clear of the jog's end, or 14.78 out, short of the rim, stays.
+            {
+                bool level = levelWords && Math.Abs(u.Y) > 1E-9;
+                double reach = level ? Chord(width, height, gap, -Math.Atan2(u.Y, u.X)) : width / 2.0 + gap;
+
+                if (tBack < radius && t - reach < tBack - 1E-9 && t + reach > radius + 1E-9)
+                {
+                    words = center + u * ((radius - arrow + tBack) / 2.0);
+                }
             }
         }
 

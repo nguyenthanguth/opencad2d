@@ -304,6 +304,7 @@ namespace OpenCAD2D
                     else
                     {
                         CadCommands.DragWords(dimension, to);
+                        CadCommands.SettleRadial(dimension, to, gripped: true);
                     }
 
                     break;
@@ -329,6 +330,7 @@ namespace OpenCAD2D
                     else
                     {
                         CadCommands.DragWords(dimension, to);
+                        CadCommands.SettleRadial(dimension, to, gripped: true);
                     }
 
                     break;

@@ -1352,13 +1352,14 @@ namespace OpenCAD2D
                 turned: textAngle
             );
 
-            // Under DIMTMOVE 1 AutoCAD 2021 records the words by the point they were put at, where the leader ends: "R20" put
-            // 40 out at 30 degrees in acad.dwt's Standard writes (34.641, 20), its words level past a landing.
+            // Under DIMTMOVE 1 AutoCAD 2021 records level words by the point they were put at, where the leader ends: "R20" put
+            // 40 out at 30 degrees in acad.dwt's Standard writes (34.641, 20), its words level past a landing. Words along the
+            // line are recorded by the point of it they stand by, which the fit may move off the point put.
             if (move == 1 && !slid)
             {
                 foreach (DxfEntity entity in picture)
                 {
-                    if (entity is DxfMText mtext)
+                    if (entity is DxfMText mtext && Math.Abs(Math.Sin(mtext.Rotation)) <= 1E-9)
                     {
                         RecordWordsBy(mtext, wordsAt);
                     }
@@ -4090,9 +4091,10 @@ namespace OpenCAD2D
 
             if (textInside)
             {
-                // Next to an extension line, an arrowhead and twice DIMGAP in from it, where the words and that much each side
-                // fit; else in the middle.
-                double from = (centred ? half : width / 2.0 + gap) + gap + (ticks && !hasTicks ? 0.0 : arrow);
+                // Next to an extension line, an arrowhead and DIMGAP in from it past the half of the line their box takes, where
+                // that much fits; else in the middle. Words kept level off a slanting line take their box's reach along it: "40"
+                // on a line at 80 degrees under DIMTAD 2 stands 5.056 along it, at 30 degrees 5.967.
+                double from = half + gap + (ticks && !hasTicks ? 0.0 : arrow);
                 // Centred between the backs of the arrowheads, as AutoCAD 2021 centres them: a closed filled one and a Dot small
                 // 2.5 long put "45" of a line 45 long 1.25 towards the dot.
                 GeoPoint2 on =

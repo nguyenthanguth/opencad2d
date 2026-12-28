@@ -598,6 +598,9 @@ ByLayer going over the style's, and in a turned UCS are laid out along its axes.
 linetype where its style names none for a line, and its arrowheads and words the dimension's lineweight. Level words
 DIMTEDIT puts on a slanting line under DIMTAD 2 or 3 and DIMTMOVE 0 stand out from the point given by half the reach of
 their box across the line: "30" on a line at 30 degrees 2.85 out. Two lines (`\X`) stay on the point.
+DIMTEDIT of an arc length whose arc moves in toward the centre puts that arc as far out as the point on the way of the
+old arc point, and turns the words about the centre of the arc measured. DIMTEDIT of a jogged radius brings words put
+short of the jog past its end: on a radius of 40 with the jog ending 21 out, "R40" put 16.5 out stands 27.1 out.
 STRETCH of a jogged radius's chord point alone turns the radius about its centre, the words a tenth of the way in, as the
 grip does; a window holding two of its points moves the dimension whole. After PEDIT Spline a dimension tied to corner k
 of a polyline measures from point k - 1 of the curve, the first corner from its start; of a 3D polyline only the ties of

@@ -4,6 +4,16 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Dimensions as AutoCAD 2021 draws and records them. A radius's or diameter's words the fit moves along the line
+under DIMTMOVE 1, or a grip of the words pushes out, are recorded where they stand. An angle's words by a ray or over an
+extension line under DIMTAD 2 go by the first point round the sweep: with it 40 out and the arc at 30, words of either ray
+stand inside. Level words by an extension line of a slanting linear dimension stand clear by their box along the line.
+DIMTEDIT of an arc length whose arc moves in puts that arc as far out as the point on the way of the old arc point (words
+put 24 out on an arc of 40: the arc's centre moves 16.04, not 16), turns the words about the centre of the arc measured,
+and keeps free words (DIMTMOVE 2) level under DIMTIH. An arc length's words off its arc leave the arrowheads in. Jog words
+too long for the run between the jog and the arrowhead stand in its middle ("R21.12" at 14.85, not 16.9), and DIMTEDIT
+brings words short of the jog past its end.
+
 **FIXED.** The cursor over a solid, a solid hatch or a gradient no longer fades or hides the words drawn over it: the
 outline is ringed and the area left as drawn; one so large that no edge of it is in the view is washed with its colour at
 half strength. A wipeout's ring is as heavy as a line's.

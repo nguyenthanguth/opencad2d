@@ -1245,8 +1245,33 @@ namespace OpenCAD2D
             }
 
             // Words along the line stay at the point given, past the rim too, until none of them is left over the line: on a
-            // radius of 24.55 words put 29.22 out stay, on one of 27.5 words put 33.89 out come back to 19.3.
-            return distance - half > radius ? center + unit * Math.Max(0.0, radius - room) : at;
+            // radius of 24.55 words put 29.22 out stay, on one of 27.5 words put 33.89 out come back to 19.3. Words on the line
+            // (DIMTAD 0) come back a gap further from the arrowhead than those off it.
+            double online = data.Dimtad == 0 ? Math.Abs(data.Dimgap) * scale : 0.0;
+
+            if (distance - half > radius)
+            {
+                return center + unit * Math.Max(0.0, radius - room - online);
+            }
+
+            // Likewise words put wholly short of the jog's end on the radius stand as far past it as they stand from the
+            // arrowhead: on a radius of 40 with its jog ending 21 out, "R40" put 16.5 out stands 27.1 out under DIMTAD 1.
+            CadCommands.JogFrame(
+                center,
+                radius,
+                unit,
+                P2(jogged.OverrideCenter),
+                P2(jogged.JogPoint),
+                data.Dimjogang,
+                out _,
+                out GeoPoint2 back,
+                out _
+            );
+            double end = (back.X - center.X) * unit.X + (back.Y - center.Y) * unit.Y;
+            double landing = end + room + online;
+            return end < radius && distance + half + Math.Abs(data.Dimgap) * scale < end && landing < radius
+                ? center + unit * landing
+                : at;
         }
 
         /// <summary>
@@ -1449,7 +1474,7 @@ namespace OpenCAD2D
         /// 28.75 out and is a 36, where moved to 40 out it is a 164 standing there. The words a fit holds back from the rim
         /// (11.25 out for 15) or pushes out stand where they are held, their group 11 the point of the line they stand by.
         /// </summary>
-        private static void SettleRadial(DxfDimension dimension, GeoPoint2 at)
+        internal static void SettleRadial(DxfDimension dimension, GeoPoint2 at, bool gripped = false)
         {
             DxfDimStyleTableRecord data = ShownStyle(dimension);
 
@@ -1508,7 +1533,8 @@ namespace OpenCAD2D
             {
                 dimension.UsingDefaultTextPosition = true;
             }
-            else if (RecordedPoint(picture) is GeoPoint3 recorded)
+            // The words' grip keeps the point it was dragged to where the words stand by it.
+            else if (!gripped && RecordedPoint(picture) is GeoPoint3 recorded)
             {
                 dimension.TextPosition = recorded;
             }
