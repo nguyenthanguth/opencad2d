@@ -44,7 +44,9 @@ namespace OpenCAD2D.UnitTest
             ((DxfMLeaderStyle)database.MLeaderStyleDictionary.GetAt("Standard")).TextHeight = 7.4;
             ((DxfMLeaderStyle)database.MLeaderStyleDictionary.GetAt("Annotative")).TextHeight = 7.5;
             CadTableStyleEditor.Find(database, "Standard").SetTextHeight(7.6, DxfRowType.DataRow);
-            database.AddMlineStyle("Standard", new DxfMlineStyleSettings { Description = "SOURCE" });
+            ((DxfMlineStyle)database.MLStyleDictionary.GetAt("Standard")).Apply(
+                new DxfMlineStyleSettings { Description = "SOURCE" }
+            );
             database.LayerTable["0"].Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 3);
             database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1, 0, 0)));
             return CadDocument.From(database, "source.dxf");

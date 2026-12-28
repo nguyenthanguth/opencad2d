@@ -146,8 +146,8 @@ namespace OpenCAD2D
             }
 
             string name = (styleSheet ?? string.Empty).Trim();
-            string warning = CadPlotStyleFolder.Silent(document.PlotStyleFolder, name);
-            CadPlotStyleSheet sheet = name.Length == 0 ? null : CadPlotStyleFolder.Load(document.PlotStyleFolder, name);
+            string warning = CadPlotStyleFolder.Silent(document, name);
+            CadPlotStyleSheet sheet = name.Length == 0 ? null : CadPlotStyleFolder.LoadFor(document, name);
             CadPlotStyleTable legacy = CadPlotStyles.LegacyTable(name);
             return new CadPlotStyleResolver(document, sheet, legacy) { Warning = warning };
         }

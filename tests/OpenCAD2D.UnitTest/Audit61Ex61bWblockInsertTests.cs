@@ -249,7 +249,6 @@ namespace OpenCAD2D.UnitTest
             db.BlockTable.Add(outerBlock);
             outerBlock.AppendEntity(new DxfBlockReference(GeoPoint3.Origin, nestedBlock));
 
-            db.AddMlineStyle("Standard", new DxfMlineStyleSettings());
             db.AddMlineStyle("ML_UNUSED", new DxfMlineStyleSettings());
             db.ModelSpace.AppendEntity(
                 new DxfLine(GeoPoint3.Origin, new GeoPoint3(10.0, 0.0, 0.0)) { Layer = "L_USED" }

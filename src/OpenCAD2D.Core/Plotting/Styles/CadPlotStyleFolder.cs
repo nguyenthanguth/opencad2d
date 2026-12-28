@@ -256,10 +256,11 @@ namespace OpenCAD2D
         /// What a plot says where its table is not read because its server has not answered; null where it is read. A table
         /// the presenter makes stands in for its file, and another name plots without a table.
         /// </summary>
-        /// <param name="folder">The plot style folder; null or empty for none.</param>
+        /// <param name="document">The drawing.</param>
         /// <param name="fileName">The table asked for, by name or full path.</param>
-        internal static string Silent(string folder, string fileName)
+        internal static string Silent(CadDocument document, string fileName)
         {
+            string folder = document.PlotStyleFolder;
             string name = (fileName ?? string.Empty).Trim();
 
             if (name.Length == 0)
@@ -286,7 +287,8 @@ namespace OpenCAD2D
                 return null;
             }
 
-            CadPlotStyleSheet instead = Load(folder, name);
+            string holding = FolderHolding(document, name);
+            CadPlotStyleSheet instead = Load(holding, name);
             return "The plot style table "
                 + name
                 + " is not read: "
@@ -294,12 +296,48 @@ namespace OpenCAD2D
                 + (
                     instead == null ? " The plot is made without it."
                     : BuiltIn(Leaf(name)) != null
+                    && holding == folder
                     && !string.IsNullOrWhiteSpace(folder)
                     && !CadShareProbe.Shared.Answers(folder)
                         ? " The built-in table of that name is used."
                     : " Another table of that name is used."
                 );
         }
+
+        /// <summary>
+        /// The table a drawing means by a name: that of the plot style folder, or one beside the drawing's file where the folder
+        /// has none, as AutoCAD 2021 finds it, else the built-in one.
+        /// </summary>
+        internal static CadPlotStyleSheet LoadFor(CadDocument document, string fileName) =>
+            Load(FolderHolding(document, fileName), fileName);
+
+        /// <summary>The folder a table of a name is read from for a drawing: the plot style folder, or the drawing's where it alone has a file of the name.</summary>
+        internal static string FolderHolding(CadDocument document, string fileName)
+        {
+            string folder = document.PlotStyleFolder;
+            string beside = document.DrawingFolder;
+            string name = Leaf((fileName ?? string.Empty).Trim());
+
+            if (beside == null || name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                return folder;
+            }
+
+            try
+            {
+                return !Holds(folder, name) && Holds(beside, name) ? beside : folder;
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                return folder;
+            }
+        }
+
+        /// <summary>Whether a folder has a file of a name; false where its server does not answer.</summary>
+        private static bool Holds(string folder, string name) =>
+            !string.IsNullOrWhiteSpace(folder)
+            && CadShareProbe.Shared.Answers(folder, CadShareProbe.CommandWait)
+            && FileOf(folder, name) != null;
 
         /// <summary>Whether a name is a full path, with a slash and from a root: a name relative to a folder is not one.</summary>
         internal static bool IsFullPath(string name) =>
