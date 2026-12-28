@@ -744,11 +744,14 @@ namespace OpenCAD2D
 
                 int count = shape.Segments;
 
+                // The segment before and the one after. Which is which is not told from their numbers: of a polyline of two
+                // segments the one after the first is also the one before it going round, and a later segment made first
+                // was held by the wrong ends, which AutoCAD 2021's AUDIT counts as an error in a DWG.
                 foreach (
-                    int neighbour in new[]
+                    (int neighbour, bool before) in new[]
                     {
-                        r.Segment - 1 < 0 && shape.Closed ? count - 1 : r.Segment - 1,
-                        r.Segment + 1 < count ? r.Segment + 1 : (shape.Closed ? 0 : -1),
+                        (r.Segment - 1 < 0 && shape.Closed ? count - 1 : r.Segment - 1, true),
+                        (r.Segment + 1 < count ? r.Segment + 1 : (shape.Closed ? 0 : -1), false),
                     }
                 )
                 {
@@ -765,7 +768,6 @@ namespace OpenCAD2D
                     }
 
                     Geometry mine = _geometry[KeyOf(r)];
-                    bool before = neighbour == (r.Segment - 1 + count) % count;
                     Node joined = NewNode("AcPointCoincidenceConstraint", 0);
                     joined.Body.G(90, 0);
                     joined.Body.G(290, 1);
@@ -777,7 +779,8 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        Tie(joined, mine.End, near.Start);
+                        // The one made first is named first, as AutoCAD 2021 names them.
+                        Tie(joined, near.Start, mine.End);
                     }
                 }
             }
@@ -974,6 +977,22 @@ namespace OpenCAD2D
 
             private Node AddDimensional(CadDimConstraint c)
             {
+                // The segments of an angle of three points on one polyline are written from the last to the first, as
+                // AutoCAD 2021 writes them; from the first, it turns another point than the one picked third.
+                if (
+                    c.Kind == CadDimKind.Angular
+                    && c.Refs.Count == 3
+                    && c.Refs.All(r =>
+                        r.Segment >= 0 && string.Equals(r.Handle, c.Refs[0].Handle, StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                {
+                    foreach (CadRef r in c.Refs.OrderByDescending(r => r.Segment))
+                    {
+                        GeometryOf(r);
+                    }
+                }
+
                 Prepare(c.Refs);
                 CadParameter parameter = _parameters[c.Name];
                 DxfItem variable = _variableItems[c.Name];

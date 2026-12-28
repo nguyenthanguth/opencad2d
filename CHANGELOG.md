@@ -56,6 +56,14 @@ an ARC, and GCTANGENT of polyline segments that touch already. Three-point angle
 written so that AutoCAD drives them; one saved by 5.1.0 is written right when the drawing is saved, copied by DXFOUT or
 WBLOCK, one in a block definition too.
 
+**FIXED.** ERASE of a constrained object says how many constraints went with it (`3 constraint(s) removed`), as AutoCAD
+2021 does.
+
+**FIXED.** A polyline whose later segment is constrained first (a DCALIGNED of it before the earlier one, a dimension
+picked end to start) holds its two segments by the ends that meet: AutoCAD 2021's AUDIT found 1 error in such a DWG, now
+none. An angle of three points on a polyline is written from the later segment first, as AutoCAD 2021 writes it, so that
+AutoCAD turns the point picked third.
+
 **FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
 and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A
 leader whose note is erased, exploded or left behind by a copy loses its hook line as well. A leader made to a block now

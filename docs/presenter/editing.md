@@ -4906,8 +4906,11 @@ piece keeps of it. A circle broken into an arc loses its constraints. JOIN keeps
 LENGTHEN moves what is joined to the end.
 
 A figure of many equations is solved over its sparse form, so that MOVE beside a fixed line in a chain of 500 lines takes
-under a second, met or refused. Where the constraints cannot be kept the edit is taken back with `Constraints cannot be satisfied.`;
-an object erased takes its constraints and their dimensions with it.
+under a second, met or refused. A figure moves what a smaller one of its kind moves: of 80 lines from one point, equal in
+pairs and one fixed, a line moved turns its partner alone. Past some 450 equations in lines tied all round one another the
+figure is solved exactly instead, and positions can then differ a little from a small figure's. Where the constraints cannot be kept the edit is taken back with
+`Constraints cannot be satisfied.`; an object erased takes its constraints and their dimensions with it, and ERASE says
+how many went (`3 constraint(s) removed`).
 
 **AUTOCONSTRAIN** (`Select objects or [Settings]:`) applies the constraints the objects nearly meet: Horizontal, Vertical,
 Perpendicular, Parallel, Tangent (honouring `TangentAtIntersection`), Coincident, Concentric, Collinear and Equal, in the order of the AutoConstrain tab and as
