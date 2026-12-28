@@ -1,0 +1,9 @@
+# The lists of AutoCAD's Geometry that are alike but for what they hold: name, element, what one is called, an example.
+DoubleCollection	double	number
+IntegerCollection	int	number
+Int32Collection	int	number
+UInt32Collection	uint	number
+IntPtrCollection	IntPtr	handle
+Point2dCollection	Point2d	point
+Vector2dCollection	Vector2d	vector
+Vector3dCollection	Vector3d	vector

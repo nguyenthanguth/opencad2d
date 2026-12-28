@@ -17,6 +17,9 @@ namespace OpenCAD2D
         // How far from the way asked a direction may be, as the sine of the angle, and be taken to run that way.
         private const double Aligned = 1E-9;
 
+        // The sine of the angle of a corner at or below which its two sides run one line.
+        private const double Straight = 1E-6;
+
         /// <summary>A line, the segment of a polyline, the baseline of a text or the major axis of an ellipse: where its two points stand in the numbers of its object.</summary>
         private readonly struct Axis
         {
@@ -289,9 +292,11 @@ namespace OpenCAD2D
 
         // Turns an axis about one of its ends, and takes along what is joined to the other end. Where that other end is the
         // axis's own end, what is joined there turns about the same point by the same angle, and so does what is joined to
-        // that: a level or upright object, and one GCEQUAL holds, is not turned but goes where the joint goes. Where it is the
-        // axis's start, all of it moves bodily with the joint. A body GCFIX holds somewhere is left to the solver, and so is
-        // one that comes round to the pivot again, a closed figure, where it would be turned. All as AutoCAD 2021 takes them.
+        // that: a level or upright object, and one GCEQUAL holds, is not turned but goes where its joint goes, with all that
+        // hangs on it. Where it is the axis's start, all of it moves bodily with the joint. Of a body GCFIX holds somewhere
+        // what stands before the fixed object goes with the joint the way it ran (from the axis's end only), and a closed
+        // figure that comes round to the pivot again is left where it would be turned. A circle GCTANGENT alone ties to the
+        // axis turns with it. All as AutoCAD 2021 takes them.
         private static void TurnAxis(
             Work work,
             Dictionary<string, CadShape> before,
@@ -343,11 +348,6 @@ namespace OpenCAD2D
 
             for (int at = 0; at < body.Count; at++)
             {
-                if (unturned.Contains(body[at]))
-                {
-                    continue;
-                }
-
                 foreach (int point in PointsOfShape(work.Shapes[body[at]]))
                 {
                     foreach ((string handle, int _) in JoinedPoints(work, body[at], point))
@@ -364,9 +364,15 @@ namespace OpenCAD2D
             Rotate(work, before, axis.Handle, new[] { moving }, about, angle);
             turned.Add(axis.Handle + "#" + axis.Segment);
             GeoVector2 gone = PointAt(work, axis.Handle, moving) - was;
+            CarryTangents(work, before, axis, about, angle);
 
             if (body.Any(fixedOnes.Contains))
             {
+                if (moving == axis.End)
+                {
+                    Carry(work, before, axis, moving, held, fixedOnes, gone);
+                }
+
                 return;
             }
 
@@ -385,22 +391,339 @@ namespace OpenCAD2D
                 return;
             }
 
-            var onJoint = new HashSet<string>(
-                JoinedPoints(work, axis.Handle, moving).Select(p => p.Handle),
-                StringComparer.OrdinalIgnoreCase
-            );
+            var seen = new HashSet<string>(held, StringComparer.OrdinalIgnoreCase);
+            var next = new Queue<(string Handle, int Index, GeoVector2? By)>();
 
-            foreach (string handle in body)
+            foreach ((string handle, int index) in JoinedPoints(work, axis.Handle, moving))
             {
-                if (!unturned.Contains(handle))
+                next.Enqueue((handle, index, null));
+            }
+
+            // Each object joined on is turned as the one before it was; a level or upright one, and one GCEQUAL holds, goes
+            // where its joint goes the way it ran, and so does all that hangs on it.
+            while (next.Count > 0)
+            {
+                (string handle, int joint, GeoVector2? by) = next.Dequeue();
+
+                if (!seen.Add(handle))
                 {
-                    Rotate(work, before, handle, PointsOfShape(work.Shapes[handle]).ToList(), about, angle);
+                    continue;
+                }
+
+                CadShape shape = work.Shapes[handle];
+                GeoVector2? go = by;
+
+                if (go == null && unturned.Contains(handle))
+                {
+                    GeoPoint2 p = PointAt(work, handle, joint);
+                    double x = p.X - about.X;
+                    double y = p.Y - about.Y;
+                    double cos = Math.Cos(angle);
+                    double sin = Math.Sin(angle);
+                    go = new GeoVector2(x * cos - y * sin - x, x * sin + y * cos - y);
+                }
+
+                List<int> points = PointsOfShape(shape).ToList();
+                var on = points
+                    .SelectMany(point => JoinedPoints(work, handle, point))
+                    .Where(p => !seen.Contains(p.Handle))
+                    .ToList();
+
+                if (go == null)
+                {
+                    Rotate(work, before, handle, points, about, angle);
                     turned.Add(handle + "#-1");
                 }
-                else if (onJoint.Contains(handle))
+                else
                 {
-                    // It goes where the joint goes, the way it ran.
-                    Shift(work, before, handle, gone);
+                    Shift(work, before, handle, go.Value);
+                }
+
+                foreach ((string other, int index) in on)
+                {
+                    next.Enqueue((other, index, go));
+                }
+            }
+        }
+
+        // A GCFIX down the chain: what stands before it goes along with the joint the way it ran, and of the fixed object
+        // only the point joined to that moves.
+        private static void Carry(
+            Work work,
+            Dictionary<string, CadShape> before,
+            Axis axis,
+            int moving,
+            HashSet<string> held,
+            HashSet<string> fixedOnes,
+            GeoVector2 by
+        )
+        {
+            var seen = new HashSet<string>(held, StringComparer.OrdinalIgnoreCase);
+            var next = new Queue<(string Handle, int Index)>(JoinedPoints(work, axis.Handle, moving));
+            var moves = new List<(string Handle, int Index, bool Whole)>();
+
+            // The joints are told where the objects stand before any of them goes.
+            while (next.Count > 0)
+            {
+                (string handle, int joint) = next.Dequeue();
+
+                if (!seen.Add(handle))
+                {
+                    continue;
+                }
+
+                if (fixedOnes.Contains(handle))
+                {
+                    if (!IsFixedPoint(work, handle, joint))
+                    {
+                        moves.Add((handle, joint, false));
+                    }
+
+                    continue;
+                }
+
+                moves.Add((handle, joint, true));
+
+                foreach (int point in PointsOfShape(work.Shapes[handle]))
+                {
+                    foreach ((string other, int index) in JoinedPoints(work, handle, point))
+                    {
+                        next.Enqueue((other, index));
+                    }
+                }
+            }
+
+            foreach ((string handle, int joint, bool whole) in moves)
+            {
+                if (whole)
+                {
+                    Shift(work, before, handle, by);
+                    continue;
+                }
+
+                var values = (double[])work.Shapes[handle].Values.Clone();
+                values[joint] += by.X;
+                values[joint + 1] += by.Y;
+                Replace(work, before, handle, work.Shapes[handle].WithValues(values));
+            }
+        }
+
+        // A circle or an arc that GCTANGENT alone ties to a turned line goes round with it, its radius kept, as AutoCAD
+        // 2021 takes it: of the line (100, 50) (180, 80) made level the circle of 20 above it ends at (171.98, 70).
+        private static void CarryTangents(
+            Work work,
+            Dictionary<string, CadShape> before,
+            Axis axis,
+            GeoPoint2 about,
+            double angle
+        )
+        {
+            foreach (CadGeoConstraint g in work.Set.Geometric)
+            {
+                if (g.Kind != CadGeoKind.Tangent || g.Refs.Count != 2)
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < 2; i++)
+                {
+                    string round = g.Refs[1 - i].Handle;
+
+                    if (
+                        On(g.Refs[i], axis)
+                        && work.Shapes.TryGetValue(round, out CadShape shape)
+                        && (shape.Kind == CadShapeKind.Circle || shape.Kind == CadShapeKind.Arc)
+                        && !before.ContainsKey(round)
+                        && (work.Locked == null || !work.Locked.Contains(round))
+                        && !work.Set.Geometric.Any(o =>
+                            o != g
+                            && o.Refs.Any(r => string.Equals(r.Handle, round, StringComparison.OrdinalIgnoreCase))
+                        )
+                    )
+                    {
+                        Rotate(work, before, round, PointsOfShape(shape).ToList(), about, angle);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether a solve would bring a corner of a rectangle of lines to a straight line, a fold or a side of no length. A
+        /// rectangle whose upright side is asked to be level has no answer that keeps its corners: AutoCAD 2021 brings its
+        /// lines to points there. A side of the rectangle may be of several lines. Any other figure is answered: AutoCAD 2021
+        /// makes the upright side of a right trapezoid, or of a figure in an L, level.
+        /// </summary>
+        /// <param name="work">The work, its objects where they stand or as turned for the solve.</param>
+        /// <param name="added">The new constraint.</param>
+        /// <param name="result">Where the solve puts them.</param>
+        /// <param name="turned">The objects turned for the solve as they stood.</param>
+        /// <returns>True where GCHORIZONTAL, GCVERTICAL, GCPARALLEL or GCPERPENDICULAR would do that.</returns>
+        internal static bool BreaksFigure(
+            Work work,
+            CadGeoConstraint added,
+            CadSolveResult result,
+            IReadOnlyDictionary<string, CadShape> turned
+        )
+        {
+            if (
+                added.Kind != CadGeoKind.Horizontal
+                && added.Kind != CadGeoKind.Vertical
+                && added.Kind != CadGeoKind.Parallel
+                && added.Kind != CadGeoKind.Perpendicular
+            )
+            {
+                return false;
+            }
+
+            work.Joints = null;
+
+            foreach (List<(string Handle, int Index)> corners in Figures(work))
+            {
+                GeoPoint2 Was(int i)
+                {
+                    (string handle, int index) = corners[i];
+                    double[] v = (turned.TryGetValue(handle, out CadShape stood) ? stood : work.Shapes[handle]).Values;
+                    return new GeoPoint2(v[index], v[index + 1]);
+                }
+
+                GeoPoint2 Now(int i) =>
+                    result.Values.TryGetValue(corners[i].Handle, out double[] v)
+                        ? new GeoPoint2(v[corners[i].Index], v[corners[i].Index + 1])
+                        : PointAt(work, corners[i].Handle, corners[i].Index);
+
+                List<int> square = RightCorners(corners.Count, Was);
+
+                if (
+                    square != null
+                    && square.Exists(i =>
+                        RunsOneLine(Now((i + corners.Count - 1) % corners.Count), Now(i), Now((i + 1) % corners.Count))
+                    )
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // The four right corners of a rectangle: every other corner of it runs straight on, and the four turn one way. Null
+        // for a figure that is no rectangle.
+        private static List<int> RightCorners(int count, Func<int, GeoPoint2> at)
+        {
+            var square = new List<int>();
+            int way = 0;
+
+            for (int i = 0; i < count; i++)
+            {
+                GeoVector2 into = at(i) - at((i + count - 1) % count);
+                GeoVector2 on = at((i + 1) % count) - at(i);
+                double along = into.X * on.X + into.Y * on.Y;
+                double across = into.X * on.Y - into.Y * on.X;
+                double least = Straight * into.Length * on.Length;
+
+                if (least <= 0.0)
+                {
+                    return null;
+                }
+
+                if (Math.Abs(along) <= least)
+                {
+                    int turn = Math.Sign(across);
+
+                    if (way != 0 && turn != way)
+                    {
+                        return null;
+                    }
+
+                    way = turn;
+                    square.Add(i);
+                }
+                else if (Math.Abs(across) > least || along < 0.0)
+                {
+                    return null;
+                }
+            }
+
+            return square.Count == 4 ? square : null;
+        }
+
+        // Whether the two sides of a corner run one line, one of them may be of no length.
+        private static bool RunsOneLine(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c)
+        {
+            GeoVector2 into = b - a;
+            GeoVector2 on = c - b;
+            return Math.Abs(into.X * on.Y - into.Y * on.X) <= Straight * into.Length * on.Length;
+        }
+
+        // The closed figures of the constrained lines, each as its corners in order: a ring of lines joined end to end where no
+        // third one meets. A rectangle drawn as one polyline AutoCAD 2021 answers with a straight corner, so it is left out.
+        private static IEnumerable<List<(string Handle, int Index)>> Figures(Work work)
+        {
+            var at = new Dictionary<string, List<(string Handle, int Index)>>(StringComparer.Ordinal);
+            var lines = new List<string>();
+
+            string Corner(string handle, int index)
+            {
+                (string first, int number) = JoinedPoints(work, handle, index)[0];
+                return PointKey(first, number);
+            }
+
+            foreach (string handle in work.Shapes.Keys.OrderBy(h => h, StringComparer.OrdinalIgnoreCase))
+            {
+                CadShape shape = work.Shapes[handle];
+
+                if (shape.Kind == CadShapeKind.Line)
+                {
+                    lines.Add(handle);
+
+                    foreach (int index in new[] { 0, 2 })
+                    {
+                        string key = Corner(handle, index);
+
+                        if (!at.TryGetValue(key, out List<(string Handle, int Index)> ends))
+                        {
+                            at.Add(key, ends = new List<(string Handle, int Index)>());
+                        }
+
+                        ends.Add((handle, index));
+                    }
+                }
+            }
+
+            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string start in lines)
+            {
+                if (taken.Contains(start))
+                {
+                    continue;
+                }
+
+                var corners = new List<(string Handle, int Index)>();
+                string handle = start;
+                int from = 0;
+
+                while (taken.Add(handle))
+                {
+                    corners.Add((handle, from));
+                    List<(string Handle, int Index)> ends = at[Corner(handle, 2 - from)];
+
+                    if (ends.Count != 2)
+                    {
+                        break;
+                    }
+
+                    (string other, int index) =
+                        ends[0].Handle == handle && ends[0].Index == 2 - from ? ends[1] : ends[0];
+                    handle = other;
+                    from = index;
+                }
+
+                // Round again to the line and the end it was started from.
+                if (handle == start && from == 0 && corners.Count > 2)
+                {
+                    yield return corners;
                 }
             }
         }

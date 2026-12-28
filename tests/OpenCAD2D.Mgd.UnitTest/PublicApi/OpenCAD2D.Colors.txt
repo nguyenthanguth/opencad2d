@@ -1,0 +1,15 @@
+public enum OpenCAD2D.Colors.ColorMethod : int
+    None = 200
+    ByLayer = 192
+    ByBlock = 193
+    ByColor = 194
+    ByAci = 195
+    ByPen = 196
+    Foreground = 197
+    LayerOff = 198
+    LayerFrozen = 199
+public enum OpenCAD2D.Colors.TransparencyMethod : int
+    ByLayer = 0
+    ByBlock = 1
+    ByAlpha = 2
+    ErrorValue = 3

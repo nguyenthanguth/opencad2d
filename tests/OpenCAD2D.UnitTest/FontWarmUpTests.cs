@@ -11,8 +11,10 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// Reading the machine's fonts ahead, after the window has drawn: the work never runs on the caller's thread and never
     /// holds it, a failure is logged and not thrown, and the lists a warmed process gives are those a fresh scan gives, in
-    /// the same order.
+    /// the same order. The work has a thread below normal priority, which gets no time while the whole suite runs beside
+    /// it: the class runs alone after the rest.
     /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class FontWarmUpTests
     {
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(60);

@@ -136,17 +136,4 @@ namespace OpenCAD2D.DatabaseServices
             return Wrapping.From(((DxfSolid)Dxf).GetPointAt(index));
         }
     }
-
-    /// <summary>The wrappers made from the table, for an object found in a drawing.</summary>
-    internal static class GeneratedWrappers
-    {
-        internal static DBObject Of(Database database, ulong handle, DxfDBObject found) =>
-            found switch
-            {
-                DxfDBPoint => new DBPoint(database, handle),
-                DxfRay => new Ray(database, handle),
-                DxfSolid => new Solid(database, handle),
-                _ => null,
-            };
-    }
 }

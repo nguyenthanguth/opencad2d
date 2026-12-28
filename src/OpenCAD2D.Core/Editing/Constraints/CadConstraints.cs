@@ -39,6 +39,9 @@ namespace OpenCAD2D
         // The end of a line an edit placed anew: below what CadConstraintSolver takes as placed, far above a start.
         private const double PlacedEnd = 1E17;
 
+        // The end a STRETCH left of a line that gives way to the line named before it: far below that line's, above a start.
+        private const double Yielding = 1E12;
+
         /// <summary>The weight of a line's start (or picked pivot end) over its other end.</summary>
         private const double Start = 1E10;
 
@@ -69,6 +72,9 @@ namespace OpenCAD2D
 
             /// <summary>The objects on locked layers an edit did not touch, which no solve after it may move; else null.</summary>
             internal ISet<string> Locked;
+
+            /// <summary>The lines a STRETCH took one end of whose other end gives way before that of the line named first; else null.</summary>
+            internal ISet<string> GivesWay;
 
             /// <summary>The lines an edit placed anew, whose ends give way to a constraint before their starts do; else null.</summary>
             internal ISet<string> PlacedByStart;
@@ -256,6 +262,11 @@ namespace OpenCAD2D
                 if (pinnedVars != null && pinnedVars.TryGetValue(handle, out HashSet<int> moved))
                 {
                     double held = moved.Contains(index) ? Pinned : Anchored;
+
+                    if (!moved.Contains(index) && work.GivesWay != null && work.GivesWay.Contains(handle))
+                    {
+                        held = Yielding;
+                    }
 
                     // Of a line placed anew the end still stands before the objects no edit touched, but not so firmly that
                     // the rounding of its solve counts as giving it up.
@@ -509,8 +520,13 @@ namespace OpenCAD2D
         /// <summary>Writes the set into the drawing, with the shapes the work holds.</summary>
         internal static void Write(Work work)
         {
-            CadConstraintStore.Write(work.Document.Database, work.Space.Block, work.Set, work.Shapes, h =>
-                work.Own != null ? work.Entity(h) : work.Document.FindEntity(h)
+            CadConstraintStore.Write(
+                work.Document.Database,
+                work.Space.Block,
+                work.Set,
+                work.Shapes,
+                h => work.Own != null ? work.Entity(h) : work.Document.FindEntity(h),
+                work.Document.TextWidth
             );
         }
 
@@ -979,8 +995,13 @@ namespace OpenCAD2D
                     }
                 }
 
-                CadConstraintStore.Write(work.Document.Database, work.Space.Block, work.Set, work.Shapes, h =>
-                    addedByHandle.TryGetValue(h, out DxfEntity e) ? e : work.Document.FindEntity(h)
+                CadConstraintStore.Write(
+                    work.Document.Database,
+                    work.Space.Block,
+                    work.Set,
+                    work.Shapes,
+                    h => addedByHandle.TryGetValue(h, out DxfEntity e) ? e : work.Document.FindEntity(h),
+                    work.Document.TextWidth
                 );
             }
         }
@@ -2030,6 +2051,7 @@ namespace OpenCAD2D
                 }
             }
 
+            work.GivesWay = NamedSecond(work, part, rotated);
             KeepSides(work, editedMine);
             Dictionary<string, CadShape> turned = TurnEdited(work, rotated, byEnd);
 
@@ -2097,6 +2119,42 @@ namespace OpenCAD2D
 
             RestoreTurned(work, turned);
             return result;
+        }
+
+        // Of two lines a STRETCH took one end of each, or of one and the corner they share, that GCPARALLEL,
+        // GCPERPENDICULAR or GCEQUAL ties: the one named second, whose other end AutoCAD 2021 lets give way.
+        private static HashSet<string> NamedSecond(Work work, HashSet<string> part, List<string> rotated)
+        {
+            var second = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var first = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            bool Stretched(CadRef r) =>
+                part.Contains(r.Handle)
+                && !rotated.Contains(r.Handle)
+                && work.Shapes.TryGetValue(r.Handle, out CadShape shape)
+                && shape.Kind == CadShapeKind.Line;
+
+            foreach (CadGeoConstraint g in work.Set.Geometric)
+            {
+                if (
+                    (
+                        g.Kind == CadGeoKind.Parallel
+                        || g.Kind == CadGeoKind.Perpendicular
+                        || g.Kind == CadGeoKind.EqualLength
+                    )
+                    && g.Refs.Count == 2
+                    && Stretched(g.Refs[0])
+                    && Stretched(g.Refs[1])
+                    && !first.Contains(g.Refs[1].Handle)
+                )
+                {
+                    first.Add(g.Refs[0].Handle);
+                    second.Add(g.Refs[1].Handle);
+                }
+            }
+
+            second.ExceptWith(first);
+            return second.Count > 0 ? second : null;
         }
 
         // Whether a dimension measures a line, or it is held level or upright.

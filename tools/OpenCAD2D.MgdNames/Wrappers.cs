@@ -158,18 +158,8 @@ namespace OpenCAD2D.MgdNames
                 text.Append('\n');
             }
 
-            // What Database.Wrap asks first: the wrapper of an object of the drawing that the table knows.
-            Generator.Summary(text, "    ", "The wrappers made from the table, for an object found in a drawing.");
-            text.Append("    internal static class GeneratedWrappers\n    {\n");
-            text.Append("        internal static DBObject Of(Database database, ulong handle, DxfDBObject found) =>\n");
-            text.Append("            found switch\n            {\n");
-            foreach (Wrapper one in classes)
-            {
-                text.Append("                ").Append(one.Head.Under).Append(" => new ").Append(one.Name);
-                text.Append("(database, handle),\n");
-            }
-
-            text.Append("                _ => null,\n            };\n    }\n}\n");
+            text.Length--;
+            text.Append("}\n");
             return text.ToString();
         }
 

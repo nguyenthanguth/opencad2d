@@ -711,6 +711,32 @@ namespace OpenCAD2D
             if (node.Class == "AcConstrainedBoundedLine" && p.Count >= 4)
             {
                 node.Cached = new[] { p[2][0], p[2][1], p[3][0], p[3][1] };
+
+                // The line of a text is as long as its words; what the text is held by is its place and its direction.
+                if (shape.Kind == CadShapeKind.Text)
+                {
+                    double dx = p[3][0] - p[2][0];
+                    double dy = p[3][1] - p[2][1];
+                    double length = Math.Sqrt(dx * dx + dy * dy);
+
+                    if (length > 0.0)
+                    {
+                        double x = p[2][0];
+                        double y = p[2][1];
+
+                        // The line of a justified text runs through the point the text is held by, that far along it.
+                        if (entity is DxfDBText { IsDefaultAlignment: false } justified)
+                        {
+                            double along =
+                                (justified.AlignmentPoint.X - justified.Position.X) * Math.Cos(justified.Rotation)
+                                + (justified.AlignmentPoint.Y - justified.Position.Y) * Math.Sin(justified.Rotation);
+                            x += along * dx / length;
+                            y += along * dy / length;
+                        }
+
+                        node.Cached = new[] { x, y, x + dx / length, y + dy / length };
+                    }
+                }
             }
             else if (node.Class == "AcConstrainedCircle" && p.Count >= 1)
             {
@@ -739,6 +765,15 @@ namespace OpenCAD2D
             else if (node.Class == "AcConstrainedPoint" && p.Count >= 1)
             {
                 node.Cached = new[] { p[0][0], p[0][1] };
+
+                // The point of a text is its start; the line of its words says where the text stood.
+                if (shape.Kind == CadShapeKind.Text)
+                {
+                    node.Ref = new CadRef(handle, -1, CadPart.Start);
+                    node.Owner = node;
+                    node.PointType = 0;
+                    return true;
+                }
             }
             else
             {
@@ -1238,7 +1273,12 @@ namespace OpenCAD2D
             }
 
             var shape = new CadShape("0", ShapeKind(geometry), geometry.Cached);
-            CadPart part = node.Ref.IsPoint ? PartOf(node.PointType) : CadPart.Whole;
+
+            // A control point of a spline (the kind 4) is its start or its end.
+            CadPart part =
+                !node.Ref.IsPoint ? CadPart.Whole
+                : node.PointType == 4 ? node.Ref.Part
+                : PartOf(node.PointType);
             return CadConstraints.FixPlace(shape, new CadRef("0", -1, part));
         }
 
@@ -1247,6 +1287,7 @@ namespace OpenCAD2D
             : geometry.Class == "AcConstrainedArc" ? CadShapeKind.Arc
             : geometry.Class == "AcConstrainedEllipse" || geometry.Class == "AcConstrainedBoundedEllipse"
                 ? CadShapeKind.Ellipse
+            : geometry.Class == "AcConstrainedSpline" ? CadShapeKind.Spline
             : CadShapeKind.Line;
 
         private static CadPart PartOf(int type) =>

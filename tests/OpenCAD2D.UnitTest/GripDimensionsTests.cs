@@ -66,19 +66,20 @@ namespace OpenCAD2D.UnitTest
             CadGripDimensions dims = Of("L1", 1);
 
             Assert.Equal(
-                new[] { "Length", "Length change", "Angle", "Angle change" },
+                // The order AutoCAD 2021's Tab takes them (W1).
+                new[] { "Length", "Angle", "Angle change", "Length change" },
                 dims.Fields.Select(f => f.Name).ToArray()
             );
 
             // To (150, 0): 150 long, 50 longer, still at 0 degrees; not the 50 from the grip.
-            Assert.Equal(new[] { 150.0, 50.0, 0.0, 0.0 }, Values(dims, 150, 0));
+            Assert.Equal(new[] { 150.0, 0.0, 0.0, 50.0 }, Values(dims, 150, 0));
 
             // To (100, 100): 141.42 long, at 45 degrees, turned 45 degrees from the 0 it has.
             double[] up = Values(dims, 100, 100);
             Assert.Equal(Math.Sqrt(20000.0), up[0], 9);
-            Assert.Equal(Math.Sqrt(20000.0) - 100.0, up[1], 9);
+            Assert.Equal(45.0 * Degree, up[1], 9);
             Assert.Equal(45.0 * Degree, up[2], 9);
-            Assert.Equal(45.0 * Degree, up[3], 9);
+            Assert.Equal(Math.Sqrt(20000.0) - 100.0, up[3], 9);
         }
 
         [Fact]
@@ -87,10 +88,10 @@ namespace OpenCAD2D.UnitTest
             CadGripDimensions dims = Of("L1", 0);
 
             // The start taken to (-50, 0): 150 long, 50 longer, still at 0 degrees from start to end.
-            Assert.Equal(new[] { 150.0, 50.0, 0.0, 0.0 }, Values(dims, -50, 0));
+            Assert.Equal(new[] { 150.0, 0.0, 0.0, 50.0 }, Values(dims, -50, 0));
 
             // The start taken to (100, -100): the line runs 90 degrees up from it.
-            Assert.Equal(90.0 * Degree, Values(dims, 100, -100)[2], 9);
+            Assert.Equal(90.0 * Degree, Values(dims, 100, -100)[1], 9);
         }
 
         [Theory]
@@ -100,8 +101,8 @@ namespace OpenCAD2D.UnitTest
         [InlineData(8, new[] { "Angle change" })]
         [InlineData(3, new[] { "Length", "Length change" })]
         [InlineData(12, new[] { "Angle", "Angle change" })]
-        [InlineData(10, new[] { "Length change", "Angle change" })]
-        public void TheBitsOfDyndigrip_ChooseTheFieldsOfALine_InTheOrderOfTheBits(int bits, string[] names)
+        [InlineData(10, new[] { "Angle change", "Length change" })]
+        public void TheBitsOfDyndigrip_ChooseTheFieldsOfALine_InTheOrderTabTakesThem(int bits, string[] names)
         {
             Assert.Equal(names, Of("L1", 1, bits).Fields.Select(f => f.Name).ToArray());
         }
@@ -111,7 +112,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("L1", 1, 16)]
         [InlineData("L1", 2, All)]
         [InlineData("C1", 0, All)]
-        [InlineData("C1", 1, 15)]
+        [InlineData("C1", 1, 13)]
         [InlineData("A1", 3, All)]
         [InlineData("A1", 2, All)]
         [InlineData("P1", 3, All)]
@@ -178,18 +179,16 @@ namespace OpenCAD2D.UnitTest
         {
             CadGripDimensions dims = Of("P1", 1);
 
-            Assert.Equal(8, dims.Fields.Count);
+            // AutoCAD 2021 (W1): the segment before, then the one after, and no angle of a segment's own.
             Assert.Equal(
                 new[]
                 {
                     "Length (before)",
-                    "Length (after)",
-                    "Length change (before)",
-                    "Length change (after)",
-                    "Angle (before)",
-                    "Angle (after)",
                     "Angle change (before)",
+                    "Length change (before)",
+                    "Length (after)",
                     "Angle change (after)",
+                    "Length change (after)",
                 },
                 dims.Fields.Select(f => f.Name).ToArray()
             );
@@ -197,28 +196,26 @@ namespace OpenCAD2D.UnitTest
             // The vertex (100, 0) taken to (120, 10): the segment before runs (0, 0) to it, the one after it to (100, 50).
             double[] at = Values(dims, 120, 10);
             Assert.Equal(Math.Sqrt(120.0 * 120.0 + 100.0), at[0], 9);
-            Assert.Equal(Math.Sqrt(400.0 + 1600.0), at[1], 9);
+            Assert.Equal(Math.Atan2(10, 120), at[1], 9);
             Assert.Equal(at[0] - 100.0, at[2], 9);
-            Assert.Equal(at[1] - 50.0, at[3], 9);
-            Assert.Equal(Math.Atan2(10, 120), at[4], 9);
-            Assert.Equal(Math.Atan2(40, -20), at[5], 9);
-            Assert.Equal(Math.Atan2(10, 120), at[6], 9);
-            Assert.Equal(Math.Atan2(40, -20) - Math.PI / 2.0, at[7], 9);
+            Assert.Equal(Math.Sqrt(400.0 + 1600.0), at[3], 9);
+            Assert.Equal(Math.Atan2(40, -20) - Math.PI / 2.0, at[4], 9);
+            Assert.Equal(at[3] - 50.0, at[5], 9);
         }
 
         [Fact]
         public void TheEndVerticesOfAnOpenPolylineHaveOneSegment_AClosedOneHasTwoAtEvery()
         {
             Assert.Equal(
-                new[] { "Length", "Length change", "Angle", "Angle change" },
+                new[] { "Length", "Angle change", "Length change" },
                 Of("P1", 0).Fields.Select(f => f.Name).ToArray()
             );
             Assert.Equal(
-                new[] { "Length", "Length change", "Angle", "Angle change" },
+                new[] { "Length", "Angle change", "Length change" },
                 Of("P1", 2).Fields.Select(f => f.Name).ToArray()
             );
-            Assert.Equal(8, Of("P2", 0).Fields.Count);
-            Assert.Equal(8, Of("P2", 2).Fields.Count);
+            Assert.Equal(6, Of("P2", 0).Fields.Count);
+            Assert.Equal(6, Of("P2", 2).Fields.Count);
 
             // The last vertex (100, 50) of the open one taken to (100, 80): its one segment runs from (100, 0), 80 long.
             Assert.Equal(80.0, Values(Of("P1", 2), 100, 80)[0], 9);
@@ -319,8 +316,9 @@ namespace OpenCAD2D.UnitTest
         {
             CadGripDimensions dims = Of("C1", 2);
 
-            Assert.Equal(new[] { "Radius" }, dims.Fields.Select(f => f.Name).ToArray());
-            Assert.Equal(30.0, Values(dims, 0, 30)[0], 9);
+            // AutoCAD 2021 (W1): the radius and its change.
+            Assert.Equal(new[] { "Radius", "Radius change" }, dims.Fields.Select(f => f.Name).ToArray());
+            Assert.Equal(new[] { 30.0, 10.0 }, Values(dims, 0, 30));
 
             // 40 typed with the cursor at (0, 5): the quadrant goes to 40 from the centre in the cursor's way.
             Near(0.0, 40.0, Held(dims, new GeoPoint2(0, 5), Typed(dims, (CadGripDimensionKind.ArcRadius, 0, 40.0))));
@@ -329,6 +327,9 @@ namespace OpenCAD2D.UnitTest
                 28.284271247,
                 Held(dims, new GeoPoint2(3, 3), Typed(dims, (CadGripDimensionKind.ArcRadius, 0, 40.0)))
             );
+
+            // A change of 5 from the 20 it has is 25.
+            Near(0.0, 25.0, Held(dims, new GeoPoint2(0, 5), Typed(dims, (CadGripDimensionKind.LengthChange, 0, 5.0))));
         }
 
         [Fact]
@@ -434,24 +435,28 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void TwoFieldsThatAreOneDimension_OverrideEachOther_AndNoOtherPairDoes()
         {
-            // A vertex of P1: the lengths 0 and 1 (before and after), the length changes 2 and 3, the angles 4 and 5, the angle
-            // changes 6 and 7.
+            // A vertex of P1: before the vertex the length 0, the angle change 1 and the length change 2; after it 3, 4, 5.
             CadGripDimensions vertex = Of("P1", 1);
             Assert.True(vertex.Overrides(0, 2));
-            Assert.True(vertex.Overrides(3, 1));
-            Assert.True(vertex.Overrides(4, 6));
-            Assert.True(vertex.Overrides(7, 5));
+            Assert.True(vertex.Overrides(5, 3));
             Assert.False(vertex.Overrides(0, 3));
+            Assert.False(vertex.Overrides(0, 5));
             Assert.False(vertex.Overrides(0, 1));
-            Assert.False(vertex.Overrides(0, 4));
-            Assert.False(vertex.Overrides(2, 3));
-            Assert.False(vertex.Overrides(4, 7));
+            Assert.False(vertex.Overrides(2, 5));
+            Assert.False(vertex.Overrides(1, 4));
+
+            // A line's angle and its change.
+            CadGripDimensions line = Of("L1", 1);
+            Assert.True(line.Overrides(1, 2));
+            Assert.False(line.Overrides(0, 1));
 
             // An arc's length change holds its end by the length, its radius by the circle: a number of each is one too many.
             CadGripDimensions arc = Of("A1", 1);
             Assert.True(arc.Overrides(0, 1));
             Assert.False(arc.Overrides(0, 0));
 
+            // A circle's radius and its change are one.
+            Assert.True(Of("C1", 1).Overrides(0, 1));
             Assert.False(Of("C1", 1).Overrides(0, 0));
         }
 
@@ -464,13 +469,11 @@ namespace OpenCAD2D.UnitTest
             double[] at = Values(dims, 100, 80);
 
             Assert.Equal(80.0, at[0], 9);
-            Assert.Equal(Math.Sqrt(100.0 * 100.0 + 80.0 * 80.0), at[1], 9);
+            Assert.Equal(0.0, at[1], 9);
             Assert.Equal(30.0, at[2], 9);
-            Assert.Equal(Math.Sqrt(100.0 * 100.0 + 80.0 * 80.0) - Math.Sqrt(100.0 * 100.0 + 50.0 * 50.0), at[3], 9);
-            Assert.Equal(Math.PI / 2.0, at[4], 9);
-            Assert.Equal(Math.Atan2(-80.0, -100.0), at[5], 9);
-            Assert.Equal(0.0, at[6], 9);
-            Assert.Equal(CadGripDimensions.Wrap(Math.Atan2(-80.0, -100.0) - Math.Atan2(-50.0, -100.0)), at[7], 9);
+            Assert.Equal(Math.Sqrt(100.0 * 100.0 + 80.0 * 80.0), at[3], 9);
+            Assert.Equal(CadGripDimensions.Wrap(Math.Atan2(-80.0, -100.0) - Math.Atan2(-50.0, -100.0)), at[4], 9);
+            Assert.Equal(Math.Sqrt(100.0 * 100.0 + 80.0 * 80.0) - Math.Sqrt(100.0 * 100.0 + 50.0 * 50.0), at[5], 9);
         }
 
         [Fact]

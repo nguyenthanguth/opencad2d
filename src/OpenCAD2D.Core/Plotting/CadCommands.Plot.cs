@@ -1110,12 +1110,19 @@ namespace OpenCAD2D
 
             while (true)
             {
-                // The tables of the document's folder of the kind its plot styles are: .ctb by colour, .stb by name, then
-                // those beside the drawing.
+                // The tables of the document's folder, the named ones (.stb) and then the colour-dependent ones (.ctb),
+                // whichever the drawing plots by, then those beside the drawing, as AutoCAD 2021 lists them.
                 IReadOnlyList<string> names = StyleTablesListed(
-                    CadPlotStyleFolder.Names(c.Document.PlotStyleFolder, !c.Document.Database.PlotStyleMode),
+                    StyleTablesListed(
+                        CadPlotStyleFolder
+                            .Names(c.Document.PlotStyleFolder, true)
+                            .Concat(CadPlotStyleFolder.Names(c.Document.PlotStyleFolder, false))
+                            .ToList(),
+                        c.Document.DrawingFolder,
+                        true
+                    ),
                     c.Document.DrawingFolder,
-                    !c.Document.Database.PlotStyleMode
+                    false
                 );
                 yield return CadPrompt
                     .ForKeywordOrText(

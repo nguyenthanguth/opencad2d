@@ -35,6 +35,8 @@ namespace OpenCAD2D.Wpf.Plugins
             typeof(GeometryHelperLog).Assembly.GetName().Name,
             typeof(CadPlugin).Assembly.GetName().Name,
             typeof(CadPluginAssemblyLoader).Assembly.GetName().Name,
+            // Not referenced here: the app carries it, and a tool built against it is given the app's.
+            "OpenCAD2D.Mgd",
         };
 
 #if NET8_0_OR_GREATER

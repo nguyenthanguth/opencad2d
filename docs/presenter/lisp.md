@@ -656,6 +656,16 @@ the current folder, the folder of the drawing and then the support folders are s
 `load` too, and a file under the current folder wins over the same relative name in a support folder. `load_dialog` of a bare
 name leaves the two folders out at 0 for any name, since it adds `.dcl` to one with no extension.
 
+**A function is given by its name or as a list.** As AutoCAD 2021, `apply`, `mapcar`, `vl-catch-all-apply`, `vl-sort`,
+`vl-sort-i`, `vl-some`, `vl-every`, `vl-member-if`, `vl-remove-if` and `vl-remove-if-not` take no function value:
+`(mapcar car pairs)`, `(apply + '(1 2))` and `(mapcar (lambda (x) x) items)` are `bad function: #<SUBR ...>`. Write
+`(mapcar 'car pairs)`, `(apply '+ '(1 2))` and `(mapcar (function (lambda (x) x)) items)`, or quote the lambda. A variable
+that holds a function is given by its name too: `(setq f car)` then `(apply 'f '((1 2)))`, or `(f '(1 2))`.
+
+**A number at a point prompt.** `(command "LINE" "1,1" 3 "")` draws 3 long from (1, 1) towards the cursor, as AutoCAD's
+direct distance entry, at the first point from the last point; where there is no cursor, as in a session with no window,
+it is refused with `Point or option keyword required.`, as AutoCAD's console does before anything is zoomed.
+
 ## Commands: command and vl-cmdf
 
 `(command "LINE" '(0 0) '(10 0) "")` runs LINE and gives it one argument for each prompt, in turn, as if the user had typed
@@ -695,8 +705,8 @@ The lines left are read once the routine is done, and until then CMDACTIVE has 4
 As AutoCAD 2021, `command` is taken by its name alone: `apply` and `mapcar` take `'command`, and a lambda or a function
 of your own may call it, but `vl-catch-all-apply`, `vl-some`, `vl-every`, `vl-member-if`, `vl-remove-if`,
 `vl-remove-if-not`, `vl-sort` and `vl-sort-i` answer `; error: bad order function: COMMAND`, `(setq f command) (f)` is
-`cannot apply special form: COMMAND`, and the value of `command`, `vl-cmdf` or `command-s` given to `apply`, `mapcar` or
-`vl-catch-all-apply` (`(apply command ...)`) is `bad function`. Each argument goes to whatever prompt is current:
+`cannot apply special form: COMMAND`, also for a name `command` was given to (`(setq vl-cmdf command)`), while
+`(setq command vl-cmdf)` runs. Each argument goes to whatever prompt is current:
 
 | Argument | What it does |
 |---|---|

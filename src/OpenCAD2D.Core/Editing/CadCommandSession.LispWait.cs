@@ -76,7 +76,14 @@ namespace OpenCAD2D
         /// again cannot hold the document open. Esc then ends the wait and the routine unwinds; nothing happens where no
         /// evaluation goes on.
         /// </summary>
-        internal void AbortLisp() => _lisp?.Abort();
+        /// <param name="why">Why, as <see cref="EndCommands"/> takes it.</param>
+        internal void AbortLisp(CadEndReason why = CadEndReason.DrawingClosed)
+        {
+            // The same for a tool's plain code that waits: its next Esc ends the command, and the session is let go.
+            _ending = why;
+            _afterCode.Clear();
+            _lisp?.Abort();
+        }
 
         /// <summary>
         /// Closes the files a routine of this document left open, as AutoCAD does when the drawing closes, so that they can be
@@ -449,14 +456,14 @@ namespace OpenCAD2D
         {
             string held = _lispPrefix;
 
-            // A get function asks after the prompt that is up, on its line, and after the Command prompt where a script's line
-            // answers it (AutoCAD 2021, c56).
+            // A get function asks after the prompt that is up, on its line, and after the Command prompt an ended command left
+            // (AutoCAD 2021, c56 and c58: "Command: P: 2,3").
             if (
                 held != null
                 && result.IsWaiting
                 && result.Output.Length == 0
                 && Lisp.Waiting.Kind != LispAskKind.Pause
-                && (_script != null || (HasLispCommand && held == Prompt.Text + " "))
+                && (_script != null || held == "Command: " || (HasLispCommand && held == Prompt.Text + " "))
             )
             {
                 WriteHeldPrompt();

@@ -302,6 +302,30 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// A click after an object snap override where the snap found nothing, refused as AutoCAD 2021 refuses it: "No
+        /// Endpoint found for specified point.", "Point or option keyword required.", and the prompt asks again. The click
+        /// is taken as it is after NONe, at a prompt that is not for a point and where no override is set.
+        /// </summary>
+        /// <returns>Whether the click was refused.</returns>
+        internal bool RefuseSnapClick()
+        {
+            if (
+                Prompt == null
+                || Prompt.Kind != CadPromptKind.Point
+                || !SnapOverride.HasValue
+                || !TryTypedKind(SnapOverride.Value, out _, out string name)
+            )
+            {
+                return false;
+            }
+
+            SnapOverride = null;
+            Write(NotFound(name));
+            Invalid(PointRefusal());
+            return true;
+        }
+
+        /// <summary>
         /// Gets or sets the aperture of the object snap in drawing units, 10 pixels over the zoom as the canvas sets it with the
         /// cursor: how near an object must lie to a point typed after an override (<see cref="SnapOverride"/>) to be snapped.
         /// </summary>

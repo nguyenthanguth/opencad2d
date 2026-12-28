@@ -1,0 +1,256 @@
+public enum OpenCAD2D.EditorInput.AddedKeywords : int
+    LastAllPrevious = 1
+    PickImplied = 2
+    All = 4
+    WindowCrossingBoxWPolygonCPolygon = 8
+    Multiple = 16
+    CrossingCPolygon = 32
+    Fence = 64
+    Last = 128
+    Previous = 256
+    WindowWPolygon = 512
+    Group = 1024
+public enum OpenCAD2D.EditorInput.CursorType : int
+    NoSpecialCursor = -1
+    Crosshair = 0
+    RectangularCursor = 1
+    RubberBand = 2
+    NotRotated = 3
+    TargetBox = 4
+    RotatedCrosshair = 5
+    CrosshairNoRotate = 6
+    Invisible = 7
+    EntitySelect = 8
+    Parallelogram = 9
+    EntitySelectNoPerspective = 10
+    PickfirstOrGrips = 11
+public enum OpenCAD2D.EditorInput.DragCursor : int
+    Normal = 0
+    None = 1
+    Selection = 2
+public sealed class OpenCAD2D.EditorInput.Editor
+    public OpenCAD2D.ApplicationServices.Document Document { get; }
+    public OpenCAD2D.EditorInput.PromptDoubleResult GetDouble(OpenCAD2D.EditorInput.PromptDoubleOptions options)
+    public OpenCAD2D.EditorInput.PromptDoubleResult GetDouble(string message)
+    public OpenCAD2D.EditorInput.PromptIntegerResult GetInteger(OpenCAD2D.EditorInput.PromptIntegerOptions options)
+    public OpenCAD2D.EditorInput.PromptIntegerResult GetInteger(string message)
+    public OpenCAD2D.EditorInput.PromptResult GetKeywords(OpenCAD2D.EditorInput.PromptKeywordOptions options)
+    public OpenCAD2D.EditorInput.PromptResult GetKeywords(string message, params string[] globalKeywords)
+    public OpenCAD2D.EditorInput.PromptPointResult GetPoint(OpenCAD2D.EditorInput.PromptPointOptions options)
+    public OpenCAD2D.EditorInput.PromptPointResult GetPoint(string message)
+    public OpenCAD2D.EditorInput.PromptResult GetString(OpenCAD2D.EditorInput.PromptStringOptions options)
+    public OpenCAD2D.EditorInput.PromptResult GetString(string message)
+    public void WriteMessage(string message)
+    public void WriteMessage(string message, params object[] parameter)
+public sealed class OpenCAD2D.EditorInput.Keyword
+    public string DisplayName { get; set; }
+    public bool Enabled { get; set; }
+    public string GlobalName { get; set; }
+    public bool IsReadOnly { get; }
+    public string LocalName { get; set; }
+    public bool Visible { get; set; }
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.EditorInput.KeywordCollection : System.Collections.ICollection, System.Collections.IEnumerable
+    public void Add(string globalName)
+    public void Add(string globalName, string localName)
+    public void Add(string globalName, string localName, string displayName)
+    public void Add(string globalName, string localName, string displayName, bool visible, bool enabled)
+    public void Clear()
+    public void CopyTo(OpenCAD2D.EditorInput.Keyword[] array, int index)
+    public int Count { get; }
+    public string Default { get; set; }
+    public string GetDisplayString(bool showNoDefault)
+    public System.Collections.IEnumerator GetEnumerator()
+    public bool IsReadOnly { get; }
+    public OpenCAD2D.EditorInput.Keyword this[int index] { get; }
+    public KeywordCollection()
+public enum OpenCAD2D.EditorInput.LivePreviewContextType : int
+    EndPreview = 0
+    UpdatePreview = 1
+[Flags]
+public enum OpenCAD2D.EditorInput.ObjectSnapMasks : int
+    End = 1
+    Middle = 2
+    Center = 4
+    Node = 8
+    Quadrant = 16
+    Intersection = 32
+    Insertion = 64
+    Perpendicular = 128
+    Tangent = 256
+    Near = 512
+    Quick = 1024
+    ApparentIntersection = 2048
+    Immediate = 65536
+    AllowTangent = 131072
+    DisablePerpendicular = 262144
+    RelativeCartesian = 524288
+    RelativePolar = 1048576
+    NoneOverride = 2097152
+public enum OpenCAD2D.EditorInput.PickPointKind : int
+    InfiniteLine = 0
+    Ray = 1
+    LineSegment = 2
+[Flags]
+public enum OpenCAD2D.EditorInput.PointHistoryBits : int
+    Tablet = 1
+    NotDigitizer = 2
+    LastPoint = 4
+    Gripped = 8
+    CartSnapped = 16
+    Ortho = 32
+    CyclingPoint = 64
+    ObjectSnapped = 128
+    PolarAngle = 256
+    Aligned = 1024
+    AppFiltered = 2048
+    ForcedPick = 4096
+    PickMask = 57344
+    DidNotPick = 0
+    UsedPickBox = 8192
+    UsedObjectSnapBox = 16384
+    PickAborted = 32768
+    XPending = 65536
+    YPending = 131072
+    ZPending = 262144
+    CoordinatePending = 458752
+    FromKeyboard = 524288
+    NotInteractive = 1048576
+public class OpenCAD2D.EditorInput.PromptCornerOptions : OpenCAD2D.EditorInput.PromptEditorOptions
+    public bool AllowArbitraryInput { get; set; }
+    public bool AllowNone { get; set; }
+    public OpenCAD2D.Geometry.Point3d BasePoint { get; set; }
+    public bool LimitsChecked { get; set; }
+    public PromptCornerOptions(string message, OpenCAD2D.Geometry.Point3d basePoint)
+    public PromptCornerOptions(string messageAndKeywords, string globalKeywords, OpenCAD2D.Geometry.Point3d basePoint)
+    public bool UseDashedLine { get; set; }
+public sealed class OpenCAD2D.EditorInput.PromptDoubleOptions : OpenCAD2D.EditorInput.PromptNumericalOptions
+    public double DefaultValue { get; set; }
+    public PromptDoubleOptions(string message)
+    public PromptDoubleOptions(string messageAndKeywords, string globalKeywords)
+public sealed class OpenCAD2D.EditorInput.PromptDoubleResult : OpenCAD2D.EditorInput.PromptResult
+    public double Value { get; }
+public abstract class OpenCAD2D.EditorInput.PromptEditorOptions : OpenCAD2D.EditorInput.PromptOptions
+    protected PromptEditorOptions(string message)
+    protected PromptEditorOptions(string messageAndKeywords, string globalKeywords)
+public sealed class OpenCAD2D.EditorInput.PromptIntegerOptions : OpenCAD2D.EditorInput.PromptNumericalOptions
+    public int DefaultValue { get; set; }
+    public int LowerLimit { get; set; }
+    public PromptIntegerOptions(string message)
+    public PromptIntegerOptions(string messageAndKeywords, string globalKeywords)
+    public PromptIntegerOptions(string messageAndKeywords, string globalKeywords, int lowerLimit, int upperLimit)
+    public int UpperLimit { get; set; }
+public sealed class OpenCAD2D.EditorInput.PromptIntegerResult : OpenCAD2D.EditorInput.PromptResult
+    public int Value { get; }
+public sealed class OpenCAD2D.EditorInput.PromptKeywordOptions : OpenCAD2D.EditorInput.PromptEditorOptions
+    public bool AllowArbitraryInput { get; set; }
+    public bool AllowNone { get; set; }
+    public PromptKeywordOptions(string message)
+    public PromptKeywordOptions(string messageAndKeywords, string globalKeywords)
+public class OpenCAD2D.EditorInput.PromptNumericalOptions : OpenCAD2D.EditorInput.PromptEditorOptions
+    public bool AllowArbitraryInput { get; set; }
+    public bool AllowNegative { get; set; }
+    public bool AllowNone { get; set; }
+    public bool AllowZero { get; set; }
+    public bool UseDefaultValue { get; set; }
+public abstract class OpenCAD2D.EditorInput.PromptOptions
+    public bool AppendKeywordsToMessage { get; set; }
+    public bool IsReadOnly { get; }
+    public OpenCAD2D.EditorInput.KeywordCollection Keywords { get; }
+    public string Message { get; set; }
+    protected PromptOptions(string message)
+    protected PromptOptions(string messageAndKeywords, string globalKeywords)
+    public void SetMessageAndKeywords(string messageAndKeywords, string globalKeywords)
+public class OpenCAD2D.EditorInput.PromptPointOptions : OpenCAD2D.EditorInput.PromptCornerOptions
+    public PromptPointOptions(string message)
+    public PromptPointOptions(string messageAndKeywords, string globalKeywords)
+    public bool UseBasePoint { get; set; }
+public sealed class OpenCAD2D.EditorInput.PromptPointResult : OpenCAD2D.EditorInput.PromptResult
+    public OpenCAD2D.Geometry.Point3d Value { get; }
+public class OpenCAD2D.EditorInput.PromptResult
+    public OpenCAD2D.EditorInput.PromptStatus Status { get; }
+    public string StringResult { get; }
+public enum OpenCAD2D.EditorInput.PromptStatus : int
+    Cancel = -5002
+    None = 5000
+    Error = -5001
+    Keyword = -5005
+    OK = 5100
+    Modeless = 5027
+    Other = 5028
+public sealed class OpenCAD2D.EditorInput.PromptStringOptions : OpenCAD2D.EditorInput.PromptEditorOptions
+    public bool AllowSpaces { get; set; }
+    public string DefaultValue { get; set; }
+    public PromptStringOptions(string message)
+    public bool UseDefaultValue { get; set; }
+public enum OpenCAD2D.EditorInput.SamplerStatus : int
+    OK = 0
+    NoChange = 1
+    Cancel = 2
+[Flags]
+public enum OpenCAD2D.EditorInput.SelectionFlags : int
+    Normal = 0
+    PickPoints = 1
+    Duplicates = 2
+    NestedEntities = 4
+    SubEntities = 8
+    SinglePick = 16
+    PickfirstSet = 32
+    PreviousSet = 64
+    SubSelection = 128
+    Undo = 256
+    FailedPickAuto = 512
+public enum OpenCAD2D.EditorInput.SelectionMethod : int
+    Unavailable = -1
+    NonGraphical = 0
+    PickPoint = 1
+    Window = 2
+    Crossing = 3
+    Fence = 4
+    SubEntity = 5
+public enum OpenCAD2D.EditorInput.SelectionMode : int
+    Window = 1
+    Crossing = 2
+    Box = 3
+    Last = 4
+    Entity = 5
+    All = 6
+    FencePolyline = 7
+    CrossingPolygon = 8
+    WindowPolygon = 9
+    Pick = 10
+    Every = 11
+    Extents = 12
+    Group = 13
+    Previous = 14
+    Multiple = 15
+public enum OpenCAD2D.EditorInput.SubtractedKeywords : int
+    LastAllGroupPrevious = 1
+    PickImplied = 2
+    All = 4
+    BoxAuto = 8
+    Multiple = 16
+    CrossingCPolygon = 32
+    Fence = 64
+    Last = 128
+    Previous = 256
+    WindowWPolygon = 512
+    Group = 1024
+    AddRemove = 2048
+[Flags]
+public enum OpenCAD2D.EditorInput.UserInputControls : int
+    GovernedByOrthoMode = 1
+    NullResponseAccepted = 2
+    DoNotEchoCancelForCtrlC = 4
+    DoNotUpdateLastPoint = 8
+    NoDwgLimitsChecking = 16
+    NoZeroResponseAccepted = 32
+    NoNegativeResponseAccepted = 64
+    Accept3dCoordinates = 128
+    AcceptMouseUpAsPoint = 256
+    AnyBlankTerminatesInput = 512
+    InitialBlankTerminatesInput = 1024
+    AcceptOtherInputString = 2048
+    GovernedByUCSDetect = 4096
+    NoZDirectionOrtho = 8192
+    UseBasePointElevation = 32768

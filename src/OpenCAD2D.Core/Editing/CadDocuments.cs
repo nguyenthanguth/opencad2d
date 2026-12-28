@@ -281,6 +281,9 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentOutOfRangeException">Thrown when there is no drawing at that place.</exception>
         public CadDocument this[int index] => Snapshot()[index];
 
+        // The command line of a drawing the window shows; null with no window.
+        internal CadCommandSession SessionFor(CadDocument document) => _host?.SessionOf(document);
+
         /// <summary>
         /// Gets or sets the drawing the user works in, null where none is open: AutoCAD's <c>MdiActiveDocument</c>. Setting it
         /// shows another drawing open, as clicking its row of the DRAWINGS list does; the drawing already shown is left as it

@@ -1515,7 +1515,9 @@ namespace OpenCAD2D.Plugins
             Func<CadDownloadMode, CadPluginResult> load
         )
         {
-            CadPluginResult result = load(c.Session.FileDialogs ? CadDownloadMode.Ask : CadDownloadMode.Defer);
+            CadPluginResult result = InSession(c.Session, () =>
+                load(c.Session.FileDialogs ? CadDownloadMode.Ask : CadDownloadMode.Defer)
+            );
 
             if (result.Download != null)
             {
@@ -1540,10 +1542,10 @@ namespace OpenCAD2D.Plugins
                     }
                 }
 
-                result = result.Answer(
+                bool yes =
                     c.Input.Kind == CadInputKind.Keyword
-                        && string.Equals(c.Input.Text, "Yes", StringComparison.OrdinalIgnoreCase)
-                );
+                    && string.Equals(c.Input.Text, "Yes", StringComparison.OrdinalIgnoreCase);
+                result = InSession(c.Session, () => result.Answer(yes));
             }
 
             AfterCommandLoad?.Invoke(path, result);
@@ -1551,6 +1553,22 @@ namespace OpenCAD2D.Plugins
             foreach (string line in result.ToString().Split('\n'))
             {
                 c.Write(line);
+            }
+        }
+
+        // Loads with the session of the command known to what a plugin runs as it is loaded (CadCodeHost.Loading).
+        private static CadPluginResult InSession(CadCommandSession session, Func<CadPluginResult> load)
+        {
+            CadCommandSession was = CadCodeHost.Loading;
+            CadCodeHost.Loading = session;
+
+            try
+            {
+                return load();
+            }
+            finally
+            {
+                CadCodeHost.Loading = was;
             }
         }
 

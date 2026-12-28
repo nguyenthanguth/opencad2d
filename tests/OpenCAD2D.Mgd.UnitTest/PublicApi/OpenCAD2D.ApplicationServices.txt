@@ -1,0 +1,128 @@
+public abstract class OpenCAD2D.ApplicationServices.Application : OpenCAD2D.ApplicationServices.Core.Application
+public sealed class OpenCAD2D.ApplicationServices.Document
+    public OpenCAD2D.DatabaseServices.Database Database { get; }
+    public OpenCAD2D.EditorInput.Editor Editor { get; }
+    public OpenCAD2D.ApplicationServices.DocumentLock LockDocument()
+    public string Name { get; }
+    public OpenCAD2D.ApplicationServices.TransactionManager TransactionManager { get; }
+public sealed class OpenCAD2D.ApplicationServices.DocumentCollection : System.MarshalByRefObject
+    public OpenCAD2D.ApplicationServices.Document MdiActiveDocument { get; }
+public sealed class OpenCAD2D.ApplicationServices.DocumentLock : System.IDisposable
+    public void Dispose()
+public enum OpenCAD2D.ApplicationServices.DocumentLockMode : int
+    None = 0
+    AutoWrite = 1
+    NotLocked = 2
+    Write = 4
+    ProtectedAutoWrite = 20
+    Read = 32
+    ExclusiveWrite = 64
+public enum OpenCAD2D.ApplicationServices.DocumentSaveFormat : int
+    Unknown = -1
+    R12Dxf = 1
+    R13Dwg = 4
+    R13Dxf = 5
+    R14Dwg = 8
+    R14Dxf = 9
+    R2000Dwg = 12
+    R2000Dxf = 13
+    R2000Template = 14
+    R2000Standard = 15
+    R2000Xml = 16
+    R2004Dwg = 24
+    R2004Dxf = 25
+    R2004Template = 26
+    R2004Standard = 27
+    R2007Dwg = 36
+    R2007Dxf = 37
+    R2007Template = 38
+    R2007Standard = 39
+    R2010Dwg = 48
+    R2010Dxf = 49
+    R2010Template = 50
+    R2010Standard = 51
+    R2013Dwg = 60
+    R2013Dxf = 61
+    R2013Template = 62
+    R2013Standard = 63
+    R2018Dwg = 64
+    R2018Dxf = 65
+    R2018Template = 66
+    R2018Standard = 67
+    Native = 64
+public class OpenCAD2D.ApplicationServices.InplaceTextEditor
+public enum OpenCAD2D.ApplicationServices.InplaceTextEditor.TextUndoType : int
+    UndoTyping = 1
+    UndoBoldOn = 2
+    UndoBoldOff = 3
+    UndoItalicOn = 4
+    UndoItalicOff = 5
+    UndoUnderlineOn = 6
+    UndoUnderlineOff = 7
+    UndoOverlineOn = 8
+    UndoOverlineOff = 9
+    UndoFont = 10
+    UndoHeight = 11
+    UndoColor = 12
+    UndoObliqueAngle = 13
+    UndoWidthScale = 14
+    UndoTrackingFactor = 15
+    UndoLanguage = 16
+    UndoBackspace = 17
+    UndoDelete = 18
+    UndoPaste = 19
+    UndoCut = 20
+    UndoStack = 21
+    UndoUnstack = 22
+    UndoStackProperties = 23
+    UndoFieldInsert = 24
+    UndoFieldConvert = 25
+    UndoFieldUpdate = 26
+    UndoSymbolInsert = 27
+    UndoAutoField = 28
+    UndoAutoStack = 29
+    UndoAutoSymbol = 30
+    UndoAutoDTextEscape = 31
+    UndoAutoMifOrCif = 32
+    UndoAutoDimension = 33
+    UndoAutoDimBreak = 34
+    UndoAutoSpell = 35
+    UndoStyle = 36
+    UndoAttachment = 37
+    UndoChangeCase = 38
+    UndoImportText = 39
+    UndoCombineParagraphs = 40
+    UndoRemoveCharFormatting = 41
+    UndoRemoveParaFormatting = 42
+    UndoRemoveAllFormatting = 43
+    UndoReplaceAll = 44
+    UndoReplace = 45
+    UndoParagraphAttributes = 46
+    UndoSetDefinedWidth = 47
+    UndoSetDefinedHeight = 48
+    UndoCharAttributes = 49
+    UndoWipeout = 50
+    UndoDimensionInsert = 51
+    UndoDimBreakInsert = 52
+    UndoCustomConvert = 53
+    UndoDeleteAndMoveSelection = 54
+    UndoParagraphNumbering = 55
+    UndoCursorAttributes = 56
+    UndoColumns = 57
+    UndoAnnoState = 58
+    UndoDimensionTweak = 59
+    UndoDimensionSymbol = 60
+    UndoDimensionTemplate = 61
+public class OpenCAD2D.ApplicationServices.InplaceTextEditorSettings
+[Flags]
+public enum OpenCAD2D.ApplicationServices.InplaceTextEditorSettings.EditFlags : int
+    ForceOpaqueBackground = 1
+    SelectAll = 2
+    CursorAtEnd = 4
+public enum OpenCAD2D.ApplicationServices.InplaceTextEditorSettings.EntityType : int
+    Default = 0
+    TableCell = 1
+    MultiAttribute = 2
+public sealed class OpenCAD2D.ApplicationServices.TransactionManager : OpenCAD2D.DatabaseServices.TransactionManager
+    public OpenCAD2D.DatabaseServices.Transaction StartTransaction()
+    public virtual OpenCAD2D.DatabaseServices.Transaction TopTransaction { get; }

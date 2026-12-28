@@ -1,0 +1,5 @@
+public class OpenCAD2D.LayerManager.LayerFilter
+public enum OpenCAD2D.LayerManager.LayerFilter.DialogResult : int
+    OK = 0
+    Cancel = 1
+    UseDefault = 2

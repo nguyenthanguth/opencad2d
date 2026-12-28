@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.Wpf
@@ -98,7 +99,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets or sets the tile of the preview picked, by its place in <see cref="Preview"/>: the one Change view to sets, framed
-        /// in the accent. Clicking a tile picks it.
+        /// in the accent. Clicking a tile picks it. A standard configuration starts at its top left tile, as AutoCAD 2021's
+        /// dialog does, whichever tile it leaves current.
         /// </summary>
         public int PickedTile
         {
@@ -400,15 +402,39 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(Names));
         }
 
-        /// <summary>The preview changed: the views given to its tiles are dropped, the first tile picked.</summary>
+        /// <summary>The preview changed: the views given to its tiles are dropped, the top left tile of a configuration picked.</summary>
         private void PreviewChanged()
         {
             _tileViews.Clear();
-            _picked = 0;
+            _picked = TopLeftTile();
             Raise(nameof(Preview));
             Raise(nameof(PreviewLabels));
             Raise(nameof(PickedTile));
             Raise(nameof(ChangeViewTo));
+        }
+
+        /// <summary>The place in <see cref="Preview"/> of the top left tile of the configuration picked; 0 for none.</summary>
+        private int TopLeftTile()
+        {
+            int count = IsNamedTab ? 0 : CadTiledViewports.PiecesOf(Configuration)?.Count ?? 0;
+            IReadOnlyList<DisplayBox> tiles = Preview;
+            int found = 0;
+
+            // The tiles of a configuration come first, those left as they were after them.
+            for (int i = 1; i < count; i++)
+            {
+                double higher = tiles[i].MaxY - tiles[found].MaxY;
+
+                if (
+                    higher > Tolerance.Default.EqualPoint
+                    || (higher > -Tolerance.Default.EqualPoint && tiles[i].MinX < tiles[found].MinX)
+                )
+                {
+                    found = i;
+                }
+            }
+
+            return found;
         }
 
         private static DisplayBox Box(CadTiledViewport t) => new DisplayBox(t.Left, t.Bottom, t.Right, t.Top);

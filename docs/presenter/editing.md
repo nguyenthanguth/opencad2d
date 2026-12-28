@@ -1698,8 +1698,10 @@ AutoCAD gives (5, 2, 4, 3 from one viewport). The first prompt of -VPORTS takes 
 the View tab's list can start them as `-VPORTS 4Right` and `-VPORTS 4Left`, the whole display re-tiled in one undo step, which
 Redo brings back with the middle tile current. Each item of that list runs `-VPORTS SI` first, as the macro does (so Two: Vertical
 from Four: Equal gives two tiles), the two one undo step; typed -VPORTS 2, 3 and 4 split the current viewport, as AutoCAD's
-command does. The Viewports dialog's Four: Right and Four: Left are as they were (the large half current, the other half in
-three), which awaits a check in AutoCAD's own dialog: its code is separate from the macro's. SIngle keeps the
+command does. The Viewports dialog's Four: Right and Four: Left are laid out as the macro's, as AutoCAD 2021's dialog lays them: the large
+tile three quarters wide (Right: on the left), the three others on the side named, the top one of them current. The dialog's
+preview starts at the top left tile of a configuration, which Change view to then sets, whichever tile OK leaves current:
+Three: Right leaves the large tile on the right current and gives the view chosen first to the top left one. SIngle keeps the
 current viewport alone (nothing where it is alone already); Save asks `Enter name for new viewport configuration or [?]:`
 and, for a name in use, `Viewport configuration "A" already exists.  Replace it? <N>`; Restore asks `Enter name of viewport
 configuration to restore or [?]:` and says `Cannot find viewport configuration "NOPE".` before asking again; Delete takes
@@ -4806,7 +4808,11 @@ errors) with a plain block reference where the DXF has an array.
 ### Parametric constraints
 
 The Parametric tab of AutoCAD 2021, for the objects a small solver can move: lines, circles, arcs, segments of light
-polylines, ellipses, texts, mtexts and splines, drawn in the plane of the world's XY. A constraint is applied by moving the objects
+polylines, ellipses, texts, mtexts and splines, drawn in the plane of the world's XY. They are saved in the records
+AutoCAD 2021 writes: an elliptical arc with its start and end, a text with its point and the line of its words, a spline
+with its knots and a point for each control point. The one point a constraint ties of a text is its alignment point where
+it is justified and its start where it is not, as AutoCAD 2021 ties it, and a text tied by that point alone keeps its angle
+where it is moved. A constraint is applied by moving the objects
 to meet it, the one picked first held and the others moved to it, and is one undo step; where no place meets it with the
 constraints already there nothing changes and the history says `Constraints cannot be satisfied.`, and a constraint the others
 already imply is refused as over-constraining (AutoCAD's console says nothing for these). The same constraint asked again on
@@ -4859,7 +4865,11 @@ GCPERPENDICULAR 90 degrees counterclockwise of it, about the end picked, as Auto
 (200, 180) picked near its start and made level ends at (280, 100). The major axis of an ellipse and the baseline of a text
 turn the same way. GCHORIZONTAL and GCVERTICAL take along what is joined to the end that moves. Where that is the
 line's end, what is joined there turns round with the line as one body, and a neighbour that is level, upright or equal
-moves with the joint and keeps its way; in a closed figure of lines only the line itself is turned. Where it is the line's
+moves with the joint and keeps its way, with all that hangs on it; in a closed figure of lines only the line itself is
+turned. A circle that only GCTANGENT ties to the line turns with it, its radius kept. Where GCFIX holds an object further
+along the chain, what stands before it goes with the joint the way it ran and only the fixed one gives way. A rectangle of
+lines whose upright side is asked to be level (or a level one upright) is refused with `Constraints cannot be satisfied.`:
+no answer keeps its corners, and AutoCAD 2021 brings its lines to points there. Where it is the line's
 start, what is joined there moves bodily with the joint: of two lines from (0, 0) to (60, 25) and to (-20, 70), the first
 made level about (60, 25) takes the second to (-25, 95). Of two segments of one polyline
 made parallel or perpendicular the first stands: the second turns about its start, or, where it runs into the first, its
@@ -4870,7 +4880,9 @@ sectors hold the value.
 **One of tied objects edited.** ROTATE, SCALE and MOVE of one of them leave what was rotated at the start it was put
 (at its end where it was rotated about its start), turn it back where its own GCHORIZONTAL or GCVERTICAL asks, and move
 every other line bodily, its direction kept, as AutoCAD 2021: a level line 80 long joined to an upright one 50 long,
-rotated by 40 degrees, is still level and 80 long. What is parallel or perpendicular to what was rotated turns to it about
+rotated by 40 degrees, is still level and 80 long. A line a dimension holds at 80 and SCALE takes by 1.5 about its start
+(20, 20) goes to (60, 20) - (140, 20). Where STRETCH takes the corner of two lines that GCEQUAL or GCPERPENDICULAR ties,
+the other end of the line named second gives way. What is parallel or perpendicular to what was rotated turns to it about
 its own start. A circle or an arc and a line tangent to it stay on the sides of each other they have after the edit.
 
 **Constraint bars.** A bar of small icons stands by each object whose bar is shown, one icon for each geometric constraint on it
@@ -6566,7 +6578,8 @@ so with END, an aperture of 1.3 and a line from (0, 0) to (100, 0), 60,1 is (100
 the line `No Endpoint found for specified point.` is written (`Midpoint`, `Center`, `Quadrant`, `Node`, `Insert`, `Perpendicular`,
 `Intersection`, and no name for NEArest, TANgent, GCEnter, APParent, EXTension and PARallel: `No found for specified point.`),
 then the words of the prompt, `Invalid point.` or `Point or option keyword required.`, or `*Invalid selection*` and the options
-at "Select objects:" and at a prompt for one object, and the prompt is asked again, the override spent. The corner of a window
+at "Select objects:" and at a prompt for one object, and the prompt is asked again, the override spent. A click for a point
+on nothing is refused the same way, as AutoCAD 2021's window refuses it. The corner of a window
 and the point of a fence or a polygon are snapped the same way, typed or clicked (a click that starts or ends the implied
 window takes the snap `END` or the menu chose); where nothing is found there the words are `Invalid window specification.`
 (the first corner asked again, the opposite corner of the implied window asked as it was) or `Invalid response.` (the same

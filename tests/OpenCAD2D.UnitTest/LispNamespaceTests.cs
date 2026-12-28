@@ -113,8 +113,9 @@ namespace OpenCAD2D.UnitTest
             two.Run("(setq ghnsk 10)");
             one.Run("(vl-bb-set 'ghnsf (lambda (x / y) (setq y (* x 2)) (+ y ghnsk)))");
 
-            Expect(one, "(apply (vl-bb-ref 'ghnsf) '(4))", "9");
-            Expect(two, "(apply (vl-bb-ref 'ghnsf) '(4))", "18");
+            // AutoCAD 2021 (c58) takes no function value for apply; the list it stands in front of calls it.
+            Expect(one, "((vl-bb-ref 'ghnsf) 4)", "9");
+            Expect(two, "((vl-bb-ref 'ghnsf) 4)", "18");
             Expect(two, "(type (vl-bb-ref 'ghnsf))", "SUBR");
             Expect(two, "(boundp 'y)", "nil");
         }
@@ -127,7 +128,8 @@ namespace OpenCAD2D.UnitTest
 
             one.Run("(vl-bb-set 'ghnsb car)");
 
-            Expect(two, "(apply (vl-bb-ref 'ghnsb) '((7 8)))", "7");
+            // AutoCAD 2021 (c58) takes no function value for apply; the list it stands in front of calls it.
+            Expect(two, "((vl-bb-ref 'ghnsb) '(7 8))", "7");
         }
 
         [Fact]

@@ -576,7 +576,11 @@ namespace OpenCAD2D
                 CancelLisp();
             }
 
-            EscapeAll();
+            if (!EndCommands(CadEndReason.NextCommand))
+            {
+                RunAfterCode(() => Start(typed, tool));
+                return true;
+            }
 
             string raw = (typed ?? string.Empty).Trim();
             Write("Command: " + raw);
@@ -1180,6 +1184,9 @@ namespace OpenCAD2D
             }
 
             ReleaseLispHold();
+            // A layout tab, a save and a closing end the commands for good: what that set for a tool's code is over once
+            // another command starts.
+            _ending = null;
             Document.EnsureReferenceStyles();
             _stepBeforeCommand = Document.LastStep;
             _previousBeforeCommand = _previous;
@@ -1206,6 +1213,11 @@ namespace OpenCAD2D
         {
             try
             {
+                if (!command.AsksOnly)
+                {
+                    Document.KeepLeftOpen();
+                }
+
                 _body = command.Body(_context).GetEnumerator();
             }
             catch (Exception exception)
@@ -1518,7 +1530,7 @@ namespace OpenCAD2D
             // A command at work for a program takes nothing typed: only Esc ends it.
             if (Prompt != null && Prompt.IsWaiting)
             {
-                return false;
+                return KeptForCode(() => Feed(text));
             }
 
             // grread takes the text as the keys of a line typed, whatever it looks like.
@@ -2247,6 +2259,7 @@ namespace OpenCAD2D
 
             if (Prompt.IsWaiting)
             {
+                KeptForCode(Enter);
                 return;
             }
 
@@ -2341,7 +2354,14 @@ namespace OpenCAD2D
             // the command with command: Esc cancels the routine then, as before.
             CadPrompt asking = _option != null ? _asked : Prompt;
 
-            if (asking != null && asking.ReturnsOnEscape && _modifiers.Count == 0 && !RunsForLisp && !IsLispWaiting)
+            if (
+                asking != null
+                && asking.ReturnsOnEscape
+                && !(asking.IsAskedByCode && _ending != null)
+                && _modifiers.Count == 0
+                && !RunsForLisp
+                && !IsLispWaiting
+            )
             {
                 if (asking.Kind == CadPromptKind.Selection)
                 {
@@ -2355,21 +2375,6 @@ namespace OpenCAD2D
             }
 
             Finish(CadCommandOutcome.Cancelled);
-        }
-
-        /// <summary>
-        /// Esc until no command runs, as AutoCAD's <c>^C^C</c> gets out of a nested state. One Esc ends only the form of AutoLISP
-        /// that waits at another command's prompt and puts that command back; the command then gets its own Esc, its
-        /// <c>*Cancel*</c> and the close of its undo step, rather than being overwritten by the next one. The loop is bounded: five
-        /// commands of transparent nesting and a form waiting each take one Esc. For a program that cancels what runs, where a
-        /// single <see cref="Escape"/> is not enough: Esc at a nested prompt of -LAYER goes back to its option prompt, as in AutoCAD.
-        /// </summary>
-        internal void EscapeAll()
-        {
-            for (int guard = 0; guard < 16 && (IsRunning || _lispText != null); guard++)
-            {
-                Escape();
-            }
         }
 
         /// <summary>Writes a line into the history.</summary>
@@ -3566,12 +3571,16 @@ namespace OpenCAD2D
         private bool TryDirectDistance(string typed, out GeoPoint2 from, out double distance)
         {
             // With no base point, SETVAR's point and AutoLISP getpoint take a number as a distance from the last point,
-            // as AutoCAD 2021 does. An argument of AutoLISP's command is a number, not a distance towards a cursor it has
-            // not got (q2); initget bit 128 on getpoint/getcorner also takes a plain number as arbitrary text.
-            GeoPoint2? measured = Prompt.BasePoint ?? (Prompt.FromLastPoint ? LastPoint : (GeoPoint2?)null);
+            // as AutoCAD 2021 does. A number AutoLISP's command gives is a distance too where there is a cursor, at the
+            // first point as well; with none it is no point (q2: a console where nothing was zoomed), and where it may be a
+            // value of the prompt's own (a scale, a height) it stays one. initget bit 128 on getpoint/getcorner also takes
+            // a plain number as arbitrary text.
+            bool argument = _lispFeeding && (Cursor == null || Prompt.AcceptsText);
+            GeoPoint2? measured = Prompt.BasePoint
+                ?? (Prompt.FromLastPoint || _lispFeeding ? LastPoint : (GeoPoint2?)null);
 
             if (
-                !_lispFeeding
+                !argument
                 && !(ReferenceEquals(Prompt, _lispAskPrompt) && Prompt.AcceptsText)
                 && measured != null
                 && TryLength(typed, out distance)
@@ -3709,6 +3718,8 @@ namespace OpenCAD2D
 
         private void Advance()
         {
+            _ownerThread = Environment.CurrentManagedThreadId;
+
             // The prompt still set is the one this answers, unless the body is just starting.
             bool starting = _firstAdvance;
             _firstAdvance = false;
@@ -3869,7 +3880,7 @@ namespace OpenCAD2D
                 Write("*Error* " + exception.Message);
             }
 
-            if (_grouped && !SharesGroup)
+            if (_grouped && !SharesGroup && Current?.KeepsWorkWhenItFails != true)
             {
                 Document.CancelGroup();
                 _grouped = false;
@@ -4465,7 +4476,12 @@ namespace OpenCAD2D
                     _scriptStepRefused = false;
 
                     // As typed, a blank between words is not an Enter, and a word refused leaves the rest to be fed.
-                    bool accepted = (asTyped && length == 0) || FeedTyped(rest.Substring(0, length));
+                    bool accepted;
+
+                    using (line.Substring(at + length).Trim().Length > 0 ? FeedingMore() : null)
+                    {
+                        accepted = (asTyped && length == 0) || FeedTyped(rest.Substring(0, length));
+                    }
 
                     if (!accepted || (!asTyped && _scriptStepRefused))
                     {

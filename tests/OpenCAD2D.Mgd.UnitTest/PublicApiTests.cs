@@ -7,13 +7,14 @@ using Xunit;
 namespace OpenCAD2D.Mgd.UnitTest
 {
     /// <summary>
-    /// The public surface of OpenCAD2D.Mgd against PublicApi.txt, so that no public member goes or changes unseen. After a
-    /// change that is meant, write the file again with <c>OpenCAD2D.MgdNames api</c> and read the difference.
+    /// The public surface of OpenCAD2D.Mgd against the files of PublicApi, one a namespace, so that no public member goes or
+    /// changes unseen. After a change that is meant, write them again with <c>OpenCAD2D.MgdNames api</c> and read the
+    /// difference.
     /// </summary>
     public sealed class PublicApiTests
     {
         [Fact]
-        public void TheExportedTypes_AreAsPublicApiTxtHasThem()
+        public void TheExportedTypes_AreAsTheFilesOfPublicApiHaveThem()
         {
             string approved = Path.Combine(
                 GeneratedTests.Library,
@@ -21,26 +22,37 @@ namespace OpenCAD2D.Mgd.UnitTest
                 "..",
                 "tests",
                 "OpenCAD2D.Mgd.UnitTest",
-                "PublicApi.txt"
+                "PublicApi"
             );
-            string now = Surface.Write(
+            var now = Surface.WriteByNamespace(
                 typeof(Runtime.ErrorStatus).Assembly.GetExportedTypes().Select(Surface.Describe)
             );
 
-            string[] before = File.Exists(approved) ? File.ReadAllText(approved).Split('\n') : Array.Empty<string>();
-            string[] after = now.Split('\n');
-            if (!before.SequenceEqual(after))
+            Assert.Equal(
+                now.Keys,
+                Directory.GetFiles(approved).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal)
+            );
+
+            foreach ((string name, string text) in now)
             {
-                string written = Path.Combine(AppContext.BaseDirectory, "PublicApi.actual.txt");
-                File.WriteAllText(written, now);
-                Assert.Fail(
-                    "The public surface is not that of PublicApi.txt. Gone: "
-                        + string.Join(" | ", before.Except(after).Take(10))
-                        + ". New: "
-                        + string.Join(" | ", after.Except(before).Take(10))
-                        + ". The whole of it is in "
-                        + written
-                );
+                string[] before = File.ReadAllText(Path.Combine(approved, name)).Split('\n');
+                string[] after = text.Split('\n');
+
+                if (!before.SequenceEqual(after))
+                {
+                    string written = Path.Combine(AppContext.BaseDirectory, "PublicApi.actual." + name);
+                    File.WriteAllText(written, text);
+                    Assert.Fail(
+                        "The public surface is not that of PublicApi/"
+                            + name
+                            + ". Gone: "
+                            + string.Join(" | ", before.Except(after).Take(10))
+                            + ". New: "
+                            + string.Join(" | ", after.Except(before).Take(10))
+                            + ". The whole of it is in "
+                            + written
+                    );
+                }
             }
         }
     }
