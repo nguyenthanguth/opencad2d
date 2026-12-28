@@ -888,10 +888,14 @@ does.
 Properties or `entmod`, the end of the leader and its hook line are made again from it, in the same undo step and at every
 annotation scale, as AutoCAD 2021 does; the arrow and the vertices between stay. Words with their point at (20.625, 20) and a
 gap of 0.625 hold the end at (20, 20); moved left of the vertex before, they are held by their right edge, the leader's end
-on their right. A frame is met at its left or right edge; a block keeps the offset of the end from its insertion point. The
+on their right. Words above the line (DIMTAD not 0) are met a gap under the bottom of the edge next to the leader, however
+they are attached: words 2.5 high held by their top left at (20.625, 20.625) end it at (20, 17.5); changing sides, they keep
+their place along the line. A frame is met at its left or right edge; a block keeps the offset of the end from its insertion point. The
 hook line stands where the last segment is more than 15 degrees off the direction of the note. A leader moved alone stays
 where it is put until its note is next changed. A leader whose note is erased or exploded, or left behind by a copy, points
-to none and loses its hook line. `setpropertyvalue` takes `DimensionStyle` for a LEADER and a TOLERANCE.
+to none and loses its hook line; so does one whose note CHSPACE takes to another space, whether the leader goes too or not.
+A level last segment that is no hook line, as through (0, 0), (8, 20) and (20, 20) in a DWG, is a vertex like any other and
+stays. `setpropertyvalue` takes `DimensionStyle` for a LEADER and a TOLERANCE.
 
 In OFFSET Multiple each offset is of the object picked, as many distances from it as picks have gone to that side: a circle of
 100 offset by 10 outside, outside, inside and outside gives 110, 120, 90 and 130, and a spline that comes apart is offset at
@@ -4190,8 +4194,10 @@ such form closes the group and is a step by itself, which U and REDO write as `(
 Control One, which keeps no group, the form's own step is written so. A command that changes something closes the group
 and is one step with it: after a `c:TE` of DIST, CIRCLE is taken back by one U, written `CIRCLE GROUP TE`. An unknown
 command closes it too, so that `UNDO 3` goes on past it. A typed routine that runs no command names the next step: after a
-`c:TN` of `(princ)`, ID is written `TN`. `'_.REDRAW` and `'_.ZOOM` typed at the Command prompt are steps written
-`'.REDRAW` and `'.ZOOM`; typed inside a command, REDRAW is no step. A second
+`c:TN` of `(princ)`, ID is written `TN`; a routine cancelled with Esc before it ran a command names it too, and one
+cancelled after a command of its own closes its group, so that the next command stands alone. `'_.REDRAW`, `'_.ZOOM` and
+`'_.-PAN` typed at the Command prompt are steps written `'.REDRAW`, `'.ZOOM` and `'.-PAN`; typed inside a command, REDRAW
+is no step. A second
 BEgin closes the group open and starts a new
 one; End with no group open says nothing. Control asks `Enter an UNDO control option [All/None/One/Combine/Layer] <All>:`:
 None turns U off (`U command disabled.  Use UNDO command to turn it on`), REDO off (`REDO command disabled. Use UNDO C to

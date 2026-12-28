@@ -7,19 +7,23 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
 and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A
 leader whose note is erased, exploded or left behind by a copy loses its hook line as well. A leader made to a block now
-writes how far its end stands from the block's insertion point (212).
+writes how far its end stands from the block's insertion point (212). Words above the line (DIMTAD not 0) are met under
+their bottom line, however they are attached. CHSPACE of a note lets its leader go. A level last segment the user drew,
+as in a leader of a DWG with no hook line, is kept.
 
 **NEW.** `setpropertyvalue` sets `DimensionStyle` of a LEADER and a TOLERANCE.
 
 **CHANGED.** The words of undo steps follow AutoCAD 2021: a command a typed form runs that changes something is
 `(Lisp Expression) GROUP`; a command that changes something after an open group is one step with it (`CIRCLE GROUP TE`); a
-typed routine that runs no command names the next step; an unknown command closes the open group.
+typed routine that runs no command names the next step, one cancelled with Esc too; an unknown command closes the open
+group.
 
-**CHANGED.** `'REDRAW` runs transparently; `'_.REDRAW` and `'_.ZOOM` typed at the Command prompt are steps written
-`'.REDRAW` and `'.ZOOM`.
+**CHANGED.** `'REDRAW` and `'REDRAWALL` run transparently; `'_.REDRAW`, `'_.ZOOM` and `'_.-PAN` typed at the Command
+prompt are steps written `'.REDRAW`, `'.ZOOM` and `'.-PAN`.
 
 **CHANGED.** BCLOSE with Discard that keeps other changes no longer reads the entities of the spaces: in a drawing with
 200,000 lines, the block is put back in a tenth of a second where that took over half a second.
+
 **FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
 of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,
 arc or polyline arc that a tilted or unevenly scaled reference shows as an ellipse has CEN; an ellipse in an unevenly scaled

@@ -131,8 +131,9 @@ namespace OpenCAD2D.UnitTest
             Run(s, "(command \"LINE\" \"0,0\" \"10,0\" \"\")");
             Run(s, "U");
 
-            // Not the routine's name: a form's command is "(Lisp Expression) GROUP", as AutoCAD 2021 writes it (c41).
-            Assert.Equal("(Lisp Expression) GROUP", s.History.Last().Trim());
+            // As AutoCAD 2021 writes it (its console, review of c41): a routine cancelled before it ran a command names the next
+            // step, a form's command too.
+            Assert.Equal("MYCMD GROUP", s.History.Last().Trim());
         }
 
         #endregion

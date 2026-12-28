@@ -96,8 +96,16 @@ namespace OpenCAD2D
             leader.PointToNone();
             var points = Enumerable.Range(0, leader.NumVertices).Select(leader.VertexAt).ToList();
 
+            double ratio = leader.Dimscale > 0.0 ? leader.Dimscale : 1.0;
+
+            if (CadAnnotativeLeaders.IsSized(leader))
+            {
+                DxfAnnotationScale shown = CadAnnotativeLeaders.Scales(leader).FirstOrDefault(c => c.IsDefault)?.Scale;
+                ratio = shown == null ? 1.0 : DisplayBuilder.ScaleRatioOf(shown);
+            }
+
             // A leader of a DWG of AutoCAD's lists no end of its hook line: its flag alone says there is one.
-            if (HasHook(leader, points))
+            if (HasHook(leader, points, leader.Dimasz * ratio))
             {
                 points.RemoveAt(points.Count - 2);
                 CadAnnotativeLeaders.SetVertices(leader, points);
@@ -116,6 +124,13 @@ namespace OpenCAD2D
 
             // 1 where the words run on from the point along the direction, -1 where they end at it, 0 about it.
             internal int Runs;
+
+            // How far the bottom of the words lies below the point.
+            internal double Below;
+
+            /// <summary>The bottom of the words at their edge next to the leader: the right one where they stand left.</summary>
+            internal GeoPoint3 Corner(bool left, GeoVector3 up) =>
+                Anchor + Direction * ((Runs + (left ? 1 : -1)) * Width / 2.0) - up * Below;
         }
 
         /// <summary>The sizes of a leader in the drawing's units at one scale.</summary>
@@ -155,7 +170,7 @@ namespace OpenCAD2D
             bool wasLeft = leader.Item.File.ValueOf(leader.Item, 74)?.Trim() == "1";
             var record = Enumerable.Range(0, leader.NumVertices).Select(leader.VertexAt).ToList();
             var core = new List<GeoPoint3>(record);
-            bool listed = HasHook(leader, core);
+            bool listed = HasHook(leader, core, leader.Dimasz * ratio);
 
             if (listed)
             {
@@ -206,10 +221,17 @@ namespace OpenCAD2D
 
             if (moved || sized || left != wasLeft || (horizontal - Horizontal(leader)).Length > 1e-9)
             {
-                // The words are held by the edge next to the leader once they change sides, as AutoCAD 2021 turns them about.
+                // The words are held by the column next to the leader once they change sides, as AutoCAD 2021 turns them about;
+                // words above the line keep their place along it, held by that corner of their bottom line.
                 if (left != wasLeft && note is DxfMText words)
                 {
+                    GeoPoint3 corner = stands.Corner(left, leader.Normal.CrossProduct(stands.Direction));
                     words.Attachment = Turned(words.Attachment, left);
+
+                    if (SizesOf(leader, ratio).Above)
+                    {
+                        words.Location = corner;
+                    }
                 }
 
                 CadAnnotativeLeaders.SetVertices(leader, points);
@@ -304,14 +326,14 @@ namespace OpenCAD2D
                 GeoPoint3 middle = stands.Anchor + along * (stands.Runs * stands.Width / 2.0);
                 left = Side(previous.GetVectorTo(middle).DotProduct(along), wasLeft);
 
-                // A frame is held by its left edge and meets the end with the edge next to it; words keep their point.
-                end =
-                    note is DxfMText
-                        ? stands.Anchor
-                            + offset
-                            + along * (left ? sizes.Gap : -sizes.Gap)
-                            - up * (sizes.Above ? sizes.Gap : 0.0)
-                        : stands.Anchor + offset + along * (left ? stands.Width : 0.0);
+                // A frame is held by its left edge and meets the end with the edge next to it. Words on the line meet it at
+                // their point; above it, under the bottom of the edge next to the leader, however they are attached (AutoCAD
+                // 2021: words 2.5 high held by their top left at (20.625, 20.625) end the leader at (20, 17.5)).
+                end = !(note is DxfMText)
+                    ? stands.Anchor + offset + along * (left ? stands.Width : 0.0)
+                    : (sizes.Above ? stands.Corner(left, up) - up * sizes.Gap : stands.Anchor)
+                        + offset
+                        + along * (left ? sizes.Gap : -sizes.Gap);
             }
 
             var points = new List<GeoPoint3>(core);
@@ -335,13 +357,9 @@ namespace OpenCAD2D
         private static bool Side(double along, bool wasLeft) =>
             along < -Tolerance.Default.EqualPoint || (along <= Tolerance.Default.EqualPoint && wasLeft);
 
-        private static DxfAttachmentPoint Turned(DxfAttachmentPoint attachment, bool left)
-        {
-            int column = ((int)attachment - 1) % 3;
-            return left && column == 0 ? (DxfAttachmentPoint)((int)attachment + 2)
-                : !left && column == 2 ? (DxfAttachmentPoint)((int)attachment - 2)
-                : attachment;
-        }
+        // The same row, in the column next to the leader: the right one for words left of it.
+        private static DxfAttachmentPoint Turned(DxfAttachmentPoint attachment, bool left) =>
+            (DxfAttachmentPoint)(((int)attachment - 1) / 3 * 3 + (left ? 3 : 1));
 
         private static bool TryStands(
             DxfEntity note,
@@ -374,6 +392,8 @@ namespace OpenCAD2D
                         column == 0 ? 1
                         : column == 2 ? -1
                         : 0;
+                    // The bottom lies the whole height below a point of the top row, half below one of the middle row.
+                    stands.Below = stands.Height * (2 - ((int)at.Attachment - 1) / 3) / 2.0;
                     break;
                 }
 
@@ -409,16 +429,25 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>Whether the vertex before the end is that of a hook line: along the leader's horizontal.</summary>
-        private static bool HasHook(DxfLeader leader, List<GeoPoint3> points)
+        /// <summary>
+        /// Whether the vertex before the end is that of a hook line: the last segment runs along the leader's horizontal and the
+        /// record says it has one (75 of 1), or gives no 75 and the segment is as long as the arrow. A DWG read gives none for a
+        /// leader with no hook, whose level last segment, as through (0, 0), (8, 20) and (20, 20), is the user's own, which
+        /// AutoCAD 2021 keeps; and a leader of ours saved as DWG comes back with its hook line listed, as long as the arrow, and
+        /// no 75.
+        /// </summary>
+        private static bool HasHook(DxfLeader leader, List<GeoPoint3> points, double arrow)
         {
-            if (leader.IsSplined || !leader.HasHookLine || points.Count < 3)
+            string said = leader.Item.File.ValueOf(leader.Item, 75)?.Trim();
+
+            if (leader.IsSplined || !(said == null || said == "1") || points.Count < 3)
             {
                 return false;
             }
 
             GeoVector3 hook = points[points.Count - 2].GetVectorTo(points[points.Count - 1]);
-            return !(hook.CrossProduct(Horizontal(leader)).Length > Tolerance.Default.EqualPoint);
+            return !(hook.CrossProduct(Horizontal(leader)).Length > Tolerance.Default.EqualPoint)
+                && (said != null || Math.Abs(hook.Length - arrow) <= Tolerance.Default.EqualPoint);
         }
 
         /// <summary>A leader's horizontal direction (211), the world's X where it has none.</summary>
@@ -557,6 +586,35 @@ namespace OpenCAD2D
             }
 
             TieCopies(set);
+        }
+
+        /// <summary>
+        /// Lets go of the leaders of the annotations among objects taken to another space, as AutoCAD 2021's CHSPACE does
+        /// whether the leader goes too or stays: each points to none and loses its hook line, in the same undo step. A leader
+        /// taken alone stays tied, as AutoCAD 2021 leaves it.
+        /// </summary>
+        internal static void LetGoOfMoved(CadEditScope s, IReadOnlyList<DxfEntity> moved)
+        {
+            foreach (DxfEntity note in moved.Where(Annotates))
+            {
+                foreach (string reactor in note.GetPersistentReactorIds())
+                {
+                    if (
+                        s.Document.FindEntity(reactor) is DxfLeader leader
+                        && !leader.IsErased
+                        && string.Equals(leader.AnnotationHandle, note.Handle, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        LetGo(leader);
+                        s.Record(
+                            new CadEditRecord(CadEditRecordKind.Reshaped, leader.Handle)
+                            {
+                                Space = s.Document.FindSpace(leader.Handle)?.Name,
+                            }
+                        );
+                    }
+                }
+            }
         }
 
         /// <summary>

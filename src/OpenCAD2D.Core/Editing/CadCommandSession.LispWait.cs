@@ -50,6 +50,9 @@ namespace OpenCAD2D
         private string _namesNextStep;
         private bool _apostropheTyped;
 
+        // The view commands U names with the apostrophe they were typed with.
+        private static readonly string[] ViewCommands = { "PAN", "-PAN", "REDRAW", "REDRAWALL", "ZOOM" };
+
         // The value a form typed at a prompt ended with, which answers the prompt it interrupted; whether the evaluation began
         // at a command's prompt, so that its value is to answer it.
         private object _lispValue;
@@ -347,13 +350,9 @@ namespace OpenCAD2D
 
                 _namesNextStep = null;
             }
-            else if (
-                made
-                && _apostropheTyped
-                && (Current.Name == "REDRAW" || Current.Name == "ZOOM" || Current.Name == "PAN")
-            )
+            else if (made && _apostropheTyped && ViewCommands.Contains(Current.Name))
             {
-                // Typed with an apostrophe at the Command prompt: AutoCAD 2021 writes "'.REDRAW" and "'.ZOOM".
+                // Typed with an apostrophe at the Command prompt: AutoCAD 2021 writes "'.REDRAW", "'.ZOOM" and "'.-PAN".
                 last.Name = "'." + Current.Name;
             }
 
@@ -808,6 +807,20 @@ namespace OpenCAD2D
             // A routine the cancel ended is not told so again: the command line keeps what Esc made of the command.
             if (!result.IsWaiting)
             {
+                // AutoCAD 2021 closes the group of a routine cancelled, so the next command stands alone, U writing "LINE" then
+                // "GROUP CM"; one that ran no command names the next step, as one that ends by itself does ("MYCMD").
+                if (_routineName != null)
+                {
+                    if (_routineCommands == 0)
+                    {
+                        _namesNextStep = _routineName;
+                    }
+                    else
+                    {
+                        Document.GroupLeftOpen = null;
+                    }
+                }
+
                 _routineName = null;
                 RaiseLispEnds(result);
             }
