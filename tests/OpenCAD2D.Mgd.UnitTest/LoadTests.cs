@@ -10,7 +10,7 @@ using Xunit;
 namespace OpenCAD2D.Mgd.UnitTest
 {
     /// <summary>A tool loaded from its .dll by NETLOAD, unloaded and reloaded, as any plugin.</summary>
-    [Collection("tool threads")]
+    [Collection(DrawingCollection.Name)]
     public sealed class LoadTests : IDisposable
     {
         private readonly string _folder = Path.Combine(Path.GetTempPath(), "mgd-" + Guid.NewGuid().ToString("N"));

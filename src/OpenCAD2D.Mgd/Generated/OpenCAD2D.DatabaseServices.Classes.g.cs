@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using GeometryHelper.Dxf;
+using OpenCAD2D.Runtime;
 
 namespace OpenCAD2D.DatabaseServices
 {
@@ -15,537 +16,359 @@ namespace OpenCAD2D.DatabaseServices
         {
             [typeof(DxfAlignedDimension)] = new ObjectClass(
                 null,
-                "AcDbAlignedDimension",
-                "DIMENSION",
-                "AcDbDimension"
+                RXClasses.Named("AcDbAlignedDimension")
             ),
             [typeof(DxfAnnotationScale)] = new ObjectClass(
                 null,
-                "AcDbScale",
-                "SCALE",
-                "AcDbObjectContext"
+                RXClasses.Named("AcDbScale")
             ),
             [typeof(DxfArc)] = new ObjectClass(
                 null,
-                "AcDbArc",
-                "ARC",
-                "AcDbCurve"
+                RXClasses.Named("AcDbArc")
             ),
             [typeof(DxfArcDimension)] = new ObjectClass(
                 null,
-                "AcDbArcDimension",
-                "ARC_DIMENSION",
-                "AcDbDimension"
+                RXClasses.Named("AcDbArcDimension")
             ),
             [typeof(DxfAttributeDefinition)] = new ObjectClass(
                 null,
-                "AcDbAttributeDefinition",
-                "ATTDEF",
-                "AcDbText"
+                RXClasses.Named("AcDbAttributeDefinition")
             ),
             [typeof(DxfAttributeReference)] = new ObjectClass(
                 null,
-                "AcDbAttribute",
-                "ATTRIB",
-                "AcDbText"
+                RXClasses.Named("AcDbAttribute")
             ),
             [typeof(DxfBlockReference)] = new ObjectClass(
                 null,
-                "AcDbBlockReference",
-                "INSERT",
-                "AcDbEntity"
+                RXClasses.Named("AcDbBlockReference")
             ),
             [typeof(DxfBlockTable)] = new ObjectClass(
                 (database, handle) => new BlockTable(database, handle),
-                "AcDbBlockTable",
-                "TABLE",
-                "AcDbSymbolTable"
+                RXClasses.Named("AcDbBlockTable")
             ),
             [typeof(DxfBlockTableRecord)] = new ObjectClass(
                 (database, handle) => new BlockTableRecord(database, handle),
-                "AcDbBlockTableRecord",
-                "BLOCK_RECORD",
-                "AcDbSymbolTableRecord"
+                RXClasses.Named("AcDbBlockTableRecord")
             ),
             [typeof(DxfCircle)] = new ObjectClass(
                 (database, handle) => new Circle(database, handle),
-                "AcDbCircle",
-                "CIRCLE",
-                "AcDbCurve"
+                RXClasses.Named("AcDbCircle")
             ),
             [typeof(DxfCurve)] = new ObjectClass(
                 null,
-                "AcDbCurve",
-                null,
-                "AcDbEntity"
+                RXClasses.Named("AcDbCurve")
             ),
             [typeof(DxfDBDictionary)] = new ObjectClass(
                 null,
-                "AcDbDictionary",
-                "DICTIONARY",
-                "AcDbObject"
+                RXClasses.Named("AcDbDictionary")
             ),
             [typeof(DxfDBObject)] = new ObjectClass(
                 null,
-                "AcDbObject",
-                null,
-                "AcGiDrawable"
+                RXClasses.Named("AcDbObject")
             ),
             [typeof(DxfDBPoint)] = new ObjectClass(
                 (database, handle) => new DBPoint(database, handle),
-                "AcDbPoint",
-                "POINT",
-                "AcDbEntity"
+                RXClasses.Named("AcDbPoint")
             ),
             [typeof(DxfDBText)] = new ObjectClass(
                 (database, handle) => new DBText(database, handle),
-                "AcDbText",
-                "TEXT",
-                "AcDbEntity"
+                RXClasses.Named("AcDbText")
             ),
             [typeof(DxfDataLink)] = new ObjectClass(
                 null,
-                "AcDbDataLink",
-                "DATALINK",
-                "AcDbObject"
+                RXClasses.Named("AcDbDataLink")
             ),
             [typeof(DxfDiametricDimension)] = new ObjectClass(
                 null,
-                "AcDbDiametricDimension",
-                "DIMENSION",
-                "AcDbDimension"
+                RXClasses.Named("AcDbDiametricDimension")
             ),
             [typeof(DxfDimAssoc)] = new ObjectClass(
                 null,
-                "AcDbDimAssoc",
-                "DIMASSOC",
-                "AcDbObject"
+                RXClasses.Named("AcDbDimAssoc")
             ),
             [typeof(DxfDimStyleTable)] = new ObjectClass(
                 null,
-                "AcDbDimStyleTable",
-                "TABLE",
-                "AcDbSymbolTable"
+                RXClasses.Named("AcDbDimStyleTable")
             ),
             [typeof(DxfDimStyleTableRecord)] = new ObjectClass(
                 null,
-                "AcDbDimStyleTableRecord",
-                "DIMSTYLE",
-                "AcDbSymbolTableRecord"
+                RXClasses.Named("AcDbDimStyleTableRecord")
             ),
             [typeof(DxfDimension)] = new ObjectClass(
                 null,
-                "AcDbDimension",
-                null,
-                "AcDbEntity"
+                RXClasses.Named("AcDbDimension")
             ),
             [typeof(DxfDrawOrderTable)] = new ObjectClass(
                 null,
-                "AcDbSortentsTable",
-                "SORTENTSTABLE",
-                "AcDbObject"
+                RXClasses.Named("AcDbSortentsTable")
             ),
             [typeof(DxfEllipse)] = new ObjectClass(
                 null,
-                "AcDbEllipse",
-                "ELLIPSE",
-                "AcDbCurve"
+                RXClasses.Named("AcDbEllipse")
             ),
             [typeof(DxfEntity)] = new ObjectClass(
                 null,
-                "AcDbEntity",
-                null,
-                "AcDbObject"
+                RXClasses.Named("AcDbEntity")
             ),
             [typeof(DxfFace)] = new ObjectClass(
                 null,
-                "AcDbFace",
-                "3DFACE",
-                "AcDbEntity"
+                RXClasses.Named("AcDbFace")
             ),
             [typeof(DxfFaceRecord)] = new ObjectClass(
                 null,
-                "AcDbFaceRecord",
-                "VERTEX",
-                "AcDbVertex"
+                RXClasses.Named("AcDbFaceRecord")
             ),
             [typeof(DxfField)] = new ObjectClass(
                 null,
-                "AcDbField",
-                "FIELD",
-                "AcDbObject"
+                RXClasses.Named("AcDbField")
             ),
             [typeof(DxfGeoData)] = new ObjectClass(
                 null,
-                "AcDbGeoData",
-                "GEODATA",
-                "AcDbObject"
+                RXClasses.Named("AcDbGeoData")
             ),
             [typeof(DxfGroup)] = new ObjectClass(
                 null,
-                "AcDbGroup",
-                "GROUP",
-                "AcDbObject"
+                RXClasses.Named("AcDbGroup")
             ),
             [typeof(DxfHatch)] = new ObjectClass(
                 null,
-                "AcDbHatch",
-                "HATCH",
-                "AcDbEntity"
+                RXClasses.Named("AcDbHatch")
             ),
             [typeof(DxfHelix)] = new ObjectClass(
                 null,
-                "AcDbHelix",
-                "HELIX",
-                "AcDbSpline"
+                RXClasses.Named("AcDbHelix")
             ),
             [typeof(DxfLayerTable)] = new ObjectClass(
                 (database, handle) => new LayerTable(database, handle),
-                "AcDbLayerTable",
-                "TABLE",
-                "AcDbSymbolTable"
+                RXClasses.Named("AcDbLayerTable")
             ),
             [typeof(DxfLayerTableRecord)] = new ObjectClass(
                 (database, handle) => new LayerTableRecord(database, handle),
-                "AcDbLayerTableRecord",
-                "LAYER",
-                "AcDbSymbolTableRecord"
+                RXClasses.Named("AcDbLayerTableRecord")
             ),
             [typeof(DxfLayout)] = new ObjectClass(
                 null,
-                "AcDbLayout",
-                "LAYOUT",
-                "AcDbPlotSettings"
+                RXClasses.Named("AcDbLayout")
             ),
             [typeof(DxfLeader)] = new ObjectClass(
                 null,
-                "AcDbLeader",
-                "LEADER",
-                "AcDbCurve"
+                RXClasses.Named("AcDbLeader")
             ),
             [typeof(DxfLine)] = new ObjectClass(
                 (database, handle) => new Line(database, handle),
-                "AcDbLine",
-                "LINE",
-                "AcDbCurve"
+                RXClasses.Named("AcDbLine")
             ),
             [typeof(DxfLineAngularDimension2)] = new ObjectClass(
                 null,
-                "AcDb2LineAngularDimension",
-                "DIMENSION",
-                "AcDbDimension"
+                RXClasses.Named("AcDb2LineAngularDimension")
             ),
             [typeof(DxfLinetypeTable)] = new ObjectClass(
                 null,
-                "AcDbLinetypeTable",
-                "TABLE",
-                "AcDbSymbolTable"
+                RXClasses.Named("AcDbLinetypeTable")
             ),
             [typeof(DxfLinetypeTableRecord)] = new ObjectClass(
                 null,
-                "AcDbLinetypeTableRecord",
-                "LTYPE",
-                "AcDbSymbolTableRecord"
+                RXClasses.Named("AcDbLinetypeTableRecord")
             ),
             [typeof(DxfMInsertBlock)] = new ObjectClass(
                 null,
-                "AcDbMInsertBlock",
-                "INSERT",
-                "AcDbBlockReference"
+                RXClasses.Named("AcDbMInsertBlock")
             ),
             [typeof(DxfMLeader)] = new ObjectClass(
                 null,
-                "AcDbMLeader",
-                "MULTILEADER",
-                "AcDbEntity"
+                RXClasses.Named("AcDbMLeader")
             ),
             [typeof(DxfMLeaderStyle)] = new ObjectClass(
                 null,
-                "AcDbMLeaderStyle",
-                "MLEADERSTYLE",
-                "AcDbObject"
+                RXClasses.Named("AcDbMLeaderStyle")
             ),
             [typeof(DxfMText)] = new ObjectClass(
                 null,
-                "AcDbMText",
-                "MTEXT",
-                "AcDbEntity"
+                RXClasses.Named("AcDbMText")
             ),
             [typeof(DxfMlineStyle)] = new ObjectClass(
                 null,
-                "AcDbMlineStyle",
-                "MLINESTYLE",
-                "AcDbObject"
+                RXClasses.Named("AcDbMlineStyle")
             ),
             [typeof(DxfOle2Frame)] = new ObjectClass(
                 null,
-                "AcDbOle2Frame",
-                "OLE2FRAME",
-                "AcDbEntity"
+                RXClasses.Named("AcDbOle2Frame")
             ),
             [typeof(DxfOrdinateDimension)] = new ObjectClass(
                 null,
-                "AcDbOrdinateDimension",
-                "DIMENSION",
-                "AcDbDimension"
+                RXClasses.Named("AcDbOrdinateDimension")
             ),
             [typeof(DxfPdfDefinition)] = new ObjectClass(
                 null,
-                "AcDbPdfDefinition",
-                "PDFDEFINITION",
-                "AcDbUnderlayDefinition"
+                RXClasses.Named("AcDbPdfDefinition")
             ),
             [typeof(DxfPdfUnderlay)] = new ObjectClass(
                 null,
-                "AcDbPdfReference",
-                "PDFUNDERLAY",
-                "AcDbUnderlayReference"
+                RXClasses.Named("AcDbPdfReference")
             ),
             [typeof(DxfPlotSettings)] = new ObjectClass(
                 null,
-                "AcDbPlotSettings",
-                "PLOTSETTINGS",
-                "AcDbObject"
+                RXClasses.Named("AcDbPlotSettings")
             ),
             [typeof(DxfPoint3AngularDimension)] = new ObjectClass(
                 null,
-                "AcDb3PointAngularDimension",
-                "DIMENSION",
-                "AcDbDimension"
+                RXClasses.Named("AcDb3PointAngularDimension")
             ),
             [typeof(DxfPolyFaceMesh)] = new ObjectClass(
                 null,
-                "AcDbPolyFaceMesh",
-                "POLYLINE",
-                "AcDbEntity"
+                RXClasses.Named("AcDbPolyFaceMesh")
             ),
             [typeof(DxfPolyFaceMeshVertex)] = new ObjectClass(
                 null,
-                "AcDbPolyFaceMeshVertex",
-                "VERTEX",
-                "AcDbVertex"
+                RXClasses.Named("AcDbPolyFaceMeshVertex")
             ),
             [typeof(DxfPolygonMesh)] = new ObjectClass(
                 null,
-                "AcDbPolygonMesh",
-                "POLYLINE",
-                "AcDbEntity"
+                RXClasses.Named("AcDbPolygonMesh")
             ),
             [typeof(DxfPolygonMeshVertex)] = new ObjectClass(
                 null,
-                "AcDbPolygonMeshVertex",
-                "VERTEX",
-                "AcDbVertex"
+                RXClasses.Named("AcDbPolygonMeshVertex")
             ),
             [typeof(DxfPolyline)] = new ObjectClass(
                 null,
-                "AcDbPolyline",
-                "LWPOLYLINE",
-                "AcDbCurve"
+                RXClasses.Named("AcDbPolyline")
             ),
             [typeof(DxfPolyline2d)] = new ObjectClass(
                 null,
-                "AcDb2dPolyline",
-                "POLYLINE",
-                "AcDbCurve"
+                RXClasses.Named("AcDb2dPolyline")
             ),
             [typeof(DxfPolyline3d)] = new ObjectClass(
                 null,
-                "AcDb3dPolyline",
-                "POLYLINE",
-                "AcDbCurve"
+                RXClasses.Named("AcDb3dPolyline")
             ),
             [typeof(DxfPolylineVertex3d)] = new ObjectClass(
                 null,
-                "AcDb3dPolylineVertex",
-                "VERTEX",
-                "AcDbVertex"
+                RXClasses.Named("AcDb3dPolylineVertex")
             ),
             [typeof(DxfRadialDimension)] = new ObjectClass(
                 null,
-                "AcDbRadialDimension",
-                "DIMENSION",
-                "AcDbDimension"
+                RXClasses.Named("AcDbRadialDimension")
             ),
             [typeof(DxfRadialDimensionLarge)] = new ObjectClass(
                 null,
-                "AcDbRadialDimensionLarge",
-                "LARGE_RADIAL_DIMENSION",
-                "AcDbDimension"
+                RXClasses.Named("AcDbRadialDimensionLarge")
             ),
             [typeof(DxfRasterImage)] = new ObjectClass(
                 null,
-                "AcDbRasterImage",
-                "IMAGE",
-                "AcDbImage"
+                RXClasses.Named("AcDbRasterImage")
             ),
             [typeof(DxfRasterImageDef)] = new ObjectClass(
                 null,
-                "AcDbRasterImageDef",
-                "IMAGEDEF",
-                "AcDbObject"
+                RXClasses.Named("AcDbRasterImageDef")
             ),
             [typeof(DxfRasterVariables)] = new ObjectClass(
                 null,
-                "AcDbRasterVariables",
-                "RASTERVARIABLES",
-                "AcDbObject"
+                RXClasses.Named("AcDbRasterVariables")
             ),
             [typeof(DxfRay)] = new ObjectClass(
                 (database, handle) => new Ray(database, handle),
-                "AcDbRay",
-                "RAY",
-                "AcDbCurve"
+                RXClasses.Named("AcDbRay")
             ),
             [typeof(DxfRotatedDimension)] = new ObjectClass(
                 null,
-                "AcDbRotatedDimension",
-                "DIMENSION",
-                "AcDbDimension"
+                RXClasses.Named("AcDbRotatedDimension")
             ),
             [typeof(DxfSolid)] = new ObjectClass(
                 (database, handle) => new Solid(database, handle),
-                "AcDbSolid",
-                "SOLID",
-                "AcDbEntity"
+                RXClasses.Named("AcDbSolid")
             ),
             [typeof(DxfSpatialFilter)] = new ObjectClass(
                 null,
-                "AcDbSpatialFilter",
-                "SPATIAL_FILTER",
-                "AcDbFilter"
+                RXClasses.Named("AcDbSpatialFilter")
             ),
             [typeof(DxfSpline)] = new ObjectClass(
                 null,
-                "AcDbSpline",
-                "SPLINE",
-                "AcDbCurve"
+                RXClasses.Named("AcDbSpline")
             ),
             [typeof(DxfSun)] = new ObjectClass(
                 null,
-                "AcDbSun",
-                "SUN",
-                "AcDbObject"
+                RXClasses.Named("AcDbSun")
             ),
             [typeof(DxfSymbolTable)] = new ObjectClass(
                 null,
-                "AcDbSymbolTable",
-                null,
-                "AcDbObject"
+                RXClasses.Named("AcDbSymbolTable")
             ),
             [typeof(DxfSymbolTableRecord)] = new ObjectClass(
                 null,
-                "AcDbSymbolTableRecord",
-                null,
-                "AcDbObject"
+                RXClasses.Named("AcDbSymbolTableRecord")
             ),
             [typeof(DxfTable)] = new ObjectClass(
                 null,
-                "AcDbTable",
-                "ACAD_TABLE",
-                "AcDbBlockReference"
+                RXClasses.Named("AcDbTable")
             ),
             [typeof(DxfTableStyle)] = new ObjectClass(
                 null,
-                "AcDbTableStyle",
-                "TABLESTYLE",
-                "AcDbObject"
+                RXClasses.Named("AcDbTableStyle")
             ),
             [typeof(DxfTextStyleTable)] = new ObjectClass(
                 null,
-                "AcDbTextStyleTable",
-                "TABLE",
-                "AcDbSymbolTable"
+                RXClasses.Named("AcDbTextStyleTable")
             ),
             [typeof(DxfTextStyleTableRecord)] = new ObjectClass(
                 null,
-                "AcDbTextStyleTableRecord",
-                "STYLE",
-                "AcDbSymbolTableRecord"
+                RXClasses.Named("AcDbTextStyleTableRecord")
             ),
             [typeof(DxfTolerance)] = new ObjectClass(
                 null,
-                "AcDbFcf",
-                "TOLERANCE",
-                "AcDbEntity"
+                RXClasses.Named("AcDbFcf")
             ),
             [typeof(DxfUcsTable)] = new ObjectClass(
                 null,
-                "AcDbUCSTable",
-                "TABLE",
-                "AcDbSymbolTable"
+                RXClasses.Named("AcDbUCSTable")
             ),
             [typeof(DxfUcsTableRecord)] = new ObjectClass(
                 null,
-                "AcDbUCSTableRecord",
-                "UCS",
-                "AcDbSymbolTableRecord"
+                RXClasses.Named("AcDbUCSTableRecord")
             ),
             [typeof(DxfVertex)] = new ObjectClass(
                 null,
-                "AcDbVertex",
-                null,
-                "AcDbEntity"
+                RXClasses.Named("AcDbVertex")
             ),
             [typeof(DxfVertex2d)] = new ObjectClass(
                 null,
-                "AcDb2dVertex",
-                "VERTEX",
-                "AcDbVertex"
+                RXClasses.Named("AcDb2dVertex")
             ),
             [typeof(DxfViewTable)] = new ObjectClass(
                 null,
-                "AcDbViewTable",
-                "TABLE",
-                "AcDbSymbolTable"
+                RXClasses.Named("AcDbViewTable")
             ),
             [typeof(DxfViewTableRecord)] = new ObjectClass(
                 null,
-                "AcDbViewTableRecord",
-                "VIEW",
-                "AcDbAbstractViewTableRecord"
+                RXClasses.Named("AcDbViewTableRecord")
             ),
             [typeof(DxfViewport)] = new ObjectClass(
                 null,
-                "AcDbViewport",
-                "VIEWPORT",
-                "AcDbEntity"
+                RXClasses.Named("AcDbViewport")
             ),
             [typeof(DxfViewportTable)] = new ObjectClass(
                 null,
-                "AcDbViewportTable",
-                "TABLE",
-                "AcDbSymbolTable"
+                RXClasses.Named("AcDbViewportTable")
             ),
             [typeof(DxfViewportTableRecord)] = new ObjectClass(
                 null,
-                "AcDbViewportTableRecord",
-                "VPORT",
-                "AcDbAbstractViewTableRecord"
+                RXClasses.Named("AcDbViewportTableRecord")
             ),
             [typeof(DxfWipeout)] = new ObjectClass(
                 null,
-                "AcDbWipeout",
-                "WIPEOUT",
-                "AcDbRasterImage"
+                RXClasses.Named("AcDbWipeout")
             ),
             [typeof(DxfWipeoutVariables)] = new ObjectClass(
                 null,
-                "AcDbWipeoutVariables",
-                "WIPEOUTVARIABLES",
-                "AcDbObject"
+                RXClasses.Named("AcDbWipeoutVariables")
             ),
             [typeof(DxfXline)] = new ObjectClass(
                 null,
-                "AcDbXline",
-                "XLINE",
-                "AcDbCurve"
+                RXClasses.Named("AcDbXline")
             ),
             [typeof(DxfXrecord)] = new ObjectClass(
                 null,
-                "AcDbXrecord",
-                "XRECORD",
-                "AcDbObject"
+                RXClasses.Named("AcDbXrecord")
             ),
         };
     }

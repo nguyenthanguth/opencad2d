@@ -8,7 +8,7 @@ namespace OpenCAD2D.Mgd.UnitTest
     /// The prompts, refusals and statuses of the questions, as AutoCAD 2021 writes them (measured in accoreconsole with the
     /// same source).
     /// </summary>
-    [Collection("tool threads")]
+    [Collection(DrawingCollection.Name)]
     public sealed class PromptTests
     {
         private static PromptResult _result;

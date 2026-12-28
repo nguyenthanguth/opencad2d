@@ -17,7 +17,7 @@ namespace OpenCAD2D.Mgd.UnitTest
     /// A tool's command as a user of the app runs it: typed into the view model, answered by clicks on a canvas that is never
     /// shown, with the loop and the active session wired as the app's host wires them.
     /// </summary>
-    [Collection("tool threads")]
+    [Collection(DrawingCollection.Name)]
     public sealed class AppWiringTests
     {
         private static void Mouse(CadCanvas canvas, RoutedEvent routed, Point at, MouseButton button, int delta = 0)

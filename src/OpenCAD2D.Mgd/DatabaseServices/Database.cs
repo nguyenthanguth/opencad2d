@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
 using OpenCAD2D.ApplicationServices;
+using OpenCAD2D.Colors;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
 
@@ -113,6 +114,51 @@ namespace OpenCAD2D.DatabaseServices
                 );
             }
         }
+
+        /// <summary>
+        /// Gets or sets the colour new entities take: by layer, by block, of an index or red, green and blue of its own. None
+        /// and a negative index are eOutOfRange, as in AutoCAD 2021.
+        /// </summary>
+        public Color Cecolor
+        {
+            get => Color.Of(Drawing.CurrentColor);
+            set
+            {
+                EntityColor given = (value ?? throw new NullReferenceException()).EntityColor;
+
+                if (
+                    given.IsNone
+                    || given.ColorMethod == ColorMethod.LayerOff
+                    || (given.IsByAci && given.ColorIndex <= 0)
+                )
+                {
+                    throw new Exception(ErrorStatus.OutOfRange);
+                }
+
+                DxfColor color = value.ToDxf();
+                RefuseIfOver();
+                Setting(() => Refusals.Run(() => Drawing.CurrentColor = color));
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the transparency new entities take. An alpha more than 90 per cent clear, below 25, is eInvalidInput, where AutoCAD 2021 takes
+        /// it.
+        /// </summary>
+        public Transparency Cetransparency
+        {
+            get => Transparency.Of(Drawing.Cetransparency);
+            set
+            {
+                DxfTransparency transparency = value.ToDxf();
+                RefuseIfOver();
+                Setting(() => Refusals.Run(() => Drawing.Cetransparency = transparency));
+            }
+        }
+
+        // A variable of the drawing, a step U takes back.
+        private void Setting(Action write) =>
+            Write(new CadEditRecord(CadEditRecordKind.SettingChanged, null) { DrawsNothing = true }, write);
 
         internal CadDocument Document => _document;
 
@@ -470,24 +516,7 @@ namespace OpenCAD2D.DatabaseServices
         internal DBObject Wrap(ulong handle, DxfDBObject found) =>
             ObjectClasses.Wrap(this, handle, found ?? throw new Exception(ErrorStatus.WasErased));
 
-        internal RXClass ClassOf(ulong handle)
-        {
-            DxfDBObject found = Find(handle);
-
-            if (found == null)
-            {
-                return new RXClass("AcDbObject", null);
-            }
-
-            // An object of a program that is not there, kept as the file has it.
-            if (found is DxfEntity { DxfName: "ACAD_PROXY_ENTITY" })
-            {
-                return new RXClass("AcDbProxyEntity", "ACAD_PROXY_ENTITY");
-            }
-
-            ObjectClass line = ObjectClasses.Of(found.GetType());
-            return new RXClass(line.Name, found is DxfEntity entity ? entity.DxfName : line.DxfName);
-        }
+        internal RXClass ClassOf(ulong handle) => RXClasses.Of(Find(handle));
 
         internal ObjectId LayerId(string name) =>
             Drawing.LayerTable.Has(name) ? IdOf(Drawing.LayerTable[name]) : ObjectId.Null;

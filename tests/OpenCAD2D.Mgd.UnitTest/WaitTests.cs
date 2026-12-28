@@ -5,7 +5,7 @@ using Xunit;
 namespace OpenCAD2D.Mgd.UnitTest
 {
     /// <summary>A command of plain code, fed one answer after another with no window.</summary>
-    [Collection("tool threads")]
+    [Collection(DrawingCollection.Name)]
     public sealed class WaitTests
     {
         [Fact]

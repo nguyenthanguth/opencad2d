@@ -10,7 +10,7 @@
 | `DatabaseServices.GripData`, `DatabaseServices.GripMode`, `DatabaseServices.MultiModesGripPE` | every member; only the nested enums are made | M24 |
 | `DatabaseServices.Ole2Frame` | every member; only the nested enum is made | M12 |
 | `DatabaseServices.DBPoint`, `DatabaseServices.Ray`, `DatabaseServices.Solid` | what AutoCAD's have that no line of Tables/Wrappers.tsv or part written by hand makes | M08 |
-| `DatabaseServices.DBObject`, `DatabaseServices.Entity`, `DatabaseServices.Database` | `Color`, `LineWeight`, `Transparency`, `TransformBy`, `Clone`, `SetDatabaseDefaults`, XData, the events, `CurrentSpaceId`, `NamedObjectsDictionaryId`, the header's variables, `DxfOut`, `Save`, `AddDBObject`, `DisableUndoRecording` and `UndoRecording`, and the rest | M07 |
+| `DatabaseServices.DBObject`, `DatabaseServices.Entity`, `DatabaseServices.Database` | `LineWeight`, `TransformBy`, `Clone`, `SetDatabaseDefaults`, XData, the events, `CurrentSpaceId`, `NamedObjectsDictionaryId`, the header's variables, `DxfOut`, `Save`, `AddDBObject`, `DisableUndoRecording` and `UndoRecording`, and the rest | M07 |
 | `DatabaseServices.Curve`, `DatabaseServices.Line`, `DatabaseServices.Circle` | the members of `Curve` and what `Line` and `Circle` have beyond their points, centre and radius; every other curve is read as an `Entity` | M08 |
 | `DatabaseServices.DBText` | `Justify`, `AlignmentPoint`, `Oblique`, `Thickness`, `TextStyleId`; a block filled before it is added to the block table | M09 |
 | `DatabaseServices.SymbolTable`, `DatabaseServices.SymbolTableRecord`, `DatabaseServices.BlockTable`, `DatabaseServices.BlockTableRecord`, `DatabaseServices.LayerTable`, `DatabaseServices.LayerTableRecord`, `DatabaseServices.SymbolTableEnumerator`, `DatabaseServices.BlockTableRecordEnumerator` | the other tables and records, dictionaries, layouts, viewports; `LayoutId`, `IncludingErased`, the base `DisposableWrapper` of the walkers and the other members not made | M10 |
@@ -43,3 +43,10 @@
 | `DatabaseServices.ObjectId.Equals`, `DatabaseServices.ObjectId.GetHashCode`, `DatabaseServices.ObjectId.ToString` | the overrides of a C# struct, and `Equals(ObjectId)` of `IEquatable`; `ToString` writes the handle where AutoCAD writes an address | M02 |
 | `DatabaseServices.Handle` | a `readonly` struct that is also `IEquatable` | M02 |
 | `DatabaseServices.Handle.Equals`, `DatabaseServices.Handle.GetHashCode`, `DatabaseServices.Handle.ToString` | the overrides of a C# struct, and `Equals(Handle)` of `IEquatable` | M02 |
+| `DatabaseServices.TypedValue.Equals`, `DatabaseServices.TypedValue.GetHashCode`, `DatabaseServices.TypedValue.ToString` | the overrides of C# | M04 |
+| `DatabaseServices.TypedValue` | a `readonly` struct | M04 |
+| `DatabaseServices.Entity.Color` | the foreground, a layer off and a pen, which AutoCAD 2021 keeps on an entity, are eInvalidInput: a drawing of OpenCAD2D holds no such colour | M04 |
+| `DatabaseServices.LayerTableRecord.Color` | none, a negative index, the foreground, a layer off and a pen, which AutoCAD 2021 keeps on a layer, are eInvalidInput | M04 |
+| `DatabaseServices.Database.Cecolor` | the foreground and a pen, which AutoCAD 2021 keeps, are eInvalidInput; a DXF keeps the nearest index of a true colour, as AutoCAD's does | M04 |
+| `DatabaseServices.Database.Cetransparency` | an alpha below 25, more than 90 per cent clear, is eInvalidInput; AutoCAD 2021 takes it, 0 too | M04 |
+| `DatabaseServices.Entity.Transparency` | a drawing read from a file older than R2004 keeps the form of its file: a true colour, a colour of a book or a transparency given to an entity, a true colour given to a layer or to `Cecolor`, and such an entity appended, are eInvalidInput and change nothing; AutoCAD 2021 takes them in an R12 and an R2000 drawing | M04 |

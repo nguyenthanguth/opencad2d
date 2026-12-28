@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using OpenCAD2D.Runtime;
 
 namespace OpenCAD2D.Geometry
 {
@@ -10,7 +11,7 @@ namespace OpenCAD2D.Geometry
     /// <see cref="Count"/> itself do nothing, as in AutoCAD; further out they throw. A <c>foreach</c> sees what is added while
     /// it runs.
     /// </remarks>
-    public sealed class Point3dCollection : IList, IDisposable
+    public sealed class Point3dCollection : DisposableWrapper, IList
     {
         private List<Point3d> _points = new();
 
@@ -170,7 +171,12 @@ namespace OpenCAD2D.Geometry
         public IEnumerator GetEnumerator() => new Point3dCollectionEnumerator(this);
 
         /// <summary>Gives the list up: what is asked of it afterwards throws.</summary>
-        public void Dispose() => _points = null;
+        /// <param name="A_0">True where the tool disposes of it.</param>
+        protected override void Dispose(bool A_0)
+        {
+            _points = null;
+            base.Dispose(A_0);
+        }
 
         // AutoCAD 2021 throws NullReferenceException for what is not a point.
         private static Point3d Given(object value) =>

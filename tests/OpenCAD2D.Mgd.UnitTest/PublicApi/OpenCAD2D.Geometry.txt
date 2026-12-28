@@ -269,14 +269,13 @@ public abstract class OpenCAD2D.Geometry.Curve2d : OpenCAD2D.Geometry.Entity2d, 
     public void SetInterval(OpenCAD2D.Geometry.Interval value)
     public OpenCAD2D.Geometry.Point2d StartPoint { get; }
 [DefaultMember("Item")]
-public sealed class OpenCAD2D.Geometry.Curve2dCollection : System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.IDisposable
+public sealed class OpenCAD2D.Geometry.Curve2dCollection : OpenCAD2D.Runtime.DisposableWrapper, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.IDisposable
     public int Add(OpenCAD2D.Geometry.Curve2d value)
     public void Clear()
     public bool Contains(OpenCAD2D.Geometry.Curve2d value)
     public void CopyTo(OpenCAD2D.Geometry.Curve2d[] array, int index)
     public int Count { get; }
     public Curve2dCollection()
-    public void Dispose()
     public System.Collections.IEnumerator GetEnumerator()
     public int IndexOf(OpenCAD2D.Geometry.Curve2d value)
     public void Insert(int index, OpenCAD2D.Geometry.Curve2d value)
@@ -345,14 +344,13 @@ public abstract class OpenCAD2D.Geometry.Curve3d : OpenCAD2D.Geometry.Entity3d, 
     public void SetInterval(OpenCAD2D.Geometry.Interval value)
     public OpenCAD2D.Geometry.Point3d StartPoint { get; }
 [DefaultMember("Item")]
-public sealed class OpenCAD2D.Geometry.Curve3dCollection : System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.IDisposable
+public sealed class OpenCAD2D.Geometry.Curve3dCollection : OpenCAD2D.Runtime.DisposableWrapper, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.IDisposable
     public int Add(OpenCAD2D.Geometry.Curve3d value)
     public void Clear()
     public bool Contains(OpenCAD2D.Geometry.Curve3d value)
     public void CopyTo(OpenCAD2D.Geometry.Curve3d[] array, int index)
     public int Count { get; }
     public Curve3dCollection()
-    public void Dispose()
     public System.Collections.IEnumerator GetEnumerator()
     public int IndexOf(OpenCAD2D.Geometry.Curve3d value)
     public void Insert(int index, OpenCAD2D.Geometry.Curve3d value)
@@ -524,9 +522,8 @@ public sealed class OpenCAD2D.Geometry.EllipticalArc3d : OpenCAD2D.Geometry.Curv
     public void SetAngles(double startAngle, double endAngle)
     public void SetAxes(OpenCAD2D.Geometry.Vector3d majorAxis, OpenCAD2D.Geometry.Vector3d minorAxis)
     public double StartAngle { get; }
-public abstract class OpenCAD2D.Geometry.Entity2d : System.ICloneable, System.IDisposable
+public abstract class OpenCAD2D.Geometry.Entity2d : OpenCAD2D.Runtime.DisposableWrapper, System.ICloneable, System.IDisposable
     public virtual object Clone()
-    public void Dispose()
     public bool IsEqualTo(OpenCAD2D.Geometry.Entity2d entity)
     public bool IsEqualTo(OpenCAD2D.Geometry.Entity2d entity, OpenCAD2D.Geometry.Tolerance tolerance)
     public bool IsOn(OpenCAD2D.Geometry.Point2d point)
@@ -536,9 +533,8 @@ public abstract class OpenCAD2D.Geometry.Entity2d : System.ICloneable, System.ID
     public void ScaleBy(double scaleFactor, OpenCAD2D.Geometry.Point2d point)
     public void TransformBy(OpenCAD2D.Geometry.Matrix2d transform)
     public void TranslateBy(OpenCAD2D.Geometry.Vector2d translateVector)
-public abstract class OpenCAD2D.Geometry.Entity3d : System.ICloneable, System.IDisposable
+public abstract class OpenCAD2D.Geometry.Entity3d : OpenCAD2D.Runtime.DisposableWrapper, System.ICloneable, System.IDisposable
     public virtual object Clone()
-    public void Dispose()
     public bool IsEqualTo(OpenCAD2D.Geometry.Entity3d entity)
     public bool IsEqualTo(OpenCAD2D.Geometry.Entity3d entity, OpenCAD2D.Geometry.Tolerance tolerance)
     public bool IsOn(OpenCAD2D.Geometry.Point3d point)
@@ -654,10 +650,9 @@ public sealed class OpenCAD2D.Geometry.IntegerCollectionEnumerator : System.Coll
     public IntegerCollectionEnumerator(OpenCAD2D.Geometry.IntegerCollection col)
     public bool MoveNext()
     public void Reset()
-public sealed class OpenCAD2D.Geometry.Interval : System.IDisposable
+public sealed class OpenCAD2D.Geometry.Interval : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
     public bool Contains(OpenCAD2D.Geometry.Interval otherInterval)
     public bool Contains(double value)
-    public void Dispose()
     public double Element { get; }
     public double[] GetBounds()
     public OpenCAD2D.Geometry.Interval GetMerge(OpenCAD2D.Geometry.Interval otherInterval)
@@ -685,13 +680,12 @@ public sealed class OpenCAD2D.Geometry.Interval : System.IDisposable
     public static OpenCAD2D.Geometry.Interval Unbounded { get; }
     public double UpperBound { get; }
 [DefaultMember("Item")]
-public sealed class OpenCAD2D.Geometry.KnotCollection : System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.IDisposable
+public sealed class OpenCAD2D.Geometry.KnotCollection : OpenCAD2D.Runtime.DisposableWrapper, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.IDisposable
     public int Add(double value)
     public void Clear()
     public bool Contains(double value)
     public void CopyTo(double[] array, int index)
     public int Count { get; }
-    public void Dispose()
     public double EndParameter { get; }
     public OpenCAD2D.Geometry.DoubleCollection GetDistinctKnots()
     public System.Collections.IEnumerator GetEnumerator()
@@ -1239,13 +1233,13 @@ public struct OpenCAD2D.Geometry.Point3d : System.IFormattable
     public static OpenCAD2D.Geometry.Point3d op_Subtraction(OpenCAD2D.Geometry.Point3d a, OpenCAD2D.Geometry.Vector3d b)
     public static OpenCAD2D.Geometry.Vector3d op_Subtraction(OpenCAD2D.Geometry.Point3d a, OpenCAD2D.Geometry.Point3d b)
 [DefaultMember("Item")]
-public sealed class OpenCAD2D.Geometry.Point3dCollection : System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.IDisposable
+public sealed class OpenCAD2D.Geometry.Point3dCollection : OpenCAD2D.Runtime.DisposableWrapper, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.IDisposable
     public int Add(OpenCAD2D.Geometry.Point3d value)
     public void Clear()
     public bool Contains(OpenCAD2D.Geometry.Point3d value)
     public void CopyTo(OpenCAD2D.Geometry.Point3d[] array, int index)
     public int Count { get; }
-    public void Dispose()
+    protected virtual void Dispose(bool A_0)
     public System.Collections.IEnumerator GetEnumerator()
     public int IndexOf(OpenCAD2D.Geometry.Point3d value)
     public void Insert(int index, OpenCAD2D.Geometry.Point3d value)

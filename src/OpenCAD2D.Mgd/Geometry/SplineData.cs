@@ -1,11 +1,12 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using OpenCAD2D.Runtime;
 
 namespace OpenCAD2D.Geometry
 {
     /// <summary>The knots of a spline, as AutoCAD's <c>KnotCollection</c>. Nothing is asked of the numbers put in.</summary>
-    public sealed class KnotCollection : IList, IDisposable
+    public sealed class KnotCollection : DisposableWrapper, IList
     {
         private readonly List<double> _knots;
 
@@ -200,9 +201,6 @@ namespace OpenCAD2D.Geometry
         /// <summary>Walks the knots.</summary>
         /// <returns>An enumerator.</returns>
         public IEnumerator GetEnumerator() => _knots.GetEnumerator();
-
-        /// <summary>There is nothing unmanaged to give up.</summary>
-        public void Dispose() => GC.SuppressFinalize(this);
 
         void ICollection.CopyTo(Array array, int index) => ((ICollection)_knots).CopyTo(array, index);
 
