@@ -29,7 +29,7 @@ namespace OpenCAD2D.Lisp
                 return at < 0 || at >= set.Handles.Count ? null : new LispEntityName(set.Handles[at]);
             });
             lisp.Define("SSADD", 0, 2, a => SsAdd(lisp, session, state, a));
-            lisp.Define("SSNAMEX", 1, 2, a => SsNameX(a));
+            lisp.Define("SSNAMEX", 1, 2, a => SsNameX(lisp, session, a));
             lisp.Define("SSDEL", 2, 2, a =>
             {
                 LispEntityName name = NameOf(a[0]);
@@ -326,8 +326,23 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            return taken.Count == 0 ? null : new LispSelectionSet(taken);
+            if (taken.Count == 0)
+            {
+                return null;
+            }
+
+            // ssnamex numbers what was selected before 6, and so does Previous after it (AutoCAD 2021, c52).
+            Dictionary<string, CadSelectionHow> given = GivenHow(taken);
+            lisp.OnOwner(() =>
+            {
+                session.RememberSelection(taken, given);
+                return true;
+            });
+            return new LispSelectionSet(taken) { How = given };
         }
+
+        private static Dictionary<string, CadSelectionHow> GivenHow(IEnumerable<string> handles) =>
+            handles.ToDictionary(h => h, _ => CadSelectionHow.Given, StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// How the objects a program's <c>ssget</c> found were taken, for <c>ssnamex</c>: the corners of a window or crossing
@@ -373,6 +388,8 @@ namespace OpenCAD2D.Lisp
                     break;
                 case "P":
                     return session.PreviousHow;
+                case "I":
+                    return GivenHow(handles);
                 default:
                     break;
             }
@@ -426,7 +443,7 @@ namespace OpenCAD2D.Lisp
         /// number <c>-1</c>, <c>-2</c>... of its window or polygon; those follow as <c>(-1 (0 (x y z)) ...)</c>, numbered in
         /// the order of the items given and listed the last number first. nil for a set with no entity.
         /// </summary>
-        private static object SsNameX(object[] a)
+        private static object SsNameX(LispInterpreter lisp, CadCommandSession session, object[] a)
         {
             LispSelectionSet set = SetOf(a[0]);
             int index = a.Length > 1 && a[1] != null ? SelectionIndex(a[1]) : -1;
@@ -447,7 +464,18 @@ namespace OpenCAD2D.Lisp
                 string handle = set.Handles[i];
                 CadSelectionHow how = null;
                 set.How?.TryGetValue(handle, out how);
-                var item = new List<object> { how?.Method ?? 0, new LispEntityName(handle), 0 };
+                // The segment of a polyline taken by a point, a crossing or a fence, read from the drawing as it is now.
+                object segment =
+                    how == null || (how.Method != 1 && how.Method != 3 && how.Method != 4)
+                        ? 0
+                        : lisp.OnOwner(() =>
+                            (object)(
+                                session.Document.FindEntity(handle) is DxfPolyline polyline
+                                    ? how.Segment(polyline, session.Tolerance)
+                                    : 0
+                            )
+                        );
+                var item = new List<object> { how?.Method ?? 0, new LispEntityName(handle), segment };
 
                 if (how != null && (how.Method == 2 || how.Method == 3))
                 {

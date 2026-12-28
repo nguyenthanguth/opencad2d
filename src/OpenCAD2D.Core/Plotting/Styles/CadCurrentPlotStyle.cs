@@ -101,7 +101,8 @@ namespace OpenCAD2D
             IEnumerable<string> others =
                 table.Length == 0
                     ? Enumerable.Empty<string>()
-                    : StylesOf(document.PlotStyleFolder, table) ?? dictionary.Select(e => e.Key);
+                    : StylesOf(CadPlotStyleFolder.FolderHolding(document, table), table)
+                        ?? dictionary.Select(e => e.Key);
 
             foreach (string name in others)
             {

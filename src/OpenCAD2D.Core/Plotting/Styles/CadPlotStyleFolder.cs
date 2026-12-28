@@ -249,6 +249,38 @@ namespace OpenCAD2D
             return BuiltIn(name);
         }
 
+        /// <summary>
+        /// The table a drawing means by a name: that of the plot style folder, or one beside the drawing's file where the folder
+        /// has none, as AutoCAD 2021 finds it, else the built-in one.
+        /// </summary>
+        internal static CadPlotStyleSheet LoadFor(CadDocument document, string fileName) =>
+            Load(FolderHolding(document, fileName), fileName);
+
+        /// <summary>The folder a table of a name is read from for a drawing: the plot style folder, or the drawing's where it alone has a file of the name.</summary>
+        internal static string FolderHolding(CadDocument document, string fileName)
+        {
+            string folder = document.PlotStyleFolder;
+            string beside = document.DrawingFolder;
+            string name = Leaf((fileName ?? string.Empty).Trim());
+
+            if (beside == null || name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                return folder;
+            }
+
+            try
+            {
+                return
+                    (string.IsNullOrWhiteSpace(folder) || FileOf(folder, name) == null) && FileOf(beside, name) != null
+                    ? beside
+                    : folder;
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                return folder;
+            }
+        }
+
         /// <summary>Whether a name is a full path, with a slash and from a root: a name relative to a folder is not one.</summary>
         internal static bool IsFullPath(string name) =>
             name.IndexOfAny(Path.GetInvalidPathChars()) < 0

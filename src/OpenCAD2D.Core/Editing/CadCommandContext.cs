@@ -243,11 +243,13 @@ namespace OpenCAD2D
         /// Optional keywords accepted at the selection prompt (e.g. DIMREASSOCIATE's Disassociated); only offered and read when
         /// the prompt is shown (ignored when pre-selected objects are taken).
         /// </param>
+        /// <param name="gather">Whether an object of another kind is not even counted: "0 found" at the pick.</param>
         /// <returns>The prompts to yield.</returns>
         internal IEnumerable<CadPrompt> SelectObjectsOf(
             string message,
             Func<DxfEntity, bool> only,
-            IReadOnlyList<string> keywords = null
+            IReadOnlyList<string> keywords = null,
+            bool gather = false
         )
         {
             var handles = new List<string>();
@@ -276,7 +278,7 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return AskingObjects(message, keywords).Filtering(only);
+                yield return AskingObjects(message, keywords).Filtering(only, gather);
                 picks = Input.PickOrder;
 
                 foreach (string handle in Input.Handles ?? Array.Empty<string>())
@@ -328,7 +330,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return only != null ? prompt.Filtering(only) : prompt;
+            yield return only != null ? prompt.Filtering(only, prompt.FiltersSelection) : prompt;
         }
 
         /// <summary>

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using GeometryHelper;
+using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -7,8 +9,8 @@ namespace OpenCAD2D
     /// <summary>
     /// How an object of a selection was taken, as <c>ssnamex</c> tells it (AutoCAD 2021, console): by a pick (method 1, the
     /// point picked), a window (2) or a crossing (3, its corners or polygon points) or a fence (4, the places it crosses the
-    /// object). One window has one of these, shared by what it took, which is how <c>ssnamex</c> numbers it; an object with
-    /// none (ALL, Last, a program) is method 0.
+    /// object), handed over as a value (6) or with its group (9). One window has one of these, shared by what it took, which
+    /// is how <c>ssnamex</c> numbers it; an object with none (ALL, Last) is method 0.
     /// </summary>
     internal sealed class CadSelectionHow
     {
@@ -23,6 +25,72 @@ namespace OpenCAD2D
 
         /// <summary>The point picked, the places a fence crosses, or the corners of a window or polygon.</summary>
         internal IReadOnlyList<GeoPoint2> Points { get; }
+
+        /// <summary>An object handed over as a value, a set or an entity name, or selected before the routine asked.</summary>
+        internal static CadSelectionHow Given { get; } = new CadSelectionHow(6, Array.Empty<GeoPoint2>());
+
+        /// <summary>
+        /// The segment of a polyline <c>ssnamex</c> names, the first being 1, as AutoCAD 2021 does: the lowest a pick lies
+        /// on, the lowest a crossing meets, the highest a fence crosses; 0 for the other methods, a window among them.
+        /// </summary>
+        internal int Segment(DxfPolyline polyline, Tolerance tolerance)
+        {
+            if (Method != 1 && Method != 3 && Method != 4)
+            {
+                return 0;
+            }
+
+            int count = polyline.NumberOfVertices;
+            int segments = polyline.Closed ? count : count - 1;
+            double side = polyline.Normal.Z < 0.0 ? -1.0 : 1.0;
+            var edges = new GeoEdge2[Math.Max(segments, 0)];
+
+            for (int i = 0; i < edges.Length; i++)
+            {
+                GeoPoint3 a = polyline.GetPoint3dAt(i);
+                GeoPoint3 b = polyline.GetPoint3dAt((i + 1) % count);
+                edges[i] = new GeoEdge2(
+                    new GeoPoint2(a.X, a.Y),
+                    new GeoPoint2(b.X, b.Y),
+                    side * polyline.GetBulgeAt(i)
+                );
+            }
+
+            if (Method == 3)
+            {
+                var area = new GeoPolygon2(Points);
+                return Array.FindIndex(edges, e => e.CollidesWith(area, tolerance)) + 1;
+            }
+
+            int segment = 0;
+
+            foreach (GeoPoint2 point in Points)
+            {
+                double nearest = double.MaxValue;
+                int first = 0;
+                int last = 0;
+
+                for (int i = 0; i < edges.Length; i++)
+                {
+                    double distance = edges[i].DistanceTo(point, tolerance);
+
+                    if (distance < nearest - tolerance.EqualPoint)
+                    {
+                        nearest = distance;
+                        first = i + 1;
+                        last = i + 1;
+                    }
+                    else if (distance <= nearest + tolerance.EqualPoint)
+                    {
+                        last = i + 1;
+                    }
+                }
+
+                segment = Method == 1 ? first : Math.Max(segment, last);
+            }
+
+            return segment;
+        }
 
         /// <summary>A pick at a point.</summary>
         internal static CadSelectionHow Pick(GeoPoint2 point) => new CadSelectionHow(1, new[] { point });

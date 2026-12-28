@@ -593,7 +593,7 @@ namespace OpenCAD2D
         {
             c.Write("Select dimensions to disassociate ...");
 
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", e => e is DxfDimension))
+            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", e => e is DxfDimension, gather: true))
             {
                 yield return prompt;
             }

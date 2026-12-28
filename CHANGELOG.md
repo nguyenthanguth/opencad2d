@@ -15,6 +15,25 @@ the mirrored object no longer meets goes (`1 constraint(s) removed`), where the 
 
 **NEW.** The solve of 50 constraints or more shows `Solving constraints` on the panel of long work and stops at Esc, a
 Remote call that is cancelled or an MCP request that is cancelled, the drawing left as it was.
+**CHANGED.** Selection as AutoCAD 2021: U at `Remove objects:` goes back to `Select objects:`, and a pick of objects taken
+already is a step of U; with PICKADD 0 `(ssget ":E")` gathers its picks and a Multiple that takes nothing says
+`1 selected, 0 found, 0 total`; SCALETEXT, JUSTIFYTEXT and DIMDISASSOCIATE say `0 found` for a line; `M` then `AU` draws
+a window; a point picked at a command's `Select objects:` or at its pick of one object is LASTPOINT, not the corners of a
+window typed as an option, nor `entsel`'s. Taking out an object that is not in the set is a step of U. `ssnamex` gives
+method 6 for objects handed over as a set or a name or selected before `ssget`, 9 for a group by `G`, and the segment of
+a polyline, where it gave 0.
+
+**CHANGED.** `command` gives each argument to the command before it evaluates the next, as AutoCAD 2021:
+`(command "_.LINE" "1,1" "2,2" (car 1))` leaves LINE waiting with one segment, where nothing was drawn.
+
+**FIXED.** `command-s` of the command already waiting (LINE inside LINE) left both waiting; it runs inside and the outer
+goes on. A script that a routine's `command` runs took its lines of AutoLISP for unknown commands; it is read once the
+routine is done. A plot style table beside the drawing was `not found`. Load Linetypes and `linetypes.load` in Python did
+not know `acadiso.lin` and `acad.lin`.
+
+**NEW.** A new drawing has the multiline style STANDARD in ACAD_MLINESTYLE and the materials ByBlock, ByLayer and Global,
+CMLSTYLE follows `dictrename` of the current style, and `entget` of a BLOCK_RECORD lists the block's beginning (360) and
+its references (`{BLKREFS`).
 
 **FIXED.** The cursor over a solid, a solid hatch or a gradient no longer fades or hides the words drawn over it: the
 outline is ringed and the area left as drawn; one so large that no edge of it is in the view is washed with its colour at
