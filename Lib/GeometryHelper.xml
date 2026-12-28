@@ -75931,7 +75931,7 @@
             <summary>The move of the end point: the base point's move, and along the line the distance now less the block's own.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Linear.Take(System.Double,System.Double)">
-            <summary>A value, in the INSERT's units (the block's scaled), taken to the value set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double,System.Boolean)"/> says.</summary>
+            <summary>A value, in the INSERT's units (the block's scaled), taken to the value set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double)"/> says.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Linear.Free">
             <summary>Whether the parameter's value set holds nothing, so that a distance is taken to itself.</summary>
@@ -75949,6 +75949,9 @@
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.Angular">
             <summary>Whether it is an angular parameter, its value an angle in radians from its base point round its vertex to its end point, the way its arc goes.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.Round">
+            <summary>Whether it is a radial or a diameter parameter, its distance that of a circle or an arc.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.Turns">
             <summary>Whether it is an angular parameter the library sets: of no value set.</summary>
         </member>
@@ -75965,7 +75968,7 @@
             <summary>Whether two distances are the same, to 1E-12 of the larger or of 1: a constraint parameter at such a distance keeps the block's own geometry.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.Take(System.Double,System.Double)">
-            <summary>A value, in the INSERT's units (the block's scaled), taken to the value set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double,System.Boolean)"/> says.</summary>
+            <summary>A value, in the INSERT's units (the block's scaled), taken to the value set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double)"/> says.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Dimensional.TakeAngle(System.Double,System.String)">
             <summary>
@@ -75989,7 +75992,7 @@
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.AllTurn">
             <summary>Whether the set bounds no angle of a turn: no list, no increment, no minimum above nought, and no maximum below a turn, as AutoCAD 2021 keeps the angular parameters it makes, from 0 to 6.283185.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double)">
             <summary>
             A distance of a linear, an XY or a polar parameter, in the INSERT's units (the block's scaled), taken to the value
             set as AutoCAD 2021 took it, from the block's own distance (in the INSERT's units) whatever the value before: a list
@@ -76001,9 +76004,9 @@
             one of the list where the list was written without it, as AutoCAD 2021 took 120, 125 and 75 to the own 100 of the
             list 50, 150, 200, and 250 to 300 of the list written 300, 200, 50 (plugin D26b); else to the nearest step of
             the increment (flags 4) from the block's own distance, a tie to the step below, 95 to 90 for an own 100 as
-            AutoCAD took all 100 such ties, within the minimum (flags 1) and the maximum (flags 2) as the body says; a
-            constraint parameter's from the minimum, then into the two. Ties within the point tolerance of
-            <see cref="P:GeometryHelper.Tolerance.Default"/>.
+            AutoCAD took all 100 such ties, within the minimum (flags 1) and the maximum (flags 2) as the body says, a
+            constraint parameter's as the others' (check C47: 1 800 values of 300 blocks at random). Ties within the point
+            tolerance of <see cref="P:GeometryHelper.Tolerance.Default"/>.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Angle(System.Double,System.Double)">
@@ -76075,7 +76078,7 @@
             <summary>The way the end point lies from the base point along x and along y, 1 or -1 each.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Planar.Take(System.Int32,System.Double,System.Double)">
-            <summary>A distance along x (part 0) or y (part 1), in the INSERT's units, taken to its value set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double,System.Boolean)"/> says.</summary>
+            <summary>A distance along x (part 0) or y (part 1), in the INSERT's units, taken to its value set, as <see cref="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Allowed.Distance(System.Double,System.Double,System.Double)"/> says.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Planar.Free(System.Int32)">
             <summary>Whether the value set of a distance (along x, part 0, or along y) holds nothing, so that a distance is taken to itself.</summary>
@@ -94211,7 +94214,8 @@
             before and in two sessions alike (plugin D25b); and is kept as given where the parameter has no set. A distance of
             an XY or a polar parameter is taken so too. A distance or a position of an INSERT
             scaled by 2 is twice the block's, as it is read. A linear distance below nought is refused, and nought is taken
-            unless a scale action follows the parameter; a flipped one standing at nought is not set again until flipped back.
+            unless a scale action follows the parameter. A constraint distance below nought leaves the parameter as it was, and
+            nought is taken but for a radius and a diameter, as AutoCAD 2021 took them (check C47); a flipped one standing at nought is not set again until flipped back.
             An XY distance below nought leaves the parameter as it was; one of its distances that is nought is set by a value
             below nought alone, taken without its sign, and left by one above. A polar distance of nought leaves it too, and one below nought turns it by half a turn and is taken
             without its sign: -30 set on a Reach of 90 at no angle reads 30 at pi. All as AutoCAD 2021 did (check G40). An
@@ -94299,7 +94303,7 @@
             parameter, not the label of a row of a lookup's table, or not a string for a user parameter of text.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when a linear distance is below nought, a linear distance a scale
             action follows or a polar distance, taken to the value set, is not above the point tolerance of
-            <see cref="P:GeometryHelper.Tolerance.Default"/>, a constraint distance is not above it, a flip state is neither 0 nor 1, or a row is not one of the block
+            <see cref="P:GeometryHelper.Tolerance.Default"/>, a radius or a diameter is not above it, a flip state is neither 0 nor 1, or a row is not one of the block
             properties table's, as AutoCAD 2021 refused -1 and the row after the last (eInvalidInput).</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the property is read only, or its INSERT is erased, in no
             drawing, or scaled unlike along its axes, which AutoCAD does not take as a dynamic block's.</exception>
@@ -98565,7 +98569,8 @@
         <member name="P:GeometryHelper.Dxf.DxfLeader.HasHookLine">
             <summary>
             Gets whether a short line runs on from the last vertex to the annotation (group 75), as AutoCAD's <c>HasHookLine</c>;
-            true where the record gives none, as ezdxf reads one, which leaves the group out when it is 1.
+            false where the record gives none: AutoCAD 2021 writes no 75 in its DXF of a leader without a hook line, through
+            (0, 0), (8, 20) and (20, 20) say, and reads a record without one so.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfLeader.IsSplined">

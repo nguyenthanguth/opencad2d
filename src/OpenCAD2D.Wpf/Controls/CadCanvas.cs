@@ -3140,13 +3140,20 @@ namespace OpenCAD2D.Wpf
 
             try
             {
+                // Under a meter that Esc stops, as a program's cancel does: nothing is written then.
+                using (
+                    CadProgressMeter meter = ((CadCommandSession)sender)
+                        .Progress.Start("Writing " + Path.GetFileName(job.FileName), null, true)
+                        .MakeCurrent()
+                )
                 using (
                     SKBitmap picture = CadRasterWriter.Draw(
                         Document,
                         job.Space,
                         view,
                         Options.ForSpace(job.Space).WithoutPrintableArea(),
-                        job.Handles
+                        job.Handles,
+                        meter
                     )
                 )
                 {
@@ -3155,8 +3162,14 @@ namespace OpenCAD2D.Wpf
                         DrawGrid(picture, view, PixelScale, Document.Ucs.WorkingOf(job.Space), job.Space, null);
                     }
 
-                    CadSettingsFile.ReplacingBytes(job.FileName, CadRasterWriter.Encode(picture, job.Format));
+                    byte[] encoded = CadRasterWriter.Encode(picture, job.Format);
+                    meter.ThrowIfCancelled();
+                    CadSettingsFile.ReplacingBytes(job.FileName, encoded);
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                ((CadCommandSession)sender).Write("*Cancel*");
             }
             catch (Exception exception)
                 when (exception is IOException

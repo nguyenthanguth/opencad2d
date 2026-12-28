@@ -4,6 +4,22 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A plot to a file, EXPORTPDF, PUBLISH, PNGOUT, JPGOUT and BMPOUT stop at Esc while a page or a picture is being
+drawn, and a plot, publish or SVG export a program asks of the app stops when it cancels or goes away (Remote, and MCP
+attached to the app): nothing is written, and a file of the name stays as it was.
+
+**FIXED.** LIST, Properties and STRETCH take a leader of a DWG with no hook line, and one of a DXF with no group 75, as
+having none, as AutoCAD 2021 does; an elbow as long as the arrow is no longer taken for a hook.
+
+**FIXED.** A copy of a leader with its note (COPY, ARRAY) and a note put in a group make the leader fit the note again, as
+AutoCAD 2021 does; `entmod` of a note in a block definition moves its leader there; the leader of each scale of an
+annotative TOLERANCE or block note is made from where the note stands at that scale.
+
+**FIXED.** A constraint parameter of a dynamic block takes its value set as AutoCAD 2021 does: the steps count from the
+block's own distance, above the maximum the greatest step within it is taken (262.012, not 265.312), nought is taken but for
+a radius and a diameter, and a value below nought leaves the parameter as it was. A linear, XY or polar value a hair above
+the maximum goes to the greatest step within it too.
+
 **FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
 and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A
 leader whose note is erased, exploded or left behind by a copy loses its hook line as well. A leader made to a block now

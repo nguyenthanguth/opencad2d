@@ -45,14 +45,15 @@ namespace OpenCAD2D.Mcp
             IDrawingBackend drawing,
             string full,
             bool overwrite,
-            CadRemotePlotRequest request
+            CadRemotePlotRequest request,
+            CancellationToken stop = default
         )
         {
             if (
                 drawing is RemoteBackend app
                 && app.TryInApp(
                     Needs(RemoteOps.PlotPdf, request.PlotStyle != null),
-                    d => d.PlotPdf(full, overwrite, request),
+                    d => d.Application.Watched(() => d.PlotPdf(full, overwrite, request), null, stop),
                     out CadRemotePlotResult done
                 )
             )
@@ -73,7 +74,8 @@ namespace OpenCAD2D.Mcp
             string full,
             bool overwrite,
             IReadOnlyList<CadRemotePlotRequest> sheets,
-            string defaultPlotStyle = null
+            string defaultPlotStyle = null,
+            CancellationToken stop = default
         )
         {
             if (
@@ -83,7 +85,12 @@ namespace OpenCAD2D.Mcp
                         RemoteOps.PublishPdf,
                         defaultPlotStyle != null || sheets.Any(sheet => sheet.PlotStyle != null)
                     ),
-                    d => d.PublishPdfWithDefaultStyle(full, overwrite, sheets, defaultPlotStyle),
+                    d =>
+                        d.Application.Watched(
+                            () => d.PublishPdfWithDefaultStyle(full, overwrite, sheets, defaultPlotStyle),
+                            null,
+                            stop
+                        ),
                     out CadRemotePlotResult done
                 )
             )
@@ -97,13 +104,24 @@ namespace OpenCAD2D.Mcp
         }
 
         /// <summary>Draws a layout to an SVG file; the folder of the file is there. Where no part is asked for, a drawing file draws the view <c>zoom_window</c> or <c>zoom_object</c> set.</summary>
-        public static void Svg(IDrawingBackend drawing, string full, bool overwrite, RenderRequest request)
+        public static void Svg(
+            IDrawingBackend drawing,
+            string full,
+            bool overwrite,
+            RenderRequest request,
+            CancellationToken stop = default
+        )
         {
             if (
                 drawing is RemoteBackend app
                 && app.TryInApp(
                     Needs(RemoteOps.ExportSvg, request.PlotPreview || request.PlotStyle != null),
-                    d => d.ExportSvg(full, overwrite, RenderOptions.Remote(request)),
+                    d =>
+                        d.Application.Watched(
+                            () => d.ExportSvg(full, overwrite, RenderOptions.Remote(request)),
+                            null,
+                            stop
+                        ),
                     out CadRemoteFileResult _
                 )
             )

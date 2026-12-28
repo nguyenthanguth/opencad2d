@@ -118,7 +118,9 @@ namespace OpenCAD2D
         {
             CadSpace space = Set(document, options, out CadView view, out CanvasOptions canvas);
 
-            using (SKBitmap picture = CadRasterWriter.Draw(document, space, view, canvas, null))
+            using (
+                SKBitmap picture = CadRasterWriter.Draw(document, space, view, canvas, null, CadProgressMeter.Current)
+            )
             {
                 int width = picture.Width;
                 int height = picture.Height;
@@ -240,9 +242,13 @@ namespace OpenCAD2D
             document?.ThrowIfDryRun();
             CadSpace space = Set(document, options, out CadView view, out CanvasOptions canvas);
 
-            using (SKBitmap picture = CadRasterWriter.Draw(document, space, view, canvas, null))
+            CadProgressMeter stop = CadProgressMeter.Current;
+
+            using (SKBitmap picture = CadRasterWriter.Draw(document, space, view, canvas, null, stop))
             {
-                CadSettingsFile.ReplacingBytes(LongPath(path), CadRasterWriter.Encode(picture, CadImageFormat.Png));
+                byte[] encoded = CadRasterWriter.Encode(picture, CadImageFormat.Png);
+                stop?.ThrowIfCancelled();
+                CadSettingsFile.ReplacingBytes(LongPath(path), encoded);
             }
         }
 
@@ -251,7 +257,9 @@ namespace OpenCAD2D
         {
             CadSpace space = Set(document, options, out CadView view, out CanvasOptions canvas);
 
-            using (SKBitmap picture = CadRasterWriter.Draw(document, space, view, canvas, null))
+            using (
+                SKBitmap picture = CadRasterWriter.Draw(document, space, view, canvas, null, CadProgressMeter.Current)
+            )
             {
                 return CadRasterWriter.Encode(picture, CadImageFormat.Png);
             }
@@ -306,7 +314,7 @@ namespace OpenCAD2D
             using (var drawn = new MemoryStream())
             {
                 using (SKCanvas svg = SKSvgCanvas.Create(SKRect.Create((float)view.Width, (float)view.Height), drawn))
-                using (var renderer = new SkiaCanvasRenderer())
+                using (var renderer = new SkiaCanvasRenderer { Stop = CadProgressMeter.Current })
                 {
                     renderer.Render(svg, document, space, view, canvas);
                     svg.Flush();
@@ -319,6 +327,7 @@ namespace OpenCAD2D
                 int insertAt = SvgViewBoxInsertOffset(raw, length);
                 byte[] boxBytes = Encoding.UTF8.GetBytes(" viewBox=\"0 0 " + width + " " + height + "\"");
 
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 CadSettingsFile.Replacing(LongPath(path), temp =>
                 {
                     using (var fs = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))

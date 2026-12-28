@@ -615,10 +615,11 @@ greys the bar, and the panel goes when the work has ended, after half a second a
 | HATCH, -HATCH, BOUNDARY and SUPERHATCH, while the boundary of a picked point is traced | nothing made |
 | REGEN | the drawing drawn as before |
 | AUDIT, RECOVER | the drawing, undo and redo as before; a stopped RECOVER opens nothing. Both show their percent; an AUDIT that has begun to fix is taken back once it has ended |
-| PUBLISH on the window's thread | the sheets already written; the rest not published |
+| PUBLISH on the window's thread | the files already written; the file being made, whose page stops part way, is not written |
+| PLOT and -PLOT to a file, EXPORTPDF, EXPORT to a PDF, PNGOUT, JPGOUT, BMPOUT | nothing written: a file of the name stays as it was |
 | opening a drawing | the drawing shown before |
 
-SAVE cannot be stopped and shows no panel. STLOUT, -ETRANSMIT and PDFIMPORT show one while their work runs.
+SVGOUT, WMFOUT and PSOUT cannot be stopped. SAVE cannot be stopped and shows no panel. STLOUT, -ETRANSMIT and PDFIMPORT show one while their work runs.
 
 A command whose long work Esc stops ends as cancelled, with one `*Cancel*`, and makes no undo step: the undo and the redo
 are as they were before it. A routine of AutoLISP that called it gets `Function cancelled` there and goes no further, and a script ends at that

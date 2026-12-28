@@ -88,6 +88,49 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Makes the leaders of annotations again that stay as they are and were put in a group, as AutoCAD 2021 does, and
+        /// records each leader that changed.
+        /// </summary>
+        internal static void FollowKept(CadEditScope scope, IEnumerable<DxfEntity> notes)
+        {
+            foreach (DxfEntity note in notes.Where(Annotates))
+            {
+                foreach (string reactor in note.GetPersistentReactorIds())
+                {
+                    if (
+                        scope.Document.FindEntity(reactor) is DxfLeader leader
+                        && !leader.IsErased
+                        && string.Equals(leader.AnnotationHandle, note.Handle, StringComparison.OrdinalIgnoreCase)
+                        && Reshape(leader, note, true)
+                    )
+                    {
+                        scope.Record(new CadEditRecord(CadEditRecordKind.Reshaped, leader.Handle));
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Makes the leaders of a block definition follow an annotation of it that was changed there, as AutoCAD 2021 moves
+        /// them for an entmod of the note.
+        /// </summary>
+        internal static void FollowInBlock(DxfBlockTableRecord block, DxfEntity note)
+        {
+            if (!Annotates(note))
+            {
+                return;
+            }
+
+            foreach (DxfLeader leader in block.OfType<DxfLeader>().ToList())
+            {
+                if (string.Equals(leader.AnnotationHandle, note.Handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    Reshape(leader, note);
+                }
+            }
+        }
+
+        /// <summary>
         /// Points a leader to none and takes its hook line out, as AutoCAD 2021 does where the annotation is erased, exploded
         /// or left behind by a copy: the leader through (0, 0), (17.5, 20) and (20, 20) is left through (0, 0) and (20, 20).
         /// </summary>
@@ -96,16 +139,8 @@ namespace OpenCAD2D
             leader.PointToNone();
             var points = Enumerable.Range(0, leader.NumVertices).Select(leader.VertexAt).ToList();
 
-            double ratio = leader.Dimscale > 0.0 ? leader.Dimscale : 1.0;
-
-            if (CadAnnotativeLeaders.IsSized(leader))
-            {
-                DxfAnnotationScale shown = CadAnnotativeLeaders.Scales(leader).FirstOrDefault(c => c.IsDefault)?.Scale;
-                ratio = shown == null ? 1.0 : DisplayBuilder.ScaleRatioOf(shown);
-            }
-
             // A leader of a DWG of AutoCAD's lists no end of its hook line: its flag alone says there is one.
-            if (HasHook(leader, points, leader.Dimasz * ratio))
+            if (HasHook(leader, points))
             {
                 points.RemoveAt(points.Count - 2);
                 CadAnnotativeLeaders.SetVertices(leader, points);
@@ -147,7 +182,13 @@ namespace OpenCAD2D
         /// changed. Words of MTEXT at (20.625, 20) with a gap of 0.625 hold the end at (20, 20) and, with an arrow of 2.5, the
         /// hook from (17.5, 20); moved left of the vertex before, they are held by their right edge and the hook turns about.
         /// </summary>
-        internal static bool Reshape(DxfLeader leader, DxfEntity note)
+        /// <param name="leader">The leader.</param>
+        /// <param name="note">Its annotation.</param>
+        /// <param name="keepWidth">
+        /// True where the annotation itself is as it was (copied, grouped): words or a frame are then as wide as the leader
+        /// last found them (its 41 or 40), whatever the fonts at hand measure.
+        /// </param>
+        internal static bool Reshape(DxfLeader leader, DxfEntity note, bool keepWidth = false)
         {
             if (leader.NumVertices < 2)
             {
@@ -170,7 +211,7 @@ namespace OpenCAD2D
             bool wasLeft = leader.Item.File.ValueOf(leader.Item, 74)?.Trim() == "1";
             var record = Enumerable.Range(0, leader.NumVertices).Select(leader.VertexAt).ToList();
             var core = new List<GeoPoint3>(record);
-            bool listed = HasHook(leader, core, leader.Dimasz * ratio);
+            bool listed = HasHook(leader, core);
 
             if (listed)
             {
@@ -181,10 +222,18 @@ namespace OpenCAD2D
             // keeps and AutoCAD 2021 reads.
             bool implied = !listed && !leader.IsSplined && leader.Item.File.ValueOf(leader.Item, 75)?.Trim() == "1";
 
-            if (!TryStands(note, shown, Horizontal(leader), out Stands stands))
+            if (!TryStands(note, shown, Horizontal(leader), true, out Stands stands))
             {
                 return false;
             }
+
+            // How much wider the leader found its annotation than the fonts at hand do.
+            double found =
+                note is DxfMText ? leader.AnnoWidth
+                : note is DxfTolerance ? leader.AnnoHeight
+                : 0.0;
+            double wider = keepWidth && found > 0.0 && stands.Width > 0.0 ? found / stands.Width : 1.0;
+            stands.Width *= wider;
 
             GeoVector3 offset = note is DxfBlockReference ? BlockOffset(leader) : leader.AnnotationOffset;
             List<GeoPoint3> points = Place(
@@ -243,9 +292,22 @@ namespace OpenCAD2D
                 CadAnnotativeLeaders.ScalePoints scale in scales ?? Enumerable.Empty<CadAnnotativeLeaders.ScalePoints>()
             )
             {
-                if (scale.Scale == null || !TryStands(note, scale.Scale, scale.Direction, out Stands at))
+                // A TOLERANCE's or a block's default scale stands where its record does, found above.
+                Stands at = stands;
+
+                if (scale.Scale == null)
                 {
                     continue;
+                }
+
+                if (!scale.IsDefault || note is DxfMText)
+                {
+                    if (!TryStands(note, scale.Scale, scale.Direction, false, out at))
+                    {
+                        continue;
+                    }
+
+                    at.Width *= wider;
                 }
 
                 List<GeoPoint3> own = Place(
@@ -365,6 +427,7 @@ namespace OpenCAD2D
             DxfEntity note,
             DxfAnnotationScale scale,
             GeoVector3 horizontal,
+            bool record,
             out Stands stands
         )
         {
@@ -403,16 +466,32 @@ namespace OpenCAD2D
                         frame,
                         CadDocument.Showing(frame.Item.File.Database).LayoutOf
                     );
-                    stands.Anchor = frame.Location;
-                    stands.Direction = frame.Direction;
-                    stands.Width = laid.Width;
-                    stands.Height = laid.Height;
+                    // An annotative frame of a style of no DIMSCALE is as large as each scale makes it.
+                    double factor =
+                        scale != null
+                        && frame.Annotative == DxfAnnotativeStates.True
+                        && !(frame.Item.File.Database.DimStyleTable[frame.DimensionStyleName].Dimscale > 0.0)
+                            ? DisplayBuilder.ScaleRatioOf(scale)
+                            : 1.0;
+                    stands.Anchor = PlaceAt(
+                        frame,
+                        record ? null : scale,
+                        FrameContext,
+                        frame.Location,
+                        out DxfItem context
+                    );
+                    stands.Direction =
+                        context == null
+                            ? frame.Direction
+                            : new GeoVector3(Read(context, 11, 1.0), Read(context, 21, 0.0), Read(context, 31, 0.0));
+                    stands.Width = laid.Width * factor;
+                    stands.Height = laid.Height * factor;
                     stands.Runs = 1;
                     break;
                 }
 
                 case DxfBlockReference insert:
-                    stands.Anchor = insert.Position;
+                    stands.Anchor = PlaceAt(insert, record ? null : scale, BlockContext, insert.Position, out _);
                     stands.Direction = horizontal;
                     break;
 
@@ -429,25 +508,63 @@ namespace OpenCAD2D
             return true;
         }
 
+        private const string FrameContext = "ACDB_FCFOBJECTCONTEXTDATA_CLASS";
+        private const string BlockContext = "ACDB_BLKREFOBJECTCONTEXTDATA_CLASS";
+
+        // Where an annotative TOLERANCE or block stands at a scale: the point of its context of it, else its record's.
+        private static GeoPoint3 PlaceAt(
+            DxfEntity note,
+            DxfAnnotationScale scale,
+            string type,
+            GeoPoint3 record,
+            out DxfItem context
+        )
+        {
+            context = null;
+
+            if (scale == null || !DisplayBuilder.TryResolveScaleContext(note, scale, false, type, type, out context))
+            {
+                context = null;
+                return record;
+            }
+
+            return new GeoPoint3(Read(context, 10, record.X), Read(context, 20, record.Y), Read(context, 30, record.Z));
+        }
+
+        // A number of the groups of a context's own subclass, which stand after those every context has.
+        private static double Read(DxfItem context, int code, double fallback)
+        {
+            bool own = false;
+
+            foreach (DxfTypedValue group in context.File.ObjectGroupsOf(context))
+            {
+                if (group.TypeCode == 100)
+                {
+                    own = group.Value.Trim() == "AcDbAnnotScaleObjectContextData";
+                }
+                else if (own && group.TypeCode == code && Numbers.TryRead(group.Value, out double value))
+                {
+                    return value;
+                }
+            }
+
+            return fallback;
+        }
+
         /// <summary>
         /// Whether the vertex before the end is that of a hook line: the last segment runs along the leader's horizontal and the
-        /// record says it has one (75 of 1), or gives no 75 and the segment is as long as the arrow. A DWG read gives none for a
-        /// leader with no hook, whose level last segment, as through (0, 0), (8, 20) and (20, 20), is the user's own, which
-        /// AutoCAD 2021 keeps; and a leader of ours saved as DWG comes back with its hook line listed, as long as the arrow, and
-        /// no 75.
+        /// record says it has one (75 of 1). A record of no 75 has none, as AutoCAD 2021 reads it: the level last segment of a
+        /// DWG's leader, as through (0, 0), (8, 20) and (20, 20), is the user's own.
         /// </summary>
-        private static bool HasHook(DxfLeader leader, List<GeoPoint3> points, double arrow)
+        private static bool HasHook(DxfLeader leader, List<GeoPoint3> points)
         {
-            string said = leader.Item.File.ValueOf(leader.Item, 75)?.Trim();
-
-            if (leader.IsSplined || !(said == null || said == "1") || points.Count < 3)
+            if (leader.IsSplined || !leader.HasHookLine || points.Count < 3)
             {
                 return false;
             }
 
             GeoVector3 hook = points[points.Count - 2].GetVectorTo(points[points.Count - 1]);
-            return !(hook.CrossProduct(Horizontal(leader)).Length > Tolerance.Default.EqualPoint)
-                && (said != null || Math.Abs(hook.Length - arrow) <= Tolerance.Default.EqualPoint);
+            return !(hook.CrossProduct(Horizontal(leader)).Length > Tolerance.Default.EqualPoint);
         }
 
         /// <summary>A leader's horizontal direction (211), the world's X where it has none.</summary>
@@ -507,16 +624,18 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Makes the leaders among mirrored copies follow their mirrored annotations, as AutoCAD 2021 turns a mirrored pair
-        /// about.
+        /// Makes the leaders among copies follow their copied annotations, as AutoCAD 2021 makes a copied pair again: a
+        /// mirrored pair is turned about, and a copy of a leader that did not fit its note fits the copy of the note.
         /// </summary>
-        internal static void FollowCopies(IReadOnlyDictionary<string, DxfEntity> copies)
+        internal static void FollowCopies(IReadOnlyDictionary<string, DxfEntity> copies, bool keepWidth = false)
         {
-            foreach (string handle in copies.Keys.OrderBy(h => h, StringComparer.Ordinal))
+            foreach (
+                string handle in copies.Keys.Where(h => copies[h] is DxfLeader).OrderBy(h => h, StringComparer.Ordinal)
+            )
             {
                 if (copies[handle] is DxfLeader copy && copy.Annotation is DxfEntity note)
                 {
-                    Reshape(copy, note);
+                    Reshape(copy, note, keepWidth);
                 }
             }
         }

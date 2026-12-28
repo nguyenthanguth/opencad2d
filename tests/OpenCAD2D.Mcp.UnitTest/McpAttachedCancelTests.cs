@@ -76,5 +76,34 @@ namespace OpenCAD2D.Mcp.UnitTest
                 Assert.True(tools.Audit(false).Found > 0);
             }
         }
+
+        // 300 000 lines take seconds to plot: the cancel comes while the app draws them, or before it starts.
+        [Fact]
+        public void AnAttachedPlotCancelled_IsStoppedInTheApp_AndLeavesTheOldFile()
+        {
+            string folder = TestFolder.Make("attach-plot-cancel");
+            string path = Damaged(folder);
+            string pdf = Path.Combine(folder, "kept.pdf");
+            byte[] before = { 1, 2, 3, 4 };
+            File.WriteAllBytes(pdf, before);
+
+            using (TestApp app = TestApp.Start())
+            using (var session = new McpSession(new McpOptions { Attach = true, RemoteFolder = app.Folder }))
+            {
+                session.Start();
+                var tools = new DrawingTools(session);
+                tools.OpenDrawing(path, true);
+                using var cancel = new CancellationTokenSource(400);
+
+                Assert.ThrowsAny<OperationCanceledException>(() =>
+                    tools.PlotPdf(pdf, overwrite: true, cancel: cancel.Token)
+                );
+
+                // Answered once the app is free again: the plot has ended by then.
+                Assert.False(session.Run("info", false, drawing => drawing.IsModified));
+                Assert.Equal(before, File.ReadAllBytes(pdf));
+                Assert.Single(Directory.GetFiles(folder, "*.pdf*"));
+            }
+        }
     }
 }

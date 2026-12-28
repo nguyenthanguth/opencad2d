@@ -896,6 +896,9 @@ namespace OpenCAD2D
 
                     group.Append(entities);
                     made = group.Name;
+
+                    // AutoCAD 2021 makes the leader of a note put in a group again.
+                    CadLeaderNotes.FollowKept(s, entities);
                 }
             );
 

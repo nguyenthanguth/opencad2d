@@ -241,9 +241,11 @@ namespace OpenCAD2D
                         CadHatchAssociation.TieCopies(s, copies);
                         CadLeaderNotes.TieCopies(s, copies);
 
-                        if (how == "Mirror")
+                        // A mirrored pair is turned about, its words measured anew; a copied one is made again from the words
+                        // as wide as they were.
+                        if (how != "Scale")
                         {
-                            CadLeaderNotes.FollowCopies(copies);
+                            CadLeaderNotes.FollowCopies(copies, how != "Mirror");
                         }
 
                         CadFields.TieCopies(copies);

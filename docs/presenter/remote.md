@@ -665,9 +665,11 @@ the result says so, and the command goes on in the app; type the answer with ano
 Where Esc stops a long work the text started, the words and lines of the text after it are dropped, not typed at the
 `Command:` prompt.
 A program that goes away while the app works for it, its process ended or its connection closed, stops a long work that can
-be stopped, an AUDIT or a RECOVER among them: the app takes it back as at Esc, with no undo step. An app that announces
+be stopped, an AUDIT, a RECOVER, a plot or a picture among them: the app takes it back as at Esc, with no undo step, and
+writes no file. An app that announces
 `work` also lets a client ask, over a second connection, how far the work of a request has got and stop it while the client
-stays; the MCP server attached to an app uses it for the progress and the cancel of `audit` and `open_drawing`.
+stays; the MCP server attached to an app uses it for the progress and the cancel of `audit` and `open_drawing`, and for the
+cancel of `plot_pdf`, `publish_pdf` and `export_svg`.
 `drawing.Save()` and `drawing.SaveAs(path, version)` write the file (`SaveAs("A-101.dwg", "AC1024")` writes a DWG of
 AutoCAD 2010); `SaveAs` makes the new path the drawing's name from then on. While the drawing remains open, the `command`
 answer also includes its updated `document` entry so `Name`, `Path`, `IsActive` and `IsModified` reflect commands such as
