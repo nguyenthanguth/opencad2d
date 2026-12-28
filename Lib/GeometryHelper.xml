@@ -46577,14 +46577,29 @@
             than the grid Clipper2 rounds to.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Core.ClipperRegion.GetRounding(System.Int32)">
+            <summary>
+            The distance within which a corner stands on a side as nearly as rounding can tell: four steps of the grid
+            Clipper2 rounds to, 4E-8 for shapes up to a kilometre across.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Core.ClipperRegion.Resolve(System.Collections.Generic.IEnumerable{System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2}},GeometryHelper.Clipper.FillRule,System.Int32,GeometryHelper.Tolerance)">
             <summary>
             Resolves a region given by loops under a fill rule and groups the result.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Core.ClipperRegion.ResolveAsGiven(System.Collections.Generic.IEnumerable{System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2}},GeometryHelper.Clipper.FillRule,System.Int32,GeometryHelper.Tolerance)">
+            <summary>
+            Resolves a region as <see cref="M:GeometryHelper.Core.ClipperRegion.Resolve(System.Collections.Generic.IEnumerable{System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2}},GeometryHelper.Clipper.FillRule,System.Int32,GeometryHelper.Tolerance)"/> does, but leaves a loop that comes back to itself whole: for a region
+            that is only the next step's input, as an operand of a boolean or the material of an offset is, so that the step
+            gets the very loops it always got.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Core.ClipperRegion.Execute(GeometryHelper.Clipper.ClipType,System.Collections.Generic.IEnumerable{System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2}},System.Collections.Generic.IEnumerable{System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2}},GeometryHelper.Clipper.FillRule,System.Int32,GeometryHelper.Tolerance)">
             <summary>
-            Combines two regions, each given by loops, and groups the result.
+            Combines two regions, each given by loops, and groups the result. A loop of the answer that runs through itself
+            within rounding is split there: a hole touching the outline at the middle of a side comes back as a hole, not
+            folded into the boundary.
             </summary>
         </member>
         <member name="M:GeometryHelper.Core.ClipperRegion.ExecuteExact(GeometryHelper.Clipper.ClipType,System.Collections.Generic.IEnumerable{System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2}},System.Collections.Generic.IEnumerable{System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2}},GeometryHelper.Clipper.FillRule,System.Int32)">
@@ -46662,16 +46677,40 @@
             The largest absolute coordinate of some points measured from an origin.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Core.ClipperRegion.SplitAtRepeats(GeometryHelper.Clipper.PathD)">
+        <member name="M:GeometryHelper.Core.ClipperRegion.SplitAtTouches(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint2},GeometryHelper.Tolerance,System.Double,System.Double,System.Collections.Generic.List{System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint2}})">
+            <summary>
+            Adds a cleaned loop to the answer, or its simple pieces where it runs through itself: a vertex standing on a side
+            of its own loop, or on another of its vertices that is not beside it, within rounding.
+            </summary>
+            <remarks>
+            Clipper2 splits no edge where a vertex only comes near it, so a hole touching its outline at the middle of a side
+            came back as one loop going round both. That vertex is put into the side, and the loop is split at the vertex it
+            then has twice. No area changes: a vertex further off the side than rounding leaves the loop as it is, since
+            bending the side to it would add or take up to half the side times the distance, and cutting across the gap
+            instead would leave both pieces a side shorter than the tolerance, neither of them simple. So does a split that
+            would cut off a part narrower than the point tolerance, unless it is no wider than rounding. A loop narrower than
+            the tolerance as a whole is left out, so there the places are looked for within the tolerance, and a part joined to
+            a sliver is kept if it is five times the tolerance wide, twice its area over its outline: a tab 0.3 by 0.3 is, a
+            strip 0.0012 wide is not. Nothing is kept where the parts would hold more than the loop did, as the two sides of a
+            sliver ring closed by the split would: a ring 0.0008 wide round a square of 100 would come back as the square.
+            </remarks>
+        </member>
+        <member name="M:GeometryHelper.Core.ClipperRegion.Joined(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint2},System.Double)">
+            <summary>
+            The loop with every place it touches itself written into it as a vertex it runs through twice, or null where it
+            touches itself nowhere.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Core.ClipperRegion.SplitAtRepeats(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint2})">
             <summary>
             Splits a loop that runs through the same vertex more than once into simple loops, one per lobe. Two
             pieces touching at a point come back from Clipper2 as one such loop.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Core.ClipperRegion.Clean(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint2},GeometryHelper.Tolerance,System.Double)">
+        <member name="M:GeometryHelper.Core.ClipperRegion.IsThin(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint2},GeometryHelper.Tolerance)">
             <summary>
-            Cleans a loop against the tolerance. Returns null for a loop with nothing left, or one thinner than
-            the point tolerance.
+            Whether a cleaned loop is narrower than the point tolerance: area over perimeter is half the width of a thin loop,
+            and one narrower than that is a seam left where two edges almost met, not a shape.
             </summary>
         </member>
         <member name="T:GeometryHelper.Core.ClipperRegion.ExactPoints">

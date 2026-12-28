@@ -4,6 +4,10 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+## 6.0.0 (2026-12-29)
+
+A major version for the changes that break, marked **BREAKING.** below. Needs GeometryHelper 15.1.0.
+
 **FIXED.** GCHORIZONTAL, GCVERTICAL, GCPARALLEL, GCPERPENDICULAR and GCCOLLINEAR of a line at right angles to what is
 asked were refused with `Constraints cannot be satisfied`; they turn it as AutoCAD 2021 does, the length kept: a line
 from (200, 100) to (200, 180) made level ends at (280, 100). So do the axes of ellipses and texts.
