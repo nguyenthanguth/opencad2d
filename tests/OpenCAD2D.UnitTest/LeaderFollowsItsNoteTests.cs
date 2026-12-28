@@ -348,6 +348,18 @@ namespace OpenCAD2D.UnitTest
             {
                 session.Document.SaveAs(file, version, null);
                 CadCommandSession opened = Session(CadDocument.Open(file));
+
+                // A DWG lists no start of the hook line, as AutoCAD 2021 writes it: its flag says that there is one.
+                if (kind == "dwg")
+                {
+                    Assert.True(Leader(opened).HasHookLine);
+                    AssertVertices(Leader(opened), 0, 0, -38.75, 20);
+                    OnNote<DxfMText>(opened, "MOVE", "0,0", "60,0");
+                    Assert.True(Leader(opened).HasHookLine);
+                    AssertVertices(Leader(opened), 0, 0, 20, 20);
+                    return;
+                }
+
                 AssertVertices(Leader(opened), 0, 0, -36.25, 20, -38.75, 20);
                 OnNote<DxfMText>(opened, "MOVE", "0,0", "60,0");
                 AssertVertices(Leader(opened), 0, 0, 17.5, 20, 20, 20);
