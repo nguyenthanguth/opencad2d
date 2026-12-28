@@ -1,0 +1,1799 @@
+# enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
+# holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
+holder	AngularConstraint	class
+holder	Assoc2dConstraintGroup	class
+holder	AssocArrayPathParameters	class
+holder	AssocArrayPolarParameters	class
+holder	BlockPropertiesTable	class
+holder	CompoundObjectId	class
+holder	DistanceConstraint	class
+holder	GeometricalConstraint	class
+holder	GripData	class
+holder	GripMode	class
+holder	MultiModesGripPE	abstract class
+holder	Ole2Frame	class
+holder	RadiusDiameterConstraint	class
+holder	TextEditor	class
+holder	TextEditorParagraph	class
+holder	TextEditorParagraphTab	struct
+holder	TextEditorSelectionbase	class
+holder	TextEditorStack	struct
+enum	AngleConstraint	int	-	The angles a text or leader may be held to.
+v	DegreesAny	0	Any angle
+v	Degrees015	1	Steps of 15 degrees
+v	Degrees030	2	Steps of 30 degrees
+v	Degrees045	3	Steps of 45 degrees
+v	Degrees060	4	Steps of 60 degrees
+v	Degrees090	6	Steps of 90 degrees
+v	DegreesHorz	12	Held horizontal
+enum	AngularConstraint.AngularSectorType	int	-	Which of the sectors between two lines an angle constraint measures.
+v	ParallelAntiClockwise	0
+v	AntiParallelClockwise	1
+v	ParallelClockwise	2
+v	AntiParallelAntiClockwise	3
+enum	AnnotationType	int	-	What a leader carries at its end.
+v	MText	0
+v	FeatureControlFrame	1
+v	BlockRef	2	A block reference
+v	NoAnnotation	3	Nothing
+enum	AnnotativeStates	int	-	Whether an object is annotative.
+v	True	0	Annotative
+v	False	1	Not annotative
+v	NotApplicable	2	The object cannot be annotative
+enum	ApplicationLoadReasons	int	Flags	When an application that is registered is loaded.
+v	OnProxyDetection	1	When a drawing has an object of the application that cannot be read
+v	OnAutoCADStartup	2	When the program starts
+v	OnCommandInvocation	4	When one of its commands is typed
+v	OnLoadRequest	8	When asked for
+v	LoadDisabled	16	Never
+v	TransparentlyLoadable	32	May be loaded while a command runs
+enum	Assoc2dConstraintGroup.SolutionStatusType	int	-	What the solver found of a group of constraints.
+v	WellDefined	0
+v	UnderConstrained	1
+v	OverConstrained	2
+v	Inconsistent	3
+v	NotEvaluated	4
+v	NotAvailable	5
+v	RejectedByClient	6
+enum	AssocArrayPathParameters.MethodType	int	-	How the items of a path array are spread along the path.
+v	Divide	0
+v	Measure	1
+enum	AssocArrayPolarParameters.ArcDirection	int	-	The way round a polar array runs.
+v	Clockwise	0
+v	CounterClockwise	1
+enum	AssocConstraintType	int	-	The kind of a dimensional constraint.
+v	NoneAssocConstraintType	0	No dimensional constraint
+v	DistanceAssocConstraintType	1	A distance
+v	HorizontalDistanceAssocConstraintType	2	A horizontal distance
+v	VerticalDistanceAssocConstraintType	3	A vertical distance
+v	Angle0AssocConstraintType	4	An angle, first of the four ways it can be measured
+v	Angle1AssocConstraintType	5	An angle, second way
+v	Angle2AssocConstraintType	6	An angle, third way
+v	Angle3AssocConstraintType	7	An angle, fourth way
+v	RadiusAssocConstraintType	8	A radius
+v	DiameterAssocConstraintType	9	A diameter
+enum	AssocDraggingState	int	-	Which step of a drag an associative action is evaluated in.
+v	NotDraggingAssocDraggingState	0	Nothing is dragged
+v	FirstSampleAssocDraggingState	1	The first position of the cursor
+v	IntermediateSampleAssocDraggingState	2	A position between the first and the last
+v	LastSampleAssocDraggingState	3	The last position
+enum	AssocEvaluationMode	int	-	What an evaluation of associative actions may change.
+v	ModifyObjectsAssocEvaluationMode	0	Only the objects
+v	ModifyActionAssocEvaluationMode	1	The actions too
+enum	AssocEvaluationPriority	int	-	How early an associative action wants to be evaluated.
+v	CannotBeEvaluatedAssocEvaluationPriority	-1000	It cannot be evaluated yet
+v	CannotDermineAssocEvaluationPriority	0	It cannot tell (AutoCAD's spelling)
+v	CanBeEvaluatedAssocEvaluationPriority	1000	It can be evaluated now
+enum	AssocStatus	int	-	The state of an associative action or dependency.
+v	IsUpToDateAssocStatus	0	Up to date
+v	ChangedDirectlyAssocStatus	1	Changed itself
+v	ChangedTransitivelyAssocStatus	2	Changed because what it depends on changed
+v	ChangedNoDifferenceAssocStatus	3	Told of a change that changes nothing
+v	FailedToEvaluateAssocStatus	4	The evaluation failed
+v	ErasedAssocStatus	5	What it depends on is erased
+v	SuppressedAssocStatus	6	Switched off
+enum	AssocTransformationType	int	-	The kind of change made to the objects of an association.
+v	NotSpecified	0	Not said
+v	Stretch	1
+v	Rotate	2
+v	Move	3
+enum	AttachmentPoint	int	-	Where the insertion point of a text sits on it.
+v	TopLeft	1
+v	TopCenter	2
+v	TopRight	3
+v	MiddleLeft	4
+v	MiddleCenter	5
+v	MiddleRight	6
+v	BottomLeft	7
+v	BottomCenter	8
+v	BottomRight	9
+v	BaseLeft	10
+v	BaseCenter	11
+v	BaseRight	12
+v	BaseAlign	13	On the baseline, the text aligned between two points
+v	BottomAlign	14
+v	MiddleAlign	15
+v	TopAlign	16
+v	BaseFit	17	On the baseline, the text fitted between two points
+v	BottomFit	18
+v	MiddleFit	19
+v	TopFit	20
+v	BaseMid	21	The middle of the text by its baseline
+v	BottomMid	22	Bottom, middle of the whole text
+v	MiddleMid	23	The very middle of the whole text
+v	TopMid	24	Top, middle of the whole text
+enum	AuditPass	int	-	Which pass of an audit is running.
+v	Pass1	1	The first pass, which looks at the objects
+v	Pass2	2	The second pass, which repairs what refers to them
+enum	BlockConnectionType	int	-	Where a leader joins the block it points with.
+v	ConnectExtents	0	At the middle of the block's extents
+v	ConnectBase	1	At the block's base point
+enum	BlockPropertiesTable.AuditErrorType	int	-	What an audit of a block properties table found wrong.
+v	Empty	0	The table is empty
+v	NoMatchingRow	1
+v	InvalidCell	2
+v	NotInValueSet	3	A value outside the allowed set
+v	NonConstAttDef	4	An attribute definition that is not constant
+v	InvalidUnmatchedValue	5
+v	DuplicateRows	6
+v	ExprExternRef	7	An expression refers outside the block
+v	CellEvalError	8	A cell cannot be evaluated
+enum	BlockScaling	int	-	Whether a block may be scaled differently along each axis.
+v	Any	0	Each axis on its own
+v	Uniform	1	The same along every axis
+enum	BooleanOperationType	int	-	The operation that combines two regions.
+v	BoolUnite	0	What either covers
+v	BoolIntersect	1	What both cover
+v	BoolSubtract	2	The first without the second
+enum	CellAlignment	int	-	Where the content of a table cell sits.
+v	TopLeft	1
+v	TopCenter	2
+v	TopRight	3
+v	MiddleLeft	4
+v	MiddleCenter	5
+v	MiddleRight	6
+v	BottomLeft	7
+v	BottomCenter	8
+v	BottomRight	9
+enum	CellClass	int	Flags	The class of a table's cells.
+v	None	0	Neither data nor label
+v	Label	1
+v	Data	2
+enum	CellContentLayout	int	-	How several contents of one cell are laid out.
+v	Flow	1
+v	StackedHorizontal	2
+v	StackedVertical	4
+enum	CellContentTypes	int	Flags	What a table cell holds.
+v	Unknown	0
+v	Value	1
+v	Field	2
+v	Block	4
+enum	CellEdgeMasks	int	Flags	The edges of a cell that a call is about.
+v	TopMask	1
+v	RightMask	2
+v	BottomMask	4
+v	LeftMask	8
+enum	CellMargins	int	Flags	The margins of a cell that a call is about.
+v	Top	1
+v	Left	2
+v	Bottom	4
+v	Right	8
+enum	CellOption	int	-	Whether a new cell takes the format of its neighbour.
+v	None	0
+v	InheritCellFormat	1
+enum	CellProperties	int	Flags	The properties of a cell that are overridden.
+v	Invalid	0
+v	DataType	1
+v	DataFormat	2
+v	Rotation	4
+v	Scale	8
+v	Alignment	16
+v	ContentColor	32
+v	TextStyle	64
+v	TextHeight	128
+v	AutoScale	256
+v	BackgroundColor	512
+v	MarginLeft	1024
+v	MarginTop	2048
+v	MarginRight	4096
+v	MarginBottom	8192
+v	MarginHorzSpacing	131072
+v	MarginVertSpacing	262144
+v	ContentLayout	16384
+v	MergeAll	32768
+v	FlowDirBtoT	65536
+enum	CellStates	int	Flags	What is locked, linked or changed in a cell.
+v	None	0
+v	ContentLocked	1
+v	ContentReadOnly	2
+v	Linked	4
+v	ContentModifiedAfterUpdate	8
+v	FormatLocked	16
+v	FormatReadOnly	32
+v	FormatModifiedAfterUpdate	64
+enum	CellType	int	-	The type of the value in a cell.
+v	Unknown	0
+v	Integer	1
+v	Double	2
+v	CharPtr	3	Text
+v	Point	4
+v	ObjectId	5
+v	HardOwnerId	6	An id that owns its object
+v	SoftOwnerId	7	An owning id that does not keep it
+v	HardPtrId	8	An id that keeps its object from being purged
+v	SoftPtrId	9	A pointing id that does not keep it
+v	Bool	10
+v	Vector	11	A vector
+enum	ClipBoundaryType	int	-	The shape an image is clipped to.
+v	Invalid	0	No valid shape
+v	Rectangle	1	A rectangle
+v	Poly	2	A polygon
+enum	CollisionType	int	-	Whether a hidden line is drawn where two objects cross.
+v	None	0
+v	Solid	1	The crossing is drawn solid
+enum	ColumnType	int	-	How the columns of an MText are sized.
+v	NoColumns	0
+v	StaticColumns	1
+v	DynamicColumns	2
+enum	CompoundObjectId.StatusType	int	-	Whether a chain of ids through block references could be followed.
+v	Valid	0
+v	WasLoadedNowUnloaded	1
+v	CouldNotResolveNonTerminal	2
+v	CouldNotResolveTerminal	3
+v	CouldNotResolveTooEarly	4
+v	IncompatibleIdType	1000
+enum	ConstrainType	int	-	Which of a helix's values stays when another is changed.
+v	TurnHeight	0
+v	Turns	1
+v	Height	2
+enum	ContentType	int	-	What a multileader or a table cell holds.
+v	NoneContent	0
+v	BlockContent	1
+v	MTextContent	2
+v	ToleranceContent	3
+enum	DataLinkGetSourceContext	int	-	Why the file of a data link is asked for.
+v	Unknown	0
+v	Etransmit	1	For a transmittal
+v	XrefManager	2	For the list of references
+v	OrignalPath	256	The path as written (AutoCAD's spelling)
+v	FileWatcher	3	To watch the file for changes
+v	Other	4
+enum	DataLinkOption	int	-	How a data link is kept.
+v	None	0
+v	Anonymous	1
+v	PersistCache	2
+enum	DataType	int	-	The type of a value of a table cell or field.
+v	Unknown	0
+v	Long	1
+v	Double	2
+v	String	4
+v	Date	8
+v	Point	16	A point of two numbers
+v	Point3d	32	A point of three numbers
+v	ObjectId	64	The id of an object
+v	Buffer	128	Bytes
+v	Resbuf	256	A list of typed values
+v	General	512	Anything, as text
+enum	DeepCloneType	int	-	Why objects are being copied, which decides what a clash of names does.
+v	Copy	0	By a copy inside a drawing
+v	Explode	1	By EXPLODE
+v	Block	2	By the BLOCK command
+v	XrefBind	3	A reference being bound
+v	SymbolTableMerge	4	Table records merged
+v	Insert	6	By INSERT
+v	Wblock	7	By WBLOCK
+v	Objects	8	Objects copied between drawings
+v	XrefInsert	9	A reference being bound as if inserted
+v	InsertCopy	10	A block copied by an insert
+v	WblockObjects	11	Chosen objects written out
+enum	DetailSymbolBoundaryType	int	-	The shape of the boundary of a detail view symbol.
+v	CircularBoundary	0
+v	RectangularBoundary	1
+v	CustomBoundary	2
+enum	DetailSymbolOverriddenProperty	int	-	The properties of a detail symbol that differ from its style.
+v	ModelEdge	1
+v	IdentifierPosition	2
+enum	DetailViewIdentifierPlacement	int	-	Where the identifier of a detail view stands against its boundary.
+v	OutsideBoundary	0
+v	OutsideBoundaryWithLeader	1
+v	OnBoundary	2
+v	OnBoundaryWithLeader	3
+enum	DimArrowFlag	int	-	Which of the two arrows of a dimension.
+v	FirstArrow	0
+v	SecondArrow	1
+enum	DimensionCenterMarkType	int	-	What marks the center of a radius or diameter dimension.
+v	Mark	0	A small cross
+v	Line	1	Center lines
+v	None	2
+enum	DistanceConstraint.DistanceDirectionType	int	-	The direction a distance constraint measures along.
+v	NotDirected	0
+v	FixedDirection	1
+v	PerpendicularToLine	2
+v	ParallelToLine	3
+enum	DragStatus	int	-	What a drag of grips or objects has come to.
+v	DragStart	0
+v	DragEnd	1
+v	DragAbort	2
+enum	DrawLeaderOrderType	int	-	Whether a leader's arrow head or tail is picked first.
+v	DrawLeaderHeadFirst	0
+v	DrawLeaderTailFirst	1
+enum	DrawMLeaderOrderType	int	-	Whether a multileader's content or leader is picked first.
+v	DrawContentFirst	0
+v	DrawLeaderFirst	1
+enum	DuplicateRecordCloning	int	-	What a copy does when the other drawing already has a record of the same name.
+v	NotApplicable	0
+v	Ignore	1	Keep the one there
+v	Replace	2	Take the copy in its place
+v	RefMangleName	3	Name it after the reference, as binding does
+v	MangleName	4	Give the copy a name of the drawing it came from and a number
+v	UnmangleName	5	Take a reference's name off again
+enum	DwgVersion	int	-	The version of a DWG or DXF file.
+v	MC0To0	0
+v	AC1To2	1
+v	AC1To40	2
+v	AC1To50	3
+v	AC2To20	4
+v	AC2To10	5
+v	AC2To21	6
+v	AC2To22	7
+v	AC1001	8
+v	AC1002	9
+v	AC1003	10
+v	AC1004	11
+v	AC1005	12
+v	AC1006	13
+v	AC1007	14
+v	AC1008	15
+v	AC1009	16
+v	AC1010	17
+v	AC1011	18
+v	AC1012	19	The format of release 13
+v	AC1013	20
+v	AC1014	21	The format of release 14
+v	AC1500	22
+v	AC1015	23	The format of release 2000
+v	AC1800a	24
+v	AC1800	25	The format of release 2004
+v	AC2100a	26
+v	AC1021	27	The format of release 2007
+v	AC2400a	28
+v	AC1024	29	The format of release 2010
+v	AC2700a	30
+v	AC1027	31	The format of release 2013
+v	AC3200a	32
+v	AC1032	33	The format of release 2018
+v	Current	33
+v	Newest	33
+v	Unknown	254
+v	Max	255
+enum	DxfCode	int	-	The group codes of DXF, which also give the type of a value in xdata, an xrecord or a selection filter.
+v	Invalid	-9999	Not a code
+v	XDictionary	-6	The extension dictionary
+v	PReactors	-5	The persistent reactors
+v	Operator	-4	A logical operator of a selection filter
+v	XDataStart	-3	The start of xdata
+v	HeaderId	-2	A header variable's object
+v	FirstEntityId	-2	The first entity of a selection
+v	End	-1	The end
+v	Start	0	The type of an object
+v	Text	1
+v	XRefPath	1
+v	ShapeName	2
+v	BlockName	2
+v	AttributeTag	2
+v	SymbolTableName	2
+v	MlineStyleName	2
+v	SymbolTableRecordName	2
+v	AttributePrompt	3
+v	DimStyleName	3
+v	LinetypeProse	3
+v	TextFontFile	3
+v	Description	3
+v	DimPostString	3
+v	TextBigFontFile	4
+v	DimensionAlternativePrefixSuffix	4
+v	CLShapeName	4
+v	SymbolTableRecordComments	4
+v	Handle	5
+v	DimensionBlock	5
+v	DimBlk1	6
+v	LinetypeName	6
+v	DimBlk2	7
+v	TextStyleName	7
+v	LayerName	8
+v	CLShapeText	9
+v	XCoordinate	10
+v	YCoordinate	20
+v	ZCoordinate	30
+v	Elevation	38
+v	Thickness	39
+v	Real	40
+v	ViewportHeight	40
+v	TxtSize	40
+v	TxtStyleXScale	41
+v	ViewWidth	41
+v	ViewportAspect	41
+v	TxtStylePSize	42
+v	ViewLensLength	42
+v	ViewFrontClip	43
+v	ViewBackClip	44
+v	ShapeXOffset	44
+v	ShapeYOffset	45
+v	ViewHeight	45
+v	ShapeScale	46
+v	PixelScale	47
+v	LinetypeScale	48
+v	DashLength	49
+v	MlineOffset	49
+v	LinetypeElement	49
+v	Angle	50
+v	ViewportSnapAngle	50
+v	ViewportTwist	51
+v	Visibility	60
+v	LayerLinetype	61
+v	Color	62
+v	HasSubentities	66
+v	ViewportVisibility	67
+v	ViewportActive	68
+v	ViewportNumber	69
+v	Int16	70
+v	ViewMode	71
+v	CircleSides	72
+v	ViewportZoom	73
+v	ViewportIcon	74
+v	ViewportSnap	75
+v	ViewportGrid	76
+v	ViewportSnapStyle	77
+v	ViewportSnapPair	78
+v	RegAppFlags	71
+v	TxtStyleFlags	71
+v	LinetypeAlign	72
+v	LinetypePdc	73
+v	Int32	90
+v	Subclass	100
+v	EmbeddedObjectStart	101
+v	ControlString	102
+v	DimVarHandle	105
+v	UcsOrg	110
+v	UcsOrientationX	111
+v	UcsOrientationY	112
+v	XReal	140
+v	ViewBrightness	141
+v	ViewContrast	142
+v	Int64	160
+v	XInt16	170
+v	NormalX	210
+v	NormalY	220
+v	NormalZ	230
+v	XXInt16	270
+v	Int8	280
+v	RenderMode	281
+v	Bool	290
+v	XTextString	300
+v	BinaryChunk	310
+v	ArbitraryHandle	320
+v	SoftPointerId	330
+v	HardPointerId	340
+v	SoftOwnershipId	350
+v	HardOwnershipId	360
+v	LineWeight	370
+v	PlotStyleNameType	380
+v	PlotStyleNameId	390
+v	ExtendedInt16	400
+v	LayoutName	410
+v	ColorRgb	420
+v	ColorName	430
+v	Alpha	440
+v	GradientObjType	450
+v	GradientPatType	451
+v	GradientTintType	452
+v	GradientColCount	453
+v	GradientAngle	460
+v	GradientShift	461
+v	GradientTintVal	462
+v	GradientColVal	463
+v	GradientName	470
+v	Comment	999
+v	ExtendedDataAsciiString	1000
+v	ExtendedDataRegAppName	1001
+v	ExtendedDataControlString	1002
+v	ExtendedDataLayerName	1003
+v	ExtendedDataBinaryChunk	1004
+v	ExtendedDataHandle	1005
+v	ExtendedDataXCoordinate	1010
+v	ExtendedDataYCoordinate	1020
+v	ExtendedDataZCoordinate	1030
+v	ExtendedDataWorldXCoordinate	1011
+v	ExtendedDataWorldYCoordinate	1021
+v	ExtendedDataWorldZCoordinate	1031
+v	ExtendedDataWorldXDisp	1012
+v	ExtendedDataWorldYDisp	1022
+v	ExtendedDataWorldZDisp	1032
+v	ExtendedDataWorldXDir	1013
+v	ExtendedDataWorldYDir	1023
+v	ExtendedDataWorldZDir	1033
+v	ExtendedDataReal	1040
+v	ExtendedDataDist	1041
+v	ExtendedDataScale	1042
+v	ExtendedDataInteger16	1070
+v	ExtendedDataInteger32	1071
+enum	DynamicBlockReferencePropertyUnitsType	int	-	What a property of a dynamic block measures.
+v	NoUnits	0
+v	Angular	1
+v	Distance	2
+v	Area	3
+enum	EndCap	int	-	How the ends of a wide line are drawn.
+v	None	0
+v	Round	1
+v	Angle	2
+v	Square	3
+enum	EraseFlags	int	Flags	Which empty objects are erased when a drawing is saved.
+v	ZeroLengthCurve	1
+v	EmptyText	2
+v	AllEmptyObj	-1
+enum	FieldCodeFlags	int	Flags	What is wanted of the code of a field.
+v	FieldCode	1
+v	EvaluatedText	2
+v	EvaluatedChildren	4
+v	ObjectReference	8
+v	AddMarkers	16
+v	EscapeBackslash	32
+v	StripOptions	64
+v	PreserveFields	128
+v	TextField	256
+enum	FieldEvaluationContext	int	-	The occasion on which a field is evaluated.
+v	Open	1
+v	Save	2
+v	Plot	4
+v	Etransmit	8
+v	Regen	16
+v	Demand	32
+v	Preview	64
+enum	FieldEvaluationOptions	int	Flags	The occasions on which a field evaluates itself.
+v	Disable	0
+v	OnOpen	1
+v	OnSave	2
+v	OnPlot	4
+v	OnEtransmit	8
+v	OnRegen	16
+v	OnDemand	32
+v	Automatic	63
+enum	FieldEvaluationStatus	int	-	How the evaluation of a field ended.
+v	NotYetEvaluated	1
+v	Success	2
+v	EvaluatorNotFound	4
+v	SyntaxError	8
+v	InvalidCode	16
+v	InvalidContext	32
+v	OtherError	64
+enum	FieldFilingOptions	int	Flags	What is left out when a field is saved.
+v	SkipFilingResult	1
+enum	FieldState	int	Flags	The state of a field.
+v	Initialized	1
+v	Compiled	2
+v	Modified	4
+v	Evaluated	8
+v	HasCache	16
+v	HasFormattedString	32
+enum	FileOpenMode	int	-	How a drawing file is opened and shared.
+v	OpenForReadAndReadShare	1
+v	OpenForReadAndWriteNoShare	2
+v	OpenForReadAndAllShare	3
+v	OpenTryForReadShare	4
+enum	FilerType	int	-	What a filer that reads or writes objects is used for.
+v	FileFiler	0	A file
+v	CopyFiler	1	Copying an object
+v	UndoFiler	2	Undo
+v	BagFiler	3	Keeping an object in memory
+v	IdTranslateFiler	4	Translating ids after a copy
+v	PageFiler	5	Paging an object out
+v	DeepCloneFiler	6	Copying an object with what it owns
+v	IdFiler	7	Collecting ids
+v	PurgeFiler	8	Finding what is used before a purge
+v	WblockCloneFiler	9	Writing objects to another drawing
+enum	FilletTrimMode	int	-	Which of the two curves a fillet trims.
+v	TrimNone	0
+v	TrimStart	1
+v	TrimSecond	2
+v	TrimBoth	3
+enum	FindFileHint	int	-	The kind of file looked for, which decides where to look.
+v	Default	0
+v	FontFile	1
+v	CompiledShapeFile	2
+v	TrueTypeFontFile	3
+v	EmbeddedImageFile	4
+v	XRefDrawing	5
+v	PatternFile	6
+v	ArxApplication	7
+v	FontMapFile	8
+v	UnderlayFile	9
+enum	FlowDirection	int	-	The direction an MText runs.
+v	NotSet	0
+v	LeftToRight	1
+v	RightToLeft	2
+v	TopToBottom	3
+v	BottomToTop	4
+v	ByStyle	5
+enum	FormatOption	int	-	How the text of a cell or field is wanted.
+v	FormatOptionNone	0
+v	ForEditing	1
+v	ForExpression	2
+v	UseMaximumPrecision	4
+v	IgnoreMtextFormat	8
+enum	FrameSetting	int	-	How the frames of images, underlays and wipeouts are shown.
+v	ImageFrameInvalid	-1	Not a valid setting
+v	ImageFrameOff	0	Hidden
+v	ImageFrameAbove	1	Drawn above the content
+v	ImageFrameBelow	2	Drawn below the content
+v	ImageFrameOnNoPlot	3	Shown on screen and not plotted
+enum	GeometricalConstraint.ConstraintType	int	-	The kind of a geometric constraint.
+v	Horizontal	0
+v	Vertical	1
+v	Parallel	2
+v	Perpendicular	3
+v	Normal	4
+v	Collinear	5
+v	Coincident	6
+v	Concentric	7
+v	Tangent	8
+v	EqualRadius	9
+v	EqualLength	10
+v	Symmetric	11
+v	Smooth	12	Curvature continues from one curve into the next
+v	Fix	13	Held where it is
+enum	GetGripPointsFlags	int	Flags	Which grips are asked for.
+v	GripPointsOnly	1
+v	CyclableGripsOnly	2
+v	DynamicDimensionMode	4
+enum	GradientPatternType	int	-	Whether a gradient is one of the built-in ones.
+v	PreDefinedGradient	0
+v	UserDefinedGradient	1
+enum	GraphicsMetafileType	int	-	What of an object's graphics is stored in the file for viewers.
+v	NoMetafile	0
+v	BoundingBox	1
+v	FullGraphics	2
+enum	GridLineStyle	int	-	Whether a table border is one line or two.
+v	Single	1
+v	Double	2
+enum	GridLineType	int	Flags	The grid lines of a table that a call is about.
+v	InvalidGridLine	0
+v	HorizontalTop	1
+v	HorizontalInside	2
+v	HorizontalBottom	4
+v	VerticalLeft	8
+v	VerticalInside	16
+v	VerticalRight	32
+v	HorizontalGridLines	7
+v	VerticalGridLines	56
+v	OuterGridLines	45
+v	InnerGridLines	18
+v	AllGridLines	63
+enum	GridProperties	int	Flags	The properties of a table's grid line that are meant.
+v	Invalid	0
+v	LineStyle	1
+v	LineWeight	2
+v	Linetype	4
+v	Color	8
+v	Visibility	16
+v	DoubleLineSpacing	32
+enum	GripData.Context	int	-	In what setting a grip is being dragged.
+v	SharedGrip	1
+v	MultiHotGrip	2
+enum	GripData.DrawType	int	-	How a grip is being drawn.
+v	WarmGrip	0
+v	HoverGrip	1
+v	HotGrip	2
+v	DragImageGrip	3
+enum	GripData.ReturnValue	int	-	What a grip answers after it was acted on.
+v	Ok	0
+v	Failure	1
+v	NoRedrawGrip	2
+v	GripHotToWarm	3
+v	GetNewGripPoints	4
+enum	GripData.Status	int	-	What happened to a grip.
+v	GripStart	0
+v	GripEnd	1
+v	GripAbort	2
+v	Stretch	3
+v	Move	4
+v	Rotate	5
+v	Scale	6
+v	Mirror	7
+v	DimFocusChanged	8
+v	PopUpMenu	9
+enum	GripMode.ActionType	int	-	What choosing a grip mode does.
+v	DragOn	0
+v	Immediate	1
+v	Command	2
+enum	GripMode.CursorType	int	-	The badge the cursor shows in a grip mode.
+v	CursorNone	0
+v	CursorCrosshairPlus	1
+v	CursorCrosshairMinus	2
+v	CursorCrosshairCurve	3
+v	CursorCrosshairLine	4
+v	CursorCrosshairAngle	5
+enum	GripMode.ModeIdentifier	int	-	The number that tells a grip mode from the others.
+v	None	0
+v	Move	1
+v	CustomStart	100
+enum	GripStatus	int	-	What happened to the grips of an object.
+v	GripsDone	0
+v	GripsToBeDeleted	1
+v	DimDataToBeDeleted	2
+enum	GsMarkType	int	-	The marker that tells which part of a multileader was picked.
+v	None	0
+v	ArrowMark	1
+v	LeaderLineMark	5001
+v	DoglegMark	10001
+v	BlockMark	15004
+v	MTextMark	15001
+v	MTextUnderLineMark	15002
+v	ToleranceMark	15003
+enum	HatchEdgeType	int	-	The kind of an edge of a hatch boundary.
+v	Line	1
+v	CircularArc	2
+v	EllipticalArc	3
+v	Spline	4
+enum	HatchLoopTypes	int	Flags	What is known of one loop of a hatch boundary.
+v	Default	0
+v	External	1
+v	Polyline	2
+v	Derived	4
+v	Textbox	8
+v	Outermost	16
+v	NotClosed	32
+v	SelfIntersecting	64
+v	TextIsland	128
+v	Duplicate	256
+enum	HatchObjectType	int	-	Whether a hatch is filled with a pattern or a gradient.
+v	HatchObject	0
+v	GradientObject	1
+enum	HatchPatternType	int	-	Where the pattern of a hatch comes from.
+v	UserDefined	0
+v	PreDefined	1
+v	CustomDefined	2
+enum	HatchStyle	int	-	How loops inside loops are hatched.
+v	Normal	0	Every other ring, from the outside in
+v	Outer	1	Only the outermost ring
+v	Ignore	2	Everything inside the outer loop
+enum	ImageDisplayOptions	int	Flags	How an image is shown.
+v	Show	1
+v	ShowUnaligned	2
+v	Clip	4
+v	Transparent	8
+enum	ImageQuality	int	-	The quality images are shown in.
+v	Invalid	-1
+v	Draft	0
+v	High	1
+enum	ImplicitPointType	int	-	Which point of a curve a constraint takes hold of.
+v	StartImplicit	0
+v	EndImplicit	1
+v	MidImplicit	2
+v	CenterImplicit	3
+v	DefineImplicit	4
+enum	IndexCreation	int	Flags	Which indexes a drawing keeps for partial loading.
+v	NoIndex	0
+v	IndexByLayer	1
+v	IndexSpatially	2
+enum	Intersect	int	-	Which of two objects may be extended to meet the other.
+v	OnBothOperands	0
+v	ExtendThis	1
+v	ExtendArgument	2
+v	ExtendBoth	3
+enum	JoinStyle	int	-	How the corners of a wide line are drawn.
+v	StyleNone	0
+v	StyleRound	1
+v	StyleAngle	2
+v	StyleFlat	3
+enum	LayerEvaluation	int	Flags	Which new layers are pointed out to the user.
+v	NoNewLayerEvaluation	0
+v	EvalNewXrefLayers	1
+v	EvalAllNewLayers	2
+enum	LayerStateMasks	int	Flags	The layer properties a saved layer state keeps and restores.
+v	None	0
+v	On	1
+v	Frozen	2
+v	Locked	4
+v	Plot	8
+v	NewViewport	16
+v	Color	32
+v	LineType	64
+v	LineWeight	128
+v	PlotStyle	256
+v	CurrentViewport	512
+v	Transparency	1024
+v	LastRestored	65536
+enum	LeaderDirectionType	int	-	The side of the content a multileader's leader comes from.
+v	UnknownLeader	0
+v	LeftLeader	1
+v	RightLeader	2
+v	TopLeader	3
+v	BottomLeader	4
+enum	LeaderType	int	-	Whether a leader is straight, a spline or hidden.
+v	InVisibleLeader	0
+v	StraightLeader	1
+v	SplineLeader	2
+enum	LineSpacingStyle	int	-	How the line spacing of an MText is held.
+v	AtLeast	1	Never closer than the spacing, and wider for tall letters
+v	Exactly	2	The spacing whatever the letters
+enum	LineWeight	int	-	The plotted width of a line, in hundredths of a millimetre.
+v	LineWeight000	0	0.00 mm
+v	LineWeight005	5	0.05 mm
+v	LineWeight009	9	0.09 mm
+v	LineWeight013	13	0.13 mm
+v	LineWeight015	15	0.15 mm
+v	LineWeight018	18	0.18 mm
+v	LineWeight020	20	0.20 mm
+v	LineWeight025	25	0.25 mm
+v	LineWeight030	30	0.30 mm
+v	LineWeight035	35	0.35 mm
+v	LineWeight040	40	0.40 mm
+v	LineWeight050	50	0.50 mm
+v	LineWeight053	53	0.53 mm
+v	LineWeight060	60	0.60 mm
+v	LineWeight070	70	0.70 mm
+v	LineWeight080	80	0.80 mm
+v	LineWeight090	90	0.90 mm
+v	LineWeight100	100	1.00 mm
+v	LineWeight106	106	1.06 mm
+v	LineWeight120	120	1.20 mm
+v	LineWeight140	140	1.40 mm
+v	LineWeight158	158	1.58 mm
+v	LineWeight200	200	2.00 mm
+v	LineWeight211	211	2.11 mm
+v	ByLayer	-1	The line weight of the layer
+v	ByBlock	-2	The line weight of the block reference
+v	ByLineWeightDefault	-3	The program's default line weight
+v	ByDIPs	-4	A width in device pixels
+enum	LongTransactionType	int	-	How a long edit of objects checked out of a drawing was made.
+v	SameDb	0
+v	XRefDb	1
+v	UnrelatedDb	2
+enum	LoopDirection	int	-	The role of a loop of an MPolygon.
+v	Exterior	0
+v	Interior	1
+v	Annotation	2
+enum	MTextFragmentCallbackStatus	int	-	Whether to go on to the next piece of an MText.
+v	Terminate	0
+v	Continue	1
+enum	MaintenanceReleaseVersion	int	-	The maintenance release a drawing was written by.
+v	Release0	0	Maintenance release 0
+v	Release1	1	Maintenance release 1
+v	Release2	2	Maintenance release 2
+v	Release3	3	Maintenance release 3
+v	Release4	4	Maintenance release 4
+v	Release5	5	Maintenance release 5
+v	Release6	6	Maintenance release 6
+v	Release7	7	Maintenance release 7
+v	Release8	8	Maintenance release 8
+v	Release9	9	Maintenance release 9
+v	Release10	10	Maintenance release 10
+v	Release11	11	Maintenance release 11
+v	Release12	12	Maintenance release 12
+v	Release13	13	Maintenance release 13
+v	Release14	14	Maintenance release 14
+v	Release15	15	Maintenance release 15
+v	Release16	16	Maintenance release 16
+v	Release17	17	Maintenance release 17
+v	Release18	18	Maintenance release 18
+v	Release19	19	Maintenance release 19
+v	Release20	20	Maintenance release 20
+v	Release21	21	Maintenance release 21
+v	Release22	22	Maintenance release 22
+v	Release23	23	Maintenance release 23
+v	Release24	24	Maintenance release 24
+v	Release25	25	Maintenance release 25
+v	Release26	26	Maintenance release 26
+v	Release27	27	Maintenance release 27
+v	Release28	28	Maintenance release 28
+v	Release29	29	Maintenance release 29
+v	Release30	30	Maintenance release 30
+v	Release31	31	Maintenance release 31
+v	Release32	32	Maintenance release 32
+v	Release33	33	Maintenance release 33
+v	Release34	34	Maintenance release 34
+v	Release35	35	Maintenance release 35
+v	Release36	36	Maintenance release 36
+v	Release37	37	Maintenance release 37
+v	Release38	38	Maintenance release 38
+v	Release39	39	Maintenance release 39
+v	Release40	40	Maintenance release 40
+v	Release41	41	Maintenance release 41
+v	Release42	42	Maintenance release 42
+v	Release43	43	Maintenance release 43
+v	Release44	44	Maintenance release 44
+v	Release45	45	Maintenance release 45
+v	Release46	46	Maintenance release 46
+v	Release47	47	Maintenance release 47
+v	Release48	48	Maintenance release 48
+v	Release49	49	Maintenance release 49
+v	Release50	50	Maintenance release 50
+v	Release51	51	Maintenance release 51
+v	Release52	52	Maintenance release 52
+v	Release53	53	Maintenance release 53
+v	Release54	54	Maintenance release 54
+v	Release55	55	Maintenance release 55
+v	Release56	56	Maintenance release 56
+v	Release57	57	Maintenance release 57
+v	Release58	58	Maintenance release 58
+v	Release59	59	Maintenance release 59
+v	Release60	60	Maintenance release 60
+v	Release61	61	Maintenance release 61
+v	Release62	62	Maintenance release 62
+v	Release63	63	Maintenance release 63
+v	Release64	64	Maintenance release 64
+v	Release65	65	Maintenance release 65
+v	Release66	66	Maintenance release 66
+v	Release67	67	Maintenance release 67
+v	Release68	68	Maintenance release 68
+v	Release69	69	Maintenance release 69
+v	Release70	70	Maintenance release 70
+v	Release71	71	Maintenance release 71
+v	Release72	72	Maintenance release 72
+v	Release73	73	Maintenance release 73
+v	Release74	74	Maintenance release 74
+v	Release75	75	Maintenance release 75
+v	Release76	76	Maintenance release 76
+v	Release77	77	Maintenance release 77
+v	Release78	78	Maintenance release 78
+v	Release79	79	Maintenance release 79
+v	Release80	80	Maintenance release 80
+v	Release81	81	Maintenance release 81
+v	Release82	82	Maintenance release 82
+v	Release83	83	Maintenance release 83
+v	Release84	84	Maintenance release 84
+v	Release85	85	Maintenance release 85
+v	Release86	86	Maintenance release 86
+v	Release87	87	Maintenance release 87
+v	Release88	88	Maintenance release 88
+v	Release89	89	Maintenance release 89
+v	Release90	90	Maintenance release 90
+v	Release91	91	Maintenance release 91
+v	Release92	92	Maintenance release 92
+v	Release93	93	Maintenance release 93
+v	Release94	94	Maintenance release 94
+v	Release95	95	Maintenance release 95
+v	Release96	96	Maintenance release 96
+v	Release97	97	Maintenance release 97
+v	Release98	98	Maintenance release 98
+v	Release99	99	Maintenance release 99
+v	Release100	100	Maintenance release 100
+v	Release101	101	Maintenance release 101
+v	Release102	102	Maintenance release 102
+v	Release103	103	Maintenance release 103
+v	Release104	104	Maintenance release 104
+v	Release105	105	Maintenance release 105
+v	Release106	106	Maintenance release 106
+v	Release107	107	Maintenance release 107
+v	Release108	108	Maintenance release 108
+v	Release109	109	Maintenance release 109
+v	Release110	110	Maintenance release 110
+v	Release111	111	Maintenance release 111
+v	Release112	112	Maintenance release 112
+v	Release113	113	Maintenance release 113
+v	Release114	114	Maintenance release 114
+v	Release115	115	Maintenance release 115
+v	Release116	116	Maintenance release 116
+v	Release117	117	Maintenance release 117
+v	Release118	118	Maintenance release 118
+v	Release119	119	Maintenance release 119
+v	Release120	120	Maintenance release 120
+v	Release121	121	Maintenance release 121
+v	Release122	122	Maintenance release 122
+v	Release123	123	Maintenance release 123
+v	Release124	124	Maintenance release 124
+v	Release125	125	Maintenance release 125
+v	Release126	126	Maintenance release 126
+v	Release127	127	Maintenance release 127
+v	Release128	128	Maintenance release 128
+v	Release129	129	Maintenance release 129
+v	Release130	130	Maintenance release 130
+v	Release131	131	Maintenance release 131
+v	Release132	132	Maintenance release 132
+v	Release133	133	Maintenance release 133
+v	Release134	134	Maintenance release 134
+v	Release135	135	Maintenance release 135
+v	Release136	136	Maintenance release 136
+v	Release137	137	Maintenance release 137
+v	Release138	138	Maintenance release 138
+v	Release139	139	Maintenance release 139
+v	Release140	140	Maintenance release 140
+v	Release141	141	Maintenance release 141
+v	Release142	142	Maintenance release 142
+v	Release143	143	Maintenance release 143
+v	Release144	144	Maintenance release 144
+v	Release145	145	Maintenance release 145
+v	Release146	146	Maintenance release 146
+v	Release147	147	Maintenance release 147
+v	Release148	148	Maintenance release 148
+v	Release149	149	Maintenance release 149
+v	Release150	150	Maintenance release 150
+v	Release151	151	Maintenance release 151
+v	Release152	152	Maintenance release 152
+v	Release153	153	Maintenance release 153
+v	Release154	154	Maintenance release 154
+v	Release155	155	Maintenance release 155
+v	Release156	156	Maintenance release 156
+v	Release157	157	Maintenance release 157
+v	Release158	158	Maintenance release 158
+v	Release159	159	Maintenance release 159
+v	Release160	160	Maintenance release 160
+v	ReleaseNewest	174
+v	ReleaseCurrent	174
+v	ReleaseUnknown	2147483646
+v	ReleaseMax	2147483647
+v	Release2010Newest	226
+v	Release2010Max	255
+v	ReleaseExtendedNewest	1
+v	ReleaseExtendedCurrent	224
+v	ReleaseCheckExtended	125
+enum	MeasurementValue	int	-	Whether a drawing uses the imperial or the metric patterns and linetypes.
+v	English	0
+v	Metric	1
+enum	MergeCellStyleOption	int	-	What merging cell styles of one table style into another does with names that clash.
+v	None	0
+v	CopyDuplicates	1
+v	OverwriteDuplicates	2
+v	ConvertDuplicatesToOverrrides	4
+v	IgnoreNewStyles	8
+enum	MlineJustification	int	-	Which line of a multiline the picked points lie on.
+v	Top	0
+v	Zero	1	The middle
+v	Bottom	2
+enum	MoveGripPointsFlags	int	Flags	How the point a grip is moved to was found.
+v	Osnapped	1
+v	Polar	2
+v	ObjectTrack	4
+v	ZDir	8
+v	Keyboard	16
+enum	MoveType	int	-	What of a multileader is moved.
+v	MoveAllPoints	0
+v	MoveAllExceptArrowHeaderPoints	1
+v	MoveContentAndDoglegPoints	2
+enum	MultiModesGripPE.GripType	int	-	Whether a grip offers the modes itself.
+v	Primary	0
+v	Secondary	1
+enum	NewLayerNotification	int	Flags	The occasions on which new layers are pointed out.
+v	NoNewLayerNotification	0
+v	NotifyOnPlot	1
+v	NotifyOnOpen	2
+v	NotifyOnXrefAttachAndReload	4
+v	NotifyOnLayerStateRestore	8
+v	NotifyOnSave	16
+v	NotifyOnInsert	32
+enum	ObjectSnapModes	int	Flags	The object snaps an object is asked for.
+v	ModeEnd	1
+v	ModeMid	2
+v	ModeCenter	3
+v	ModeNode	4	Point object
+v	ModeQuad	5	Quadrant
+v	ModeIns	7	Insertion point
+v	ModePerpendicular	8
+v	ModeTangent	9
+v	ModeNear	10	Nearest point
+enum	Ole2Frame.ItemType	int	-	Whether an OLE object is linked, embedded or a picture.
+v	Link	1
+v	Embedded	2
+v	Static	3
+enum	OpenMode	int	-	What an object is opened for.
+v	ForRead	0
+v	ForWrite	1
+v	ForNotify	2
+enum	OrthographicView	int	-	One of the six orthographic views.
+v	NonOrthoView	0
+v	TopView	1
+v	BottomView	2
+v	FrontView	3
+v	BackView	4
+v	LeftView	5
+v	RightView	6
+enum	PaperOrientationStates	int	-	Whether paper orientation is followed by annotative objects.
+v	True	0
+v	False	1
+v	NotApplicable	2
+enum	ParseOption	int	-	How text given to a table cell is read.
+v	ParseOptionNone	0
+v	SetDefaultFormat	1
+v	PreserveMtextFormat	2
+enum	PasswordOptions	int	Flags	How a password of a drawing is taken.
+v	Default	0
+v	UpperCase	1
+v	IsExternalReference	2
+enum	PathOption	int	-	How the path of a referenced file is written.
+v	NoPath	1
+v	RelativePath	2
+v	AbsolutePath	3
+v	PathAndFile	4
+enum	Planarity	int	-	Whether a curve lies in a line, a plane or neither.
+v	NonPlanar	0
+v	Planar	1
+v	Linear	2
+enum	PlotPaperUnit	int	-	The units of the paper of a plot.
+v	Inches	0
+v	Millimeters	1
+v	Pixels	2
+enum	PlotRotation	int	-	How far the drawing is turned on the paper, counter-clockwise.
+v	Degrees000	0	Not turned
+v	Degrees090	1	90 degrees
+v	Degrees180	2	180 degrees
+v	Degrees270	3	270 degrees
+enum	PlotSettingsShadePlotType	int	-	How the objects of a layout are shaded when plotted.
+v	AsDisplayed	0
+v	Wireframe	1
+v	Hidden	2
+v	Rendered	3
+v	VisualStyle	4
+v	RenderPreset	5
+enum	PlotStyleNameType	int	-	Where the plot style of an object is taken from.
+v	PlotStyleNameByLayer	0
+v	PlotStyleNameByBlock	1
+v	PlotStyleNameIsDictionaryDefault	2
+v	PlotStyleNameById	3
+enum	PlotType	int	-	Which part of a layout is plotted.
+v	Display	0
+v	Extents	1
+v	Limits	2
+v	View	3
+v	Window	4
+v	Layout	5
+enum	Poly2dType	int	-	Whether a 2D polyline is fitted or a spline.
+v	SimplePoly	0
+v	FitCurvePoly	1
+v	QuadSplinePoly	2
+v	CubicSplinePoly	3
+enum	Poly3dType	int	-	Whether a 3D polyline is a spline.
+v	SimplePoly	0
+v	QuadSplinePoly	1
+v	CubicSplinePoly	2
+enum	PolyMeshType	int	-	Whether a polygon mesh is smoothed.
+v	SimpleMesh	0
+v	QuadSurfaceMesh	5
+v	CubicSurfaceMesh	6
+v	BezierSurfaceMesh	8
+enum	RadiusDiameterConstraint.RadDiaConstrType	int	-	What a radius or diameter constraint measures.
+v	CircleRadius	0
+v	CircleDiameter	1
+v	MinorRadius	2
+v	MajorRadius	3
+enum	ReservedStringEnumType	int	-	The names with a fixed meaning, asked for in the drawing's language.
+v	ByLayer	0
+v	ByBlock	1
+v	None	2
+v	Continuous	3
+v	Standard	4
+v	Normal	5
+v	DefPoints	6	The layer of dimension definition points
+v	Default	7
+v	Missing	8
+v	ByColor	9
+v	Model	10
+v	Global	11
+v	VS2DWireframe	12	The visual style 2D wireframe
+v	VS3DWireframe	13	The visual style 3D wireframe
+v	VS3DHidden	14	The visual style 3D hidden
+v	VSRealistic	15	The visual style realistic
+v	VSConceptual	16	The visual style conceptual
+v	Title	17
+v	Header	18
+v	Data	19
+v	VSShadesOfGray	20	The visual style shades of gray
+v	VSSketchy	21	The visual style sketchy
+v	VSXRay	22	The visual style X-ray
+v	VSShadedWithEdges	23	The visual style shaded with edges
+v	VSShaded	24	The visual style shaded
+enum	RigidSetTypeInfo	int	-	Whether a set of geometry is held rigid by the constraints.
+v	NotRigidSet	0
+v	ScalableRigidSet	1
+v	NonScalableRigidSet	2
+enum	RotationAngle	int	-	The rotation of the content of a cell, counter-clockwise.
+v	Degrees000	0	Not turned
+v	Degrees090	1	90 degrees
+v	Degrees180	2	180 degrees
+v	Degrees270	3	270 degrees
+v	DegreesUnknown	-1	Not one of the four
+enum	RowType	int	-	The kind of a table row.
+v	UnknownRow	0
+v	DataRow	1
+v	TitleRow	2
+v	HeaderRow	4
+enum	SaveType	int	-	The format a drawing is saved in when saving in an older release.
+v	NoSave	0
+v	Save12	1
+v	Save13	2
+v	Save14	3
+v	Save2000	4
+v	Save2004	5
+v	Save2007	6
+v	Save2010	7
+v	Save2013	8
+v	Save2018	9
+enum	ScaleEstimationMethod	int	-	How the scale at a point of the ground is estimated.
+v	ScaleEstMethodUnity	1
+v	ScaleEstMethodUserDefined	2
+v	ScaleEstMethodReferencePoint	3
+v	ScaleEstMethodPrismoidal	4
+enum	SectionViewArrowDirection	int	-	Which way the arrows of a section view's line point.
+v	TowardsCuttingPlane	0
+v	AwayFromCuttingPlane	1
+enum	SectionViewIdentifierPosition	int	-	Where the identifier of a section view stands.
+v	EndCuttingPlane	0
+v	AboveDirectionArrowLine	1
+v	AboveDirectionArrowSymbol	2
+v	StartDirectionArrow	3
+v	EndDirectionArrow	4
+enum	SecurityActions	int	Flags	What is done to a drawing to protect it.
+v	EncryptData	1
+v	EncryptProperties	2
+v	SignData	16
+v	AddTimeStamp	32
+enum	SecurityAlgorithm	int	-	The cipher a drawing is encrypted with.
+v	RC4	26625
+enum	SegmentType	int	-	The kind of one segment of a polyline.
+v	Line	0
+v	Arc	1
+v	Coincident	2
+v	Point	3
+v	Empty	4
+enum	SelectType	int	-	Whether cells are selected by a window or a crossing.
+v	Window	1
+v	Crossing	2
+enum	ShadePlotResLevel	int	-	The resolution shaded viewports are plotted at.
+v	Draft	0
+v	Preview	1
+v	Normal	2
+v	Presentation	3
+v	Maximum	4
+v	Custom	5
+enum	ShadePlotType	int	-	How a viewport is shaded when plotted.
+v	AsDisplayed	0
+v	Wireframe	1
+v	Hidden	2
+v	Rendered	3
+v	VisualStyle	4
+v	RenderPreset	5
+enum	SourceType	int	-	What a drawing view was made from.
+v	SourceNotDefined	0
+v	InventorSource	1
+v	FusionSource	2
+v	ModelSpaceSource	3
+enum	SplineType	int	-	Whether a spline is given by its fit points or its control points.
+v	FitPoints	0
+v	ControlPoints	1
+enum	StandardScaleType	int	-	The standard scales of a viewport.
+v	ScaleToFit	0	Scaled to fill the paper
+v	CustomScale	1
+v	Scale1To1	2	1 : 1
+v	Scale1To2	3	1 : 2
+v	Scale1To4	4	1 : 4
+v	Scale1To5	5	1 : 5
+v	Scale1To8	6	1 : 8
+v	Scale1To10	7	1 : 10
+v	Scale1To16	8	1 : 16
+v	Scale1To20	9	1 : 20
+v	Scale1To30	10	1 : 30
+v	Scale1To40	11	1 : 40
+v	Scale1To50	12	1 : 50
+v	Scale1To100	13	1 : 100
+v	Scale2To1	14	2 : 1
+v	Scale4To1	15	4 : 1
+v	Scale8To1	16	8 : 1
+v	Scale10To1	17	10 : 1
+v	Scale100To1	18	100 : 1
+v	Scale1To128inAnd1ft	19	1/128 inch on paper is 1 foot
+v	Scale1To64inchAnd1ft	20
+v	Scale1To32inchAnd1ft	21
+v	Scale1To16inchAnd1ft	22
+v	Scale3To32inchAnd1ft	23
+v	Scale1To8inchAnd1ft	24
+v	Scale3To16inchAnd1ft	25
+v	Scale1To4inchAnd1ft	26
+v	Scale3To8inchAnd1ft	27
+v	Scale1To2inchAnd1ft	28
+v	Scale3To4inchAnd1ft	29
+v	Scale1inAnd1ft	30	1 inch on paper is 1 foot
+v	Scale3inAnd1ft	32	3 inch on paper is 1 foot
+v	Scale6inAnd1ft	33	6 inch on paper is 1 foot
+v	Scale1ftAnd1ft	34	1 foot on paper is 1 foot
+enum	StdScaleType	int	-	The standard scales of a plot.
+v	ScaleToFit	0	Scaled to fill the paper
+v	StdScale1To128InchIs1ft	1	1/128 inch on paper is 1 foot
+v	StdScale1To64InchIs1ft	2	1/64 inch on paper is 1 foot
+v	StdScale1To32InchIs1ft	3	1/32 inch on paper is 1 foot
+v	StdScale1To16InchIs1ft	4	1/16 inch on paper is 1 foot
+v	StdScale3To32InchIs1ft	5	3/32 inch on paper is 1 foot
+v	StdScale1To8InchIs1ft	6	1/8 inch on paper is 1 foot
+v	StdScale3To16InchIs1ft	7	3/16 inch on paper is 1 foot
+v	StdScale1To4InchIs1ft	8	1/4 inch on paper is 1 foot
+v	StdScale3To8InchIs1ft	9	3/8 inch on paper is 1 foot
+v	StdScale1To2InchIs1ft	10	1/2 inch on paper is 1 foot
+v	StdScale3To4InchIs1ft	11	3/4 inch on paper is 1 foot
+v	StdScale1InchIs1ft	12	1 inch on paper is 1 foot
+v	StdScale3InchIs1ft	13	3 inch on paper is 1 foot
+v	StdScale6InchIs1ft	14	6 inch on paper is 1 foot
+v	StdScale1ftIs1ft	15	1 foot on paper is 1 foot
+v	StdScale1To1	16	1 : 1
+v	StdScale1To2	17	1 : 2
+v	StdScale1To4	18	1 : 4
+v	StdScale1To5	19	1 : 5
+v	StdScale1To8	20	1 : 8
+v	StdScale1To10	21	1 : 10
+v	StdScale1To16	22	1 : 16
+v	StdScale1To20	23	1 : 20
+v	StdScale1To30	24	1 : 30
+v	StdScale1To40	25	1 : 40
+v	StdScale1To50	26	1 : 50
+v	StdScale1To100	27	1 : 100
+v	StdScale2To1	28	2 : 1
+v	StdScale4To1	29	4 : 1
+v	StdScale8To1	30	8 : 1
+v	StdScale10To1	31	10 : 1
+v	StdScale100To1	32	100 : 1
+v	StdScale1000To1	33	1000 : 1
+enum	SubentityType	int	-	The kind of a part of an object.
+v	Null	0
+v	Face	1
+v	Edge	2
+v	Vertex	3
+v	MlineCache	4
+v	Class	5
+enum	TableBreakFlowDirection	int	-	Where the next piece of a broken table goes.
+v	Right	1
+v	DownOrUp	2
+v	Left	4
+enum	TableBreakOptions	int	Flags	How a table is broken into pieces.
+v	None	0
+v	EnableBreaking	1
+v	RepeatTopLabels	2
+v	RepeatBottomLabels	4
+v	AllowManualPositions	8
+v	AllowManualHeights	16
+enum	TableCellType	int	-	The kind of a table cell.
+v	UnknownCell	0
+v	TextCell	1
+v	BlockCell	2
+v	MultipleContentCell	3
+enum	TableCopyOptions	int	Flags	What is taken and left when part of a table is copied.
+v	None	0
+v	ExpandOrContractTable	1
+v	SkipContent	2
+v	SkipValue	4
+v	SkipField	8
+v	SkipFormula	16
+v	SkipBlock	32
+v	SkipDataLink	64
+v	SkipLabelCell	128
+v	SkipDataCell	256
+v	SkipFormat	512
+v	SkipCellStyle	1024
+v	ConvertFormatToOverrides	2048
+v	SkipCellState	4096
+v	SkipContentFormat	8192
+v	SkipDissimilarContentFormat	16384
+v	SkipGeometry	32768
+v	SkipMerges	65536
+v	FillTarget	131072
+v	OverwriteReadOnlyContent	262144
+v	OverwriteReadOnlyFormat	524288
+v	OverwriteContentModifiedAfterUpdate	1048576
+v	OverwriteFormatModifiedAfterUpdate	2097152
+v	OnlyContentModifiedAfterUpdate	4194304
+v	OnlyFormatModifiedAfterUpdate	8388608
+v	TableCopyRowHeight	16777216
+v	TableCopyColumnWidth	33554432
+enum	TableEnumeratorOption	int	-	The order and filter of a walk over the cells of a table.
+v	None	0
+v	IterateSelection	1
+v	IterateRows	2
+v	IterateColumns	4
+v	SkipReadOnlyContent	16
+v	SkipReadOnlyFormat	32
+v	SkipMerged	64
+enum	TableFillOptions	int	Flags	How cells are filled from other cells.
+v	None	0
+v	Row	1
+v	Reverse	2
+v	GenerateSeries	4
+v	CopyContent	8
+v	CopyFormat	16
+v	OverwriteReadOnlyContent	32
+v	OverwriteReadOnlyFormat	64
+enum	TableHitTestType	int	-	Whether a point hits a cell of a table.
+v	None	0
+v	Cell	1
+enum	TableStyleFlags	int	Flags	Settings of a table style.
+v	HorizontalInsideLineFirst	1
+v	HorizontalInsideLineSecond	2
+v	HorizontalInsideLineThird	4
+v	TableStyleModified	8
+enum	TableStyleOverride	int	-	The settings of a table that differ from its style, by number.
+v	TitleSuppressed	1
+v	HeaderSuppressed	2
+v	FlowDirection	3
+v	HorizontalCellMargin	4
+v	VerticalCellMargin	5
+v	TitleRowColor	6
+v	HeaderRowColor	7
+v	DataRowColor	8
+v	TitleRowFillNone	9
+v	HeaderRowFillNone	10
+v	DataRowFillNone	11
+v	TitleRowFillColor	12
+v	HeaderRowFillColor	13
+v	DataRowFillColor	14
+v	TitleRowAlignment	15
+v	HeaderRowAlignment	16
+v	DataRowAlignment	17
+v	TitleRowTextStyle	18
+v	HeaderRowTextStyle	19
+v	DataRowTextStyle	20
+v	TitleRowTextHeight	21
+v	HeaderRowTextHeight	22
+v	DataRowTextHeight	23
+v	TitleRowDataType	24
+v	HeaderRowDataType	25
+v	DataRowDataType	26
+v	TitleHorizontalTopColor	40
+v	TitleHorizontalInsideColor	41
+v	TitleHorizontalBottomColor	42
+v	TitleVerticalLeftColor	43
+v	TitleVerticalInsideColor	44
+v	TitleVerticalRightColor	45
+v	HeaderHorizontalTopColor	46
+v	HeaderHorizontalInsideColor	47
+v	HeaderHorizontalBottomColor	48
+v	HeaderVerticalLeftColor	49
+v	HeaderVerticalInsideColor	50
+v	HeaderVerticalRightColor	51
+v	DataHorizontalTopColor	52
+v	DataHorizontalInsideColor	53
+v	DataHorizontalBottomColor	54
+v	DataVerticalLeftColor	55
+v	DataVerticalInsideColor	56
+v	DataVerticalRightColor	57
+v	TitleHorizontalTopLineWeight	70
+v	TitleHorizontalInsideLineWeight	71
+v	TitleHorizontalBottomLineWeight	72
+v	TitleVerticalLeftLineWeight	73
+v	TitleVerticalInsideLineWeight	74
+v	TitleVerticalRightLineWeight	75
+v	HeaderHorizontalTopLineWeight	76
+v	HeaderHorizontalInsideLineWeight	77
+v	HeaderHorizontalBottomLineWeight	78
+v	HeaderVerticalLeftLineWeight	79
+v	HeaderVerticalInsideLineWeight	80
+v	HeaderVerticalRightLineWeight	81
+v	DataHorizontalTopLineWeight	82
+v	DataHorizontalInsideLineWeight	83
+v	DataHorizontalBottomLineWeight	84
+v	DataVerticalLeftLineWeight	85
+v	DataVerticalInsideLineWeight	86
+v	DataVerticalRightLineWeight	87
+v	TitleHorizontalTopVisibility	100
+v	TitleHorizontalInsideVisibility	101
+v	TitleHorizontalBottomVisibility	102
+v	TitleVerticalLeftVisibility	103
+v	TitleVerticalInsideVisibility	104
+v	TitleVerticalRightVisibility	105
+v	HeaderHorizontalTopVisibility	106
+v	HeaderHorizontalInsideVisibility	107
+v	HeaderHorizontalBottomVisibility	108
+v	HeaderVerticalLeftVisibility	109
+v	HeaderVerticalInsideVisibility	110
+v	HeaderVerticalRightVisibility	111
+v	DataHorizontalTopVisibility	112
+v	DataHorizontalInsideVisibility	113
+v	DataHorizontalBottomVisibility	114
+v	DataVerticalLeftVisibility	115
+v	DataVerticalInsideVisibility	116
+v	DataVerticalRightVisibility	117
+v	CellAlignment	130
+v	CellBackgroundFillNone	131
+v	CellBackgroundColor	132
+v	CellContentColor	133
+v	CellTextStyle	134
+v	CellTextHeight	135
+v	CellTopGridColor	136
+v	CellRightGridColor	137
+v	CellBottomGridColor	138
+v	CellLeftGridColor	139
+v	CellTopGridLineWeight	140
+v	CellRightGridLineWeight	141
+v	CellBottomGridLineWeight	142
+v	CellLeftGridLineWeight	143
+v	CellTopVisibility	144
+v	CellRightVisibility	145
+v	CellBottomVisibility	146
+v	CellLeftVisibility	147
+v	CellDataType	148
+enum	TextAlignment	int	-	The alignment of the text of a multileader.
+v	LeftAlignment	0
+v	CenterAlignment	1
+v	RightAlignment	2
+enum	TextAlignmentType	int	-	The alignment of the text of a multileader style.
+v	LeftAlignment	0
+v	CenterAlignment	1
+v	RightAlignment	2
+enum	TextAngleType	int	-	How the text of a multileader is turned.
+v	InsertAngle	0
+v	HorizontalAngle	1
+v	AlwaysRightReadingAngle	2
+enum	TextAttachmentDirection	int	-	Whether leaders join a multileader's text from the sides or from above and below.
+v	AttachmentHorizontal	0
+v	AttachmentVertical	1
+enum	TextAttachmentType	int	-	The point of the text a leader joins.
+v	AttachmentTopOfTop	0
+v	AttachmentMiddleOfTop	1
+v	AttachmentMiddle	2
+v	AttachmentMiddleOfBottom	3
+v	AttachmentBottomOfBottom	4
+v	AttachmentBottomLine	5
+v	AttachmentBottomOfTopLine	6
+v	AttachmentBottomOfTop	7
+v	AttachmentAllLine	8
+v	AttachmentCenter	9
+v	AttachmentLinedCenter	10
+enum	TextEditor.ExitStatus	int	-	Whether the text editor closes keeping the changes.
+v	ExitQuit	0
+v	ExitSave	1
+enum	TextEditor.TextFindFlags	int	Flags	How a search in the text editor compares.
+v	MatchCase	1
+v	WholeWord	2
+v	HalfFullForm	4
+v	IgnoreAccent	8
+v	UseWildcards	16
+enum	TextEditorParagraph.AlignmentType	int	-	The alignment of a paragraph.
+v	AlignmentDefault	0
+v	AlignmentLeft	1
+v	AlignmentCenter	2
+v	AlignmentRight	3
+v	AlignmentJustify	4
+v	AlignmentDistribute	5
+enum	TextEditorParagraph.LineSpacingStyle	int	-	The line spacing of a paragraph.
+v	LineSpacingDefault	0
+v	LineSpacingExactly	1
+v	LineSpacingAtLeast	2
+v	LineSpacingMultiple	3
+enum	TextEditorParagraph.NumberingType	int	-	The bullets or numbers of a paragraph.
+v	Off	0
+v	Bullet	1
+v	Number	2
+v	LetterLower	3
+v	LetterUpper	4
+v	NumberWide	5
+v	LetterLowerWide	6
+v	LetterUpperWide	7
+enum	TextEditorParagraphTab.ParagraphTabType	int	-	The kind of a tab stop.
+v	LeftTab	0
+v	CenterTab	1
+v	RightTab	2
+v	DecimalTab	3
+enum	TextEditorSelectionbase.FlowAlign	int	-	How selected text is aligned on its line.
+v	FlowTop	2
+v	FlowBase	0
+v	FlowCenter	1
+enum	TextEditorSelectionbase.InsertTextType	int	-	The form of text being inserted.
+v	UnicodeMTextFormat	0
+v	MTextFormat	1
+v	RichTextFormat	2
+v	UnicodeDTextFormat	3
+v	DTextFormat	4
+v	UnicodeTextFormat	5
+v	MultibyteTextFormat	6
+enum	TextEditorStack.StackType	int	-	How a stacked fraction is drawn.
+v	HorizontalStack	0
+v	DiagonalStack	1
+v	ToleranceStack	2
+v	DecimalStack	3
+enum	TextHorizontalMode	int	-	The horizontal justification of a line of text.
+v	TextLeft	0
+v	TextCenter	1
+v	TextRight	2
+v	TextAlign	3	Aligned between two points
+v	TextMid	4	The middle, both ways
+v	TextFit	5	Fitted between two points
+enum	TextVerticalMode	int	-	The vertical justification of a line of text.
+v	TextBase	0	On the baseline
+v	TextBottom	1
+v	TextVerticalMid	2	Halfway up the capitals
+v	TextTop	3
+enum	TimeZone	int	-	The time zone of a drawing's geographic location. The number is the offset from Greenwich in thousandths that the name stands for.
+v	InternationalDateLine	-12000
+v	MidwayIsland	-11000
+v	Hawaii	-10000
+v	Alaska	-9000
+v	Pacific	-8000
+v	Mountain	-7000
+v	Arizona	-7001
+v	Mazatlan	-7002
+v	Central	-6000
+v	CentralAmerica	-6001
+v	MexicoCity	-6002
+v	Saskatchewan	-6003
+v	Eastern	-5000
+v	Indiana	-5001
+v	Bogota	-5002
+v	AtlanticCanada	-4000
+v	Caracas	-4001
+v	Santiago	-4002
+v	Newfoundland	-3300
+v	Brasilia	-3000
+v	BuenosAires	-3001
+v	Greenland	-3002
+v	MidAtlantic	-2000
+v	Azores	-1000
+v	CapeVerde	-1001
+v	UTC	0	Coordinated Universal Time
+v	GMT	1	Greenwich Mean Time
+v	Monrovia	2
+v	Berlin	1000
+v	Paris	1001
+v	Prague	1002
+v	Sarajevo	1003
+v	WestCentralAfrica	1004
+v	Athens	2000
+v	EasternEurope	2001
+v	Cairo	2002
+v	Harare	2003
+v	Helsinki	2004
+v	Jerusalem	2005
+v	Moscow	3000
+v	Riyadh	3001
+v	Baghdad	3002
+v	EastAfrica	3003
+v	Tehran	3300
+v	AbuDhabi	4000
+v	Caucasus	4001
+v	Kabul	4300
+v	Ekaterinburg	5000
+v	Islamabad	5001
+v	Kolkata	5300
+v	Kathmandu	5450
+v	Almaty	6000
+v	Dhaka	6001
+v	SriLanka	6002
+v	Rangoon	6300
+v	Bangkok	7000
+v	Krasnoyarsk	7001
+v	Beijing	8000
+v	Singapore	8001
+v	Taipei	8002
+v	Irkutsk	8003
+v	Perth	8004
+v	Tokyo	9000
+v	Seoul	9001
+v	Yakutsk	9002
+v	Adelaide	9300
+v	Darwin	9301
+v	Sydney	10000
+v	Guam	10001
+v	Brisbane	10002
+v	Hobart	10003
+v	Vladivostock	10004
+v	Magadan	11000
+v	Wellington	12000
+v	Fiji	12001
+v	Tonga	13000
+enum	TypeOfCoordinates	int	-	The kind of a coordinate system of a map.
+v	CoordinateTypeUnknown	0
+v	CoordinateTypeLocal	1
+v	CoordinateTypeGrid	2
+v	CoordinateTypeGeographic	3
+enum	UnderlayLayerState	int	Flags	Whether a layer of an underlay is shown.
+v	On	1
+v	Off	0
+enum	Unit	int	-	A unit of length.
+v	None	0
+v	Millimeter	1
+v	Centimeter	2
+v	Meter	3
+v	Kilometer	4
+v	Inch	5
+v	Foot	6
+v	Yard	7
+v	Mile	8
+v	Microinches	9
+v	Mils	10
+v	Angstroms	11
+v	Nanometers	12
+v	Microns	13
+v	Decimeters	14
+v	Dekameters	15
+v	Hectometers	16
+v	GigaMeters	17
+v	Astronomical	18
+v	LightYears	19
+v	Parsecs	20
+enum	UnitType	int	-	What a number in a cell or field measures.
+v	Unitless	0
+v	Distance	1
+v	Angle	2
+v	Area	4
+v	Volume	8
+v	Currency	16
+v	Percentage	32
+v	AngleNotTransformed	65536
+enum	UnitsValue	int	-	The units of a drawing, as INSUNITS holds them.
+v	Undefined	0	No units
+v	Inches	1
+v	Feet	2
+v	Miles	3
+v	Millimeters	4
+v	Centimeters	5
+v	Meters	6
+v	Kilometers	7
+v	MicroInches	8
+v	Mils	9
+v	Yards	10
+v	Angstroms	11
+v	Nanometers	12
+v	Microns	13
+v	Decimeters	14
+v	Dekameters	15
+v	Hectometers	16
+v	Gigameters	17
+v	Astronomical	18
+v	LightYears	19
+v	Parsecs	20
+v	USSurveyFeet	21	US survey feet
+v	USSurveyInch	22	US survey inches
+v	USSurveyYard	23	US survey yards
+v	USSurveyMile	24	US survey miles
+enum	UpdateAction	int	-	What a linked table still has to do.
+v	None	0
+v	Ignore	1
+v	UpdateRequired	2
+enum	UpdateDirection	int	-	Which way a data link copies.
+v	SourceToData	1
+v	DataToSource	2
+enum	UpdateOption	int	Flags	What an update through a data link does.
+v	None	0
+v	SkipFormat	131072
+v	UpdateRowHeight	262144
+v	UpdateColumnWidth	524288
+v	AllowSourceUpdate	1048576
+v	ForceFullSourceUpdate	2097152
+v	OverwriteContentModifiedAfterUpdate	4194304
+v	OverwriteFormatModifiedAfterUpdate	8388608
+v	ForPreview	16777216
+v	IncludeXrefs	33554432
+enum	Vertex2dType	int	-	The role of a vertex of a fitted 2D polyline.
+v	SimpleVertex	0
+v	SplineControlVertex	1
+v	SplineFitVertex	2
+v	CurveFitVertex	3
+enum	Vertex3dType	int	-	The role of a vertex of a fitted 3D polyline.
+v	SimpleVertex	0
+v	ControlVertex	1
+v	FitVertex	2
+enum	ViewStyleType	int	-	Where a drawing view takes its style from.
+v	FromBase	0
+v	WireframeVisibleEdges	1
+v	WireframeHiddenEdges	2
+v	ShadedVisibleEdges	3
+v	ShadedHiddenEdges	4
+enum	Visibility	int	-	Whether an object is shown.
+v	Invisible	1
+v	Visible	0
+enum	XrefNotificationStatus	int	-	What a check of the referenced files found.
+v	None	0
+v	ResolvedMatch	1
+v	ResolvedElsewhere	2
+v	ResolvedWithUpdate	3
+v	ResolvedUpdateAvailable	4
+enum	XrefOperation	int	-	What is being done to a referenced file.
+v	XrefAttachOperation	0
+v	XrefBindOperation	1
+v	XrefDetachOperation	2
+v	XrefOverlayOperation	3
+v	XrefPathOperation	4
+v	XrefReloadOperation	5
+v	XrefResolveOperation	6
+v	XrefUnloadOperation	7
+v	XrefXBindOperation	1
+enum	XrefStatus	int	-	The state of a referenced file.
+v	NotAnXref	0
+v	Resolved	1
+v	Unloaded	2
+v	Unreferenced	3
+v	FileNotFound	4
+v	Unresolved	5

@@ -15,6 +15,15 @@
         <ProjectReference Include="..\OpenCAD2D.Core\OpenCAD2D.Core.csproj" />
     </ItemGroup>
 
+    <!--
+    The wrappers stand on DBObject, Entity and Curve, which M02 writes: left out until DatabaseServices/DBObject.cs is here.
+    Whoever merges the two takes this group away.
+  -->
+    <ItemGroup Condition="!Exists('DatabaseServices\DBObject.cs')">
+        <Compile Remove="Generated\*.Wrappers.g.cs" />
+        <Compile Remove="DatabaseServices\Wrapping.cs;DatabaseServices\Ray.cs;DatabaseServices\Solid.cs" />
+    </ItemGroup>
+
     <ItemGroup>
         <InternalsVisibleTo Include="OpenCAD2D.Mgd.UnitTest" />
     </ItemGroup>

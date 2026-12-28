@@ -1,0 +1,18 @@
+# kind, name, type, parameters, what is under it, check, units and coordinates, summary, what it throws.
+# A class line has the base in the third cell and the Dxf type in the fifth. A check is a method of Wrapping.
+class	DatabaseServices.DBPoint	Entity	-	DxfDBPoint	-	-	A point object, as AutoCAD's <c>DBPoint</c>.	-
+ctor	DBPoint	-	-	new DxfDBPoint()	-	-	Makes a point at the origin, in no drawing.	-
+ctor	DBPoint	-	Point3d position	new DxfDBPoint(Wrapping.To(position))	-	-	Makes a point at a place, in no drawing.	-
+property	Position	Point3d	-	Position	-	World coordinates, drawing units.	Gets or sets where the point is.	-
+property	Normal	Vector3d	-	Normal	Direction	World coordinates; read back at length 1.	Gets or sets the direction the thickness runs.	eDegenerateGeometry for a vector of no length.
+property	Thickness	double	-	Thickness	-	Drawing units, along the normal; may be negative.	Gets or sets how far the point is drawn out into a line.	-
+property	EcsRotation	double	-	EcsRotation	-	Radians, in the plane of the normal, of the symbol PDMODE draws.	Gets or sets how far the point's symbol is turned.	-
+class	DatabaseServices.Ray	Curve	-	DxfRay	-	-	A line that starts at a point and runs without end, as AutoCAD's <c>Ray</c>.	-
+ctor	Ray	-	-	new DxfRay { UnitDir = new GeoVector3(0.0, 0.0, 1.0) }	-	-	Makes a ray from the origin up the Z axis, in no drawing.	-
+property	BasePoint	Point3d	-	BasePoint	-	World coordinates, drawing units.	Gets or sets the point the ray starts at; its direction stays.	-
+property	UnitDir	Vector3d	-	UnitDir	-	World coordinates, length 1.	Gets or sets the direction the ray runs.	eInvalidInput for the zero vector.
+class	DatabaseServices.Solid	Entity	-	DxfSolid	-	-	A filled triangle or quadrilateral, as AutoCAD's <c>Solid</c>. Its corners have one elevation in its plane, and its third and fourth are across from the first and second.	-
+ctor	Solid	-	-	new DxfSolid()	-	-	Makes a solid of no size at the origin, in no drawing.	-
+property	Normal	Vector3d	-	Normal	Direction	World coordinates; the corners keep their places in the plane's own coordinates and so turn with it.	Gets or sets the normal of the solid's plane.	eDegenerateGeometry for a vector of no length.
+property	Thickness	double	-	Thickness	-	Drawing units, along the normal; may be negative.	Gets or sets how far the solid is drawn out.	-
+method	GetPointAt	Point3d	short index	GetPointAt	Corner	World coordinates.	Gets a corner, 0 to 3.	eInvalidIndex outside 0 to 3.

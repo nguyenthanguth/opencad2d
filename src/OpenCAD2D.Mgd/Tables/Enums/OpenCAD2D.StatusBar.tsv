@@ -1,0 +1,18 @@
+# enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
+# holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
+enum	BubbleWindowClosedReason	int	-	Why a notice by the status bar closed.
+v	NotCreated	0
+v	NoIcons	1
+v	NoNotifications	2
+v	Close	3
+v	TimeOut	4
+v	HyperlinkClick	5
+v	DocumentDeactivated	6
+enum	BubbleWindowIconType	int	-	The icon of a notice.
+v	None	0
+v	Information	1
+v	Critical	2
+v	Warning	3
+enum	SelectionMode	int	-	Whether one or several items of a menu can be checked.
+v	Single	0
+v	Multiple	1

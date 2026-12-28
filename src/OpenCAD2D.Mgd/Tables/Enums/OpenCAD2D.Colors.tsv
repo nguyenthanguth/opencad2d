@@ -1,0 +1,17 @@
+# enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
+# holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
+enum	ColorMethod	int	-	How a color is given.
+v	None	200	No color
+v	ByLayer	192	The color of the layer
+v	ByBlock	193	The color of the block reference
+v	ByColor	194	Red, green and blue of its own
+v	ByAci	195	An index of the 255 colors of the AutoCAD color index
+v	ByPen	196	A pen number
+v	Foreground	197	The color of text and lines against the background
+v	LayerOff	198	Marks a color of a layer turned off
+v	LayerFrozen	199	Marks a color of a frozen layer
+enum	TransparencyMethod	int	-	How a transparency is given.
+v	ByLayer	0	The transparency of the layer
+v	ByBlock	1	The transparency of the block reference
+v	ByAlpha	2	An alpha value of its own, 0 clear to 255 solid
+v	ErrorValue	3	Not a valid transparency

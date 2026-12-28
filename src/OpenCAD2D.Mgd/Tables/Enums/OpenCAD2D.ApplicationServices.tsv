@@ -1,0 +1,115 @@
+# enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
+# holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
+holder	InplaceTextEditor	class
+holder	InplaceTextEditorSettings	class
+enum	DocumentLockMode	int	-	How a drawing is locked for a tool that changes it from outside a command.
+v	None	0	No lock asked for
+v	AutoWrite	1	Locked for writing by the program itself
+v	NotLocked	2	The drawing is not locked
+v	Write	4	Locked for writing, shared with other writers
+v	ProtectedAutoWrite	20	The program's own write lock, which others may only read beside
+v	Read	32	Locked so that nobody writes while it is read
+v	ExclusiveWrite	64	Only the holder may write, and no other lock is granted
+enum	DocumentSaveFormat	int	-	The file format a drawing is saved in.
+v	Unknown	-1
+v	R12Dxf	1	DXF of release 12
+v	R13Dwg	4	DWG of release 13
+v	R13Dxf	5	DXF of release 13
+v	R14Dwg	8	DWG of release 14
+v	R14Dxf	9	DXF of release 14
+v	R2000Dwg	12
+v	R2000Dxf	13
+v	R2000Template	14	A drawing template of release 2000
+v	R2000Standard	15	A standards file (.dws) of release 2000
+v	R2000Xml	16	XML of release 2000
+v	R2004Dwg	24
+v	R2004Dxf	25
+v	R2004Template	26	A drawing template of release 2004
+v	R2004Standard	27	A standards file (.dws) of release 2004
+v	R2007Dwg	36
+v	R2007Dxf	37
+v	R2007Template	38	A drawing template of release 2007
+v	R2007Standard	39	A standards file (.dws) of release 2007
+v	R2010Dwg	48
+v	R2010Dxf	49
+v	R2010Template	50	A drawing template of release 2010
+v	R2010Standard	51	A standards file (.dws) of release 2010
+v	R2013Dwg	60
+v	R2013Dxf	61
+v	R2013Template	62	A drawing template of release 2013
+v	R2013Standard	63	A standards file (.dws) of release 2013
+v	R2018Dwg	64
+v	R2018Dxf	65
+v	R2018Template	66	A drawing template of release 2018
+v	R2018Standard	67	A standards file (.dws) of release 2018
+v	Native	64	The newest format the program writes
+enum	InplaceTextEditor.TextUndoType	int	-	The kind of change in the text editor that one undo takes back.
+v	UndoTyping	1
+v	UndoBoldOn	2
+v	UndoBoldOff	3
+v	UndoItalicOn	4
+v	UndoItalicOff	5
+v	UndoUnderlineOn	6
+v	UndoUnderlineOff	7
+v	UndoOverlineOn	8
+v	UndoOverlineOff	9
+v	UndoFont	10
+v	UndoHeight	11
+v	UndoColor	12
+v	UndoObliqueAngle	13
+v	UndoWidthScale	14
+v	UndoTrackingFactor	15
+v	UndoLanguage	16
+v	UndoBackspace	17
+v	UndoDelete	18
+v	UndoPaste	19
+v	UndoCut	20
+v	UndoStack	21
+v	UndoUnstack	22
+v	UndoStackProperties	23
+v	UndoFieldInsert	24
+v	UndoFieldConvert	25
+v	UndoFieldUpdate	26
+v	UndoSymbolInsert	27
+v	UndoAutoField	28
+v	UndoAutoStack	29
+v	UndoAutoSymbol	30
+v	UndoAutoDTextEscape	31
+v	UndoAutoMifOrCif	32
+v	UndoAutoDimension	33
+v	UndoAutoDimBreak	34
+v	UndoAutoSpell	35
+v	UndoStyle	36
+v	UndoAttachment	37
+v	UndoChangeCase	38
+v	UndoImportText	39
+v	UndoCombineParagraphs	40
+v	UndoRemoveCharFormatting	41
+v	UndoRemoveParaFormatting	42
+v	UndoRemoveAllFormatting	43
+v	UndoReplaceAll	44
+v	UndoReplace	45
+v	UndoParagraphAttributes	46
+v	UndoSetDefinedWidth	47
+v	UndoSetDefinedHeight	48
+v	UndoCharAttributes	49
+v	UndoWipeout	50
+v	UndoDimensionInsert	51
+v	UndoDimBreakInsert	52
+v	UndoCustomConvert	53
+v	UndoDeleteAndMoveSelection	54
+v	UndoParagraphNumbering	55
+v	UndoCursorAttributes	56
+v	UndoColumns	57
+v	UndoAnnoState	58
+v	UndoDimensionTweak	59
+v	UndoDimensionSymbol	60
+v	UndoDimensionTemplate	61
+enum	InplaceTextEditorSettings.EditFlags	int	Flags	How the text editor opens.
+v	ForceOpaqueBackground	1
+v	SelectAll	2
+v	CursorAtEnd	4
+enum	InplaceTextEditorSettings.EntityType	int	-	What kind of object the text editor is opened on.
+v	Default	0
+v	TableCell	1
+v	MultiAttribute	2

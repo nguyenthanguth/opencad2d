@@ -1,0 +1,19 @@
+# enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
+# holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
+enum	QuickAccessStandardCommands	uint	Flags	The standard commands of the quick access toolbar.
+v	New	1
+v	Open	2
+v	Save	4
+v	Undo	8
+v	Redo	16
+v	All	31
+v	None	0
+enum	QuickAccessToolBarBorders	uint	-	The borders of the quick access toolbar.
+v	NoBorder	0
+v	QATBorderAero	1
+enum	QuickAccessToolBarLocation	int	-	Whether the quick access toolbar is above or below the ribbon.
+v	AboveRibbon	0
+v	BelowRibbon	1
+enum	ResizeStyle	int	-	How toolbars share the width.
+v	ResizeEqually	0
+v	ResizeByPriority	1

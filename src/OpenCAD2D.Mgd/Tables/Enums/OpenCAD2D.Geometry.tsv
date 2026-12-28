@@ -1,0 +1,39 @@
+# enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
+# holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
+enum	ClipCondition	int	-	Where a shape lies against a clip boundary.
+v	Invalid	0
+v	AllSegmentsInside	1
+v	SegmentsIntersect	2
+v	AllSegmentsOutsideZeroWinds	3
+v	AllSegmentsOutsideOddWinds	4
+v	AllSegmentsOutsideEvenWinds	5
+enum	ClipError	int	-	Why a clip boundary could not be used.
+v	OK	0
+v	InvalidClipBoundary	1
+v	NotInitialized	2
+enum	ErrorCondition	int	-	Why a geometric construction failed.
+v	OK	0
+v	This	1	The object itself is wrong
+v	Arg1	2	The first argument is wrong
+v	Arg2	3	The second argument is wrong
+v	PerpendicularArg1Arg2	4
+v	EqualArg1Arg2	5
+v	EqualArg1Arg3	6
+v	EqualArg2Arg3	7
+v	LinearlyDependentArg1Arg2Arg3	8
+v	Arg1TooBig	9
+v	Arg1OnThis	10
+v	Arg1InsideThis	11
+enum	ExternalEntityKind	int	-	What kind of outside geometry a curve wraps.
+v	AcisEntity	0
+v	ExternalEntityUndefined	1
+enum	KnotParameterizationEnum	int	-	How the knots of a fit spline are spaced.
+v	Chord	0
+v	SqrtChord	1
+v	Uniform	2
+v	CustomParameterization	15
+v	NotDefinedParameterization	16
+enum	OffsetCurveExtensionType	int	-	How an offset curve closes a corner that opens up.
+v	Fillet	0
+v	Chamfer	1
+v	Extend	2

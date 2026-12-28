@@ -1,0 +1,132 @@
+# enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
+# holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
+enum	AppPlotStatus	int	-	What the program's plotting has come to.
+v	DwfFilePlotted	-3
+v	PlottingMessage	-2
+v	NoPlotYet	-1
+v	PlotStart	0
+v	ViewPlotLog	1
+v	PlotSuccessful	2
+v	PlotHadErrors	3
+v	PlotHadSystemError	4
+enum	CustomSizeResults	int	Flags	Whether a custom paper size can be added, and why not.
+v	Possible	0
+v	MustCreatePC3	1
+v	RotationRequired	2
+v	PC3DirReadOnly	4
+v	PmpDirReadOnly	8
+v	PmpDirMissing	16
+v	UnknownErrPmpDir	32
+v	PC3FileReadOnly	64
+v	SizeTooBig	128
+v	Exception	256
+v	UnknownErrPC3File	512
+v	UnknownErrPmpFile	1024
+v	PmpFileReadOnly	2048
+v	WidthAndHeightMustBePositive	4096
+v	DeviceLoadFailed	8192
+enum	DeviceType	int	-	Where a plot device's settings come from.
+v	SystemPrinter	0
+v	PC3File	1
+v	OneOffConfig	2
+v	Uninitialized	-1
+enum	MatchingPolicy	int	-	Whether paper sizes of another device are matched.
+v	MatchDisabled	1
+v	MatchEnabled	2
+v	MatchEnabledCustom	3
+v	MatchEnabledTemporaryCustom	4
+enum	MergeStatus	int	Flags	The plot settings that were changed by a merge.
+v	NoChanges	0
+v	PlotConfigurationName	1
+v	PlotPaperMargins	2
+v	PlotPaperSize	4
+v	CanonicalMediaName	8
+v	PlotOrigin	16
+v	PlotPaperUnits	32
+v	PlotViewportBorders	64
+v	PlotPlotStyles	128
+v	ShowPlotStyles	256
+v	PlotRotation	512
+v	PlotCentered	1024
+v	PlotHidden	2048
+v	ShadePlot	4096
+v	ShadePlotResLevel	8192
+v	ShadePlotCustomDpi	16384
+v	PlotType	32768
+v	PlotWindowArea	65536
+v	PlotViewName	131072
+v	Scale	262144
+v	CurrentStyleSheet	524288
+v	ScaleLineWeights	1048576
+v	PrintLineWeights	2097152
+v	DrawViewportsFirst	4194304
+v	PlotTransparency	8388608
+enum	PlotCancelStatus	int	-	Whether a plot goes on.
+v	Continue	0
+v	CanceledByCaller	1
+v	CanceledByCancelAllButton	2
+enum	PlotMessageIndex	int	-	The texts of the plot progress window.
+v	DialogTitle	0
+v	SheetName	1
+v	SheetNameToolTip	2
+v	Status	3
+v	SheetProgressCaption	4
+v	SheetSetProgressCaption	5
+v	MessageCanceling	6
+v	MessageCancelingCurrent	7
+v	CancelSheetButtonMessage	8
+v	CancelJobButtonMessage	9
+v	MessageCount	10
+enum	PlotToFileCapability	int	-	Whether a device can, or must, plot to a file.
+v	NoPlotToFile	0
+v	PlotToFileAllowed	1
+v	MustPlotToFile	2
+enum	PlotType	int	-	The purpose of a plot being made.
+v	Plot	0
+v	Preview	1
+v	BackgroundPackaging	2
+v	BackgroundPlot	3
+enum	PreviewEndPlotStatus	int	-	How a plot preview was closed.
+v	Normal	0
+v	Plot	1
+v	Cancel	2
+v	Next	3
+v	Previous	4
+enum	PreviewEngineFlags	int	Flags	The buttons a plot preview offers.
+v	Plot	1
+v	NextSheet	2
+v	PreviousSheet	4
+enum	ProcessPlotState	int	-	Whether a plot is running, and where.
+v	NotPlotting	0
+v	ForegroundPlotting	1
+v	BackgroundPlotting	2
+enum	RefreshCode	int	-	Which lists of plot devices and styles are read again.
+v	All	0
+v	RefreshDevicesList	1
+v	RefreshStyleList	2
+v	RefreshSystemDevicesList	3
+v	RefreshPC3DevicesList	4
+enum	SheetCancelStatus	int	-	Whether a sheet of a plot goes on.
+v	Continue	0
+v	CanceledByCancelButton	1
+v	CanceledByCancelAllButton	2
+v	CanceledByCaller	3
+enum	SheetType	int	-	The kind of file a set of sheets is published to.
+v	SingleDwf	0
+v	MultiDwf	1
+v	OriginalDevice	2
+v	SingleDwfx	3
+v	MultiDwfx	4
+v	SinglePdf	5
+v	MultiPdf	6
+enum	StdConfiguration	int	-	The standard plot devices.
+v	NoneDevice	0
+v	DefaultWindowsSysPrinter	1
+v	Dwf6ePlot	2
+v	DwfEplotOptForPlotting	3
+v	DwfEplotOptForViewing	4
+v	PublishToWebDwf	5
+v	PublishToWebJpg	6
+v	PublishToWebPng	7
+v	DWFxePlot	8
+v	PublishToWebDWFx	9
