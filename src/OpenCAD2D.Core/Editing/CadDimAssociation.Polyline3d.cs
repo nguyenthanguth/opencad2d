@@ -178,7 +178,7 @@ namespace OpenCAD2D
             if (
                 originals.Count != copies.Count
                 || !originals.Any(e => e is DxfDimension dimension && dimension.DimAssoc != null)
-                || !originals.Any(e => e is DxfPolyline3d)
+                || !originals.Any(e => e is DxfPolyline3d || e is DxfPolyline2d)
             )
             {
                 return;
@@ -189,7 +189,10 @@ namespace OpenCAD2D
 
             for (int i = 0; i < originals.Count; i++)
             {
-                if (originals[i].Handle != null && (originals[i] is DxfPolyline3d || originals[i] is DxfDimension))
+                if (
+                    originals[i].Handle != null
+                    && (originals[i] is DxfPolyline3d || originals[i] is DxfPolyline2d || originals[i] is DxfDimension)
+                )
                 {
                     named[originals[i].Handle] = originals[i];
                     map[originals[i].Handle] = copies[i];
@@ -381,13 +384,28 @@ namespace OpenCAD2D
             double parameter,
             GeoPoint3 point,
             IReadOnlyList<string> above = null
+        ) => OnVertex(pointIndex, type, path.Handle, vertex.Handle, 0, parameter, point, above);
+
+        /// <summary>
+        /// A reference that names a polyline and one of its vertices, two groups 331: a 3D polyline's carries no segment
+        /// number, a 2D polyline's the number AutoCAD 2021 writes beside the vertex.
+        /// </summary>
+        internal static DxfOsnapPointRef OnVertex(
+            int pointIndex,
+            DxfOsnapType type,
+            string path,
+            string vertex,
+            int marker,
+            double parameter,
+            GeoPoint3 point,
+            IReadOnlyList<string> above = null
         ) =>
             new DxfOsnapPointRef(
                 pointIndex,
                 type,
-                vertex.Handle,
+                vertex,
                 2,
-                0,
+                marker,
                 parameter,
                 point,
                 null,
@@ -395,7 +413,7 @@ namespace OpenCAD2D
                 0,
                 null,
                 null,
-                pathHandles: above == null ? new[] { path.Handle } : above.Concat(new[] { path.Handle }).ToArray()
+                pathHandles: above == null ? new[] { path } : above.Concat(new[] { path }).ToArray()
             );
 
         /// <summary>How far in plan a point is from a segment, and the share of the way along it of its nearest point.</summary>
@@ -411,8 +429,14 @@ namespace OpenCAD2D
             return Math.Sqrt(x * x + y * y);
         }
 
+        /// <summary>The vertices of a 3D polyline or a POLYLINE, none of any other object.</summary>
+        private static List<DxfEntity> VerticesOf(DxfEntity entity) =>
+            entity is DxfPolyline3d path ? path.Cast<DxfEntity>().ToList()
+            : entity is DxfPolyline2d heavy ? heavy.Cast<DxfEntity>().ToList()
+            : new List<DxfEntity>();
+
         /// <summary>
-        /// The copies with each vertex of a copied 3D polyline beside them, paired by its place along the polyline, so that a
+        /// The copies with each vertex of a copied 3D polyline or POLYLINE beside them, paired by its place along the polyline, so that a
         /// tie to a vertex goes to the copy's.
         /// </summary>
         private static IReadOnlyDictionary<string, DxfEntity> WithVertices(
@@ -424,13 +448,8 @@ namespace OpenCAD2D
 
             foreach (string handle in copies.Keys.OrderBy(h => h, StringComparer.Ordinal))
             {
-                if (!(copies[handle] is DxfPolyline3d copy) || !(originalOf(handle) is DxfPolyline3d original))
-                {
-                    continue;
-                }
-
-                List<DxfPolylineVertex3d> from = original.ToList();
-                List<DxfPolylineVertex3d> to = copy.ToList();
+                List<DxfEntity> from = VerticesOf(originalOf(handle));
+                List<DxfEntity> to = VerticesOf(copies[handle]);
 
                 for (int i = 0; i < from.Count && i < to.Count; i++)
                 {

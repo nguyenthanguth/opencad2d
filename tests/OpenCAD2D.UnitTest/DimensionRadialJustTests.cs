@@ -119,21 +119,28 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [InlineData("DIMRADIUS", "3", 1)]
-        [InlineData("DIMDIAMETER", "4", 1)]
-        public void UnderDimjust3And4_WordsPushedPastTheRimHaveNoLineToThem(string command, string just, int lines)
+        [InlineData("DIMDIAMETER", "4", 2)]
+        public void UnderDimjust3And4_WordsPushedPastTheRimHaveOnlyTheArrowheadsShortLine(
+            string command,
+            string just,
+            int lines
+        )
         {
             CadCommandSession session = InArial(("DIMJUST", just));
 
             DxfDimension made = Round(session, command, 8, 12);
 
             Assert.Equal(lines, Lines(made).Count(l => T(l.StartPoint) <= 8.001 && T(l.EndPoint) <= 8.001));
-            Assert.DoesNotContain(Lines(made), l => Math.Max(T(l.StartPoint), T(l.EndPoint)) > 8.001);
+            // Past the rim, only from the back of the arrowhead there to twice its length out.
+            DxfLine stub = Assert.Single(Lines(made), l => Math.Max(T(l.StartPoint), T(l.EndPoint)) > 8.001);
+            Assert.Equal(10.5, Math.Min(T(stub.StartPoint), T(stub.EndPoint)), 3);
+            Assert.Equal(13.0, Math.Max(T(stub.StartPoint), T(stub.EndPoint)), 3);
         }
 
         [Theory]
         [InlineData("2", "0", 30, 45, 0)]
         [InlineData("0", "0", 8, 12, 0)]
-        [InlineData("3", "0", 5, 2, 1)]
+        [InlineData("3", "0", 5, 2, 0)]
         [InlineData("3", "0", 8, 3.2, 0)]
         public void UnderDimjust1_ARadiusLeavesOutItsArrowheadWhereAutoCadDoes(
             string tmove,
@@ -329,6 +336,279 @@ namespace OpenCAD2D.UnitTest
 
             var angle = session.Document.ModelSpace.Block.OfType<DxfLineAngularDimension2>().Last();
             Near(new GeoPoint3(x, y, 0), angle.TextPosition, 2E-3);
+        }
+
+        /// <summary>A radius or a diameter picked at an angle, its line put along it, and the way along it.</summary>
+        private static (DxfDimension Made, Func<GeoPoint3, double> At) Picked(
+            CadCommandSession session,
+            string command,
+            double radius,
+            double degrees,
+            double put
+        )
+        {
+            Run(session, "CIRCLE", P(0, 0), radius.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Run(session, command, Polar(P(0, 0), degrees, radius), Polar(P(0, 0), degrees, put));
+            GeoPoint2 u = Polar(P(0, 0), degrees, 1.0);
+            DxfDimension made = session.Document.ModelSpace.Block.OfType<DxfDimension>().Last(d => !d.IsErased);
+            return (made, p => p.X * u.X + p.Y * u.Y);
+        }
+
+        private static void Spans(DxfDimension made, Func<GeoPoint3, double> at, double from, double to) =>
+            Assert.Contains(Lines(made), l =>
+                Math.Abs(Math.Min(at(l.StartPoint), at(l.EndPoint)) - from) < 2e-3
+                && Math.Abs(Math.Max(at(l.StartPoint), at(l.EndPoint)) - to) < 2e-3
+            );
+
+        [Theory]
+        [InlineData("DIMRADIUS", "1", 14, 7.0)]
+        [InlineData("DIMRADIUS", "1", 30, 7.233)]
+        [InlineData("DIMRADIUS", "2", 30, 22.767)]
+        [InlineData("DIMDIAMETER", "1", 9, -1.597)]
+        [InlineData("DIMDIAMETER", "2", 9, 1.597)]
+        public void UnderTicks_JustifiedWordsStandByAnArrowheadTwiceTheTick(
+            string command,
+            string just,
+            double radius,
+            double along
+        )
+        {
+            CadCommandSession session = InArial(
+                ("DIMATFIT", "1"),
+                ("DIMJUST", just),
+                ("DIMTAD", "1"),
+                ("DIMTSZ", "1.5")
+            );
+
+            var (made, at) = Picked(session, command, radius, 40, 0.5 * radius);
+
+            Assert.Equal(along, at(Words(made).Location), 2);
+        }
+
+        [Theory]
+        [InlineData(14, 6.05, 8.975, 11.5)]
+        [InlineData(12, 6.05, 8.975, 9.5)]
+        [InlineData(7, 3.5, 6.417, 7)]
+        public void LevelWordsUnderDimjust1_ClearTheCentreByTheChordOfTheirBox(
+            double radius,
+            double along,
+            double from,
+            double to
+        )
+        {
+            CadCommandSession session = InArial(("DIMATFIT", "1"), ("DIMJUST", "1"), ("DIMTIH", "1"), ("DIMTOH", "1"));
+
+            var (made, at) = Picked(session, "DIMRADIUS", radius, 40, 0.5 * radius);
+
+            Assert.Equal(along, at(Words(made).Location), 2);
+            Spans(made, at, from, to);
+        }
+
+        [Theory]
+        [InlineData("DIMRADIUS", "3", "0", 2.4, 11.49)]
+        [InlineData("DIMRADIUS", "3", "1", 2.4, 1.2)]
+        [InlineData("DIMRADIUS", "4", "2", 3.6, 12.70)]
+        [InlineData("DIMDIAMETER", "3", "0", 2.8, 12.06)]
+        [InlineData("DIMDIAMETER", "3", "0", 3.2, 0)]
+        public void UnderDimjust3And4_WordsGoOutOfACircleTooSmallForItsArrowheads(
+            string command,
+            string just,
+            string atfit,
+            double radius,
+            double along
+        )
+        {
+            CadCommandSession session = InArial(("DIMATFIT", atfit), ("DIMJUST", just));
+
+            var (made, at) = Picked(session, command, radius, 38, 0.5 * radius);
+
+            Assert.Equal(along, at(Words(made).Location), 2);
+        }
+
+        [Theory]
+        [InlineData("3")]
+        [InlineData("4")]
+        public void UnderDimjust3And4_BothDimensionLinesOffLeaveThemDrawn(string just)
+        {
+            CadCommandSession session = InArial(("DIMJUST", just), ("DIMSD1", "1"), ("DIMSD2", "1"));
+
+            var (made, at) = Picked(session, "DIMRADIUS", 20, 30, 10);
+
+            Assert.Equal(1, Arrows(made));
+            Spans(made, at, 13.608, 17.5);
+        }
+
+        [Fact]
+        public void UnderDimjust1AndDimtmove2_ARadiussWordsOutsideHaveNoArrowhead()
+        {
+            CadCommandSession session = InArial(("DIMJUST", "1"), ("DIMTMOVE", "2"));
+
+            var (made, at) = Picked(session, "DIMRADIUS", 4, 30, 6.4);
+
+            Assert.Equal(0, Arrows(made));
+            Spans(made, at, 0, 4);
+            Assert.Single(Lines(made), l => Math.Abs(at(l.StartPoint) - at(l.EndPoint)) > 1e-6);
+        }
+
+        [Fact]
+        public void UnderDimjust1AndDimtmove2_ATickStays()
+        {
+            CadCommandSession session = InArial(
+                ("DIMJUST", "1"),
+                ("DIMTMOVE", "2"),
+                ("DIMTAD", "2"),
+                ("DIMTIH", "1"),
+                ("DIMTOH", "1"),
+                ("DIMATFIT", "0"),
+                ("DIMTSZ", "1.5"),
+                ("DIMSD2", "1")
+            );
+
+            var (made, at) = Picked(session, "DIMRADIUS", 8.522, 174.6, 13.976);
+
+            Spans(made, at, 7.022, 10.022);
+        }
+
+        [Fact]
+        public void UnderDimjust3_LevelWordsAcrossASlantingLineBreakIt()
+        {
+            CadCommandSession session = InArial(("DIMJUST", "3"), ("DIMATFIT", "2"), ("DIMTIH", "1"), ("DIMTOH", "1"));
+
+            var (made, at) = Picked(session, "DIMRADIUS", 9.917, 121.5, 7.26);
+
+            Assert.Equal(3.708, at(Words(made).Location), 2);
+            Spans(made, at, 0, 1.48);
+            Spans(made, at, 5.937, 9.917);
+        }
+
+        [Theory]
+        [InlineData("3", "1", 54.763, 26.132)]
+        [InlineData("4", "1", 4.439, 0.97)]
+        [InlineData("4", "2", 48.113, 22.807)]
+        public void UnderDimjust3And4_DimtixKeepsTheWordsWhereTheFitPutsThem(
+            string just,
+            string tmove,
+            double radius,
+            double along
+        )
+        {
+            CadCommandSession session = InArial(
+                ("DIMJUST", just),
+                ("DIMTMOVE", tmove),
+                ("DIMTIX", "1"),
+                ("DIMTIH", "1"),
+                ("DIMTOH", "1")
+            );
+
+            var (made, at) = Picked(session, "DIMRADIUS", radius, 0, 0.6 * radius);
+
+            Assert.Equal(along, at(Words(made).Location), 2);
+        }
+
+        [Theory]
+        [InlineData("DIMDIAMETER", "3", 3.2, -0.7, 0.7)]
+        [InlineData("DIMDIAMETER", "4", 6, -3.5, -3.202)]
+        public void UnderDimjust3And4_ADiameterThatHoldsItsArrowheadsKeepsThemIn(
+            string command,
+            string just,
+            double radius,
+            double from,
+            double to
+        )
+        {
+            CadCommandSession session = InArial(("DIMJUST", just), ("DIMATFIT", "2"), ("DIMTIH", "1"), ("DIMTOH", "1"));
+
+            var (made, at) = Picked(session, command, radius, 38, 0.5 * radius);
+
+            Spans(made, at, from, to);
+            Assert.DoesNotContain(Lines(made), l =>
+                Math.Max(Math.Abs(at(l.StartPoint)), Math.Abs(at(l.EndPoint))) > radius + 1e-3
+            );
+        }
+
+        [Theory]
+        [InlineData("1", "0", 2)]
+        [InlineData("0", "1", 1)]
+        public void UnderDimjust1_Dimsd2TakesTheArrowheadsLineAndDimsd1Nothing(string sd1, string sd2, int lines)
+        {
+            CadCommandSession session = InArial(("DIMJUST", "1"), ("DIMATFIT", "1"), ("DIMSD1", sd1), ("DIMSD2", sd2));
+
+            var (made, at) = Picked(session, "DIMRADIUS", 36, 50, 21.6);
+
+            Assert.Equal(lines, Lines(made).Count);
+            Assert.Equal(lines - 1, Arrows(made));
+            Spans(made, at, 0, 3.125);
+        }
+
+        [Theory]
+        [InlineData(4, 2)]
+        [InlineData(6, 2)]
+        [InlineData(3.6, 0)]
+        public void UnderDimjust3_ADiametersArrowheadsGoOutOnlyWhereItsWordsLeaveThemNoRoom(double radius, int stubs)
+        {
+            CadCommandSession session = InArial(("DIMJUST", "3"), ("DIMATFIT", "0"));
+
+            var (made, at) = Picked(session, "DIMDIAMETER", radius, 38, 0.5 * radius);
+
+            Assert.Equal(
+                stubs,
+                Lines(made).Count(l => Math.Max(Math.Abs(at(l.StartPoint)), Math.Abs(at(l.EndPoint))) > radius + 1e-3)
+            );
+        }
+
+        [Fact]
+        public void UnderDimjust4_DimtixWordsOffTheLineHaveNoLine()
+        {
+            CadCommandSession session = InArial(("DIMJUST", "4"), ("DIMTIX", "1"), ("DIMTAD", "1"));
+
+            var (made, at) = Picked(session, "DIMRADIUS", 54.763, 190.2, 33.43);
+
+            Assert.Equal(26.132, at(Words(made).Location), 2);
+            Assert.Empty(Lines(made));
+        }
+
+        [Theory]
+        [InlineData("DIMRADIUS", "3", "0", "1", "2", 7.4188, 92.4158, 17.474)]
+        [InlineData("DIMDIAMETER", "3", "3", "0", "3", 7.6693, 30, 18.6)]
+        public void UnderDimjust3AndDimtmove1AndDimatfit2Or3_WordsPushedPastTheRimHaveNothingToThem(
+            string command,
+            string just,
+            string tad,
+            string level,
+            string atfit,
+            double radius,
+            double degrees,
+            double put
+        )
+        {
+            CadCommandSession session = InArial(
+                ("DIMJUST", just),
+                ("DIMTMOVE", "1"),
+                ("DIMTAD", tad),
+                ("DIMTIH", level),
+                ("DIMATFIT", atfit)
+            );
+
+            var (made, at) = Picked(session, command, radius, degrees, put);
+
+            Assert.DoesNotContain(Lines(made), l =>
+                Math.Max(Math.Abs(at(l.StartPoint)), Math.Abs(at(l.EndPoint))) > radius + 1e-3
+            );
+        }
+
+        [Fact]
+        public void AnArcLengthsLeaderUnderDimtmove1_LandsBeforeTheSymbolOfItsWords()
+        {
+            CadCommandSession session = InArial(("DIMTAD", "1"), ("DIMTMOVE", "1"));
+            var center = P(-21.3279, 0.1557);
+            Run(session, "ARC", "C", center, Polar(center, 320.1565, 28.2861), Polar(center, 37.9178, 28.2861));
+            Run(session, "DIMARC", Polar(center, 359.0372, 28.2861), P(15.2808, -0.4596));
+            string handle = session.Document.ModelSpace.Block.OfType<DxfArcDimension>().Last().Handle;
+
+            Run(session, "DIMTEDIT", new[] { handle }, P(23.421, 10.3676));
+
+            var arc = Entity<DxfArcDimension>(session.Document, handle);
+            Assert.Contains(Lines(arc), l => (l.EndPoint - new GeoPoint3(11.478, 10.3676, 0)).Length < 0.01);
         }
     }
 }

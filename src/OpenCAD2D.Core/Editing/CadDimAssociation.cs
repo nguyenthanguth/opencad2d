@@ -884,6 +884,56 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The segment a vertex of a POLYLINE starts, as AutoCAD 2021 reads a tie that names the vertex (those it makes on a
+        /// POLYLINE drawn as one): a polyline whose segment <paramref name="marker"/> it is, the ones before it of no length, so
+        /// that it is measured as the reference measures. Null where the vertex is gone, starts none, or is one of a spline's
+        /// frame but the first, which stands on the start of the curve and keeps its ties.
+        /// </summary>
+        private static DxfPolyline VertexSegment(DxfPolyline2d heavy, string vertex, int marker)
+        {
+            List<DxfVertex2d> vertices = heavy.ToList();
+            int at = vertices.FindIndex(v => DxfDatabase.SameHandle(v.Handle, vertex));
+
+            bool Framed(DxfVertex2d v) => v.VertexType == DxfVertex2dType.SplineControlVertex;
+
+            bool spline = heavy.PolyType != DxfPoly2dType.SimplePoly && heavy.PolyType != DxfPoly2dType.FitCurvePoly;
+
+            if (at < 0 || (spline && at > 0 && Framed(vertices[at])))
+            {
+                return null;
+            }
+
+            // The next vertex drawn: a spline's curve closes onto its first point, past its frame.
+            int next = at + 1;
+
+            if (next >= vertices.Count || (spline && at > 0 && Framed(vertices[next])))
+            {
+                next = heavy.Closed ? (spline ? vertices.FindIndex(v => !Framed(v)) : 0) : -1;
+            }
+
+            if (next < 0)
+            {
+                return null;
+            }
+
+            GeoPoint3 from = heavy.VertexPosition(vertices[at]);
+            GeoPoint3 to = heavy.VertexPosition(vertices[next]);
+            var segment = new DxfPolyline { Elevation = from.Z };
+
+            int before = Math.Max(1, marker) - 1;
+
+            for (int i = 0; i < before; i++)
+            {
+                segment.AddVertexAt(i, new GeoPoint2(from.X, from.Y), 0.0, 0.0, 0.0);
+            }
+
+            double bulge = heavy.Normal.Z < 0.0 ? -vertices[at].Bulge : vertices[at].Bulge;
+            segment.AddVertexAt(before, new GeoPoint2(from.X, from.Y), bulge, 0.0, 0.0);
+            segment.AddVertexAt(before + 1, new GeoPoint2(to.X, to.Y), 0.0, 0.0, 0.0);
+            return segment;
+        }
+
+        /// <summary>
         /// Segment <paramref name="marker"/> of a POLYLINE, counted from 1 through all its vertices, as AutoCAD 2021 counts
         /// them for the ties PEDIT leaves on the POLYLINE it made of a light one: fitted with a spline, the frame's first vertex
         /// stands before the curve's, so that the tie of the corner k of the light polyline is on the curve's point k - 1. None
