@@ -408,7 +408,7 @@ measured in accoreconsole. Nothing of Autodesk's goes into the repository, nor i
 - [ ] **Phase 2, the drawing.** NET07 Database, DBObject, Entity. NET08 curves. NET09 texts, blocks, attributes. NET10 tables of the drawing, layouts,
       viewports. NET11 dimensions and leaders. NET12 hatches, regions, images, underlays. NET13 tables. NET14 clones, references, scales. NET15 constraints, arrays.
 - [ ] **Phase 3, the application.** NET16, NET17 Editor and selection. NET18 documents, events, variables. NET19 loading, flags, `.bundle` folders.
-      NET20 an edition of the app for .NET Framework 4.8. *Gate: two real tools build, their commands draw what they draw in AutoCAD.*
+      *Gate: two real tools build, their commands draw what they draw in AutoCAD.*
 - [ ] **Phase 4, moving a tool.** NET21 the converter, with a report by file and line. NET22 guide, samples, template, package. *Gate: the first release is offered.*
 - [ ] **Phase 5, windows and the cursor.** NET23 jigs. NET24 transient graphics, draw overrules. NET25 other overrules. NET26 PaletteSet. NET27, NET28 ribbon.
       NET29 dialogs, context menus, status bar.

@@ -101,12 +101,24 @@ length off a line or segment they shorten or lengthen, as AutoCAD 2021: left the
 it, or undid the TRIM, and an equal length shortened the other line. The segments of a polyline keep their constraints and
 dimensions through every one of the five, those BREAK takes to a new polyline too (FILLET of a constrained corner used to
 leave the constraints uneditable). The command line says how many went (`1 constraint(s) removed`), and a circle broken into
-an arc loses its own.
+an arc loses its own. An equal length stays where the two lengths are equal still, as after a corner of two equal sides
+filleted, or chamfered 10 and 10.
 
 **FIXED.** Taken as AutoCAD 2021 takes them: DCANGULAR 3Point on the ends of arc segments, DCALIGNED and DCLINEAR Object of
 an ARC, and GCTANGENT of polyline segments that touch already. Three-point angles on the segments of one polyline are
 written so that AutoCAD drives them; one saved by 5.1.0 is written right when the drawing is saved, copied by DXFOUT or
 WBLOCK, one in a block definition too.
+
+**FIXED.** ERASE of a constrained object says how many constraints went with it (`3 constraint(s) removed`), as AutoCAD
+2021 does.
+
+**FIXED.** A polyline whose later segment is constrained first (a DCALIGNED of it before the earlier one, a dimension
+picked end to start) holds its two segments by the ends that meet: AutoCAD 2021's AUDIT found 1 error in such a DWG, now
+none. An angle of three points on a polyline is written from the later segment first, as AutoCAD 2021 writes it, so that
+AutoCAD turns the point picked third. Where a ray of such an angle runs along no segment (vertex (140, 60), points (0, 0)
+and (100, 0) of an open polyline), the sector is written as AutoCAD writes it: the DWG had 1 AUDIT error and a value
+changed there threw a vertex to (274, 132). Two points picked on one segment are both named on it, so that a value
+changed later holds the end AutoCAD holds.
 
 **FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
 and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A
