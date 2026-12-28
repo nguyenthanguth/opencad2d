@@ -4,6 +4,21 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Radius, diameter and angular dimensions follow AutoCAD 2021 under more of the style. Words the fit places
+(DIMATFIT 0 to 2) stand by the centre or the far rim under DIMJUST 1 and by the rim under 2, and stay inside under 3
+and 4: "R30" of a radius of 30 stands 6.733 and 23.267 out. DIMJUST 1 leaves out a radius's arrowhead where AutoCAD does.
+A jogged radius's words under DIMTAD 2 stand under a line that slopes down, and level words under 2 and 3 clear their
+box. An arc length's words moved under DIMTAD 2 stand away from the arc measured, and DIMTEDIT under DIMTMOVE 1 and 2
+takes its arc point a third or two thirds round. Two-line angles under DIMJUST 1 and 2 have their words where AutoCAD has.
+
+**FIXED.** STRETCH of a jogged radius's chord point alone moves it as its grip does, the centre staying; with a second
+of its points the dimension moves whole. Words a chord point brings inside their default distance outside a circle are
+default words again.
+
+**FIXED.** PEDIT Spline keeps the ties of dimensions as AutoCAD 2021 does, and Decurve gives the points back: on a
+polyline the tie of corner k goes to point k - 1 of the curve; on a 3D polyline the ties of the first vertex stay, an
+open one loses the others and a closed one takes them to the start of the curve. PEDIT Fit leaves the points.
+
 **FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
 and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A
 leader whose note is erased, exploded or left behind by a copy loses its hook line as well. A leader made to a block now

@@ -33,8 +33,27 @@ namespace OpenCAD2D
         }
 
         /// <summary>The segment a vertex of a 3D polyline starts, as a line; null where the vertex is gone or starts none.</summary>
+        /// <remarks>
+        /// Of a spline-fitted one the vertex is one of the frame's, as AutoCAD 2021 reads it: the first stands before the curve,
+        /// on its start, and so keeps its ties; the others stand after the curve and start none of it, so that an open polyline
+        /// loses their ties and a closed one takes them to the start of the curve.
+        /// </remarks>
         private static DxfLine SegmentFrom(DxfPolyline3d path, string vertex)
         {
+            if (path.PolyType != DxfPoly3dType.SimplePoly)
+            {
+                List<DxfPolylineVertex3d> all = path.ToList();
+                int at = all.FindIndex(v => DxfDatabase.SameHandle(v.Handle, vertex));
+
+                if (at < 0 || all.Count < 2 || (at > 0 && !path.Closed))
+                {
+                    return null;
+                }
+
+                GeoPoint3 start = all[at == 0 ? 0 : 1].Position;
+                return new DxfLine(start, all[1].Position);
+            }
+
             foreach ((DxfPolylineVertex3d start, GeoPoint3 a, GeoPoint3 b) in SegmentsOf(path))
             {
                 if (DxfDatabase.SameHandle(start.Handle, vertex))

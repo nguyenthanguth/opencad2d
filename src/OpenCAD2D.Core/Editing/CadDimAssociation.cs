@@ -844,33 +844,75 @@ namespace OpenCAD2D
                         return false;
                     }
 
-                    GeoPoint3 a3 = polyline.GetPoint3dAt(i);
-                    GeoPoint3 b3 = polyline.GetPoint3dAt((i + 1) % count);
-                    var a = new GeoPoint2(a3.X, a3.Y);
-                    var b = new GeoPoint2(b3.X, b3.Y);
-                    double rawBulge = polyline.GetBulgeAt(i);
-                    double bulge = polyline.Normal.Z < 0.0 ? -rawBulge : rawBulge;
-                    piece.A = a;
-                    piece.B = b;
-
-                    if (Math.Abs(bulge) <= 1E-12 || (b - a).Length <= 1E-12)
-                    {
-                        return true;
-                    }
-
-                    double sweep = 4.0 * Math.Atan(bulge);
-                    GeoVector2 chord = b - a;
-                    var left = new GeoVector2(-chord.Y, chord.X) / chord.Length;
-                    piece.IsRound = true;
-                    piece.Unwrapped = true;
-                    piece.Center = a + chord / 2.0 + left * (chord.Length / 2.0 / Math.Tan(sweep / 2.0));
-                    piece.Radius = (a - piece.Center).Length;
-                    piece.Start = Normal(AngleOf(sweep > 0.0 ? a : b, piece.Center));
-                    piece.Sweep = Math.Abs(sweep);
+                    piece = SegmentPiece(
+                        polyline.GetPoint3dAt(i),
+                        polyline.GetPoint3dAt((i + 1) % count),
+                        polyline.Normal.Z < 0.0 ? -polyline.GetBulgeAt(i) : polyline.GetBulgeAt(i)
+                    );
                     return true;
+                case DxfPolyline2d heavy:
+                    return HeavySegment(heavy, marker, out piece, out _);
                 default:
                     return false;
             }
+        }
+
+        /// <summary>The segment from one point to another of a bulge, as a piece.</summary>
+        private static Piece SegmentPiece(GeoPoint3 from, GeoPoint3 to, double bulge)
+        {
+            Piece piece = default;
+            var a = new GeoPoint2(from.X, from.Y);
+            var b = new GeoPoint2(to.X, to.Y);
+            piece.A = a;
+            piece.B = b;
+
+            if (Math.Abs(bulge) <= 1E-12 || (b - a).Length <= 1E-12)
+            {
+                return piece;
+            }
+
+            double sweep = 4.0 * Math.Atan(bulge);
+            GeoVector2 chord = b - a;
+            var left = new GeoVector2(-chord.Y, chord.X) / chord.Length;
+            piece.IsRound = true;
+            piece.Unwrapped = true;
+            piece.Center = a + chord / 2.0 + left * (chord.Length / 2.0 / Math.Tan(sweep / 2.0));
+            piece.Radius = (a - piece.Center).Length;
+            piece.Start = Normal(AngleOf(sweep > 0.0 ? a : b, piece.Center));
+            piece.Sweep = Math.Abs(sweep);
+            return piece;
+        }
+
+        /// <summary>
+        /// Segment <paramref name="marker"/> of a POLYLINE, counted from 1 through all its vertices, as AutoCAD 2021 counts
+        /// them for the ties PEDIT leaves on the POLYLINE it made of a light one: fitted with a spline, the frame's first vertex
+        /// stands before the curve's, so that the tie of the corner k of the light polyline is on the curve's point k - 1. None
+        /// of a curve-fitted one, whose ties AutoCAD numbers by a rule not found: its points stay.
+        /// </summary>
+        private static bool HeavySegment(DxfPolyline2d heavy, int marker, out Piece piece, out double elevation)
+        {
+            List<DxfVertex2d> vertices = heavy.ToList();
+            int i = marker - 1;
+            piece = default;
+            elevation = 0.0;
+
+            if (
+                heavy.PolyType == DxfPoly2dType.FitCurvePoly
+                || i < 0
+                || i >= (heavy.Closed ? vertices.Count : vertices.Count - 1)
+            )
+            {
+                return false;
+            }
+
+            GeoPoint3 from = heavy.VertexPosition(vertices[i]);
+            elevation = from.Z;
+            piece = SegmentPiece(
+                from,
+                heavy.VertexPosition(vertices[(i + 1) % vertices.Count]),
+                heavy.Normal.Z < 0.0 ? -vertices[i].Bulge : vertices[i].Bulge
+            );
+            return true;
         }
 
         /// <summary>The segment of a light polyline a point lies on, 1 for the first, the first of two that meet there; 0 for any other entity or a point on none.</summary>
@@ -3278,6 +3320,25 @@ namespace OpenCAD2D
                                 ? piece.Center
                                 : PointOn(piece, reference.NearParameter);
                         return new GeoPoint3(on.X, on.Y, polyline.GetPointAtParameter(segment).Z);
+
+                    case DxfPolyline2d heavy:
+                        if (!HeavySegment(heavy, reference.GsMarker, out Piece run, out double height))
+                        {
+                            return null;
+                        }
+
+                        switch (reference.OsnapType)
+                        {
+                            case DxfOsnapType.StartPoint:
+                                return new GeoPoint3(run.A.X, run.A.Y, height);
+                            case DxfOsnapType.Endpoint:
+                                return new GeoPoint3(run.B.X, run.B.Y, height);
+                            case DxfOsnapType.Midpoint:
+                                GeoPoint2 half = PointOn(run, 0.5);
+                                return new GeoPoint3(half.X, half.Y, height);
+                            default:
+                                return null;
+                        }
 
                     case DxfDBPoint node when reference.OsnapType == DxfOsnapType.Node:
                         return node.Position;
