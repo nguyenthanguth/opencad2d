@@ -1154,7 +1154,9 @@ next (after a triangle, the third corner twice), until Enter; the whole command 
 -BOUNDARY asks `Specify internal point or [Advanced options]:` and keeps the area round each point until Enter, which makes
 them all with its islands as closed polylines, one `BOUNDARY created 2 polylines`; Esc makes none, and a point in an area already
 picked says `This area has already been specified.` and adds nothing (AutoCAD's console stops -BOUNDARY with no word, so this follows
-its documented behaviour; BOUNDARY with its dialog still makes each area at its point). Advanced options asks `Enter an option [Boundary set/Island detection/Object type]:` until
+its documented behaviour; BOUNDARY with its dialog still makes each area at its point). Neither closes a gap, whatever
+HPGAPTOL holds, as AutoCAD 2021 (its own trace of a boundary finds nothing at a gap HATCH closes); HATCH with HPBOUNDRETAIN 1
+keeps the polyline or region of an area with a gap. Advanced options asks `Enter an option [Boundary set/Island detection/Object type]:` until
 Enter: Boundary set asks `Specify candidate set for boundary [New/Everything] <Everything>:` (as `-HATCH` does), Island detection reads and writes `HPISLANDDETECTIONMODE` (refusing invalid input with `Yes or No, please.`; off makes the outer loop alone), Object type reads and writes `HPBOUND` (`1` Polyline, `0` Region), and BOUNDARY takes the same settings for the rest of the session.
 BOUNDARY (`BO`) shows the window's Boundary Creation dialog first, as AutoCAD 2021's: Pick Points, Island detection, Boundary
 retention (Retain boundaries, always on, and the object type, Polyline or Region) and the boundary set: Current viewport,
@@ -5874,8 +5876,9 @@ whatever its value. Both bits are also exposed as the two ticks under Options �
 ("When a command is active" and "When no command is active"). While a window or
 crossing selection box (or a closed lasso) is dragged on the canvas, each render tick runs the same window/crossing
 query as final selection, excludes the objects PREVIEWFILTER names (those on locked layers, by default) and objects filtered out by the active prompt, highlights all of them up to 100 000
-(a window over 3 000 lines highlights all 3 000; over more than 100 000 objects it highlights the first 100 000 by the value of the handle, not by its text, so "FF" comes before "100"; a frame over 100 000 lines costs 88 ms, over 300 000 189 ms), and draws previewed and hovered items in their colour mixed
-halfway to the selection colour and one device pixel thicker on the canvas only (never in plots or PDF output).
+(a window over 3 000 lines highlights all 3 000; over more than 100 000 objects it highlights the first 100 000 by the value of the handle, not by its text, so "FF" comes before "100"; a frame over 100 000 lines costs 88 ms, over 300 000 189 ms), and draws what a box would take in its colour mixed halfway to the selection colour and one device pixel thicker, on
+the canvas only (never in plots or PDF output). What the cursor is on is drawn as SELECTIONEFFECT says: 1, as AutoCAD
+2021 and the start, its colour lifted a quarter towards white with a glow round it; 0, as what a box would take.
 PREVIEWFILTER, 0 to 63 and 3 by default as AutoCAD 2021 starts it (read in accoreconsole and in the AutoCAD 2021 window; AutoCAD keeps it in the registry
 and writes none into a drawing, and the window keeps it in the settings file), leaves objects out of both: of the highlight
 under the cursor and of the preview of a window, crossing or lasso box. It is a sum of bits: 1 objects on locked layers, 2
@@ -6518,7 +6521,9 @@ keeps them: in an MTEXT of blue, `{\C1;CD}` is a red TEXT, `\C256;` ByLayer, `\C
 colour 0,0,255, and the rest blue; `{\Ftxt.shx;CD}` is a TEXT in a text style `MtXpl_txt_shx` of txt.shx, which the
 drawing is given if it has none, in the same undo step. A run in a TrueType font of its own (`\fArial|b1;`) is a TEXT
 in the MTEXT's style, as in AutoCAD. Each `%` of the shown words is written as `%%%` so TEXT decoding keeps the words
-unchanged: MTEXT `%%c %%% %%65` becomes TEXT `∅ %%%%%%%%% %%%%%%65`.
+unchanged: MTEXT `%%c %%% %%65` becomes TEXT `∅ %%%%%%%%% %%%%%%65`. No line is spread, as AutoCAD 2021 spreads none: a
+line of a justified paragraph is one TEXT, its words a space apart, set left, centre or right as the attachment says,
+and a line of a distributed one is one TEXT in the middle between its start and the right edge. A line of spaces alone is no TEXT.
 
 A dynamic block's custom grips are those AutoCAD 2021 shows, where the INSERT's values put them
 ([`DxfBlockReference.GetDynamicGrips`](xref:GeometryHelper.Dxf.DxfBlockReference.GetDynamicGrips)), each a `CadGrip` of a

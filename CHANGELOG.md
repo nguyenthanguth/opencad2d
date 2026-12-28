@@ -4,6 +4,19 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** What the cursor is on is drawn as AutoCAD 2021 draws it: its own width, its colour lifted a quarter towards
+white, and a glow about 3 pixels wide round it, grey on a dark background and dark on a light one, for lines, words,
+hatches, blocks and thick lineweights alike. SELECTIONEFFECT 0 keeps the earlier look, 2 pixels wide halfway to the
+selection colour.
+
+**FIXED.** The first pick or preview of HATCH and BOUNDARY among 2,000 splines that all cross took 11 to 16 s; it takes
+about 0.2 s. Among 20,000 short crossing lines it took 1.4 s and takes 0.25 s. A point in a narrow neck of open space can
+still take 4 to 5 s, and Esc stops it.
+
+**FIXED.** EXPLODE of an MTEXT spreads no line, as AutoCAD 2021: a justified line is one TEXT set as the attachment says
+and a distributed line one TEXT in the middle, where each was broken into words or letters. A line of spaces alone is no
+TEXT.
+
 **BREAKING.** BACTION and BACTIONTOOL ask no action location and no option of an action, as AutoCAD 2021: the command ends
 at the objects. The prompts `Specify action location or [Multiplier/Offset/Base type/XY]:`, `Enter base point type
 [Dependent/Independent]:` and `Enter XY distance to apply to action [X/Y/XY]:` are gone. A script, routine or program that
