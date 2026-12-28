@@ -9,8 +9,14 @@ AutoCAD's, and read the length on the first end where the arc runs from the seco
 293.67). Under DIMJUST 3 and 4 an arc length's words now stand over an extension line, as an angle's.
 
 **CHANGED.** As AutoCAD 2021, a drag of a radius's or a diameter's chord point grip brings words put by hand a tenth of
-their way nearer the centre, and the words are recorded where they are drawn; a jogged radius keeps its jog along the
-radius under the chord point and words grips, and its words' grip dragged outside the circle changes nothing.
+their way nearer the centre (STRETCH of a chord point too; level words outside the circle keep their distance), and the
+words are recorded where they are drawn; a jogged radius keeps its jog along the radius under the chord point and words
+grips, and its words' grip dragged outside the circle changes nothing. A dimension's grip clicked and let go without
+moving changes nothing.
+
+**FIXED.** Two grips of a radius or a diameter hot moved its points one after the other; they move it whole, as AutoCAD
+2021. Words of a jogged radius put under DIMTMOVE 2 broke its line however far off they stood; they break it where their
+box and the gap reach it.
 
 **CHANGED.** DIMROTATED is a command of its own that asks the angle of the dimension line first, as AutoCAD 2021, where it
 was another name of DIMLINEAR.

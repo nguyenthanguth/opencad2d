@@ -444,6 +444,127 @@ namespace OpenCAD2D.UnitTest
             AssertReopens(document);
         }
 
+        /// <summary>A radius or a diameter of 20 about the origin, chosen at 30 degrees, its words put 40 along it.</summary>
+        private static string Placed(
+            CadCommandSession session,
+            string command,
+            params (string Name, string Value)[] set
+        )
+        {
+            foreach ((string name, string value) in set)
+            {
+                Run(session, name, value);
+            }
+
+            Run(session, "CIRCLE", P(0, 0), "20");
+            var circle = Assert.Single(All<DxfCircle>(session.Document.ModelSpace));
+            Run(session, command, new[] { circle.Handle }, Polar(P(0, 0), 30, 38));
+            string handle = Assert.Single(All<DxfDimension>(session.Document.ModelSpace)).Handle;
+            Run(session, "DIMTEDIT", new[] { handle }, Polar(P(0, 0), 30, 40));
+            return handle;
+        }
+
+        private static GeoPoint2 WordsOf(CadDocument document, string handle)
+        {
+            GeoPoint3 words = ((DxfDimension)document.FindEntity(handle)).TextPosition;
+            return new GeoPoint2(words.X, words.Y);
+        }
+
+        [Theory]
+        [InlineData("DIMRADIUS", 0)]
+        [InlineData("DIMDIAMETER", 0)]
+        [InlineData("DIMDIAMETER", 1)]
+        public void AGripOfAChordPointDraggedByNothing_LeavesTheWordsAndTheUndoAlone(string command, int grip)
+        {
+            CadCommandSession session = InArial();
+            CadDocument document = session.Document;
+            string handle = Placed(session, command);
+            CadUndoStep before = document.NextUndo;
+
+            Assert.True(
+                document.GripDrag(handle, grip, CadGrips.Of(document.FindEntity(handle))[grip].Point).Succeeded
+            );
+
+            Near(Polar(P(0, 0), 30, 40), WordsOf(document, handle), 1E-6);
+            Assert.Same(before, document.NextUndo);
+        }
+
+        [Theory]
+        // The centre and the chord point, the chord point and the words, and a diameter's two chord points.
+        [InlineData("DIMRADIUS", 0, 1)]
+        [InlineData("DIMRADIUS", 0, 2)]
+        [InlineData("DIMDIAMETER", 0, 1)]
+        public void TwoGripsOfARadiusOrADiameterHot_MoveItWhole(string command, int one, int other)
+        {
+            CadCommandSession session = InArial();
+            CadDocument document = session.Document;
+            string handle = Placed(session, command);
+            GeoPoint2 was = WordsOf(document, handle);
+
+            Assert.True(CadGrips.DragMany(document, handle, new[] { one, other }, new GeoVector2(2, 1)).Succeeded);
+
+            // AutoCAD 2021 moves it whole: the words go by the same 2 and 1.
+            Near(was + new GeoVector2(2, 1), WordsOf(document, handle), 1E-6);
+        }
+
+        [Theory]
+        // AutoCAD 2021's words, 36 from the middle: a chord point stretched off the circle, and a diameter's far end.
+        [InlineData("DIMRADIUS", false, 28.682, 21.756)]
+        [InlineData("DIMDIAMETER", false, 28.682, 21.756)]
+        [InlineData("DIMDIAMETER", true, 33.131, 14.083)]
+        public void StretchOfAChordPoint_BringsWordsPlacedByHandInATenth(string command, bool far, double x, double y)
+        {
+            CadCommandSession session = InArial();
+            string handle = Placed(session, command);
+            GeoPoint2 end = Polar(P(0, 0), far ? 210 : 30, 20);
+            GeoVector2 around = new GeoVector2(0.2, 0.2);
+
+            Run(session, "STRETCH", "C", end - around, end + around, Enter, P(0, 0), P(-1.5, 2));
+
+            Near(P(x, y), WordsOf(session.Document, handle), 2E-3);
+        }
+
+        [Fact]
+        public void LevelWordsOutsideACircle_AreNotBroughtInByItsChordPointsGrip()
+        {
+            CadCommandSession session = InArial();
+            CadDocument document = session.Document;
+            string handle = Placed(session, "DIMRADIUS", ("DIMTOH", "1"), ("DIMTIH", "1"));
+            double was = (WordsOf(document, handle) - P(0, 0)).Length;
+
+            Assert.True(document.GripDrag(handle, 0, Polar(P(0, 0), 50, 20)).Succeeded);
+
+            // AutoCAD 2021 puts level words 45.77 out from 45.39: a tenth of the way in they would stand at 40.85.
+            Assert.Equal(was, (WordsOf(document, handle) - P(0, 0)).Length, 6);
+        }
+
+        // AutoCAD 2021: "R40" 2.5 high breaks the line 1.9 off it and leaves it whole 6 off, under DIMTAD 0 and 1.
+        [Theory]
+        [InlineData("0", -6.0, 1)]
+        [InlineData("0", -1.9, 2)]
+        [InlineData("1", 1.2, 2)]
+        [InlineData("1", 6.0, 1)]
+        public void AJoggedRadiussWordsUnderDimtmove2_BreakItsLineWhereTheyReachIt(string tad, double off, int pieces)
+        {
+            CadCommandSession session = InArial(("DIMTAD", tad), ("DIMTMOVE", "2"));
+            var center = P(0, 0);
+            Run(session, "CIRCLE", center, "40");
+            var circle = Assert.Single(All<DxfCircle>(session.Document.ModelSpace));
+            Run(session, "DIMJOGGED", new[] { circle.Handle }, P(10, 12), P(30, 0), Polar(center, 8, 20));
+            CadDocument document = session.Document;
+            string handle = Assert.Single(All<DxfRadialDimensionLarge>(document.ModelSpace)).Handle;
+
+            Run(session, "DIMTEDIT", new[] { handle }, P(28, off));
+
+            var picture = Entity<DxfRadialDimensionLarge>(document, handle).DimBlock;
+            int onRadius = picture
+                .OfType<DxfLine>()
+                .Count(l => Math.Abs(l.StartPoint.Y) < 1E-6 && Math.Abs(l.EndPoint.Y) < 1E-6);
+            // AutoCAD draws the broken line as three pieces, one of them the run back from the jog that ours joins.
+            Assert.Equal(pieces, Math.Min(onRadius, 2));
+            AssertReopens(document);
+        }
+
         [Fact]
         public void AJoggedRadiussWordsDraggedOutsideItsCircle_StayWhereTheyWere()
         {

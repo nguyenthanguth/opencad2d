@@ -160,6 +160,13 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The dimension would measure nothing with its grip there.");
             }
 
+            // A grip clicked and let go changes nothing, so that words put by hand stay where they are: AutoCAD 2021's
+            // MoveGripPointsAt brings them in a tenth even for a move of nought.
+            if ((to - from).Length <= least)
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
             var record = new CadEditRecord(
                 CadEditRecordKind.Reshaped,
                 handle,
@@ -229,7 +236,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Writes into a dimension what dragging one of its grips to a point does. <paramref name="grip"/> is false where
-        /// STRETCH moves the point, which takes words put free of an ordinate's leader along where a grip leaves them.
+        /// STRETCH moves the point, which takes words put free of an ordinate's leader along where a grip leaves them; a
+        /// radius's or a diameter's chord point STRETCH moves passes true, and brings words in as its grip does.
         /// </summary>
         internal static void MoveDimensionPoint(DxfDimension dimension, int gripIndex, GeoPoint2 to, bool grip = false)
         {
@@ -528,9 +536,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Turns words the user placed about a centre by the turn from one point to another, as a chord point goes round, their
-        /// distance from the centre times <paramref name="reach"/>.
+        /// distance from the centre times <paramref name="reach"/>. Level words outside the circle keep their distance: AutoCAD
+        /// 2021 runs its landing on from the point a tenth in, which leaves level words 45.39 out at 45.77.
         /// </summary>
-        private static void TurnWords(
+        internal static void TurnWords(
             DxfDimension dimension,
             GeoPoint2 center,
             GeoPoint2 from,
@@ -541,6 +550,15 @@ namespace OpenCAD2D
             if (dimension.UsingDefaultTextPosition)
             {
                 return;
+            }
+
+            if (
+                reach != 1.0
+                && (P2(dimension.TextPosition) - center).Length > (from - center).Length
+                && dimension.GetDimstyleData().Dimtoh
+            )
+            {
+                reach = 1.0;
             }
 
             double turn =

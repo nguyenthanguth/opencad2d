@@ -49,5 +49,28 @@ namespace OpenCAD2D.UnitTest
             // 20 cos 45 less 30 sin 45 along the line, its length whichever way.
             Assert.Equal(10.0 * Math.Sqrt(2.0) / 2.0, dimension.Measurement, 9);
         }
+
+        [Fact]
+        public void ALispCallMakesOne()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            session.Lisp.Run("(command \"_.DIMROTATED\" 30 '(0 0) '(40 10) '(20 30))");
+
+            var dimension = Assert.Single(All<DxfRotatedDimension>(document.ModelSpace));
+            Assert.Equal(39.641, dimension.Measurement, 3);
+        }
+
+        [Fact]
+        public void EnterRepeatsItAskingTheAngleAgain()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "DIMROTATED", "30", P(0, 0), P(40, 10), P(20, 30), Enter);
+
+            Assert.Contains("angle of dimension line <0>", session.Prompt.Text, StringComparison.Ordinal);
+        }
     }
 }

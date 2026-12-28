@@ -582,10 +582,15 @@ namespace OpenCAD2D
             // Words put by hand under DIMTMOVE 2 stand at their point, as AutoCAD 2021 draws them: on the line, which breaks
             // about them, where the point is on it, else free of it with the line whole.
             bool loose = free && style.Dimtmove == 2;
+            // Loose words that read along the line break it whatever DIMTAD says where their box and the gap reach it: "R40" 2.5
+            // high breaks it 1.9 off and leaves it whole 1.92 off.
+            double offLine = Math.Abs(u.X * (at - center).Y - u.Y * (at - center).X);
             bool onLine =
-                style.Dimtad == 0
-                || (across && (style.Dimtad == 1 || style.Dimtad == 4))
-                || (loose && Math.Abs(u.X * (at - center).Y - u.Y * (at - center).X) <= 1E-6);
+                loose && !across
+                    ? offLine <= height / 2.0 + gap + 1E-6
+                    : style.Dimtad == 0
+                        || (across && (style.Dimtad == 1 || style.Dimtad == 4))
+                        || (loose && offLine <= 1E-6);
             GeoPoint2 wordsAt = at;
             GeoPoint2 tick2 = back;
 
