@@ -252,6 +252,55 @@ namespace OpenCAD2D
             return BuiltIn(name);
         }
 
+        /// <summary>
+        /// What a plot says where its table is not read because its server has not answered; null where it is read. A table
+        /// the presenter makes stands in for its file, and another name plots without a table.
+        /// </summary>
+        /// <param name="folder">The plot style folder; null or empty for none.</param>
+        /// <param name="fileName">The table asked for, by name or full path.</param>
+        internal static string Silent(string folder, string fileName)
+        {
+            string name = (fileName ?? string.Empty).Trim();
+
+            if (name.Length == 0)
+            {
+                return null;
+            }
+
+            string silent = null;
+
+            if (IsFullPath(name))
+            {
+                silent = CadShareProbe.Shared.Silence(name);
+
+                if (silent == null && File.Exists(name))
+                {
+                    return null;
+                }
+            }
+
+            silent = silent ?? (string.IsNullOrWhiteSpace(folder) ? null : CadShareProbe.Shared.Silence(folder));
+
+            if (silent == null)
+            {
+                return null;
+            }
+
+            CadPlotStyleSheet instead = Load(folder, name);
+            return "The plot style table "
+                + name
+                + " is not read: "
+                + silent
+                + (
+                    instead == null ? " The plot is made without it."
+                    : BuiltIn(Leaf(name)) != null
+                    && !string.IsNullOrWhiteSpace(folder)
+                    && !CadShareProbe.Shared.Answers(folder)
+                        ? " The built-in table of that name is used."
+                    : " Another table of that name is used."
+                );
+        }
+
         /// <summary>Whether a name is a full path, with a slash and from a root: a name relative to a folder is not one.</summary>
         internal static bool IsFullPath(string name) =>
             name.IndexOfAny(Path.GetInvalidPathChars()) < 0

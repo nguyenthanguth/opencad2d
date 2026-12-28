@@ -324,6 +324,13 @@ namespace OpenCAD2D.Wpf
                     return "No table: colours plot as displayed, white turned black on the white sheet.";
                 }
 
+                string silent = CadPlotStyleFolder.Silent(Document.PlotStyleFolder, name);
+
+                if (silent != null)
+                {
+                    return silent;
+                }
+
                 CadPlotStyleSheet sheet = CadPlotStyleFolder.Load(Document.PlotStyleFolder, name);
                 return sheet == null ? name + " is not in the plot style folder: colours plot as displayed."
                     : sheet.Description.Length > 0 ? sheet.Description

@@ -929,6 +929,15 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            // Looking for the file among those open, or reading it, waits some 20 seconds for a share that is gone.
+            string silent = CadShareProbe.Shared.Silence(full);
+
+            if (silent != null)
+            {
+                Say("Cannot open " + full + ": " + silent);
+                return false;
+            }
+
             KnownFile open = FindOpen(full, out KnownFile known);
 
             if (open != null)

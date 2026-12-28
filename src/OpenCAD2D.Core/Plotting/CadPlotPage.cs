@@ -45,6 +45,13 @@ namespace OpenCAD2D
             IsBlank = isBlank;
         }
 
+        /// <summary>
+        /// Gets what a plot of this page has to say: that its plot style table is on a server that has not answered, and what
+        /// is used instead, as "The plot style table mine.ctb is not read: The server \\plans\ctb has not answered yet. The
+        /// plot is made without it."; null where there is nothing to say. Set once the page is drawn.
+        /// </summary>
+        public string Warning { get; internal set; }
+
         /// <summary>Gets the width of the sheet as it lies, in millimetres: 420 for ISO A3 on its side, 297 upright.</summary>
         public double SheetWidth { get; }
 

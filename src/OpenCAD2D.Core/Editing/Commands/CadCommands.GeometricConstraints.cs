@@ -503,8 +503,11 @@ namespace OpenCAD2D
 
             // Where two neighbours touch, or are moved to touch, the distance of the centre from the line is as large as it can be, which the
             // count of independent equations takes for a repeat: AutoCAD 2021 takes it.
+            // Two of equal radii brought to touch lie on each other, which the count takes for a repeat too: AutoCAD 2021 lays
+            // one circle of 20 on another.
             bool overConstrained =
                 beside == null
+                && !LieOnEachOther(work, constraint)
                 && !(carried != null && SharedVertex(work, constraint.Refs) >= 0)
                 && (
                     allowPartialRank
@@ -923,6 +926,22 @@ namespace OpenCAD2D
             return new KeyValuePair<string, CadShape>(mover.Handle, moving.WithValues(values));
         }
 
+        // Whether a tangency brings the centres of two arcs or circles of one radius together, one then lying on the other.
+        private static bool LieOnEachOther(CadConstraints.Work work, CadGeoConstraint constraint)
+        {
+            if (constraint.Kind != CadGeoKind.Tangent || constraint.Side >= 0 || constraint.Refs.Count != 2)
+            {
+                return false;
+            }
+
+            CadShape a = work.Shapes[constraint.Refs[0].Handle].RoundOf(constraint.Refs[0]);
+            CadShape b = work.Shapes[constraint.Refs[1].Handle].RoundOf(constraint.Refs[1]);
+            return (a.Kind == CadShapeKind.Circle || a.Kind == CadShapeKind.Arc)
+                && (b.Kind == CadShapeKind.Circle || b.Kind == CadShapeKind.Arc)
+                && Math.Abs(a.Values[2] - b.Values[2]) <= 1E-9 * (a.Values[2] + b.Values[2])
+                && Math.Abs(a.Values[0] - b.Values[0]) + Math.Abs(a.Values[1] - b.Values[1]) > 1E-9 * a.Values[2];
+        }
+
         // The vertex two segments of one polyline share; -1 where they are no neighbours, or meet at both their ends.
         private static int SharedVertex(CadConstraints.Work work, IReadOnlyList<CadRef> refs)
         {
@@ -1105,11 +1124,16 @@ namespace OpenCAD2D
 
                 if (shared >= 0)
                 {
+                    // Of equal radii the two circles come to lie on each other, every point of them a touching point: the vertex
+                    // goes with the second arc.
                     double way = !within || b.Values[2] >= a.Values[2] ? 1.0 : -1.0;
-                    meet = new GeoPoint2(
-                        b.Values[0] + way * b.Values[2] * ox / apart,
-                        b.Values[1] + way * b.Values[2] * oy / apart
-                    );
+                    meet =
+                        within && inside <= Near * outside
+                            ? new GeoPoint2(corner.X + dx, corner.Y + dy)
+                            : new GeoPoint2(
+                                b.Values[0] + way * b.Values[2] * ox / apart,
+                                b.Values[1] + way * b.Values[2] * oy / apart
+                            );
                 }
             }
             else
@@ -1196,6 +1220,18 @@ namespace OpenCAD2D
                 )
                 {
                     return null;
+                }
+
+                if (!aRound)
+                {
+                    int far = mover.Segment == shared ? (shared + 1) % moving.Vertices : mover.Segment;
+                    var end = new GeoPoint2(values[2 * far], values[2 * far + 1]);
+                    GeoPoint2 from = mover.Segment == shared ? meet : end;
+                    GeoPoint2 to = mover.Segment == shared ? end : meet;
+                    constraint.Side =
+                        (to.X - from.X) * (b.Values[1] - from.Y) - (to.Y - from.Y) * (b.Values[0] - from.X) >= 0.0
+                            ? 1
+                            : -1;
                 }
             }
 
@@ -1785,7 +1821,10 @@ namespace OpenCAD2D
 
                 if (!fits(work, second))
                 {
-                    c.Write("Invalid selection for " + name + ". " + rule);
+                    // After a straight first object GCTANGENT asks for a curve, as AutoCAD 2021 writes.
+                    string wanted =
+                        kind == CadGeoKind.Tangent && IsLine(work, first) ? "Select a circle, arc or ellipse." : rule;
+                    c.Write("Invalid selection for " + name + ". " + wanted);
                     continue;
                 }
 
@@ -1843,7 +1882,7 @@ namespace OpenCAD2D
                 CadGeoKind.Tangent,
                 "Tangent",
                 (w, r) => IsLine(w, r) || IsCenterable(w, r),
-                "Select a line, circle or arc.",
+                "Select a line, polyline segment, circle, arc or ellipse.",
                 (w, a, b) => IsLine(w, a) && IsLine(w, b) ? "Select a circle, arc or ellipse." : null
             );
 

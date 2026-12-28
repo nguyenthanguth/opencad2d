@@ -66,6 +66,15 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
+                // Dropped from a share that no longer answers: said, not looked for.
+                string silent = CadShareProbe.Shared.Silence(full);
+
+                if (silent != null)
+                {
+                    Say(System.IO.Path.GetFileName(full) + " was not opened. " + silent);
+                    continue;
+                }
+
                 bool waiting = _current != null && (_current.Session.IsRunning || _current.Session.IsLispWaiting);
 
                 if (System.IO.Directory.Exists(CadSettingsFile.LongDirectoryIfNeeded(full)))

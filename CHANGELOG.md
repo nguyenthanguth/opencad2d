@@ -9,12 +9,17 @@ that Windows takes to give up: QNEW and NEW and their template, -LINETYPE Load, 
 folder, a file dropped on APPLOAD, external references, the Sheet Set Manager and its dialogs, drawings on another server
 than their sheet set, and the list of a drawing's folder. What cannot be looked at is said, as "The server
 \\\\plans\\drawings has not answered yet."; run the command again once the share is back. A share that is slow but alive is
-waited for, up to 3 seconds by a command.
+waited for, up to 3 seconds by a command. Typed SAVE, SAVEAS and QSAVE, opening a drawing, a drawing dropped on the
+window and the hatch pattern folders go the same way.
+
+**NEW.** A plot whose plot style table is on a server that has not answered says so and what it uses instead: on the
+command line, in the Plot dialog, in PUBLISH's report, and as `warning` of each page a plot by Remote or MCP answers.
 
 **CHANGED.** GCTANGENT of two segments, or a segment and an arc, that do not touch moves what AutoCAD 2021 moves: the
 object picked second goes as it is (a line along its normal, an arc or circle along the line of centres), and of two
 neighbouring segments of a polyline the one picked first keeps its place, the vertex they share going to the point where
-they touch. Neighbouring segments were refused before, and others could jump to the far side.
+they touch. Neighbouring segments were refused before, and others could jump to the far side. Two circles or arcs of one
+radius come to lie on each other, and a pick of another object, as a spline, is refused in AutoCAD's words.
 
 **CHANGED.** Esc stops EXPLODE, XPLODE, BURST, JOIN, JUSTIFYTEXT and PEDIT (Join, Width and its other options, and the conversion of lines
 to polylines): the drawing is as before the command, with nothing to undo.

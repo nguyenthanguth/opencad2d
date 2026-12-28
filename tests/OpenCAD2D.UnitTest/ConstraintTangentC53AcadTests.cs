@@ -221,6 +221,41 @@ namespace OpenCAD2D.UnitTest
             "GCFIXO 20,-8",
             "pl 0,0,0.659396 49,21,0.659396 98,0,0"
         )]
+        [InlineData(
+            "I5",
+            "pl 0,0,0.1 80,0,0 90,40,0",
+            new double[] { 40, -4, 85, 20 },
+            "",
+            "pl 0,0,0.400908 235.968785,149.007804,0 201.733491,12.066627,0"
+        )]
+        [InlineData(
+            "N6",
+            "plc 0,0,0.4 60,0,0.4 60,60,0",
+            new double[] { 30, -12, 72, 30 },
+            "",
+            "plc 0,0,0.414214 61.5,1.5,0.4 61.5,61.5,0"
+        )]
+        [InlineData(
+            "N2",
+            "pl 0,0,0.5 40,0,0 60,20,0|pl 0,40,-0.5 40,40,0 70,60,0",
+            new double[] { 20, -10, 20, 50 },
+            "",
+            "pl 0,0,0.5 40,0,0 60,20,0|pl 0,30,-0.5 40,30,0 70,60,0"
+        )]
+        [InlineData(
+            "N3",
+            "pl 0,0,0.5 40,0,0 60,20,0|pl 0,40,-0.5 40,40,0 70,60,0",
+            new double[] { 20, 50, 20, -10 },
+            "",
+            "pl 0,10,0.5 40,10,0 60,20,0|pl 0,40,-0.5 40,40,0 70,60,0"
+        )]
+        [InlineData(
+            "P1",
+            "ci 0,0,20|ci 10,0,20",
+            new double[] { -20, 0, 29.996954, 0.349048 },
+            "",
+            "ci 0,0,20|ci 0,0,20"
+        )]
         public void Tangent_MovesWhatAutoCadMoves(string tag, string before, double[] picks, string first, string after)
         {
             CadDocument document = Blank();
@@ -270,6 +305,39 @@ namespace OpenCAD2D.UnitTest
             {
                 Same(tag, moved[i], Read(document.ModelSpace.Block.ElementAt(i)));
             }
+        }
+
+        [Theory]
+        [InlineData(true, "Select a circle, arc or ellipse.")]
+        [InlineData(false, "Select a line, polyline segment, circle, arc or ellipse.")]
+        public void Tangent_OfASpline_IsRefusedInAutoCadsWords(bool afterALine, string wanted)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Draw(document, "ln 0,0,60,0");
+            Draw(document, "ci 30,-30,10");
+            var spline = new DxfSpline(
+                3,
+                false,
+                false,
+                false,
+                new[]
+                {
+                    new GeoPoint3(0, 30, 0),
+                    new GeoPoint3(20, 60, 0),
+                    new GeoPoint3(40, 60, 0),
+                    new GeoPoint3(60, 30, 0),
+                },
+                new double[] { 0, 0, 0, 0, 1, 1, 1, 1 },
+                null,
+                1E-10,
+                1E-10
+            );
+            document.Database.ModelSpace.AppendEntity(spline);
+
+            Run(session, "GCTANGENT", afterALine ? P(30, 0) : P(30, -40), P(30, 52.5));
+
+            Assert.Contains("Invalid selection for Tangent. " + wanted, session.History.Select(h => h.ToString()));
         }
 
         private static double[] Numbers(string text) =>

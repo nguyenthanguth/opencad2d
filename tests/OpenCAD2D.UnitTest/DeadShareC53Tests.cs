@@ -112,6 +112,39 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void APlotWithATableOfASilentShare_SaysWhatItUsesInstead()
+        {
+            CadDocument document = Blank();
+            document.PlotStyleFolder = _share;
+            CadPlotStyleFolder.EnsureBuiltIns(_share);
+            Silence();
+
+            Assert.Contains(
+                "has not answered yet. The plot is made without it.",
+                CadPlotStyleResolver.Create(document, "mine.ctb").Warning
+            );
+            Assert.Contains(
+                "has not answered yet. The built-in table of that name is used.",
+                CadPlotStyleResolver.Create(document, "monochrome.ctb").Warning
+            );
+            Assert.Null(CadPlotStyleResolver.Create(document, string.Empty).Warning);
+        }
+
+        [Fact]
+        public void SaveOfANameOnASilentShare_SaysSoAndWritesNothing()
+        {
+            string file = Path.Combine(_share, "a.dwg");
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Silence();
+
+            Run(session, "SAVE", file);
+
+            Assert.Contains("Cannot save " + file + ": The server ", Said(session));
+            Assert.False(File.Exists(file));
+        }
+
+        [Fact]
         public void AnExternalReferenceOnASilentShare_IsNotFound()
         {
             string child = Path.Combine(_share, "child.dxf");

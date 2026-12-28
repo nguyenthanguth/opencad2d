@@ -89,6 +89,7 @@ namespace OpenCAD2D.Mcp
                     Sheet = page.Sheet.Select(EntityDescriber.R).ToArray(),
                     Scale = page.Scale,
                     Area = page.Area?.Select(EntityDescriber.R).ToArray(),
+                    Warning = page.Warning,
                 };
             });
 
@@ -355,6 +356,7 @@ namespace OpenCAD2D.Mcp
                                     Sheet = page.Sheet.Select(EntityDescriber.R).ToArray(),
                                     Scale = page.Scale,
                                     Area = page.Area?.Select(EntityDescriber.R).ToArray(),
+                                    Warning = page.Warning,
                                 }
                         )
                         .ToList(),

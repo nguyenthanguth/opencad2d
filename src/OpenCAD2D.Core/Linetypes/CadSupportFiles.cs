@@ -279,7 +279,16 @@ namespace OpenCAD2D
         /// <summary>The default folders a test puts in place of those beside the dll.</summary>
         internal CadSupportFolders SupportRoots { get; set; } = CadSupportFolders.Default;
 
-        /// <summary>The hatch pattern folders of <see cref="CadSupportFiles"/>, parted by semicolons, as <see cref="DxfDatabase.PatternSearchPath"/> takes them.</summary>
-        internal string PatternSearchPath => string.Join(";", CadSupportFiles.FoldersOf(this, CadSupportKind.Hatches));
+        /// <summary>
+        /// The hatch pattern folders of <see cref="CadSupportFiles"/>, parted by semicolons, as <see cref="DxfDatabase.PatternSearchPath"/>
+        /// takes them; without those of a server that does not answer, which the library would wait for.
+        /// </summary>
+        internal string PatternSearchPath =>
+            string.Join(
+                ";",
+                CadSupportFiles
+                    .FoldersOf(this, CadSupportKind.Hatches)
+                    .Where(f => CadShareProbe.Shared.Answers(f, CadShareProbe.CommandWait))
+            );
     }
 }
