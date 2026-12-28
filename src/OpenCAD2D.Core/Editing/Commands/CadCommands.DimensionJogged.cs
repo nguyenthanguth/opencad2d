@@ -926,6 +926,20 @@ namespace OpenCAD2D
                         + turnedAcross * (Dot(over - center, turnedAcross) / 2.0)
                 : JogOn(center, radius, u, over, jog, jogged.GetDimstyleData().Dimjogang);
             jogged.JogPoint = new GeoPoint3(put.X, put.Y, jogged.JogPoint.Z);
+
+            // The words' grip brings words short of the jog past its end as DIMTEDIT does, by the jog where it now is; it
+            // leaves those near the arc where they are put. Level words (DIMTIH) stay.
+            if (grip && gripIndex == 3 && jogged.Dimtmove == 0 && radius > 1E-12)
+            {
+                DxfDimStyleTableRecord data = ShownStyle(jogged);
+                double distance = (words - center).Length;
+
+                if (!data.Dimtih && distance > 1E-12)
+                {
+                    words = PastJog(jogged, data, radius, (words - center) / distance, words);
+                }
+            }
+
             jogged.TextPosition = new GeoPoint3(words.X, words.Y, jogged.TextPosition.Z);
         }
     }

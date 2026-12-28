@@ -3613,12 +3613,10 @@ namespace OpenCAD2D
                 textInside = true;
 
                 // Words put past an extension line under DIMATFIT 0 and 1 turn the arrowheads out however long the line is, as
-                // AutoCAD 2021 draws them after DIMTEDIT.
+                // AutoCAD 2021 draws them after DIMTEDIT, under every DIMTMOVE and with DIMTIX too.
                 bool past =
                     placed.HasValue
-                    && style.Dimtmove == 0
                     && style.Dimatfit < 2
-                    && !style.Dimtix
                     && !HasTicks(style)
                     && (Dot(placed.Value - q1, along) < -NearZero || Dot(placed.Value - q1, along) > length + NearZero);
                 arrowsInside = needArrows <= length && !past;

@@ -1254,8 +1254,28 @@ namespace OpenCAD2D
                 return center + unit * Math.Max(0.0, radius - room - online);
             }
 
-            // Likewise words put wholly short of the jog's end on the radius stand as far past it as they stand from the
-            // arrowhead: on a radius of 40 with its jog ending 21 out, "R40" put 16.5 out stands 27.1 out under DIMTAD 1.
+            return PastJog(jogged, data, radius, unit, at);
+        }
+
+        /// <summary>
+        /// Where words of a jogged radius put wholly short of the jog's end on the radius stand: as far past it as they stand
+        /// from the arrowhead, as AutoCAD 2021 puts them after DIMTEDIT and a grip of the words. "R40" on a radius of 40 with
+        /// its jog ending 21 out, put 16.5 out, stands 27.1 out under DIMTAD 1. Other points are returned as they are.
+        /// </summary>
+        private static GeoPoint2 PastJog(
+            DxfRadialDimensionLarge jogged,
+            DxfDimStyleTableRecord data,
+            double radius,
+            GeoVector2 unit,
+            GeoPoint2 at
+        )
+        {
+            GeoPoint2 center = P2(jogged.Center);
+            double scale = data.Dimscale > 0.0 ? data.Dimscale : 1.0;
+            double half = RoundWordsWidth(jogged, radius) / 2.0;
+            double room = (data.Dimasz + Math.Abs(data.Dimgap)) * scale + half;
+            double online = data.Dimtad == 0 ? Math.Abs(data.Dimgap) * scale : 0.0;
+            double distance = (at - center).Length;
             CadCommands.JogFrame(
                 center,
                 radius,
@@ -1462,7 +1482,8 @@ namespace OpenCAD2D
             double from = Math.Atan2(first.Y - vertex.Y, first.X - vertex.X);
             double to = Math.Atan2(second.Y - vertex.Y, second.X - vertex.X);
             double around = Math.Atan2(at.Y - vertex.Y, at.X - vertex.X);
-            bool nearFirst = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, to);
+            // Words on the bisector are not nearer the first ray: the arc point goes a third of the way.
+            bool nearFirst = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, to) - 1E-9;
             double angle = from + CadGrips.Sweep(from, to) * (nearFirst ? 2.0 / 3.0 : 1.0 / 3.0);
             double distance = through ? (at - vertex).Length : radius;
             return new GeoPoint3(vertex.X + Math.Cos(angle) * distance, vertex.Y + Math.Sin(angle) * distance, arc.Z);
@@ -1474,7 +1495,7 @@ namespace OpenCAD2D
         /// 28.75 out and is a 36, where moved to 40 out it is a 164 standing there. The words a fit holds back from the rim
         /// (11.25 out for 15) or pushes out stand where they are held, their group 11 the point of the line they stand by.
         /// </summary>
-        internal static void SettleRadial(DxfDimension dimension, GeoPoint2 at, bool gripped = false)
+        internal static void SettleRadial(DxfDimension dimension, GeoPoint2 at, bool keepPoint = false)
         {
             DxfDimStyleTableRecord data = ShownStyle(dimension);
 
@@ -1533,8 +1554,7 @@ namespace OpenCAD2D
             {
                 dimension.UsingDefaultTextPosition = true;
             }
-            // The words' grip keeps the point it was dragged to where the words stand by it.
-            else if (!gripped && RecordedPoint(picture) is GeoPoint3 recorded)
+            else if (!keepPoint && RecordedPoint(picture) is GeoPoint3 recorded)
             {
                 dimension.TextPosition = recorded;
             }

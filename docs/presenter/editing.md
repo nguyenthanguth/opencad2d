@@ -600,7 +600,10 @@ DIMTEDIT puts on a slanting line under DIMTAD 2 or 3 and DIMTMOVE 0 stand out fr
 their box across the line: "30" on a line at 30 degrees 2.85 out. Two lines (`\X`) stay on the point.
 DIMTEDIT of an arc length whose arc moves in toward the centre puts that arc as far out as the point on the way of the
 old arc point, and turns the words about the centre of the arc measured. DIMTEDIT of a jogged radius brings words put
-short of the jog past its end: on a radius of 40 with the jog ending 21 out, "R40" put 16.5 out stands 27.1 out.
+short of the jog past its end: on a radius of 40 with the jog ending 21 out, "R40" put 16.5 out stands 27.1 out. The
+words' grip of a jogged radius does the same with DIMTIH off. The words' grip of a radius with level words ends their
+landing at the dragged point, the words past it. DIMTEDIT past an extension line turns the arrowheads out under
+DIMATFIT 0 and 1.
 STRETCH of a jogged radius's chord point alone turns the radius about its centre, the words a tenth of the way in, as the
 grip does; a window holding two of its points moves the dimension whole. After PEDIT Spline a dimension tied to corner k
 of a polyline measures from point k - 1 of the curve, the first corner from its start; of a 3D polyline only the ties of

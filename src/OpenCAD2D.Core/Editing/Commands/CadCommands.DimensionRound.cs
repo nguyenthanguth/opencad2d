@@ -2342,7 +2342,10 @@ namespace OpenCAD2D
                 double upSide =
                     tad == 4 ? -1.0
                     : tad == 2 && arcLength ? Sign(Dot(up, Heading(aside)) * (nearerThanMeasured ? -1.0 : 1.0))
-                    : tad == 2 ? Sign(Dot(up, away))
+                    : tad == 2
+                        ? Sign(
+                            Dot(up, Heading(theta)) * (!twoLines.HasValue && radius < near[0] - NearZero ? -1.0 : 1.0)
+                        )
                     : 1.0;
 
                 if (levelInside)
@@ -2406,9 +2409,9 @@ namespace OpenCAD2D
                 double toward = Math.Atan2(at.Y - vertex.Y, at.X - vertex.X);
                 textAngle = Readable(toward + Math.PI / 2.0);
 
-                // An arc length's free words (DIMTMOVE 2) turn about the centre of the arc measured, and stand level where
-                // DIMTIH keeps them so.
-                if (arcLength && style.Dimtmove == 2 && !turned.HasValue)
+                // Free words (DIMTMOVE 2) stand level where DIMTIH keeps them so, outside the arc too, as AutoCAD 2021 writes
+                // them after DIMTEDIT; else they turn about the vertex, an arc length's about the centre of the arc measured.
+                if (style.Dimtmove == 2 && !turned.HasValue)
                 {
                     GeoPoint2 about = turnsAbout ?? vertex;
                     textAngle = style.Dimtih

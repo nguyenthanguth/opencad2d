@@ -5,14 +5,18 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 **FIXED.** Dimensions as AutoCAD 2021 draws and records them. A radius's or diameter's words the fit moves along the line
-under DIMTMOVE 1, or a grip of the words pushes out, are recorded where they stand. An angle's words by a ray or over an
+under DIMTMOVE 1, or a grip of the words pushes out, are recorded where they stand: level words dragged by their grip end
+their landing at the dragged point and go out further for a greater height. An angle's words by a ray or over an
 extension line under DIMTAD 2 go by the first point round the sweep: with it 40 out and the arc at 30, words of either ray
 stand inside. Level words by an extension line of a slanting linear dimension stand clear by their box along the line.
 DIMTEDIT of an arc length whose arc moves in puts that arc as far out as the point on the way of the old arc point (words
 put 24 out on an arc of 40: the arc's centre moves 16.04, not 16), turns the words about the centre of the arc measured,
 and keeps free words (DIMTMOVE 2) level under DIMTIH. An arc length's words off its arc leave the arrowheads in. Jog words
 too long for the run between the jog and the arrowhead stand in its middle ("R21.12" at 14.85, not 16.9), and DIMTEDIT
-brings words short of the jog past its end.
+brings words short of the jog past its end, as does the words' grip (DIMTIH off). Words put past an extension line under
+DIMATFIT 0 or 1 turn the arrowheads out under every DIMTMOVE and with DIMTIX. An angle's free words (DIMTMOVE 2) stand
+level under DIMTIH, words put on the bisector take the first third, and words put by DIMTEDIT under DIMTAD 2 and
+DIMTMOVE 0 stand off the arc away from the points measured.
 **CHANGED.** Selection as AutoCAD 2021: U at `Remove objects:` goes back to `Select objects:`, and a pick of objects taken
 already is a step of U; with PICKADD 0 `(ssget ":E")` gathers its picks and a Multiple that takes nothing says
 `1 selected, 0 found, 0 total`; SCALETEXT, JUSTIFYTEXT and DIMDISASSOCIATE say `0 found` for a line; `M` then `AU` draws
