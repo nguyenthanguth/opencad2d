@@ -51,6 +51,13 @@ namespace OpenCAD2D.Geometry
             return IsPeriodic;
         }
 
+        // As AutoCAD 2021: a NurbCurve's length stops at its bounds, a polyline's goes on past them.
+        internal override double Length(double from, double to) =>
+            Degree > 1 && !IsPeriodic ? base.Length(Clamp(from), Clamp(to)) : base.Length(from, to);
+
+        // AutoCAD 2021 gives a NurbCurve's start where a length goes further than the curve, a polyline's datum.
+        internal override double Beyond(double datum, bool forward) => Degree > 1 ? Start : datum;
+
         internal override Point3d Point(double t)
         {
             Homogeneous(t, 0, out Span<double> ders);
@@ -86,9 +93,31 @@ namespace OpenCAD2D.Geometry
                 Knots[i] = sum - Knots[i];
             }
 
-            Control.Reverse();
-            Weights?.Reverse();
+            if (IsPeriodic)
+            {
+                // The basis from knot m on turns into the one from knot n - m - degree - 1 on.
+                Control = Turned(Control);
+                Weights = Weights == null ? null : Turned(Weights);
+            }
+            else
+            {
+                Control.Reverse();
+                Weights?.Reverse();
+            }
         }
+
+        private List<T> Turned<T>(List<T> round)
+        {
+            var turned = new List<T>(round.Count);
+            for (int j = 0; j < round.Count; j++)
+            {
+                turned.Add(round[Around(-Degree - 1 - j, round.Count)]);
+            }
+
+            return turned;
+        }
+
+        private static int Around(int i, int count) => ((i % count) + count) % count;
 
         internal override void Transform(Matrix3d transform)
         {
@@ -121,9 +150,56 @@ namespace OpenCAD2D.Geometry
             return at;
         }
 
-        // Puts a knot in without changing the curve (Boehm); the spline is not periodic.
+        // Puts a knot into a periodic spline (Boehm, the control points and knots taken round).
+        private void InsertRound(double t)
+        {
+            int p = Degree;
+            int n = Control.Count;
+            double period = Knots[^1] - Knots[0];
+            double Knot(int i) => Knots[Around(i, n)] + (Math.Floor(i / (double)n) * period);
+            int span = 0;
+            while (span < n - 1 && Knots[span + 1] <= t)
+            {
+                span++;
+            }
+
+            var control = new Point3d[n + 1];
+            var weights = new double[n + 1];
+            for (int i = span - p + 1; i <= span - p + n + 1; i++)
+            {
+                double a = i <= span ? (t - Knot(i)) / (Knot(i + p) - Knot(i)) : 0.0;
+                int before = Around(i - 1, n);
+                int after = Around(i, n);
+                double wa = a * (Weights?[after] ?? 1.0);
+                double wb = (1.0 - a) * (Weights?[before] ?? 1.0);
+                int to = Around(i, n + 1);
+                weights[to] = wa + wb;
+                Point3d x = Control[after];
+                Point3d y = Control[before];
+                control[to] =
+                    a == 0.0
+                        ? y
+                        : new Point3d(
+                            ((x.X * wa) + (y.X * wb)) / (wa + wb),
+                            ((x.Y * wa) + (y.Y * wb)) / (wa + wb),
+                            ((x.Z * wa) + (y.Z * wb)) / (wa + wb)
+                        );
+            }
+
+            Knots.Insert(span + 1, t);
+            Control = new List<Point3d>(control);
+            Weights = Weights == null ? null : new List<double>(weights);
+        }
+
+        // Puts a knot in without changing the curve (Boehm).
         internal void Insert(double t)
         {
+            if (IsPeriodic)
+            {
+                InsertRound(t);
+                return;
+            }
+
             int p = Degree;
             int span = SpanOf(Knots, p, Control.Count, t);
             var control = new List<Point3d>(Control.Count + 1);
@@ -213,7 +289,18 @@ namespace OpenCAD2D.Geometry
         private void Unwrap()
         {
             Expand(out List<double> knots, out List<Point3d> control, out List<double> weights);
-            var open = new SplinePath(Degree, knots, control, weights, false);
+            Knots = knots;
+            Control = control;
+            Weights = weights;
+            IsPeriodic = false;
+            Bounds();
+            Clamped();
+        }
+
+        // Writes a spline that is not periodic so that it has a knot of the degree and one more at each bound.
+        internal void Clamped()
+        {
+            var open = (SplinePath)Clone();
             double start = open.Start;
             double end = open.End;
             foreach (double t in new[] { start, end })
@@ -229,12 +316,11 @@ namespace OpenCAD2D.Geometry
             Knots = open.Knots.GetRange(from, to - from + 1);
             Control = open.Control.GetRange(from, Knots.Count - Degree - 1);
             Weights = open.Weights?.GetRange(from, Knots.Count - Degree - 1);
-            IsPeriodic = false;
             Bounds();
         }
 
-        // A periodic spline written out: as AutoCAD 2021 numbers them, the span from knot k uses the control points from
-        // k + 1 on, round the list.
+        // A periodic spline written out: as AutoCAD 2021 numbers them, the basis that starts at knot m takes control point
+        // m, round the list.
         private void Expand(out List<double> knots, out List<Point3d> control, out List<double> weights)
         {
             int p = Degree;
@@ -251,7 +337,7 @@ namespace OpenCAD2D.Geometry
             weights = Weights == null ? null : new List<double>(n + p);
             for (int i = 0; i < n + p; i++)
             {
-                int from = (((i + 4 - p) % n) + n) % n;
+                int from = Around(i - p, n);
                 control.Add(Control[from]);
                 weights?.Add(Weights[from]);
             }
@@ -281,6 +367,128 @@ namespace OpenCAD2D.Geometry
             }
 
             return low;
+        }
+
+        // The same curve, clamped and not periodic, written with a higher degree: each knot comes once more for each degree,
+        // and the control points are those that give the curve's own values at the Greville places of the new knots.
+        internal SplinePath Raised(int degree)
+        {
+            var from = (SplinePath)Clone();
+            from.Clamped();
+            int more = degree - Degree;
+            var knots = new List<double>();
+            for (int i = 0; i < from.Knots.Count; i++)
+            {
+                knots.Add(from.Knots[i]);
+                if (i + 1 == from.Knots.Count || from.Knots[i + 1] > from.Knots[i])
+                {
+                    for (int k = 0; k < more; k++)
+                    {
+                        knots.Add(from.Knots[i]);
+                    }
+                }
+            }
+
+            int count = knots.Count - degree - 1;
+            var rows = new double[count, (2 * degree) + 1];
+            var right = new double[count, 4];
+            var basis = new double[degree + 1];
+            for (int i = 0; i < count; i++)
+            {
+                double at = 0.0;
+                for (int k = 1; k <= degree; k++)
+                {
+                    at += knots[i + k] / degree;
+                }
+
+                at = Math.Min(Math.Max(at, from.Start), from.End);
+
+                // Where the curve breaks (two ends apart joined), the function that ends there takes the value before.
+                if (knots[i] < at && knots[i + degree + 1] == at)
+                {
+                    at = Math.BitDecrement(at);
+                }
+
+                from.Homogeneous(at, 0, out Span<double> value);
+                for (int c = 0; c < 4; c++)
+                {
+                    right[i, c] = value[c];
+                }
+
+                int span = SpanOf(knots, degree, count, at);
+                Basis(knots, degree, span, at, basis);
+                for (int j = 0; j <= degree; j++)
+                {
+                    // Column span - degree + j, kept from i - degree on; what lies further off is nought.
+                    int column = span - (2 * degree) + j + degree - i + degree;
+                    if (column >= 0 && column <= 2 * degree)
+                    {
+                        rows[i, column] = basis[j];
+                    }
+                }
+            }
+
+            // The matrix of a spline's values needs no pivoting.
+            for (int i = 0; i < count; i++)
+            {
+                for (int below = i + 1; below < Math.Min(count, i + degree + 1); below++)
+                {
+                    double ratio = rows[below, i - below + degree] / rows[i, degree];
+                    for (int j = i; j < Math.Min(count, i + degree + 1); j++)
+                    {
+                        rows[below, j - below + degree] -= ratio * rows[i, j - i + degree];
+                    }
+
+                    for (int c = 0; c < 4; c++)
+                    {
+                        right[below, c] -= ratio * right[i, c];
+                    }
+                }
+            }
+
+            for (int i = count - 1; i >= 0; i--)
+            {
+                for (int c = 0; c < 4; c++)
+                {
+                    for (int j = i + 1; j < Math.Min(count, i + degree + 1); j++)
+                    {
+                        right[i, c] -= rows[i, j - i + degree] * right[j, c];
+                    }
+
+                    right[i, c] /= rows[i, degree];
+                }
+            }
+
+            var control = new List<Point3d>(count);
+            List<double> weights = from.Weights == null ? null : new List<double>(count);
+            for (int i = 0; i < count; i++)
+            {
+                double w = right[i, 3];
+                control.Add(new Point3d(right[i, 0] / w, right[i, 1] / w, right[i, 2] / w));
+                weights?.Add(w);
+            }
+
+            return new SplinePath(degree, knots, control, weights, false);
+        }
+
+        // The values at t of the basis functions of the span that are not nought (Cox and de Boor).
+        private static void Basis(List<double> knots, int degree, int span, double t, double[] basis)
+        {
+            basis[0] = 1.0;
+            for (int d = 1; d <= degree; d++)
+            {
+                double saved = 0.0;
+                for (int r = 0; r < d; r++)
+                {
+                    double high = knots[span + r + 1] - t;
+                    double low = t - knots[span + 1 - d + r];
+                    double part = high + low > 0.0 ? basis[r] / (high + low) : 0.0;
+                    basis[r] = saved + (high * part);
+                    saved = low * part;
+                }
+
+                basis[d] = saved;
+            }
         }
 
         // The derivatives 0 to an order of (wx, wy, wz, w), four numbers each, by the recurrence of de Boor on the

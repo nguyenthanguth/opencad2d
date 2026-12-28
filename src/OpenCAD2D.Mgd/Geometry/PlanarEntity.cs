@@ -37,7 +37,10 @@ namespace OpenCAD2D.Geometry
         public CoordinateSystem3d GetCoordinateSystem()
         {
             Vector3d x = Live(_u).GetNormal();
-            return new CoordinateSystem3d(_origin, x, _normal.CrossProduct(_u).GetNormal(), default);
+            Vector3d y = _normal.CrossProduct(_u).GetNormal();
+
+            // Of a mirrored plane the normal is not u times v, and the second axis stays towards v.
+            return new CoordinateSystem3d(_origin, x, y.DotProduct(_v) < 0.0 ? -y : y, default);
         }
 
         /// <summary>Whether two planes face one way or opposite ways, by <see cref="Tolerance.Global"/>.</summary>
@@ -212,7 +215,15 @@ namespace OpenCAD2D.Geometry
         {
             Vector3d u = _u.TransformBy(transform);
             Vector3d v = _v.TransformBy(transform);
-            Put(_origin.TransformBy(transform), u, v);
+            Vector3d normal = u.CrossProduct(v).GetNormal();
+
+            // As AutoCAD 2021: a mirrored plane faces where its mirrored normal does.
+            if (transform.GetDeterminant() < 0.0)
+            {
+                normal = -normal;
+            }
+
+            Put(_origin.TransformBy(transform), u, v, normal);
         }
 
         private protected override bool Same(Entity3d other, Tolerance tolerance)

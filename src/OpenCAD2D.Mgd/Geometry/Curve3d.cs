@@ -241,8 +241,9 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>
-        /// The length between two parameters. From a larger to a smaller, an arc of a circle goes on round, and an ellipse or
-        /// a spline gives a length less than nought, as AutoCAD's.
+        /// The length between two parameters. From a larger to a smaller, an arc of a circle goes on round, an ellipse or a
+        /// spline gives a length less than nought and a composite curve the length, as AutoCAD's. Of an arc of a circle more
+        /// than a turn gives what is past the whole turns, and a NurbCurve's stops at its bounds.
         /// </summary>
         /// <param name="fromParameter">Where to start.</param>
         /// <param name="toParameter">Where to stop.</param>
@@ -256,9 +257,17 @@ namespace OpenCAD2D.Geometry
         /// <param name="length">Drawing units.</param>
         /// <param name="direction">True towards larger parameters.</param>
         /// <param name="tolerance">Not used.</param>
-        /// <returns>The parameter.</returns>
+        /// <returns>
+        /// The parameter. Where the curve ends before the length does, what AutoCAD gives: the datum of a polyline, of an
+        /// arc of an ellipse and of an offset curve, the start of a spline, the end of any other.
+        /// </returns>
         public double GetParameterAtLength(double datumParameter, double length, bool direction, double tolerance) =>
-            Path.AtLength(datumParameter, direction ? length : -length);
+            // AutoCAD 2021 does not walk a whole ellipse for a length less than nought.
+            Path is ConicPath { Circular: false } oval
+            && length < 0.0
+            && oval.Full(1e-10)
+                ? datumParameter
+                : Path.AtLength(datumParameter, direction ? length : -length);
 
         /// <summary>The area between the part of the curve and its chord.</summary>
         /// <param name="startingParameter">Where to start.</param>
@@ -271,7 +280,10 @@ namespace OpenCAD2D.Geometry
         /// <param name="startingParameter">Where to start.</param>
         /// <param name="endingParameter">Where to stop.</param>
         /// <param name="tolerance">The tolerance.</param>
-        /// <returns>Plus where the curve turns left about its normal.</returns>
+        /// <returns>
+        /// Plus where the curve turns left about its normal. A composite curve's is the other way round, as AutoCAD's: a
+        /// square 10 by 10 walked counterclockwise on three sides gives -100.
+        /// </returns>
         public double GetArea(double startingParameter, double endingParameter, Tolerance tolerance)
         {
             if (Path is LinePath)
@@ -282,6 +294,13 @@ namespace OpenCAD2D.Geometry
             if (!IsPlanar(out Plane plane, tolerance))
             {
                 throw new InvalidOperationException();
+            }
+
+            // AutoCAD 2021 counts a composite curve's area the other way, about the normal that faces up.
+            if (Path is ChainPath)
+            {
+                Vector3d up = plane.Normal.Z < 0.0 ? -plane.Normal : plane.Normal;
+                return -Geometry.Area(startingParameter, endingParameter, up);
             }
 
             return Geometry.Area(startingParameter, endingParameter, plane.Normal);
@@ -451,8 +470,15 @@ namespace OpenCAD2D.Geometry
         /// <param name="tolerance">The tolerance.</param>
         /// <returns>
         /// A straight curve for a straight one, an arc for an arc, an <see cref="OffsetCurve3d"/> for an ellipse or a spline.
+        /// A polyline or composite curve of segments and circular arcs gives chains, each a <see cref="CompositeCurve3d"/>
+        /// or a single curve: corners that open are filled as <paramref name="extensionType"/> says and corners that close
+        /// trimmed, so that the polyline (0, 0), (10, 0), (10, 10) offset by 1 is two segments that meet at (9, 1). None
+        /// where nothing is left, where the curve has a gap, or does not lie square to the normal.
         /// </returns>
-        /// <exception cref="Runtime.Exception">eNotImplementedYet for a polyline or composite curve, which has corners.</exception>
+        /// <exception cref="Runtime.Exception">
+        /// eNotImplementedYet for a composite curve with an ellipse, a spline or an offset curve in it, and for an ellipse or
+        /// a spline offset further to the inside than it bends there, whose loops AutoCAD cuts off.
+        /// </exception>
         public Curve3d[] GetTrimmedOffset(
             double distance,
             Vector3d planeNormal,
@@ -475,6 +501,11 @@ namespace OpenCAD2D.Geometry
                 return new[] { copy };
             }
 
+            if (path is OffsetPath beside)
+            {
+                return Further(beside, normal, distance, tolerance);
+            }
+
             if (path is ConicPath arc && arc.A == arc.B)
             {
                 double radius = arc.A - (normal.DotProduct(arc.Normal) < 0.0 ? -distance : distance);
@@ -490,13 +521,45 @@ namespace OpenCAD2D.Geometry
                 return new[] { copy };
             }
 
-            if (path is ChainPath || path is SplinePath { Degree: 1 })
+            if (path is ChainPath || path is SplinePath { Degree: 1, Weights: null, IsPeriodic: false })
             {
-                throw new Runtime.Exception(Runtime.ErrorStatus.NotImplementedYet);
+                return Math.Abs(distance) <= tolerance.EqualPoint
+                    ? new[] { (Curve3d)Clone() }
+                    : ChainOffset.Of(path, normal, distance, extensionType, tolerance);
             }
 
-            return new Curve3d[] { new OffsetCurve3d(this, normal, distance) };
+            return Unfolded(new OffsetPath(path.Clone(), normal, distance));
         }
+
+        // An offset of an offset curve is the same curve further off; AutoCAD 2021 adds the distances whichever way round
+        // the curve has been turned.
+        private static Curve3d[] Further(OffsetPath beside, Vector3d normal, double distance, Tolerance tolerance)
+        {
+            // Mirrored, what was to the left of the curve is to its right.
+            Vector3d own = beside.Normal.TransformBy(beside.Moved);
+            if (beside.Moved.GetDeterminant() < 0.0)
+            {
+                own = -own;
+            }
+
+            var further = (OffsetPath)beside.Clone();
+            further.Reversed = false;
+            further.Distance += (normal.DotProduct(own) < 0.0 ? -distance : distance) / own.Length;
+            if (further.Base is ConicPath { Circular: true } arc)
+            {
+                double radius = arc.A - (further.Distance * arc.Normal.DotProduct(further.Normal));
+                return radius > tolerance.EqualPoint
+                    ? new Curve3d[] { new OffsetCurve3d(further) }
+                    : Array.Empty<Curve3d>();
+            }
+
+            return Unfolded(further);
+        }
+
+        private static Curve3d[] Unfolded(OffsetPath path) =>
+            path.Base is not LinePath && path.Folds()
+                ? throw new Runtime.Exception(Runtime.ErrorStatus.NotImplementedYet)
+                : new Curve3d[] { new OffsetCurve3d(path) };
 
         /// <summary>Whether the curve is straight, by <see cref="Tolerance.Global"/>.</summary>
         /// <param name="line">The line it lies on, or null.</param>
@@ -567,7 +630,14 @@ namespace OpenCAD2D.Geometry
 
             if (path is OffsetPath beside)
             {
-                return Wrap(beside.Base).IsPlanar(out plane, tolerance);
+                bool flat = Wrap(beside.Base.Clone()).IsPlanar(out plane, tolerance);
+                plane?.TransformBy(beside.Moved);
+                return flat;
+            }
+
+            if (path is ChainPath chain)
+            {
+                return Turning(chain, out plane, tolerance);
             }
 
             // A spline's plane stands on the middle of its control points, as AutoCAD 2021's.
@@ -638,6 +708,8 @@ namespace OpenCAD2D.Geometry
                 ConicPath ellipse => new EllipticalArc3d(ellipse),
                 ChainPath chain => new CompositeCurve3d(chain),
                 OffsetPath offset => new OffsetCurve3d(offset),
+                LinePath line when !double.IsFinite(line.Start) => new Line3d(line.Origin, line.Vector),
+                LinePath line when !double.IsFinite(line.End) => new Ray3d(line.Origin, line.Vector),
                 LinePath line => new LineSegment3d(line.Point(line.Start), line.Point(line.End)),
                 _ => throw new InvalidOperationException(),
             };
@@ -682,6 +754,59 @@ namespace OpenCAD2D.Geometry
                 }
             }
 
+            return true;
+        }
+
+        // A composite curve's plane, as AutoCAD 2021's: that of its first arc (its centre and normal) or first corner of two
+        // straight curves (the corner, the normal against the turn), whichever comes first; the XY plane where it has none.
+        private static bool Turning(ChainPath chain, out Plane plane, Tolerance tolerance)
+        {
+            Point3d origin = Point3d.Origin;
+            Vector3d normal = Vector3d.ZAxis;
+            for (int i = 0; i < chain.Parts.Count; i++)
+            {
+                if (chain.Parts[i] is ConicPath conic)
+                {
+                    origin = conic.Center;
+                    normal = conic.Normal;
+                    break;
+                }
+
+                if (i + 1 < chain.Parts.Count && chain.Parts[i] is LinePath one && chain.Parts[i + 1] is LinePath two)
+                {
+                    Vector3d turn = two.Vector.CrossProduct(one.Vector);
+                    if (turn.Length > tolerance.EqualVector * one.Vector.Length * two.Vector.Length)
+                    {
+                        origin = one.Point(one.End);
+                        normal = turn.GetNormal();
+                        break;
+                    }
+                }
+            }
+
+            List<Point3d> points = Frame(chain);
+            if (normal == Vector3d.ZAxis && origin == Point3d.Origin)
+            {
+                // Nothing turns: the XY plane where the curve lies in it, else any plane the points lie in.
+                if (points.TrueForAll(p => Math.Abs(p.Z) <= tolerance.EqualPoint))
+                {
+                    plane = new Plane(origin, normal);
+                    return true;
+                }
+
+                return Flat(points, out plane, tolerance);
+            }
+
+            foreach (Point3d point in points)
+            {
+                if (Math.Abs((point - origin).DotProduct(normal)) > tolerance.EqualPoint)
+                {
+                    plane = null;
+                    return false;
+                }
+            }
+
+            plane = new Plane(origin, normal);
             return true;
         }
 
@@ -842,9 +967,13 @@ namespace OpenCAD2D.Geometry
                 box.Extend(path.Point(t));
             }
 
-            if (path is LinePath || path is ConicPath)
+            if (path is LinePath || path is ConicPath || path is OffsetPath)
             {
                 box.Swell(Pad);
+            }
+            else if (path is ChainPath)
+            {
+                box.Swell(2.0 * Pad);
             }
 
             return box;

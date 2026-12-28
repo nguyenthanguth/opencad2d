@@ -334,7 +334,7 @@ namespace OpenCAD2D.Geometry
         public void InsertKnot(double newKnot)
         {
             SplinePath spline = Spline;
-            if (spline.IsPeriodic || !(newKnot > spline.Start && newKnot < spline.End))
+            if (!(newKnot > spline.Start && newKnot < spline.End))
             {
                 throw new Runtime.Exception(Runtime.ErrorStatus.InvalidInput);
             }
@@ -380,30 +380,35 @@ namespace OpenCAD2D.Geometry
         {
             SplinePath mine = Spline;
             var other = (SplinePath)curve.Spline.Clone();
-            if (other.Degree == 1 && other.Control.Count == 2 && mine.Degree > 1 && other.Weights == null)
-            {
-                other = Splines.Raise(other, mine.Degree);
-            }
-
-            if (other.Degree != mine.Degree || mine.IsPeriodic || other.IsPeriodic)
+            if (mine.IsPeriodic || other.IsPeriodic)
             {
                 throw new Runtime.Exception(Runtime.ErrorStatus.InvalidInput);
             }
+
+            // As AutoCAD 2021: the curve of the lower degree is written with the higher.
+            int degree = Math.Max(mine.Degree, other.Degree);
+            mine = mine.Degree < degree ? mine.Raised(degree) : (SplinePath)mine.Clone();
+            other = other.Degree < degree ? other.Raised(degree) : other;
+            mine.Clamped();
+            other.Clamped();
 
             // Ends that meet share a control point; ends apart are both kept, as AutoCAD 2021 keeps them.
             bool meet = mine.Point(mine.End).IsEqualTo(other.Point(other.Start));
             double shift = mine.End - other.Start;
             if (mine.Weights != null || other.Weights != null)
             {
-                var weights = new List<double>(mine.Weights ?? mine.Control.ConvertAll(_ => 1.0));
+                // This curve keeps its weights and the other's are scaled to meet them; where only the other has any,
+                // all of this one's are its first.
                 List<double> added = other.Weights ?? other.Control.ConvertAll(_ => 1.0);
-                double scale = meet ? weights[^1] / added[0] : 1.0;
+                double first = added[0];
+                var weights = mine.Weights ?? mine.Control.ConvertAll(_ => first);
+                double scale = weights[^1] / first;
                 weights.AddRange(added.GetRange(meet ? 1 : 0, added.Count - (meet ? 1 : 0)).ConvertAll(w => w * scale));
                 mine.Weights = weights;
             }
 
             // Either way the other's knots after its first ones follow; where the ends meet, one of this one's goes.
-            int from = mine.Degree + 1;
+            int from = degree + 1;
             if (meet)
             {
                 mine.Knots.RemoveAt(mine.Knots.Count - 1);
@@ -412,6 +417,7 @@ namespace OpenCAD2D.Geometry
             mine.Knots.AddRange(other.Knots.GetRange(from, other.Knots.Count - from).ConvertAll(k => k + shift));
             mine.Control.AddRange(other.Control.GetRange(meet ? 1 : 0, other.Control.Count - (meet ? 1 : 0)));
             mine.Bounds();
+            Geometry = mine;
             _fit = null;
         }
 

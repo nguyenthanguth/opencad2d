@@ -19,9 +19,15 @@ namespace OpenCAD2D.Geometry
         {
             internal List<Hit> Hits = new();
 
-            // The range of each curve they share, or null.
-            internal Interval OverlapA;
-            internal Interval OverlapB;
+            // The parts they share, in the first curve's order.
+            internal List<Shared> Overlaps = new();
+        }
+
+        // The range of each curve of one shared part, and whether it runs one way on both.
+        internal struct Shared
+        {
+            internal Interval A;
+            internal Interval B;
             internal bool SameWay;
         }
 
@@ -29,7 +35,11 @@ namespace OpenCAD2D.Geometry
         {
             var result = new Result();
             double near = tolerance.EqualPoint;
-            if (a is LinePath line && b is LinePath other)
+            if (Chain(a) || Chain(b))
+            {
+                Chains(a, b, tolerance, result);
+            }
+            else if (a is LinePath line && b is LinePath other)
             {
                 Lines(line, other, near, result);
             }
@@ -59,9 +69,19 @@ namespace OpenCAD2D.Geometry
             && a.Normal.CrossProduct(b.Normal).Length <= 1e-10
             && Math.Abs(a.Normal.DotProduct(b.Center - a.Center)) <= near;
 
-        private static void Add(Result result, Path a, Path b, double ta, double tb, Point3d point, bool tangent)
+        // A meeting counts where each parameter is within the bounds, the tolerance measured along the curve.
+        private static void Add(
+            Result result,
+            Path a,
+            Path b,
+            double ta,
+            double tb,
+            Point3d point,
+            bool tangent,
+            double near
+        )
         {
-            if (a.Within(ta, 1e-10) && b.Within(tb, 1e-10))
+            if (a.Within(ta, near) && b.Within(tb, near))
             {
                 result.Hits.Add(
                     new Hit
@@ -97,10 +117,14 @@ namespace OpenCAD2D.Geometry
 
             if (Crossing(a, b, across, near, out double ta, out double tb, out Point3d point))
             {
-                Add(result, a, b, ta, tb, point, false);
+                Add(result, a, b, ta, tb, point, false, near);
             }
         }
 
+        // Lines are parallel where the sine between them is under 1e-12, whatever the tolerance: AutoCAD 2021 gives a point
+        // of two segments 1e6 long 1e-6 apart at one end, and an overlap at 1e-11. Coordinates of 1e6 are written to 1e-10,
+        // so the slack of a point grows with its distance from the origin.
+        //
         // Where two lines that are not parallel meet. An end within the tolerance of the other line counts, and the point
         // is that of the two lines carried on.
         private static bool Crossing(
@@ -117,15 +141,23 @@ namespace OpenCAD2D.Geometry
             double square = across.LengthSqrd;
             ta = between.CrossProduct(b.Vector).DotProduct(across) / square;
             tb = between.CrossProduct(a.Vector).DotProduct(across) / square;
+
+            // Most pairs miss by far: those are told first, with no point made.
+            if (!a.Within(ta, near) || !b.Within(tb, near))
+            {
+                point = default;
+                return false;
+            }
+
             bool insideA = ta >= a.Start && ta <= a.End;
             bool insideB = tb >= b.Start && tb <= b.End;
             point = a.Point(ta);
-            Point3d one = insideA ? point : a.Point(a.Within(ta, near) ? a.Clamp(ta) : ta);
-            Point3d two = b.Point(insideB || !b.Within(tb, near) ? tb : b.Clamp(tb));
-            ta = a.Within(ta, near) ? a.Clamp(ta) : ta;
-            tb = b.Within(tb, near) ? b.Clamp(tb) : tb;
-            double slack = Math.Max(near, 1e-12 * point.GetAsVector().Length);
-            return (one - two).LengthSqrd <= slack * slack && a.Within(ta, 1e-10) && b.Within(tb, 1e-10);
+            Point3d one = insideA ? point : a.Point(a.Clamp(ta));
+            Point3d two = b.Point(insideB ? tb : b.Clamp(tb));
+            ta = a.Clamp(ta);
+            tb = b.Clamp(tb);
+            double gap = (one - two).LengthSqrd;
+            return gap <= near * near || gap <= 1e-24 * point.GetAsVector().LengthSqrd;
         }
 
         // The points alone of two straight curves, or null: what IntersectWith asks, with nothing else to make.
@@ -214,15 +246,20 @@ namespace OpenCAD2D.Geometry
             {
                 // End to end: one point.
                 double at = double.IsFinite(low) ? low : high;
-                Add(result, a, b, at, b.ParameterOf(a.Point(at)), a.Point(at), false);
+                Add(result, a, b, at, b.ParameterOf(a.Point(at)), a.Point(at), false, near);
                 return;
             }
 
-            result.OverlapA = Range(low, high);
             double one = double.IsFinite(low) ? (low - offset) / scale : double.NegativeInfinity * Math.Sign(scale);
             double two = double.IsFinite(high) ? (high - offset) / scale : double.PositiveInfinity * Math.Sign(scale);
-            result.OverlapB = Range(Math.Min(one, two), Math.Max(one, two));
-            result.SameWay = scale > 0.0;
+            result.Overlaps.Add(
+                new Shared
+                {
+                    A = Range(low, high),
+                    B = Range(Math.Min(one, two), Math.Max(one, two)),
+                    SameWay = scale > 0.0,
+                }
+            );
         }
 
         private static Interval Range(double low, double high) =>
@@ -251,7 +288,7 @@ namespace OpenCAD2D.Geometry
                     double angle = conic.ParameterOf(point);
                     if (conic.Point(angle).DistanceTo(point) <= near)
                     {
-                        Add(result, line, conic, angle, t, point, swapped, false);
+                        Add(result, line, conic, angle, t, point, swapped, false, near);
                     }
                 }
 
@@ -282,7 +319,7 @@ namespace OpenCAD2D.Geometry
             {
                 // The point given is the arc's.
                 double angle = conic.ParameterOf(line.Point(middle));
-                Add(result, line, conic, angle, middle, conic.Point(angle), swapped, true);
+                Add(result, line, conic, angle, middle, conic.Point(angle), swapped, true, near);
                 return;
             }
 
@@ -292,7 +329,7 @@ namespace OpenCAD2D.Geometry
             foreach (double t in new[] { middle + (side * half), middle - (side * half) })
             {
                 Point3d point = line.Point(t);
-                Add(result, line, conic, conic.ParameterOf(point), t, point, swapped, false);
+                Add(result, line, conic, conic.ParameterOf(point), t, point, swapped, false, near);
             }
         }
 
@@ -305,16 +342,17 @@ namespace OpenCAD2D.Geometry
             double t,
             Point3d point,
             bool swapped,
-            bool tangent
+            bool tangent,
+            double near
         )
         {
             if (swapped)
             {
-                Add(result, conic, line, angle, t, point, tangent);
+                Add(result, conic, line, angle, t, point, tangent, near);
             }
             else
             {
-                Add(result, line, conic, t, angle, point, tangent);
+                Add(result, line, conic, t, angle, point, tangent, near);
             }
         }
 
@@ -330,7 +368,7 @@ namespace OpenCAD2D.Geometry
             for (int i = 0; i < count; i++)
             {
                 Point3d point = i == 0 ? one : two;
-                Add(result, a, b, a.ParameterOf(point), b.ParameterOf(point), point, touching);
+                Add(result, a, b, a.ParameterOf(point), b.ParameterOf(point), point, touching, near);
             }
         }
 
@@ -350,12 +388,223 @@ namespace OpenCAD2D.Geometry
                 if (high - low > near / a.A)
                 {
                     double at = same ? b.Start + (low - from - turn) : b.End - (high - from - turn);
-                    result.OverlapA = Range(low, high);
-                    result.OverlapB = Range(at, at + high - low);
-                    result.SameWay = same;
+                    result.Overlaps.Add(
+                        new Shared
+                        {
+                            A = Range(low, high),
+                            B = Range(at, at + high - low),
+                            SameWay = same,
+                        }
+                    );
                     return;
                 }
             }
+        }
+
+        // Whether a path is made of straight or round pieces end to end, which are met one by one.
+        private static bool Chain(Path path) =>
+            path is ChainPath || path is SplinePath { Degree: 1, Weights: null, IsPeriodic: false };
+
+        // The pieces of a chain, each with the chain's parameter at its two ends.
+        private static List<(Path Part, double From, double To)> Pieces(Path path)
+        {
+            var pieces = new List<(Path, double, double)>();
+            if (path is ChainPath chain)
+            {
+                for (int i = 0; i < chain.Parts.Count; i++)
+                {
+                    Path part = chain.Parts[i];
+                    pieces.Add((part, chain.Global(i, part.Start), chain.Global(i, part.End)));
+                }
+            }
+            else if (Chain(path))
+            {
+                List<double> at = path.Breaks();
+                for (int i = 0; i + 1 < at.Count; i++)
+                {
+                    Point3d from = path.Point(at[i]);
+                    pieces.Add((new LinePath(from, path.Point(at[i + 1]) - from, 0.0, 1.0), at[i], at[i + 1]));
+                }
+            }
+            else
+            {
+                pieces.Add((path, path.Start, path.End));
+            }
+
+            return pieces;
+        }
+
+        private static void Chains(Path a, Path b, Tolerance tolerance, Result result)
+        {
+            double near = tolerance.EqualPoint;
+            bool roundA = a.Closed(near);
+            bool roundB = b.Closed(near);
+            var others = Pieces(b);
+            foreach ((Path one, double fromA, double toA) in Pieces(a))
+            {
+                double Up(double t) => Chain(a) ? fromA + ((t - one.Start) / (one.End - one.Start) * (toA - fromA)) : t;
+                foreach ((Path two, double fromB, double toB) in others)
+                {
+                    double Over(double t) =>
+                        Chain(b) ? fromB + ((t - two.Start) / (two.End - two.Start) * (toB - fromB)) : t;
+                    Result found = Of(one, two, tolerance);
+                    foreach (Hit hit in found.Hits)
+                    {
+                        Hit moved = hit;
+                        moved.A = Up(hit.A);
+                        moved.B = Over(hit.B);
+
+                        // A meeting at a corner is found by the two pieces that end and start there.
+                        if (
+                            !result.Hits.Exists(h =>
+                                h.Point.DistanceTo(moved.Point) <= Math.Max(near, 1e-9)
+                                && Again(h.A, moved.A, a, roundA)
+                                && Again(h.B, moved.B, b, roundB)
+                            )
+                        )
+                        {
+                            result.Hits.Add(moved);
+                        }
+                    }
+
+                    foreach (Shared part in found.Overlaps)
+                    {
+                        result.Overlaps.Add(
+                            new Shared
+                            {
+                                A = Range(Up(part.A.LowerBound), Up(part.A.UpperBound)),
+                                B = Range(Over(part.B.LowerBound), Over(part.B.UpperBound)),
+                                SameWay = part.SameWay,
+                            }
+                        );
+                    }
+                }
+            }
+
+            Join(result.Overlaps);
+            result.Hits.RemoveAll(h => result.Overlaps.Exists(o => o.A.Contains(h.A) && o.B.Contains(h.B)));
+            Sort(a, b, result);
+        }
+
+        // Whether two parameters of a curve are one place: equal, or the two ends of a closed one.
+        private static bool Again(double s, double t, Path path, bool round) =>
+            Math.Abs(s - t) <= 1e-7 * Math.Max(1.0, Math.Abs(t))
+            || (round && Math.Abs(Math.Abs(s - t) - (path.End - path.Start)) <= 1e-7 * Math.Max(1.0, path.End));
+
+        // Shared parts that go on into each other are one.
+        private static void Join(List<Shared> parts)
+        {
+            parts.Sort((x, y) => x.A.LowerBound.CompareTo(y.A.LowerBound));
+            for (int i = parts.Count - 1; i > 0; i--)
+            {
+                Shared one = parts[i - 1];
+                Shared two = parts[i];
+                double end = one.SameWay ? one.B.UpperBound : one.B.LowerBound;
+                double start = two.SameWay ? two.B.LowerBound : two.B.UpperBound;
+                if (
+                    one.SameWay == two.SameWay
+                    && Math.Abs(two.A.LowerBound - one.A.UpperBound) <= 1e-7
+                    && Math.Abs(start - end) <= 1e-7
+                )
+                {
+                    one.A = Range(one.A.LowerBound, two.A.UpperBound);
+                    one.B = one.SameWay
+                        ? Range(one.B.LowerBound, two.B.UpperBound)
+                        : Range(two.B.LowerBound, one.B.UpperBound);
+                    parts[i - 1] = one;
+                    parts.RemoveAt(i);
+                }
+            }
+        }
+
+        // In the first curve's order; where only the first is straight, in the second's, as AutoCAD 2021.
+        private static void Sort(Path a, Path b, Result result)
+        {
+            bool second = a is LinePath && b is not LinePath;
+            result.Hits.Sort(
+                (x, y) =>
+                {
+                    int order = second ? x.B.CompareTo(y.B) : x.A.CompareTo(y.A);
+                    return order != 0 ? order
+                        : second ? x.A.CompareTo(y.A)
+                        : x.B.CompareTo(y.B);
+                }
+            );
+        }
+
+        // Where two curves run along each other: such a part ends at an end of one of the two, so the ends that lie on the
+        // other curve are taken two by two, and the stretch between is shared where places along it lie on both.
+        private static void Alike(Path a, Path b, double near, Result result)
+        {
+            if (!double.IsFinite(a.Start + a.End) || !double.IsFinite(b.Start + b.End))
+            {
+                return;
+            }
+
+            var ends = new List<double>();
+            bool On(Path path, Point3d point, out double t)
+            {
+                t = path.Closest(point);
+                double reach = Math.Max(Math.Max(near, 1e-9), 1e-12 * point.GetAsVector().Length);
+                return path.Point(t).DistanceTo(point) <= reach;
+            }
+
+            foreach (double s in new[] { a.Start, a.End })
+            {
+                if (On(b, a.Point(s), out _))
+                {
+                    ends.Add(s);
+                }
+            }
+
+            foreach (double t in new[] { b.Start, b.End })
+            {
+                if (On(a, b.Point(t), out double s))
+                {
+                    ends.Add(s);
+                }
+            }
+
+            ends.Sort();
+            for (int i = 0; i + 1 < ends.Count; i++)
+            {
+                double low = ends[i];
+                double width = ends[i + 1] - low;
+                if (!(width > 1e-7))
+                {
+                    continue;
+                }
+
+                bool shared = true;
+                for (int k = 1; shared && k <= 7; k++)
+                {
+                    shared = On(b, a.Point(low + (width * k / 8.0)), out _);
+                }
+
+                if (!shared)
+                {
+                    continue;
+                }
+
+                // Just inside the ends, so that a closed curve's two names of one place are told apart.
+                double first = b.Closest(a.Point(low + (width * 0.01)));
+                double last = b.Closest(a.Point(low + (width * 0.99)));
+                bool same = last > first;
+                double from = b.Closest(a.Point(low));
+                double to = b.Closest(a.Point(low + width));
+                from = same ? (from > first ? b.Start : from) : (from < first ? b.End : from);
+                to = same ? (to < last ? b.End : to) : (to > last ? b.Start : to);
+                result.Overlaps.Add(
+                    new Shared
+                    {
+                        A = Range(low, low + width),
+                        B = Range(Math.Min(from, to), Math.Max(from, to)),
+                        SameWay = same,
+                    }
+                );
+            }
+
+            Join(result.Overlaps);
         }
 
         // Any two paths: seeds where their chords come near, then Newton on the square of the distance.
@@ -363,6 +612,17 @@ namespace OpenCAD2D.Geometry
         {
             (double[] ta, Point3d[] pa, double[] slackA) = Chords(a);
             (double[] tb, Point3d[] pb, double[] slackB) = Chords(b);
+
+            // Curves can run along each other only where an end of one is near the other: their chords tell that cheaply.
+            if (
+                Near(pa[0], pb, slackB, near)
+                || Near(pa[^1], pb, slackB, near)
+                || Near(pb[0], pa, slackA, near)
+                || Near(pb[^1], pa, slackA, near)
+            )
+            {
+                Alike(a, b, near, result);
+            }
             for (int i = 0; i + 1 < ta.Length; i++)
             {
                 for (int j = 0; j + 1 < tb.Length; j++)
@@ -378,20 +638,110 @@ namespace OpenCAD2D.Geometry
                     }
 
                     double s = 0.5 * (ta[i] + ta[i + 1]);
+                    if (result.Overlaps.Exists(o => o.A.Contains(ta[i]) && o.A.Contains(ta[i + 1])))
+                    {
+                        continue;
+                    }
+
                     double t = 0.5 * (tb[j] + tb[j + 1]);
                     Descend(a, b, ref s, ref t);
+                    Touch(a, b, ref s, ref t, near);
                     Point3d point = a.Point(s);
-                    if (point.DistanceTo(b.Point(t)) <= Math.Max(near, 1e-9) && !Known(result, a, s, point, near))
+
+                    // Newton gets no nearer than the numbers are written: 1e-9, or more far from the origin.
+                    double reach = Math.Max(Math.Max(near, 1e-9), 1e-12 * point.GetAsVector().Length);
+                    if (point.DistanceTo(b.Point(t)) <= reach && !Known(result, a, s, point, near))
                     {
                         Vector3d va = a.Derivative(s, 1);
                         Vector3d vb = b.Derivative(t, 1);
                         bool tangent = va.CrossProduct(vb).Length <= 1e-5 * va.Length * vb.Length;
-                        Add(result, a, b, s, t, point, tangent);
+                        Add(result, a, b, s, t, point, tangent, near);
                     }
                 }
             }
 
-            result.Hits.Sort((x, y) => x.A != y.A ? x.A.CompareTo(y.A) : x.B.CompareTo(y.B));
+            result.Hits.RemoveAll(h => result.Overlaps.Exists(o => o.A.Contains(h.A)));
+            Sort(a, b, result);
+        }
+
+        // Where two curves touch, the distance grows with the fourth power of the way off and Newton on it stops some 1e-5
+        // short. There the point is that where the tangents run one way and the gap is square to them; it is taken where the
+        // curves are within the tolerance of each other there, so that two crossings close together stay two.
+        private static void Touch(Path a, Path b, ref double s, ref double t, double near)
+        {
+            Vector3d va = a.Derivative(s, 1);
+            Vector3d vb = b.Derivative(t, 1);
+            if (va.CrossProduct(vb).Length > 1e-3 * va.Length * vb.Length)
+            {
+                return;
+            }
+
+            Vector3d bend = vb.CrossProduct(b.Derivative(t, 2));
+            if (!(bend.Length > 1e-9 * vb.LengthSqrd))
+            {
+                bend = va.CrossProduct(a.Derivative(s, 2));
+            }
+
+            if (!(bend.Length > 0.0))
+            {
+                return;
+            }
+
+            Vector3d normal = bend.GetNormal();
+            double u = s;
+            double v = t;
+            for (int i = 0; i < 30; i++)
+            {
+                Vector3d gap = a.Point(u) - b.Point(v);
+                va = a.Derivative(u, 1);
+                vb = b.Derivative(v, 1);
+                double f = gap.DotProduct(vb);
+                double g = va.CrossProduct(vb).DotProduct(normal);
+                double fu = va.DotProduct(vb);
+                double fv = gap.DotProduct(b.Derivative(v, 2)) - vb.LengthSqrd;
+                double gu = a.Derivative(u, 2).CrossProduct(vb).DotProduct(normal);
+                double gv = va.CrossProduct(b.Derivative(v, 2)).DotProduct(normal);
+                double det = (fu * gv) - (fv * gu);
+                if (det == 0.0)
+                {
+                    break;
+                }
+
+                double du = ((f * gv) - (fv * g)) / det;
+                double dv = ((fu * g) - (f * gu)) / det;
+                u = a.Clamp(u - du);
+                v = b.Clamp(v - dv);
+                if (Math.Abs(du) + Math.Abs(dv) <= 1e-14 * (1.0 + Math.Abs(u) + Math.Abs(v)))
+                {
+                    break;
+                }
+            }
+
+            double reach = Math.Max(near, 1e-12 * a.Point(u).GetAsVector().Length);
+            if (a.Point(u).DistanceTo(b.Point(v)) <= reach && a.Point(u).DistanceTo(a.Point(s)) <= 1e-3)
+            {
+                s = u;
+                t = v;
+            }
+        }
+
+        // Whether a point is within the box of a chord, made wider by how far the path leaves it.
+        private static bool Near(Point3d point, Point3d[] chords, double[] slack, double near)
+        {
+            for (int i = 0; i + 1 < chords.Length; i++)
+            {
+                double wide = slack[i] + Math.Max(Math.Max(near, 1e-9), 1e-12 * point.GetAsVector().Length);
+                if (
+                    !Apart(chords[i].X, chords[i + 1].X, point.X, point.X, wide)
+                    && !Apart(chords[i].Y, chords[i + 1].Y, point.Y, point.Y, wide)
+                    && !Apart(chords[i].Z, chords[i + 1].Z, point.Z, point.Z, wide)
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool Apart(double a, double b, double c, double d, double slack) =>

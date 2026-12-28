@@ -23,6 +23,9 @@ namespace OpenCAD2D.Geometry
             return Parts[i].Point(Local(i, t));
         }
 
+        // As AutoCAD 2021, the length of a composite curve walked backwards is not less than nought.
+        internal override double Length(double from, double to) => Math.Abs(base.Length(from, to));
+
         internal override Vector3d Derivative(double t, int order)
         {
             int i = Find(t);
@@ -107,12 +110,15 @@ namespace OpenCAD2D.Geometry
         }
     }
 
-    // A curve a distance to the left of another, seen from the end of a normal.
+    // A curve a distance to the left of another, seen from the end of a normal. As AutoCAD 2021 the curve, the normal and
+    // the distance stay as they were made: a transformation and a turning round are kept beside them.
     internal sealed class OffsetPath : Path
     {
         internal Path Base;
         internal Vector3d Normal;
         internal double Distance;
+        internal Matrix3d Moved = Matrix3d.Identity;
+        internal bool Reversed;
 
         internal OffsetPath(Path basePath, Vector3d normal, double distance)
         {
@@ -123,17 +129,43 @@ namespace OpenCAD2D.Geometry
             End = basePath.End;
         }
 
-        internal override Path Clone() => new OffsetPath(Base.Clone(), Normal, Distance) { Start = Start, End = End };
+        internal override Path Clone() =>
+            new OffsetPath(Base.Clone(), Normal, Distance)
+            {
+                Start = Start,
+                End = End,
+                Moved = Moved,
+                Reversed = Reversed,
+            };
 
-        internal override Point3d Point(double t) =>
+        // The other curve's parameter of one of this: turned round, from its other end.
+        private double Under(double t)
+        {
+            if (!Reversed)
+            {
+                return t;
+            }
+
+            return double.IsFinite(Start) && double.IsFinite(End) ? Start + End - t : -t;
+        }
+
+        internal override Point3d Point(double t) => Raw(Under(t)).TransformBy(Moved);
+
+        private Point3d Raw(double t) =>
             Base.Point(t) + (Normal.CrossProduct(Base.Derivative(t, 1).GetNormal()) * Distance);
 
         internal override Vector3d Derivative(double t, int order)
         {
+            Vector3d raw = Raw(Under(t), order).TransformBy(Moved);
+            return Reversed && order % 2 != 0 ? -raw : raw;
+        }
+
+        private Vector3d Raw(double t, int order)
+        {
             if (order > 1)
             {
                 const double step = 1e-5;
-                return (Derivative(t + step, order - 1) - Derivative(t - step, order - 1)) / (2.0 * step);
+                return (Raw(t + step, order - 1) - Raw(t - step, order - 1)) / (2.0 * step);
             }
 
             Vector3d speed = Base.Derivative(t, 1);
@@ -143,28 +175,44 @@ namespace OpenCAD2D.Geometry
             return speed + (Normal.CrossProduct(turn) * Distance);
         }
 
-        internal override void Reverse()
+        internal override double Beyond(double datum, bool forward) => datum;
+
+        // Whether somewhere the distance is more than the curve bends to the inside, where the offset runs backwards: there
+        // AutoCAD 2021 cuts the loops off.
+        internal bool Folds()
         {
-            Base.Reverse();
-            Distance = -Distance;
-            Start = Base.Start;
-            End = Base.End;
+            List<double> at = Base.Breaks();
+            for (int i = 0; i + 1 < at.Count; i++)
+            {
+                for (int k = 0; k <= 4; k++)
+                {
+                    double t = at[i] + ((at[i + 1] - at[i]) * k / 4.0);
+                    if (Raw(t, 1).DotProduct(Base.Derivative(t, 1)) <= 0.0)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
-        internal override void Transform(Matrix3d transform)
-        {
-            Vector3d normal = Normal.TransformBy(transform);
-            double scale = normal.Length;
-            Base.Transform(transform);
-            Normal = normal / scale;
-            Distance *= scale;
-        }
+        internal override void Reverse() => Reversed = !Reversed;
+
+        internal override void Transform(Matrix3d transform) => Moved = transform * Moved;
 
         internal override List<double> Breaks()
         {
             var at = new List<double> { Start };
-            foreach (double t in Base.Breaks())
+            List<double> under = Base.Breaks();
+            if (Reversed)
             {
+                under.Reverse();
+            }
+
+            foreach (double one in under)
+            {
+                double t = Under(one);
                 if (t > at[^1] && t <= End)
                 {
                     at.Add(t);

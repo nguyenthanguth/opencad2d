@@ -138,24 +138,5 @@ namespace OpenCAD2D.Geometry
             knots.AddRange(new[] { conic.End, conic.End, conic.End });
             return new SplinePath(2, knots, control, weights, false);
         }
-
-        // A straight spline of two control points written with a higher degree.
-        internal static SplinePath Raise(SplinePath line, int degree)
-        {
-            var knots = new List<double>();
-            var control = new List<Point3d>();
-            for (int i = 0; i <= degree; i++)
-            {
-                knots.Add(line.Start);
-                control.Add(line.Control[0] + ((line.Control[1] - line.Control[0]) * (i / (double)degree)));
-            }
-
-            for (int i = 0; i <= degree; i++)
-            {
-                knots.Add(line.End);
-            }
-
-            return new SplinePath(degree, knots, control, null, false);
-        }
     }
 }

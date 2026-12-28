@@ -217,19 +217,19 @@ namespace OpenCAD2D.Geometry
         public bool IsTransversal(int intersection) => !Hit(intersection).Tangent;
 
         /// <summary>How many parts the curves share.</summary>
-        /// <returns>0 or 1.</returns>
-        public int OverlapCount() => Found.OverlapA == null ? 0 : 1;
+        /// <returns>How many: more than one where a polyline runs along the other curve in more than one place.</returns>
+        public int OverlapCount() => Found.Overlaps.Count;
 
         /// <summary>Whether the shared part runs one way on both.</summary>
         /// <returns>True where it does.</returns>
-        public bool OverlapDirection() => Found.SameWay;
+        public bool OverlapDirection() => Found.Overlaps.Count > 0 && Found.Overlaps[0].SameWay;
 
         /// <summary>The shared part.</summary>
-        /// <param name="overlap">0.</param>
+        /// <param name="overlap">Its place, from 0.</param>
         /// <returns>The range of the first curve and of the second.</returns>
         public Interval[] GetOverlapRanges(int overlap) =>
-            overlap == 0 && Found.OverlapA != null
-                ? new[] { Found.OverlapA, Found.OverlapB }
+            overlap >= 0 && overlap < Found.Overlaps.Count
+                ? new[] { Found.Overlaps[overlap].A, Found.Overlaps[overlap].B }
                 : throw new Runtime.Exception(Runtime.ErrorStatus.InvalidIndex);
 
         /// <summary>The bounds of the two curves as they were asked about.</summary>
@@ -241,7 +241,8 @@ namespace OpenCAD2D.Geometry
         public void ChangeCurveOrder() => Set(_two, _one, _range2, _range1, _normal, _tolerance);
 
         /// <summary>
-        /// Leaves the order as it is: AutoCAD 2021 was measured to leave the meetings of lines and arcs where they were.
+        /// Leaves the order as it is, as AutoCAD 2021 does: measured for lines, arcs, ellipses, splines, polylines and
+        /// composite curves, the meetings stay where they were.
         /// </summary>
         public void OrderWithRegardsTo1() => Live();
 

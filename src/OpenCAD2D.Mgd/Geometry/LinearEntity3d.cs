@@ -159,18 +159,21 @@ namespace OpenCAD2D.Geometry
         {
             LinePath mine = Straight;
             Meet.Result meet = Meet.Of(mine, line.Path, tolerance);
-            if (meet.OverlapA == null)
+            if (meet.Overlaps.Count == 0)
             {
                 return null;
             }
 
             bool endless = !double.IsFinite(mine.End);
-            if (endless && (!double.IsFinite(mine.Start) || line is Line3d || (line is Ray3d && !meet.SameWay)))
+            if (
+                endless
+                && (!double.IsFinite(mine.Start) || line is Line3d || (line is Ray3d && !meet.Overlaps[0].SameWay))
+            )
             {
                 return (LinearEntity3d)Clone();
             }
 
-            Interval shared = meet.OverlapA;
+            Interval shared = meet.Overlaps[0].A;
             return shared.IsBounded
                 ? new LineSegment3d(mine.Point(shared.LowerBound), mine.Point(shared.UpperBound))
                 : new Ray3d(mine.Point(shared.LowerBound), mine.Vector.GetNormal());

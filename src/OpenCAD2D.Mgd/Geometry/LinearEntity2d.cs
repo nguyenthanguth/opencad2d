@@ -94,8 +94,21 @@ namespace OpenCAD2D.Geometry
             return shared == null ? null : (LinearEntity2d)Wrap(shared);
         }
 
-        internal static Point2d[] Down(Point3d[] points) =>
-            points == null ? null : System.Array.ConvertAll(points, p => new Point2d(p.X, p.Y));
+        internal static Point2d[] Down(Point3d[] points)
+        {
+            if (points == null)
+            {
+                return null;
+            }
+
+            var flat = new Point2d[points.Length];
+            for (int i = 0; i < flat.Length; i++)
+            {
+                flat[i] = new Point2d(points[i].X, points[i].Y);
+            }
+
+            return flat;
+        }
 
         private protected void Put(Point2d origin, Vector2d vector)
         {

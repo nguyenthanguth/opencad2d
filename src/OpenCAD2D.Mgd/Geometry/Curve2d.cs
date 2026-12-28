@@ -149,7 +149,7 @@ namespace OpenCAD2D.Geometry
         /// <summary>The distance from a point.</summary>
         /// <param name="point">The point.</param>
         /// <returns>Drawing units.</returns>
-        public double GetDistanceTo(Point2d point) => Space.GetDistanceTo(Up(point));
+        public double GetDistanceTo(Point2d point) => Path.DistanceFrom(Up(point));
 
         /// <summary>The distance from a point.</summary>
         /// <param name="point">The point.</param>

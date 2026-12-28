@@ -9,6 +9,9 @@ namespace OpenCAD2D.Geometry
     {
         internal const double TwoPi = 2.0 * Math.PI;
 
+        // The 1e-10 of Closed, Full and Periodic where no tolerance is given is AutoCAD's default distance: an arc that
+        // lacks less of its circle counts as whole.
+
         // Five points of Gauss and Legendre on -1 to 1, and their weights.
         private static readonly double[] Nodes =
         {
@@ -141,9 +144,11 @@ namespace OpenCAD2D.Geometry
             double want = Math.Abs(length);
             double low = forward ? datum : Start;
             double high = forward ? End : datum;
-            if (want >= Math.Abs(Length(low, high)))
+            double all = Math.Abs(Length(low, high));
+            if (want >= all)
             {
-                return forward ? End : Start;
+                double end = forward ? End : Start;
+                return want > all + (1e-12 * Math.Max(1.0, all)) ? Beyond(datum, forward) : end;
             }
 
             double t = 0.5 * (low + high);
@@ -171,6 +176,9 @@ namespace OpenCAD2D.Geometry
 
             return t;
         }
+
+        // What is given for a length that goes further than the path.
+        internal virtual double Beyond(double datum, bool forward) => forward ? End : Start;
 
         // The parts before and after a parameter strictly inside the bounds.
         internal virtual Path[] Split(double t)
@@ -491,6 +499,9 @@ namespace OpenCAD2D.Geometry
 
         private double BaseAtLength(double datum, double length) => base.AtLength(datum, length);
 
+        // An arc of an ellipse that ends before the length does: AutoCAD 2021 gives the datum.
+        internal override double Beyond(double datum, bool forward) => datum;
+
         // As AutoCAD 2021: an arc of a circle walked from a larger angle to a smaller goes on round; an ellipse's does not.
         internal override double Length(double from, double to)
         {
@@ -503,6 +514,11 @@ namespace OpenCAD2D.Geometry
             if (sweep < 0.0)
             {
                 sweep += TwoPi * Math.Ceiling(-sweep / TwoPi);
+            }
+            else if (sweep > TwoPi + 1e-12)
+            {
+                // Of more than a turn, what is past the whole ones.
+                sweep -= TwoPi * (Math.Ceiling((sweep - 1e-12) / TwoPi) - 1.0);
             }
 
             return A * sweep;

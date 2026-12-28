@@ -72,16 +72,22 @@ namespace OpenCAD2D.Geometry
             set => Solid.OffsetDistance = value;
         }
 
-        /// <summary>Gets false: the parameter runs as the other curve's.</summary>
+        /// <summary>
+        /// Gets whether the parameter runs as the other curve's: true until
+        /// <see cref="Curve2d.GetReverseParameterCurve"/> turns it round.
+        /// </summary>
         public bool ParameterDirection => Solid.ParameterDirection;
 
-        /// <summary>Gets the identity: a transformation is made on the curve itself.</summary>
+        /// <summary>
+        /// Gets the transformations made on this curve, all as one: <see cref="Curve"/> and <see cref="OffsetDistance"/>
+        /// stay as they were made, as AutoCAD's.
+        /// </summary>
         public Matrix2d Transformation
         {
             get
             {
-                Live();
-                return new Matrix2d(new[] { 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 });
+                Matrix3d m = Solid.Transformation;
+                return new Matrix2d(new[] { m[0, 0], m[0, 1], m[0, 3], m[1, 0], m[1, 1], m[1, 3], 0.0, 0.0, 1.0 });
             }
         }
     }
@@ -91,6 +97,9 @@ namespace OpenCAD2D.Geometry
     {
         private Curve2d _curve;
         private double _parameter;
+
+        // What has been done to the point; the curve stays as it is, as AutoCAD's.
+        private Matrix2d _moved = Matrix2d.Displacement(default);
 
         /// <summary>Makes the point at nought of the X axis.</summary>
         public PointOnCurve2d()
@@ -122,6 +131,7 @@ namespace OpenCAD2D.Geometry
             {
                 Live();
                 _curve = value;
+                _moved = Matrix2d.Displacement(default);
             }
         }
 
@@ -171,7 +181,7 @@ namespace OpenCAD2D.Geometry
         public Vector2d GetDerivative(int order, double parameter)
         {
             Parameter = parameter;
-            return Curve2d.Down(PointOnCurve3d.GetDerivative(order, _curve.Space, parameter));
+            return Curve2d.Down(PointOnCurve3d.GetDerivative(order, _curve.Space, parameter)).TransformBy(_moved);
         }
 
         /// <summary>The derivative of a curve, which becomes this one's with the parameter.</summary>
@@ -185,14 +195,9 @@ namespace OpenCAD2D.Geometry
             return GetDerivative(order, parameter);
         }
 
-        private protected override Point2d Where() => Curve.EvaluatePoint(_parameter);
+        private protected override Point2d Where() => Curve.EvaluatePoint(_parameter).TransformBy(_moved);
 
-        private protected override void Apply(Matrix2d transform)
-        {
-            var moved = (Curve2d)_curve.Clone();
-            moved.TransformBy(transform);
-            _curve = moved;
-        }
+        private protected override void Apply(Matrix2d transform) => _moved = transform * _moved;
     }
 
     /// <summary>A box of the plane, as AutoCAD's <c>BoundBlock2d</c>: a corner and two edges.</summary>

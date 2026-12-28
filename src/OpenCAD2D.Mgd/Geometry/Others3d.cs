@@ -128,25 +128,18 @@ namespace OpenCAD2D.Geometry
             set => Beside.Distance = value;
         }
 
-        /// <summary>Gets false: the parameter runs as the other curve's.</summary>
-        public bool ParameterDirection
-        {
-            get
-            {
-                Live();
-                return false;
-            }
-        }
+        /// <summary>
+        /// Gets whether the parameter runs as the other curve's: true until
+        /// <see cref="Curve3d.GetReverseParameterCurve"/> turns it round.
+        /// </summary>
+        public bool ParameterDirection => !Beside.Reversed;
 
-        /// <summary>Gets the identity: a transformation is made on the curve itself.</summary>
-        public Matrix3d Transformation
-        {
-            get
-            {
-                Live();
-                return Matrix3d.Identity;
-            }
-        }
+        /// <summary>
+        /// Gets the transformations made on this curve, all as one: <see cref="Curve"/>, <see cref="Normal"/> and
+        /// <see cref="OffsetDistance"/> stay as they were made, and a point of this curve is this matrix times a point of
+        /// the curve beside them, as AutoCAD's.
+        /// </summary>
+        public Matrix3d Transformation => Beside.Moved;
     }
 
     /// <summary>A point of a curve, as AutoCAD's <c>PointOnCurve3d</c>.</summary>
@@ -154,6 +147,9 @@ namespace OpenCAD2D.Geometry
     {
         private Curve3d _curve;
         private double _parameter;
+
+        // What has been done to the point; the curve stays as it is, as AutoCAD's.
+        private Matrix3d _moved = Matrix3d.Identity;
 
         /// <summary>Makes the point at nought of the X axis.</summary>
         public PointOnCurve3d()
@@ -180,6 +176,7 @@ namespace OpenCAD2D.Geometry
             {
                 Live();
                 _curve = value;
+                _moved = Matrix3d.Identity;
             }
         }
 
@@ -199,7 +196,7 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Gets the point.</summary>
-        public Point3d Point => Curve.EvaluatePoint(_parameter);
+        public Point3d Point => Curve.EvaluatePoint(_parameter).TransformBy(_moved);
 
         /// <summary>The point of the curve at a parameter, which becomes this one's.</summary>
         /// <param name="parameter">The parameter.</param>
@@ -228,7 +225,7 @@ namespace OpenCAD2D.Geometry
         public Vector3d GetDerivative(int order, double parameter)
         {
             Parameter = parameter;
-            return GetDerivative(order, _curve, parameter);
+            return GetDerivative(order, _curve, parameter).TransformBy(_moved);
         }
 
         /// <summary>The derivative of a curve.</summary>
@@ -265,12 +262,6 @@ namespace OpenCAD2D.Geometry
 
         private protected override Point3d Where() => Point;
 
-        // The curve goes with the point, as a copy, so that the one it was on stays.
-        private protected override void Apply(Matrix3d transform)
-        {
-            var moved = (Curve3d)_curve.Clone();
-            moved.TransformBy(transform);
-            _curve = moved;
-        }
+        private protected override void Apply(Matrix3d transform) => _moved = transform * _moved;
     }
 }
