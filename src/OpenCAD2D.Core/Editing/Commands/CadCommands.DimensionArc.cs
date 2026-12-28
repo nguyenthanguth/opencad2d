@@ -540,7 +540,8 @@ namespace OpenCAD2D
 
             GeoPoint2 center = P2(dimension.CenterPoint);
             double around = Math.Atan2(at.Y - center.Y, at.X - center.X);
-            bool first = ApartRoundTheCircle(around, start) < ApartRoundTheCircle(around, start + sweep);
+            // Words on the very middle of the arc are not nearer its first end: the arc point goes a third of the way.
+            bool first = ApartRoundTheCircle(around, start) < ApartRoundTheCircle(around, start + sweep) - 1E-9;
             GeoPoint2[] ends = ArcLengthEnds(
                 center,
                 radius,
@@ -549,6 +550,23 @@ namespace OpenCAD2D
                 new[] { P2(dimension.XLine1Point), P2(dimension.XLine2Point) }
             );
             double size = through ? (at - center).Length : (P2(dimension.ArcPoint) - center).Length;
+            GeoVector2 old = P2(dimension.ArcPoint) - center;
+
+            // Moved in along the middle of the arc, the dimension's arc runs not through the point but as far from the centre as
+            // the point is, on the way of the old arc point: an arc of 40 through 40 degrees, its arc point 5.09 degrees off the
+            // middle, and words put 24 out has its arc centre moved 16.04, not 16.
+            if (through && sweep < RadialFrom && size < radius && old.Length > 1E-12)
+            {
+                GeoVector2 bisector = Heading(start + sweep / 2.0);
+                double along = Dot(old, bisector) * (size / old.Length);
+                double disc = along * along - size * size + radius * radius;
+
+                if (along > 0.0 && disc >= 0.0)
+                {
+                    size = radius + along - Math.Sqrt(disc);
+                }
+            }
+
             ArcLengthPlace(center, radius, start, sweep, size, first, out GeoPoint2 arcPoint, ends);
             return P3(arcPoint);
         }
@@ -656,7 +674,8 @@ namespace OpenCAD2D
                 out wordsFirst,
                 true,
                 symbol == 1 ? 0.3 * tall : 0.0,
-                nearerThanMeasured: distance < (radial ? Math.Min(radius, (ends[1] - center).Length) : radius)
+                nearerThanMeasured: distance < (radial ? Math.Min(radius, (ends[1] - center).Length) : radius),
+                turnsAbout: center
             );
 
             if (picture == null)
@@ -1051,7 +1070,8 @@ namespace OpenCAD2D
                 if (placed.HasValue)
                 {
                     double around = Math.Atan2(placed.Value.Y - center.Y, placed.Value.X - center.X);
-                    placedFirst = ApartRoundTheCircle(around, start) < ApartRoundTheCircle(around, start + sweep);
+                    placedFirst =
+                        ApartRoundTheCircle(around, start) < ApartRoundTheCircle(around, start + sweep) - 1E-9;
                 }
 
                 ArcFits.Add(

@@ -194,6 +194,15 @@ namespace OpenCAD2D
                     throw new InvalidOperationException("The dimension cannot be drawn with its grip there.");
                 }
 
+                // The words of a radius or a diameter are drawn from the point they were dragged to, their landing ending
+                // there, and only then recorded where they stand.
+                if (gripIndex > 1 && !changed.UsingDefaultTextPosition)
+                {
+                    CadCommands.AtShownScale(s.Document, changed, () =>
+                        CadCommands.SettleRadial(changed, new GeoPoint2(changed.TextPosition.X, changed.TextPosition.Y))
+                    );
+                }
+
                 CadCommands.SettleDragged(changed, gripIndex);
             });
         }
@@ -304,6 +313,7 @@ namespace OpenCAD2D
                     else
                     {
                         CadCommands.DragWords(dimension, to);
+                        CadCommands.SettleRadial(dimension, to, keepPoint: true);
                     }
 
                     break;
@@ -329,6 +339,7 @@ namespace OpenCAD2D
                     else
                     {
                         CadCommands.DragWords(dimension, to);
+                        CadCommands.SettleRadial(dimension, to, keepPoint: true);
                     }
 
                     break;
