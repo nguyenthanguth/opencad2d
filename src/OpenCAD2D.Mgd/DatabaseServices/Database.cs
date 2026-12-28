@@ -142,7 +142,8 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         /// <summary>
-        /// Gets or sets the transparency new entities take. An alpha more than 90 per cent clear, below 25, is eInvalidInput.
+        /// Gets or sets the transparency new entities take. An alpha more than 90 per cent clear, below 25, is eInvalidInput, where AutoCAD 2021 takes
+        /// it.
         /// </summary>
         public Transparency Cetransparency
         {
