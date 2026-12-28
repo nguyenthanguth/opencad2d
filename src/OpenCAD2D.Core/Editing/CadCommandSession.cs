@@ -2414,7 +2414,8 @@ namespace OpenCAD2D
                 && line != null
                 && Prompt != null
                 && ReferenceEquals(Prompt, _lispAskPrompt)
-                && _lispAsk.Message != null
+                // With no message the answer follows the prompt of the routine's command (AutoCAD 2021, c56).
+                && (_lispAsk.Message != null || _shownPrompt != null)
                 && line.StartsWith(Prompt.Text, StringComparison.Ordinal)
             )
             {
@@ -3751,6 +3752,7 @@ namespace OpenCAD2D
             if (ReferenceEquals(advancing, _retiredBody))
             {
                 _retiredBody = null;
+                PumpScript();
                 return;
             }
 
@@ -4104,6 +4106,9 @@ namespace OpenCAD2D
         /// <summary>Gets whether the session is currently feeding lines of a script (<see cref="QueueScript"/>).</summary>
         internal bool IsScriptRunning => _scriptFeeding;
 
+        /// <summary>Whether lines of a script wait to be read: SCRIPT has ended and the routine that ran it goes on (CMDACTIVE 4, AutoCAD 2021, c56).</summary>
+        internal bool IsScriptPending => _script != null;
+
         /// <summary>
         /// Gets whether PAN and ZOOM may ask the window for real-time pan and zoom (<see cref="CadPrompt.Realtime"/>): a window
         /// shows the drawing, and the command was typed, or chosen from a menu or a ribbon, and not run by a script, by AutoLISP's
@@ -4316,7 +4321,16 @@ namespace OpenCAD2D
                     }
 
                     _pausedScript = paused.Count > 0 ? paused : null;
+                    _script = null;
                     return;
+                }
+
+                // A SCRIPT a routine of the line ran waits still, the routine asking or done: it takes the place of this one
+                // at once, and its lines answer (AutoCAD 2021, c56).
+                if (_script != null)
+                {
+                    _scriptNext = _script;
+                    _script = null;
                 }
 
                 // A SCRIPT or RSCRIPT inside this script took its place: what is left of it is not read.

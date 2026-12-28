@@ -7,6 +7,19 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **FIXED.** A click on a layout tab shows the layout. Since 3.0.0 a click on any tab but Model did nothing: the tab's
 handler let go of the mouse before the button had seen the release, so that the button raised no click (CTAB still
 showed the layout). A tab dragged and dropped back on itself shows its layout too.
+**CHANGED.** A `command` in a routine writes its prompts as AutoCAD 2021: a get function or `princ` among the arguments
+follows the prompt on its line (`Specify first point: PA: 30,1`).
+
+**BREAKING.** A routine takes `command` by its name alone, as AutoCAD 2021:
+`vl-catch-all-apply`, `vl-some`, `vl-sort` and the other `vl-` list functions answer `bad order function: COMMAND`,
+`(setq f command) (f)` is `cannot apply special form: COMMAND`, and `(apply command ...)` with the function's value is
+`bad function`.
+
+**FIXED.** The lines of a SCRIPT a routine runs answer the get functions, `entsel`, `ssget` and `PAUSE` that follow it,
+where the user was asked. A table beside the drawing is listed by -PLOT's `?` and the Plot dialog.
+A second SCRIPT the routine runs takes the place of the first, as in AutoCAD: its lines answer what is asked next.
+
+**NEW.** `entmake` and `entmakex` make a LAYOUT, a VISUALSTYLE, an IDBUFFER and a LAYER_FILTER, which gave `nil`.
 
 **FIXED.** A value of a dimensional constraint changed or typed moves what AutoCAD 2021 moves: the point picked first is
 held and the other line or segment goes with it. A segment of a polyline 100 long given 120 now runs from 0 to 120 (was

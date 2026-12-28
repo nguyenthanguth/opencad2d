@@ -105,6 +105,12 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         internal Func<int, IEnumerable<object>, object> OneByOne { get; set; }
 
+        /// <summary>
+        /// Whether the function runs a command (<c>command</c>, <c>vl-cmdf</c>, <c>command-s</c>): <c>apply</c>, <c>mapcar</c>
+        /// and <c>vl-catch-all-apply</c> take it by its symbol and not by its value.
+        /// </summary>
+        internal bool RunsCommand { get; set; }
+
         /// <summary>The body of a special form, given the list of its arguments as they were written; null for an ordinary function.</summary>
         internal Func<object, object> Special { get; }
     }
