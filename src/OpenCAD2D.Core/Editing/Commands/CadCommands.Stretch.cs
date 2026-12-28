@@ -998,12 +998,14 @@ namespace OpenCAD2D
             int taken = held.Take(points).Count(h => h);
             bool round = dimension is DxfRadialDimension || dimension is DxfDiametricDimension;
 
-            // AutoCAD 2021 takes an arc length by the ends of its arc alone, and a jogged radius by the centre it is drawn from,
-            // moving it whole where the window holds its chord point.
+            // AutoCAD 2021 moves a jogged radius whole where the window holds two of its points, its words among them, and its
+            // chord point or its drawn centre alone as the grip moves it. Its jog and its words alone are left where they are.
             if (dimension is DxfRadialDimensionLarge)
             {
-                return held[0] ? null : new[] { false, held[1], false, false };
+                return held.Count(h => h) > 1 ? null : new[] { held[0], held[1], false, false };
             }
+
+            // AutoCAD 2021 takes an arc length by the ends of its arc alone.
 
             if (dimension is DxfArcDimension arc)
             {
@@ -1035,7 +1037,11 @@ namespace OpenCAD2D
             int words = grips.Count - 1;
             // A chord point STRETCH moves brings words placed by hand in as its grip does; one moved by nothing does not.
             bool brought =
-                (dimension is DxfRadialDimension || dimension is DxfDiametricDimension)
+                (
+                    dimension is DxfRadialDimension
+                    || dimension is DxfDiametricDimension
+                    || dimension is DxfRadialDimensionLarge
+                )
                 && by.Length > GeometryHelper.Tolerance.Default.EqualPoint;
 
             for (int i = 0; i < words; i++)
@@ -1091,7 +1097,13 @@ namespace OpenCAD2D
                     CadGrips.MoveDimensionPoint(dimension, words, grips[words].Point + by);
                 }
             }
-            else if (!(dimension is DxfRadialDimension || dimension is DxfDiametricDimension))
+            else if (
+                !(
+                    dimension is DxfRadialDimension
+                    || dimension is DxfDiametricDimension
+                    || dimension is DxfRadialDimensionLarge
+                )
+            )
             {
                 dimension.UsingDefaultTextPosition = true;
 

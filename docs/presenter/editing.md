@@ -598,6 +598,12 @@ ByLayer going over the style's, and in a turned UCS are laid out along its axes.
 linetype where its style names none for a line, and its arrowheads and words the dimension's lineweight. Level words
 DIMTEDIT puts on a slanting line under DIMTAD 2 or 3 and DIMTMOVE 0 stand out from the point given by half the reach of
 their box across the line: "30" on a line at 30 degrees 2.85 out. Two lines (`\X`) stay on the point.
+STRETCH of a jogged radius's chord point alone turns the radius about its centre, the words a tenth of the way in, as the
+grip does; a window holding two of its points moves the dimension whole. After PEDIT Spline a dimension tied to corner k
+of a polyline measures from point k - 1 of the curve, the first corner from its start; of a 3D polyline only the ties of
+the first vertex stay (a closed one takes the others to the start of the curve). Decurve gives the corners back. A dimension
+AutoCAD tied to a POLYLINE drawn as one (PLINETYPE 0) follows the vertex it names instead: moved, stretched or edited
+vertex by vertex it goes along, and PEDIT Spline keeps only the ties of the first vertex.
 
 A block that inserts itself, directly or through other blocks, is told under `Auditing Blocks`, before ` 2       Blocks audited`, as AutoCAD 2021's console tells it (measured in accoreconsole): `Blocks are self referencing`, then a line `Block "A" references block "B"` for each step of the path walked, and with `Yes` `The reference to block "B" from block "A" will be deleted` (the block the closing INSERT stands in first, then the block it places). Each block of the table is walked along its INSERTs in order. Answering No, a walk stops at the first loop it meets, so each block that reaches a loop gives one error: `A` and `B` inserting each other give 2 (`A, B, A` and `B, A, B`), and `D` inserting `A`, which inserts itself, gives 2 (`A, A` and `D, A, A`). Answering Yes, the INSERT that closes a loop is replaced by a text `Circular block ref "A"` 2.5 high at the origin (its handle, layer, colour, linetype, lineweight and extended data kept, as AutoCAD 2021 leaves them (measured); its attributes and a MINSERT's array go) and the walk goes on, so the same two blocks give `Total errors found 1 fixed 1` and `D` none. An anonymous block is named without its number (`*U` for `*U12`). The replacement is one undo step, `AUDIT`. AutoCAD 2021's console RECOVER leaves the loops as they are, in a DXF and in a DWG (measured in accoreconsole), and prints nothing of them; the presenter's RECOVER is on purpose an open followed by AUDIT Yes, so it fixes them and tells them as AUDIT does. The Remote `audit` request and the MCP `audit` tool count it as `SelfReferencingBlock`.
 
@@ -6637,7 +6643,19 @@ drawing is given if it has none, in the same undo step. A run in a TrueType font
 in the MTEXT's style, as in AutoCAD. Each `%` of the shown words is written as `%%%` so TEXT decoding keeps the words
 unchanged: MTEXT `%%c %%% %%65` becomes TEXT `∅ %%%%%%%%% %%%%%%65`. No line is spread, as AutoCAD 2021 spreads none: a
 line of a justified paragraph is one TEXT, its words a space apart, set left, centre or right as the attachment says,
-and a line of a distributed one is one TEXT in the middle between its start and the right edge. A tracked run is one TEXT of its words. A line of spaces alone is no TEXT.
+and a line of a distributed one is one TEXT in the middle between its start and the right edge. A tracked run is one TEXT of its words. A line of spaces alone is no TEXT. A half of a stack with nothing in it, as
+in the subscript `\S^ sub;`, is an empty TEXT where the half would stand, as AutoCAD 2021 writes it. One thing differs
+from AutoCAD 2021: under an empty upper half in a TrueType font it measures the width of the line with the letters of its
+txt.shx (`a \S^sub; b` 2 high is 1.56 wider there), so a centred or right-aligned line with a subscript can stand aside
+of AutoCAD's by half of that or all of it; here the subscript is measured in its own font.
+
+An MTEXT in columns explodes first into an MTEXT a column, as AutoCAD 2021 does: each with its column's words, as wide
+as the column, as high as the column is set, and at the column's left, middle or right as the attachment says (two
+columns 30 wide and 10 apart, attached top left at (0, 0), stand at (0, 0) and (40, 0)). A column that starts inside a
+paragraph has no first line indent (`\pxi3,l2,r1;` is `\pxl2,r1;` in its piece). A second EXPLODE breaks each into its
+TEXTs. Dynamic columns whose words fill one column only break into TEXTs at once, and no column's piece is annotative,
+both as in AutoCAD. The columns are cut where the picture breaks them; AutoCAD cuts some columns of indented paragraphs
+elsewhere.
 
 A dynamic block's custom grips are those AutoCAD 2021 shows, where the INSERT's values put them
 ([`DxfBlockReference.GetDynamicGrips`](xref:GeometryHelper.Dxf.DxfBlockReference.GetDynamicGrips)), each a `CadGrip` of a

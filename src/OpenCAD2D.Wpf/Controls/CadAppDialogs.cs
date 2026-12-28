@@ -180,9 +180,10 @@ namespace OpenCAD2D.Wpf
                         break;
                     }
 
-                    // The first reference open to its kinds, the first kind to its definitions and listed to bind.
+                    // The first reference open to its kinds, its layers (the first kind without any) to its definitions and listed to bind.
                     binding.Toggle(binding.Xrefs[0]);
-                    XbindNode kindRow = binding.Xrefs.FirstOrDefault(r => r.Depth == 1);
+                    XbindNode kindRow = binding.Xrefs.FirstOrDefault(r => r.Depth == 1 && r.Text == "Layer")
+                        ?? binding.Xrefs.FirstOrDefault(r => r.Depth == 1);
 
                     if (kindRow != null)
                     {
