@@ -294,6 +294,9 @@ namespace OpenCAD2D
             internal readonly List<Row> Rows = new List<Row>();
             internal string Failure;
 
+            // Rows that only choose among the answers: they count neither as equations nor towards the rank.
+            internal readonly HashSet<Row> Chosen = new HashSet<Row>();
+
             // Whether the circle of an arc segment is held where the edit would have to give way to it.
             internal bool CirclesHeld;
 
@@ -625,8 +628,7 @@ namespace OpenCAD2D
                 }
             }
 
-            // Rows that only choose among the answers: they count neither as equations nor towards the rank.
-            var preferred = new HashSet<Row>();
+            HashSet<Row> preferred = problem.Chosen;
 
             if (dimension)
             {
@@ -1196,8 +1198,11 @@ namespace OpenCAD2D
                     }
                     else if (shape.Kind == CadShapeKind.Ellipse)
                     {
+                        // Met by an ellipse turned to its constraint already, they would count that constraint as a repeat.
+                        int from = problem.Rows.Count;
                         KeepDifference(problem, a, a + 2);
                         KeepNumber(problem, a + 4);
+                        problem.Chosen.UnionWith(problem.Rows.Skip(from));
                     }
 
                     continue;
@@ -1438,6 +1443,12 @@ namespace OpenCAD2D
 
             if (!size)
             {
+                // What takes its size from another still runs the way it ran.
+                if (rigid)
+                {
+                    KeepDirection(problem, p, q);
+                }
+
                 return;
             }
 

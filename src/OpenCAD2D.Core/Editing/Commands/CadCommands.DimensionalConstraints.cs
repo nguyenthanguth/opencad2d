@@ -1008,20 +1008,49 @@ namespace OpenCAD2D
                 return 1;
             }
 
+            var rays = new GeoVector2[2];
             AngularSector(
                 line1,
                 line2,
                 vertex,
                 new GeoPoint2[2],
                 at,
-                new GeoVector2[2],
+                rays,
                 new double[2],
                 new double[2],
                 out _,
                 out double sweep
             );
             double between = Measured(work, CadDimKind.Angular, forward, out _);
-            return CadDimConstraint.AngleSector(between, sweep * 180.0 / Math.PI, tolerance);
+            double value = sweep * 180.0 / Math.PI;
+
+            // At a right angle two sectors hold the value: the one whose rays run as those the angle was picked between, one
+            // line taken backwards where its ray runs against it. AutoCAD 2021 takes the second of two lines joined end to
+            // start, (20, 20) to (20, 100) and on to (90, 100), to (69.5, 50.5) for 45 degrees.
+            bool Runs(GeoPoint2 from, GeoPoint2 to)
+            {
+                GeoVector2 along = to - from;
+                GeoVector2 ray =
+                    Math.Abs(rays[0].X * along.Y - rays[0].Y * along.X)
+                    <= Math.Abs(rays[1].X * along.Y - rays[1].Y * along.X)
+                        ? rays[0]
+                        : rays[1];
+                return ray.X * along.X + ray.Y * along.Y >= 0.0;
+            }
+
+            int size = Runs(a0, a1) == Runs(b0, b1) ? 1 : 2;
+
+            foreach (int sector in new[] { size, -size })
+            {
+                double off = Math.IEEERemainder(between - CadDimConstraint.AngleBetween(sector, value), 360.0);
+
+                if (Math.Abs(off) * Math.PI / 180.0 <= tolerance.EqualAngleRad)
+                {
+                    return sector;
+                }
+            }
+
+            return CadDimConstraint.AngleSector(between, value, tolerance);
         }
 
         private static IEnumerable<CadPrompt> DcRound(CadCommandContext c, bool diameter)

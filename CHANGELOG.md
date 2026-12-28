@@ -4,6 +4,24 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** GCHORIZONTAL, GCVERTICAL, GCPARALLEL, GCPERPENDICULAR and GCCOLLINEAR of a line at right angles to what is
+asked were refused with `Constraints cannot be satisfied`; they turn it as AutoCAD 2021 does, the length kept: a line
+from (200, 100) to (200, 180) made level ends at (280, 100). So do the axes of ellipses and texts.
+
+**CHANGED.** GCHORIZONTAL and GCVERTICAL turn what is joined to the end that moves with the line, as one body, and
+GCPARALLEL or GCPERPENDICULAR of two segments of one polyline moves one vertex of the second, as AutoCAD 2021. Two points
+of two objects made level or upright move the second object bodily.
+
+**CHANGED.** ROTATE, SCALE or MOVE of one of constrained objects leaves the others running as they ran, as AutoCAD 2021:
+a level line 80 long joined to an upright one 50 long, rotated by 40 degrees, stays 80 long, where it came out 45.2.
+A circle stays on the side of a tangent line it is on.
+
+**FIXED.** An angle of 90 degrees made here between lines joined end to start was read back in the wrong sector: ang1 =
+45 then turned the second line to the other side. A drawing AutoCAD saved with such an angle still reads so.
+
+**FIXED.** COPY, MIRROR and ROTATE with Copy gave the copy a level or upright dimension it no longer measured; it gets
+none, as AutoCAD 2021.
+
 **FIXED.** A value of a dimensional constraint changed or typed moves what AutoCAD 2021 moves: the point picked first is
 held and the other line or segment goes with it. A segment of a polyline 100 long given 120 now runs from 0 to 120 (was
 -10 to 110); an arc given another radius keeps its centre (it moved by half the change); of an angle between two segments

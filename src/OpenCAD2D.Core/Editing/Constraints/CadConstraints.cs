@@ -36,6 +36,9 @@ namespace OpenCAD2D
         /// <summary>The weight of the object a constraint is made on first, or the unmoved parts of an edited object.</summary>
         private const double Anchored = 1E20;
 
+        // The end of a line an edit placed anew: below what CadConstraintSolver takes as placed, far above a start.
+        private const double PlacedEnd = 1E17;
+
         /// <summary>The weight of a line's start (or picked pivot end) over its other end.</summary>
         private const double Start = 1E10;
 
@@ -66,6 +69,12 @@ namespace OpenCAD2D
 
             /// <summary>The objects on locked layers an edit did not touch, which no solve after it may move; else null.</summary>
             internal ISet<string> Locked;
+
+            /// <summary>The lines an edit placed anew, whose ends give way to a constraint before their starts do; else null.</summary>
+            internal ISet<string> PlacedByStart;
+
+            /// <summary>The points of each joint of GCCOINCIDENT, by point; null until a turn asks.</summary>
+            internal Dictionary<string, List<(string Handle, int Index)>> Joints;
 
             /// <summary>The numbers of the objects GCFIX holds whole an edit left where they were, which no solve after it may move; else null.</summary>
             internal IReadOnlyDictionary<string, SortedSet<int>> Held;
@@ -247,6 +256,14 @@ namespace OpenCAD2D
                 if (pinnedVars != null && pinnedVars.TryGetValue(handle, out HashSet<int> moved))
                 {
                     double held = moved.Contains(index) ? Pinned : Anchored;
+
+                    // Of a line placed anew the end still stands before the objects no edit touched, but not so firmly that
+                    // the rounding of its solve counts as giving it up.
+                    if (index >= 2 && work.PlacedByStart != null && work.PlacedByStart.Contains(handle))
+                    {
+                        held = PlacedEnd;
+                    }
+
                     return mild ? Math.Pow(held, Mild) : held;
                 }
 
@@ -828,6 +845,17 @@ namespace OpenCAD2D
 
                     CadParameter oldParam = work.Set.Parameter(dim.Name);
 
+                    // A copy takes DCHORIZONTAL or DCVERTICAL only where it still measures the value along that axis, as
+                    // AutoCAD 2021: a level line 80 long rotated 90 degrees as a copy gets none.
+                    if (
+                        oldParam != null
+                        && (dim.Kind == CadDimKind.Horizontal || dim.Kind == CadDimKind.Vertical)
+                        && !StillMeasured(work, dim, MapRefs(dim.Refs, copies, work), oldParam.Value)
+                    )
+                    {
+                        continue;
+                    }
+
                     if (oldParam != null)
                     {
                         matched.Add((dim, oldParam));
@@ -955,6 +983,22 @@ namespace OpenCAD2D
                     addedByHandle.TryGetValue(h, out DxfEntity e) ? e : work.Document.FindEntity(h)
                 );
             }
+        }
+
+        // Whether the points of a copy stand as far apart along the axis of a distance as its value.
+        private static bool StillMeasured(Work work, CadDimConstraint dim, List<CadRef> refs, double value)
+        {
+            if (
+                refs.Count != 2
+                || !(CadConstraintShapes.PointOf(work.Shapes[refs[0].Handle], refs[0]) is GeoPoint2 p)
+                || !(CadConstraintShapes.PointOf(work.Shapes[refs[1].Handle], refs[1]) is GeoPoint2 q)
+            )
+            {
+                return true;
+            }
+
+            double apart = dim.Kind == CadDimKind.Horizontal ? q.X - p.X : q.Y - p.Y;
+            return !CadConstraintShapes.Differs(Math.Abs(apart), Math.Abs(value));
         }
 
         private static bool AllCopied(List<CadRef> refs, Dictionary<string, DxfEntity> copies)
@@ -1913,6 +1957,12 @@ namespace OpenCAD2D
                 StringComparer.OrdinalIgnoreCase
             );
 
+            // The objects an edit placed anew other than by a step: rotated, mirrored or scaled.
+            var rotated = new List<string>();
+            var byStart = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var byEnd = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            work.PlacedByStart = byStart;
+
             foreach (string handle in editedMine.OrderBy(h => h, StringComparer.OrdinalIgnoreCase))
             {
                 if (!work.Shapes.TryGetValue(handle, out CadShape shape))
@@ -1952,9 +2002,36 @@ namespace OpenCAD2D
                     else if (moved.Count > 0)
                     {
                         part.Add(handle);
+
+                        if (PlacedAnew(shape, cached, moved))
+                        {
+                            rotated.Add(handle);
+
+                            // Where the start was left and the end was not, the end is what was placed: a line rotated about
+                            // its start keeps its new end.
+                            if (shape.Kind == CadShapeKind.Line && !moved.Contains(0) && !moved.Contains(1))
+                            {
+                                byEnd.Add(handle);
+                            }
+
+                            // Of a line so placed that a dimension measures AutoCAD 2021 holds the start: the end goes where
+                            // the value asks it.
+                            if (
+                                shape.Kind == CadShapeKind.Line
+                                && moved.Contains(0)
+                                && moved.Contains(1)
+                                && IsSizedOrLevelled(work, handle)
+                            )
+                            {
+                                byStart.Add(handle);
+                            }
+                        }
                     }
                 }
             }
+
+            KeepSides(work, editedMine);
+            Dictionary<string, CadShape> turned = TurnEdited(work, rotated, byEnd);
 
             // What was moved bodily, all one way, takes what is joined to it along, as AutoCAD 2021 does: the solver starts
             // from there.
@@ -2018,7 +2095,38 @@ namespace OpenCAD2D
                 result = SolveMildly(work, pinned, pinnedVars);
             }
 
+            RestoreTurned(work, turned);
             return result;
+        }
+
+        // Whether a dimension measures a line, or it is held level or upright.
+        private static bool IsSizedOrLevelled(Work work, string handle)
+        {
+            bool Is(CadRef r) => string.Equals(r.Handle, handle, StringComparison.OrdinalIgnoreCase);
+
+            return work.Set.Dimensional.Any(d => !d.IsReference && d.Refs.Any(Is))
+                || work.Set.Geometric.Any(g =>
+                    (g.Kind == CadGeoKind.Horizontal || g.Kind == CadGeoKind.Vertical) && g.Refs.Any(Is)
+                );
+        }
+
+        // Whether an edit placed a line anew rather than stretching it: every number held moved, or its length is what it was.
+        private static bool PlacedAnew(CadShape shape, Dictionary<int, double> cached, HashSet<int> moved)
+        {
+            if (cached == null || shape.Kind != CadShapeKind.Line)
+            {
+                return cached != null && cached.Keys.All(moved.Contains);
+            }
+
+            if (cached.Keys.All(moved.Contains))
+            {
+                return true;
+            }
+
+            double Was(int i) => cached.TryGetValue(i, out double v) ? v : shape.Values[i];
+            double was = new GeoVector2(Was(2) - Was(0), Was(3) - Was(1)).Length;
+            double now = new GeoVector2(shape.Values[2] - shape.Values[0], shape.Values[3] - shape.Values[1]).Length;
+            return !CadConstraintShapes.Differs(was, now);
         }
 
         private static bool MovesPlaced(Work work, CadSolveResult result, Dictionary<string, HashSet<int>> placed) =>
