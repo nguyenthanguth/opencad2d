@@ -86161,6 +86161,12 @@
             parts before it in the sweep, a stretch run twice, is given one place on the first of them and left out of the pairs.
             Where only yes or no is asked, the search ends at the first place.
             </para>
+            <para>
+            Turns that stand side by side a little more than the tolerance apart are no stretch run twice, and their pairs grow
+            with the square of the turns: 300 turns of a circle 0.0011 apart make some 17 million. Past
+            <see cref="F:GeometryHelper.Dxf.DxfSplineSelf.MostPairs"/> the search throws, for what it has found by then is not all there is, and nothing found is
+            no answer of no.
+            </para>
             </remarks>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSplineSelf.Find(GeometryHelper.Dxf.DxfNurbs,System.Collections.Generic.IReadOnlyList{System.Double},System.Double,System.Boolean)">
@@ -108918,7 +108924,8 @@
             <param name="tolerance">The tolerance: two places no further apart than its point tolerance are one.</param>
             <returns>The points, in the order the spline first passes them; empty where it meets itself nowhere. Points no further
             apart than twice the point tolerance are given once.</returns>
-            <exception cref="T:System.InvalidOperationException">Thrown when the spline has no data that make a spline.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the spline has no data that make a spline, or comes beside
+            itself too often to be searched to the end, as 300 turns of a circle 0.0011 apart do.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.Extend(System.Double)">
             <summary>
@@ -182443,21 +182450,35 @@
             The number of the first point marked at or after from, round the ring; there is one.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Clipper.ClipperBase.StandsHigherThanRounding(GeometryHelper.Clipper.Point64,GeometryHelper.Clipper.Point64,GeometryHelper.Clipper.Point64,System.Double)">
+            <summary>
+            Whether a triangle of twice the area given is higher, over its longest side, than sixteen steps of the grid.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Clipper.ClipperBase.DoSplitOp(GeometryHelper.Clipper.OutRec,GeometryHelper.Clipper.OutPt)">
             <summary>
             Undoes a self-crossing of the output path, where the edge into splitOp crosses the edge after the next
             point: the crossing point takes the place of splitOp and the point after it. The little triangle they cut
             off becomes an output path of its own, with the same owner, when it has area and either winds the way the
-            path does or is larger than it; otherwise it is dropped. A path of area under two is emptied instead.
+            path does, is larger than it, or stands higher than rounding can make it; otherwise it is dropped. A path
+            of area under two is emptied instead.
             </summary>
+            <remarks>
+            The triangle that winds against the path is a hole. Where a hole touches the boundary round it, rounding can
+            leave the two edges beside the touch crossing by a step of the grid, and the whole hole is the triangle cut
+            off: a notch of 225 000 000 square units closed by a square was dropped, and the union came back filled.
+            </remarks>
         </member>
         <member name="M:GeometryHelper.Clipper.ClipperBase.FixSelfIntersects(GeometryHelper.Clipper.OutRec)">
             <summary>
             Walks the closed output path and undoes, by DoSplitOp, every place where an edge crosses the edge after
-            next; where it also crosses the edge after that, a micro self-intersection, a copy of a point is put in
-            instead. A triangle cannot cross itself and is left alone. Upstream changed this after 2.0.0 (4da1564,
-            #1067); the change is not taken here, as TestCasesFoundHere shows why.
+            next. A triangle cannot cross itself and is left alone.
             </summary>
+            <remarks>
+            As Clipper2 has it since 4da1564 (#1067). Before, where the edge also crossed the one after that, a copy of
+            a point was put in instead, and a hexagon and a triangle of about a metre with sides along each other came out
+            of their union and overlap 190 000 square units larger than the two.
+            </remarks>
         </member>
         <member name="M:GeometryHelper.Clipper.ClipperBase.BuildPath(GeometryHelper.Clipper.OutPt,System.Boolean,System.Boolean,GeometryHelper.Clipper.Path64)">
             <summary>

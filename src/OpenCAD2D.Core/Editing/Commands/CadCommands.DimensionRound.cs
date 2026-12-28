@@ -13,6 +13,66 @@ namespace OpenCAD2D
     internal static partial class CadCommands
     {
         /// <summary>
+        /// Makes words placed by hand outside a circle default words again where a chord point's grip brought them within the
+        /// default distance, as AutoCAD 2021 does under DIMTMOVE 0 and 1 and DIMATFIT 3: words 40 out of a radius of 30 come
+        /// to 36, inside the 38.6 the style puts them at, and are its words again.
+        /// </summary>
+        internal static void ReturnWordsToDefault(DxfDimension dimension, GeoPoint2 center, double radius)
+        {
+            if (dimension.UsingDefaultTextPosition || dimension.Dimtmove == 2)
+            {
+                return;
+            }
+
+            DxfDimStyleTableRecord style = dimension.GetDimstyleData();
+
+            // Under DIMATFIT 0 to 2 the default words go where the fit puts them, inside as a rule: placed words stay placed.
+            if (style.Dimatfit != 3)
+            {
+                return;
+            }
+
+            Sizes(
+                style,
+                style.Dimscale,
+                style.Dimtxt,
+                out _,
+                out double arrow,
+                out double height,
+                out double gap,
+                out _,
+                out _
+            );
+            var at = new GeoPoint2(dimension.TextPosition.X, dimension.TextPosition.Y);
+            double distance = (at - center).Length;
+
+            if (!(distance > radius))
+            {
+                return;
+            }
+
+            double along = (at.Y - center.Y) / distance;
+            double room = gap;
+
+            if (style.Dimtoh && Math.Abs(along) > 1E-9)
+            {
+                // Level words stand past their landing: two arrowheads, and on a line that runs down their height (DIMTAD 1, 4).
+                room = (style.Dimtad == 1 || style.Dimtad == 4) && along < 0.0 ? height : 0.0;
+            }
+            else
+            {
+                bool diameter = dimension is DxfDiametricDimension;
+                string words = Formatted(dimension, diameter ? 2.0 * radius : radius, DimensionPrefix(dimension));
+                room += WordsWidth(style, words, height, out _) / 2.0;
+            }
+
+            if (distance < radius + 2.0 * arrow + room - 1E-9)
+            {
+                dimension.UsingDefaultTextPosition = true;
+            }
+        }
+
+        /// <summary>
         /// The picture of a radius or a diameter, as AutoCAD 2021 draws it from where its line was put. Put outside the circle,
         /// the words stand there: the arrowhead outside the rim, pointing in, the line from its back to the words, and inside
         /// the line from the centre (or the far rim, with the far arrowhead outside it) to the rim where DIMTOFL is on, else the
@@ -189,8 +249,25 @@ namespace OpenCAD2D
             bool single = false;
             bool tixOut = false;
             bool pushedOut = false;
+            // Words put past the rim that the room next to it pushed further out.
+            bool pushedPast = false;
             bool textOut;
             double at;
+            // Under DIMTMOVE 1 and DIMATFIT 2 or 3 DIMJUST 3 and 4 strip words pushed past the rim of their short lines too.
+            bool stripped = style.Dimjust >= 3 && style.Dimtmove == 1 && style.Dimatfit >= 2;
+            // DIMJUST 1 and 2 stand the words the fit places by the first extension line, a radius's centre or a diameter's far
+            // end, or by the rim; 3 and 4, over an extension line, take no room on the dimension line.
+            bool byFirst = style.Dimjust == 1;
+            bool justified = byFirst || style.Dimjust == 2;
+            bool overExtension = style.Dimjust >= 3;
+            // Under 3 and 4 AutoCAD 2021 draws both dimension lines whatever DIMSD1 and DIMSD2 say.
+            bool sd1 = style.Dimsd1 && !overExtension;
+            bool sd2 = style.Dimsd2 && !overExtension;
+            // Under DIMJUST 1 a radius whose words left no room for its arrowhead keeps it in, its line run to the rim.
+            bool keptIn = false;
+            // Under DIMJUST 1 AutoCAD 2021 takes a radius's lines the other way about through the fit and DIMTIX: DIMSD1 alone
+            // takes nothing away, and DIMSD2 alone the line past the words with its arrowhead, or the line inside the circle.
+            bool cutBySd2 = false;
 
             // Under DIMATFIT 0 to 2 a radius's words go where the fit puts them however far out the line was put, as AutoCAD 2021
             // draws them: "R20" put 35 out stands in the middle of the radius.
@@ -261,6 +338,7 @@ namespace OpenCAD2D
                 farArrow = diameter && style.Dimtofl;
                 farOut = true;
                 atPoint = (placed || !style.Dimtix) && at <= along + 1E-9;
+                pushedPast = !atPoint;
                 pushedOut =
                     !placed
                     && !atPoint
@@ -277,7 +355,7 @@ namespace OpenCAD2D
                             : trim + 2.0 * gap
                     );
             }
-            else if (!placed && style.Dimtix && !fitted)
+            else if (!placed && style.Dimtix && !fitted && !overExtension)
             {
                 arrowOut = true;
                 textOut = true;
@@ -288,7 +366,8 @@ namespace OpenCAD2D
                 farArrow = diameter && style.Dimtofl;
                 farOut = true;
             }
-            else if (placed || style.Dimatfit == 3 || style.Dimtmove == 1)
+            // DIMTIX under DIMJUST 3 and 4 keeps the words inside, where the fit puts them.
+            else if (placed || (!(style.Dimtix && overExtension) && (style.Dimatfit == 3 || style.Dimtmove == 1)))
             {
                 arrowOut = false;
                 textOut = false;
@@ -297,9 +376,6 @@ namespace OpenCAD2D
                     along,
                     radius - (levelIn && !flatLine ? 2.0 * arrow + (lower ? height : 0.0) : 2.0 * arrow + words2.Beside)
                 );
-
-                // AutoCAD 2021 draws no arrowhead on a radius whose words stand inside next to the first extension line.
-                nearArrow = diameter || style.Dimjust != 1;
                 atPoint = !style.Dimtix || style.Dimtmove == 0;
             }
             else if (!diameter)
@@ -312,14 +388,32 @@ namespace OpenCAD2D
                 double within = on ? chordAlong + trim + 2.0 * gap : reachAlong;
                 double inside = on ? Math.Max(within, chordAlong + 3.0 * trim) : reachAlong;
                 double fits = style.Dimatfit == 1 ? reachAlong : within;
+                // Under DIMJUST 3 and 4 the words take no room: they go out, but for DIMATFIT 1, only where the radius does not
+                // hold the arrowhead and two gaps ("R2.4" goes out under DIMASZ 2.5 and DIMGAP 0.625, "R4" does not).
+                bool crowded = overExtension && !(radius > trim + 2.0 * gap + 1E-9);
                 // DIMTIX keeps the words inside however tight the radius, the arrowhead going out where they leave it no room.
-                textOut = !(radius > fits + 1E-9) && !style.Dimtix;
-                arrowOut = textOut
-                    ? !(style.Dimatfit == 2 && radius > trim + 2.0 * gap + 1E-9)
+                textOut = !style.Dimtix && (overExtension ? crowded && style.Dimatfit != 1 : !(radius > fits + 1E-9));
+                // Under DIMJUST 3 and 4 the arrowhead goes out only for words on the line or in a radius too small for it: "R5"
+                // above the line of a radius of 5 keeps it in.
+                arrowOut =
+                    textOut ? !(style.Dimatfit == 2 && radius > trim + 2.0 * gap + 1E-9)
+                    : overExtension ? crowded || (on && !(radius > inside + 1E-9))
                     : !(radius > inside + 1E-9);
-                at = !textOut
-                    ? (radius - (arrowOut && !(radius > within + 1E-9) ? 0.0 : trim)) / 2.0
-                    : radius + (arrowOut ? 2.0 * arrow : trim) + beyond;
+                at =
+                    textOut ? radius + (arrowOut ? 2.0 * arrow : trim) + beyond
+                    : overExtension ? (radius - (crowded ? 0.0 : trim)) / 2.0
+                    : (radius - (arrowOut && !(radius > within + 1E-9) ? 0.0 : trim)) / 2.0;
+
+                if (!textOut && justified)
+                {
+                    // An arrowhead and a gap past the centre, or as far short of the rim, but no further over than the middle of
+                    // the line mirrors: "R8" of a radius of 8 stands 5.25 out under DIMJUST 1 and 2.75 under 2. The room is the
+                    // chord of the line through their box, and a tick's is twice DIMTSZ. Under DIMJUST 1 the arrowhead stays in.
+                    double clear = arrow + gap + chordAlong / 2.0;
+                    at = byFirst ? Math.Min(clear, radius - at) : Math.Max(radius - clear, at);
+                    keptIn = byFirst && arrowOut && !(radius > within + 1E-9);
+                    arrowOut = arrowOut && !byFirst;
+                }
             }
             else
             {
@@ -337,9 +431,34 @@ namespace OpenCAD2D
                             ? chordAlong + 2.0 * arrow + (needArrows > 0.0 ? 2.0 * gap : 0.0)
                             : Math.Max(reachAlong, needArrows)
                     ) + 1E-9;
-                textOut = !both && !(style.Dimatfit == 1 && 2.0 * radius > reachAlong + 1E-9) && !style.Dimtix;
-                arrowOut = !both && !(style.Dimatfit == 2 && 2.0 * radius >= needArrows && !style.Dimtix);
+                // Under DIMJUST 3 and 4 the words take no room, as a radius's: only a diameter too small for its two arrowheads
+                // and two gaps sends them out, DIMATFIT 1 keeping them in.
+                bool crowded = overExtension && !(2.0 * radius > needArrows + 1E-9);
+                textOut =
+                    !style.Dimtix
+                    && (
+                        overExtension
+                            ? crowded && style.Dimatfit != 1
+                            : !both && !(style.Dimatfit == 1 && 2.0 * radius > reachAlong + 1E-9)
+                    );
+                // Under DIMJUST 3 and 4 the arrowheads go out where the diameter does not hold them, or where words on the line
+                // leave them no room but leave some of the line to show, DIMATFIT 2 or not.
+                arrowOut = overExtension
+                    ? crowded
+                        || (
+                            words2.On(levelIn && !flatLine)
+                            && chordAlong / 2.0 < radius - 1e-9
+                            && chordAlong / 2.0 + trim > radius + 1e-9
+                        )
+                    : !both && !(style.Dimatfit == 2 && 2.0 * radius >= needArrows && !style.Dimtix);
                 at = !textOut ? 0.0 : radius + (arrowOut ? 2.0 * arrow : trim) + beyond;
+
+                if (!textOut && justified)
+                {
+                    // As a radius's, the far end its first: "%%c40" above a diameter of 40 stands 13.1 from the centre.
+                    double clear = Math.Max(0.0, radius - arrow - gap - chordAlong / 2.0);
+                    at = byFirst ? -clear : clear;
+                }
                 farArrow = true;
                 farOut = arrowOut;
             }
@@ -362,6 +481,7 @@ namespace OpenCAD2D
             else if (textOut)
             {
                 // The line of words outside with the arrowhead in starts at the rim, past the arrowhead.
+                int before = lines.Count;
                 wordsAt = words2.Along(
                     lines,
                     arrowOut ? back : chord,
@@ -371,14 +491,27 @@ namespace OpenCAD2D
                     !tixOut,
                     ref angle,
                     clearOfBend: false,
-                    pushed: pushedOut
+                    pushed: pushedOut && !overExtension
                 );
+
+                // Under DIMJUST 3 and 4 AutoCAD 2021 draws no line out to words pushed past the rim, only the arrowhead's short
+                // line, to twice its length out, and a level landing. Words turned along the line and standing off it keep it.
+                // Under DIMTMOVE 1 and DIMATFIT 2 or 3 there is no short line either, whichever side of the line they stand.
+                if (pushedPast && overExtension && (stripped || level || words2.On(level)) && lines.Count > before)
+                {
+                    lines.RemoveRange(before, level ? lines.Count - before - 1 : lines.Count - before);
+
+                    if (arrow > 1E-12 && !stripped)
+                    {
+                        lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(chord + u * trim, chord + u * (2.0 * arrow)));
+                    }
+                }
             }
             else if (single)
             {
                 // Inside where they were put: the line from the back of the arrowhead in to the words. Where they stand on it
                 // (DIMTAD 0) in a diameter, DIMSD2 leaves the arrowhead out and the line in, as AutoCAD 2021 draws it.
-                if (diameter && style.Dimsd2 && words2.On(level))
+                if (diameter && sd2 && words2.On(level))
                 {
                     nearArrow = false;
                 }
@@ -405,14 +538,14 @@ namespace OpenCAD2D
                 GeoPoint2 farBack = dle > 0.0 ? far - u * dle : far + u * farTrim;
                 GeoPoint2 nearBack = dle > 0.0 ? chord + u * dle : back;
 
-                if (style.Dimsd1 && style.Dimsd2)
+                if (sd1 && sd2)
                 {
                     var scratch = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
                     wordsAt = words2.Centred(scratch, farBack, nearBack, knee, u, level, ref angle);
                     nearArrow = false;
                     farArrow = false;
                 }
-                else if (style.Dimsd1 || style.Dimsd2)
+                else if (sd1 || sd2)
                 {
                     var halves = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
                     wordsAt = words2.Centred(
@@ -427,7 +560,7 @@ namespace OpenCAD2D
 
                     if (halves.Count == 2)
                     {
-                        if (style.Dimsd1)
+                        if (sd1)
                         {
                             if (dle > 0.0)
                             {
@@ -459,7 +592,14 @@ namespace OpenCAD2D
                 }
                 else
                 {
+                    int before = lines.Count;
                     wordsAt = words2.Centred(lines, farBack, nearBack, knee, u, level, ref angle);
+
+                    // Under DIMJUST 3 and 4 words that take all of the line leave it whole.
+                    if (overExtension && lines.Count == before)
+                    {
+                        lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(farBack, nearBack));
+                    }
                 }
             }
             else if (diameter)
@@ -469,8 +609,8 @@ namespace OpenCAD2D
                 var through = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
                 wordsAt = words2.Centred(through, far, chord, center, u, level, ref angle);
 
-                // DIMTIX words that take all of the line leave it whole, as they do a radius's.
-                if (style.Dimtix && through.Count == 0)
+                // DIMTIX words that take all of the line leave it whole, as they do a radius's, and so do those of DIMJUST 3 and 4.
+                if ((style.Dimtix || overExtension) && through.Count == 0)
                 {
                     through.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(far, chord));
                 }
@@ -485,22 +625,49 @@ namespace OpenCAD2D
                 // In the middle of the radius line, which runs whole from the centre to the arrowhead.
                 int before = lines.Count;
                 double dle = hasTicks && !arrowOut ? Math.Max(0.0, style.Dimdle) * scale : 0.0;
-                bool splitDle = dle > 0.0 && !arrowOut && style.Dimsd1;
+                bool splitDle = dle > 0.0 && !arrowOut && sd1;
                 GeoPoint2 startAt = splitDle ? center : (dle > 0.0 ? center - u * dle : center);
-                GeoPoint2 endAt = splitDle ? chord : (dle > 0.0 ? chord + u * dle : back);
+                GeoPoint2 endAt =
+                    splitDle ? chord
+                    : dle > 0.0 ? chord + u * dle
+                    : keptIn ? chord
+                    : back;
                 wordsAt = words2.Centred(lines, startAt, endAt, knee, u, level, ref angle);
 
                 // DIMTIX words on the line that take all of it leave it whole; the arrowhead outside, DIMTOFL off, no line at all.
-                if (style.Dimtix && lines.Count == before)
+                // So does a box of words under DIMJUST 3 and 4 that reaches behind the centre.
+                if (overExtension && at < chordAlong / 2.0)
+                {
+                    lines.RemoveRange(before, lines.Count - before);
+                }
+
+                if ((style.Dimtix || (overExtension && at < chordAlong / 2.0)) && lines.Count == before)
                 {
                     lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(startAt, endAt));
+                }
+
+                // Words under DIMJUST 1 that reach over the arrowhead kept inside have the line from its back to their end.
+                double past = at + chordAlong / 2.0;
+
+                if (byFirst && !sd2 && !keptIn && !textOut && words2.On(levelIn && !flatLine) && past > radius - trim)
+                {
+                    lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(center + u * (radius - trim), center + u * past));
                 }
 
                 if (arrowOut && !style.Dimtofl)
                 {
                     lines.RemoveRange(before, lines.Count - before);
                 }
-                else if (!arrowOut && style.Dimsd1 && lines.Count - before == 2)
+                else if (byFirst && !arrowOut && sd2 && !sd1 && words2.On(levelIn && !flatLine))
+                {
+                    if (lines.Count - before == 2)
+                    {
+                        lines.RemoveAt(before + 1);
+                    }
+
+                    cutBySd2 = true;
+                }
+                else if (!arrowOut && sd1 && !byFirst && lines.Count - before == 2)
                 {
                     lines.RemoveAt(before);
 
@@ -515,18 +682,43 @@ namespace OpenCAD2D
                 }
             }
 
+            // DIMTIX under DIMJUST 3 and 4 leaves no line beside words standing off it, as AutoCAD 2021 draws them.
+            if (overExtension && style.Dimtix && !placed && !fitted && !words2.On(levelIn && !flatLine))
+            {
+                lines.Clear();
+            }
+
+            // Under DIMJUST 1 a radius has no arrowhead where its words stand inside at the point put, past the rim under
+            // DIMTMOVE 2 or DIMTIX, or on its line pushed past the rim. A tick stays.
+            if (byFirst && !diameter && !hasTicks)
+            {
+                nearArrow = !(
+                    cutBySd2
+                    || single
+                    || (textOut && (style.Dimtmove == 2 || tixOut))
+                    || (pushedOut && words2.On(level))
+                );
+            }
+
             // Words put past the rim by hand whose arrowhead DIMATFIT 2 keeps inside have its line inside too, DIMTOFL off or not.
             bool drawnIn = style.Dimtofl || (fitPlaced && textOut && !arrowOut);
 
             // The line the other side of the circle: from the centre, or the far rim, to the rim (DIMTOFL).
-            if (drawnIn && textOut)
+            if (drawnIn && textOut && !(byFirst && !diameter && sd2 && tixOut))
             {
                 GeoPoint2 inner = arrowOut ? chord : chord - u * trim;
                 GeoPoint2 from = diameter ? (farOut ? far : far + u * farTrim) : center;
                 lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(from, inner));
             }
 
-            if (farArrow && farOut && arrow > 1E-12 && !hasTicks && !CadArrowheads.TakesNoRoom(farName))
+            if (
+                farArrow
+                && farOut
+                && !(pushedPast && stripped)
+                && arrow > 1E-12
+                && !hasTicks
+                && !CadArrowheads.TakesNoRoom(farName)
+            )
             {
                 lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(far - u * arrow, far - u * (2.0 * arrow)));
             }
@@ -538,8 +730,8 @@ namespace OpenCAD2D
             }
 
             // A radius or a diameter with both its dimension lines suppressed, DIMSD1 and DIMSD2 (the palette's Dim line Off),
-            // keeps neither line nor arrowhead, its words inside or outside, as AutoCAD 2021 draws it.
-            if (style.Dimsd1 && style.Dimsd2)
+            // keeps neither line nor arrowhead, its words inside or outside, as AutoCAD 2021 draws it; not under DIMJUST 3 and 4.
+            if (sd1 && sd2)
             {
                 lines.Clear();
                 nearArrow = false;
@@ -667,6 +859,8 @@ namespace OpenCAD2D
             {
                 new KeyValuePair<GeoPoint2, GeoPoint2>(from, chord - u * trim),
             };
+            // Under DIMJUST 1 a radius's words ahead of its centre leave the arrowhead out, and its line outside; a tick stays.
+            bool headless = !diameter && style.Dimjust == 1 && !HasTicks(style) && Dot(location - center, u) > 0.0;
             double across = Cross(u, location - center);
             bool onLine = Math.Abs(across) < height / 2.0 + gap;
             double along = (location - center).X * u.X + (location - center).Y * u.Y;
@@ -736,7 +930,7 @@ namespace OpenCAD2D
                     lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(diameter ? far : center, chord));
                 }
 
-                if (trim > 0.0)
+                if (trim > 0.0 && !headless)
                 {
                     lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(chord + u * trim, chord + u * (2.0 * trim)));
                 }
@@ -760,8 +954,9 @@ namespace OpenCAD2D
                 }
             }
 
-            // Both dimension lines suppressed leave the words, their frame and the centre mark alone here too.
-            bool bare = style.Dimsd1 && style.Dimsd2;
+            // Both dimension lines suppressed leave the words, their frame and the centre mark alone here too, but under
+            // DIMJUST 3 and 4, which draw them.
+            bool bare = style.Dimsd1 && style.Dimsd2 && style.Dimjust < 3;
 
             if (bare)
             {
@@ -785,7 +980,10 @@ namespace OpenCAD2D
 
             if (!bare)
             {
-                AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, chord, pushed ? -u : u, arrow);
+                if (!headless)
+                {
+                    AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, chord, pushed ? -u : u, arrow);
+                }
 
                 if (diameter)
                 {
@@ -1107,7 +1305,7 @@ namespace OpenCAD2D
                     // On a line within 15 degrees of level (not exactly 15), outside or inside for words on the line, as AutoCAD 2021
                     // draws them: words on it have no landing, standing a gap past the bend, and words off it the landing under them;
                     // both are recorded by the bend.
-                    bool nearlyLevel = (outside || on || inside) && nearly;
+                    bool nearlyLevel = (outside || on || inside || _tad == 2 || _tad == 3) && nearly;
 
                     // Words put further along stay there, and the landing runs to them.
                     double middleAlong = Math.Max((on || wide ? _arrow : 0.0) + _gap + _width / 2.0, Math.Abs(_stood));
@@ -1756,7 +1954,8 @@ namespace OpenCAD2D
             out bool wordsFirst,
             bool arcLength = false,
             double over = 0.0,
-            double? twoLines = null
+            double? twoLines = null,
+            bool nearerThanMeasured = false
         )
         {
             wordsFirst = false;
@@ -2132,8 +2331,11 @@ namespace OpenCAD2D
                 double theta = Math.Atan2(placed.Value.Y - vertex.Y, placed.Value.X - vertex.X);
                 double tangent = Readable(theta + Math.PI / 2.0);
                 var up = new GeoVector2(-Math.Sin(tangent), Math.Cos(tangent));
+                // An arc length's words under DIMTAD 2 stand off its arc on the side away from the arc measured: outward where
+                // the dimension's arc is the further out, inward where it is nearer the centre. An angle's go by the points measured.
                 double upSide =
                     tad == 4 ? -1.0
+                    : tad == 2 && arcLength ? Sign(Dot(up, Heading(theta)) * (nearerThanMeasured ? -1.0 : 1.0))
                     : tad == 2 ? Sign(Dot(up, away))
                     : 1.0;
 
@@ -2141,7 +2343,7 @@ namespace OpenCAD2D
                 {
                     textAngle = turned ?? 0.0;
                     double off =
-                        (width / 2.0 + gap) * Math.Abs(Math.Sin(tangent))
+                        ((width + before) / 2.0 + gap) * Math.Abs(Math.Sin(tangent))
                         + (height / 2.0 + gap) * Math.Abs(Math.Cos(tangent));
                     at = onInside ? placed.Value : placed.Value + up * (upSide * off);
                 }
@@ -2301,7 +2503,9 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            GeoPoint2 knee = at - new GeoVector2(flat, 0.0) * (width / 2.0 + gap + arrow);
+                            // An arc length's symbol stands before words read from the left, between them and their landing.
+                            double reachBack = width / 2.0 + gap + arrow + (flat > 0.0 ? before : 0.0);
+                            GeoPoint2 knee = at - new GeoVector2(flat, 0.0) * reachBack;
                             lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(start, knee));
                             lines.Add(
                                 new KeyValuePair<GeoPoint2, GeoPoint2>(knee, knee + new GeoVector2(flat, 0.0) * arrow)
@@ -2443,8 +2647,11 @@ namespace OpenCAD2D
                     double piece = Math.Min(half, placeNeed / 2.0);
                     double rest = placeNeed / 2.0 - piece;
                     double chords =
-                        ChordTurn(radius, arrow)
-                        + ChordTurn(radius, gap)
+                        (
+                            twoLines.HasValue && tad != 0
+                                ? ChordTurn(radius, arrow + gap)
+                                : ChordTurn(radius, arrow) + ChordTurn(radius, gap)
+                        )
                         + ChordTurn(radius, piece)
                         + (rest > 0.0 ? ChordTurn(radius, rest) : 0.0);
 
@@ -2489,7 +2696,11 @@ namespace OpenCAD2D
                     : tad == 2 && !arcLength && side > 0.0 && (style.Dimjust == 1 || style.Dimjust == 2)
                         ? Sign(
                             Dot(up, Heading(theta))
-                                * (radius < near[style.Dimjust == 1 ? 1 : 0] - NearZero ? -1.0 : 1.0)
+                                * (
+                                    !twoLines.HasValue && radius < near[style.Dimjust == 1 ? 1 : 0] - NearZero
+                                        ? -1.0
+                                        : 1.0
+                                )
                         )
                     : tad == 2 ? Sign(Dot(up, away))
                     : 1.0;

@@ -127,6 +127,12 @@ namespace OpenCAD2D
                 return LiveEntity(document, handle);
             }
 
+            // A POLYLINE and one of its vertices: the segment that vertex starts.
+            if (path.Count == 1 && xrefs.Count == 0 && LiveEntity(document, path[0]) is DxfPolyline2d heavy)
+            {
+                return VertexSegment(heavy, handle, second ? reference.IntersectionGsMarker : reference.GsMarker);
+            }
+
             string key = string.Join("/", path) + "/" + handle + "/" + string.Join("/", xrefs);
 
             if (cache == null || !cache.Objects.TryGetValue(key, out KeyValuePair<DxfEntity, bool> found))
