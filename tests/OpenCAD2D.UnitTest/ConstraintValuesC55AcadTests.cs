@@ -203,6 +203,56 @@ namespace OpenCAD2D.UnitTest
         private static string State(CadDocument document) =>
             string.Join(" | ", Objects(document).Select(Show)) + " ; " + string.Join(" ; ", Constraints(document));
 
+        // The last command of the script is refused for no place meets it: its words, and the objects and constraints as
+        // they were.
+        internal static void Refused(string script)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            session.PickAperture = 1.0;
+            string[] commands = script.Split(';');
+
+            for (int c = 0; c < commands.Length - 1; c++)
+            {
+                Play(document, session, commands[c]);
+            }
+
+            string before = State(document);
+            int lines = session.History.Count;
+            Play(document, session, commands[commands.Length - 1]);
+
+            Assert.Contains(session.History.Skip(lines), line => line.EndsWith("Constraints cannot be satisfied."));
+            Assert.Equal(before, State(document));
+        }
+
+        private static void Play(CadDocument document, CadCommandSession session, string command)
+        {
+            string[] w = command.Split(' ');
+
+            if (w[0] != "do")
+            {
+                Draw(document, w);
+                return;
+            }
+
+            foreach (string token in w.Skip(1))
+            {
+                if (token == "-")
+                {
+                    session.Enter();
+                }
+                else if (Regex.IsMatch(token, @"^-?[\d.]+,-?[\d.]+$"))
+                {
+                    session.Feed(At(token));
+                }
+                else
+                {
+                    session.Feed(token);
+                }
+            }
+        }
+
         internal static void Check(string tag, int removed, string script, string expected)
         {
             CadDocument document = Blank();

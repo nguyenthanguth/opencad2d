@@ -516,6 +516,13 @@ namespace OpenCAD2D
                 return false;
             }
 
+            if (CadConstraints.BreaksFigure(work, constraint, result, turned))
+            {
+                work.Set.Geometric.Remove(constraint);
+                c.Write(CadConstraints.CannotSatisfy);
+                return false;
+            }
+
             // Where two neighbours touch, or are moved to touch, the distance of the centre from the line is as large as it can be, which the
             // count of independent equations takes for a repeat: AutoCAD 2021 takes it.
             // Two of equal radii brought to touch lie on each other, which the count takes for a repeat too: AutoCAD 2021 lays

@@ -186,7 +186,7 @@ namespace OpenCAD2D
                 }
             }
 
-            CadConstraintStore.Write(file, file.ModelSpace, set, work.Shapes, work.Entity);
+            CadConstraintStore.Write(file, file.ModelSpace, set, work.Shapes, work.Entity, work.Document.TextWidth);
         }
 
         /// <summary>

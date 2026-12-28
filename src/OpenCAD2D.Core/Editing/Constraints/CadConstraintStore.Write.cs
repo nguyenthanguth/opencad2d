@@ -41,12 +41,14 @@ namespace OpenCAD2D
         /// <param name="set">The constraints.</param>
         /// <param name="shapes">Each object the set ties, by handle, where it stands now.</param>
         /// <param name="entityOf">The object of a handle, for its reactors; the dimensions too.</param>
+        /// <param name="widthOf">The width of the words of a TEXT, which the line of its node is as long as; null to guess it.</param>
         internal static void Write(
             DxfDatabase database,
             DxfBlockTableRecord space,
             CadConstraintSet set,
             IReadOnlyDictionary<string, CadShape> shapes,
-            Func<string, DxfEntity> entityOf
+            Func<string, DxfEntity> entityOf,
+            Func<DxfDBText, double> widthOf = null
         )
         {
             Clear(database, space, entityOf);
@@ -67,7 +69,7 @@ namespace OpenCAD2D
 
             DxfItem network = CadCenterMarks.EnsureNetwork(database, space, out _);
             set.Network = network.Handle;
-            new Writer(file, network, set, shapes, entityOf).Run();
+            new Writer(file, network, set, shapes, entityOf) { WidthOf = widthOf }.Run();
         }
 
         /// <summary>Takes every constraint group and variable out of the network of a space, with what they own and the reactors that point at them.</summary>
@@ -380,6 +382,9 @@ namespace OpenCAD2D
             internal Node End;
             internal Node Mid;
             internal Node Center;
+
+            // The point of a text AutoCAD 2021 keeps beside the line of its words.
+            internal Node Point;
             internal CadShape Shape;
             internal string Handle;
             internal int Segment;
@@ -437,6 +442,8 @@ namespace OpenCAD2D
                 _shapes = shapes;
                 _entityOf = entityOf;
             }
+
+            internal Func<DxfDBText, double> WidthOf { get; set; }
 
             internal void Run()
             {
@@ -539,7 +546,10 @@ namespace OpenCAD2D
                     Handle = r.Handle,
                     Segment = r.Segment,
                 };
-                string dependency = AddGeomDependency(r);
+                // Of a text AutoCAD 2021 keeps two: that of its point, made first, and that of the line of its words.
+                string placed = shape.Kind == CadShapeKind.Text ? AddGeomDependency(r, (3, -1)) : null;
+                string dependency =
+                    shape.Kind == CadShapeKind.Text ? AddGeomDependency(r, (6, -90)) : AddGeomDependency(r);
                 // An arc segment of a polyline is written as an arc, clockwise where its bulge is below nought.
                 bool arcSegment = shape.Kind == CadShapeKind.Polyline && shape.IsArc(r.Segment);
                 double turn = arcSegment && shape.Values[2 * shape.Vertices + r.Segment] < 0.0 ? -1.0 : 1.0;
@@ -553,6 +563,22 @@ namespace OpenCAD2D
                     : shape.Kind == CadShapeKind.Arc || arcSegment ? "AcConstrainedArc"
                     : shape.Kind == CadShapeKind.Ellipse ? "AcConstrainedEllipse"
                     : "AcConstrainedSpline";
+                DxfEllipse bounded =
+                    shape.Kind == CadShapeKind.Ellipse && _entityOf(r.Handle) is DxfEllipse of && !of.Closed
+                        ? of
+                        : null;
+
+                if (bounded != null)
+                {
+                    cls = "AcConstrainedBoundedEllipse";
+                }
+
+                if (shape.Kind == CadShapeKind.Text)
+                {
+                    // AutoCAD 2021 numbers the point of a text before the line of its words.
+                    geometry.Point = NewNode("AcConstrainedPoint", 1);
+                }
+
                 geometry.Own = NewNode(cls, 1);
                 _geometry[key] = geometry;
                 CadCenterMarks.Gs g = geometry.Own.Body;
@@ -563,16 +589,16 @@ namespace OpenCAD2D
                     g.G(90, 0);
                 }
 
+                if (shape.Kind == CadShapeKind.Text)
+                {
+                    TextNodes(geometry, placed, dependency, v);
+                    return geometry;
+                }
+
                 if (line)
                 {
-                    GeoPoint2 p =
-                        shape.Kind == CadShapeKind.Text
-                            ? new GeoPoint2(v[0], v[1])
-                            : CadConstraintShapes.PointOf(shape, r.Of(CadPart.Start)).Value;
-                    GeoPoint2 q =
-                        shape.Kind == CadShapeKind.Text
-                            ? new GeoPoint2(v[2], v[3])
-                            : CadConstraintShapes.PointOf(shape, r.Of(CadPart.End)).Value;
+                    GeoPoint2 p = CadConstraintShapes.PointOf(shape, r.Of(CadPart.Start)).Value;
+                    GeoPoint2 q = CadConstraintShapes.PointOf(shape, r.Of(CadPart.End)).Value;
                     BoundedLine(g, dependency, p, q);
                 }
                 else if (shape.Kind == CadShapeKind.Ellipse)
@@ -580,15 +606,19 @@ namespace OpenCAD2D
                     g.P(10, v[0], v[1], 0.0);
                     g.P(11, v[2] - v[0], v[3] - v[1], 0.0);
                     g.G(40, v[4]);
+
+                    if (bounded != null)
+                    {
+                        GeoPoint2 start = OnEllipse(v, bounded.StartAngle);
+                        GeoPoint2 end = OnEllipse(v, bounded.EndAngle);
+                        g.P(10, start.X, start.Y, 0.0);
+                        g.P(11, end.X, end.Y, 0.0);
+                    }
                 }
                 else if (shape.Kind == CadShapeKind.Spline)
                 {
-                    int nPts = v.Length / 2;
-
-                    for (int i = 0; i < nPts; i++)
-                    {
-                        g.P(10, v[2 * i], v[2 * i + 1], 0.0);
-                    }
+                    SplineNodes(geometry, (DxfSpline)_entityOf(r.Handle), v);
+                    return geometry;
                 }
                 else
                 {
@@ -613,18 +643,9 @@ namespace OpenCAD2D
                     geometry.End = Implicit(geometry, 1, "AcPointCurveConstraint");
                     JoinPolyline(r, shape);
                 }
-                else if (shape.Kind == CadShapeKind.Ellipse)
-                {
-                    geometry.Center = Implicit(geometry, 3, "AcCenterPointConstraint");
-                }
-                else if (shape.Kind == CadShapeKind.Spline)
-                {
-                    geometry.Start = Implicit(geometry, 0, "AcPointCurveConstraint");
-                    geometry.End = Implicit(geometry, 1, "AcPointCurveConstraint");
-                }
                 else
                 {
-                    if (shape.Kind == CadShapeKind.Arc || arcSegment)
+                    if (shape.Kind == CadShapeKind.Arc || arcSegment || bounded != null)
                     {
                         geometry.Start = Implicit(geometry, 0, "AcPointCurveConstraint");
                         geometry.End = Implicit(geometry, 1, "AcPointCurveConstraint");
@@ -639,6 +660,153 @@ namespace OpenCAD2D
                 }
 
                 return geometry;
+            }
+
+            // The point of an ellipse at an angle from its major axis, of the numbers of its shape.
+            private static GeoPoint2 OnEllipse(double[] v, double angle)
+            {
+                double x = v[2] - v[0];
+                double y = v[3] - v[1];
+                double t = Math.Atan2(Math.Sin(angle) / v[4], Math.Cos(angle));
+                double c = Math.Cos(t);
+                double s = Math.Sin(t) * v[4];
+                return new GeoPoint2(v[0] + x * c - y * s, v[1] + y * c + x * s);
+            }
+
+            // A text as AutoCAD 2021 writes it: the point it is placed by, a line along its baseline as long as its words (an
+            // MTEXT's column), the line's ends, and the point held to an end of the line, or to the line between them.
+            private void TextNodes(Geometry geometry, string placed, string dependency, double[] v)
+            {
+                DxfEntity entity = _entityOf(geometry.Handle);
+                var from = new GeoPoint2(v[0], v[1]);
+                var way = new GeoVector2(v[2] - v[0], v[3] - v[1]);
+                way = way * (1.0 / way.Length);
+                double wide = WordsWide(entity);
+                GeoPoint2 to = from + way * wide;
+                GeoPoint2 at = from;
+
+                if (entity is DxfMText mtext)
+                {
+                    // The column of an attachment to the middle or the right of the words starts before the point.
+                    double back = (((int)mtext.Attachment - 1) % 3) * wide / 2.0;
+                    from = from - way * back;
+                    to = to - way * back;
+                }
+                else if (entity is DxfDBText text && !text.IsDefaultAlignment)
+                {
+                    at = new GeoPoint2(text.AlignmentPoint.X, text.AlignmentPoint.Y);
+                }
+
+                CadCenterMarks.Gs point = geometry.Point.Body;
+                point.G(330, placed);
+                point.G(90, 0);
+                point.P(10, at.X, at.Y, 0.0);
+                BoundedLine(geometry.Own.Body, dependency, from, to);
+                geometry.Start = Implicit(geometry, 0, "AcPointCurveConstraint", 0);
+                geometry.End = Implicit(geometry, 1, "AcPointCurveConstraint", 0);
+                Node end =
+                    (at - from).Length <= 1E-6 ? geometry.Start
+                    : (at - to).Length <= 1E-6 ? geometry.End
+                    : null;
+                Node tie = NewNode(end != null ? "AcPointCoincidenceConstraint" : "AcPointCurveConstraint", 0);
+                Plain(tie, 1, 0);
+
+                if (end != null)
+                {
+                    Tie(tie, end, geometry.Point);
+                }
+                else
+                {
+                    Tie(tie, geometry.Own, geometry.Point);
+                }
+            }
+
+            private double WordsWide(DxfEntity entity)
+            {
+                double wide = 0.0;
+                double height = 1.0;
+                int letters = 1;
+
+                if (entity is DxfMText mtext)
+                {
+                    wide = mtext.Width > 0.0 ? mtext.Width : mtext.ActualWidth;
+                    height = mtext.TextHeight;
+                    letters = mtext.Text.Length;
+                }
+                else if (entity is DxfDBText text)
+                {
+                    wide = WidthOf?.Invoke(text) ?? 0.0;
+                    height = text.Height;
+                    letters = text.TextString.Length;
+                }
+
+                // A text of no words still has a direction.
+                return wide > 0.0 ? wide : Math.Max(1.0, 0.6 * height * letters);
+            }
+
+            // A spline as AutoCAD 2021 writes it: its degree, knots, weights and control points, and a point of the kind 4
+            // for each control point.
+            private void SplineNodes(Geometry geometry, DxfSpline spline, double[] v)
+            {
+                DxfNurbsData data = spline.NurbsData;
+                CadCenterMarks.Gs g = geometry.Own.Body;
+                g.G(70, 0);
+                g.G(70, 0);
+                g.G(90, data.Degree);
+                g.G(40, 0.0);
+                int count = v.Length / 2;
+                IReadOnlyList<double> knots = data.GetKnots();
+                IReadOnlyList<double> weights = data.GetWeights();
+                Sized(g, knots?.Count ?? 0);
+
+                foreach (double knot in knots ?? Array.Empty<double>())
+                {
+                    g.G(40, knot);
+                }
+
+                Sized(g, weights?.Count ?? 0);
+
+                foreach (double weight in weights ?? Array.Empty<double>())
+                {
+                    g.G(40, weight);
+                }
+
+                Sized(g, count);
+
+                for (int i = 0; i < count; i++)
+                {
+                    g.P(10, v[2 * i], v[2 * i + 1], 0.0);
+                }
+
+                g.G(90, count);
+
+                for (int i = 0; i < count; i++)
+                {
+                    Node point = NewNode("AcConstrainedImplicitPoint", 1);
+                    point.Body.G(330, "0");
+                    point.Body.G(90, 0);
+                    point.Body.G(280, 4);
+                    point.Body.G(90, i);
+                    point.Body.G(90, geometry.Own.Id);
+                    g.G(90, point.Id);
+
+                    if (i == 0)
+                    {
+                        geometry.Start = point;
+                    }
+                    else if (i == count - 1)
+                    {
+                        geometry.End = point;
+                    }
+                }
+            }
+
+            // How many an array of a node holds, has room for and grows by.
+            private static void Sized(CadCenterMarks.Gs g, int count)
+            {
+                g.G(90, count);
+                g.G(90, count == 0 ? 0 : Math.Max(8, count));
+                g.G(90, 8);
             }
 
             // What a constraint of direction ties: the object's node, and for an ellipse the line on its major axis, as
@@ -656,7 +824,8 @@ namespace OpenCAD2D
             private Node AxisOf(CadRef r, Geometry ellipse)
             {
                 double[] v = ellipse.Shape.Values;
-                string dependency = AddGeomDependency(r, true);
+                // The major axis of an ellipse; -91 is its minor one.
+                string dependency = AddGeomDependency(r, (6, -90));
                 var axis = new Geometry { Own = NewNode("AcConstrainedBoundedLine", 1) };
                 double mx = v[2] - v[0];
                 double my = v[3] - v[1];
@@ -721,13 +890,28 @@ namespace OpenCAD2D
                 switch (r.Part)
                 {
                     case CadPart.Start:
+                        // The point of a text placed by the start of its words is that point itself.
+                        if (geometry.Point != null && !(_entityOf(r.Handle) is DxfDBText { IsDefaultAlignment: false }))
+                        {
+                            return geometry.Point;
+                        }
+
                         return geometry.Start;
                     case CadPart.End:
                         return geometry.End;
                     case CadPart.Center:
                         return geometry.Center;
                     default:
-                        return geometry.Mid ?? (geometry.Mid = Implicit(geometry, 2, "AcMidPointConstraint"));
+                        if (geometry.Mid == null)
+                        {
+                            // AutoCAD 2021 holds a middle point to the curve as well as to its middle.
+                            geometry.Mid = Implicit(geometry, 2, "AcPointCurveConstraint");
+                            Node middle = NewNode("AcMidPointConstraint", 0);
+                            Plain(middle, 1);
+                            Tie(middle, geometry.Mid, geometry.Own);
+                        }
+
+                        return geometry.Mid;
                 }
             }
 
@@ -855,7 +1039,15 @@ namespace OpenCAD2D
                     {
                         Node n = NewNode("AcFixedConstraint", 0);
                         Plain(n, 0);
-                        Tie(n, c.Refs[0].IsPoint ? PointOf(c.Refs[0]) : GeometryOf(c.Refs[0]).Own);
+                        Node held = c.Refs[0].IsPoint ? PointOf(c.Refs[0]) : GeometryOf(c.Refs[0]).Own;
+                        Tie(n, held);
+
+                        // AutoCAD 2021 marks the point GCFIX holds.
+                        if (held.Class == "AcConstrainedImplicitPoint")
+                        {
+                            held.Flags = 0;
+                        }
+
                         break;
                     }
 
@@ -1189,7 +1381,9 @@ namespace OpenCAD2D
                 g.G(90, order);
             }
 
-            private string AddGeomDependency(CadRef r, bool majorAxis = false)
+            // A part of an object a constraint names by two numbers: the major axis of an ellipse, the point of a text or the
+            // line of its words.
+            private string AddGeomDependency(CadRef r, (int Kind, int Index)? part = null)
             {
                 DxfEntity entity = _entityOf(r.Handle);
 
@@ -1226,13 +1420,12 @@ namespace OpenCAD2D
                     g.G(90, ids[r.Segment]);
                     g.G(90, ids[(r.Segment + 1) % count]);
                 }
-                else if (majorAxis)
+                else if (part != null)
                 {
-                    // The major axis of an ellipse; -91 is its minor one.
                     g.G(1, "AcDbAssocSimplePersSubentId");
                     g.G(90, 1);
-                    g.G(90, 6);
-                    g.G(90, -90);
+                    g.G(90, part.Value.Kind);
+                    g.G(90, part.Value.Index);
                     g.G(290, 0);
                 }
                 else
