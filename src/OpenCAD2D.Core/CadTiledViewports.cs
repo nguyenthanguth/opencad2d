@@ -331,9 +331,10 @@ namespace OpenCAD2D
         /// <summary>
         /// Four: Right and Four: Left of the whole drawing area, made as AutoCAD 2021's ribbon makes them (its macro
         /// <c>(ai_tiledvp 4 "_R")</c>): SIngle, 2 and 2 again, the current tile picked and the two beside it joined, 3 Horizontal on
-        /// the half left, then the tile in the middle current. The Viewports dialog's Four: Right and Four: Left are not these
-        /// (<see cref="SplitAs(string, bool)"/>): the dialog's tiles lie as these do, its current one the top of the three. The
-        /// large tile is three quarters wide, the three others a quarter each, a third high; the numbers the tiles get are those AutoCAD gives, whichever tile was current before. One undo step.
+        /// the half left, then the tile in the middle current. The Viewports dialog's Four: Right and Four: Left
+        /// (<see cref="SplitAs(string, bool)"/>) have the same tiles with the top one of the three current. The large tile is
+        /// three quarters wide, the three others a quarter each, a third high; the numbers the tiles get here are those AutoCAD
+        /// gives, whichever tile was current before. One undo step.
         /// </summary>
         internal string FourWithLargeTile(bool largeOnLeft)
         {

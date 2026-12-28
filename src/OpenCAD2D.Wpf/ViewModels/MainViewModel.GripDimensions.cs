@@ -160,7 +160,9 @@ namespace OpenCAD2D.Wpf
                     else
                     {
                         // The other field of a dimension held is locked too, as AutoCAD 2021 shows it.
-                        bool locked = Enumerable.Range(0, held.Length).Any(j => held[j] != null && dims.SameDimension(i, j));
+                        bool locked = Enumerable
+                            .Range(0, held.Length)
+                            .Any(j => held[j] != null && dims.SameDimension(i, j));
                         _gripRows[r].Update(GripValueText(dims, i, at), isActive, locked);
                     }
                 }
@@ -394,6 +396,24 @@ namespace OpenCAD2D.Wpf
         /// leaves it, so that what is typed next takes its place, and the cursor moving puts the field's value back.
         /// </summary>
         internal bool IsTypedRefused => _refusedText != null && CommandText == _refusedText;
+
+        /// <summary>
+        /// Takes the text as it stands as the user's own: it is no longer the one refused, so what is typed next goes after it
+        /// and the cursor moving leaves it. A key or a character the command box takes itself does this, the same "a" typed
+        /// over a refused "a" among them, which leaves the text as it was.
+        /// </summary>
+        internal void ForgetRefused() => _refusedText = null;
+
+        /// <summary>
+        /// Puts text typed outside the command box (on the canvas, in the history, pasted) after what is typed, or in the place
+        /// of a text refused: once, so that "a" and then "b" typed over a refused "a" give "ab".
+        /// </summary>
+        internal void AddTyped(string text)
+        {
+            string kept = IsTypedRefused ? string.Empty : CommandText;
+            ForgetRefused();
+            CommandText = kept + text;
+        }
 
         /// <summary>Leaves a text refused in its field, selected.</summary>
         private void KeepRefused(string typed)

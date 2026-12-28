@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using GeometryHelper;
 using Xunit;
@@ -286,6 +287,39 @@ namespace OpenCAD2D.UnitTest
                 },
                 Listed(document)
             );
+        }
+
+        // Review of W1: the ribbon's (and -VPORTS') Four: Right and Left and the dialog's are the same tiles; they differ in which
+        // is current, as AutoCAD 2021 leaves them. U takes the dialog's back in one step, and Redo gives its current tile back.
+        [Theory]
+        [InlineData("4Right", "Four: Right")]
+        [InlineData("4Left", "Four: Left")]
+        public void TheRibbonsAndTheDialogsFour_AreTheSameTiles_AndOneUndoStep(string answer, string name)
+        {
+            CadDocument ribbon = Plan();
+            Pick(ribbon, answer);
+            CadDocument dialog = Plan();
+
+            Assert.Null(dialog.TiledViewports.SplitAs(name, true));
+            string[] made = Listed(dialog);
+
+            Assert.Equal(
+                ribbon.TiledViewports.Tiles.Select(t => t.Corners).OrderBy(c => c, StringComparer.Ordinal),
+                dialog.TiledViewports.Tiles.Select(t => t.Corners).OrderBy(c => c, StringComparer.Ordinal)
+            );
+
+            Start(dialog, "U");
+            Assert.Single(dialog.TiledViewports.Tiles);
+            Assert.True(dialog.Redo());
+            Assert.Equal(made, Listed(dialog));
+
+            // Two of the narrow tiles one above the other join into one.
+            int top = dialog.TiledViewports.Current.Id;
+            CadTiledViewport below = dialog.TiledViewports.Tiles.Single(t =>
+                Math.Abs(t.Right - t.Left - 0.25) < 1E-9 && t.Bottom > 0.3 && t.Bottom < 0.4
+            );
+            Assert.Null(dialog.TiledViewports.Join(top, below.Id));
+            Assert.Equal(3, dialog.TiledViewports.Tiles.Count);
         }
     }
 }

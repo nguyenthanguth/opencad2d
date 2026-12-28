@@ -94,6 +94,46 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(CadSnapKind.Parallel, snap.Snap(index, P(80, 40.4), Aperture, P(0, 0)).Kind);
         }
 
+        // Review of W1: with the UCS or the snap turned 30 degrees the crossing is the same one turned.
+        [Theory]
+        [InlineData("ucs")]
+        [InlineData("snap")]
+        public void UnderATurnedOrtho_AnExtensionCrossesTheTurnedAxis(string turned)
+        {
+            const double Turn = Math.PI / 6.0;
+            GeoPoint2 Turned(double x, double y) =>
+                P(x * Math.Cos(Turn) - y * Math.Sin(Turn), x * Math.Sin(Turn) + y * Math.Cos(Turn));
+            GeoPoint2 from = Turned(10, 40);
+            GeoPoint2 to = Turned(40, 55);
+            CadDocument document = CadDocument.From(
+                TestDrawings.Drawing(null, null, TestDrawings.Line(from.X, from.Y, to.X, to.Y, handle: "E1")),
+                "turned.dxf"
+            );
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+            var snap = new ObjectSnap(Tight)
+            {
+                Modes = CadSnapModes.Extension,
+                Tracking = true,
+                Ortho = true,
+            };
+
+            if (turned == "ucs")
+            {
+                snap.Ucs = CadUcs.InPlane(P(0, 0), Turn);
+            }
+            else
+            {
+                snap.SnapAngle = Turn;
+            }
+
+            Assert.True(snap.Acquire(index, Turned(39.8, 54.9), Aperture));
+
+            CadSnapResult result = snap.Snap(index, Turned(65, 67.7), Aperture, Turned(60, 50));
+
+            Assert.Equal(CadSnapKind.Extension, result.Kind);
+            Near(Turned(30, 50), result.Point, 1E-9);
+        }
+
         // AutoCAD 2021's Viewports dialog: a large tile three quarters wide, three a quarter wide and a third high beside it,
         // the top one of those current. Four: Right has the three on the right.
         [Theory]

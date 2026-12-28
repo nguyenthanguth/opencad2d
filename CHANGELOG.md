@@ -10,7 +10,7 @@ circle's quadrant has "Radius change" beside "Radius", and DYNDIVIS 1 shows the 
 
 **CHANGED.** A change in length typed while that length is locked is added to it, as AutoCAD 2021 does (a line of 100 with
 the change 5 locked takes 7 as 12), both fields of a locked dimension show the lock, and what a field refuses stays in it,
-selected, until it is typed over or the cursor moves.
+selected, until it is typed over, the cursor moves or a click takes the point.
 
 **CHANGED.** With ORTHO on, an Extension gives the point where the extension crosses the ortho axis, and Parallel gives
 nothing, as AutoCAD 2021 does: from (0, 0), resting on the end (40, 55) of a line from (10, 40) and moving along its

@@ -1,6 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO.Packaging;
 using System.Linq;
+using System.Threading;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -365,6 +370,283 @@ namespace OpenCAD2D.Wpf.UnitTest
             var picked = model.Preview[model.PickedTile];
             Assert.Equal(model.Preview.Max(t => t.MaxY), picked.MaxY);
             Assert.Equal(model.Preview.Min(t => t.MinX), picked.MinX);
+        }
+
+        // Review of W1: what is typed after a refused Enter takes its place once, and nothing typed after it is lost.
+        [Theory]
+        [InlineData("canvas")]
+        [InlineData("history")]
+        [InlineData("paste")]
+        public void AfterARefusedEntry_TheSameCharacterTypedAgain_AndTheNextOne_BothStay(string where)
+        {
+            OnStretch(model =>
+            {
+                var workspace = new CadWorkspace { DataContext = model };
+
+                using (HwndSource source = Host(workspace))
+                {
+                    Refuse(model, "a");
+
+                    foreach (string character in new[] { "a", "b" })
+                    {
+                        if (where == "paste")
+                        {
+                            model.ReadClipboardText = () => character;
+                            model.CommandLineMenu().Single(i => i.Header == "Paste").Command.Execute(null);
+                            continue;
+                        }
+
+                        UIElement target =
+                            where == "canvas" ? (UIElement)workspace.DrawingCanvas : workspace.HistoryText;
+                        Keyboard.Focus(target);
+                        Assert.Same(target, Keyboard.FocusedElement);
+                        Type(target, character);
+                    }
+
+                    Assert.Equal("ab", model.CommandText);
+                    workspace.DrawingCanvas.Dispose();
+                }
+            });
+        }
+
+        // The command box puts the character in place of the selection itself: the same one typed again, or the caret moved,
+        // leaves the text as it was, and the cursor moving must not take it.
+        [Theory]
+        [InlineData("typed")]
+        [InlineData("arrow")]
+        public void ARefusedTextTheCommandBoxHasTakenUp_IsNotTakenAwayByTheCursorMoving(string how)
+        {
+            OnStretch(model =>
+            {
+                var workspace = new CadWorkspace { DataContext = model };
+
+                using (HwndSource source = Host(workspace))
+                {
+                    Keyboard.Focus(workspace.CommandBox);
+                    Refuse(model, "a");
+
+                    if (how == "typed")
+                    {
+                        Type(workspace.CommandBox, "a");
+                    }
+                    else
+                    {
+                        workspace.CommandBox.RaiseEvent(
+                            new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Right)
+                            {
+                                RoutedEvent = Keyboard.PreviewKeyDownEvent,
+                            }
+                        );
+                    }
+
+                    Cursor(model, 170, 10);
+
+                    Assert.Equal("a", model.CommandText);
+                    workspace.DrawingCanvas.Dispose();
+                }
+            });
+        }
+
+        // Left in the command line, the "a" would be run as ARC by the next Space.
+        [Fact]
+        public void AClickThatTakesThePoint_TakesTheRefusedTextAway()
+        {
+            OnStretch(model =>
+            {
+                var workspace = new CadWorkspace { DataContext = model };
+
+                using (HwndSource source = Host(workspace))
+                {
+                    Refuse(model, "a");
+
+                    workspace.DrawingCanvas.HeldAt(new GeoPoint2(160, 0), true);
+
+                    Assert.Equal(string.Empty, model.CommandText);
+                    workspace.DrawingCanvas.Dispose();
+                }
+            });
+        }
+
+        [Fact]
+        public void AfterARefusedEntry_BackspaceEmptiesTheField_AndEscEndsTheStretch()
+        {
+            OnStretch(model =>
+            {
+                var workspace = new CadWorkspace { DataContext = model };
+
+                using (HwndSource source = Host(workspace))
+                {
+                    model.IsCommandLineShown = false;
+                    Keyboard.Focus(workspace.DrawingCanvas);
+                    Refuse(model, "ab");
+
+                    workspace.DrawingCanvas.RaiseEvent(
+                        new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Back)
+                        {
+                            RoutedEvent = Keyboard.KeyDownEvent,
+                        }
+                    );
+                    Assert.Equal(string.Empty, model.CommandText);
+                    Assert.True(model.IsCommandRunning);
+
+                    Refuse(model, "a");
+                    model.Escape();
+                    Assert.Equal(string.Empty, model.CommandText);
+                    Assert.False(model.IsCommandRunning);
+                    workspace.DrawingCanvas.Dispose();
+                }
+            });
+        }
+
+        // Every DYNDIVIS with every DYNDIGRIP on each kind that has fields: no field twice, the one a number goes to shown
+        // first, and Tab round them all.
+        [Fact]
+        public void EveryDyndivisAndDyndigrip_ShowTheirFields_AndTabGoesRoundThem()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Drawing(folder, out string line, out string open, out string circle);
+
+                foreach (
+                    var grip in new[]
+                    {
+                        new KeyValuePair<string, int>(line, 1),
+                        new KeyValuePair<string, int>(open, 0),
+                        new KeyValuePair<string, int>(open, 1),
+                        new KeyValuePair<string, int>(circle, 1),
+                    }
+                )
+                {
+                    for (int bits = 0; bits <= 31; bits++)
+                    {
+                        model.Session.Remembered["dyndigrip"] = bits;
+                        Stretch(model, grip.Key, grip.Value, 2, 130, 70);
+
+                        if (model.IsGripDimensionInput)
+                        {
+                            string[] all = Names(model);
+                            Assert.Equal(all.Length, all.Distinct().Count());
+
+                            for (int divis = 0; divis <= 1; divis++)
+                            {
+                                model.Session.Remembered["dyndivis"] = divis;
+
+                                for (int i = 0; i <= all.Length; i++)
+                                {
+                                    Assert.Equal(Math.Min(divis + 1, all.Length), Names(model).Length);
+
+                                    if (divis == 0 || all.Length > 2)
+                                    {
+                                        Assert.Equal(Names(model)[0], Active(model));
+                                    }
+
+                                    Tab(model);
+                                }
+                            }
+                        }
+
+                        model.Escape();
+                    }
+                }
+            }
+        }
+
+        // Feet, inches and fractions: a change typed over a locked one is added whatever the units read.
+        [Theory]
+        [InlineData(3, "1'", "2\"", 114.0)]
+        [InlineData(4, "1'", "2-1/2\"", 114.5)]
+        [InlineData(5, "1/2", "1/4", 100.75)]
+        public void InFeetAndInchesAndFractions_AChangeTypedAgainIsAdded(
+            int units,
+            string first,
+            string second,
+            double length
+        )
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Drawing(folder, out string line, out _, out _);
+                model.Document.Database.Lunits = units;
+                Stretch(model, line, 1, 2, 150, 0);
+
+                model.CommandText = first;
+                Tab(model, 4);
+                Assert.Equal("Length change", Active(model));
+                model.CommandText = second;
+                model.SubmitCommand();
+
+                Assert.Equal(length, LengthOf(model, line), 9);
+            }
+        }
+
+        private static void Refuse(MainViewModel model, string text)
+        {
+            Assert.True(model.IsCommandRunning);
+            model.CommandText = text;
+            model.SubmitCommand();
+            Assert.True(model.IsTypedRefused);
+        }
+
+        private static void Type(UIElement target, string text) =>
+            target.RaiseEvent(
+                new TextCompositionEventArgs(
+                    Keyboard.PrimaryDevice,
+                    new TextComposition(InputManager.Current, target, text)
+                )
+                {
+                    RoutedEvent = UIElement.PreviewTextInputEvent,
+                }
+            );
+
+        /// <summary>A line stretched at its end, the cursor at (160, 0), on a thread of its own.</summary>
+        private static void OnStretch(Action<MainViewModel> test)
+        {
+            Exception failure = null;
+            var thread = WpfTestSync.NewThread(() =>
+            {
+                try
+                {
+                    _ = PackUriHelper.UriSchemePack;
+
+                    using (var folder = new TestFolder())
+                    {
+                        MainViewModel model = Drawing(folder, out string line, out _, out _);
+                        Stretch(model, line, 1, 2, 160, 0);
+                        test(model);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            WpfTestSync.JoinOrFail(thread);
+
+            if (failure != null)
+            {
+                throw new InvalidOperationException("The STA thread failed.", failure);
+            }
+        }
+
+        /// <summary>The workspace in a window of messages, never shown, which gives it a keyboard to hold focus.</summary>
+        private static HwndSource Host(CadWorkspace workspace)
+        {
+            var source = new HwndSource(
+                new HwndSourceParameters("W1 review")
+                {
+                    Width = 1200,
+                    Height = 800,
+                    WindowStyle = 0,
+                    ParentWindow = new IntPtr(-3),
+                }
+            );
+            source.RootVisual = workspace;
+            workspace.Measure(new Size(1200, 800));
+            workspace.Arrange(new Rect(0, 0, 1200, 800));
+            workspace.UpdateLayout();
+            return source;
         }
     }
 }
