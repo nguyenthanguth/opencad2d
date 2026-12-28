@@ -174,6 +174,12 @@ namespace OpenCAD2D
 
             _trackPoints.Clear();
 
+            // The point is LASTPOINT, unless a routine's ssget asks (AutoCAD 2021, c52).
+            if (!ProgramSelects)
+            {
+                SetLastPoint(new GeoPoint3(point.X, point.Y, CadCommands.DrawingElevation(this)));
+            }
+
             if (_lispFeeding && !auto)
             {
                 RememberPoint(point);

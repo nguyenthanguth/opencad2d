@@ -332,7 +332,9 @@ namespace OpenCAD2D.UnitTest
 
             string[] first = Written(session, "5,9");
             Assert.Equal(new[] { "1 found", "1 was on a locked layer." }, first.Skip(first.Length - 2));
-            Assert.Equal("1 found, 1 total", Found(session, "5,0"));
+            // SCALETEXT, JUSTIFYTEXT and DIMDISASSOCIATE take no line: AutoCAD 2021 (ss3 lk2) "0 found, 0 total".
+            bool noLine = command is "SCALETEXT" or "JUSTIFYTEXT" or "DIMDISASSOCIATE";
+            Assert.Equal(noLine ? "0 found, 0 total" : "1 found, 1 total", Found(session, "5,0"));
         }
 
         [Theory]

@@ -40,6 +40,14 @@ namespace OpenCAD2D.Lisp
             CadDocument document = session.Document;
             RejectInvalidNegativeGroups(given);
 
+            // What entget adds to a BLOCK_RECORD, the block's beginning and its references, is the drawing's: entmod leaves it.
+            if (item.Type == "BLOCK_RECORD")
+            {
+                given = given
+                    .Where(p => p.Key != 360 && p.Key != 331 && !(p.Key == 102 && p.Value is "{BLKREFS" or "}"))
+                    .ToList();
+            }
+
             if (!TryXdata(lisp, document, given, out XdataChange xdata))
             {
                 return null;

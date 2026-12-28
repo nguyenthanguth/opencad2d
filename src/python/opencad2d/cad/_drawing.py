@@ -683,7 +683,9 @@ class Staging:
             return
         # The units of the drawing the linetype goes into, as LINETYPE takes acad.lin or acadiso.lin by MEASUREMENT.
         self.database.Measurement = _dxf.DxfMeasurementValue(int(self._backend.get_variable("MEASUREMENT")))
-        if spec.file is None:
+        if spec.file in ("acad.lin", "acadiso.lin"):
+            self.database.Measurement = _dxf.DxfMeasurementValue(1 if spec.file == "acadiso.lin" else 0)
+        if spec.file is None or spec.file in ("acad.lin", "acadiso.lin"):
             for found in _cad.CadLinetypeFile.BuiltIn:
                 if str(found.Name).upper() == spec.name.upper():
                     _cad.CadLinetypes.Add(self.database, found)
@@ -1224,6 +1226,12 @@ class Linetypes(_Records[str]):
             if not found:
                 raise ValueError(f"The linetype {name!r} is not in the built-in set {_cad.CadLinetypeFile.BuiltInName}.")
             spelled, path = found[0], None
+        elif os.path.basename(file).lower() in ("acad.lin", "acadiso.lin") and not os.path.isfile(file):
+            # AutoCAD's two files, which do not ship here: the built-in set in the file's own units.
+            found = [str(d.Name) for d in _cad.CadLinetypeFile.BuiltIn if str(d.Name).upper() == name.strip().upper()]
+            if not found:
+                raise ValueError(f"The linetype {name!r} is not in the file {file}.")
+            spelled, path = found[0], os.path.basename(file).lower()
         else:
             path = os.path.abspath(file)
             found = [

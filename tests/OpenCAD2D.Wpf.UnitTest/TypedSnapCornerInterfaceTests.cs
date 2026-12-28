@@ -64,8 +64,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("END");
             model.Execute("60,1");
 
-            Assert.Equal(100.0, model.Session.LastPoint.X, 9);
+            Assert.Equal(100.0, model.Session.Prompt.Band.Points[0].X, 9);
             Assert.StartsWith("Specify opposite corner", model.Prompt);
+
+            // The corner is no LASTPOINT: AutoCAD 2021 leaves it at W, C, BOX, F, WP and CP.
+            Assert.Equal(0.0, model.Session.LastPoint.X, 9);
         }
 
         [Fact]
@@ -113,7 +116,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("W 1");
 
             Assert.StartsWith("Specify opposite corner", model.Prompt);
-            Assert.Equal(1.0, model.Session.LastPoint.X, 9);
+            Assert.Equal(1.0, model.Session.Prompt.Band.Points[0].X, 9);
         }
 
         [Fact]
