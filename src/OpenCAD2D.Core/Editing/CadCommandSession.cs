@@ -1323,11 +1323,12 @@ namespace OpenCAD2D
                     RememberPoint(point);
 
                     // And LASTPOINT, at a command's selection or its pick of one object, not at a routine's ssget or entsel
-                    // (AutoCAD 2021, c52). The corners of a window or polygon an option asks set nothing.
+                    // (AutoCAD 2021, c52). The corners of a window or polygon an option asks set nothing. CAL reads LASTPOINT at
+                    // its picks: per and tan reach from it.
                     if (
                         Prompt.Kind == CadPromptKind.Selection
                             ? !ProgramSelects
-                            : !ReferenceEquals(Prompt, _lispAskPrompt)
+                            : !ReferenceEquals(Prompt, _lispAskPrompt) && Current?.Name != "CAL"
                     )
                     {
                         SetLastPoint(new GeoPoint3(point.X, point.Y, CadCommands.DrawingElevation(this)));

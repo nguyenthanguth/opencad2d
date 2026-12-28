@@ -48556,6 +48556,16 @@
             <param name="words">The words as the file holds them.</param>
             <param name="decode">Reads them as the drawing's text.</param>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgMTextSize.ShownTitle">
+            <summary>
+            What is kept of a table of a DWG before R2010 whose record says its title is shown (bit 1 of its overrides, of value
+            0): AutoCAD 2021 shows the title of such a DWG over a table style that leaves titles out, and no DXF holds that, as
+            AutoCAD's own DXF of the drawing, opened, leaves it out.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dwg.DwgMTextSize.TitleShown">
+            <summary>Whether the entry is <see cref="M:GeometryHelper.Dwg.DwgMTextSize.ShownTitle"/>'s, of a table and of no MTEXT.</summary>
+        </member>
         <member name="P:GeometryHelper.Dwg.DwgMTextSize.ExtentsHeight">
             <summary>The height of the words, group 43.</summary>
         </member>
@@ -48896,6 +48906,9 @@
         </member>
         <member name="P:GeometryHelper.Dwg.DwgObject.TextExtents">
             <summary>Of an MTEXT: the height and the width of the extents of its text, then its width, height of letters and defined height; null for another type.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dwg.DwgObject.ShowsTitle">
+            <summary>Of an ACAD_TABLE before R2010: whether its record says its title is shown.</summary>
         </member>
         <member name="P:GeometryHelper.Dwg.DwgObject.Annotation">
             <summary>Of a LEADER: the handle of its annotation; 0 for none.</summary>
@@ -51070,6 +51083,9 @@
             An ACAD_TABLE from R2010: its block reference, a version and two values of no known use, its content made of the
             groups of R2007, its direction, no break data and one range of rows.
             </summary>
+        </member>
+        <member name="P:GeometryHelper.Dwg.DwgObjectWriter.ShowsTitle">
+            <summary>Whether the table of the record is one of a DWG that showed its title (<see cref="M:GeometryHelper.Dwg.DwgMTextSize.ShownTitle"/>).</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.LeftOutByStyle(System.UInt64)">
             <summary>Whether a table style leaves the title (its second 280) and the header (281) out.</summary>
@@ -61600,6 +61616,13 @@
             <param name="target">The number of the version it is saved in, as 1015.</param>
             <param name="dwg">Whether a DWG is written. A DXF keeps its true colours, which AutoCAD reads in one of R2000 and
             does not read from the data; a gradient, which it throws the whole DXF away for, becomes data.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.WithColumnsInRecords(GeometryHelper.Dxf.DxfFile,System.Int32)">
+            <summary>
+            The file as it goes to a version before R2018 where an annotative MTEXT has its columns in its contexts alone: a copy
+            whose records hold those of the scale shown, which the conversion then writes as AutoCAD 2021 does, in the extended
+            data of ACAD and an MTEXT for each column after the first. Null where there is none, the file then saved as it stands.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.WithoutRuns(GeometryHelper.Dxf.DxfDBObject,System.Func{System.String,System.Boolean})">
             <summary>
@@ -78956,6 +78979,12 @@
             handles of the objects its loops follow (its 330s after its own marker), for a copy whose boundary comes with it.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ShowsTitle(GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            Whether a table shows its title over a table style that leaves titles out: one of a DWG of AutoCAD 2000 to 2007 whose
+            record says so (<see cref="M:GeometryHelper.Dwg.DwgMTextSize.ShownTitle"/>), or a copy of one. No DXF holds it.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.TextOf(GeometryHelper.Dxf.DxfItem,System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.String)">
             <summary>
             A TEXT made of an MTEXT of this file, not in a file, as the MTEXT's copies are held: the MTEXT's common groups, its
@@ -83606,6 +83635,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfItem.CopiedHistory">
             <summary>The history a copy in no file of a 3DSOLID carries of its original, until it is added to a drawing; null for none.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfItem.ShowsTitle">
+            <summary>Of a copy of a table that shows its title over its style (<see cref="M:GeometryHelper.Dxf.DxfFile.ShowsTitle(GeometryHelper.Dxf.DxfItem)"/>).</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfItem.CopiedContexts">
             <summary>
@@ -102700,6 +102732,9 @@
             <c>_END</c>, with <c>ACAD_MTEXT_DEFINED_HEIGHT</c>; the other form, where the record has it, taken out. An MTEXT of no
             columns given some has one column as wide as its <see cref="P:GeometryHelper.Dxf.DxfMText.Width"/>, with no gutter, of auto height where they are
             dynamic; <see cref="M:GeometryHelper.Dxf.DxfMText.SetStaticColumns(System.Double,System.Double,System.Int32)"/> and <see cref="M:GeometryHelper.Dxf.DxfMText.SetDynamicColumns(System.Double,System.Double,System.Boolean)"/> give the rest at once.
+            An annotative MTEXT's columns, this and the members below, are those of the context it is shown at, as AutoCAD 2021
+            keeps them: three 60 wide at 1:1 can be two 70 wide at 1:2. They are read from the context and set there, its
+            record given no embedded object of its own.
             <see cref="F:GeometryHelper.Dxf.DxfColumnType.NoColumns"/> takes the columns out, the linked MTEXTs of the columns of a file before R2018
             (<c>ACAD_MTEXT_COLUMNS</c>) left as MTEXTs of their own, their words where they stand.
             </value>
@@ -103153,6 +103188,31 @@
             auto height, 74 reversed, 44 width, 45 gutter, 46 each height), else those of its extended data of ACAD between
             ACAD_MTEXT_COLUMN_INFO_BEGIN and _END, written there as a 1070 naming the code (75 type, 76 count, 79 auto height, 78
             reversed, 48 width, 49 gutter, 50 the count of heights) and the value after it, as ezdxf reads them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.ContextColumnsToBe">
+            <summary>
+            The columns groups of a context made of the MTEXT, after its 43, and its height of columns (41): 0 and a 71 of 0
+            where it is in none, as AutoCAD 2021 writes them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.KeepContextColumns(GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            Gives an MTEXT about to be taken out of annotation the columns of its default context in its record, where the
+            record holds none, so that they stay.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfMText.HasColumnsInContextAlone">
+            <summary>
+            Whether the MTEXT has columns, of its default context, that its record holds in no form. Not where the context shown
+            is another: the record's sizes are the default's, and the conversion would give it the width of the other's column,
+            which AutoCAD 2021 then showed at the default scale.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.PutColumnsInRecord">
+            <summary>
+            Gives the record of a copy about to be converted to an older version the columns it shows, in the embedded object the
+            conversion reads; the contexts are left as they are.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMText.CheckColumnsWritable">
@@ -111120,6 +111180,9 @@
             out (<see cref="P:GeometryHelper.Dxf.DxfTableStyle.IsTitleSuppressed"/>), as AutoCAD 2021 reads a table: one of no flag of its own in a
             style that leaves the title out was read with its first row the header (<c>_HEADER</c>) and the rest data, and one
             of its own <c>280 0</c> the same. False where neither leaves it out.
+            But a table of a DWG of AutoCAD 2000 to 2007 whose record says its title is shown shows it over such a style, as
+            AutoCAD 2021 shows it, and a copy of the table does; no DXF holds that, so the drawing read from a DXF of it leaves
+            it out again, as AutoCAD's own DXF of it does.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTable.IsHeaderSuppressed">
