@@ -4,6 +4,24 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A network share that no longer answers holds a command 3 seconds and a window half a second, not the 20 or so
+that Windows takes to give up: QNEW and NEW and their template, -LINETYPE Load, plot style tables, GETFILED's starting
+folder, a file dropped on APPLOAD, external references, the Sheet Set Manager and its dialogs, drawings on another server
+than their sheet set, and the list of a drawing's folder. What cannot be looked at is said, as "The server
+\\\\plans\\drawings has not answered yet."; run the command again once the share is back. A share that is slow but alive is
+waited for, up to 3 seconds by a command.
+
+**CHANGED.** GCTANGENT of two segments, or a segment and an arc, that do not touch moves what AutoCAD 2021 moves: the
+object picked second goes as it is (a line along its normal, an arc or circle along the line of centres), and of two
+neighbouring segments of a polyline the one picked first keeps its place, the vertex they share going to the point where
+they touch. Neighbouring segments were refused before, and others could jump to the far side.
+
+**CHANGED.** Esc stops EXPLODE, XPLODE, BURST, JOIN, JUSTIFYTEXT and PEDIT (Join, Width and its other options, and the conversion of lines
+to polylines): the drawing is as before the command, with nothing to undo.
+
+**FIXED.** Esc while an old drawing with no handles is opened is heard at once: a drawing of 1 000 000 lines of R12 could
+go on for 2 seconds more.
+
 **FIXED.** The cursor over a solid, a solid hatch or a gradient no longer fades or hides the words drawn over it: the
 outline is ringed and the area left as drawn; one so large that no edge of it is in the view is washed with its colour at
 half strength. A wipeout's ring is as heavy as a line's.

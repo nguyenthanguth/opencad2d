@@ -540,6 +540,13 @@ that MOVE takes it along as in AutoCAD; `entget` and a save then show the
 flag, which AutoCAD leaves out. A drawing of 5 000 such linear dimensions opens in about 2.5 s on .NET Framework 4.8 and 1.2 s on .NET 10, against
 0.45 s and 0.3 s with their pictures.
 
+A network share that no longer answers is not waited for the 20 seconds or so Windows takes to give up. The server is
+asked on a thread of its own: a menu or a dialog waits half a second for it, a command that reads a file 3 seconds, and
+what lies on it then counts as absent, said as "The server \\\\plans\\drawings has not answered yet." This goes for QNEW's
+and NEW's template, -LINETYPE Load, plot style tables, GETFILED's starting folder, files dropped on APPLOAD, external
+references, sheet sets and their drawings, and the list of a drawing's folder. While the server is silent no second
+question is sent; a server that answers, however late, is asked again after 10 seconds.
+
 ## Drawings in use and read-only drawings
 
 A drawing open in the app's window is held as AutoCAD 2021 holds one: others may read the file but not write it, and
@@ -612,6 +619,7 @@ greys the bar, and the panel goes when the work has ended, after half a second a
 | Work | Esc leaves |
 |---|---|
 | OVERKILL, PURGE, DATAEXTRACTION | the drawing as before; no edit |
+| EXPLODE, XPLODE, BURST, JOIN, JUSTIFYTEXT, PEDIT | the drawing as before; no edit |
 | HATCH, -HATCH, BOUNDARY and SUPERHATCH, while the boundary of a picked point is traced | nothing made |
 | REGEN | the drawing drawn as before |
 | AUDIT, RECOVER | the drawing, undo and redo as before; a stopped RECOVER opens nothing. Both show their percent; an AUDIT that has begun to fix is taken back once it has ended |

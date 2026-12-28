@@ -2976,7 +2976,17 @@ namespace OpenCAD2D
             if (beforeFilter != null)
             {
                 deferredFilter = handles;
-                handles = Prompt.FilterFound(new List<string>(handles));
+
+                try
+                {
+                    handles = Prompt.FilterFound(new List<string>(handles));
+                }
+                catch (OperationCanceledException exception)
+                {
+                    // A filter that works each object out, as EXPLODE's, heard Esc: the command ends here.
+                    Fail(exception);
+                    return true;
+                }
             }
 
             // The one pick or window of ssget with :S ends the selection, and it writes neither "found" nor the end; an object the

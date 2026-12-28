@@ -148,7 +148,7 @@ namespace OpenCAD2D
             {
                 try
                 {
-                    if (Directory.Exists(folder))
+                    if (CadShareProbe.Shared.Answers(folder, CadShareProbe.CommandWait) && Directory.Exists(folder))
                     {
                         names.AddRange(
                             Directory
@@ -203,7 +203,10 @@ namespace OpenCAD2D
 
             if (IsFullPath(name))
             {
-                CadPlotStyleSheet there = File.Exists(name) ? Read(name) : null;
+                CadPlotStyleSheet there =
+                    CadShareProbe.Shared.Answers(name, CadShareProbe.CommandWait) && File.Exists(name)
+                        ? Read(name)
+                        : null;
 
                 if (there != null)
                 {
@@ -218,7 +221,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (!string.IsNullOrWhiteSpace(folder))
+            if (!string.IsNullOrWhiteSpace(folder) && CadShareProbe.Shared.Answers(folder, CadShareProbe.CommandWait))
             {
                 try
                 {

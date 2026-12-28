@@ -4799,10 +4799,13 @@ GCEQUAL of two lines fixed whole is added, their ends running along them, and so
 their points; of lines fixed at their ends GCEQUAL adds nothing. GCCOINCIDENT of two points moves a second line or arc that
 nothing but GCHORIZONTAL or GCVERTICAL holds bodily to the first point, and of a polyline the segment picked (at a vertex,
 the one that starts there), as AutoCAD 2021 does. GCTANGENT takes lines, circles, arcs and
-ellipses and arc segments of polylines. Two segments of one polyline, one an arc, are taken where
-they touch already, as the two corners of a rounded corner do; where they do not touch so, the constraint is refused
-(AutoCAD moves them). With a line or an ellipse it moves the second object picked as it is, the first where the
-second is fixed, a line along its normal, where no other constraint ties it. GCEQUAL keeps the start of a polyline segment
+ellipses and arc segments of polylines. Where the two do not touch, GCTANGENT moves the second object picked as it is,
+the first where the second is fixed whole, and only where no other constraint ties it (level, upright and a radius stay
+as they are): a line along its normal, an arc or circle along the line of centres. Of two neighbouring segments of a
+polyline the one picked first keeps its line, or its centre, radius and far end, and the vertex they share goes to the
+point where they touch: of (100, 0) bulge 0.5, (140, 30), (170, 30), picked arc then line, the line goes up to y = 61.25,
+the vertex to (108.75, 61.25) and the bulge to 1.153. A line after such an arc, its far end fixed, turns about that end.
+Two segments that touch already, as the two corners of a rounded corner do, are taken as they stand. GCEQUAL keeps the start of a polyline segment
 picked second and runs its end along it. GCTANGENT keeps the radius of every circle and arc and moves the free
 object, the second picked, or the first where the second is fixed: beside a circle of radius 20 fixed at (0, 0), one of
 radius 30 at (100, 0) moves to (50, 0). GCEQUAL of polyline segments fixed whole slides one vertex of the second along

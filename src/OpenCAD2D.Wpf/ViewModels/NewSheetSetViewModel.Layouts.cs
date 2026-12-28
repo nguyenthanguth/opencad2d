@@ -56,6 +56,11 @@ namespace OpenCAD2D.Wpf
                 return Say("\"" + folder + "\" is not the path of a folder.");
             }
 
+            if (!CadShareProbe.Shared.Answers(full))
+            {
+                return Say(CadShareProbe.Shared.NotAnswered(full));
+            }
+
             if (!Directory.Exists(full))
             {
                 return Say("The folder " + full + " is not there.");

@@ -50,7 +50,9 @@ namespace OpenCAD2D
             {
                 if (Path.IsPathRooted(name))
                 {
-                    return File.Exists(name) ? Path.GetFullPath(name) : null;
+                    return CadShareProbe.Shared.Answers(name, CadShareProbe.CommandWait) && File.Exists(name)
+                        ? Path.GetFullPath(name)
+                        : null;
                 }
 
                 kind = KindOf(name);
@@ -73,7 +75,7 @@ namespace OpenCAD2D
                 {
                     string path = Path.Combine(folder, name);
 
-                    if (File.Exists(path))
+                    if (CadShareProbe.Shared.Answers(path, CadShareProbe.CommandWait) && File.Exists(path))
                     {
                         return Path.GetFullPath(path);
                     }

@@ -67,9 +67,15 @@ namespace OpenCAD2D
             var planned = new List<CadEditRecord>();
             var moves = new List<KeyValuePair<string, Action<DxfEntity>>>();
 
+            // Esc stops it from here on: nothing is written before the one edit, which takes itself back.
+            using CadProgressMeter meter = c.LongWork("Justifying text");
+            meter.SetLimit(texts.Count);
+
             // Every box is measured before any text moves.
             foreach (string handle in texts)
             {
+                meter.ThrowIfCancelled();
+                meter.MeterProgress();
                 DxfEntity entity = c.Document.FindEntity(handle);
 
                 // An annotative text is not aligned or fitted, so it has no change to record.
@@ -106,16 +112,23 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Apply(planned, s =>
+            CadEditResult applied = c.Apply(planned, s =>
             {
                 foreach (KeyValuePair<string, Action<DxfEntity>> move in moves)
                 {
+                    meter.ThrowIfCancelled();
+
                     if (!s.IsHandled(move.Key))
                     {
                         move.Value(s.Document.FindEntity(move.Key));
                     }
                 }
             });
+
+            if (!applied.Succeeded)
+            {
+                meter.Token.ThrowIfCancellationRequested();
+            }
         }
     }
 }

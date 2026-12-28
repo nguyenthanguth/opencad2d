@@ -164,7 +164,10 @@ namespace OpenCAD2D
 
             // Converted from R12 the drawing has a header: whether the file had one is told now.
             bool headerless = !database.File.HasHeader;
-            DxfDatabase read = CadR12.AsCurrent(database, stop);
+            // The library looks at the token between its passes, which of 1 000 000 lines take up to 1.5 s.
+            DxfDatabase read = database.IsR12
+                ? CadDocument.StoppedAtOnce(() => CadR12.AsCurrent(database, stop), stop)
+                : database;
 
             if (headerless)
             {
