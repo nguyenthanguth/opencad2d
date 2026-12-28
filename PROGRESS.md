@@ -3,415 +3,63 @@
 The work list of OpenCAD2D: the 2D CAD app that works like AutoCAD 2021, with AutoLISP, Python, plugins and Remote,
 split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in November 2026.
 
-- `[x]` done; `[ ]` to do; `(running)` an agent is on it now.
+- `[x]` done; `[ ]` to do; `(running)` an agent is on it now. A bundle has a coder and then another agent's review, goes into an
+  integration (`int169`) and from there, after the whole check, into main. C bundles are the app's, G bundles GeometryHelper's.
 - The maintainer adds, removes or reorders items; the lead takes the next open item from the top, ticks it when it is
   merged, and writes here what it leaves behind.
-- If work stops (a usage limit, a crash), the next session reads this file first and carries on from the first open
-  item. Every step says how it is checked.
-- Finished work is summarised under "Done" and then dropped. The full list, with every step, decision and number, is in
-  the history: `git show 77911ee4:PROGRESS.md` is the last long version (trimmed 2026-12-14), `3e44ef92` the one before, `cf1018c6` the one
-  before, GeometryHelper `ddf1ff27` the one before the split.
+- If work stops (a usage limit, a crash), the next session reads this file first and carries on from the first open item.
+- Finished work is summed up under "Done". Every step, decision and number is in the history: `git show 54b563287:PROGRESS.md` is the
+  last long version (242 of 261 items done; shortened 2026-12-28), `77911ee4` the one before (2026-12-14), then `3e44ef92` and
+  `cf1018c6`, GeometryHelper `ddf1ff27` before the split.
 
 ## Open
 
-- 2026-12-14 evening batch (restart-prompt-2026-12-14; int49 merged to main after F3INT49A all green: unit 23652, wpf 5401, plugins 174+135, remote 528, pystubs 77, mcp 922, python 1899 x2):
-  - [x] hov1 mouse-hover lag on the S51 parking plan: highlight dots written straight into the picture (clip set once),
-        tile path too, PREVIEWFILTER as AutoCAD 2021 (default 3); far view 23 -> 6 ms avg, closer 166 -> 16 ms (int49).
-  - [x] ghm3 GeometryHelper GH-20 other sites: Merge3.Polylines/ConsecutivePolylines, solids (Extrude, Cylinder, Sweep,
-        Revolve, Pipe, sweeps along arcs), Lengthen fixed; Corner2 not affected; Boolean3.Flat kept (design). GH main
-        2bee3e8f (verify green), Lib in int49.
-  - [x] ghm4 GeometryHelper R12 save names the arrowhead blocks of dimension styles and dimension overrides as the
-        blocks are cleaned (GH main 7ecd06d0, verify green, Lib in int49).
-  - [x] ghm5 GeometryHelper fb-12-13 DXF Mediums G1-05, G1-06, G1-08, G1-15, G1-19, G1-20, G1-21 fixed, G1-04 documented (GH a95bfbd5, Lib in int49).
-  - [x] ghm6 (int54, GH ec2c57cf) GeometryHelper: 2D polyline elevation as AutoCAD (header 30 or 0), the remaining raw handle compares, DIMASSOC 332 path, audit report of a skipped repair.
-  - [x] GripStretchPreviewSpeedTests best of 25 moves (int49).
-  - [x] fl3 OleMetafileSizeTests.ManyMetafilesAskedForTogether counts busy pool threads of the whole process (red under load in F3INT50A, alone green 3x): assert the rise over a baseline (int51).
-  - [x] vpd1 SVG/EPS/WMF plots of a layout leave out what viewports show (frame and model): done in int53
-        (shares the viewport dash code of the canvas, to move to Core).
-  - [x] aud2 audit, design first: IME in the MTEXT editor, file tabs (F-16), long work with Esc (F1-15), the Start tab (U3-02), UX-01 (int162: UIC, UID). To be tried by the maintainer with Telex and Unikey.
-  - aud2 fix packages from verify/claude-commands.md (5 real Highs of 46; order by value):
-    - [x] cmd1 realtime PAN and ZOOM (BUG-01 the maintainer's report, BUG-02), right-click menu per board CanvasMenuRealtime, Command menu Zoom realtime (int50; F3INT50A green but the OLE pool-thread test under load, alone 3x green).
-    - [x] hi2 F-01 objects drawn during REFEDIT kept, D1-01 file commands from LISP/scripts/programs on the command line, D3-12 -INSERT finds drawing files (int51).
-    - [x] hi3 BUG-25 BREAK closed polyline/spline, BUG-11/12 LAYOFF/LAYFRZ and EXPLODE in xrefs (nested too), F-03 HATCH hover, F-04 DIMBREAK (int52).
-    - [x] hi4 WPF-02 Layer manager current layer, F07 MCP handle, LP-11 VPMAX clipped viewport (int52).
-    - [x] hi5 LP-19 named paper size for Windows printing, LP-01 CTB/STB lineweight index 1-based as AutoCAD (int53, BREAKING index meaning).
-    - [x] vpd1 viewports drawn in SVGOUT/PSOUT/WMFOUT with clips and per-viewport dashes (int53).
-    - [x] crs1 save/switch/close robustness E4-02, E4-06, E4-14, E4-10, E4-07 (int53).
-    - [x] hi6 F-18 DIM on polyline segments, BUG-03 TRIM self-crossing, BUG-24 FILLET non-coplanar (int54).
-    - [x] cmd3 HATCH hover: boundary graph once per view (F-03 High), DIMBREAK culling (F-04): done in hi3 (e0840c290, int52).
-    - [x] cmd4 layer picks in xrefs: LAYOFF/LAYFRZ (BUG-11 High), BUG-12 messages done in hi3 (int52); BUG-28 NOT REPRODUCED in cmd45 (the tile already toggles; Wpf tile test, int61).
-    - [x] cmd5 DIM on polyline segments (F-18 done in hi6, int54); F-12 picked included angle 0..360 for ARC/PLINE (cmd45, int61); cmd45 also: TRIM stops a polyline (light and heavy) at its own corners as AutoCAD, straight-run vertices no boundary. Parked: AutoCAD quirks (first-half erase on straight runs, closed LW first vertex in a run left untouched), Ctrl + picked included angle (GUI).
-    - [x] cmd6 (int55; OSMODE 0 with no window) prompts: BUG-26/U-09 re-ask on Enter, BUG-17, BUG-14, F-11, BUG-21.
-    - [x] cmd7 (int55) blocks/attributes/tables: F-07, F-08, U-04, F-02, F-01 (U-03 dropped: stays 1 as AutoCAD).
-    - [x] cmd8 (int56) hatch/boundary commands: F-06, F-19, F-22, F-24. Parked: 'HPSCALE inside -HATCH Properties sub-prompt; -BOUNDARY outer+island picks duplicate the island loop; BOUNDARY dialog form still makes each pick at once; -BOUNDARY repeat-pick wording (GUI check).
-    - [x] cmd9 (int57; GH ghm8 UneraseObjects 4f7b8068) OOPS handles (BUG-13), PURGE (BUG-22).
-    - [x] xrl1 (int56) -XREF/XATTACH writes the layer records of nested xrefs (b|WALL) as AutoCAD, so LAYOFF in a nested xref needs no fallback (from hi3); with the hi3 review lows: N1 fallback to the nested reference's own layer, N2 nested xref with no model box, N3 mirrored xref text prefilter, N4 DIMBREAK Multiple crossing dimensions test.
-    - [x] (int65, GH 79b03d95) xrl2 (parked from xrl1): reload removes the xref-dependent layers the new file no longer has (AutoCAD removed nb|ROOFB; we keep it, also top-level); reload of a parent echoes Reload Xref "nb"/"nb" loaded for nested files; LAYOFF fallback three levels deep with layer 0 should take the inherited layer (carrier from LayerInBlock); host block records of nested xrefs (nb 70=36, nested overlay *U1); text in an xref is picked only near its insertion point (needs real text boxes).
-    - [x] olet1 (int59) OleMetafileSizeTests.ManyMetafilesAskedForTogether_WaitWithoutHoldingAThreadEach failed in F3INT55A and F3INT56A (12-20 more pool threads busy, other work settling) though it sits in the speed collection; green alone 3x. Make it robust (measure the pool rise of its own work only, or wait for the pool to settle first).
-    - [x] cmd10 usability (BUG-07 REJECTED by AutoCAD 2021 measurement in cmd10c: AutoCAD refuses TRIM/EXTEND of a hatch too, "Cannot TRIM this object."; parity tests in int60; USE-01 + U-01 done in int57 as cmd10a; USE-02 + U-02 done in int58 as cmd10b; only BUG-07 TRIM of hatches open): USE-01 Layer manager during commands, U-01 in-place MTEXT for MLEADER/DIM, USE-02 TRIM
-          freehand/fence, U-02, BUG-07 TRIM of hatches.
-    - [x] txt2 F-25 DECIDED by the maintainer 2026-12-14 (changed from (a) to AutoCAD): TEXT and MTEXT always take the text
-          style's width factor, as AutoCAD 2021; the global width factor (0.8) no longer overrides it (int51; BREAKING GlobalSettings.WidthFactor removed).
-  - e4 crash/data-loss packages (verify/claude-e4.md: 34 confirmed, 8 High):
-    - [x] crs1 save/switch/close robustness: E4-02, E4-06, E4-14 (save half), E4-10, E4-07 (int53).
-    - [x] crs2 (crs23, int54) Esc interrupts AutoLISP (E4-01 High: (while T 1) freezes the app).
-    - [x] crs3 (crs23, int54) block cycles hang opening/drawing (E4-15 High).
-    - [x] ghm7 (int58, GH a7d4ee7f) GeometryHelper AUDIT reports and fixes self-referencing blocks as AutoCAD 2021 ("Blocks are self referencing", "Block \"A\" references block \"A\"", deletes the reference), then RECOVER/AUDIT in the app (from crs23).
-    - [x] crs4 (int55; + E4-09) isolate faults of other code: E4-04 (plugin Changed handler), E4-13, E4-40, E4-11+E4-39, E4-05.
-    - [x] crs5 (int60) Remote/tool-run/OLE state: E4-37 undo groups per connection closed on disconnect (runs too), E4-12 blackboard refuses enames as AutoCAD, run open/new/activate/commit refused while a dialog is up; E4-09 was done in crs4; publish question at exit not reproduced (pin test).
-    - [x] crs6 (int62) undo bookkeeping: E4-17, E4-19, E4-03, E4-16, E4-20, E4-35, E4-34 (+SKETCH), E4-32 (+REFCLOSE, -ARRAYCLOSE) fixed; E4-33 fixed by cmd9; U06/BUG-17 done in cmd6; LAYISO undo as AutoCAD.
-    - [x] (int63) crs7 low input and API guards: E4-21 wildcard star collapse + 1 s timeout (no match), E4-24..27 non-finite input guards, E4-23 refusal, E4-28..31 API guards, E4-U01 trim in BEDIT; E4-22 and E4-U08 not faults (AutoCAD measured). Follow-up crs8: AutoCAD 1E100 input limit.
-    - [x] (int66) crs8 AutoCAD 1E100 input limit (rewrite 9 old tests).
-    - [x] (int64) mcp7 ui-mcp package 7: F08 add_insert attributes, F09 effective block name, F10 edit_text rotation and end spaces, F11, F12, F13 stretch window (C when flat), F27 attribute layer 0, F33 (F07 done hi4).
-    - [x] (int66) rem8 ui-mcp package 8: F06, F02, F15, F01, F03, F16 (F05 done crs5).
-    - [x] (int66) mcp9 ui-mcp package 9: U01 subset (set_current_dimension_style, edit_table, set_page_setup), U06, U02, U03, U04, U12.
-    - [x] (int66) lay9 LAYISO froze the app ~25 s on a 355-layer drawing (maintainer 2026-12-15): one edit for all layers (21.3 s -> 0.54 s); lay10 -LAYER wildcard + Layer Manager multi-select in one edit, LAYISO default Vpfreeze as AutoCAD.
-    - [x] (int65) xrl2 + GeometryHelper bulk layer erase (GH 79b03d95); cif1 LispCommandLineTests in LispSerial (CI race).
-    - [x] rem9 F16 follow-up (int102): style/linetype names on a read object resolved on demand via GeometryHelper MissingNameResolver (no eager merge).
-    - [x] rem10 F15 savepoint cost (int103): undo marks pack the drawing at mark time; run_plan 100 steps 502-535 -> 51-55 ms, no leak.
-    - [x] (int67) und1 undo kept the whole drawing per command (185 MB save + pack): 100 layer edits 30-35 s -> 11.4 s.
-    - [x] (int68) pfs1 speed audit: Int snap Z cache kept across edits (first snap 8.2-9.3 s -> 84-161 ms), AddApparent nearest pairs first (2.9 s -> 10-23 ms), circle-circle false point.
-    - [x] (int69, GH main d7c2647f) pfa1 layer name index (GH ghli1 d163a269): SELECTALL/SELECTSIMILAR 61 s -> 0.2 s, PURGE dialog 295 -> 6.3 s.
-    - [x] (int70) pfq1: undo kept-layouts leak (OOM), JOIN Space, MEASUREGEOM 60 s, ribbon PROPOBJLIMIT, layer state save rebuild.
-    - [x] (int71) cif2: two installs of one tool no longer collide (the work folder is settled under the folder lock).
-    - [x] (int71) pfe1: ERASE 1 000 of 309 000 23.5 s -> 0.69 s, -WBLOCK 20 -> 10 s, MVIEW layout 2.6 s -> 4 ms.
-    - [x] (int72) pfn1: big block grip drag 5.6 s -> under 1 ms per step; attribute grip 160-270 -> 28-32 ms.
-    - [x] (int73) pff1: HATCH/BOUNDARY pick on a large plan 23-27 s -> 0.6-1.5 s, shop drawing 22-27 s -> 1.2-1.8 s (GeometryHelper 2dedf538).
-    - [ ] (parked after 3 rounds) pfr1: TRIM/EXTEND with big blocks; branches fix3/pfr1 + GH fix/ghpg1 kept (ps EXTEND hover 2.4 -> 5.8 s, memo thrash).
-    - [x] int74 pse1 (main): Properties 1 000 dims 107.7 -> 4.5 s, DIMEDIT 100 12 -> 1.9 s.
-    - [x] int75 pfw1 (main): LAYWALK Purge 20 layers 19.5 -> 1.17 s, one undo step as AutoCAD.
-    - [x] int76 (main): pse2 per-change listeners, CHANGE 250 4.3 s -> 0.2 s, QDIM 500 20 s -> 4-6 s, SPELL 100 2.3 -> 1.0 s; pfm1 render worker frees the closed drawing (672 -> 8 MB).
-    - [x] int77 (main): pfz1 HATCH/BOUNDARY read heights within the tolerance of nought as the floor (GeometryHelper f2a23bba); pfl1 lasso preview fast on heavy drawings.
-    - [x] int78 (main): phd1 -HATCH separate hatches draw order 13.0 -> 0.20 s; pfs2 snap on heavy blocks (Int 30.6 s -> 0.2 ms, GCE 5-10 s -> 0.6 s cold, Insertion 0.6-1.4 s -> 40-147 ms, every MINSERT cell); pan1 CANNOSCALE autoscale per block (465 -> 72 ms synthetic).
-    - [x] int79 (main): pte1 GROUP/UNGROUP/data links keep the display (S51 frame 4-6 s -> 0 ms); pvl1 VPLAYER one edit (160 changes 0.87 s -> 1 change 0.155 s).
-    - [x] int81 (main): pdo1 P-E3 part 2: DRAWORDER/TEXTTOFRONT/-BLOCK keep the display + K draw order in-place patch (S51 3.5-4.6 s, AutoCAD 0.1 s).
-    - [x] (parked) pdo2 drawings with duplicate handles differ from a REGEN: renumbered when a drawing or a template is opened (done, int151 L1, int153 C3)
-    - [x] int80 (main): pst1 STRETCH preview moves whole objects as a ghost (ps big INSERT 563 ms -> 0.00 ms per move).
-    - [x] int82 (main): pcm1 P-E5 Core part: MIRROR/ARRAY dimensions without throw-away copies, OLE copies keep the decoded picture (S42 3.9 s -> 0.12 s), ARRAY box once.
-    - [x] int83 (main): und2 per-edit undo save on DWG-opened drawings: one edit on S51 81.8 -> 0.99 ms, MCP add_line x 200 18.0 s -> 0.31 s (GeometryHelper 90a0cbef).
-    - [x] int84 (main): pxr1 -XREF Unload 78.8 -> 2.45 s, Bind 36.6 -> 7.07 s (one-pass renames and erases, GeometryHelper 963f8fed).
-    - [x] int85 (main): pcg1 P-E5 GeometryHelper part: *D names from the last given, placed-block caches kept, OLE frames written once (COPY 1 000 dimensions 3-4 -> 1.5 s).
-    - [x] int86 (main): pxr2 -XREF Bind/INSERT/WblockCloneObjects keep extension dictionaries (XCLIP), GeometryHelper 7b31d206; ppr1 Properties/QSELECT one-row reader (Color 10 000 1.4 -> 0.5 s).
-    - [x] int87 (main): pfd1 FIND reads each block once (S51 2.9-3.6 s -> 0.31-0.38 s), table Replace All draws once (1.49 -> 0.09 s).
-    - [x] int88 (main): pbp1 Blocks palette / INSERT gallery share one copy and keep pictures; pds1 DIMSTYLE draws again only what reads the style.
-    - [x] int89 (main): pou1 OLE pictures found again after undo/redo (S42 undo 4.6 -> 0.56 s).
-    - [x] int90 (main): ppd1 PDF font subset 1.85 -> 0.76 s and 1 990 -> 135 MB allocated, plot preview pan under 1 ms, printer sheets read once.
-    - [x] int91 (main): prf1 REFEDIT/REFCLOSE draw again only the block's references (S51 2.8 s -> 0.01 s); pgo1 OLE read once + hex decode in one pass (S42 first display 4.9 -> 3.4 s, decode 2.31 -> 0.43 s; GeometryHelper c46fd820).
-    - [x] int92 (main): pz1 IMAGEFRAME/XCLIPFRAME redraw only images and clipped references (0.9-1.1 s -> 11 ms), a PDF of several layouts builds model space once (248 -> 81 MB), DIVIDE 1 000 38-46 -> 9-12 ms, PDF cache keeps 32; pmq1 MTEXT editor arrow key 30 -> 0.5 ms at 10 000 SHX letters, DBLIST 600 195 -> 63 ms. PB-06 (history UpdateLayout) not reproduced and PB-16 (table row relayout) not identical: dropped; PD-11 -LAYOUT SAveas left (rare).
-    - [x] int93 (main): gher1 the first frame after ERASE of an entity the draw order table lists is patched in place (300 000 lines 151-305 -> 7-27 ms; GeometryHelper draw order lineage); Lib GeometryHelper 7516deb0: ghbd1 -XREF Bind clone stage one pass (8.8 -> 3.1 s flat, 4.5 -> 2.6 s nested), ghge1 nested INSERT boxes without writing records (439 -> 187 ms); ghog1 OLE head rewrite already fixed by ghcm1 (7.4 -> 1.4 ms per move). Timing tests CopyAnonymousName/LayerOffXrefText/Pdo1/Pfe1 failed only under load (alone green).
-    - [x] int94 (main): pst2 STRETCH of a clipped viewport as AutoCAD 2021 (viewport alone changes nothing, whole pair keeps the view, boundary moved alone keeps the view); pxr4 copied associative dimensions stay tied on -XREF Bind, -BLOCK, -WBLOCK, INSERT and PASTECLIP, same-drawing copies keep refs to uncopied originals (GeometryHelper 3a94168c). PerChangeListener timing failed under load only.
-    - [x] int95 (main): pds3 entmod/RENAME of a DIMSTYLE draw again only the leaders, tolerances and blocks that read it (AutoCAD: entmod does not redraw dimensions); pcm3 a radius/diameter at its default place with a leader is laid out afresh from its points as AutoCAD (no read-back of its picture): annotative drift +34.62 mm per redraw gone, ARRAY/EXPLODE/MIRROR words right (replaces pcm2, branch kept). Full check all green.
-    - [x] int96 (main): fint1 INT of two curves of one INSERT needs them at one height, as AutoCAD (APPINT otherwise), per-record curve lists with box rejection (34 000 nested refs first snap 0.12-0.14 s, dense grid moves 7-11 ms), MINSERT cells; ftilt1 Geometric Center of a polyline with arcs in a tilted plane = AutoCAD to 6 places.
-    - [x] int97 (main): pxr3 not a fault (the opened DWG's ToText keeps pointers to unread objects, Save drops them; undo is Save-exact), 12 guard tests; tmu1 undo/redo keep $TILEMODE and $PSLTSCALE with the space shown (AutoCAD: TILEMODE and CTAB never disagree), read-ahead reuse kept; pds4 adding/deleting/purging a DIMSTYLE draws again only what reads it (add 207 -> 58-75 ms on 204 000 items).
-    - [x] int98 (main): pds5 an arrowhead block made by DIMBLK/DIMLDRBLK, Properties arrow rows, DIMOVERRIDE, Override or QLEADER draws again an INSERT that names it (anonymous *D pictures ignored); pfz2 HATCH/BOUNDARY take boundary objects at any elevation (AutoCAD projects; a line climbs beyond 1.42E-3 of its run and 0.001), spline control points read once. Full check all green.
-    - [x] int99 (main): pfz3 a refused entity in a block (climbing line, tilted circle/ellipse/polyline) is left out alone, as AutoCAD; pfz4 a spline on no plane or on one line is projected, a planar one off the floor's plane left out (AutoCAD w1-w8); phu1 HATCH/BOUNDARY results at UCS origin Z + ELEVATION, exact loops built on the floor and raised. Timing tests failed only under load (int99 vs main alternating on a quiet machine: 3/3 green both).
-    - [x] int100 (main): ghfit1 (GeometryHelper closed fit right; tests only, GH 74d8e203); psp1 SPLINEDIT Close and MCP make AutoCAD's closed clamped cubic with the seam tangent; psp2 entmake of fit splines ignores group 70 and closes only by a repeated first point, all lists with >= 2 fit points refit; psp3 entmod refits only when fit groups change (file splines kept as they are). PerChangeListener flaky only.
-    - [x] int101 (main): feedback-2026-12-13 leftovers: fb3a CMD-02/07/09/10/11/22/23/25 fixed as AutoCAD (05/06/15/11b not faults; CMD-20 needs a GUI probe); fb3b WPF-02/05, F-02 (pip/venv -I -X utf8, PYTHONPATH/HOME/STARTUP dropped), F-10 (ActiveX ellipse axis swap angles; AutoCAD unmeasured, needs a GUI probe); WPF-04 refuted (ShowDialog already disables). Mcp testhost crashed once in the full check, rerun 1005 green.
-    - [x] int102 (main): fb3c F-01 plugins obey SECURELOAD/TRUSTEDPATHS as AutoCAD (one question per source plugin over its .csproj and .cs files); rem9 Remote names on demand; GeometryHelper 95d3efba (fb3g, MissingNameResolver). Full check green (PyStubs count fixed and rerun).
-    - [x] int103 (main): rem10 undo marks packed at mark time. Full check green but the VlSort timing test under load (green alone 3/3).
-    - [x] int104 (main): f10 ActiveX ellipse radius puts refuse as AutoCAD 2021 (fb3b swap removed); GeometryHelper 7296599b ghsat1 (ACIS vertedge-sys-attrib as AutoCAD). Timing tests Pdo1/PerChangeCost/Pfe1/PerChangeListener failed under load; main fails the same under the same load (A/B).
-    - [x] int105 (main): cmd20 object snap tracking under ORTHO gives the crossing with the ortho axis (AutoCAD 2021 measured by window messages; object snaps still win); upd2 Check for Updates and Download from Share stay centred as they grow (the maintainer's update-window fault). Unit timing tests failed under load only (3 others green alone).
-    - [x] int106 (main): pv1 (PV-01/02/04/09/10: INSERT and grip ROTATE drag under ANGBASE/UCS, no locked-layer ghosts, DRAGMODE, COMMANDPREVIEW and 13 more preview variables as AutoCAD 2021); ui1 (UI-01..05: first start maximised in the work area, palettes on the app's monitor, 22 tall dialogs fit, long questions scroll). Full check green but the PerChangeListener timing flake (green alone 2/2).
-    - [x] int107 (main): sp1 SP-01..03 LISP loops: kept non-space index, narrow records for entmod in blocks/tables and ActiveX adds, tblnext snapshot kept (50 attribute entmods 1.76 s -> 84 ms, 1 000 block-line entmods 56 s -> 0.26 s, 10 000-block tblnext walk 108-230 s -> 0.8-1.3 s); Block Editor cases redrawn. Full check green but the VlSort and PerChangeListener timing flakes (green alone).
-    - [x] int108 (main): ac1 (AC-01 FILLETRAD 0 + GeometryHelper f5fa283a header defaults as AutoCAD, AC-03 XLINE/OFFSET OFFSETDIST, AC-04 next-round prompts, AC-05 Last at polyline prompts, AC-07 Esc in -LAYER, AC-08 TRIM Undo, AC-09 eight variables; programs cancel whole); ac2 (AC-02 every command leaves an undo step, empty when it changed nothing). Full check all green, no flakes.
-    - [x] int109 (main): sp2 SP-04/05/06 named-object edits keep the display (STYLE New 317 ms -> 0, LINETYPE Load 274 -> 0, LAYOUT Rename 271 -> 0, TABLESTYLE Modify 256 -> 4, BSAVE 254 -> 36); tsb1 TABLESTYLE/MLEADERSTYLE Modify apply inside block definitions. Full check all green.
-    - [x] int110 (main): sp3 SP-07/08/09/10/12: Remove 20 000 of 50 000 12.8 s -> 0.02 s, Undo of a 50 000 window 19.7 -> 0.03 s, ssget L loop 4.3 -> 1.3 s, -PURGE All 2.19 -> 0.94 s, BLOCK dialog preview 0.42 s -> 0, user arrowhead dialogs 0.51 -> 0.08 s. Full check green but the PerChangeListener timing flake (green alone 2/2).
-    - [x] int111 (main): ui2 (acad.pgp read once per session, written only to %AppData%\OpenCAD2D\acad.pgp keeping encoding/endings/comments, REINIT in every drawing; AutoCAD 2021 default Ctrl keys); pv2 (LENGTHEN DE/P/T, grip Reference, TRIM/EXTEND fence/crossing/path previews; window preview up to 100 000 objects by handle value). Speed tests Pdo1 0.40/0.35 and Sp12 1.91/1.50 fail on main too under the same load (A/B identical).
-    - [x] int112 (main): ac3 (AC-06 -HATCH ?, AC-10..21 prompts broken before options, SPLINEDIT/QDIM/MEASURE/FILLET/AREA/PEDIT messages, LIST widths, RECTANG/MIRROR coincident points, XLINE/-INSERT refusals, AC-23 LEADER 72) as AutoCAD 2021; ui3 (CPLOTSTYLE, -PLOTSTYLE, Plot Style box; PLOTSTYLE dialog waits for design). Old src/OpenCAD2D.Core/plan notes deleted (maintainer). Full check green but timing tests under load (green alone; Pdo1/Sp12 as on main).
-    - [x] int113 (main): GeometryHelper 2738964b (ghsp2: SPLINE planar 8 / linear 16 flags and normal as AutoCAD, slack 1E-10 measured absolute; MTEXT without 72 reads ByStyle, DWG writes 5); LEADER sets LeftToRight once. Full check ALL green, no flakes.
-    - [x] int114 (main): sp4 SP-11 ssget narrow read (colour filter 252 -> 110 ms on 100 000 lines), SP-13 XREF preview off the window's thread and cached (240 -> 2.7 ms), SP-14 Remote/MCP hatch/VPLAYER new names keep the display (hatch on a new layer 260 -> 3 ms; Remote commit of 3 000 changes 14.4 -> 3.8 s); Pdo1/Sp12 guards 0.6 s / 2.5 s. Full check green but two timing tests under load (green alone).
-    - [x] int115 (main): pv3 grip dimension input (stretching a line, arc or polyline grip shows the length/angle fields of DYNMODE 2 and takes typed values, Tab between them, as AutoCAD 2021). Full check green but timing tests under load (green alone; box drag 100 000 lines A/B main 169-207 ms vs int115 169-181 ms).
-    - [x] int116 (main): sp5 (MLEADERSTYLE Standard narrow; DesignCenter and tool palettes take XREF's kept pictures off the window's thread, two reads at a time, unwanted reads dropped; the DesignCenter pane is told when its picture is made); GeometryHelper 04f9c3f0 ghpl1 (missing $PLIMMAX reads (12, 9) as AutoCAD; flat splines settle their flags after a non-uniform transform and InsertKnot). Full check green but 9 timing tests under load (green alone: unit 20/20, Wpf 13/13).
-    - [x] int117 (main): pv4 (grip dimension input holds two values at once, a third lock releases the oldest, a length and its change replace each other; a refused Enter keeps the typed number with the caret at its end); sp6 (DesignCenter's pane reads only the row first selected). Full check green; one StartUpWindow failure came from a coder's Wpf run overlapping the check (green 4/4 alone).
-    - [x] int118 (main): pv5 PV-05 drag ghosts and command previews draw their linetype and, with LWDISPLAY on, their lineweight (dash rules and width shared with the Skia renderer; at most 40 000 dashes a frame, the move's scale counted); PV-11 grip ROTATE/SCALE Reference Points previews. Full check green but 2 Wpf timing tests under load (green alone 10/10).
-    - [x] (int164, C34) BCLOSE Discard takes back the block alone, as AutoCAD's window; styles, layers and variables stay.
-    - [ ] (parked) ghsp3 2026-12-21: planar 8 for flat fit splines is done (ghsp2/ghpl1). The 3107 read: AutoCAD 2021's DXF loader (accoreconsole, entget + .NET Spline) drops 2048 on a clamped record and reads it as a closed fit spline (70 1067, 5-6 fit points), honours periodic only in its own unclamped 4/5 form, and recomputes the planar bit from the points on load; even its own periodic spline saved as DXF reloads not periodic (a DWG keeps it). GeometryHelper keeps AutoCAD's in-memory semantics (IsPeriodic = 2048 + smooth seam; D17-D22 tests 'as AutoCAD read it' contradict this measurement). A one-line change broke 14 GH tests; options: A drop 2048 / settle planar at entmake/entmod/DXF open in OpenCAD2D, B change GH and rewrite D17-D22, C read/write AutoCAD's periodic form. Parked (rare: LISP entget of a periodic fit spline). Scratch: .claude/tmp/ghsp3.
-    - [ ] (parked) feedback triage: GeometryHelper GH-05, GH-14. (done: O8-05, GH-23, D3-10, the rows, EATTEDIT's Select block)
-    - [x] (int131, pd1) USE-11: warn when the Layer manager or the ribbon turns off the current layer (Hidden Messages entry, question window) — new UI, design first (fp1 skipped it).
-    - [x] int119 (main): bes1 (TABLESTYLE/MLEADERSTYLE Modify redraw a block's INSERTs while the Block Editor is open on it; <Current Drawing> kept); fp1 triage P1 (right-click Enter takes typed text, Select Color keeps the colour, the window changes the objects not on a locked layer while the API refuses whole, command box Ctrl keys, Paste To CmdLine blank lines). Full check green; one memory timing test under load (green alone).
-    - [x] int120 (main): fp2 triage P2 plot output (OLE/metafile pictures at the sheet's 288 dpi, fine linetypes plotted as dashes on their plotted lengths, a pattern whose widest gap is under the pen plots solid, pen-wide dots, TEXT/MTEXT in unevenly scaled blocks as AutoCAD measured, hatch island styles by loop flags, Scale lineweights ratio, VP transparency in the model key). Full check ALL green.
-    - [x] fp2 leftovers (done, int151: C1 measured dot size and Scale lineweights, cured Butt-pen dots; oblique EXPLODE was G7, int150)
-    - [x] int121 (main): fp3 triage P3 LISP (ssget "+." modes, entmake 410/67 incl. POLYLINE and attributed INSERT, layoutlist, initdia, acad_colordlg, startapp, ACADLSPASDOC, ActiveX Layouts/ActiveLayout/GetVariable/SetVariable/Regen/ZoomExtents); fp4 triage P4 (maximised locked viewports zoom, clip boundaries pick their viewport, AddViewport annotation scale, layer states keep xref layers and viewport freeze/overrides). Full check ALL green.
-    - [x] fp3 leftovers: `(initdia)` and HATCH, MTEXT (int158, C11; TEXT has no dialog). (int126-int151 did: ssget, ssnamex, ActiveX, the rest)
-    - [ ] (parked) fp4 leftovers: plot-style overrides in a named-plot-style drawing saved from a viewport (the console lists only Normal). (int151 did: the rest, C1 and R2)
-    - [x] D3-01 .dwl/.dwl2 lock files and read-only open (done, int137 lk1, board DrawingInUse)
-    - [x] fp6 leftovers (done, int127 ms1, int131 dm1; int151 C1 struck MEASUREMENT)
-    - [x] int122 (main): fp5 triage P5 (SAVE to another name writes a copy as a save, Options' Save as for QSAVE/SAVEAS without pinning, big-font DWGCODEPAGE for drawing and measuring, -XREF .dwg default, template description); fp6 triage P6 (PURGE spares the Block Editor's block, Standard multileader/table styles in new drawings as acadiso/acad.dwt and AutoCAD's no-style values, MLEADERSCALE, TEXTEDIT on a locked layer, multiline attributes). Full check ALL green.
-    - [x] fp6 leftovers (done, int131 wb1 for WBLOCK; int151 C1 struck the start of a new multileader style)
-    - [x] (from the fp7d review) ByBlock words, Properties at each scale, mirrored words, FIND (done, int132 ml1 and ghml1)
-    - [x] (from fp9) F-21 plugin settings (int126 lo1), O8-19 grown range (struck, int151 TR1), cyclic fields (gh9)
-    - [x] int123 (main): fp8 triage P8 (Remote undoGroup cancel so a failed MCP edit is taken back, MCP changed check over every polyline vertex, attached trim/extend read near the picks with a box check of the whole layout, CadObjectFilter.DxfType and GetObjectsWithBlocks for Python entities()/get_selection, examples in a fresh process); fp9 triage P9 (cyclic FIELD cut on the ancestor path with a read limit, DIESEL call budget, hover-highlighted gradients drawn by one tile). Full check ALL green.
-    - [x] int124 (main): fp7 triage P7 (WPF-04 eight dead ribbon buttons enabled; UX-01 ribbon and status-bar buttons take no keyboard, dialog buttons still do; a click on a ribbon button sets a changed value typed in a ribbon box; UX-02 focus back to the canvas from ribbon combos; WPF-06 HATCH Inherit properties (HPINHERIT) for the Hatch Creation tab Match Properties; WPF-07 Hatch tab buttons leave HATCH sub-prompts first). Three review rounds. Full check ALL green (unit 26365, wpf 5831).
-    - [x] int125 (main): fp7b Hatch Editor Match Properties as a -HATCHEDIT Inherit properties step (drawing-only patterns carried from the source, HATCH too; annotative source/target); fp7c WPF-08 double click by kind from AutoCAD 2021's Double Click Actions (acad.cuix: PEDIT, SPLINEDIT, MLEDIT, TEXTEDIT, EATTEDIT, BEDIT/PROPERTIES by BLOCKEDITLOCK, REFEDIT, IMAGEADJUST, Hatch Editor tab, Quick Properties incl. arrays, center marks, multileaders); ux5 UX-05 Blocks palette Uniform Scale / Scale (X, Y, Z), a uniform-only block placed takes X on all axes. Full check ALL green (unit 26390, wpf 5873).
-    - [x] int126 (main): lo1 (ssget ":E:S"/":S:E" on nothing gives nil at once, typed or clicked, echo once; plugin settings set all or none on any non-fatal setter exception) and am1 (right-click Array submenu for one associative array, rectangular/polar/path as PopMenuRoot.cui PM_0151/0155/0154; one OptionItem helper for Draw Order, Group and Array). Full check green but two timing tests under load (unit Fp9Hardening ManyGradientsHighlightedByThreads 21 s, wpf PerChangeListenerSpeedTests), both green alone (3/3, 2/2).
-    - [x] int127 (main): ms1 AutoCAD 2021 measures: SELECT Multiple "0 found"; (ssget ":E") miss says "0 found" and asks again (typed or clicked); MLEADERSCALE kept on a Modify, reads 0 and takes 0 only while the current style is annotative; new drawings hold the Annotative multileader style. Full check ALL green (unit 26407, wpf 5904).
-    - [x] RELEASED 2026-12-22: GeometryHelper 14.1.0 (tag v14.1.0 d3321fda, NuGet) and OpenCAD2D 4.1.0 (tag v4.1.0); release full check F3REL410 green but one flaky unit test.
-    - [x] int128 (main): fl1 a save reactor keeps what it writes when another drawing loads (vl-load-all), a getstring there is refused, two flaky speed tests made ratios; ms2 new drawings have the styles of acadiso.dwt/acad.dwt, PURGE of an unused Standard dimension style, WBLOCK keeps the drawing's own layer 0, styles and variables (4.1.0 lost them); ss1 the options of (ssget ":S"); ss2 `, N total` as AutoCAD. Full check F3INT128A ALL green (unit 26552, wpf 5905, plugins 189+141, remote 581, pystubs 77, mcp 1018, python 1922 x2).
-    - [x] int129 (main, 2026-12-22): me1 + ss3. Full check F3INT129A green but DisplaySpeed20Tests.ARegenOfLinesOnThreeLayersInTurn under load (1.39x, limit 1.16x; green alone 3/3).
-    - [x] int130 (main, 2026-12-22): lt1 + me2 + fp7d. Full check F3INT130A: unit 26812 and 3 red, Wpf 5923 and 2 red, the rest green. Command count, the Shortcuts description of MLEADERCONTENTEDIT and the guard list of FieldCommand fixed; OleWriteBackTests and Sp11SsgetFilterSpeedTests green alone (57/57); Wpf rerun 95/95.
-    - [x] int131 (main, 2026-12-22): ss4, dm1, gh9, pd1, ad1, wb1, at1, pl1, rl1, Lib of GeometryHelper 0d42f9a9. Full check F3INT131A: unit 27038, Plugins 330, Remote 581, MCP 1018, Python 1922 on both runtimes green; Wpf 6042 and 2 red, PyStubs 76 and 1 red: a wait loop in a test, the counts of python.md, and the palette's speed test under load; all three green when rerun (35 of 35, 77 of 77).
-    - [x] int132 (main, 2026-12-23): ls1 (entmake and entmod refit Fit and Align texts, more ActiveX, acad_truecolordlg, initcommandversion), ds1 (style leftovers, the styles of acadiso.dwt in R12 and MCP drawings), ex1 (NCOPY, BLOCKREPLACE, FLATTEN, TCOUNT, TORIENT, COPYM, BCOUNT), ml1 (annotative multileaders in Properties and FIND, mirrored words), ui12 (UI-12 the Express Tools tab), tt1 (TrueType letters at AutoCAD's size, Calibri Light and its like in their own face), dp1 (a dimension's block as AutoCAD draws it), r12a (dimensions in R12 drawings), Lib of GeometryHelper 5937b46e. Full check: unit 27 350, plugins 330, remote 581, pystubs 77, mcp 1 021, python 1 922 on both runtimes green; Wpf 6 071 green and two timing tests red (Sp08UserArrow green alone; the bands test showed a real wait on one lock from tt1, cured, then 1 155 core and 1 119 Wpf related tests green).
-    - [x] int133 (main, 2026-12-23): an2 (annotative rows of Properties: H4 H5 H6 M5 H9 M6-M10 of .claude/tmp/pr1/FINDINGS.md), tx3 (H7, M1, M2, M12, M18: text rows, JUSTIFYTEXT, leader), ui06 (Properties floats, five other palettes dock; board PalettesFloatDock), ft2 (texts in the TCVN fonts, "Mã" is no longer "M·"; later faces of a .ttc read as themselves), wt1 (the window threads of the tests shut their dispatcher, the Help site no longer keeps the last model), Lib of GeometryHelper 37b765d0. Full check: core 27 496 passed (2 timing tests failed under load, green alone 3 of 3), windows 6 140 in 22 min, plugins 189 + 141, remote 581, PyStubs 77, MCP 1 021, Python 1 922 on both runtimes
-    - [x] int134 (main, 2026-12-23): et1 (ETRANSMIT and -ETRANSMIT; UI-17, board EtransmitDialogs), dr2 (H8, M4, M14: dimension rows, a Dim style removes the overrides), rw1 (M13, M15-M17: rows of MTEXT, MLINE, TOLERANCE, tables, splines, hatches, leaders), pf1 (Extents and Fit plots, WMFOUT, SVGOUT, PNGOUT and ZOOM Extents hold the letters of the outermost texts), ui07 (UI-07, the command line floats and docks; board CommandLineFloating), un1 (Undo keeps the scales of an annotative TOLERANCE of a DWG), mi1 (seven small faults: a DWG read with losses says so, Esc drops a waiting LISP form, PSOUT writes every letter), Lib of GeometryHelper f436ede4. Full check F3INT134A/B: core 27 729, windows 6 195, plugins 189 + 141, remote 581, PyStubs 77, MCP 1 022, Python 1 922 on both runtimes, all green after six faults it found were cured.
-    - [x] (int164, C34; from an2, tx3) ActiveX StyleName: of TEXT and MTEXT the name alone, of a dimension drawn in the style, leaders, tables, tolerances too.
-    - [x] (from ft2) .ttc faces (int151 G10), Wansung maps and .VnArialH (struck, int151 T1: AutoCAD takes another font too)
-    - [x] (from wt1, done before V2) CadImageCache.Decoded holds its canvas weakly (CanvasPictureListenerTests); the viewer listens to no static event (V2).
-    - [ ] (running, C48; from dr2) dimensions: 877 of 5 000 pictures after random sequences unlike AutoCAD's: DIMTEDIT of arc lengths, jogs and radii, STRETCH of a jog, DIMSAH after DIMTEDIT, ties of PEDIT Spline. (int166, int167, C32 and C44 did: definition points, DIMJUST of angles and arc lengths, grips of jogs and radii, DIMROTATED; 1 802 before)
-    - [x] (from et1) the folder picker of ETRANSMIT and two runs into one folder (struck, int151 R2 and C1: done in int136)
-    - [x] (from pf1) guessed text boxes, Off layers in extents and plots, tilted, low and tracked texts (done, int149 A3, int151 E1, T1)
-    - [x] (from rw1) closing span of a control-vertex spline (int161, C20)
-    - [x] int135 (main, 2026-12-23): ws1 (UI-09, workspaces; board Workspaces), wx1 (WBLOCK and a paste write files AutoCAD opens after a bind; R12 dimensions in a DWG; a leader whose note is erased points to none), bp1 (the frame of an MTEXT older than R2018 is part of the text), pi1 (UI-17, PDFIMPORT and -PDFIMPORT; board PdfImport), ht1 (a DWG with a hatch made round a picked point opens in AutoCAD; 3.0.0 to 4.1.0 wrote it refused, cured by opening and saving here), Lib of GeometryHelper 22084977. Full check 2026-12-23: core 27 901, windows 6 240 (one failure, the PDF Import button's state, cured and its 198 tests run again), plugins 330, remote 581, PyStubs 77, MCP 1 022, Python 1 922 on both runtimes
-    - [x] int136 (main, 2026-12-23): st1 (two apps running keep each other's settings), r12b (a drawing of R12 is brought to the current version as it is opened, REFCLOSE writes a reference of R12 as R12), ui13 (leftovers of palettes, the ribbon's tab row and ETRANSMIT; board RibbonTabRow), df1 (MCP and the Block Editor: a flip beside other parameters, action points and options), wx2 (names of an attached reference at save, NCOPY of tables, the pictures of copied tables), a test no longer writes into the user's Documents, the workspace tests of CI, Lib of GeometryHelper bb755223. F3INT136 of 2026-12-23: build 0 warnings; Unit 28 169 (3 speed tests failed under load, passed alone, as fast as main), Wpf 6 297, Plugins 189 + 141, Remote 581, Mcp 1 036, PyStubs 77, Python 1 921 twice (one test of R12 changed with its premise, then green), csharpier 0
-    - [x] int137 (main, 2026-12-23): lk1 (a drawing somebody has open, .dwl, and read-only opening; board DrawingInUse), df2 and df2b (MCP edits a block that is there: open_block_editor, edit_dynamic_block, edit_block, save_block_as, test_block; 154 tools), gb1 (a DWG keeps the objects and entities the library does not read: surfaces, MESH, HELIX, LIGHT, section planes, vlax-ldata; EXPLODE names what it would lose; a DWG with a BOX or an associative surface opens in AutoCAD again), gb2 (sub-units and DIMTALN, groups of a Bind, multilines restyled and exploded as AutoCAD's), hd1 (a DXF that lacks what AutoCAD needs is completed on save: 136 of 142 broken files open, 3 before), Lib of GeometryHelper 74412374. F3INT137: build 0 warnings; unit 28 247 (8 time limits missed under load, their classes 31/31 alone three times), Wpf 6 317, Plugins 189 + 141, Remote 582, PyStubs 77, Mcp 1 098, Python 1 922 on both runtimes, csharpier clean; GeometryHelper 22 300 + Ifc 389 + Tekla 3 x 126 (one speed test under load, green alone).
-    - [x] int138 (main, 2026-12-24): fs2 (SAVE, WBLOCK and DXFOUT as AutoCAD, settings of two apps), em1 (LISP entmod keeps every group in its subclass, so AutoCAD opens what it changed), df3 (the Block Editor's BLOOKUPTABLE, BCONSTRUCTION, BATTORDER, BGRIPSET, BCYCLEORDER, parameters and actions copied and moved), gb2b (attribute definitions placed by the tag in a space and by the value in a block, through BLOCK, EXPLODE and REFEDIT, mirrored too; `~.` stacks; a 3DSOLID taken from a DWG), Lib of GeometryHelper f78d4e12. Full check: unit 28,418 (the count of commands, 449 to 454, corrected and run again), Wpf 6,334, Plugins 189 and 141, Remote 582, PyStubs 77, Mcp 1,099, Python 1,922 on both runtimes, csharpier clean. GeometryHelper's whole check at f78d4e12: 22,359, Ifc 389, Tekla 126 for each of 2020, 2025 and 2026.
-    - [x] int139 (main, 2026-12-24): lk2 (a drawing whose hold is lost is not saved over another's work, programs opening at once always get a hold or a reason, a file is held while it is written), rg1 (R12 drawings with hatches, regions beside sheet previews, proxies and R12 dimensions that AutoCAD refused), tb1 (the picture of a table as AutoCAD draws it: merged cells, hidden borders, lines between kinds of row), Lib of GeometryHelper aba1bf5f. Full check F3INT139: unit 28,448, Wpf 6,344, Plugins 189 and 141, Remote 582, PyStubs 77, Mcp 1,099, Python 1,922 on both runtimes, csharpier clean. GeometryHelper's whole check at aba1bf5f: 22,405, Ifc 389, Tekla 126 for each of 2020, 2025 and 2026.
-    - [x] int140 (main, 2026-12-24): bd1 and bd2 (bodies and surfaces keep their data in a copy, a bind and an older release, and the app says what is left out), r12d (R12 saves keep dimension styles and viewport views), tb2's first part (a table edited and saved as a DWG keeps its words, looks and order in AutoCAD), em2 (entmake of IMAGE, REGION, ACAD_TABLE, MULTILEADER, MLINE, WIPEOUT and TOLERANCE), df3b's MCP part (lookup tables, construction geometry, grips and cycling order), sm1 and sm1b (solids, surfaces and regions moved, turned, mirrored and scaled by every edit command), dw1 (a DWG keeps the associative records), bt1 (block properties tables in the library), dm2 (dimensions with no picture drawn at opening, arc length and jogged dimensions by entmake), Lib of GeometryHelper 1874ff60. Full check: unit 28 627 (one timing test red under load, Offset of a comb 1.52 times against 1.50, green alone three times), Wpf 6 344, plugins 189 and 141, remote 582, pystubs 77 (after the guide's numbers were corrected), mcp 1 103, python 1 922 on both runtimes green.
-    - [x] int141 (main, 2026-12-24): df3c (BTABLE in the app: its window, its rows on an INSERT, MCP), df4 (AutoCAD's sample blocks: 310 values the same, 344 refused, 9 different; the Door and the Studs worked out), df4a (hatches, grips and table properties of a changed dynamic block as AutoCAD), dr4 (solids of extruded splines between R2000 and later, solids with curves on their faces read, what a DWG leaves out named), Lib of GeometryHelper 54ed53d4. Full check F3INT141B: build 0 warnings; unit 28,684, Wpf 6,352, plugins 189 + 141, remote 582, pystubs 77, mcp 1,112, python 1,922 twice, all green; the first run had 4 red (INSERT into an R2000 drawing without block records), cured in GeometryHelper.
-    - [x] int142 (main, 2026-12-24): as1 with its app part (associative arrays come along in COPY, the pastes, INSERT of a file, a bind and REFEDIT, tied to what was copied), cp1 parts 1 and 2 (linear constraint parameters, geometric constraints and user parameters of a dynamic block written by the library), dr4w (edges and isolines of solids, bodies and surfaces, from the library), dr4c (the seven kinds of surface of a DWG read, written and copied), WBLOCK writes the rest beside a solid its version cannot hold and Delete keeps what the file does not hold, Lib of GeometryHelper a4e3be02. Full check F3INT142: build 0 warnings, unit 28,734 of 28,735 (Apply_250Edits took 0.39 s against 0.30 on the loaded machine; three runs alone green), Wpf 6,352, plugins 189 and 141, remote 582, pystubs 77, mcp 1,112, python 1,922 twice, csharpier clean.
-    - [x] int143 (main, 2026-12-24): dr4b (solids, bodies and surfaces are drawn, selected, snapped, gripped and plotted by their edges and isolines), and through the Lib of GeometryHelper b783f755 cp1 part 3 (radius, diameter and angle constraint parameters), dw2 (what is tied to erased geometry is let go as the drawing is saved) and sm2 (surfaces moved, scaled and carried between versions). Full check F3INT143: build 0 warnings; unit 28,777, Wpf 6,352, plugins 189 and 141, remote 582, pystubs 77, mcp 1,112, python 1,922 twice, csharpier clean, all green.
-    - [x] int144 (main, 2026-12-24): df4c with df3d (dimensions tied into blocks, REFEDIT of a changed dynamic block, open lines in the hatch of an INSERT, angles by the units), and through the Lib of GeometryHelper a675d24a df4b (578 of 663 values of AutoCAD's sample blocks set the same), cp1 parts 4 and 5 (constraints exact to the last digit; between two points, Fix, arc segments), as1b (hatches cut at loose lines as AutoCAD) and dr4d (solids and surfaces between versions of DWG, ISOLINES of a DWG). Full check F3INT144: build 0 warnings; unit 28,834, Wpf 6,351, plugins 189 and 141, remote 582, pystubs 77, python 1,922 twice, csharpier clean; two speed tests red under load and green alone (no slower than main), one MCP test set a parameter without an action, its block has one now: mcp 1,112.
-    - [x] int145 (main, 2026-12-25): bcp1 (BCPARAMETER, the new user parameter of BTABLE, MCP), em2c (MLEADERSTYLE and TABLESTYLE by entmakex, multiline ATTRIB and ATTDEF, 3DSOLID and BODY by entmake), a dynamic property whose name ends in a space, and through the Lib of GeometryHelper 0e63f825 as1c (2D constraints carried with copies), tb2b, tb2c, tb2e (lines of tables, EXPLODE of a table), dyn1 (dynamic blocks of drawings older than R2010, chained lookups, hatches that follow their boundary) and ts1 (true colours of tables, multiline attributes and empty solids between versions, the order of blocks in a DXF). Full check F3INT145: build 0 warnings, unit 29,014, Wpf 6,355, plugins 189 and 141, remote 582, pystubs 77, MCP 1,125, Python 1,922 on both runtimes, csharpier clean.
-    - [x] int146 (main, 2026-12-25): rt1a (true colours, colour books, gradients and masks of a DWG of AutoCAD 2000), as1d and as1h (2D constraints and associative arrays through COPY, BLOCK, REFEDIT, EXPLODE, INSERT, SCALE and the clipboard), em2d (`UNDO Mark` and `Back` inside one LISP routine, entget and entmod as AutoCAD), and through the Lib of GeometryHelper cdf6cae0 as1f, as1g, cp1f, cp1g, dyn2, rt1, ts2 and ghmk1. Full check F3INT146: unit 29,166, Wpf 6,355, plugins 189 and 141, remote 582, pystubs 77, MCP 1,125, Python 1,922 on both runtimes, csharpier clean (one timing test stood outside the speed collection; moved, and the whole unit suite run again).
-    - [x] int147 (main, 2026-12-25): em2f (`UNDO` groups, entmod and entmakex as AutoCAD), as1j (EXPLODE of many constrained references, blocks and tables REFEDIT leaves alone, an array whose path is erased, arrays on an ellipse in a drawing of AutoCAD 2010 that AutoCAD refused), lib147 (tables keep true colours and follow the margins of their style, user parameters changed in the Block Editor move their dimensions, values of constraints by the drawing's units), and through the Lib of GeometryHelper 932045d4 dyn3, cp1h, tb2f, as1i, tb2g. Full check F3INT147B: unit 29,285 of 29,286 run, Wpf 6,355, plugins 189 and 141, remote 582, pystubs 77, MCP 1,127, Python 1,922 on both runtimes, csharpier clean. The one red is the known flaky timing test `Audit48ModifyOffsetSpeedTests` (OFFSET of 4,000 vertices with widths, 1.54x for 1.5x; alone 2 of 3 runs green); main's own build copied to another folder takes the same time as int147's, with old or new DLLs, so it is not this merge.
-    - [x] int148 (main, 2026-12-25): bcp2 (`BCPARAMETER` and Convert, refused values asked again, middles of segments and arcs, the library's solver in the Block Editor), lib148 (rows and columns of tables by the margins of the cell, NCOPY of tables, ties moved in one place, masks in drawings of AutoCAD 2000), and through the Lib of GeometryHelper 2c5d42cc as1k, cp1i, dyn4, as1m, G1. Full check F3INT148, all green: unit 29,324, Wpf 6,355, plugins 189 and 141, remote 582, pystubs 77, MCP 1,127, Python 1,922 on both runtimes, csharpier clean.
-    - [x] int149 (main, 2026-12-25): the app bundles A1 (arrays, WBLOCK, entmake), A2 (files, LISP, undo, styles), A3 with A3b (texts, the canvas), A5 (dimension style overrides, fields, plot, viewports), G5 (pictures of dimensions), H1 (hatches), S1 (selection, snaps, grips), lib149, and through the Lib of GeometryHelper 84289627 G2, G3, G4, G6. Full check F3INT149: unit 29,723, Wpf 6,412, plugins 189 and 141, remote 584, pystubs 77, MCP 1,130, Python 1,921 on both runtimes, csharpier clean; four red ones cured and run again green (OFFSET's timing alone, INT run on, MILLISECS, a block name with a bar).
-    - [x] int150 (main, 2026-12-26), the versions OpenCAD2D 5.0.0 and GeometryHelper 15.0.0: D1 (`\X`, hatches near the limit, multiline attributes, xrefs), N1 (the package `OpenCAD2D.Viewer`), P1's first point (the first GetDisplay), the margins of a turned plot, and through the Lib of GeometryHelper 440c1d4c G7 (texts, leaders, centre marks, turned plots) and G8 (actions that take parameters along). Full check on 050035c63: build 0/0; unit 29,793 passed (1 red: the OFFSET timing, 3 of 3 green alone at 1.02 to 1.28 times),
-Wpf 6,413 passed (2 red: the MTEXT editor's background mask), plugins 189 and 141, remote 584, pystubs 77, MCP 1,130, viewer
-34 on net48 and on net8.0, Python 1,922 on coreclr and netfx, csharpier clean. The mask is cured in befc350d2; after it the
-solution built 0/0 and the suites it touches ran again, all green: unit 6,276, viewer 34 and 34, Wpf 930.
-    - [x] attr (main, 2026-12-26), before the release: attributes of an INSERT with a negative factor were unreadable and centred ones a length of the words aside, new since GeometryHelper 14.1.0; cured in GeometryHelper 2a357556 (182 of 182 cases as AutoCAD 2021, 24,605 tests), Lib of it. Core 29,799 green, Wpf Attribute, Insert and Block 351.
-    - [x] RELEASED 2026-12-26: OpenCAD2D 5.0.0 with GeometryHelper 15.0.0, and then OpenCAD2D 5.1.0.
-    - [x] int151: speed on large drawings (P1). Undo, leader ties, LISP, ActiveX, tables, arrays (A4, A6). Several drawings, scripts, Remote, MCP (R1, R2, TR1). Window, help, snaps, selection, drag (W1, S2, E1). Texts, dimensions, hatches, PDFIMPORT (D2, D3, T1, B1). Files, viewports, clipboard (C1). Express Tools (X1). The viewer (V2, ToWpf). The library: G9, G10, L1.
-    - [x] dyn1 (asked by the maintainer 2026-12-24): 48 real dynamic-block drawings of AutoCAD 2000 tried. Of 580 values set, 194 as AutoCAD 2021, 383 refused by name, 3 different (128, 385, 67 at first, with the names given back by hand); MCP finds 79 dynamic blocks where it found none.
-    - [ ] (Low, GeometryHelper) constraint values of dynamic blocks: of 200 new cases 154 right, 1 silently wrong (VC19, a polyline hung at the first corner), 35 refused (int162, G31). GCSMOOTH in blocks.
-    - [x] rt1 (GeometryHelper, main): true colours, colour books and gradients AutoCAD hides in a drawing of an old version are given back on opening. Then rt2 (open, Low): the DXF save of one of the real drawings went from 200 to 275-395 ms.
-    - [x] (GeometryHelper, from dw2) dw3 (done, int144 as1b; int151 L1 checked)
-    - [x] (from em2c, em2d) EXPLODE of a 3DSOLID into regions and surfaces (int161, C20)
-    - [x] ts2 and ghmk1 (GeometryHelper, main): true colours through the table API, the lines of a kind of row a table has no row of, the mask of an MTEXT in a DXF of AutoCAD 2000. Then ts3 (open, Low): its Low list; LAYOUT Copy in a DXF of AutoCAD 2000 gives the nearest index colour.
-    - [x] (GeometryHelper, from tb1) G1 and G4 are done (main): margins of a cell, rows that grow, rows for words of a width factor, oblique, with codes, stacks and tabs, lines of a kind of row.
-    - [x] (from rg1) r12e: REFCLOSE and a DRAWORDER alone, the vertex layers of a reversed or edited R12 polyline (done, int153 C3; the rest int151 L1)
-    - [x] (GeometryHelper, from hd1) refused names, `*W`, handle 0, duplicate handles on save (done, GeometryHelper 15.0.0)
-    - [ ] (Low, from gb1) a dynamic block reshaped leaves out entities the library does not read (MESH), named in the log and on the command line.
-    - [x] (GeometryHelper, from gb2b) gb2c: DIMSTYLE list and -PURGE count (done, int151: G9, L1)
-    - [x] (from gb2b) at1 (done, int151 T1: NCOPY of a mirrored attribute; the rest struck, T1 and B1)
-    - [x] (from dr4b) dr4f: STLOUT writes solids, FACETRES as AutoCAD (int161, C20); MESH objects: C26.
-    - [x] (GeometryHelper, from dr4d) spline surfaces and lofts going down to R2007 and R2004; damaged bodies are left out and named (int162, G31). Left: 2B4 to R2000, six `sumsur` solids going up.
-    - [ ] (Low, GeometryHelper, from sm2) a sweep along a closed ellipse or fit spline, turned or mirrored and scaled, has an empty box in AutoCAD.
-    - [x] (app, from df4c) HPSEPARATE 1 of ellipses, touching loops and four concentric circles (done, int155 C6; int149-int153 the rest). Parked: 12 of 76 shapes flagged otherwise (splines touching elsewhere, squares touching at a point, ellipses tilted a little)
-    - [x] (from fs2) ms3 (done: QSAVE and SAVEAS struck, int151 C1; ISAVEBAK in MCP, int151 A4)
-    - [x] (from ui13) docked Layer manager under CLEANSCREENON, DesignCenter width, ARRAY of tables (done, int149 A3)
-    - [x] (from df3) options of block parameters: base angle, base type, independent base, XY, base location (int162, C27). Left: the prompts are unmeasured; a value measured from the middle (library).
-    - [x] (app, from bcp1) bcp2 (main, int148): Convert, refused values asked again, middles of polyline segments and arcs, the library's solver in the Block Editor; AUDIT 0 after EXPLODE of a dynamic INSERT and PURGE.
-    - [x] (app, from as1) as1d, as1f to as1k, as1m, cn1 and the bundle A1 are done (main): WBLOCK with its constraints, COPY and ERASE of thousands of arrays, REFEDIT of references, em2g.
-    - [ ] (parked, GeometryHelper, from as1b) as1e: hatches with no loop flagged open differ in 9 of 78 pattern and 3 of 48 solid cases. (int151 did: the area, L1)
-    - [ ] (Low, GeometryHelper, from df4b) Weld Symbols: a flip that mirrors part of what a stretch or a chain moves is refused by name.
-    - [x] df3 (asked by the maintainer 2026-12-23): the app's part is in int138; BTABLE, BCPARAMETER and the MCP part are df3b.
-    - [x] (from wx1, bp1, pi1, ht1) leader notes, frame polylines, PDFIMPORT, hatch background (done, int149 A2, int151 B1)
-    - [x] (GeometryHelper, from pi1, ht1) GetLoopAt corners and APPID records (struck, L1: done in 15.0.0)
-    - [x] (GeometryHelper f436ede4, 2026-12-23) ghbg1: a drawing with an MTEXT text frame, or in DXF with a mask switched off, opens in AutoCAD (the released versions still write the fault); ghdw1: a DWG keeps its tables, the words of merged cells and the scales of a TOLERANCE; ghbn1: -XREF Bind brings PDF underlays and the styles and materials the reference draws by, a multiline keeps its cuts on a new scale. Library: 21 762 unit tests, Ifc 389, Tekla 3 x 126 green.
-    - [ ] (open, GeometryHelper, from ghbn1, ghdw1) MLINE cuts and closed ones, table title, DWF and DGN underlays, DxfDatabase.Unread (G14); MLINE elements turned inside out by a large scale; 6 cell edges of tcustom; tables of a DWG before 2010 (context records). (did: DIMTALN, Bind, style names, vlax-ldata)
-    - [x] (from ui07, un1, mi1, rw1) the box of Symbol (done, G13, int157). (int153 did: -PURGE of a circle of block and styles, C3; int151 did: command line, lost data told, grips, EPS struck, textbox)
-    - [x] (GeometryHelper ghft1, main 37b765d0, 2026-12-23) the TrueType fonts DxfTrueTypeFont did not read (.VnTimeH, .VnArialH, 69 on this machine; later faces of a .ttc). The app uses them with ft2.
-    - [x] (from ls1, ds1, ex1) CadSelection's toggles (done, int157 C7). (int151 did: the Express Tools and NCOPY, X1; the rest struck, C1, R2)
-    - [x] (from ml1) a multileader's columns: struck, AutoCAD loses them in its own DXF too, C3 and G14 (int151 did: mask, space, stacks, bounding box, tilted normals, E1 and T1)
-    - [x] (from tt1) synthetic bold (int151 T1), CJK and Calibri Light (struck, T1), seguisb and Sitka Small (V2)
-    - [x] (from dp1) dimension blocks still unlike AutoCAD's (done, int155 C4: what is left stands under dr2; int151: moved level words, jogged radius, D2)
-    - [ ] (open, Low, from r12a) a stop is not looked at while handles are added (2.5 s once, G19). (int157 did: TEXTSIZE absent, G13)
-    - [x] (from ui12) tab row, split buttons, their names, build.py's two icons (done, int136 ui13)
-    - [x] (int132, GeometryHelper ghml1) the words of a multileader take its own colour where TextColor (92) is ByBlock or ByLayer, else 92, never context group 90 (DxfMLeader.Explode.cs:604; AutoCAD measured, .claude/tmp/ml1); ExplodeBroken leaves out the text frame, so the canvas draws none. Parked: a rotation turns the words' point too in AutoCAD ((530,120) -> (413.013,356.603) at 30 degrees).
-    - [x] (from at1) entmod of annotative objects at every scale (int159, C12); an ATTDEF is measured by its tag (int131). (int151 did: the 60.6 not reproduced)
-    - [x] (from pl1, pd1) Blocks palette, ribbon boxes, System Variables place (done, int136; struck by int151 R2)
-    - [x] (from ds1) a centred TrueType text placed as AutoCAD (done, int151 T1; the library's stored point is G13's)
-    - [x] (measure) BCLOSE Discard in the console: cannot (int151 B1)
-    - [x] (flaky) BlocksPaletteSpeedTests (done, int149 A3: speed judged by the thread's cycles)
-    - [x] (measured, pr1: 336 cases, .claude/tmp/pr1/FINDINGS.md) accoreconsole reads and writes properties by the palette's names after (arxload "AcApp.crx"): setpropertyvalue, getpropertyvalue, dumpallproperties. Go back over the Properties items called unmeasurable (pr1).
-    - [x] (int131) ss4: (ssget ":E:S") on a miss, SELECT Multiple, ssnamex of interactive picks, `_secondFromZ` through a transparent command. Left open (measured, .claude/tmp/ss4, ss4-review): command-s inside a waiting command stalls; (command "_.SCRIPT") with a LISP line; _M then _AU; (command) with an argument that fails feeds the first ones in AutoCAD; PICKADD 0 total; ssnamex methods 6 and 9, polyline segment numbers, world points under a UCS, crossing points of a program's fence; LASTPOINT after a miss.
-    - [x] meas1 2026-12-22: accoreconsole measures (.claude/tmp/meas1/MEASURE.md). Same as AutoCAD: SELECT/ERASE/MOVE Multiple with two points on nothing (0 found, no window), a typed point at `_>`, Scale lineweights in Model space, dot size. Not measurable in the console: a click at `_>`, BEDIT/BCLOSE. Differences are the next lines; WBLOCK's styles went to ms2.
-    - [x] (int129) me1: entmod of a LAYOUT throws an internal error; VPLAYER PStyle in a named-plot-style drawing; a layer state's 0x20 viewport freeze is restored whatever the mask holds; ORTHOMODE 1 clears the polar bit of AUTOSNAP; plotting honours a viewport's plot-style override. Round 2 coded (entdel refuses what AutoCAD refuses, override lookup 125 -> 4.7 ms), reviewed and committed, goes into int129.
-    - [x] (int130) me2, on int129: entmakex of a MATERIAL and other dictionary objects; entmod of a BLOCK entity gives the list (AutoCAD nil) and of a symbol TABLE nil (AutoCAD the list); -LAYER PStyle lists only the dictionary's names, not the table's; entget of a BLOCK_RECORD does not list its extension dictionary (no 102 or 360), so a routine cannot reach ACAD_SORTENTS. Committed (dabfcd97b), waits for int130. Left open: CMLSTYLE keeps the old name after dictrename of the current multiline style; one object under a second key. Left open: a new drawing has no ACAD_MLINESTYLE or ACAD_MATERIAL dictionary nor the Standard multiline style; entmakex of VISUALSTYLE, LAYOUT, TABLESTYLE, MLEADERSTYLE and the rest stays nil; vla-GetExtensionDictionary is missing; BLOCK_RECORD lists no 360 to the block begin and no BLKREFS.
-    - [x] (int131) wb1: WBLOCK writes the dimension styles AutoCAD writes (measured: those in the DIMSTYLE table's own list, the current one, those the written objects use; an unused child is not written, a used one may come without its parent), the source's MEASUREMENT, and of an R12 source the current style.
-    - [x] (from wb1) WBLOCK keeps ISO-25 and Annotative as AutoCAD does (measured, int158 C11). (int151 did: the DIMSTYLE list as AutoCAD, the -PURGE count, L1)
-    - [x] (int131) dm1, with GeometryHelper ghdm1 (left open: -DIMSTYLE ? and the Manager hide every name with $, AutoCAD lists them): a new dimension uses the current style's child (ABC$0 for a linear one: recorded in group 3, its text height drawn; measure $2..$7), -DIMSTYLE Save takes ABC$0, -RENAME Dimstyle leaves the children alone (GeometryHelper DxfDimStyleTableRecord.cs:937, reverses F-16; decided as AutoCAD).
-    - [x] (int129) ss3, on ss2: words at plain (ssget) and "Select objects:": AL is ALL, B/BO is BOX; (ssget) refuses SU/O and lists no SUbobject/Object; S asks "SIngle or SUbobject?" at a command and is taken at (ssget); U with nothing selected writes "All selections have been undone."; ERASE and MOVE leave a locked object out of the set at once ("1 found, 1 total" on the next pick; SELECT keeps it); PICKADD 0 says "0 found, 0 total" for an empty window and counts duplicates of ALL after a pick; GROUP with objects already picked, then N and a name, makes the group at once (ours asks "Select objects" again). Round 2 (S, SUbobject and Object only at ERASE, MOVE, COPY, ROTATE, SCALE and SELECT) reviewed and committed, goes into int129. Left open (measured, .claude/tmp/ss3 and ss3-review): Previous keeps locked objects that were selected before the command (AutoCAD drops them); XCLIP keeps a locked object in the total; a duplicate pick is an undo step, and U at "Remove objects:" returns to "Select objects:"; under PICKADD 0 a click on nothing at (ssget ":E") keeps the set and a Multiple miss says "1 selected, 0 found, 0 total"; SCALETEXT, JUSTIFYTEXT and DIMDISASSOCIATE drop objects of the wrong type at the pick.
-    - [x] (int130) lt1, on int128: AutoCAD puts a dot of the Dot linetype at each end of a line (ours starts 2.8 in, none at the ends); acadiso.lin is not found by -LINETYPE Load; -PLOT refuses a .ctb given by full path. Committed (20edec222), waits for int130. Left open (measured, .claude/tmp/lt1): arcs and bulges (AutoCAD's plot leaves out the last dot; on arcs shorter than the pattern it dots every vertex); a closed rectangle of exactly 12.5 patterns (12 there, 13 here); a plot style table beside the drawing is not found; the Load dialog and Python linetypes.load do not know acadiso.lin.
-    - [x] (ss4) `_secondFromZ` is not kept through a transparent command that itself takes a distance by two points (the outer first point's Z may be overwritten); probe first.
-    - [ ] (measure) ss1 leftovers: a posted click at "ALL or AUto?" is ignored by AutoCAD's window (2026-12-28); a hand's click unmeasured. (C11, int129 did the rest)
-    - [x] (flaky, cause fixed by fl1, nothing more to change) SessionEventsTests.TheSaveEvents_ReachTheReactorsOfAutoLispAfterTheHandlersOfCSharp missed "from-lisp" once in F3REL410 (class green alone 3/3, green in F3INT127A).
-    - [x] ms1 leftovers (done, int128 ms2, int151 C1 and R2; MLEADERSCALE not measurable)
-    - [x] (measure) lo1: SELECT Multiple makes no window from two clicks on nothing, as AutoCAD's window (2026-12-28).
-    - [x] (int130) fp7d: REFEDIT by double click takes the point (a nested block in an xref); a multileader's words are edited in place.
-    - [x] (int131) ad1: the Edit Attribute Definition dialog (board EditAttributeDefinition).
-    - [x] (int131) at1: an attribute definition of a space is drawn by its tag, as AutoCAD (it showed its default, and nothing with none). Its Fit and Align are refitted by the new tag (AutoCAD 2.2989 and 22.9885).
-    - [ ] (measure) pv4 grip locks in AutoCAD 2021 (our choice so far): a third lock at DYNDIVIS 2, re-typing a locked field, Length vs Length change / Angle vs Angle change / an arc's Length change vs Radius, a refused Enter's text and caret, the lock icon while a typed value is pending; text that is no number in a grip field still goes to the command line as a keyword; Tab reach at DYNDIVIS 1 and the length-change refusal wording.
-    - [x] (design) the grip-dimension field list (pv3, beside the rubber band) is in the app UI Design artifact J3yNSVKeLNqd6aJnnVQMZ3, page Dynamic input (2026-12-21).
-    - [x] (int131, pd1) PLOTSTYLE Current Plot Style dialog and the ribbon box's 'Select Plot Style...' item.
-    - [x] pdq1: Sp12/Pdo1 slow on the machine only (int107..int112 A/B identical, same binary 1.4x slower an hour later); guards to 0.6 s and 2.5 s (int114).
-    - [x] sp2+tsb1 Block Editor: TABLESTYLE/MLEADERSTYLE Modify redraw the block's INSERTs while the editor is open (bes1, int119).
-    - [x] PLIMMAX: a header-less DXF reads (12, 9) as the DWG writes and AutoCAD does (GeometryHelper ghpl1, int116).
-    - [x] upd2 nit: the Check for Updates window is re-centred on restore (done, int149 A3)
-    - [ ] (window) cmd20: Extension and Parallel with tracking under ORTHO.
-    - [x] GUI acad probes: F-10 measured (AutoCAD refuses the put, no swap; int104); CMD-20 measured (crossing with the ortho axis; fix3/cmd20 goes to int105).
-    - [x] GeometryHelper 3107 fit spline: planar bit done; the periodic read is parked (see ghsp3 below).
-    - [x] pfz2: boundary lines that rise by up to half a pixel of the view, tilted splines (int161, C22); "Select objects" of HATCH at any height with a pattern (int162, C25).
-    - [x] (flaky) PerChangeListenerSpeedTests and ManyGradientsHighlightedByThreads (done, int149 A3)
-    - [x] (flaky, pre-existing) Audit48ModifyOffsetSpeedTests (done, int149 A3: judged by the thread's cycles)
-    - [x] pxr4 (fix3/pxr4): -XREF Bind, -BLOCK and every WblockCloneObjects copy keep an associative dimension tied to the copies of its objects (AutoCAD 2021 measured, BINDTYPE 0 and 1), GeometryHelper b3f71486.
-    - [x] audit 5 perf-e (13) and perf-f (10) verified (third pass table in PERF-FEEDBACK.md).
-    - [x] speed feedback .reports/gemini/PERF-FEEDBACK.md: every package is done (checked 2026-12-21: D ppr1, F pfz3, H pbp1, I prf1, J pfd1, K pdo1/gher1, M pgo1/pou1, O int90, P pds1, Q pmq1, S pst1, T+V pfe1, U pxr1, W pan1, X int79, pfs2, und2, pse1, P-E2 pse2, P-E4 phd1, P-E5 int85, P-E6 rem10, P-F1 pfs2, P-F2 pfl1, P-F3 pfm1, P-F4 pfw1; U, P-E6, P-F1 measured again on main by pvx1).
-    - [x] speed audits perf-a..perf-f: verified and done (see the line above).
-    - [x] (int153) C2, C3, C5, G11, G12, U1: angle constraints that live through AUDIT, layouts plotted to fit, handles given twice, circles in -PURGE,
-          tilted MTEXT, frames about words, overrides of the sheet's own viewport, dots of no length, PER from two feet, `modified` in Remote, the memory of
-          dense hatches (50 walls 10 MB for 231), pictures of blocks with the drawing's own records.
-    - [x] (int155) C4, C6: dimensions (stacked tolerances, turned words, angles past 180, seen from below), 200 angle constraints in 16 s for 47,
-          separate hatches and annotative hatch edits, moved items of path arrays, saves told to LISP's reactors, MCP over several drawings.
-    - [x] (int157) C7, L2 with GeometryHelper G13 to G16: PER and TAN at a first point, LASTANGLE, hatch picks and toggles among many blocks, sheets
-          and pastes, lookup tables of 1 000 rows, words measured and drawn in the font Windows links, 32 expectations judged by AutoCAD.
-    - [x] (int157) C8: annotative dimensions keep words, points and pictures at each scale, through copies, PURGE and WBLOCK; DIMUPT as AutoCAD.
-          C9: SUPERHATCH, BREAKLINE Block, EXOFFSET's picks and duplicates, plot styles inside blocks, the values commands keep under U and REDO.
-          LINE after U goes on from the point taken back.
-    - [ ] (running, C46; from int155) constraints: chains with a GCFIX, three-point angles, BREAK, TRIM, FILLET and SCALE of constrained objects, a tangent already there; DCALIGNED after two point fixes parked. (int166, C40 did: GCFIX as AutoCAD, DCRADIUS and the like on arc segments, STRETCH beside tangent arcs 42 of 60, chains of 500 in 0.1 s)
-    - [x] (from int151) old versions (GeometryHelper): done: multiline ATTRIBs saved to R2000-R2010 (G13), annotation scales of AutoCAD's own R2000-R2007 files (G16), int157.
-    - [x] speed: ARRAYPATH one after another 27 ms of its own; a hatch pick in a room of 20 000 blocks 1.27 to 0.63 s (int161, C21, C22)
-    - [x] (from int151) hatches and arrays: a point pick then Select objects, a carried custom pattern under UCS 45, ARRAYEDIT of a moved item of a path array (done, int155 C6). Parked: the corner item of a reversed path array turned 180, AutoCAD 270
-    - [ ] (Low) texts: MTEXT with indents on both sides wraps as AutoCAD (int161, C23); left 24 of 150 random ones, distributed or in SHX (C26).
-    - [x] (from int151) drawings and scripts: UNDO of LASTANGLE as AutoCAD (int159, C12). (int157 C7 did: PASTECLIP at an ELEVATION; int155 C6: SAVEALL ends no waiting command; a sheet set that saves a modified open drawing stays, AutoCAD's help says nothing of it)
-    - [ ] (open, from int151) snaps and selection: tracking under a one-shot snap (F1-08), window or crossing by direction or winding (F1-04); both need AutoCAD's window.
-    - [x] (from int151) Express Tools left out (done, int157 C9)
-    - [x] (int168, 2026-12-28) C42: picks in crowded drawings (2 among 2,000 crossing splines 16.3 -> 1.0 s), the rollover's glow, MTEXT exploded as AutoCAD.
-          C45: text and dimension styles of references in the drawing, own names `x|z` made current and drawn on. Library G41 and G42 (GeometryHelper main
-          44a2fdc8: self-intersections in milliseconds, near-coincident regions, styles of references). F3INT168: Unit 32,830 of
-          32,831 (hidden fonts 32,827, none red), Wpf 6,815 of 6,820, its three red ones held the old way and were turned (28 of 28 of their classes), Python
-          1,926 twice, Mcp 1,184, Remote 618, Plugins 189 + 142, PyStubs 77, Viewer 74 twice; timing 324 of 326: 250 edits over the limit alone too, level
-          with int167 in 11 pairs (609 and 591 Mcycles).
-    - [x] (int167, 2026-12-28) C43: groups found by a map (500 ssget 726 -> 19 ms), stops of two Remote clients, MCP attached to the app shows its percent and
-          stops its work, MINSERT by LISP, snaps of tilted polylines, edits of a DXF with no tables counted. C44: dimensions as in the line above. F3INT167: Unit
-          32,768 of 32,769 (hidden fonts 32,765, none red), Wpf 6,817 of 6,819, Python 1,926 twice, Mcp 1,182, Remote 615, Plugins 189 + 142, PyStubs 77,
-          Viewer 74 twice. Three speed tests over their limit under load, two of them again in the second run alone (the merge's message says green
-          twice: wrong); against int165 in turns PURGE is level (3.03 s of processor time each) and so are 250 edits (884 and 848 Mcycles, 11 pairs).
-    - [x] (int166, 2026-12-28) C32: definition points of dimensions under grips, DIMJUST of angles, ties to 3D polylines. C40: constraints as in the line above.
-          C41: a LEADER follows its note, a Discard without the entities read, words of undo steps. Library G39 and G40 (GeometryHelper main 42a71b71: thin
-          overlaps of regions, self-crossings of splines, own names with `|` in every setter, annotative leaders scale by scale). F3INT166: Unit 32,692 of
-          32,693 and with hidden fonts 32,689 (a leader saved to DWG turned to AutoCAD's form after the check, 786 of its classes green), Wpf 6,814 of 6,816,
-          Python 1,926 twice, Mcp 1,181, Remote 611, Plugins 189 + 142, PyStubs 77, Viewer 74 twice; five speed tests over their limit under load, alone
-          green twice.
-    - [x] (int165, 2026-12-28) C36: BOUNDARY and HATCH cut splines that cross themselves, members of regions in LISP and fields. C38: quadrants, ends and
-          middles in turned and uneven blocks, a stopped work leaves the undo alone, Remote and MCP stop AUDIT and RECOVER, ssget takes groups. C39: a kept
-          preview list, folders of a dead share, tests with threads of their own, the Remote server closes what it lets go. F3INT165: Unit
-          32,494 of 32,495 (hidden fonts 32,491, none red), Wpf 6,814 of 6,816, Python 1,926 twice, Mcp 1,181, Remote 611, Plugins 189 + 142, PyStubs 77,
-          Viewer 74 twice; timing 323 of 325 under load: 250 edits level with int163 in 9 pairs, the other green alone.
-    - [x] (int164, 2026-12-28) C33: constraints on arc segments, MOVE and STRETCH of networks. C34: the undo group a LISP form leaves open, BCLOSE Discard,
-          StyleName, MIRROR's preview readable. C35: the Block Editor asks as AutoCAD (grips of BPARAMETER, BACTION ends at the objects), bands on every
-          piece of a broken table, grips of linear parameters measured from the middle. C37: own names with `|`, annotative LEADERs, STRETCH of a leader's
-          vertex, OFFSET Multiple from the picked object. F3INT164: Unit 32,346 of 32,347 (hidden fonts 32,343, none red), Wpf 6,802 of 6,804, Python 1,926
-          twice, Mcp 1,169, Remote 607, Plugins 189 + 142, PyStubs 77, Viewer 74 twice; timing 321 of 325 under load, the four classes alone 50 of 50 twice.
-    - [x] (int163, 2026-12-28) C28: places of dimension words, grips of their origins, ties to 3D polylines, constraints beside arcs. C29: a handle never
-          given twice after U, entdel and OOPS, layouts made by programs in inches, plot previews with transparency. C30: AUDIT and RECOVER with a percent
-          and a stop, helixes in BREAK, TRIM, EXTRIM, REVERSE and JOIN, heights of snaps in blocks. C31: regions edged by splines, MASSPROP four times as
-          fast. Library G32 to G38 (GeometryHelper main 01133fa5: Audit with a stop, regions with splines, damaged solids left out of a DWG, Save to a
-          .dwg name, annotative LEADERs, areas far from the origin). F3INT163: Unit 32,183 of
-          32,184 (hidden fonts 32,180, none red), Wpf 6,776 of 6,780 with two old rules turned (U lets go of the selection, the height of a letter), Python 1,926
-          twice, Mcp 1,169, Remote 607, Plugins 189 + 142, PyStubs 77, Viewer 74 twice.
-    - [x] (int162, 2026-12-27) C24: HELIX, the draw order by moves, a TrueType file not installed drawn as AutoCAD. C25: objects selected for a hatch,
-          FILLET of one polyline, constraints kept beside arcs, LAYISO's state in the drawing, setvar. C26: LISP writes to erased objects, no redo lost
-          after typed changes, MESH in STLOUT, inch layouts, tilted splines offset. C27: tables in pieces, sizes of solids, options of block parameters.
-          UIC: file tabs, transparency on the canvas. UID: long work stopped by Esc, modern input methods, the Start tab. Library G29 to G31
-          (GeometryHelper main b2142c9f: tables in pieces, primitives, solids in older DWGs). Whole check F3INT162, and a second one of everything its
-          cures touch: Unit 32 026 and with hidden fonts 32 023, 0 red; timing 324 and 321 of 325 (each red one green in the other run or alone, as on main
-          under load); Wpf 6 768 of 6 769, the last one turned and green; Python 1 926 twice; Mcp 1 163, Remote 606, Plugins 189 + 142, PyStubs 77,
-          Viewer 74 twice.
-    - [x] (int161, 2026-12-27) C18: words of missing fonts, viewports kept per space. C19: dimensions (SCALE writes the new measurement, arrowheads,
-          jogs, words that follow; 111 of 4 837 pictures unlike AutoCAD). C20: solids exploded, stretched, written as STL; undo states of 1 000 edits
-          68 MB for 311. C21: words as cutting edges, STRETCH of 3D polylines and meshes, constraints. C22: boundaries of climbing lines, EXTEND hovers
-          15 s to 64 ms, DRAWORDERCTL, a scale per monitor. C23: refused values in LISP, MTEXT indents, property rows, start-up. UIA: ABOUT, LAYOUTWIZARD,
-          Favorites, Copy Selected Sheets, notices. UIB: CAD standards. Library G21 to G28 (GeometryHelper main 751be168: HELIX, the draw order kept,
-          triangles, dynamic blocks). F3INT161A: Unit 32 096 of 32 099 with one skipped and two timing
-          tests green alone, without AutoCAD's fonts 31 770, Plugins 189 + 142, Remote 606, PyStubs 77, Mcp 1 162, Viewer 74 twice, Python 1 926 twice,
-          Wpf 6 691 of 6 693 with two skipped (run again after 12 reds: fixtures and rules of dialogs). Left: c24/POINTS.md and the REPORT.md of each review.
-    - [x] (int160, 2026-12-27) C15: TRIM and EXTEND by crossing and fence, Properties rows AutoCAD has, hatch points among rays, LIST of tolerances
-          and images. C16: the app on GeometryHelper with G19 and G20 (dynamic blocks laid on what is drawn, pictures that travel with their
-          dimensions), MIRROR of attributes, NCOPY in tilted planes, words fitted on opening a DXF. C17: constraints (730 of 1 400 random sets as
-          AutoCAD, 514 before), ARRAYPATH on a 3D polyline, LAYERP by viewport, settings of a routine written once. F3INT160A: Unit 31 573 of 31 574 with one skipped, Wpf 6 620,
-          Plugins 189 + 142, Remote 605, PyStubs 77, Mcp 1 140, Viewer 74 twice, Python 1 926 twice; no red. GeometryHelper main 18671e23 holds G21 to G24 (C20).
-    - [x] (int159, 2026-12-27) C12: property values for LISP, entget and entmod at the current annotation scale, EXOFFSET of many, ORTHO, SNAP
-          and ELEV with no window. C13: words pushed off extension lines, STRETCH and ROTATE of dimensions by their points. C14: damaged DWG files
-          recovered (OPEN, RECOVER, Remote, MCP, Python), fallback letters. F3INT159A: Unit 31 436 of 31 437 with one skipped, Wpf 6 615, Plugins
-          189 + 142, Remote 605, PyStubs 77, Mcp 1 140, Viewer 74 twice, Python 1 926 twice. Left: ROTATE of plain dimensions 0.6 to 2.0 s a
-          2 000 (C19), entmod of annotative objects at another scale 2 ms each (C18). GeometryHelper main 9f079f3e holds G19 and G20 (C16 takes it).
-    - [x] (int158, 2026-12-27) C10: Properties rows AutoCAD has, in the drawing's units, read back as typed; EXTEND and TRIM in plan; a replaced
-          layout is the first LayoutN no layout has; typed plot corners; tables after BLOCK Retain. C11: constraints, path corners, LAYERP with
-          viewports, SPACETRANS, COPYHIST, `(initdia)`. F3INT158A: Unit 31 162 (3 timing reds under load, green in turns with main), Wpf 6 604,
-          Plugins 189 + 142, Remote 604, PyStubs 77, Mcp 1 138, Viewer 74 twice, Python 1 924 twice; 35 minutes in three lanes (62 before).
-  - [x] feedback-2026-12-13 leftovers (done: the triage of 2026-12-21 and TR1 took its rows up; DWG-04 and GH-04 cured;
-        what stays is in the feedback triage line above)
-  - [ ] Audits asked by the maintainer 2026-12-19: left in the preview and UI lines below. (speed and AutoCAD done)
-    - [x] Audit preview: done but PV-06, dropped by the maintainer's ask. (int168, C42 did PV-14, the rollover's glow; C39 measured PV-P2; int164, C34 PV-03; int106-int149 the rest)
-    - [x] Audit UI, design first: CHECKSTANDARDS, STANDARDS, Favorite Blocks, ABOUT, LAYOUTWIZARD, a scale per monitor and the inset when maximised (int161: UIA, UIB, C22). To be seen on two real monitors.
-    - [x] Audit speed: 14 findings (done, int107 sp1, int109 sp2, int110 sp3, int114 sp4)
-    - [x] Audit compare AutoCAD: 24 differences (done, int108 ac1 and ac2, int112 ac3; AC-22 is ghsp3, parked)
+Running:
 
-## Parked (taken up only on the maintainer's word or when the open list is empty)
+- [ ] (C54) Dimensions after random sequences: 735 of 5 000 pictures unlike AutoCAD's (877 before C48; the aim is under 500): level words under
+      DIMTMOVE 0, jogs, arc lengths under grips, ties of splined POLYLINEs.
+- [ ] (C55) Constraints: Esc stops a long solve, which side a value moves, MIRROR with erase of one of two joined objects, STRETCH beside a GCFIX in a
+      chain of 500 in 1.1 s. Parked in it: DCALIGNED after two point fixes.
+- [ ] (C52, in review) Selection, programs and lists as AutoCAD: undo of picks, `ssnamex`, `command-s`, a new drawing's multiline style; then MTEXT with
+      indents on both sides (24 of 150 random ones wrap otherwise). Left by it: `entmakex` of LAYOUT and VISUALSTYLE, dots of arcs in a plot.
+- [ ] (C53) A dead network share never holds the window; Esc in every long command, also while handles are added to an old drawing; GCTANGENT of objects
+      that do not touch.
+- [ ] (G45, in review) Dynamic blocks: constraint values (of 200 cases 162 as AutoCAD, 28 refused, none wrong), flips of chains (Weld Symbols), which side is
+      kept after a distance of 0. Left: GCSMOOTH, MESH and LIGHT in a reshaped block.
+- [ ] (G46, in review) Columns of annotative MTEXT, a table's title through a DWG, boxes of sweeps turned and scaled, rich cells of a DWG before 2010 in a DXF.
+- [ ] (G47) Booleans of polygons: holes that touch the outline counted as holes; spirals searched in time.
+- [ ] (G48) The DXF save as fast as before the hidden true colours, hatches with open loops, periodic splines as AutoCAD reads them.
 
+To be measured in AutoCAD's window (no mouse or key is sent; the maintainer is told before):
+
+- [ ] Grip locks: a third lock at DYNDIVIS 2, a locked field typed again, Length against Length change, a refused Enter's text and caret.
+- [ ] Extension and Parallel with tracking under ORTHO; tracking under a one-shot snap; window or crossing by direction or by winding.
+- [ ] A click at "ALL or AUto?" (a posted one is ignored by AutoCAD); the Viewports dialog's Four, Right and Left.
+
+## Parked (left out, the maintainer 2026-12-28: not taken up, also when the open list is empty, unless he asks)
+
+- TRIM and EXTEND with very big blocks, after three rounds (branches fix3/pfr1 and GeometryHelper fix/ghpg1 kept).
+- Plot style overrides of a drawing with named styles saved from a viewport (AutoCAD's console lists only Normal); feedback GH-05 and GH-14.
 - Canvas draw of dashed items (C22, measured again); COPYCLIP and PASTECLIP events raised by analogy (window); boards to bring in line (RibbonSettings, colour box);
   OLE Text Size and Convert (need the OLE server).
-
 - Editing: the cursor's ortho in an isometric snap squares the point (CHANGE follows AutoCAD's oblique rule).
 - Recent Input: UCS or world storage unmeasured; INPUTHISTORYMODE bits 1 and 8 not built; a point refused by its prompt
   is still kept; the first point of a two-point distance is not kept; the implied window at the Command prompt keeps no
   corner.
-- Publish: Copy Selected Sheets (a missing feature).
 - Start-up window: a brief flash when a start hands its file to a running app; no per-plugin line.
 - Repaint pump during a save (every request that changes a drawing already waits for the save).
 - With numbers, no rule found: MLEDIT corner joints and oblique tees (cases gone, measured anew in C23); MTEXT flow direction 3; R12 gradient meshes.
-
-- Review 2 and UI leftovers of 2026-12-01 (Low unless said):
-  - V7/V10: old STA window tests never close their window.
-  - The Viewports dialog's Four: Right and Left await a look at AutoCAD's own dialog (window).
+- Old window tests of Review 2 (V7, V10) never close their window.
 
 ## Done
 
-- **S. The split from GeometryHelper** (2026-11-23): the CAD app, its libraries, tests and docs moved here with their
-  history; the core used as `Lib\GeometryHelper.dll` (`tools\update-lib.ps1`); names `OpenCAD2D`, `opencad2d`; settings
-  in `%AppData%\OpenCAD2D`; run copy `D:\OpenCAD2D-run`; the app icon; the Inno Setup installer with .NET and Python.
-- **Asked for since the split** (2026-11-23 to 2026-11-26): ribbon and palettes polish, multi-functional grips, style
-  previews, Applications window, Edit Reference panel, A12/A13; parked follow-ups P1-P9 and core C1-C3.
-- **Part C, scripting**: AutoLISP L1-L9; Python PW1-PW7 (render, spatial queries, data preparation, measure, standards
-  checker, snapshots, labelled renders, the MCP server with 138 tools, compare, sheets, parallel workers, synthetic
-  drawings); C# source plugins CS1-CS5; tools as folders TF1-TF8; N1-N8 (styles of attribute definitions, MCP style
-  tools, timing tests tagged, the maintainer's reports).
-- **The website and Share** (2026-11-28): opencad2d.com live (its own repository and ROADMAP), Share with Google
-  sign-in and review, SHAREDOWNLOAD in the app.
-- **Review 2026-11-28/29** of the whole repository, R1-R15 (about 160 faults fixed), then the parked items P1-P6 and
-  the plan Q1-Q4 of 2026-11-29 (each item checked against AutoCAD 2021; Recent Input and LENGTHEN in the GUI).
-- **Requests of 2026-11-29**: the start-up window, the canvas keyboard after NEW, the main window remembered; the
-  maximise button's Restore Down (2026-11-30, after 2.2.0).
-- **Releases**: 2.0.0 (2026-11-26), 2.1.0 (2026-11-28), 2.1.1 (2026-11-29, the pip security fix), 2.2.0 (2026-11-30,
-  with GeometryHelper 13.16.1): setup, PyPI and NuGet each. Install and uninstall checked in Windows Sandbox (32 of 32).
-- **2026-11-30 to 2026-12-14** (the long list is in `git show 77911ee4:PROGRESS.md`): System Variables window, Text
-  Window, tiled model viewports, Review 2 (V1-V15) and the user-interface review (U1-U10, F1-F8); MCP user feedback
-  (M1-M5) and Plans H, N, P, B, L, E (help, MCP on large drawings, editing UX, command preview, save formats); the
-  Gemini review streams and Plan FIX-1; canvas speed (R1 bands, R2 walk; GPU spike dropped); the 2026-12-13 campaign
-  (TEXT justification, paste from AutoCAD, Options as AutoCAD 2021, dynamic blocks, updates, the Gemini audit of 300
-  findings with all 12 real Highs and the chosen Mediums fixed); the 2026-12-14 batch (events, dashes as AutoCAD 2021,
-  offline help, OLE write-back). Releases 2.3.0 (2026-12-02), 2.4.0 (2026-12-03), 2.4.1 (2026-12-04), 3.0.0 to 3.2.0
-  (2026-12-12/13), 3.3.0 and 3.3.1 (2026-12-14), 4.0.0 (2026-12-15) with GeometryHelper 13.17.0 to 14.0.0.
-
-## After everything above: a .NET API in the shape of AutoCAD's
-
-The maintainer, 2026-12-28: a C# tool written for AutoCAD is to run here after its namespaces are changed and it is built, as with ZWCAD, so
-that users can move over. The whole 2D API; 3D is left out. It begins when the open items above are done. The lead keeps the full plan and its board
-(`.claude/plans/autocad-net-api.md`). AutoCAD 2021's own DLLs say which names and signatures are right (1,566 types, 15,725 members in 2D); what they do is
-measured in accoreconsole. Nothing of Autodesk's goes into the repository, nor its name into a package or a namespace. Each bundle: coder, review, full check.
-
-- [ ] **Phase 0, the two hard things.** NET01 calls that wait for the user (GetPoint, GetSelection; from commands and from a tool's open window).
-      NET02 transactions and ObjectId over an edit that stays open. *Gate: ten small tools run from their source; the maintainer sees it.*
-- [ ] **Phase 1, the ground.** NET03 generator, comparison with the DLLs, enums. NET04 Runtime and Colors. NET05, NET06 Geometry.
-- [ ] **Phase 2, the drawing.** NET07 Database, DBObject, Entity. NET08 curves. NET09 texts, blocks, attributes. NET10 tables of the drawing, layouts,
-      viewports. NET11 dimensions and leaders. NET12 hatches, regions, images, underlays. NET13 tables. NET14 clones, references, scales. NET15 constraints, arrays.
-- [ ] **Phase 3, the application.** NET16, NET17 Editor and selection. NET18 documents, events, variables. NET19 loading, flags, `.bundle` folders.
-      *Gate: two real tools build, their commands draw what they draw in AutoCAD.*
-- [ ] **Phase 4, moving a tool.** NET21 the converter, with a report by file and line. NET22 guide, samples, template, package. *Gate: the first release is offered.*
-- [ ] **Phase 5, windows and the cursor.** NET23 jigs. NET24 transient graphics, draw overrules. NET25 other overrules. NET26 PaletteSet. NET27, NET28 ribbon.
-      NET29 dialogs, context menus, status bar.
-- [ ] **Phase 6, the deep hooks.** NET30 events of objects. NET31 plotting. NET32 publishing, layer filters. NET33 customization files. NET34 data extraction.
-      NET35 COM, looked at first. *Gate: every member of the 2D list is there or named with the reason it is not.*
-- [ ] **Phase 7, going on.** Tools of public repositories with a free licence, round by round.
+- **int169** (2026-12-28): C46 and C51 constraints (large figures as the dense step moves them, BREAK, TRIM, FILLET, three-point angles). C47 plots and exports
+  stopped part way. C48 dimensions, ties of polylines drawn as one. C49 superscripts and subscripts, the hovered object's outline. C50 hook lines of
+  leaders in DWGs of 5.1.0, leaders tied through EXPLODE and INSERT *. GeometryHelper 6d590d53 (15.1.0, not released): booleans of polygons that filled a
+  notch, grew or lost a hole without a word, also in the released 15.0.0. F3INT169: Unit 33,135 of 33,136 (hidden fonts 33,132, none red), Wpf
+  6,819 of 6,822, Python 1,926 twice, Mcp 1,194, Remote 622, Plugins 189 + 142, PyStubs 77, Viewer 74 twice; timing 325 of 331 under load, five of the
+  six green alone twice, the frame after an erase green once of two and level with int168 in turns (5.1 and 4.9 ms).
+- **2026-12-15 to 2026-12-28** (int54 to int168): the audits of commands, speed, AutoCAD, UI and preview; constraints, tables, regions, solids, HELIX, the Block
+  Editor, CAD standards, recovery of damaged files, long work stopped by Esc. Releases 4.0.0 to 5.1.0. In full: `git show 54b563287:PROGRESS.md`.
+- **2026-11-23 to 2026-12-14**: the split from GeometryHelper, AutoLISP, Python, plugins, the MCP server, Remote, the website and Share, the review of the whole
+  repository. Releases 2.0.0 to 3.3.1. In full: `git show 77911ee4:PROGRESS.md`.
