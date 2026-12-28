@@ -171,6 +171,18 @@ namespace OpenCAD2D
         /// <summary>Gets or sets what stops a space being drawn, looked at every 4 096 entities.</summary>
         internal System.Threading.CancellationToken Cancellation { get; set; }
 
+        /// <summary>
+        /// The meter of the plot the list is made for, asked at each look so that Esc and a client that goes away are heard
+        /// inside a list; null in every list the canvas shows, which nothing stops. <see cref="Cancellation"/> is its token.
+        /// </summary>
+        internal CadProgressMeter Stop { get; set; }
+
+        private void LookForStop()
+        {
+            Stop?.ThrowIfCancelled();
+            Cancellation.ThrowIfCancellationRequested();
+        }
+
         /// <summary>The builders of the drawings external references show, by block name and file: looked up only, never listed.</summary>
         private readonly Dictionary<string, DisplayBuilder> _referenced = new Dictionary<string, DisplayBuilder>(
             StringComparer.OrdinalIgnoreCase
@@ -838,7 +850,7 @@ namespace OpenCAD2D
                 {
                     if ((count++ & ReportEvery) == 0)
                     {
-                        Cancellation.ThrowIfCancellationRequested();
+                        LookForStop();
                     }
 
                     try
@@ -1170,7 +1182,7 @@ namespace OpenCAD2D
                 {
                     if (((index + 1) & ReportEvery) == 0)
                     {
-                        Cancellation.ThrowIfCancellationRequested();
+                        LookForStop();
                         Progress?.Report((double)(index + 1) / total);
                     }
 
@@ -1325,7 +1337,7 @@ namespace OpenCAD2D
                 DxfFile.ReleaseTextStash();
             }
 
-            Cancellation.ThrowIfCancellationRequested();
+            LookForStop();
 
             list.AnnotativeSeen = _sawAnnotative || (older != null && older.AnnotativeSeen);
             list.PaperOrientationSeen = _sawPaperOrientation || (older != null && older.PaperOrientationSeen);
@@ -2666,7 +2678,7 @@ namespace OpenCAD2D
                     {
                         if ((listed.Count & ReportEvery) == 0)
                         {
-                            Cancellation.ThrowIfCancellationRequested();
+                            LookForStop();
                         }
 
                         listed.Add(entity);
@@ -4956,7 +4968,7 @@ namespace OpenCAD2D
                 {
                     if ((cellsDrawn & 255) == 0)
                     {
-                        Cancellation.ThrowIfCancellationRequested();
+                        LookForStop();
                     }
 
                     // An array too big to draw whole goes on to its far corners alone, which keep its extents.
@@ -5261,6 +5273,7 @@ namespace OpenCAD2D
                 }
 
                 builder.Cancellation = Cancellation;
+                builder.Stop = Stop;
                 TakeScaleTo(builder);
 
                 // The drawing's base point comes to the insertion point, in place of the origin of the block that names it.
@@ -5455,7 +5468,7 @@ namespace OpenCAD2D
                 {
                     if ((count++ & ReportEvery) == 0)
                     {
-                        Cancellation.ThrowIfCancellationRequested();
+                        LookForStop();
                     }
 
                     if (hidden != null && hidden.Contains(HandleOf(entity) ?? string.Empty))
@@ -5504,7 +5517,7 @@ namespace OpenCAD2D
             {
                 if ((i & ReportEvery) == 0)
                 {
-                    Cancellation.ThrowIfCancellationRequested();
+                    LookForStop();
                 }
 
                 try
@@ -5805,7 +5818,7 @@ namespace OpenCAD2D
                 {
                     if ((count++ & ReportEvery) == 0)
                     {
-                        Cancellation.ThrowIfCancellationRequested();
+                        LookForStop();
                     }
 
                     if (!attribute.IsErased && (_attmode == 2 || (_attmode == 1 && !attribute.Invisible)))
@@ -6233,6 +6246,7 @@ namespace OpenCAD2D
                 _allVisibleOverride = _allVisible,
                 _viewportTwist = twist,
                 Cancellation = Cancellation,
+                Stop = Stop,
             };
 
             if (looks != null)
@@ -6307,6 +6321,7 @@ namespace OpenCAD2D
                 _scaleOverride = scaleName,
                 _allVisibleOverride = _allVisible,
                 Cancellation = Cancellation,
+                Stop = Stop,
             };
 
             if (TryClaimStaleModel(cacheKey, out StaleModelEntry stale))
@@ -6425,6 +6440,7 @@ namespace OpenCAD2D
                 _viewportTwist = twist,
                 _projection = projection,
                 Cancellation = Cancellation,
+                Stop = Stop,
                 _rootMatrix = new Affine2(
                     along.X - origin.X,
                     along.Y - origin.Y,

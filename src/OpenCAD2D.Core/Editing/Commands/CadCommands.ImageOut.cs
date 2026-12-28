@@ -92,7 +92,9 @@ namespace OpenCAD2D
             if (view == null)
             {
                 view = new CadView(DefaultImageWidth, DefaultImageHeight);
-                view.ZoomTo(c.Document.GetDisplay(space).ExtentsBounds.Union(space.PaperBounds));
+                view.ZoomTo(
+                    c.Document.GetDisplayUnder(space, CadProgressMeter.Current).ExtentsBounds.Union(space.PaperBounds)
+                );
             }
 
             return new CadImageJob(format, space, view);

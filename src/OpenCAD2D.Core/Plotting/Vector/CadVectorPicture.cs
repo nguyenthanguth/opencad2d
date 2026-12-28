@@ -244,7 +244,7 @@ namespace OpenCAD2D
 
             CadProgressMeter stop = CadProgressMeter.Current;
 
-            foreach (DisplayItem2 item in document.GetDisplay(space).Items)
+            foreach (DisplayItem2 item in document.GetDisplayUnder(space, stop).Items)
             {
                 stop?.ThrowIfCancelled();
 

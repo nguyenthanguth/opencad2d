@@ -496,6 +496,14 @@ namespace OpenCAD2D
 
             CadSpace space = Find(document, options.Layout);
             Prepare(document);
+            CadProgressMeter stop = CadProgressMeter.Current;
+
+            // Under a work that can be stopped the list is made first, so that the stop is heard inside it.
+            if (stop != null)
+            {
+                document.GetDisplayUnder(space, stop);
+            }
+
             bool given = !requested.IsEmpty;
             DisplayBox box = given ? requested : document.GetDisplay(space).ExtentsBounds.Union(space.PaperBounds);
             GetSize(options, space, box, out int width, out int height);

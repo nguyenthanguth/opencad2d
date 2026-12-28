@@ -190,15 +190,24 @@ namespace OpenCAD2D
         {
             isDwg = IsDwg(path);
 
+            DxfDatabase database;
+
             try
             {
-                return Read(path, isDwg, progress, stop);
+                database = Read(path, isDwg, progress, stop);
             }
             catch (IOException ex) when (CadDrawingLock.IsHeld(ex))
             {
                 // Another program has the file open to write it, as AutoCAD has a drawing it edits: it is read as it lets it be.
-                return ReadShared(path, isDwg, progress, stop);
+                database = ReadShared(path, isDwg, progress, stop);
             }
+
+            if (isDwg)
+            {
+                CadHookRepair.Apply(database, CadSettingsFile.LongIfNeeded(path));
+            }
+
+            return database;
         }
 
         private static DxfDatabase ReadShared(
@@ -393,13 +402,17 @@ namespace OpenCAD2D
 
             try
             {
-                bytes = DwgWriter.ToDwg(
-                    database,
-                    version ?? DwgWriter.DefaultVersion,
-                    out left,
-                    progress,
-                    templateDescription
+                IDictionary<string, int> omitted = null;
+                bytes = CadHookRepair.Written(() =>
+                    DwgWriter.ToDwg(
+                        database,
+                        version ?? DwgWriter.DefaultVersion,
+                        out omitted,
+                        progress,
+                        templateDescription
+                    )
                 );
+                left = omitted;
             }
             catch (Exception exception)
                 when (!(exception is OutOfMemoryException || exception is NotSupportedException))
