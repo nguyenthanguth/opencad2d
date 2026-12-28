@@ -96,10 +96,8 @@ namespace OpenCAD2D
                     switch (token.Kind)
                     {
                         case MacroKind.Cancel:
-                            if (!EndCodeForNext())
-                            {
-                                EndForNext();
-                            }
+                            // Where a tool's code waits it is told Cancel; the words after are fed once it has returned.
+                            EndCommands(CadEndReason.NextCommand);
 
                             break;
                         case MacroKind.Enter:

@@ -157,9 +157,16 @@ namespace OpenCAD2D.Mgd.UnitTest
         [Fact]
         public void DifferencesOfTheRepository_ReadAsTables()
         {
-            Differences said = Differences.Read(File.ReadLines(Path.Combine(GeneratedTests.Library, "DIFFERENCES.md")));
+            string folder = Path.Combine(GeneratedTests.Library, "Differences");
+            Differences said = Differences.ReadFolder(folder);
 
             Assert.NotEmpty(said.Names);
+            // A row stands in the file of its namespace, so that bundles beside one another do not meet.
+            Assert.All(Directory.GetFiles(folder), file =>
+                Assert.All(Differences.Read(File.ReadLines(file)).Names, row =>
+                    Assert.StartsWith(Path.GetFileNameWithoutExtension(file) + ".", row.Name)
+                )
+            );
         }
 
         [Fact]

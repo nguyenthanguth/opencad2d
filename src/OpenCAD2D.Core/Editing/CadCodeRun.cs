@@ -117,6 +117,12 @@ namespace OpenCAD2D
         /// </summary>
         internal Action Ended { get; set; }
 
+        /// <summary>
+        /// Gets or sets what the library of the tools keeps with this run: the transactions its code started. Found through
+        /// <see cref="Current"/>, so that code run by a window of the tool while the command waits has none.
+        /// </summary>
+        internal object Kept { get; set; }
+
         /// <summary>Gets whether a question of the session waits in this thread's loop.</summary>
         /// <param name="session">The session.</param>
         internal static bool WaitsInLoop(CadCommandSession session) => _looping?.Contains(session) == true;

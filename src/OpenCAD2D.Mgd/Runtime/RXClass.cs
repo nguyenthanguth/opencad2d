@@ -12,7 +12,7 @@ namespace OpenCAD2D.Runtime
         /// <summary>Gets the name of the class, as <c>AcDbLine</c>.</summary>
         public string Name { get; }
 
-        /// <summary>Gets the name a DXF writes the objects of the class under, as <c>LINE</c>; null for a table.</summary>
+        /// <summary>Gets the name a DXF writes the objects of the class under, as <c>LINE</c>; <c>TABLE</c> for a symbol table, null for a class that has none.</summary>
         public string DxfName { get; }
     }
 }

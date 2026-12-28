@@ -1174,7 +1174,7 @@ namespace OpenCAD2D.Wpf
                     {
                         // The document shown under the key before is closed, as CLOSE closes it: its command ended, its plugins,
                         // its routines' reactors and files, and the extensions let go.
-                        EndCommands(known.Session);
+                        known.Session.EndCommands(CadEndReason.DrawingClosed);
                         LetGoOfDocument(known);
                         replaced = known.Document;
                     }
@@ -1347,7 +1347,7 @@ namespace OpenCAD2D.Wpf
 
             CadSpace previous = _current.Document.CurrentSpace;
             KeepOpenTextEditor();
-            EndCommands(_current.Session);
+            _current.Session.EndCommands(CadEndReason.LayoutTab);
             if (asStep)
             {
                 _current.Document.ShowSpace(space);
@@ -1687,7 +1687,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_current != null && (_current.Session.IsRunning || _current.Session.IsLispWaiting))
             {
-                EndCommands(_current.Session);
+                _current.Session.EndCommands(CadEndReason.WindowAction);
                 SyncHistory();
             }
         }
@@ -2325,7 +2325,7 @@ namespace OpenCAD2D.Wpf
                 }
                 else
                 {
-                    EndCommands(file.Session);
+                    file.Session.EndCommands(CadEndReason.WindowAction);
                 }
             }
 
@@ -2493,7 +2493,7 @@ namespace OpenCAD2D.Wpf
                         other.Document.Selection.Changed -= OnSelectionChanged;
                     }
 
-                    EndCommands(other.Session);
+                    other.Session.EndCommands(CadEndReason.DrawingClosed);
                     replacedDocument = other.Document;
                     LetGoOfDocument(other);
                     other.Document = null;

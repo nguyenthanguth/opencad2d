@@ -1,0 +1,162 @@
+public enum OpenCAD2D.UI.CommandHandlerOption : int
+    CallCanExecuteOnlyForItemsInVisibleContainer = 0
+    CallCanExecuteForAllItems = 1
+    NeverCallCanExecute = 2
+public enum OpenCAD2D.UI.DocumentGroupBy : int
+    Ordered = 0
+    Date = 1
+    Size = 2
+    Type = 3
+    Platform = 4
+[Flags]
+public enum OpenCAD2D.UI.DocumentGroupByItems : int
+    None = 0
+    Ordered = 1
+    Date = 2
+    Size = 4
+    Type = 8
+    Platform = 16
+    All = 15
+[Flags]
+public enum OpenCAD2D.UI.DocumentItemToolTipAttributes : int
+    None = 0
+    DateModified = 1
+    VersionInfo = 2
+    LastSavedBy = 4
+    CurrentlyOpenBy = 8
+    All = 15
+public enum OpenCAD2D.UI.DocumentListType : int
+    RecentDocuments = 0
+    OpenDocuments = 1
+public enum OpenCAD2D.UI.DocumentView : int
+    Icons = 0
+    Small = 1
+    Medium = 2
+    Large = 3
+public enum OpenCAD2D.UI.GalleryDisplayMode : int
+    Window = 0
+    ComboBox = 1
+    LargeButton = 2
+    StandardButton = 3
+public enum OpenCAD2D.UI.ImageSize : int
+    Standard = 0
+    Large = 1
+public enum OpenCAD2D.UI.KeyTipLevel : int
+    InFlux = -1
+    Tab = 0
+    PanelBar = 1
+    Panel = 2
+    QuickAccessToolBarOverflow = 3
+    ApplicationMenu = 4
+    ApplicationMenuPopup = 5
+    TabListOverflow = 6
+public enum OpenCAD2D.UI.ProgressBarState : int
+    None = 0
+    Normal = 1
+    Error = 2
+    Paused = 3
+public enum OpenCAD2D.UI.RibbonFoldPanelResizeStyle : int
+    None = 0
+    NoResize = 1
+public enum OpenCAD2D.UI.RibbonFoldPanelSize : int
+    Small = 0
+    Medium = 1
+    Large = 2
+public enum OpenCAD2D.UI.RibbonImageSize : int
+    Standard = 0
+    Large = 1
+[Flags]
+public enum OpenCAD2D.UI.RibbonItemHostControls : int
+    None = 0
+    Ribbon = 1
+    ToolBar = 2
+    StatusBar = 4
+    All = 7
+[Flags]
+public enum OpenCAD2D.UI.RibbonItemResizeStyles : int
+    NoResize = 0
+    ChangeSize = 1
+    HideText = 2
+    ResizeWidth = 4
+    ResizeHeight = 8
+    Collapse = 16
+public enum OpenCAD2D.UI.RibbonItemSize : int
+    Standard = 0
+    Large = 1
+public abstract class OpenCAD2D.UI.RibbonListButton
+public enum OpenCAD2D.UI.RibbonListButton.RibbonListButtonSynchronizeOption : int
+    Image = 1
+    Text = 2
+    All = 3
+[Flags]
+public enum OpenCAD2D.UI.RibbonResizeStyles : int
+    None = 0
+    NeverResizeItemWidth = 2
+    NeverHideText = 4
+    NeverChangeImageSize = 8
+    NeverCollapsePanel = 16
+    NeverTrimTitle = 32
+    NeverCollapseItem = 64
+public enum OpenCAD2D.UI.RibbonRowPanelResizeStyle : int
+    None = 0
+    NeverHideText = 1
+    NeverWrap = 2
+    NeverShrink = 3
+    NoResize = 4
+public enum OpenCAD2D.UI.RibbonSeparatorStyle : int
+    Line = 0
+    Spacer = 1
+    Invisible = 2
+    [Obsolete] None = 0
+public enum OpenCAD2D.UI.RibbonSplitButtonListStyle : int
+    Icon = 0
+    List = 1
+    Descriptive = 2
+[Flags]
+public enum OpenCAD2D.UI.RibbonSupportedSubPanelStyle : int
+    None = 0
+    RibbonRowPanel = 1
+    RibbonFoldPanel = 2
+    RibbonFlowPanel = 4
+public enum OpenCAD2D.UI.RibbonTextBoxImageLocation : int
+    Left = 0
+    InsideLeft = 1
+    InsideRight = 2
+[Flags]
+public enum OpenCAD2D.UI.TaskDialogCommonButtons : int
+    None = 0
+    Ok = 1
+    Yes = 2
+    No = 4
+    Cancel = 8
+    Retry = 16
+    Close = 32
+public enum OpenCAD2D.UI.TaskDialogIcon : int
+    None = 0
+    Warning = 65535
+    Error = 65534
+    Information = 65533
+    Shield = 65532
+public enum OpenCAD2D.UI.TaskDialogNotification : int
+    Created = 0
+    Navigated = 1
+    ButtonClicked = 2
+    HyperlinkClicked = 3
+    Timer = 4
+    Destroyed = 5
+    RadioButtonClicked = 6
+    DialogConstructed = 7
+    VerificationClicked = 8
+    Help = 9
+    ExpandoButtonClicked = 10
+    ExtraCheckBoxClicked = 11
+public enum OpenCAD2D.UI.TaskDialogResult : int
+    None = 0
+    Ok = 1
+    Cancel = 2
+    Abort = 3
+    Retry = 4
+    Ignore = 5
+    Yes = 6
+    No = 7
+    Close = 8

@@ -1,0 +1,18 @@
+[Flags]
+public enum OpenCAD2D.UI.ToolBars.QuickAccessStandardCommands : uint
+    New = 1
+    Open = 2
+    Save = 4
+    Undo = 8
+    Redo = 16
+    All = 31
+    None = 0
+public enum OpenCAD2D.UI.ToolBars.QuickAccessToolBarBorders : uint
+    NoBorder = 0
+    QATBorderAero = 1
+public enum OpenCAD2D.UI.ToolBars.QuickAccessToolBarLocation : int
+    AboveRibbon = 0
+    BelowRibbon = 1
+public enum OpenCAD2D.UI.ToolBars.ResizeStyle : int
+    ResizeEqually = 0
+    ResizeByPriority = 1

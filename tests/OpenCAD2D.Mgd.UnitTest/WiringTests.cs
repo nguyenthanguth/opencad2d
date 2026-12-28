@@ -124,7 +124,7 @@ namespace OpenCAD2D.Mgd.UnitTest
         [InlineData(false)]
         public void ACommandEndedUnderItsCode_HasItsTransactionAborted_AndTheCommitRefused(bool window)
         {
-            CadCommandSession session = Run(window, "WWAIT", s => s.EscapeAll(), _ => { });
+            CadCommandSession session = Run(window, "WWAIT", s => s.EndCommands(CadEndReason.Cancel), _ => { });
 
             Ended(session);
             Assert.Equal("NotOpenForWrite Cancel", SampleTool.Writing.Committed);

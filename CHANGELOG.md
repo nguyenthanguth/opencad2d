@@ -7,7 +7,8 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **NEW.** `OpenCAD2D.Mgd.dll`, begun: NETLOAD and the Plugins folder take a .NET 8 tool written for AutoCAD with its
 namespaces changed. Its `[CommandMethod]` methods are commands, `Editor.GetPoint`, `GetString`, `GetInteger`, `GetDouble`
 and `GetKeywords` wait for the answer inside the method with AutoCAD 2021's prompts and refusals, and `IExtensionApplication`
-runs. Drawing objects and transactions are to come; `src/OpenCAD2D.Mgd/DIFFERENCES.md` lists what is not there.
+runs. `Database`, transactions, object ids and drawings opened in the background are there; the files of
+`src/OpenCAD2D.Mgd/Differences` list what is not.
 
 ## 6.0.0 (2026-12-29)
 

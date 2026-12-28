@@ -72,7 +72,7 @@ namespace OpenCAD2D
                     if (IsRunning)
                     {
                         refused = LastRefusalLine(lines) ?? "Cannot set " + variable.Name + " to that value.";
-                        EscapeAll();
+                        EndCommands(CadEndReason.Cancel);
                         return refused;
                     }
                 }

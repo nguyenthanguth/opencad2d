@@ -28,6 +28,10 @@ namespace OpenCAD2D.DatabaseServices
         private readonly CadDocument _document;
         private DxfDatabase _own;
         private bool _read;
+
+        // The changes under way on the drawing's thread, and what they told meanwhile.
+        private int _crossing;
+        private List<Action> _told;
         private string _filename = string.Empty;
 
         /// <summary>Makes a drawing in the background with what a new drawing has, as <c>new Database(true, false)</c>.</summary>
@@ -254,13 +258,52 @@ namespace OpenCAD2D.DatabaseServices
         // tool started is refused. Calls nest.
         internal void OnOwner(Action change)
         {
-            if (ShownDocument is Document shown)
+            _crossing++;
+            bool made = false;
+
+            try
             {
-                shown.OnOwner(change);
+                if (ShownDocument is Document shown)
+                {
+                    shown.OnOwner(change);
+                }
+                else
+                {
+                    change();
+                }
+
+                made = true;
+            }
+            finally
+            {
+                // A change refused tells nothing.
+                if (--_crossing == 0 && !made)
+                {
+                    _told = null;
+                }
+            }
+
+            if (_crossing == 0 && _told != null)
+            {
+                List<Action> told = _told;
+                _told = null;
+                told.ForEach(raise => raise());
+            }
+        }
+
+        // The one place an object's events are raised from (README.md, Events): on the thread that made the call, before the
+        // call returns. What is told while a change is on the drawing's thread is kept until the change is back, so that a
+        // handler never runs behind the back of the tool's thread, where it could ask nothing and no transaction of the
+        // command would be its own.
+        internal void Tell(Action raise)
+        {
+            if (_crossing > 0)
+            {
+                (_told ??= new List<Action>()).Add(raise);
             }
             else
             {
-                change();
+                raise();
             }
         }
 
@@ -425,44 +468,26 @@ namespace OpenCAD2D.DatabaseServices
                 : ObjectId.Null;
 
         internal DBObject Wrap(ulong handle, DxfDBObject found) =>
-            found switch
-            {
-                DxfLine => new Line(this, handle),
-                DxfCircle => new Circle(this, handle),
-                DxfDBText => new DBText(this, handle),
-                DxfEntity => GeneratedWrappers.Of(this, handle, found) ?? new OtherEntity(this, handle),
-                DxfBlockTable => new BlockTable(this, handle),
-                DxfLayerTable => new LayerTable(this, handle),
-                DxfBlockTableRecord => new BlockTableRecord(this, handle),
-                DxfLayerTableRecord => new LayerTableRecord(this, handle),
-                null => throw new Exception(ErrorStatus.WasErased),
-                _ => new OtherObject(this, handle),
-            };
+            ObjectClasses.Wrap(this, handle, found ?? throw new Exception(ErrorStatus.WasErased));
 
-        internal RXClass ClassOf(ulong handle) =>
-            Find(handle) switch
+        internal RXClass ClassOf(ulong handle)
+        {
+            DxfDBObject found = Find(handle);
+
+            if (found == null)
             {
-                DxfEntity entity => new RXClass(
-                    entity.DxfName switch
-                    {
-                        "LINE" => "AcDbLine",
-                        "CIRCLE" => "AcDbCircle",
-                        "TEXT" => "AcDbText",
-                        "ATTDEF" => "AcDbAttributeDefinition",
-                        "ARC" => "AcDbArc",
-                        "LWPOLYLINE" => "AcDbPolyline",
-                        "INSERT" => "AcDbBlockReference",
-                        "MTEXT" => "AcDbMText",
-                        _ => "AcDbEntity",
-                    },
-                    entity.DxfName
-                ),
-                DxfBlockTable => new RXClass("AcDbBlockTable", null),
-                DxfLayerTable => new RXClass("AcDbLayerTable", null),
-                DxfBlockTableRecord => new RXClass("AcDbBlockTableRecord", "BLOCK_RECORD"),
-                DxfLayerTableRecord => new RXClass("AcDbLayerTableRecord", "LAYER"),
-                _ => new RXClass("AcDbObject", null),
-            };
+                return new RXClass("AcDbObject", null);
+            }
+
+            // An object of a program that is not there, kept as the file has it.
+            if (found is DxfEntity { DxfName: "ACAD_PROXY_ENTITY" })
+            {
+                return new RXClass("AcDbProxyEntity", "ACAD_PROXY_ENTITY");
+            }
+
+            ObjectClass line = ObjectClasses.Of(found.GetType());
+            return new RXClass(line.Name, found is DxfEntity entity ? entity.DxfName : line.DxfName);
+        }
 
         internal ObjectId LayerId(string name) =>
             Drawing.LayerTable.Has(name) ? IdOf(Drawing.LayerTable[name]) : ObjectId.Null;

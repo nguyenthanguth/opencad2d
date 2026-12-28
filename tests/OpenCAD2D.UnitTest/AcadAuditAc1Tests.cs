@@ -438,7 +438,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-LAYER", "S", Enter);
             Assert.Equal("Select object:", session.PromptText);
 
-            session.EscapeAll();
+            session.EndCommands(CadEndReason.Cancel);
 
             Assert.False(session.IsRunning);
             Assert.Contains("Select object: *Cancel*", session.History);
@@ -490,7 +490,7 @@ namespace OpenCAD2D.UnitTest
 
                 if (all)
                 {
-                    session.EscapeAll();
+                    session.EndCommands(CadEndReason.Cancel);
                 }
                 else
                 {

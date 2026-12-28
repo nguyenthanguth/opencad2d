@@ -1,0 +1,111 @@
+public sealed class OpenCAD2D.Windows.ColorDialog
+[Flags]
+public enum OpenCAD2D.Windows.ColorDialog.ColorTabs : int
+    ACITab = 1
+    TrueColorTab = 2
+    ColorBookTab = 4
+public enum OpenCAD2D.Windows.DefaultPane : int
+    ModeMacro = 0
+    CursorCoordinates = 1
+    Snap = 2
+    Grid = 3
+    Ortho = 4
+    Polar = 5
+    ObjectTrack = 6
+    LineWeight = 7
+    PaperModel = 8
+    Paper = 9
+    Model = 10
+    ObjectSnap = 11
+    Float = 12
+    Table = 13
+    Spacer = 14
+    ViewportMaximizePrevious = 15
+    ViewportMaximize = 16
+    ViewportMaximizeNext = 17
+    DynamicInput = 18
+    DynamicUcs = 19
+    LayoutModelIcons = 20
+    ModelIcon = 21
+    LayoutIcon = 22
+    LayoutMoreIcon = 23
+    All = 24
+[Flags]
+public enum OpenCAD2D.Windows.DockSides : int
+    Left = 4096
+    Top = 8192
+    Right = 16384
+    Bottom = 32768
+    None = 0
+public enum OpenCAD2D.Windows.IconType : int
+    None = 0
+    Information = 1
+    Critical = 2
+    Warning = 3
+public sealed class OpenCAD2D.Windows.OpenFileDialog
+[Flags]
+public enum OpenCAD2D.Windows.OpenFileDialog.OpenFileDialogFlags : int
+    AllowAnyExtension = 4
+    SearchPath = 8
+    DefaultIsFolder = 16
+    DoNotTransferRemoteFiles = 64
+    NoUrls = 128
+    ForceDefaultFolder = 256
+    NoFtpSites = 512
+    NoShellExtensions = 1024
+    AllowFoldersOnly = 2048
+    AllowMultiple = 4096
+[Flags]
+public enum OpenCAD2D.Windows.PaletteSetStyles : int
+    ShowAutoHideButton = 2
+    ShowPropertiesMenu = 4
+    ShowCloseButton = 8
+    NameEditable = 16
+    Snappable = 32
+    ShowTabForSingle = 64
+    UsePaletteNameAsTitleForSingle = 128
+    SingleRowDock = 512
+    Notify = 1024
+    SingleRowNoVertResize = 2048
+    SingleColDock = 4096
+    NoTitleBar = 32768
+    PauseAutoRollupForChildModalDialog = 65536
+public enum OpenCAD2D.Windows.PaletteSetTitleBarLocation : int
+    Left = 0
+    Right = 1
+[Flags]
+public enum OpenCAD2D.Windows.PaneStyles : int
+    NoBorders = 1
+    PopOut = 2
+    Stretch = 4
+    Normal = 8
+    Command = 16
+    PopUp = 32
+public sealed class OpenCAD2D.Windows.SaveFileDialog
+[Flags]
+public enum OpenCAD2D.Windows.SaveFileDialog.SaveFileDialogFlags : int
+    AllowAnyExtension = 4
+    DefaultIsFolder = 16
+    DoNotWarnIfFileExist = 32
+    DoNotTransferRemoteFiles = 64
+    NoUrls = 128
+    ForceDefaultFolder = 256
+    NoFtpSites = 512
+    NoShellExtensions = 1024
+public enum OpenCAD2D.Windows.StateEventIndex : int
+    Hide = 0
+    Show = 1
+    ThemeChange = 4
+public enum OpenCAD2D.Windows.TrayItemBubbleWindowCloseReason : int
+    FailedToCreate = 0
+    NoIcons = 1
+    NoNotifications = 2
+    ClosedByUser = 3
+    TimedOut = 4
+    HyperlinkClicked = 5
+    DocumentDeactivated = 7
+public class OpenCAD2D.Windows.Window
+public enum OpenCAD2D.Windows.Window.State : int
+    Normal = 0
+    Minimized = 1
+    Maximized = 2

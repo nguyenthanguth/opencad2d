@@ -438,6 +438,8 @@ namespace OpenCAD2D.DatabaseServices
             {
                 while (!_manager.IsInnermost(this))
                 {
+                    // One started inside a transaction that is ended for the tool is told the same.
+                    _manager.Innermost._over ??= _over;
                     _manager.Innermost.Dispose();
                 }
 

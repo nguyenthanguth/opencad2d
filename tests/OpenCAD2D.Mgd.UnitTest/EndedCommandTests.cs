@@ -12,6 +12,24 @@ namespace OpenCAD2D.Mgd.UnitTest
     [Collection(DrawingCollection.Name)]
     public sealed class EndedCommandTests : Drawings
     {
+        // A command of plain code, as a tool's is: ToolRun keeps its run with it.
+        private void CodeCommand(Action code)
+        {
+            System.Exception failure = null;
+            Session.Start(new CadCommand("CODE", context => CadCodeRun.Body(context, () =>
+                    {
+                        try
+                        {
+                            code();
+                        }
+                        catch (System.Exception thrown)
+                        {
+                            failure = thrown;
+                        }
+                    })));
+            Assert.Null(failure);
+        }
+
         private static void Draw(Database db, Transaction tr, double y)
         {
             var line = NewLine(y);
@@ -34,7 +52,7 @@ namespace OpenCAD2D.Mgd.UnitTest
         [InlineData(true)]
         public void AToolThatThrowsOrIsStopped_KeepsWhatItCommitted_AndItsOpenTransactionsAreAborted(bool stopped)
         {
-            Command(() =>
+            CodeCommand(() =>
             {
                 // Open since before the tool: not the tool's to abort.
                 using Transaction before = Db.TransactionManager.StartTransaction();
@@ -42,7 +60,7 @@ namespace OpenCAD2D.Mgd.UnitTest
 
                 try
                 {
-                    ToolRun.Run(_ =>
+                    ToolRun.Run(() =>
                     {
                         Append(Db, NewLine(1));
                         Transaction open = Db.TransactionManager.StartTransaction();
@@ -71,51 +89,53 @@ namespace OpenCAD2D.Mgd.UnitTest
         {
             ObjectId kept = Append(Db, NewLine(0));
 
-            ToolRun.Run(run =>
-            {
-                Transaction tr = Db.TransactionManager.StartTransaction();
-                var line = (Line)tr.GetObject(kept, OpenMode.ForWrite);
-                var space = Space(tr, Db, OpenMode.ForWrite);
-                Draw(Db, tr, 1);
-
-                if (closed)
+            CodeCommand(() =>
+                ToolRun.Run(() =>
                 {
-                    Db.Closed();
-                }
-                else
-                {
-                    run.End();
-                }
+                    Transaction tr = Db.TransactionManager.StartTransaction();
+                    var line = (Line)tr.GetObject(kept, OpenMode.ForWrite);
+                    var space = Space(tr, Db, OpenMode.ForWrite);
+                    Draw(Db, tr, 1);
 
-                byte[] then = State();
-                Refused(() => line.ColorIndex = 1);
-                Refused(() => line.Erase());
-                Refused(() => space.AppendEntity(NewLine(2)));
-                Refused(() => Db.Clayer = Db.LayerZero);
-                Refused(() => tr.GetObject(kept, OpenMode.ForRead));
-                Refused(() => tr.Commit());
-                Refused(() => tr.Abort());
-                tr.Dispose();
+                    if (closed)
+                    {
+                        Db.Closed();
+                    }
+                    else
+                    {
+                        ToolRun.Current.End();
+                    }
 
-                // What the code starts after it reads, and writes nothing either.
-                using (Transaction after = Db.TransactionManager.StartTransaction())
-                {
-                    var again = (Line)after.GetObject(kept, OpenMode.ForWrite);
-                    Assert.Equal(10.0, again.Length);
-                    Refused(() => again.ColorIndex = 1);
-                    after.Commit();
-                }
+                    byte[] then = State();
+                    Refused(() => line.ColorIndex = 1);
+                    Refused(() => line.Erase());
+                    Refused(() => space.AppendEntity(NewLine(2)));
+                    Refused(() => Db.Clayer = Db.LayerZero);
+                    Refused(() => tr.GetObject(kept, OpenMode.ForRead));
+                    Refused(() => tr.Commit());
+                    Refused(() => tr.Abort());
+                    tr.Dispose();
 
-                Assert.Equal(then, State());
+                    // What the code starts after it reads, and writes nothing either.
+                    using (Transaction after = Db.TransactionManager.StartTransaction())
+                    {
+                        var again = (Line)after.GetObject(kept, OpenMode.ForWrite);
+                        Assert.Equal(10.0, again.Length);
+                        Refused(() => again.ColorIndex = 1);
+                        after.Commit();
+                    }
 
-                // A drawing of the tool's own, opened in the background, is written still.
-                using (var side = new Database(true, true))
-                {
-                    Assert.False(Append(side, NewLine(3)).IsNull);
-                }
+                    Assert.Equal(then, State());
 
-                Assert.Equal(0, Db.TransactionManager.NumberOfActiveTransactions);
-            });
+                    // A drawing of the tool's own, opened in the background, is written still.
+                    using (var side = new Database(true, true))
+                    {
+                        Assert.False(Append(side, NewLine(3)).IsNull);
+                    }
+
+                    Assert.Equal(0, Db.TransactionManager.NumberOfActiveTransactions);
+                })
+            );
 
             if (!closed)
             {

@@ -1,0 +1,76 @@
+public enum OpenCAD2D.Geometry.ClipCondition : int
+    Invalid = 0
+    AllSegmentsInside = 1
+    SegmentsIntersect = 2
+    AllSegmentsOutsideZeroWinds = 3
+    AllSegmentsOutsideOddWinds = 4
+    AllSegmentsOutsideEvenWinds = 5
+public enum OpenCAD2D.Geometry.ClipError : int
+    OK = 0
+    InvalidClipBoundary = 1
+    NotInitialized = 2
+public enum OpenCAD2D.Geometry.ErrorCondition : int
+    OK = 0
+    This = 1
+    Arg1 = 2
+    Arg2 = 3
+    PerpendicularArg1Arg2 = 4
+    EqualArg1Arg2 = 5
+    EqualArg1Arg3 = 6
+    EqualArg2Arg3 = 7
+    LinearlyDependentArg1Arg2Arg3 = 8
+    Arg1TooBig = 9
+    Arg1OnThis = 10
+    Arg1InsideThis = 11
+public enum OpenCAD2D.Geometry.ExternalEntityKind : int
+    AcisEntity = 0
+    ExternalEntityUndefined = 1
+public enum OpenCAD2D.Geometry.KnotParameterizationEnum : int
+    Chord = 0
+    SqrtChord = 1
+    Uniform = 2
+    CustomParameterization = 15
+    NotDefinedParameterization = 16
+public enum OpenCAD2D.Geometry.OffsetCurveExtensionType : int
+    Fillet = 0
+    Chamfer = 1
+    Extend = 2
+public struct OpenCAD2D.Geometry.Point2d : System.IFormattable
+    public virtual bool Equals(object obj)
+    public virtual int GetHashCode()
+    public static OpenCAD2D.Geometry.Point2d Origin { get; }
+    public Point2d(double x, double y)
+    public Point2d(double[] xy)
+    public string ToString(System.IFormatProvider provider)
+    public string ToString(string format, System.IFormatProvider provider)
+    public virtual string ToString()
+    public double X { get; }
+    public double Y { get; }
+    public static bool op_Equality(OpenCAD2D.Geometry.Point2d a, OpenCAD2D.Geometry.Point2d b)
+    public static bool op_Inequality(OpenCAD2D.Geometry.Point2d a, OpenCAD2D.Geometry.Point2d b)
+public struct OpenCAD2D.Geometry.Point3d : System.IFormattable
+    public virtual bool Equals(object obj)
+    public virtual int GetHashCode()
+    public static OpenCAD2D.Geometry.Point3d Origin { get; }
+    public Point3d(double x, double y, double z)
+    public Point3d(double[] xyz)
+    public string ToString(System.IFormatProvider provider)
+    public string ToString(string format, System.IFormatProvider provider)
+    public virtual string ToString()
+    public double X { get; }
+    public double Y { get; }
+    public double Z { get; }
+    public static bool op_Equality(OpenCAD2D.Geometry.Point3d a, OpenCAD2D.Geometry.Point3d b)
+    public static bool op_Inequality(OpenCAD2D.Geometry.Point3d a, OpenCAD2D.Geometry.Point3d b)
+public readonly struct OpenCAD2D.Geometry.Vector3d : System.IEquatable<OpenCAD2D.Geometry.Vector3d>
+    public bool Equals(OpenCAD2D.Geometry.Vector3d other)
+    public virtual bool Equals(object obj)
+    public virtual int GetHashCode()
+    public virtual string ToString()
+    public Vector3d(double x, double y, double z)
+    public double X { get; }
+    public double Y { get; }
+    public double Z { get; }
+    public static OpenCAD2D.Geometry.Vector3d ZAxis { get; }
+    public static bool op_Equality(OpenCAD2D.Geometry.Vector3d a, OpenCAD2D.Geometry.Vector3d b)
+    public static bool op_Inequality(OpenCAD2D.Geometry.Vector3d a, OpenCAD2D.Geometry.Vector3d b)

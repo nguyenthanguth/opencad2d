@@ -3,6 +3,31 @@ using System.Collections.Generic;
 
 namespace OpenCAD2D
 {
+    /// <summary>Why the commands of a session are ended (<see cref="CadCommandSession.EndCommands"/>). Esc is not one: it is
+    /// <see cref="CadCommandSession.Escape"/>, one command at a time, and a tool's question is told Cancel.</summary>
+    internal enum CadEndReason
+    {
+        /// <summary>Another command is to start: a command typed or clicked over one, <c>^C</c> of a macro. A tool's code is
+        /// told Cancel and goes on, what it commits kept, and the next command waits for it, as in AutoCAD.</summary>
+        NextCommand,
+
+        /// <summary>A program or a part of the window cancels what runs, as <c>^C^C</c> does: Remote, MCP, a value refused, a
+        /// ribbon button, a command of the menu of a layout tab. The session goes on as before.</summary>
+        Cancel,
+
+        /// <summary>A layout tab was clicked.</summary>
+        LayoutTab,
+
+        /// <summary>The window is about to work on the drawing itself: a save, New or Open with their dialogs, a sheet set.</summary>
+        WindowAction,
+
+        /// <summary>The drawing is closed, or read again from its file.</summary>
+        DrawingClosed,
+
+        /// <summary>The app is closed.</summary>
+        AppClosed,
+    }
+
     /// <summary>
     /// What a command written as plain code asks of the session (<see cref="CadCodeRun"/>): its question shown while the code
     /// stands inside the call, and whether the answers come from a program.
@@ -13,9 +38,9 @@ namespace OpenCAD2D
         // the window's loop would not get it.
         private int _moreInput;
 
-        // Set while every command is ended from outside, so that a question of a tool's code does not take the Esc and ask again;
-        // set for good once the session's drawing closes.
-        private bool _endingCode;
+        // Why every command is being ended, so that a question of a tool's code does not take the Esc and ask again; null
+        // while none is. After a layout tab, a window's action or a closing it stays until the next command starts.
+        private CadEndReason? _ending;
 
         // What a program fed, or the command the user started, while code was at work on the window's thread: run in turn at
         // the next question or once the command has ended, as AutoCAD reads what was typed ahead.
@@ -31,20 +56,72 @@ namespace OpenCAD2D
         /// Gets whether the commands are being ended for another that is to start: a tool's code is then told Cancel and goes
         /// on, as in AutoCAD, and is not ended under its own feet.
         /// </summary>
-        internal bool IsEndingForNext { get; private set; }
+        internal bool IsEndingForNext => _ending == CadEndReason.NextCommand;
 
-        private void EndForNext()
+        /// <summary>
+        /// Ends the commands of the session, saying why: the one way they are ended from outside. Every command running is
+        /// ended as Esc ends it, what it made kept, and a waiting routine of AutoLISP with it. A tool's code that goes on is
+        /// ended under its feet, its open transactions aborted, but for <see cref="CadEndReason.NextCommand"/>.
+        /// </summary>
+        /// <param name="why">Why.</param>
+        /// <returns>False only for <see cref="CadEndReason.NextCommand"/> where a tool's code waits in the window's loop: it
+        /// is told Cancel, the command ends once the code has returned, and what follows is to wait for that
+        /// (<see cref="RunAfterCode"/>).</returns>
+        internal bool EndCommands(CadEndReason why)
         {
-            bool was = IsEndingForNext;
-            IsEndingForNext = true;
+            switch (why)
+            {
+                case CadEndReason.NextCommand:
+                    if (EndCodeForNext())
+                    {
+                        return false;
+                    }
+
+                    EscapeUntilIdle(why);
+                    return true;
+                case CadEndReason.Cancel:
+                    EscapeUntilIdle(why);
+                    return true;
+                default:
+                    AbortLisp(why);
+
+                    // A few presses at most: each ends one command, and the commands suspended are few.
+                    for (int press = 0; press < 32 && (IsRunning || IsLispWaiting); press++)
+                    {
+                        Escape();
+                    }
+
+                    return true;
+            }
+        }
+
+        /// <summary>Keeps what is to run once the tool's code that was told Cancel has returned.</summary>
+        /// <param name="next">What runs then.</param>
+        internal void RunAfterCode(Action next) => _afterCode.Enqueue(next);
+
+        /// <summary>
+        /// Esc until no command runs, as AutoCAD's <c>^C^C</c> gets out of a nested state. One Esc ends only the form of
+        /// AutoLISP that waits at another command's prompt and puts that command back; the command then gets its own Esc, its
+        /// <c>*Cancel*</c> and the close of its undo step, rather than being overwritten by the next one. The loop is bounded:
+        /// five commands of transparent nesting and a form waiting each take one Esc, and Esc at a nested prompt of -LAYER goes
+        /// back to its option prompt, as in AutoCAD.
+        /// </summary>
+        private void EscapeUntilIdle(CadEndReason why)
+        {
+            CadEndReason? was = _ending;
+            // Inside an end for the next command it stays one, whatever ends inside it.
+            _ending = was == CadEndReason.NextCommand ? was : why;
 
             try
             {
-                EscapeAll();
+                for (int guard = 0; guard < 16 && (IsRunning || _lispText != null); guard++)
+                {
+                    Escape();
+                }
             }
             finally
             {
-                IsEndingForNext = was;
+                _ending = was;
             }
         }
 
@@ -92,7 +169,7 @@ namespace OpenCAD2D
         // Runs what was kept while the code was at work, as far as the prompts take it.
         private void RunKeptForCode()
         {
-            while (_afterCode.Count > 0 && !_endingCode && Prompt?.IsWaiting != true)
+            while (_afterCode.Count > 0 && _ending == null && Prompt?.IsWaiting != true)
             {
                 Action next = _afterCode.Dequeue();
 

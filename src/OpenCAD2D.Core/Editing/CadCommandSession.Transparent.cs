@@ -405,7 +405,7 @@ namespace OpenCAD2D
             if (outcome == CadCommandOutcome.Cancelled && (!outer.Silent || (outer.Nested && !outer.Abandoned)))
             {
                 // A tool's question is told the Esc and its code goes on, as at its own prompt.
-                if (Prompt?.IsAskedByCode == true && !_endingCode)
+                if (Prompt?.IsAskedByCode == true && _ending == null)
                 {
                     _context.Input = CadInput.Escaped;
                     Advance();

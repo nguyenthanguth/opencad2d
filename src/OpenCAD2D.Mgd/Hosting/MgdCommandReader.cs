@@ -134,12 +134,7 @@ namespace OpenCAD2D.Hosting
             MethodInfo method,
             ConditionalWeakTable<CadDocument, object> objects,
             CadCommandContext context
-        ) =>
-            DatabaseServices.ToolRun.Run(run =>
-            {
-                CadCodeRun.Current.Ended = run.End;
-                Invoke(method, objects, context);
-            });
+        ) => DatabaseServices.ToolRun.Run(() => Invoke(method, objects, context));
 
         private static void Invoke(
             MethodInfo method,

@@ -7,7 +7,8 @@ using System.Text.RegularExpressions;
 namespace OpenCAD2D.MgdNames
 {
     /// <summary>
-    /// DIFFERENCES.md as the comparison reads it: the tables under "## To come" and "## Differs", a row of three cells each:
+    /// The files of src/OpenCAD2D.Mgd/Differences as the comparison reads them, one a namespace: the tables under
+    /// "## To come" and "## Differs", a row of three cells each:
     /// names in backticks, what, bundle. A name is a type as written after "OpenCAD2D." (<c>EditorInput.Editor</c>), a
     /// member of it (<c>EditorInput.Editor.GetCorner</c>) or all its members (<c>EditorInput.Editor.*</c>).
     /// </summary>
@@ -20,7 +21,20 @@ namespace OpenCAD2D.MgdNames
         public IEnumerable<(string Name, bool Differs)> Names =>
             _names.OrderBy(n => n.Key, StringComparer.Ordinal).Select(n => (n.Key, n.Value));
 
-        /// <summary>Reads the tables of the file.</summary>
+        /// <summary>Reads the tables of every file of the folder.</summary>
+        /// <param name="folder">The folder of the .md files.</param>
+        /// <returns>The rows of all of them.</returns>
+        /// <exception cref="DirectoryNotFoundException">Thrown when there is no such folder.</exception>
+        public static Differences ReadFolder(string folder) =>
+            Read(
+                Directory
+                    .GetFiles(folder, "*.md")
+                    .OrderBy(p => p, StringComparer.Ordinal)
+                    // A heading before each file, so that no table of one goes on into the next.
+                    .SelectMany(p => File.ReadLines(p).Prepend("## "))
+            );
+
+        /// <summary>Reads the tables of one file.</summary>
         /// <param name="lines">Its lines.</param>
         /// <returns>The rows; a row with another number of cells, no name or no bundle throws.</returns>
         public static Differences Read(IEnumerable<string> lines)

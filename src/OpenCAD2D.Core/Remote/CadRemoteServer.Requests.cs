@@ -963,7 +963,7 @@ namespace OpenCAD2D
                     // alone only takes -LAYER back from a nested prompt to its option prompt, which a program that cancels does not mean.
                     if (line == EscapeLine)
                     {
-                        session.EscapeAll();
+                        session.EndCommands(CadEndReason.Cancel);
                     }
                     else
                     {
@@ -990,7 +990,7 @@ namespace OpenCAD2D
 
                         if (session.IsRunning)
                         {
-                            session.EscapeAll();
+                            session.EndCommands(CadEndReason.Cancel);
                         }
 
                         throw new Refusal(refused);
@@ -1027,7 +1027,7 @@ namespace OpenCAD2D
 
                     if (session.IsRunning)
                     {
-                        session.EscapeAll();
+                        session.EndCommands(CadEndReason.Cancel);
                     }
 
                     throw new Refusal(refused);

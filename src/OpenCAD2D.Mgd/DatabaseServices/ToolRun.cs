@@ -12,36 +12,33 @@ namespace OpenCAD2D.DatabaseServices
     /// </summary>
     internal sealed class ToolRun
     {
-        [ThreadStatic]
-        private static ToolRun _current;
-
         private readonly List<Transaction> _open = new List<Transaction>();
 
-        /// <summary>Gets the run whose code this thread runs; null where it runs none.</summary>
-        internal static ToolRun Current => _current;
+        /// <summary>
+        /// Gets the run whose code this thread runs; null where it runs none, or runs what is no part of the command: the
+        /// button of a window while the command waits at a question.
+        /// </summary>
+        internal static ToolRun Current => CadCodeRun.Current?.Kept as ToolRun;
 
         /// <summary>Gets whether the command of the run was ended under the code that runs.</summary>
         internal bool IsOver { get; private set; }
 
-        /// <summary>Runs a tool's code, given its run.</summary>
-        internal static void Run(Action<ToolRun> code)
+        /// <summary>Runs the code of the command this thread runs.</summary>
+        internal static void Run(Action code)
         {
-            ToolRun was = _current;
+            CadCodeRun command = CadCodeRun.Current;
             var run = new ToolRun();
-            _current = run;
+            command.Kept = run;
+            command.Ended = run.End;
 
             try
             {
-                code(run);
+                code();
             }
             catch
             {
                 run.AbortOpen();
                 throw;
-            }
-            finally
-            {
-                _current = was;
             }
         }
 

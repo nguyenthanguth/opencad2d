@@ -355,7 +355,7 @@ namespace OpenCAD2D.Wpf
             }
 
             CancelRenamingTabs();
-            _current.Session.EscapeAll();
+            _current.Session.EndCommands(CadEndReason.Cancel);
             SyncHistory();
             tab.EditName = tab.Name;
             tab.IsRenaming = true;
@@ -451,7 +451,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            _current.Session.EscapeAll();
+            _current.Session.EndCommands(CadEndReason.Cancel);
             CadEditResult result = CadLayouts.DeleteLayouts(_current.Document, targets);
 
             if (!result.Succeeded)
@@ -532,7 +532,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            _current.Session.EscapeAll();
+            _current.Session.EndCommands(CadEndReason.Cancel);
             CadEditResult result = CadLayouts.TryMove(_current.Document, names, before);
 
             if (!result.Succeeded)
@@ -571,7 +571,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            _current.Session.EscapeAll();
+            _current.Session.EndCommands(CadEndReason.Cancel);
             CadEditResult result = CadLayouts.TryCopy(
                 _current.Document,
                 names,
@@ -647,7 +647,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            _current.Session.EscapeAll();
+            _current.Session.EndCommands(CadEndReason.Cancel);
 
             if (ShowPageSetupManager != null)
             {
@@ -684,7 +684,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            _current.Session.EscapeAll();
+            _current.Session.EndCommands(CadEndReason.Cancel);
             IReadOnlyList<string> chosen = tab.IsModel ? Array.Empty<string>() : TargetLayoutNames(tab);
 
             if (chosen.Count > 1)
@@ -753,7 +753,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            _current.Session.EscapeAll();
+            _current.Session.EndCommands(CadEndReason.Cancel);
             _sheetSetManager.RequestImportLayouts();
             SyncHistory();
         }

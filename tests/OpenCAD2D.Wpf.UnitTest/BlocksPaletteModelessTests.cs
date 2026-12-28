@@ -286,7 +286,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 BlockTileViewModel before = host.Tile("GB");
 
                 host.Type("-INSERT", "GB=" + file, "Yes");
-                host.Model.Session.EscapeAll();
+                host.Model.Session.EndCommands(CadEndReason.Cancel);
                 Host.Pump();
 
                 Assert.NotSame(before, host.Tile("GB"));
