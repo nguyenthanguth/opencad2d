@@ -449,14 +449,14 @@ namespace OpenCAD2D
         {
             string held = _lispPrefix;
 
-            // A get function asks after the prompt that is up, on its line, and after the Command prompt where a script's line
-            // answers it (AutoCAD 2021, c56).
+            // A get function asks after the prompt that is up, on its line, and after the Command prompt an ended command left
+            // (AutoCAD 2021, c56 and c58: "Command: P: 2,3").
             if (
                 held != null
                 && result.IsWaiting
                 && result.Output.Length == 0
                 && Lisp.Waiting.Kind != LispAskKind.Pause
-                && (_script != null || (HasLispCommand && held == Prompt.Text + " "))
+                && (_script != null || held == "Command: " || (HasLispCommand && held == Prompt.Text + " "))
             )
             {
                 WriteHeldPrompt();

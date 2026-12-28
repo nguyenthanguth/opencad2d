@@ -229,7 +229,7 @@ namespace OpenCAD2D.Lisp
                 throw new LispException("not a collection: " + LispInterpreter.Print(target, true));
             }
 
-            LispFunction function = lisp.Callable(a[1], catchAll: false);
+            LispFunction function = lisp.Callable(a[1], catchAll: false, takesValue: true);
             var items = (List<LispVlaObject>)lisp.OnOwner(() => CollectionItems(ax, target));
 
             foreach (LispVlaObject item in items)

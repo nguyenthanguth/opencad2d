@@ -263,7 +263,7 @@ namespace OpenCAD2D
                 }
             }
 
-            CadConstraintStore.Write(s.Database, space.Block, set, work.Shapes, work.Entity);
+            CadConstraintStore.Write(s.Database, space.Block, set, work.Shapes, work.Entity, s.Document.TextWidth);
             return true;
 
             void Bring(Exploding one)

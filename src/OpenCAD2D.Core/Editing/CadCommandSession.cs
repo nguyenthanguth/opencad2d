@@ -3566,12 +3566,16 @@ namespace OpenCAD2D
         private bool TryDirectDistance(string typed, out GeoPoint2 from, out double distance)
         {
             // With no base point, SETVAR's point and AutoLISP getpoint take a number as a distance from the last point,
-            // as AutoCAD 2021 does. An argument of AutoLISP's command is a number, not a distance towards a cursor it has
-            // not got (q2); initget bit 128 on getpoint/getcorner also takes a plain number as arbitrary text.
-            GeoPoint2? measured = Prompt.BasePoint ?? (Prompt.FromLastPoint ? LastPoint : (GeoPoint2?)null);
+            // as AutoCAD 2021 does. A number AutoLISP's command gives is a distance too where there is a cursor, at the
+            // first point as well; with none it is no point (q2: a console where nothing was zoomed), and where it may be a
+            // value of the prompt's own (a scale, a height) it stays one. initget bit 128 on getpoint/getcorner also takes
+            // a plain number as arbitrary text.
+            bool argument = _lispFeeding && (Cursor == null || Prompt.AcceptsText);
+            GeoPoint2? measured = Prompt.BasePoint
+                ?? (Prompt.FromLastPoint || _lispFeeding ? LastPoint : (GeoPoint2?)null);
 
             if (
-                !_lispFeeding
+                !argument
                 && !(ReferenceEquals(Prompt, _lispAskPrompt) && Prompt.AcceptsText)
                 && measured != null
                 && TryLength(typed, out distance)

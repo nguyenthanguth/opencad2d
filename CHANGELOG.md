@@ -25,6 +25,32 @@ of DIMEX, DIMIM, WMFIN, SCRIPT, -WBLOCK and Write Block, ATTEXT, OPENSHEETSET, d
 
 **NEW.** `CadApplication.LastWarning`, `app.last_warning` of Python and `warning` of an MCP tool's answer say that a
 template, a font, a linetype file, a hatch pattern or a reference was left out because its server has not answered.
+**FIXED.** A constrained elliptical arc is saved with its start and end, as AutoCAD 2021 writes it, so that AutoCAD's AUDIT
+finds no error in the DWG; so is a constrained `TEXT` or `MTEXT`, with its point and the line of its words. A spline, a
+middle point and a fixed point are written as AutoCAD writes them too, and AutoCAD's own fix of a spline's end and its
+coincidence with a text's point are read.
+
+**FIXED.** As AutoCAD 2021, a justified `TEXT` under a constraint is held by its alignment point: a line made coincident
+with a text justified right at (10, 10) goes to (10, 10), not to the start of the words at (-13.33, 10), and a text a
+constraint moves or turns takes both its points, so AutoCAD finds it where it was put. A text tied by its point alone keeps
+its angle where a constraint moves it; a level one taken from (10, 10) to (100, 80) came out turned by 271 degrees.
+
+**CHANGED.** A rectangle of lines whose upright side is asked to be level, or level side upright, is refused with
+`Constraints cannot be satisfied.` where it was drawn out of shape.
+
+**FIXED.** As AutoCAD 2021: a circle tangent to a line made level or upright turns with it, its radius kept; with a fixed
+object down the chain what stands before it is still carried along; SCALE about its start of a line a dimension holds keeps
+the end where it was scaled to; STRETCH of the corner of two lines made equal or perpendicular keeps the other end of the
+one named first.
+
+**BREAKING.** AutoLISP's `apply`, `mapcar`, `vl-catch-all-apply`, `vl-sort`, `vl-some` and the other functions of lists
+take no function value, as AutoCAD 2021: `(mapcar car x)` and `(mapcar (lambda (a) a) x)` are `bad function`. Give the
+name (`'car`), quote the lambda or write `(function (lambda ...))`. A name given the value of `command` calls nothing.
+
+**CHANGED.** A number `command` gives at a point prompt is a distance towards the cursor, as in AutoCAD; with no cursor it
+is refused as before.
+
+**FIXED.** A get function asked after a command has ended is written after the `Command:` prompt on its line.
 
 ## 6.0.0 (2026-12-29)
 

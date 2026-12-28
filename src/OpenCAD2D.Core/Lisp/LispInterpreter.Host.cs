@@ -540,7 +540,7 @@ namespace OpenCAD2D.Lisp
                     throw new LispException("no function definition: " + call.Callback.Name);
                 }
 
-                Apply(Callable(call.Callback, catchAll: false), call.Arguments);
+                Apply(Callable(call.Callback, catchAll: false, takesValue: true), call.Arguments);
             }
             catch (LispException error) when (!error.IsHard)
             {

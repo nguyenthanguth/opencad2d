@@ -338,10 +338,20 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         /// <param name="value">The symbol, function or list.</param>
         /// <param name="catchAll">True for <c>vl-catch-all-apply</c>.</param>
+        /// <param name="takesValue">
+        /// True for a caller that takes a function value too. <c>apply</c>, <c>mapcar</c>, <c>vl-catch-all-apply</c> and the
+        /// functions of lists take none: AutoCAD 2021 says "bad function: #&lt;SUBR ...&gt;" to <c>(mapcar car x)</c> and to a
+        /// <c>lambda</c> that is not quoted.
+        /// </param>
         /// <returns>The function.</returns>
-        internal LispFunction Callable(object value, bool catchAll)
+        internal LispFunction Callable(object value, bool catchAll, bool takesValue = false)
         {
             object resolved = value;
+
+            if (value is LispFunction && !takesValue)
+            {
+                throw new LispException("bad function: " + Print(value, true));
+            }
 
             if (value is LispSymbol symbol)
             {
@@ -362,11 +372,16 @@ namespace OpenCAD2D.Lisp
 
             if (function is LispBuiltin builtin && builtin.RunsCommand)
             {
-                // AutoCAD 2021 (c56): the value of command, vl-cmdf or command-s is no function to apply, mapcar or
-                // vl-catch-all-apply, and vl-catch-all-apply and the vl- functions of lists refuse command by its name too.
+                // AutoCAD 2021 (c56): vl-catch-all-apply and the vl- functions of lists refuse command by its name too.
+                // A name that was given the value of command calls nothing (c58).
                 if (!(value is LispSymbol))
                 {
                     throw new LispException("bad function: " + Print(resolved, true));
+                }
+
+                if (builtin.OneByOne != null && value is LispSymbol named && named.Name != builtin.Name)
+                {
+                    throw new LispException("cannot apply special form: " + builtin.Name);
                 }
 
                 if (catchAll && builtin.OneByOne != null)
