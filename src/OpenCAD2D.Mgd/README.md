@@ -2,7 +2,7 @@
 
 The library runs a C# tool written for AutoCAD 2021 in OpenCAD2D once its namespaces are changed. It wraps the `Dxf*` types
 of GeometryHelper and the commands of OpenCAD2D.Core; a tool references this one DLL. What it does not have yet, and what
-is otherwise, is in [DIFFERENCES.md](DIFFERENCES.md).
+is otherwise, is in the files of [Differences](Differences), one a namespace.
 
 ## Names
 
@@ -10,7 +10,7 @@ is otherwise, is in [DIFFERENCES.md](DIFFERENCES.md).
   reflection of metadata, never from memory. `Autodesk.AutoCAD.X` is `OpenCAD2D.X`, and `Autodesk.Windows` is `OpenCAD2D.UI`.
 - No body of Autodesk's is decompiled, and no text or file of theirs goes into the repository. The XML documentation is in
   our own words.
-- A type made is made whole, or has a row in DIFFERENCES.md. A member that is not made is not there, so the tool's build
+- A type made is made whole, or has a row in Differences. A member that is not made is not there, so the tool's build
   says so: no member that does nothing.
 - No public member names a type of OpenCAD2D.Core or GeometryHelper (`PublicSurfaceTests`).
 
@@ -20,6 +20,8 @@ is otherwise, is in [DIFFERENCES.md](DIFFERENCES.md).
 |---|---|---|
 | `Tables/Enums/<namespace>.tsv` | every enum: name, number, words | hand |
 | `Tables/Wrappers.tsv` | the plain members of the wrappers | hand |
+| `Tables/Classes.tsv` | each class of the library: our wrapper, RXClass name, DXF name, parent | hand |
+| `Differences/<namespace>.md` | what is not there yet and what is otherwise | hand |
 | `Generated/*.g.cs` | the C# of the tables | `OpenCAD2D.MgdNames generate` |
 | the folders named after the namespaces | what is not plain | hand |
 
@@ -65,14 +67,13 @@ Everything else is written by hand in another part of the same `partial` class:
 The bundles of the entities (M07 to M15) begin with the table and end by hand: put a member in the table only where the
 library and AutoCAD answer alike, measured (below), bit for bit of the refusals.
 
-A new wrapper is found again in a drawing through `GeneratedWrappers.Of`, which `Database.Wrap` asks. What follows from
-how the table is written:
+A new wrapper is found again in a drawing by its line of `Classes.tsv`: put its name in the second cell. The line of the
+object's own type is used, else that of the nearest type it derives from that names a wrapper (an attribute definition is
+read as a `DBText`), so the order of the lines does not matter. What follows from how `Wrappers.tsv` is written:
 
-- A `class` line makes the constructor `Database.Wrap` calls, so it is for a class that can be made: the members of an
+- A `class` line makes the constructor `Classes.tsv` calls, so it is for a class that can be made: the members of an
   abstract one (`Entity`, `Curve`, `Dimension`) are written by hand.
 - A class written by hand takes lines of the table once it is `partial` and has given up that constructor.
-- Where one `Dxf*` class derives from another (`DxfAttributeDefinition` from `DxfDBText`), the line of the derived one
-  comes first; the other way the compiler says the second is never reached.
 
 ## Errors
 
@@ -90,8 +91,31 @@ units, angles radians. `==` of points and vectors compares the numbers exactly; 
 ## Threads
 
 The library is used from the thread the tool's command runs on; a call from another is refused with words, never let to
-corrupt a drawing. A command that waits for an answer may run on a thread of its own (see DIFFERENCES.md): a tool must
+corrupt a drawing. A command that waits for an answer may run on a thread of its own (see Differences): a tool must
 not assume the window's thread.
+
+The transactions a command's code starts are kept with that run (`ToolRun`, on `CadCodeRun`): code of a window run while
+the command waits at a question is no part of it, and ending the command aborts its own transactions and those started
+inside them only.
+
+Commands are ended from outside in one place, `CadCommandSession.EndCommands(CadEndReason)`: no other code presses Esc in a
+loop. Only `NextCommand` hands a tool Cancel and lets it go on; after every other reason its open transactions are aborted
+and it writes no more.
+
+## Events
+
+AutoCAD 2021 raises an object's events on the thread of the code that made the change, inside its call: `OpenedForModify`
+inside the first write, `ObjectAppended`, `Modified` and `Erased` inside the call that closes the object (`Commit`), not
+inside `AppendEntity`. So do we (M18, M29):
+
+- a handler runs on the thread that made the call and before the call returns, so that it may read, ask and write as the
+  code around it;
+- where a command runs on a thread of its own, a change is made on the drawing's thread while the tool's thread waits.
+  Nothing is raised there: `Database.Tell` keeps it and raises it on the tool's thread once the change is back;
+- a change no tool made (the user's own commands) is raised on the window's thread;
+- a change that is refused raises nothing.
+
+Every event of an object goes through `Database.Tell`, and through nothing else.
 
 ## The names against AutoCAD's
 
@@ -99,19 +123,36 @@ The catalogue of AutoCAD's names is not in the repository: it is made of Autodes
 AutoCAD 2021 the program in `.claude/tmp/mgd/catalog` writes `catalog.json`, and then:
 
 ```
-dotnet tools/OpenCAD2D.MgdNames/bin/Release/net8.0/OpenCAD2D.MgdNames.dll compare catalog.json OpenCAD2D.Mgd.dll src/OpenCAD2D.Mgd/DIFFERENCES.md report.txt
+dotnet tools/OpenCAD2D.MgdNames/bin/Release/net8.0/OpenCAD2D.MgdNames.dll compare catalog.json src/OpenCAD2D.Mgd/bin/Release/net8.0-windows/OpenCAD2D.Mgd.dll src/OpenCAD2D.Mgd/Differences report.txt
 ```
 
 It says per type whether it is whole, begun (what is missing, what differs) or not begun, and per namespace the count. What
 is missing from a begun type, what differs, and a row that names nothing are faults (exit code 1). Run it in every bundle,
 review and merge. Members that take a 3D or native type are not counted.
 
-CI has no AutoCAD. There `PublicApiTests` holds the public surface to `tests/OpenCAD2D.Mgd.UnitTest/PublicApi.txt`: after a
-change that is meant, write it again and read the difference.
+### Differences
+
+One file a namespace, named after the first part of its names (`Differences/Geometry.md` holds `Geometry.*`,
+`ApplicationServices.md` also `ApplicationServices.Core.*`), each with the tables `## To come` and `## Differs`. A row is
+three cells: the names, what, and the bundle. A name stands in backticks, as written after `OpenCAD2D.`: a type
+(`EditorInput.Editor`), one of its members (`EditorInput.Editor.GetCorner`) or all of them (`EditorInput.Editor.*`). Under
+**To come** a type's row covers everything it does not have yet. Under **Differs** a type's row covers its kind, base,
+interfaces and attributes alone, and a member is named for itself; a pipe in a cell is written `\|`.
+
+### PublicApi
+
+CI has no AutoCAD. There `PublicApiTests` holds the public surface to `tests/OpenCAD2D.Mgd.UnitTest/PublicApi`, a file a
+namespace: after a change that is meant, write it again and read the difference.
 
 ```
-dotnet tools/OpenCAD2D.MgdNames/bin/Release/net8.0/OpenCAD2D.MgdNames.dll api src/OpenCAD2D.Mgd/bin/Release/net8.0-windows/OpenCAD2D.Mgd.dll tests/OpenCAD2D.Mgd.UnitTest/PublicApi.txt
+dotnet tools/OpenCAD2D.MgdNames/bin/Release/net8.0/OpenCAD2D.MgdNames.dll api src/OpenCAD2D.Mgd/bin/Release/net8.0-windows/OpenCAD2D.Mgd.dll tests/OpenCAD2D.Mgd.UnitTest/PublicApi
 ```
+
+### Who writes what, where bundles run beside one another
+
+A bundle writes the files of its own namespaces in `Differences` and `Tables/Enums`, its lines of `Wrappers.tsv` and
+`Classes.tsv`, and its folders. `Generated` and `PublicApi` are never merged by hand: after a merge the lead makes them
+again (`generate`, `api`), runs `compare`, and reads what `PublicApi` changed.
 
 ## Tests by one source built twice
 

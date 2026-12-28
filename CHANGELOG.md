@@ -70,6 +70,11 @@ cursor's point; it is refused with "No Endpoint found for specified point." and 
 it on the side named), and its preview starts at the top left tile.
 
 **FIXED.** -PLOT's "?" listed only the plot style tables of the drawing's kind; it lists the .stb and the .ctb ones.
+**NEW.** `OpenCAD2D.Mgd.dll`, begun: NETLOAD and the Plugins folder take a .NET 8 tool written for AutoCAD with its
+namespaces changed. Its `[CommandMethod]` methods are commands, `Editor.GetPoint`, `GetString`, `GetInteger`, `GetDouble`
+and `GetKeywords` wait for the answer inside the method with AutoCAD 2021's prompts and refusals, and `IExtensionApplication`
+runs. `Database`, transactions, object ids and drawings opened in the background are there; the files of
+`src/OpenCAD2D.Mgd/Differences` list what is not.
 
 ## 6.0.0 (2026-12-29)
 

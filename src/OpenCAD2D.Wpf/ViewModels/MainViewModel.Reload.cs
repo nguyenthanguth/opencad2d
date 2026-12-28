@@ -83,7 +83,7 @@ namespace OpenCAD2D.Wpf
                 document.OpenedReadOnly(old.ReadOnlyReason);
             }
 
-            EndCommands(file.Session);
+            file.Session.EndCommands(CadEndReason.DrawingClosed);
 
             // The views the user moved, by the name of their space: the spaces of the new document are other objects.
             Dictionary<string, ViewState> moved = file

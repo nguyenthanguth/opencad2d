@@ -1,0 +1,718 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Runtime.CompilerServices;
+using GeometryHelper.Dxf;
+using OpenCAD2D.ApplicationServices;
+using OpenCAD2D.Runtime;
+using Exception = OpenCAD2D.Runtime.Exception;
+
+namespace OpenCAD2D.DatabaseServices
+{
+    /// <summary>
+    /// A drawing, as AutoCAD's <c>Database</c>: that of a document of OpenCAD2D, or one a tool opens in the background with
+    /// <c>new Database(false, true)</c> and reads a file into. A document's drawing is changed through transactions, one
+    /// undo step each or part of the running command's; a background drawing has no undo, and, as in AutoCAD 2021, an abort
+    /// there takes nothing back.
+    /// </summary>
+    public sealed class Database : IDisposable
+    {
+        private static readonly ConditionalWeakTable<CadDocument, Database> Shown =
+            new ConditionalWeakTable<CadDocument, Database>();
+
+        // The objects met, by handle, all of the drawing _met: where it was read back they are looked up again together, so
+        // that no drawing but the one before is kept for them. Walked only for that, in no order that shows.
+        private readonly Dictionary<ulong, Entry> _entries = new Dictionary<ulong, Entry>();
+        private DxfDatabase _met;
+        private readonly CadDocument _document;
+        private DxfDatabase _own;
+        private bool _read;
+
+        // The changes under way on the drawing's thread, and what they told meanwhile.
+        private int _crossing;
+        private List<Action> _told;
+        private string _filename = string.Empty;
+
+        /// <summary>Makes a drawing in the background with what a new drawing has, as <c>new Database(true, false)</c>.</summary>
+        public Database()
+            : this(true, false) { }
+
+        /// <summary>Makes a drawing in the background.</summary>
+        /// <param name="buildDefaultDrawing">True for a new drawing of layer 0, model space and paper space, in inches as AutoCAD makes it; false for one to read a file into.</param>
+        /// <param name="noDocument">True where the drawing belongs to no document; it makes no difference here.</param>
+        public Database(bool buildDefaultDrawing, bool noDocument)
+        {
+            TransactionManager = new ApplicationServices.TransactionManager(this);
+
+            if (buildDefaultDrawing)
+            {
+                _own = new DxfDatabase("AC1032")
+                {
+                    Measurement = DxfMeasurementValue.English,
+                    Insunits = DxfUnits.Undefined,
+                };
+            }
+        }
+
+        private Database(CadDocument document)
+        {
+            TransactionManager = new ApplicationServices.TransactionManager(this);
+            _document = document;
+            _read = true;
+        }
+
+        /// <summary>Gets the transactions of the drawing.</summary>
+        public TransactionManager TransactionManager { get; }
+
+        /// <summary>Gets whether the drawing was disposed.</summary>
+        public bool IsDisposed { get; private set; }
+
+        /// <summary>Gets the path of the file read with <see cref="ReadDwgFile(string, FileOpenMode, bool, string)"/>, or the document's; empty for none.</summary>
+        public string Filename => _document == null ? _filename : _document.FileName ?? string.Empty;
+
+        /// <summary>Gets the id of the block table; null in a drawing with nothing in it yet.</summary>
+        public ObjectId BlockTableId => IsEmpty ? ObjectId.Null : IdOf(Drawing.BlockTable);
+
+        /// <summary>Gets the id of the layer table; null in a drawing with nothing in it yet.</summary>
+        public ObjectId LayerTableId => IsEmpty ? ObjectId.Null : IdOf(Drawing.LayerTable);
+
+        /// <summary>Gets the id of layer 0.</summary>
+        public ObjectId LayerZero => IsEmpty ? ObjectId.Null : LayerId("0");
+
+        /// <summary>Gets or sets the current layer, which new entities take.</summary>
+        public ObjectId Clayer
+        {
+            get => IsEmpty ? ObjectId.Null : LayerId(Drawing.Clayer);
+            set
+            {
+                RefuseIfOver();
+
+                if (value.IsNull)
+                {
+                    throw new Exception(ErrorStatus.NullObjectId);
+                }
+
+                if (!ReferenceEquals(value.Database, this))
+                {
+                    throw new Exception(ErrorStatus.WrongDatabase);
+                }
+
+                if (!(Find(value.Number) is DxfLayerTableRecord layer))
+                {
+                    throw new Exception(ErrorStatus.NotThatKindOfClass);
+                }
+
+                if (value.IsErased)
+                {
+                    throw new Exception(ErrorStatus.WasErased);
+                }
+
+                Write(new CadEditRecord(CadEditRecordKind.TableChanged, null) { DrawsNothing = true }, () =>
+                    Drawing.Clayer = layer.Name
+                );
+            }
+        }
+
+        internal CadDocument Document => _document;
+
+        internal DxfDatabase Drawing
+        {
+            get
+            {
+                if (IsDisposed)
+                {
+                    throw new Exception(ErrorStatus.NotInDatabase, "The drawing is disposed.");
+                }
+
+                if (_document != null)
+                {
+                    VerifyThread();
+                }
+
+                return _document?.Database ?? _own ?? throw new Exception(ErrorStatus.NullObjectId);
+            }
+        }
+
+        private bool IsEmpty => _document == null && _own == null && !IsDisposed;
+
+        // The open edit of a document's drawing, told that a write is coming: the running command's undo step is opened
+        // first, so that the edit is part of it.
+        private CadDocument.CadOpenEdit Edit
+        {
+            get
+            {
+                CadDocument.CadOpenEdit edit = _document?.OpenEdit;
+
+                if (edit != null && !edit.Started)
+                {
+                    HostApplicationServices.SessionFor(_document)?.OpenUndoStep();
+                }
+
+                return edit;
+            }
+        }
+
+        /// <summary>Gets the id of the object of a handle; eUnknownHandle where there is none.</summary>
+        /// <param name="createIfNotFound">Ignored: no id is made for a handle no object has.</param>
+        /// <param name="objHandle">The handle.</param>
+        /// <param name="identifier">Ignored.</param>
+        /// <returns>The id.</returns>
+        public ObjectId GetObjectId(bool createIfNotFound, Handle objHandle, int identifier) =>
+            TryGetObjectId(objHandle, out ObjectId id) ? id : throw new Exception(ErrorStatus.UnknownHandle);
+
+        /// <summary>Gets the id of the object of a handle, an erased object among them.</summary>
+        /// <param name="objHandle">The handle.</param>
+        /// <param name="id">The id; null where there is none.</param>
+        /// <returns>Whether there is one.</returns>
+        public bool TryGetObjectId(Handle objHandle, out ObjectId id)
+        {
+            ulong number = (ulong)objHandle.Value;
+            id = number != 0 && !IsEmpty && Find(number) != null ? new ObjectId(this, number) : ObjectId.Null;
+            return !id.IsNull;
+        }
+
+        /// <summary>Reads a DWG into a new drawing; the file is read whole and let go.</summary>
+        /// <param name="fileName">The file.</param>
+        /// <param name="mode">How it is shared while read.</param>
+        /// <param name="allowCPConversion">Ignored: a DWG says its own code page.</param>
+        /// <param name="password">Ignored: a drawing with a password is not read.</param>
+        public void ReadDwgFile(string fileName, FileOpenMode mode, bool allowCPConversion, string password) =>
+            Read(fileName, true);
+
+        /// <summary>Reads a DWG into a new drawing; the file is read whole and let go.</summary>
+        /// <param name="fileName">The file.</param>
+        /// <param name="fileSharing">How it is shared while read.</param>
+        /// <param name="allowCPConversion">Ignored: a DWG says its own code page.</param>
+        /// <param name="password">Ignored: a drawing with a password is not read.</param>
+        public void ReadDwgFile(string fileName, FileShare fileSharing, bool allowCPConversion, string password) =>
+            Read(fileName, true);
+
+        /// <summary>Reads a DXF into a new drawing.</summary>
+        /// <param name="fileName">The file.</param>
+        /// <param name="logFilename">Ignored: no log is written.</param>
+        public void DxfIn(string fileName, string logFilename) => Read(fileName, false);
+
+        /// <summary>Lets go of the file read. It is read whole by <see cref="ReadDwgFile(string, FileOpenMode, bool, string)"/>, so none is held.</summary>
+        /// <param name="closeFile">Ignored.</param>
+        public void CloseInput(bool closeFile)
+        {
+            if (IsDisposed)
+            {
+                throw new Exception(ErrorStatus.NotInDatabase, "The drawing is disposed.");
+            }
+        }
+
+        /// <summary>Writes the drawing as a DWG, whatever the name ends in, as AutoCAD does.</summary>
+        /// <param name="fileName">The file.</param>
+        /// <param name="version">AC1015 (R2000) to AC1032 (2018).</param>
+        public void SaveAs(string fileName, DwgVersion version)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(fileName);
+
+            string named = version switch
+            {
+                DwgVersion.AC1015 => "AC1015",
+                DwgVersion.AC1800 => "AC1018",
+                DwgVersion.AC1021 => "AC1021",
+                DwgVersion.AC1024 => "AC1024",
+                DwgVersion.AC1027 => "AC1027",
+                DwgVersion.AC1032 => "AC1032",
+                _ => throw new Exception(ErrorStatus.InvalidInput, "A DWG is written as R2000 to 2018 only."),
+            };
+
+            try
+            {
+                OnOwner(() =>
+                {
+                    byte[] bytes = CadDrawingFile.EncodeDwg(Drawing, named, null, null, out _);
+                    CadDrawingFile.WriteAtomically(fileName, temporary => File.WriteAllBytes(temporary, bytes), false);
+                });
+            }
+            catch (System.Exception refused)
+                when (refused is IOException
+                    || refused is UnauthorizedAccessException
+                    || refused is NotSupportedException
+                )
+            {
+                throw new Exception(ErrorStatus.FilerError, refused.Message);
+            }
+        }
+
+        /// <summary>Closes the drawing opened in the background: its transactions end and its ids are no longer valid. A document's drawing is the document's to close.</summary>
+        public void Dispose()
+        {
+            if (_document != null || IsDisposed)
+            {
+                return;
+            }
+
+            TransactionManager.End();
+            IsDisposed = true;
+            _entries.Clear();
+            _own = null;
+        }
+
+        // Every change of the drawing, and so what tells the window of it (the events of a commit or an abort), goes through
+        // here: where a command runs off the thread that owns the drawing, the call is put on that thread, and a thread the
+        // tool started is refused. Calls nest.
+        internal void OnOwner(Action change)
+        {
+            _crossing++;
+            bool made = false;
+
+            try
+            {
+                if (ShownDocument is Document shown)
+                {
+                    shown.OnOwner(change);
+                }
+                else
+                {
+                    change();
+                }
+
+                made = true;
+            }
+            finally
+            {
+                // A change refused tells nothing.
+                if (--_crossing == 0 && !made)
+                {
+                    _told = null;
+                }
+            }
+
+            if (_crossing == 0 && _told != null)
+            {
+                List<Action> told = _told;
+                _told = null;
+                told.ForEach(raise => raise());
+            }
+        }
+
+        // The one place an object's events are raised from (README.md, Events): on the thread that made the call, before the
+        // call returns. What is told while a change is on the drawing's thread is kept until the change is back, so that a
+        // handler never runs behind the back of the tool's thread, where it could ask nothing and no transaction of the
+        // command would be its own.
+        internal void Tell(Action raise)
+        {
+            if (_crossing > 0)
+            {
+                (_told ??= new List<Action>()).Add(raise);
+            }
+            else
+            {
+                raise();
+            }
+        }
+
+        // What reads a document's drawing without changing it asks here: a thread the tool started is told so.
+        internal void VerifyThread()
+        {
+            // The thread of a command is the drawing's own or takes turns with it: nothing to look up on every read.
+            if (CadCodeRun.Current == null)
+            {
+                ShownDocument?.VerifyThread();
+            }
+        }
+
+        // The document of a drawing the app shows, as a tool reaches it; null for a drawing opened in the background.
+        private Document ShownDocument =>
+            _document != null && HostApplicationServices.SessionFor(_document) is CadCommandSession session
+                ? Application.DocumentManager.Of(session)
+                : null;
+
+        /// <summary>Gets whether the drawing's document was closed: its transactions are over and nothing more is written.</summary>
+        internal bool IsClosed { get; private set; }
+
+        /// <summary>Told that the document of the drawing is closed: a tool whose code goes on writes nothing into it.</summary>
+        internal void Closed()
+        {
+            IsClosed = true;
+            TransactionManager.Abandon("The drawing is closed.");
+        }
+
+        // Refuses a write where there is no drawing to write into any more.
+        internal void RefuseIfOver()
+        {
+            // A drawing the tool opened in the background is its own still.
+            if (IsClosed || (_document != null && ToolRun.Current?.IsOver == true))
+            {
+                throw new Exception(
+                    ErrorStatus.NotOpenForWrite,
+                    IsClosed ? "The drawing is closed." : "The command has ended."
+                );
+            }
+        }
+
+        internal static Database Of(CadDocument document) => Shown.GetValue(document, d => new Database(d));
+
+        // Told of a document the app let go: a tool that still holds its drawing writes nothing into it.
+        internal static void LetGo(CadDocument document)
+        {
+            if (Shown.TryGetValue(document, out Database database))
+            {
+                database.Closed();
+            }
+        }
+
+        // The object of a handle, erased ones among them; null where the drawing never had one. An object gone from a
+        // drawing read back (U, an abort) is kept as a copy of what it was.
+        internal DxfDBObject Find(ulong handle) => Find(handle, out _);
+
+        // As Find, also saying whether the object is gone from the drawing.
+        internal DxfDBObject Find(ulong handle, out bool gone)
+        {
+            Meet();
+
+            if (_entries.TryGetValue(handle, out Entry entry))
+            {
+                gone = entry.Gone;
+                return entry.Object;
+            }
+
+            gone = false;
+            DxfDBObject found = Look(handle);
+
+            if (found != null)
+            {
+                _entries[handle] = new Entry(found, false);
+            }
+
+            return found;
+        }
+
+        // Where the drawing was read back since it was last met, the objects met are looked up in it again.
+        private void Meet()
+        {
+            DxfDatabase drawing = Drawing;
+
+            if (!ReferenceEquals(drawing, _met))
+            {
+                _met = drawing;
+
+                foreach (ulong met in new List<ulong>(_entries.Keys))
+                {
+                    LookAgain(met);
+                }
+            }
+        }
+
+        private DxfDBObject Look(ulong handle)
+        {
+            string hex = handle.ToString("X", CultureInfo.InvariantCulture);
+            return _met.TryGetObject(hex, out DxfDBObject live) ? live : _document?.FindKept(hex);
+        }
+
+        private void LookAgain(ulong handle)
+        {
+            Entry entry = _entries[handle];
+
+            if (Look(handle) is DxfDBObject found)
+            {
+                _entries[handle] = new Entry(found, false);
+            }
+            else if (!entry.Gone)
+            {
+                _entries[handle] = new Entry(Copy(entry.Object), true);
+            }
+        }
+
+        // What is kept of an object gone: a copy of no drawing where one can be made, so that the drawing it was in is let go.
+        private static DxfDBObject Copy(DxfDBObject gone)
+        {
+            if (gone is DxfEntity { IsErased: false } entity)
+            {
+                try
+                {
+                    return entity.Clone();
+                }
+                catch (System.Exception refused)
+                    when (refused is InvalidOperationException || refused is NotSupportedException)
+                {
+                    return entity;
+                }
+            }
+
+            return gone;
+        }
+
+        // Whether U or an abort took the object out of the drawing: what is found of it is a copy.
+        internal bool IsGone(ulong handle) => Find(handle, out bool gone) == null || gone;
+
+        internal bool IsErased(ulong handle)
+        {
+            DxfDBObject found = Find(handle, out bool gone);
+            return found == null || gone || found.IsErased;
+        }
+
+        internal ObjectId IdOf(DxfDBObject found)
+        {
+            if (found?.Handle == null)
+            {
+                return ObjectId.Null;
+            }
+
+            ulong handle = ulong.Parse(found.Handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+            // Met first, so that the objects of a drawing read back are not taken for this one's.
+            Meet();
+            _entries[handle] = new Entry(found, false);
+            return new ObjectId(this, handle);
+        }
+
+        internal ObjectId IdOfHandle(string hex) =>
+            ulong.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong handle) && handle != 0
+                ? new ObjectId(this, handle)
+                : ObjectId.Null;
+
+        internal DBObject Wrap(ulong handle, DxfDBObject found) =>
+            ObjectClasses.Wrap(this, handle, found ?? throw new Exception(ErrorStatus.WasErased));
+
+        internal RXClass ClassOf(ulong handle)
+        {
+            DxfDBObject found = Find(handle);
+
+            if (found == null)
+            {
+                return new RXClass("AcDbObject", null);
+            }
+
+            // An object of a program that is not there, kept as the file has it.
+            if (found is DxfEntity { DxfName: "ACAD_PROXY_ENTITY" })
+            {
+                return new RXClass("AcDbProxyEntity", "ACAD_PROXY_ENTITY");
+            }
+
+            ObjectClass line = ObjectClasses.Of(found.GetType());
+            return new RXClass(line.Name, found is DxfEntity entity ? entity.DxfName : line.DxfName);
+        }
+
+        internal ObjectId LayerId(string name) =>
+            Drawing.LayerTable.Has(name) ? IdOf(Drawing.LayerTable[name]) : ObjectId.Null;
+
+        // The name as the table writes it.
+        internal string LayerName(string name) =>
+            !string.IsNullOrEmpty(name) && Drawing.LayerTable.Has(name)
+                ? Drawing.LayerTable[name].Name
+                : throw new Exception(ErrorStatus.KeyNotFound);
+
+        internal string LinetypeName(string name)
+        {
+            if (string.Equals(name, "ByLayer", StringComparison.OrdinalIgnoreCase))
+            {
+                return "ByLayer";
+            }
+
+            if (string.Equals(name, "ByBlock", StringComparison.OrdinalIgnoreCase))
+            {
+                return "ByBlock";
+            }
+
+            return !string.IsNullOrEmpty(name) && Drawing.LinetypeTable.Has(name)
+                ? Drawing.LinetypeTable[name].Name
+                : throw new Exception(ErrorStatus.KeyNotFound);
+        }
+
+        // An object of the drawing is about to be written.
+        internal void Changing(DxfDBObject changed)
+        {
+            CadDocument.CadOpenEdit edit = Edit;
+
+            if (changed is DxfEntity entity)
+            {
+                edit?.Changing(entity);
+            }
+            else
+            {
+                edit?.Table(new CadEditRecord(CadEditRecordKind.TableChanged, null));
+            }
+        }
+
+        internal void Erase(DxfDBObject target, bool erasing)
+        {
+            if (target.IsErased == erasing)
+            {
+                return;
+            }
+
+            ulong handle = ulong.Parse(target.Handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+
+            if (erasing)
+            {
+                if (target is DxfEntity entity)
+                {
+                    var block = entity.Owner as DxfBlockTableRecord;
+                    Edit?.Erasing(entity);
+                    Refusals.Run(entity.Erase);
+                    _entries[handle] = new Entry(entity, false) { Block = block };
+                }
+                else
+                {
+                    if (target is DxfLayerTableRecord { Name: "0" })
+                    {
+                        throw new Exception(ErrorStatus.CannotBeErasedByCaller);
+                    }
+
+                    Changing(target);
+
+                    try
+                    {
+                        target.Erase();
+                    }
+                    catch (System.Exception refused)
+                        when (refused is InvalidOperationException || refused is NotSupportedException)
+                    {
+                        throw new Exception(ErrorStatus.CannotBeErasedByCaller, refused.Message);
+                    }
+                }
+
+                return;
+            }
+
+            // An erased entity is brought back where the drawing it was erased from is still the one shown.
+            if (!(target is DxfEntity back) || !(_entries[handle].Block is DxfBlockTableRecord home))
+            {
+                throw new Exception(
+                    ErrorStatus.NotImplementedYet,
+                    "Only an entity erased since the drawing was read is brought back."
+                );
+            }
+
+            CadDocument.CadOpenEdit edit = Edit;
+            edit?.Start();
+            Refusals.Run(() => Drawing.UneraseObjects(new[] { back }));
+            edit?.Unerased(home, back);
+        }
+
+        internal void Append(DxfBlockTableRecord block, Entity entity)
+        {
+            entity.TakeDefaults(this);
+            var made = (DxfEntity)entity.Dxf;
+            CadDocument.CadOpenEdit edit = Edit;
+            edit?.Start();
+            Refusals.Run(() => block.AppendEntity(made));
+            Adopt(entity, made);
+            edit?.Added(block, made);
+        }
+
+        internal void Add(DxfSymbolTable table, SymbolTableRecord record)
+        {
+            var made = (DxfSymbolTableRecord)record.Dxf;
+            string name = made.Name;
+
+            if (!string.IsNullOrEmpty(name) && table.Has(name))
+            {
+                throw new Exception(ErrorStatus.DuplicateRecordName);
+            }
+
+            var change = new CadEditRecord(CadEditRecordKind.TableChanged, null, newValue: name)
+            {
+                AddsLayer = table is DxfLayerTable,
+                AddsBlock = table is DxfBlockTable,
+            };
+            Write(change, () => Refusals.Run(() => table.Add(made)));
+            Adopt(record, made);
+        }
+
+        internal void CheckRename(DxfSymbolTableRecord record, string name)
+        {
+            DxfSymbolTable table = record is DxfLayerTableRecord ? Drawing.LayerTable : Drawing.BlockTable;
+
+            if (record is DxfLayerTableRecord { Name: "0" })
+            {
+                throw new Exception(ErrorStatus.InvalidInput, "Layer 0 keeps its name.");
+            }
+
+            if (table.Has(name) && !ReferenceEquals(table[name], record))
+            {
+                throw new Exception(ErrorStatus.DuplicateRecordName);
+            }
+        }
+
+        private void Adopt(DBObject wrapper, DxfDBObject made)
+        {
+            ulong handle = IdOf(made).Number;
+            wrapper.Bind(this, handle);
+            TransactionManager.Appended(wrapper);
+        }
+
+        // A change of the drawing's tables, in the open edit where there is one, else a step of its own.
+        private void Write(CadEditRecord record, Action write) => OnOwner(() => WriteHere(record, write));
+
+        private void WriteHere(CadEditRecord record, Action write)
+        {
+            if (_document == null)
+            {
+                write();
+                return;
+            }
+
+            CadDocument.CadOpenLevel alone = _document.OpenEdit == null ? _document.OpenForEdit("Database") : null;
+
+            try
+            {
+                Edit.Table(record);
+                write();
+                alone?.Commit();
+                alone = null;
+            }
+            finally
+            {
+                alone?.Abort();
+            }
+        }
+
+        private void Read(string fileName, bool dwg)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(fileName);
+
+            if (_read)
+            {
+                throw new Exception(ErrorStatus.RepeatedDwgRead);
+            }
+
+            if (!File.Exists(fileName))
+            {
+                throw new Exception(ErrorStatus.FileNotFound);
+            }
+
+            if (dwg != CadDrawingFile.IsDwg(fileName))
+            {
+                throw new Exception(dwg ? ErrorStatus.BadDwgHeader : ErrorStatus.BadDxfFile);
+            }
+
+            try
+            {
+                _own = CadDocument.Open(fileName).Database;
+            }
+            catch (System.Exception refused) when (refused is not OutOfMemoryException)
+            {
+                throw new Exception(ErrorStatus.FilerError, refused.Message);
+            }
+
+            _read = true;
+            _entries.Clear();
+            _met = null;
+            _filename = Path.GetFullPath(fileName);
+        }
+
+        private readonly struct Entry
+        {
+            public Entry(DxfDBObject found, bool gone)
+            {
+                Object = found;
+                Gone = gone;
+                Block = null;
+            }
+
+            public DxfDBObject Object { get; }
+
+            public bool Gone { get; }
+
+            // The block an erased entity was in.
+            public DxfBlockTableRecord Block { get; init; }
+        }
+    }
+}

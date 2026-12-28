@@ -13,6 +13,9 @@ namespace OpenCAD2D.MgdNames
         /// <summary>Gets or sets the full name, a nested type after a dot: "OpenCAD2D.EditorInput.Editor".</summary>
         public string Name { get; set; }
 
+        /// <summary>Gets or sets the namespace, that of the outer type for a nested one.</summary>
+        public string Namespace { get; set; } = string.Empty;
+
         /// <summary>Gets or sets the kind and modifiers: "public sealed class", "public enum : int".</summary>
         public string Kind { get; set; }
 
@@ -104,7 +107,12 @@ namespace OpenCAD2D.MgdNames
                 throw new ArgumentNullException(nameof(type));
             }
 
-            var shape = new TypeShape { Name = NameOf(type), Attributes = Attributes(type) };
+            var shape = new TypeShape
+            {
+                Name = NameOf(type),
+                Namespace = type.Namespace ?? string.Empty,
+                Attributes = Attributes(type),
+            };
             bool isDelegate = type.BaseType != null && NameOf(type.BaseType) == "System.MulticastDelegate";
             string visibility = type.IsNested && !type.IsNestedPublic ? "protected" : "public";
 
@@ -175,6 +183,21 @@ namespace OpenCAD2D.MgdNames
                     .ToList();
             }
             return shape;
+        }
+
+        /// <summary>Writes shapes as <see cref="Write"/> does, a file each namespace, so that bundles of different namespaces do not meet.</summary>
+        /// <param name="shapes">The shapes.</param>
+        /// <returns>The text of each file by its name, as <c>OpenCAD2D.Geometry.txt</c>.</returns>
+        public static SortedDictionary<string, string> WriteByNamespace(IEnumerable<TypeShape> shapes)
+        {
+            var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+
+            foreach (IGrouping<string, TypeShape> space in shapes.GroupBy(s => s.Namespace, StringComparer.Ordinal))
+            {
+                files[space.Key + ".txt"] = Write(space);
+            }
+
+            return files;
         }
 
         /// <summary>Writes shapes as text, a type per block, for a file kept under source control.</summary>

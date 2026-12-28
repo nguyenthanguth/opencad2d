@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+    The source of OpenCAD2D.Mgd.SampleTool under another name, so that NETLOAD loads an assembly the test process does not
+    have already: one the app had itself would be left out, as OpenCAD2D.Core is.
+  -->
+    <PropertyGroup>
+        <TargetFramework>net8.0-windows</TargetFramework>
+        <PlatformTarget>x64</PlatformTarget>
+        <IsPackable>false</IsPackable>
+        <AssemblyName>SampleNetload</AssemblyName>
+        <NoWarn>$(NoWarn);CS1591</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="..\OpenCAD2D.Mgd.SampleTool\Commands.cs" Link="Commands.cs" />
+        <ProjectReference Include="..\..\src\OpenCAD2D.Mgd\OpenCAD2D.Mgd.csproj" Private="false" />
+    </ItemGroup>
+</Project>
