@@ -3027,7 +3027,10 @@ namespace OpenCAD2D
             CadEditResult result = c.Apply(planned, s =>
             {
                 CadSpace space = s.Document.FindSpace(usable[0]);
-                var alive = new List<DxfCurve>(remainingUsable.Select(h => (DxfCurve)s.Document.FindEntity(h)));
+                var alive = new CadJoinPool(
+                    remainingUsable,
+                    remainingUsable.Select(h => (DxfCurve)s.Document.FindEntity(h)).ToList()
+                );
 
                 foreach (List<string> group in circleGroups)
                 {
@@ -3048,7 +3051,7 @@ namespace OpenCAD2D
 
                     foreach (DxfArc arc in arcs)
                     {
-                        Gone(s, arc, alive, joinedAll);
+                        Gone(s, arc, joinedAll);
                     }
 
                     said.Add(
@@ -3056,7 +3059,7 @@ namespace OpenCAD2D
                     );
                 }
 
-                if (alive.Count < 2)
+                if (alive.Left < 2)
                 {
                     return;
                 }
@@ -3065,11 +3068,11 @@ namespace OpenCAD2D
                 {
                     if (remainingSource != null && alive[0] is DxfHelix)
                     {
-                        JoinHelix(c, s, space, (DxfHelix)alive[0], alive, joinedAll);
+                        JoinHelix(c, s, space, alive, joinedAll);
                     }
                     else if (remainingSource != null)
                     {
-                        JoinInto(s, space, alive[0], alive, sourceOnlyKind, said, joinedAll);
+                        JoinInto(s, space, 0, alive, sourceOnlyKind, said, joinedAll);
                         PolylinesLightweight(c, s, space, joinedAll, false);
                     }
 
@@ -3078,9 +3081,9 @@ namespace OpenCAD2D
 
                 foreach (Type kind in new[] { typeof(DxfLine), typeof(DxfArc), typeof(DxfEllipse) })
                 {
-                    foreach (DxfCurve seed in alive.Where(e => e.GetType() == kind).ToList())
+                    foreach (int seed in alive.Where(e => e.GetType() == kind))
                     {
-                        if (alive.Contains(seed))
+                        if (alive.Has(seed))
                         {
                             JoinInto(s, space, seed, alive, kind, said, joinedAll);
                         }
@@ -3089,7 +3092,7 @@ namespace OpenCAD2D
 
                 // What is left joins end to end: into a spline where a spline or an elliptical arc is among it, else a polyline.
                 foreach (
-                    DxfCurve seed in alive
+                    int at in alive
                         .Where(e => e is DxfSpline || e is DxfEllipse || e is DxfHelix)
                         .Concat(alive.Where(e => e is DxfPolyline || e is DxfPolyline2d))
                         .Concat(alive.Where(e => e is DxfLine || e is DxfArc))
@@ -3098,17 +3101,18 @@ namespace OpenCAD2D
                 {
                     meter.ThrowIfCancelled();
 
-                    if (!alive.Contains(seed))
+                    if (!alive.Has(at))
                     {
                         continue;
                     }
 
+                    DxfCurve seed = alive[at];
                     bool spline = seed is DxfEllipse || seed is DxfHelix;
 
                     if (seed is DxfSpline || seed is DxfPolyline || seed is DxfPolyline2d)
                     {
                         int told = said.Count;
-                        JoinInto(s, space, seed, alive, null, said, joinedAll);
+                        JoinInto(s, space, at, alive, null, said, joinedAll);
 
                         // A POLYLINE picked at once is converted: AutoCAD 2021 says "2 objects converted to 1 polyline".
                         if (seed is DxfPolyline2d && said.Count > told)
@@ -3131,7 +3135,8 @@ namespace OpenCAD2D
                         }
 
                         made.SetPropertiesFrom(seed);
-                        var others = alive.Where(e => e != seed).Cast<DxfEntity>().ToList();
+                        List<int> near = alive.Candidates(at, null);
+                        var others = near.Select(i => (DxfEntity)alive[i]).ToList();
                         IReadOnlyList<int> taken = made.JoinEntities(others);
 
                         if (taken.Count == 0)
@@ -3140,11 +3145,13 @@ namespace OpenCAD2D
                         }
 
                         s.Append(space, made);
-                        Gone(s, seed, alive, joinedAll);
+                        alive.Take(at);
+                        Gone(s, seed, joinedAll);
 
                         foreach (int i in taken)
                         {
-                            Gone(s, (DxfCurve)others[i], alive, joinedAll);
+                            alive.Take(near[i]);
+                            Gone(s, (DxfCurve)others[i], joinedAll);
                         }
 
                         said.Add(
@@ -3267,6 +3274,13 @@ namespace OpenCAD2D
 
             var grouped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int limit = source != null ? 1 : arcs.Count;
+            var centers = new CadPointCells(Math.Max(1E-3, 100.0 * tol.EqualPoint));
+            var near = new List<int>();
+
+            for (int i = 0; i < arcs.Count; i++)
+            {
+                centers.Add(arcs[i].Value.Center, i);
+            }
 
             for (int i = 0; i < limit; i++)
             {
@@ -3281,9 +3295,13 @@ namespace OpenCAD2D
                 DxfArc seed = arcs[i].Value;
                 var cluster = new List<KeyValuePair<string, DxfArc>> { arcs[i] };
 
-                for (int j = i + 1; j < arcs.Count; j++)
+                near.Clear();
+                centers.Near(seed.Center, near);
+                near.Sort();
+
+                foreach (int j in near)
                 {
-                    if (grouped.Contains(arcs[j].Key))
+                    if (j <= i || grouped.Contains(arcs[j].Key))
                     {
                         continue;
                     }
@@ -3438,24 +3456,23 @@ namespace OpenCAD2D
         private static void JoinInto(
             CadEditScope s,
             CadSpace space,
-            DxfCurve seed,
-            List<DxfCurve> alive,
+            int at,
+            CadJoinPool alive,
             Type kind,
             List<string> said,
             HashSet<string> joinedAll
         )
         {
             CadProgressMeter.Current?.ThrowIfCancelled();
-            var others = alive
-                .Where(e => e != seed && (kind == null || e.GetType() == kind))
-                .Cast<DxfEntity>()
-                .ToList();
 
-            if (others.Count == 0)
+            if (!alive.Others(at, kind))
             {
                 return;
             }
 
+            DxfCurve seed = alive[at];
+            List<int> near = alive.Candidates(at, kind);
+            var others = near.Select(i => (DxfEntity)alive[i]).ToList();
             IReadOnlyList<int> taken = seed.JoinEntities(others);
 
             if (taken.Count == 0)
@@ -3464,14 +3481,15 @@ namespace OpenCAD2D
             }
 
             joinedAll.Add(seed.Handle);
-            alive.Remove(seed);
+            alive.Take(at);
             s.Record(new CadEditRecord(CadEditRecordKind.Reshaped, seed.Handle, "Join"));
             bool same = true;
 
             foreach (int i in taken)
             {
                 same &= others[i].GetType() == seed.GetType();
-                Gone(s, (DxfCurve)others[i], alive, joinedAll);
+                alive.Take(near[i]);
+                Gone(s, (DxfCurve)others[i], joinedAll);
             }
 
             string name = KindWord(seed);
@@ -3482,28 +3500,33 @@ namespace OpenCAD2D
             // The seed stays to join again end to end, as a line joined to a collinear one may still meet an arc.
             if (!(seed is DxfSpline))
             {
-                alive.Add(seed);
-                alive.Sort((a, b) => string.CompareOrdinal(a.Handle, b.Handle));
+                alive.Return(at);
             }
         }
 
         private static List<CadEditRecord> PlanJoinEdits(CadCommandContext c, List<string> usable, string source)
         {
             var records = new List<CadEditRecord>();
-            var clones = new List<Tuple<string, DxfCurve>>();
+            var handles = new List<string>();
+            var copies = new List<DxfCurve>();
 
             foreach (string h in usable)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
+
                 if (c.Document.FindEntity(h) is DxfCurve curve)
                 {
-                    clones.Add(Tuple.Create(h, (DxfCurve)curve.Clone()));
+                    handles.Add(h);
+                    copies.Add((DxfCurve)curve.Clone());
                 }
             }
 
-            if (clones.Count < 2)
+            if (copies.Count < 2)
             {
                 return records;
             }
+
+            var clones = new CadJoinPool(handles, copies);
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -3515,75 +3538,70 @@ namespace OpenCAD2D
                 }
             }
 
-            void DryJoin(Tuple<string, DxfCurve> seed, Type kind)
+            void DryJoin(int seed, Type kind)
             {
                 CadProgressMeter.Current?.ThrowIfCancelled();
-                List<Tuple<string, DxfCurve>> others = clones
-                    .Where(e => e != seed && (kind == null || e.Item2.GetType() == kind))
-                    .ToList();
 
-                if (others.Count == 0)
+                if (!clones.Others(seed, kind))
                 {
                     return;
                 }
 
-                IReadOnlyList<int> taken = seed.Item2.JoinEntities(others.Select(o => (DxfEntity)o.Item2).ToList());
+                List<int> others = clones.Candidates(seed, kind);
+                IReadOnlyList<int> taken = clones[seed].JoinEntities(others.Select(o => (DxfEntity)clones[o]).ToList());
 
                 if (taken.Count == 0)
                 {
                     return;
                 }
 
-                AddRecord(CadEditRecordKind.Reshaped, seed.Item1, "Join");
-                clones.Remove(seed);
+                AddRecord(CadEditRecordKind.Reshaped, handles[seed], "Join");
+                clones.Take(seed);
 
                 foreach (int i in taken)
                 {
-                    AddRecord(CadEditRecordKind.Erased, others[i].Item1, null);
-                    clones.Remove(others[i]);
+                    AddRecord(CadEditRecordKind.Erased, handles[others[i]], null);
+                    clones.Take(others[i]);
                 }
 
-                if (!(seed.Item2 is DxfSpline))
+                if (!(clones[seed] is DxfSpline))
                 {
-                    clones.Add(seed);
-                    clones.Sort((a, b) => string.CompareOrdinal(a.Item1, b.Item1));
+                    clones.Return(seed);
                 }
             }
 
             if (source != null)
             {
                 Type onlyKind =
-                    clones[0].Item2 is DxfLine || clones[0].Item2 is DxfArc || clones[0].Item2 is DxfEllipse
-                        ? clones[0].Item2.GetType()
-                        : null;
-                if (clones[0].Item2 is DxfHelix coil)
+                    clones[0] is DxfLine || clones[0] is DxfArc || clones[0] is DxfEllipse ? clones[0].GetType() : null;
+                if (clones[0] is DxfHelix coil)
                 {
                     // The helix goes and a new spline takes its place, where something meets it.
-                    var others = clones.Skip(1).ToList();
-                    IReadOnlyList<int> met = coil.Spline.JoinEntities(others.Select(o => (DxfEntity)o.Item2).ToList());
+                    var others = copies.Skip(1).Cast<DxfEntity>().ToList();
+                    IReadOnlyList<int> met = coil.Spline.JoinEntities(others);
 
                     if (met.Count > 0)
                     {
-                        AddRecord(CadEditRecordKind.Erased, clones[0].Item1, null);
+                        AddRecord(CadEditRecordKind.Erased, handles[0], null);
 
                         foreach (int i in met)
                         {
-                            AddRecord(CadEditRecordKind.Erased, others[i].Item1, null);
+                            AddRecord(CadEditRecordKind.Erased, handles[i + 1], null);
                         }
                     }
 
                     return records;
                 }
 
-                DryJoin(clones[0], onlyKind);
+                DryJoin(0, onlyKind);
                 return records;
             }
 
             foreach (Type kind in new[] { typeof(DxfLine), typeof(DxfArc), typeof(DxfEllipse) })
             {
-                foreach (Tuple<string, DxfCurve> seed in clones.Where(e => e.Item2.GetType() == kind).ToList())
+                foreach (int seed in clones.Where(e => e.GetType() == kind))
                 {
-                    if (clones.Contains(seed))
+                    if (clones.Has(seed))
                     {
                         DryJoin(seed, kind);
                     }
@@ -3591,53 +3609,54 @@ namespace OpenCAD2D
             }
 
             foreach (
-                Tuple<string, DxfCurve> seed in clones
-                    .Where(e => e.Item2 is DxfSpline || e.Item2 is DxfEllipse || e.Item2 is DxfHelix)
-                    .Concat(clones.Where(e => e.Item2 is DxfPolyline || e.Item2 is DxfPolyline2d))
-                    .Concat(clones.Where(e => e.Item2 is DxfLine || e.Item2 is DxfArc))
+                int at in clones
+                    .Where(e => e is DxfSpline || e is DxfEllipse || e is DxfHelix)
+                    .Concat(clones.Where(e => e is DxfPolyline || e is DxfPolyline2d))
+                    .Concat(clones.Where(e => e is DxfLine || e is DxfArc))
                     .ToList()
             )
             {
                 CadProgressMeter.Current?.ThrowIfCancelled();
 
-                if (!clones.Contains(seed))
+                if (!clones.Has(at))
                 {
                     continue;
                 }
 
-                bool spline = seed.Item2 is DxfEllipse || seed.Item2 is DxfHelix;
+                DxfCurve seed = clones[at];
+                bool spline = seed is DxfEllipse || seed is DxfHelix;
 
-                if (seed.Item2 is DxfSpline || seed.Item2 is DxfPolyline || seed.Item2 is DxfPolyline2d)
+                if (seed is DxfSpline || seed is DxfPolyline || seed is DxfPolyline2d)
                 {
-                    DryJoin(seed, null);
+                    DryJoin(at, null);
                 }
                 else
                 {
                     DxfCurve made =
-                        seed.Item2 is DxfHelix wound ? wound.Spline
-                        : spline ? seed.Item2.Spline
-                        : PolylineOf(seed.Item2);
+                        seed is DxfHelix wound ? wound.Spline
+                        : spline ? seed.Spline
+                        : PolylineOf(seed);
 
                     if (made == null)
                     {
                         continue;
                     }
 
-                    List<Tuple<string, DxfCurve>> others = clones.Where(e => e != seed).ToList();
-                    IReadOnlyList<int> taken = made.JoinEntities(others.Select(o => (DxfEntity)o.Item2).ToList());
+                    List<int> others = clones.Candidates(at, null);
+                    IReadOnlyList<int> taken = made.JoinEntities(others.Select(o => (DxfEntity)clones[o]).ToList());
 
                     if (taken.Count == 0)
                     {
                         continue;
                     }
 
-                    AddRecord(CadEditRecordKind.Erased, seed.Item1, null);
-                    clones.Remove(seed);
+                    AddRecord(CadEditRecordKind.Erased, handles[at], null);
+                    clones.Take(at);
 
                     foreach (int i in taken)
                     {
-                        AddRecord(CadEditRecordKind.Erased, others[i].Item1, null);
-                        clones.Remove(others[i]);
+                        AddRecord(CadEditRecordKind.Erased, handles[others[i]], null);
+                        clones.Take(others[i]);
                     }
                 }
             }
@@ -3651,12 +3670,12 @@ namespace OpenCAD2D
             CadCommandContext c,
             CadEditScope s,
             CadSpace space,
-            DxfHelix helix,
-            List<DxfCurve> alive,
+            CadJoinPool alive,
             HashSet<string> joinedAll
         )
         {
-            var others = alive.Where(e => e != helix).Cast<DxfEntity>().ToList();
+            var helix = (DxfHelix)alive[0];
+            var others = alive.Where(e => e != helix).Select(i => (DxfEntity)alive[i]).ToList();
             DxfSpline made = helix.Spline;
             IReadOnlyList<int> taken = made.JoinEntities(others);
 
@@ -3674,18 +3693,17 @@ namespace OpenCAD2D
                 places.Finish(s);
             }
 
-            Gone(s, helix, alive, joinedAll);
+            Gone(s, helix, joinedAll);
 
             foreach (int i in taken)
             {
-                Gone(s, (DxfCurve)others[i], alive, joinedAll);
+                Gone(s, (DxfCurve)others[i], joinedAll);
             }
         }
 
-        private static void Gone(CadEditScope s, DxfCurve entity, List<DxfCurve> alive, HashSet<string> joinedAll)
+        private static void Gone(CadEditScope s, DxfCurve entity, HashSet<string> joinedAll)
         {
             joinedAll.Add(entity.Handle);
-            alive.Remove(entity);
             s.Record(new CadEditRecord(CadEditRecordKind.Erased, entity.Handle));
             Lisp.LispDrawing.NoteErased(s.Document, s.Document.WorkingSpace.Block, new[] { (DxfEntity)entity });
             entity.Erase();

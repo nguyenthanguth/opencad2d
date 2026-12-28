@@ -237,21 +237,36 @@ namespace OpenCAD2D.Wpf
             {
                 e.Handled = true;
 
-                // Let go on the tab it was taken from: nothing is moved, so it was a click of a hand that slid.
-                if (new Rect(button.RenderSize).Contains(on))
+                IReadOnlyList<string> targets = _model.TargetLayoutNames(dragged);
+                bool placed = ComputeSpaceTabDropTarget(pos.X, out string beforeLayout, out _);
+
+                // Let go on the tab it was taken from, or where the order stays as it is: nothing is moved, so it was a
+                // click of a hand that slid.
+                if (
+                    new Rect(button.RenderSize).Contains(on)
+                    || (placed && targets.Count > 0 && _model.KeepsTabOrder(targets, beforeLayout))
+                )
                 {
                     _model.ClickSpaceTab(dragged, false, false);
                 }
-                else if (ComputeSpaceTabDropTarget(pos.X, out string beforeLayout, out _))
+                else if (placed && targets.Count > 0)
                 {
-                    IReadOnlyList<string> targets = _model.TargetLayoutNames(dragged);
-
-                    if (targets.Count > 0)
-                    {
-                        _model.MoveLayoutTabs(targets, beforeLayout);
-                    }
+                    _model.MoveLayoutTabs(targets, beforeLayout);
                 }
             }
+        }
+
+        // Esc while a layout tab is dragged lets it go where it was; the release that follows is no click.
+        private bool CancelSpaceTabDrag()
+        {
+            if (!_isDraggingSpaceTab)
+            {
+                return false;
+            }
+
+            ClearSpaceTabDrag();
+            (Mouse.Captured as Button)?.ReleaseMouseCapture();
+            return true;
         }
 
         private void OnSpaceTabLostMouseCapture(object sender, MouseEventArgs e)

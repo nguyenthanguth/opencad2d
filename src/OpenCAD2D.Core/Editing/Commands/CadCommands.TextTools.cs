@@ -188,6 +188,10 @@ namespace OpenCAD2D
             }
         }
 
+        // The pictures a command gathered, used by what it calls that is handed none while nothing is drawn again.
+        [ThreadStatic]
+        private static TextPictures _heldPictures;
+
         /// <summary>The picture of a TEXT in the display of its space; null where it is drawn nowhere.</summary>
         private static DisplayText2 TextItem(CadDocument document, string handle, TextPictures pictures = null)
         {
@@ -202,6 +206,8 @@ namespace OpenCAD2D
             {
                 return null;
             }
+
+            pictures = pictures ?? _heldPictures;
 
             if (pictures != null)
             {

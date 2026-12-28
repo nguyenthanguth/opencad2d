@@ -1230,7 +1230,7 @@ namespace OpenCAD2D
 
                 string file = DrawingFileWithDefault(typed);
 
-                if (TryFullPath(file, out string full) && File.Exists(full))
+                if (TryFullPath(file, out string full) && FileThere(c, full))
                 {
                     request.FileName = full;
                     request.Source = null;
@@ -1846,7 +1846,7 @@ namespace OpenCAD2D
         /// </summary>
         private static string FindDrawingFile(CadCommandContext c, string file)
         {
-            if (TryFullPath(file, out string given) && File.Exists(given))
+            if (TryFullPath(file, out string given) && FileThere(c, given))
             {
                 return given;
             }
@@ -1865,7 +1865,7 @@ namespace OpenCAD2D
 
             try
             {
-                return TryFullPath(Path.Combine(folder, file), out string beside) && File.Exists(beside)
+                return TryFullPath(Path.Combine(folder, file), out string beside) && FileThere(c, beside)
                     ? beside
                     : null;
             }
@@ -3460,6 +3460,8 @@ namespace OpenCAD2D
             c.Session.RaiseWblockNotice();
             c.Session.RaiseDeepCloneBegins(wblockSources, true);
             c.Session.RaiseWblockBegins(request.Source, path, blockName, wblockHandles, basePoint);
+            // Esc stops it until the file is written: no file is made, and the drawing is not touched.
+            CadProgressMeter meter = c.LongWork("Writing objects");
 
             try
             {
@@ -3470,6 +3472,7 @@ namespace OpenCAD2D
                     if (request.Source == CadWriteBlockSource.EntireDrawing)
                     {
                         target = CadDrawingFile.StateOf(c.Database);
+                        meter.ThrowIfCancelled();
                         PurgeAllUnusedSymbols(target);
                         LeaveOutGroups(target);
                         Keep(() => target.Insunits = units, target.Insunits != units);
@@ -3505,10 +3508,13 @@ namespace OpenCAD2D
                                 notWritten = target.CopyWarnings;
                             }
 
+                            meter.ThrowIfCancelled();
+
                             if (move != null)
                             {
                                 foreach (DxfEntity copy in copies.Concat(brought))
                                 {
+                                    meter.ThrowIfCancelled();
                                     TurnCopy(copy, move);
                                 }
 
@@ -3552,6 +3558,7 @@ namespace OpenCAD2D
                     }
 
                     UpdateFieldsOfWritten(target, full);
+                    meter.ThrowIfCancelled();
                     leftOut = CadDrawingFile.Save(target, full, version, told, null);
                     GeometryHelperLog.Info(
                         "CadCommands: WBLOCK wrote "
@@ -3595,6 +3602,8 @@ namespace OpenCAD2D
             }
             finally
             {
+                meter.Dispose();
+
                 if (!cloned)
                 {
                     c.Session.RaiseDeepCloneEnds(wblockSources, null, false);

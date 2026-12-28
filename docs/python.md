@@ -1246,7 +1246,8 @@ drawing.commit()
 the layout, lines at their lineweights, the plot style table, text as text (the text of an SHX font also as invisible text over its strokes, so a
 reader's search and a program that reads the plot back find the words). It gives a `PlotInfo` of the file, the sheet, the scale as `'1:1'`
 and the part of the drawing plotted, with in `warning` what the plot had to say (that its plot style table is on a server that has not
-answered), None where there is nothing to say. `paper`, `scale` and `fit` change the setup for this plot only and are not written into the drawing:
+answered), None where there is nothing to say. Outside the app, `app.last_warning` says the same of the last request of
+any kind: a template, a font or a reference left out because its server has not answered. `paper`, `scale` and `fit` change the setup for this plot only and are not written into the drawing:
 
 ```python
 info = sheet.plot_pdf("plate.pdf")
@@ -1717,7 +1718,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 1042 types and 20 551 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 1042 types and 20 552 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with

@@ -210,7 +210,7 @@ namespace OpenCAD2D
                 file = c.Input.Text.Trim().Trim('"');
             }
 
-            if (!File.Exists(file))
+            if (!FileThere(c, file))
             {
                 c.Write("Can't find file.");
                 yield break;

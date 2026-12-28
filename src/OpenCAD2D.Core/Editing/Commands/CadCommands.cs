@@ -318,6 +318,19 @@ namespace OpenCAD2D
             return entity;
         }
 
+        // Whether a file the user named is there. A server that does not answer is said, and its file is not looked into,
+        // which would hold the window for Windows' own wait.
+        private static bool FileThere(CadCommandContext c, string path)
+        {
+            if (!CadShareProbe.Shared.Answers(path, CadShareProbe.CommandWait))
+            {
+                c.Write(CadShareProbe.Shared.NotAnswered(path));
+                return false;
+            }
+
+            return File.Exists(path);
+        }
+
         private static IEnumerable<CadPrompt> Ask(CadCommandContext c, string name)
         {
             if (!c.Session.Request(name))

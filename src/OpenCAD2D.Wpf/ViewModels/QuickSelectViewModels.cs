@@ -587,13 +587,17 @@ namespace OpenCAD2D.Wpf
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
-            CadEditResult result = CadFind.ReplaceAll(
-                _document,
-                Results.Select(r => r.Result).ToList(),
-                _findWhat,
-                _replaceWith,
-                Options,
-                out int replaced
+            CadEditResult result = null;
+            int replaced = 0;
+            Stoppable("Replacing", () =>
+                result = CadFind.ReplaceAll(
+                    _document,
+                    Results.Select(r => r.Result).ToList(),
+                    _findWhat,
+                    _replaceWith,
+                    Options,
+                    out replaced
+                )
             );
 
             if (result.Succeeded && replaced > 0)
@@ -633,7 +637,16 @@ namespace OpenCAD2D.Wpf
             Results.Clear();
             Current = null;
 
-            foreach (CadFindResult result in CadFind.Find(_document, _findWhat, Options, scope, _selected))
+            IReadOnlyList<CadFindResult> found = null;
+
+            if (!Stoppable("Finding", () => found = CadFind.Find(_document, _findWhat, Options, scope, _selected)))
+            {
+                _searched = null;
+                Summary = "The search was cancelled";
+                return;
+            }
+
+            foreach (CadFindResult result in found)
             {
                 CadFindResult left = Left(result);
 
@@ -652,6 +665,23 @@ namespace OpenCAD2D.Wpf
                 + (objects == 1 ? " object" : " objects")
                 + " · double-click a row to zoom to it";
             _searched = _findWhat;
+        }
+
+        // Esc stops a search or a replace of many objects, a stopped replace taking itself back; false where the work was
+        // stopped by it.
+        private bool Stoppable(string label, Action work)
+        {
+            using CadProgressMeter meter = _session?.Progress.Start(label, "objects", true).MakeCurrent();
+
+            try
+            {
+                work();
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
         }
 
         /// <summary>Which text a result is of: its object and, in a table or multi-field object, its cell or part.</summary>

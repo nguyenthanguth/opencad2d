@@ -630,6 +630,12 @@ namespace OpenCAD2D.Wpf
         {
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
 
+            if (key == Key.Escape && CancelSpaceTabDrag())
+            {
+                e.Handled = true;
+                return;
+            }
+
             if (key == Key.Escape && _model.IsPickingFieldObject)
             {
                 _model.CancelFieldPick();

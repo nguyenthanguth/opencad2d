@@ -129,7 +129,23 @@ namespace OpenCAD2D
             }
         }
 
+        // What the servers of shares did not answer while this thread's request was done, told with its answer.
+        [ThreadStatic]
+        private static List<string> _silent;
+
         private JsonObject AnswerRequest(Connection connection, JsonObject request, string token)
+        {
+            var silent = new List<string>();
+            _silent = silent;
+            JsonObject answer = AnswerHeard(connection, request, token);
+
+            lock (silent)
+            {
+                return silent.Count == 0 ? answer : answer.Set("warning", string.Join(" ", silent));
+            }
+        }
+
+        private JsonObject AnswerHeard(Connection connection, JsonObject request, string token)
         {
             long id = request.GetLong("id");
             string op = request.GetString("op");
@@ -371,6 +387,7 @@ namespace OpenCAD2D
             Exception failure = null;
             bool ran = false;
             Connection client = _working;
+            List<string> silent = _silent;
             _dispatcher.Invoke(() =>
             {
                 // A request done while a dialog of another's work is up is done inside that work, on its thread: what was
@@ -395,7 +412,11 @@ namespace OpenCAD2D
                         CadProgress.Told = watched == null ? (Action<int>)null : watched.Tell;
                     }
 
-                    result = work();
+                    using (CadShareProbe.Listen(silent))
+                    {
+                        result = work();
+                    }
+
                     _events.Sync();
                 }
                 catch (Exception ex) when (!(ex is OutOfMemoryException))

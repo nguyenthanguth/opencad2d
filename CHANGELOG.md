@@ -4,6 +4,24 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** JOIN and PEDIT Multiple Join of many objects grew with the square of their count: 20,000 lines in zigzags took
+133 s to JOIN, now 1.1 s; PEDIT Multiple of 20,000 lines turned into polylines and joined 15 s, now 1.3 s. What they make
+is as before.
+
+**FIXED.** Esc is heard during CHPROP, CHANGE, MATCHPROP and the other property edits of many objects, FIND's Find and
+Replace All, COPYCLIP, CUTCLIP and WBLOCK, which leave the drawing as it was and write nothing; of 100,000 objects they
+ran up to 3.7 s without looking. The library's copy of the objects (about 1.5 s of WBLOCK and COPYCLIP) is still not
+stopped.
+
+**FIXED.** A layout tab being dragged is let go by Esc, as a drawing's tab is; a tab let go just off its own place, the
+order unchanged, shows its layout as a click does.
+
+**FIXED.** Fonts, and files typed at -INSERT, -IMAGE Attach, PDFIMPORT, RECOVER, PSETUPIN, LAYOUT Template and the like,
+on a network share that does not answer held the window for Windows' own wait; they are asked about as other files are.
+
+**NEW.** `CadApplication.LastWarning`, `app.last_warning` of Python and `warning` of an MCP tool's answer say that a
+template, a font, a linetype file, a hatch pattern or a reference was left out because its server has not answered.
+
 ## 6.0.0 (2026-12-29)
 
 A major version for the changes that break, marked **BREAKING.** below. Needs GeometryHelper 15.1.0.

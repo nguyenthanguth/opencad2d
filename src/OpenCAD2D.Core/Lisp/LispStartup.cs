@@ -148,7 +148,7 @@ namespace OpenCAD2D.Lisp
                     continue;
                 }
 
-                if (File.Exists(path))
+                if (CadShareProbe.Shared.Answers(path, CadShareProbe.CommandWait) && File.Exists(path))
                 {
                     session.RunHosted(() => session.Lisp.Load(path));
                     return;

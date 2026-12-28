@@ -42,7 +42,7 @@ namespace OpenCAD2D
 
                     name = asked.Answer.Trim().Trim('"');
 
-                    if (!File.Exists(CadSettingsFile.LongIfNeeded(name)))
+                    if (!FileThere(c, CadSettingsFile.LongIfNeeded(name)))
                     {
                         c.Write("Cannot find the specified drawing file.");
                         yield break;
@@ -74,7 +74,7 @@ namespace OpenCAD2D
                         resolved += ".dwg";
                     }
 
-                    if (!File.Exists(CadSettingsFile.LongIfNeeded(resolved)))
+                    if (!FileThere(c, CadSettingsFile.LongIfNeeded(resolved)))
                     {
                         c.Write("Cannot find the specified drawing file.");
                         continue;

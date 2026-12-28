@@ -115,14 +115,25 @@ namespace OpenCAD2D.Mcp
                 };
                 ActiveCall.Value = call;
 
+                // What a share that did not answer left out, of a file worked on here or of the attached app's drawing.
+                var silent = new List<string>();
+                ICollection<string> outerHeard = OpenCAD2D.Remote.RemoteConnection.Heard.Value;
+                OpenCAD2D.Remote.RemoteConnection.Heard.Value = silent;
+
                 try
                 {
-                    CallToolResult result = await base.InvokeAsync(request, cancellationToken).ConfigureAwait(false);
-                    Tell(result, call.BlockEditor);
-                    return result;
+                    using (CadShareProbe.Listen(silent))
+                    {
+                        CallToolResult result = await base.InvokeAsync(request, cancellationToken)
+                            .ConfigureAwait(false);
+                        Tell(result, call.BlockEditor);
+                        Warn(result, silent);
+                        return result;
+                    }
                 }
                 finally
                 {
+                    OpenCAD2D.Remote.RemoteConnection.Heard.Value = outerHeard;
                     ActiveTool.Value = previous;
                     ActiveCall.Value = outer;
                 }
@@ -135,6 +146,45 @@ namespace OpenCAD2D.Mcp
                 {
                     new TextContentBlock { Text = ProtocolTool.Name + " was not run: " + string.Join(" ", wrong) },
                 },
+            };
+        }
+
+        // Writes what silent servers left out into the answer as warning, as plot_pdf says it of a page; an answer that is no
+        // object of its own takes it as a text after it.
+        private static void Warn(CallToolResult result, List<string> silent)
+        {
+            string warning;
+
+            lock (silent)
+            {
+                if (silent.Count == 0)
+                {
+                    return;
+                }
+
+                warning = string.Join(" ", silent);
+            }
+
+            if (
+                result.IsError != true
+                && result.Content?.FirstOrDefault() is TextContentBlock text
+                && text.Text.StartsWith("{", StringComparison.Ordinal)
+                && JsonNode.Parse(text.Text) is JsonObject answer
+            )
+            {
+                // plot_pdf has its page's warning there already, which may name the server itself.
+                string said = answer["warning"]?.GetValue<string>();
+                answer["warning"] =
+                    said == null ? warning
+                    : said.Contains(warning, StringComparison.Ordinal) ? said
+                    : said + " " + warning;
+                text.Text = answer.ToJsonString(Plain);
+                return;
+            }
+
+            result.Content = new List<ContentBlock>(result.Content ?? (IList<ContentBlock>)Array.Empty<ContentBlock>())
+            {
+                new TextContentBlock { Text = "Warning: " + warning },
             };
         }
 

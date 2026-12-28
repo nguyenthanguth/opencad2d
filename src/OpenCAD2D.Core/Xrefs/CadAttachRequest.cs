@@ -230,6 +230,14 @@ namespace OpenCAD2D
 
         private void ReadDrawing()
         {
+            string silent = CadShareProbe.Shared.Silence(_fileName);
+
+            if (silent != null)
+            {
+                Error = silent;
+                return;
+            }
+
             if (!File.Exists(_fileName))
             {
                 Error = "\"" + _fileName + "\" cannot be found.";
@@ -288,6 +296,14 @@ namespace OpenCAD2D
             if (!string.Equals(Path.GetExtension(_fileName), ".pdf", StringComparison.OrdinalIgnoreCase))
             {
                 Error = "You have selected an invalid or unsupported PDF file.";
+                return;
+            }
+
+            string silent = CadShareProbe.Shared.Silence(_fileName);
+
+            if (silent != null)
+            {
+                Error = silent;
                 return;
             }
 
@@ -350,6 +366,14 @@ namespace OpenCAD2D
             if (!CadImageFile.IsPicture(_fileName))
             {
                 Error = "Only BMP, DIB, GIF, JPEG, PCX, PNG, RLE, TGA and TIFF pictures are attached.";
+                return;
+            }
+
+            string silent = CadShareProbe.Shared.Silence(_fileName);
+
+            if (silent != null)
+            {
+                Error = silent;
                 return;
             }
 

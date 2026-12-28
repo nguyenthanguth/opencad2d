@@ -267,11 +267,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (!File.Exists(file))
+            if (!FileThere(c, file))
             {
                 string inFolder = CadDataSource.Resolve(file, c.Document.DrawingFolder);
 
-                if (inFolder != null && File.Exists(inFolder))
+                if (inFolder != null && FileThere(c, inFolder))
                 {
                     file = inFolder;
                 }

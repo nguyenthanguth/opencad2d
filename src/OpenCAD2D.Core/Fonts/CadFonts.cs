@@ -289,8 +289,14 @@ namespace OpenCAD2D
             {
                 if (!_paths.TryGetValue(key, out string path))
                 {
-                    path = Search((name ?? string.Empty).Trim(), drawingFolder);
-                    _paths.Add(key, path);
+                    bool silent = false;
+                    path = Search((name ?? string.Empty).Trim(), drawingFolder, ref silent);
+
+                    // What was not found while a server said nothing is asked for again.
+                    if (path != null || !silent)
+                    {
+                        _paths.Add(key, path);
+                    }
                 }
 
                 return path;
@@ -924,8 +930,15 @@ namespace OpenCAD2D
             {
                 if (!_families.TryGetValue(key, out string path))
                 {
-                    path = CadFontFiles.Find(FoldersFor(drawingFolder), family, bold, italic);
-                    _families.Add(key, path);
+                    List<string> folders = FoldersFor(drawingFolder).ToList();
+                    int asked = folders.Count;
+                    folders.RemoveAll(f => !CadShareProbe.Shared.Answers(f, CadShareProbe.CommandWait));
+                    path = CadFontFiles.Find(folders, family, bold, italic);
+
+                    if (path != null || folders.Count == asked)
+                    {
+                        _families.Add(key, path);
+                    }
                 }
 
                 return path;
@@ -945,7 +958,19 @@ namespace OpenCAD2D
             && !CadCommands.IsKnownAutoCadShx(name)
             && _familyExists?.Invoke(name) == true;
 
-        private string Search(string name, string drawingFolder)
+        // Whether a font file is there; one on a server that does not answer is not, and the window is not held for it.
+        private static bool There(string path, ref bool silent)
+        {
+            if (!CadShareProbe.Shared.Answers(path, CadShareProbe.CommandWait))
+            {
+                silent = true;
+                return false;
+            }
+
+            return File.Exists(path);
+        }
+
+        private string Search(string name, string drawingFolder, ref bool silent)
         {
             if (name.Length == 0)
             {
@@ -959,12 +984,12 @@ namespace OpenCAD2D
 
                 if (Path.IsPathRooted(name))
                 {
-                    if (File.Exists(name))
+                    if (There(name, ref silent))
                     {
                         return Path.GetFullPath(name);
                     }
 
-                    if (!known && File.Exists(name + ".shx"))
+                    if (!known && There(name + ".shx", ref silent))
                     {
                         return Path.GetFullPath(name + ".shx");
                     }
@@ -979,7 +1004,7 @@ namespace OpenCAD2D
                 {
                     string path = string.IsNullOrWhiteSpace(folder) ? null : Path.Combine(folder, file);
 
-                    if (path != null && File.Exists(path))
+                    if (path != null && There(path, ref silent))
                     {
                         return Path.GetFullPath(path);
                     }

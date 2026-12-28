@@ -572,6 +572,7 @@ namespace OpenCAD2D
 
                 foreach (Dictionary<string, object> row in rows)
                 {
+                    CadProgressMeter.Current?.ThrowIfCancelled();
                     string signature = string.Join(
                         "\u0001",
                         columns
@@ -625,6 +626,8 @@ namespace OpenCAD2D
 
             for (int r = 0; r < finished.Count; r++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
+
                 for (int c = 0; c < columns.Count; c++)
                 {
                     object value =

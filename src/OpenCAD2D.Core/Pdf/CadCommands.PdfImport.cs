@@ -171,7 +171,7 @@ namespace OpenCAD2D
 
                 string path = FileOf(c, name, ".pdf");
 
-                if (path == null || !File.Exists(path))
+                if (path == null || !FileThere(c, path))
                 {
                     c.Write("File " + (path ?? name) + " does not exist.");
                     continue;

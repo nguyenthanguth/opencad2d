@@ -213,7 +213,7 @@ namespace OpenCAD2D
 
             try
             {
-                if (File.Exists(name))
+                if (FileThere(c, name))
                 {
                     return Path.GetFullPath(name);
                 }

@@ -199,6 +199,43 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void ThePlotDialogOfADrawingOnASilentShare_ListsTheFoldersTables_AndIsNotHeld()
+        {
+            string tables = Path.Combine(_folder, "styles");
+            Directory.CreateDirectory(tables);
+            File.WriteAllText(Path.Combine(tables, "office.ctb"), string.Empty);
+            string file = Drawing(_share);
+            CadDocument document = CadDocument.Open(file);
+            document.PlotStyleFolder = tables;
+            var job = new CadPlotJob(
+                document.ModelSpace,
+                CadPlotSettings.Read(document, document.ModelSpace),
+                DisplayBox.Empty,
+                null
+            );
+            int asked = 0;
+            Silence(_share);
+            Func<string, bool> reach = CadShareProbe.Shared.Reach;
+            CadShareProbe.Shared.Reach = server =>
+            {
+                if (server == _share)
+                {
+                    Interlocked.Increment(ref asked);
+                }
+
+                return reach(server);
+            };
+
+            var dialog = new PlotDialogViewModel(document, job, false, new IPlotPrinter[0]);
+            dialog.StyleSheet = "monochrome.ctb";
+
+            Assert.Contains("office.ctb", dialog.StyleSheets);
+            _ = dialog.StyleTable;
+            _ = dialog.StyleNote;
+            Assert.Equal(1, asked);
+        }
+
+        [Fact]
         public void PublishWithATableOfASilentShare_SaysSoForTheSheet()
         {
             CadDocument current = ByASilentTable(out string site);
