@@ -479,9 +479,11 @@ namespace OpenCAD2D
         /// the arc measured comes to along its extension line, two thirds where its words stand nearer the first end than the
         /// middle (<paramref name="wordsFirst"/>): outside past the first end, or by the first ray. Below 90 degrees of sweep, the extension lines run along the middle of the arc (the
         /// bisector), and a dimension nearer the centre than the arc has an arc as big as the arc measured, moved in along the
-        /// bisector; one further out has its arc about the centre, the share counted between where the extension lines meet it
-        /// (the arc of 50 from 10 to 40 degrees put 70 out has them at 14.35 and 35.65 degrees, its arc point at 21.45); from 90
-        /// degrees up the extension lines run from the centre, the dimension's arc about the same centre.
+        /// bisector; one further out has its arc about the centre. The share is counted between where the extension lines meet it,
+        /// each from where its origin stands (<paramref name="ends"/>, on the arc where null): the arc of 50 from 10 to 40
+        /// degrees put 70 out has them at 14.35 and 35.65 degrees, its arc point at 21.45; with its second origin dragged 2 out,
+        /// that extension line meets the arc further round, and the arc point goes with it. From 90 degrees up the extension
+        /// lines run from the centre, the dimension's arc about the same centre.
         /// </summary>
         private static bool ArcLengthPlace(
             GeoPoint2 center,
@@ -490,7 +492,8 @@ namespace OpenCAD2D
             double sweep,
             double distance,
             bool wordsFirst,
-            out GeoPoint2 arcPoint
+            out GeoPoint2 arcPoint,
+            GeoPoint2[] ends = null
         )
         {
             bool radial = sweep >= RadialFrom;
@@ -501,19 +504,21 @@ namespace OpenCAD2D
             {
                 arcPoint = center + Heading(start + sweep * share) * distance;
             }
-            else if (distance >= radius)
-            {
-                GeoPoint2 first = AlongTo(center + Heading(start) * radius, bisector, center, distance);
-                GeoPoint2 second = AlongTo(center + Heading(start + sweep) * radius, bisector, center, distance);
-                double from = Math.Atan2(first.Y - center.Y, first.X - center.X);
-                double turn = Turned(Math.Atan2(second.Y - center.Y, second.X - center.X) - from);
-                turn = turn <= 1E-12 ? sweep : turn;
-                arcPoint = center + Heading(from + turn * share) * distance;
-            }
             else
             {
-                GeoPoint2 middle = center + bisector * (distance - radius);
-                arcPoint = AlongTo(center + Heading(start + sweep * share) * radius, bisector, middle, radius);
+                GeoPoint2 middle = distance >= radius ? center : center + bisector * (distance - radius);
+                double size = Math.Max(distance, radius);
+                GeoPoint2 first = AlongTo(ends?[0] ?? center + Heading(start) * radius, bisector, middle, size);
+                GeoPoint2 second = AlongTo(
+                    ends?[1] ?? center + Heading(start + sweep) * radius,
+                    bisector,
+                    middle,
+                    size
+                );
+                double from = Math.Atan2(first.Y - middle.Y, first.X - middle.X);
+                double turn = Turned(Math.Atan2(second.Y - middle.Y, second.X - middle.X) - from);
+                turn = turn <= 1E-12 ? sweep : turn;
+                arcPoint = middle + Heading(from + turn * share) * size;
             }
 
             return radial;
@@ -535,7 +540,14 @@ namespace OpenCAD2D
             GeoPoint2 center = P2(dimension.CenterPoint);
             double around = Math.Atan2(at.Y - center.Y, at.X - center.X);
             bool first = ApartRoundTheCircle(around, start) < ApartRoundTheCircle(around, start + sweep);
-            ArcLengthPlace(center, radius, start, sweep, (at - center).Length, first, out GeoPoint2 arcPoint);
+            GeoPoint2[] ends = ArcLengthEnds(
+                center,
+                radius,
+                start,
+                sweep,
+                new[] { P2(dimension.XLine1Point), P2(dimension.XLine2Point) }
+            );
+            ArcLengthPlace(center, radius, start, sweep, (at - center).Length, first, out GeoPoint2 arcPoint, ends);
             return P3(arcPoint);
         }
 
@@ -606,26 +618,7 @@ namespace OpenCAD2D
             GeoVector2 bisector = Heading(start + sweep / 2.0);
             GeoPoint2 middle = radial || distance >= radius ? center : center + bisector * (distance - radius);
             double size = radial || distance >= radius ? distance : radius;
-            // The second origin may stand nearer the centre or further out than the first, after STRETCH or a grip of one end:
-            // AutoCAD 2021 draws its extension line from where it is, while the length stays the first end's radius times the
-            // sweep. Ends at 27.67 and 23.21 from the centre, 0.774 apart, read 21.43.
-            var ends = new[] { center + Heading(start) * radius, center + Heading(start + sweep) * radius };
-
-            // Each is the origin that lies that way from the centre, whichever of the two it is after a MIRROR.
-            for (int i = 0; i < 2 && origins != null; i++)
-            {
-                GeoVector2 way = Heading(i == 0 ? start : start + sweep);
-
-                foreach (GeoPoint2 origin in origins)
-                {
-                    GeoVector2 to = origin - center;
-
-                    if (Dot(to, way) > 0.0 && Math.Abs(to.X * way.Y - to.Y * way.X) <= 1E-6 * to.Length)
-                    {
-                        ends[i] = origin;
-                    }
-                }
-            }
+            GeoPoint2[] ends = ArcLengthEnds(center, radius, start, sweep, origins);
             var tips = new GeoPoint2[2];
 
             for (int i = 0; i < 2; i++)
@@ -756,12 +749,46 @@ namespace OpenCAD2D
                 AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, leaderTo, -at, arrow, allowTicks: false);
             }
 
-            ArcLengthPlace(center, radius, start, sweep, distance, wordsFirst, out GeoPoint2 arcPoint);
+            ArcLengthPlace(center, radius, start, sweep, distance, wordsFirst, out GeoPoint2 arcPoint, ends);
             picture.Add(Definition(center));
             picture.Add(Definition(ends[0]));
             picture.Add(Definition(ends[1]));
             picture.Add(Definition(arcPoint));
             return picture;
+        }
+
+        /// <summary>
+        /// Where the extension lines of an arc length start: the ends of the arc measured, or the origin that lies that way from
+        /// the centre, whichever of the two it is after a MIRROR. The second origin may stand nearer the centre or further out
+        /// than the first, after STRETCH or a grip of one end: AutoCAD 2021 draws its extension line from where it is, while the
+        /// length stays the first end's radius times the sweep. Ends at 27.67 and 23.21 from the centre, 0.774 apart, read 21.43.
+        /// </summary>
+        private static GeoPoint2[] ArcLengthEnds(
+            GeoPoint2 center,
+            double radius,
+            double start,
+            double sweep,
+            GeoPoint2[] origins
+        )
+        {
+            var ends = new[] { center + Heading(start) * radius, center + Heading(start + sweep) * radius };
+
+            for (int i = 0; i < 2 && origins != null; i++)
+            {
+                GeoVector2 way = Heading(i == 0 ? start : start + sweep);
+
+                foreach (GeoPoint2 origin in origins)
+                {
+                    GeoVector2 to = origin - center;
+
+                    if (Dot(to, way) > 0.0 && Math.Abs(to.X * way.Y - to.Y * way.X) <= 1E-6 * to.Length)
+                    {
+                        ends[i] = origin;
+                    }
+                }
+            }
+
+            return ends;
         }
 
         /// <summary>
@@ -865,6 +892,13 @@ namespace OpenCAD2D
                         rest = true;
                     }
                 }
+            }
+
+            // The length is read on the end the sweep starts at: an end of 4.76 and one of 36.13 from the centre, the arc point
+            // on the side that runs from the second to the first, give AutoCAD 2021 185.16, the second's radius times 293.67 degrees.
+            if (rest && !((radius = (second - center).Length) > 1E-12))
+            {
+                return false;
             }
 
             // The distance the dimension was put at: its arc's radius, or, for one moved in along the bisector, the arc's radius
@@ -978,6 +1012,7 @@ namespace OpenCAD2D
 
             double? turned = ExplicitTextRotation(dimension);
             GeoPoint2? placed = dimension.UsingDefaultTextPosition ? (GeoPoint2?)null : P2(dimension.TextPosition);
+            var origins = new[] { P2(dimension.XLine1Point), P2(dimension.XLine2Point) };
             List<DxfEntity> picture = ArcLength(
                 style,
                 style.Dimscale,
@@ -994,19 +1029,32 @@ namespace OpenCAD2D
                 out _,
                 out wordsFirst,
                 placed,
-                new[] { P2(dimension.XLine1Point), P2(dimension.XLine2Point) }
+                origins
             );
 
             DxfMText words = picture?.OfType<DxfMText>().FirstOrDefault();
 
             if (words != null)
             {
-                ArcLengthPlace(center, radius, start, sweep, distance, false, out GeoPoint2 oneThird);
-                ArcLengthPlace(center, radius, start, sweep, distance, true, out GeoPoint2 twoThirds);
+                GeoPoint2[] ends = ArcLengthEnds(center, radius, start, sweep, origins);
+                ArcLengthPlace(center, radius, start, sweep, distance, false, out GeoPoint2 oneThird, ends);
+                ArcLengthPlace(center, radius, start, sweep, distance, true, out GeoPoint2 twoThirds, ends);
                 ArcFits.Remove(words);
                 // The third points are found on the dimension arc by ArcLengthPlace; 1E-5 of its distance (looser than the angular
                 // 1E-6 of the arc length) absorbs the round-off of that placement.
-                ArcFits.Add(words, new ArcFit(oneThird, twoThirds, wordsFirst, Math.Max(1E-4, distance * 1E-5)));
+                bool? placedFirst = null;
+
+                // Words placed by hand: two thirds where they stand nearer the first end than the second.
+                if (placed.HasValue)
+                {
+                    double around = Math.Atan2(placed.Value.Y - center.Y, placed.Value.X - center.X);
+                    placedFirst = ApartRoundTheCircle(around, start) < ApartRoundTheCircle(around, start + sweep);
+                }
+
+                ArcFits.Add(
+                    words,
+                    new ArcFit(oneThird, twoThirds, wordsFirst, Math.Max(1E-4, distance * 1E-5), placedFirst)
+                );
             }
 
             return picture;

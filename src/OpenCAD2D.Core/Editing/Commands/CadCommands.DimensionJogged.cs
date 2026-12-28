@@ -803,16 +803,32 @@ namespace OpenCAD2D
         /// Writes into a jogged radius what dragging one of its grips does: the chord point (0) turns the radius about the centre,
         /// the words with it; the centre drawn (1) moves; the jog (2) goes where it is dragged; the words (3) move and the radius
         /// turns through them. The jog is then put back half way between the radius and its parallel, as DIMJOGGED puts it.
+        /// Under the chord point and the words the jog stays as far along from half the centre drawn as it was. A grip
+        /// (<paramref name="grip"/>, not STRETCH) of the chord point brings words placed by hand a tenth of the way to the jog's
+        /// end on the radius: words 29.109 out past a jog ending 15.799 out go to 27.778. The words' grip dragged outside the
+        /// circle changes nothing, as in AutoCAD 2021: of a radius of 31.99, a drag to 41.1 from the centre.
         /// </summary>
-        internal static void MoveJogged(DxfRadialDimensionLarge jogged, int gripIndex, GeoPoint2 to)
+        internal static void MoveJogged(DxfRadialDimensionLarge jogged, int gripIndex, GeoPoint2 to, bool grip = false)
         {
             GeoPoint2 center = P2(jogged.Center);
             GeoPoint2 chord = P2(jogged.ChordPoint);
             double radius = (chord - center).Length;
+
+            if (grip && gripIndex == 3 && (to - center).Length > radius + GeometryHelper.Tolerance.Default.EqualPoint)
+            {
+                return;
+            }
+
             GeoPoint2 over = P2(jogged.OverrideCenter);
             GeoPoint2 jog = P2(jogged.JogPoint);
             GeoPoint2 words = P2(jogged.TextPosition);
             GeoVector2 u = UnitOf(chord - center);
+            var across = new GeoVector2(-u.Y, u.X);
+            double height = Dot(over - center, across);
+            double along = Dot(jog - center, u);
+            double off = Dot(jog - center, across);
+            bool midway = Math.Abs(off - height / 2.0) <= GeometryHelper.Tolerance.Default.EqualPoint;
+            double kept = along - Dot(over - center, u) / 2.0;
 
             switch (gripIndex)
             {
@@ -820,12 +836,20 @@ namespace OpenCAD2D
                     GeoVector2 delta0 = to - center;
                     GeoVector2 turned = delta0.Length > 1E-12 ? delta0 / delta0.Length : u;
                     double turn = Math.Atan2(turned.Y, turned.X) - Math.Atan2(u.Y, u.X);
-                    GeoVector2 off = words - center;
+                    GeoVector2 out0 = words - center;
+
+                    if (grip && !jogged.UsingDefaultTextPosition)
+                    {
+                        // The jog's end on the radius, away from the rim.
+                        double end = along - JogReach(off * 2.0, jogged.GetDimstyleData().Dimjogang);
+                        out0 -= u * ((Dot(out0, u) - end) * (1.0 - CadGrips.GripReach));
+                    }
+
                     words =
                         center
                         + new GeoVector2(
-                            off.X * Math.Cos(turn) - off.Y * Math.Sin(turn),
-                            off.X * Math.Sin(turn) + off.Y * Math.Cos(turn)
+                            out0.X * Math.Cos(turn) - out0.Y * Math.Sin(turn),
+                            out0.X * Math.Sin(turn) + out0.Y * Math.Cos(turn)
                         );
                     u = turned;
                     break;
@@ -850,10 +874,15 @@ namespace OpenCAD2D
             jogged.ChordPoint = new GeoPoint3(center.X + u.X * radius, center.Y + u.Y * radius, jogged.ChordPoint.Z);
             jogged.OverrideCenter = new GeoPoint3(over.X, over.Y, jogged.OverrideCenter.Z);
             // The centre drawn dragged puts the jog half way from it to the chord point, as AutoCAD 2021 does.
+            var turnedAcross = new GeoVector2(-u.Y, u.X);
             GeoPoint2 put =
                 gripIndex == 1
                     ? new GeoPoint2((over.X + center.X + u.X * radius) / 2.0, (over.Y + center.Y + u.Y * radius) / 2.0)
-                    : JogOn(center, radius, u, over, jog, jogged.GetDimstyleData().Dimjogang);
+                : (gripIndex == 0 || gripIndex == 3) && midway
+                    ? center
+                        + u * (kept + Dot(over - center, u) / 2.0)
+                        + turnedAcross * (Dot(over - center, turnedAcross) / 2.0)
+                : JogOn(center, radius, u, over, jog, jogged.GetDimstyleData().Dimjogang);
             jogged.JogPoint = new GeoPoint3(put.X, put.Y, jogged.JogPoint.Z);
             jogged.TextPosition = new GeoPoint3(words.X, words.Y, jogged.TextPosition.Z);
         }

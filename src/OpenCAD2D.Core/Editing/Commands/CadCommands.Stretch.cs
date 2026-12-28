@@ -283,6 +283,14 @@ namespace OpenCAD2D
                                 }
                             });
                             Redraw(dimension);
+
+                            // An arc length whose end was taken has its arc point written as a grip of the end writes it: a third
+                            // or two thirds along its own arc, between where the extension lines meet it.
+                            if (dimension is DxfArcDimension && (points[0] || points[1]))
+                            {
+                                SettleDragged(dimension, 0);
+                            }
+
                             continue;
                         }
 

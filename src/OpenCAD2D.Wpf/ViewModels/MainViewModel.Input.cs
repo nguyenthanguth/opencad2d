@@ -82,6 +82,7 @@ namespace OpenCAD2D.Wpf
             "TEXT",
             "DIMLINEAR",
             "DIMALIGNED",
+            "DIMROTATED",
             "DIMANGULAR",
             "DIMCONTINUE",
             "DIMBASELINE",

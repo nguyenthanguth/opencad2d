@@ -4,6 +4,17 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Grips of arc length dimensions whose ends stand at different distances from the centre left the arc point off
+AutoCAD's, and read the length on the first end where the arc runs from the second (36.13 x 293.67 degrees read as 4.76 x
+293.67). Under DIMJUST 3 and 4 an arc length's words now stand over an extension line, as an angle's.
+
+**CHANGED.** As AutoCAD 2021, a drag of a radius's or a diameter's chord point grip brings words put by hand a tenth of
+their way nearer the centre, and the words are recorded where they are drawn; a jogged radius keeps its jog along the
+radius under the chord point and words grips, and its words' grip dragged outside the circle changes nothing.
+
+**CHANGED.** DIMROTATED is a command of its own that asks the angle of the dimension line first, as AutoCAD 2021, where it
+was another name of DIMLINEAR.
+
 **FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
 of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,
 arc or polyline arc that a tilted or unevenly scaled reference shows as an ellipse has CEN; an ellipse in an unevenly scaled

@@ -1896,7 +1896,16 @@ line breaking about them where they are on it. Under DIMTMOVE 1 words of a radiu
 circle go out to two arrowheads, the gap and half their width beyond it. Dragged by their grip under DIMTMOVE 0, the
 words of an angle or an arc length go as DIMTEDIT puts them: the arc through the point, the words above it there. An
 arc length whose ends stand at different distances from the centre, after STRETCH or a grip, draws each extension
-line from its end. DIMTEDIT Angle moves words on a level line out again
+line from its end; its arc point is counted between where the two lines meet the dimension's arc, and its length is the
+radius of the end the arc starts at times the sweep. A radius's or a diameter's words put by hand come a tenth of their
+distance from the centre nearer it at every drag of a chord point's grip (40 out, then 36, then 32.4), and after a grip
+of a chord point or of the centre they are recorded where they are drawn, on the radius. A jogged radius's jog stays on
+the middle line, as far along from half the centre drawn, under the grips of its chord point and words; words put by hand
+come a tenth of the way to the jog's end on the radius under the chord point's grip, and its words' grip dragged outside
+the circle changes nothing. Under DIMJUST 3 and 4 an arc length's words stand over an extension line as an angle's do,
+on the ray from the centre through that end of the dimension's arc. DIMROTATED asks the angle of the dimension line
+first (a number or two points, 0 on Enter), then the two origins or `<select object>` and the location with
+[Mtext/Text/Angle]. DIMTEDIT Angle moves words on a level line out again
 where turned they need more room: "100" 18 high put past a line of 100 stands at 146.01, turned 30 at 150.34.
 DIMTEDIT Left, Right and Center set the dimension's horizontal justification (`DIMJUST` override 1, 2 or 0, chosen on linear dimensions from the world X span between extension-line origins so mirrored and `-Z`-normal dimensions match AutoCAD 2021, while walking `ACAD` `DSTYLE` overrides in code/value pairs so a `1070` value of `280` such as `DIMDSEP` is kept intact) with default text placement restored (without setting a manual text position) on linear, angular, arc length, radial and diametric dimensions — and refuse ordinate dimensions with `Cannot justify text.` — while Center preserves any explicit text angle and Home resets explicit text rotation back to 0 (and resets radial/diametric leader length to 0) without clearing `DIMJUST`, matching AutoCAD 2021. Under
 DIMTIH they stand level, centred on the line, which is broken about them: 6.895 in on that line. Under DIMTMOVE 1 words

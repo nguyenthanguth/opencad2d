@@ -97,10 +97,10 @@ namespace OpenCAD2D
         {
             switch (dimension)
             {
-                // An arc length's words dragged leave its arc point where they put it.
+                // An arc length's words dragged under DIMTMOVE 0 leave its arc point where they put it.
                 case DxfPoint3AngularDimension _:
                 case DxfLineAngularDimension2 _:
-                case DxfArcDimension _ when gripIndex <= 2:
+                case DxfArcDimension _ when gripIndex <= 2 || dimension.Dimtmove != 0:
                 {
                     DxfMText words = dimension.DimBlock?.OfType<DxfMText>().FirstOrDefault(m => !m.IsErased);
 
@@ -146,13 +146,14 @@ namespace OpenCAD2D
                     return;
                 }
 
-                case DxfRadialDimension radial when gripIndex == 2:
-                    RecordOnRadius(dimension, P2(radial.Center), P2(radial.ChordPoint));
+                case DxfRadialDimension radial:
+                    RecordOnRadius(dimension, P2(radial.Center), P2(radial.ChordPoint), gripIndex != 2);
                     return;
-                case DxfDiametricDimension diametric when gripIndex == 2:
+                case DxfDiametricDimension diametric:
                     GeoPoint2 near = P2(diametric.ChordPoint),
                         far = P2(diametric.FarChordPoint);
-                    RecordOnRadius(dimension, new GeoPoint2((near.X + far.X) / 2.0, (near.Y + far.Y) / 2.0), near);
+                    var middle = new GeoPoint2((near.X + far.X) / 2.0, (near.Y + far.Y) / 2.0);
+                    RecordOnRadius(dimension, middle, near, gripIndex != 2);
                     return;
             }
         }
@@ -175,8 +176,9 @@ namespace OpenCAD2D
         }
 
         // Words of a radius or a diameter drawn inside the circle away from the point they were dragged to are recorded
-        // where they are drawn, taken back onto the radial line, as AutoCAD 2021 writes group 11.
-        private static void RecordOnRadius(DxfDimension dimension, GeoPoint2 center, GeoPoint2 chord)
+        // where they are drawn, taken back onto the radial line, as AutoCAD 2021 writes group 11; under a grip of a chord
+        // point or of the centre (outside), words outside the circle too.
+        private static void RecordOnRadius(DxfDimension dimension, GeoPoint2 center, GeoPoint2 chord, bool outside)
         {
             DxfMText words = dimension.DimBlock?.OfType<DxfMText>().FirstOrDefault(m => !m.IsErased);
             double radius = (chord - center).Length;
@@ -192,7 +194,10 @@ namespace OpenCAD2D
             GeoVector2 off = drawn - center;
 
             // Level words stand off no radial line; words outside the circle keep the point they were dragged to.
-            if (off.Length >= radius || Math.Abs(Math.Sin(words.Rotation - Math.Atan2(along.Y, along.X))) > 1E-6)
+            if (
+                (!outside && off.Length >= radius)
+                || Math.Abs(Math.Sin(words.Rotation - Math.Atan2(along.Y, along.X))) > 1E-6
+            )
             {
                 return;
             }

@@ -258,7 +258,7 @@ namespace OpenCAD2D
                         GeoPoint2 center = P2(radial.Center);
                         GeoPoint2 chord = P2(radial.ChordPoint);
                         GeoPoint2 moved = center + Unit(to - center, chord - center) * (chord - center).Length;
-                        TurnWords(dimension, center, chord, moved);
+                        TurnWords(dimension, center, chord, moved, grip ? GripReach : 1.0);
                         radial.ChordPoint = At(moved, radial.ChordPoint);
                     }
                     else if (gripIndex == 1)
@@ -302,7 +302,7 @@ namespace OpenCAD2D
                         GeoPoint2 dragged = gripIndex == 0 ? near : far;
                         GeoPoint2 moved = middle + Unit(to - middle, dragged - middle) * (dragged - middle).Length;
                         GeoPoint2 across = middle - (moved - middle);
-                        TurnWords(dimension, middle, dragged, moved);
+                        TurnWords(dimension, middle, dragged, moved, grip ? GripReach : 1.0);
                         diametric.ChordPoint = At(gripIndex == 0 ? moved : across, diametric.ChordPoint);
                         diametric.FarChordPoint = At(gripIndex == 0 ? across : moved, diametric.FarChordPoint);
                     }
@@ -313,7 +313,7 @@ namespace OpenCAD2D
 
                     break;
                 case DxfRadialDimensionLarge jogged:
-                    CadCommands.MoveJogged(jogged, gripIndex, to);
+                    CadCommands.MoveJogged(jogged, gripIndex, to, grip);
                     break;
                 case DxfPoint3AngularDimension three:
                     switch (gripIndex)
@@ -520,8 +520,23 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Turns words the user placed about a centre by the turn from one point to another, as a chord point goes round.</summary>
-        private static void TurnWords(DxfDimension dimension, GeoPoint2 center, GeoPoint2 from, GeoPoint2 to)
+        /// <summary>
+        /// How much of the way from the centre words placed by hand keep once a chord point's grip is dragged, as AutoCAD 2021
+        /// leaves them, whatever the drag's length: words 40 from the centre of a radius of 18.808 go to 36, then to 32.4.
+        /// </summary>
+        internal const double GripReach = 0.9;
+
+        /// <summary>
+        /// Turns words the user placed about a centre by the turn from one point to another, as a chord point goes round, their
+        /// distance from the centre times <paramref name="reach"/>.
+        /// </summary>
+        private static void TurnWords(
+            DxfDimension dimension,
+            GeoPoint2 center,
+            GeoPoint2 from,
+            GeoPoint2 to,
+            double reach
+        )
         {
             if (dimension.UsingDefaultTextPosition)
             {
@@ -530,7 +545,7 @@ namespace OpenCAD2D
 
             double turn =
                 Math.Atan2(to.Y - center.Y, to.X - center.X) - Math.Atan2(from.Y - center.Y, from.X - center.X);
-            GeoVector2 off = P2(dimension.TextPosition) - center;
+            GeoVector2 off = (P2(dimension.TextPosition) - center) * reach;
             double cos = Math.Cos(turn);
             double sin = Math.Sin(turn);
             dimension.TextPosition = At(
