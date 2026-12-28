@@ -4854,8 +4854,11 @@ pick point on Horizontal, Vertical, Parallel and Perpendicular, with Start break
 GCHORIZONTAL turns it to +X, GCVERTICAL to +Y, GCPARALLEL and GCCOLLINEAR to the way of the first line, and
 GCPERPENDICULAR 90 degrees counterclockwise of it, about the end picked, as AutoCAD 2021: a line from (200, 100) to
 (200, 180) picked near its start and made level ends at (280, 100). The major axis of an ellipse and the baseline of a text
-turn the same way. GCHORIZONTAL and GCVERTICAL take what is joined to the end that moves round with the line, as one
-body; a neighbour that is level, upright or equal moves with the joint and keeps its way. Of two segments of one polyline
+turn the same way. GCHORIZONTAL and GCVERTICAL take along what is joined to the end that moves. Where that is the
+line's end, what is joined there turns round with the line as one body, and a neighbour that is level, upright or equal
+moves with the joint and keeps its way; in a closed figure of lines only the line itself is turned. Where it is the line's
+start, what is joined there moves bodily with the joint: of two lines from (0, 0) to (60, 25) and to (-20, 70), the first
+made level about (60, 25) takes the second to (-25, 95). Of two segments of one polyline
 made parallel or perpendicular the first stands: the second turns about its start, or, where it runs into the first, its
 start slides to the line through the shared vertex. Two points of two objects made level or upright move the second
 object bodily. An angle between two lines is read in the sector its dimension was made in also at 90 degrees, where two

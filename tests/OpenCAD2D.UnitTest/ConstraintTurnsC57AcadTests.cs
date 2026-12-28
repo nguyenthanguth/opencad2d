@@ -1562,5 +1562,72 @@ namespace OpenCAD2D.UnitTest
             string script,
             string expected
         ) => ConstraintValuesC55AcadTests.Check(tag, removed, script, expected);
+
+        /// <summary>
+        /// Where the end of a line that moves is its start, what is joined there goes bodily with the joint: of two lines from
+        /// (0, 0) to (60, 25) and to (-20, 70), the first made level about (60, 25) takes the second to (-25, 95). In a closed
+        /// figure whose line is turned about its start only that line is turned before the solve.
+        /// </summary>
+        [Theory]
+        [InlineData(
+            "r1",
+            0,
+            "line 0,0 80,10;line 80,10 70,70;line 70,70 -10,50;line -10,50 0,0;do GCCOINCIDENT 72,9 79,16;do GCCOINCIDENT 71,64 62,68;do GCCOINCIDENT -2,52 -9,45;do GCCOINCIDENT -1,5 8,1;do GCHORIZONTAL 24,3",
+            "LINE (0.0000,0.0000) (80.6226,0.0000) | LINE (80.6226,0.0000) (70.0000,70.0000) | LINE (70.0000,70.0000) (-10.0000,50.0000) | LINE (-10.0000,50.0000) (0.0000,0.0000);G Coincident e0.End e1.Start;G Coincident e1.End e2.Start;G Coincident e2.End e3.Start;G Coincident e3.End e0.Start;G Horizontal e0.Whole"
+        )]
+        [InlineData(
+            "r2",
+            0,
+            "line 0,0 80,10;line 80,10 70,70;line 70,70 -10,50;line -10,50 0,0;do GCCOINCIDENT 72,9 79,16;do GCCOINCIDENT 71,64 62,68;do GCCOINCIDENT -2,52 -9,45;do GCCOINCIDENT -1,5 8,1;do GCVERTICAL 77,28",
+            "LINE (0.0000,0.0000) (80.0000,10.0000) | LINE (80.0000,10.0000) (80.0000,70.8276) | LINE (80.0000,70.8276) (-10.0000,50.0000) | LINE (-10.0000,50.0000) (0.0000,0.0000);G Coincident e0.End e1.Start;G Coincident e1.End e2.Start;G Coincident e2.End e3.Start;G Coincident e3.End e0.Start;G Vertical e1.Whole"
+        )]
+        [InlineData(
+            "r4",
+            0,
+            "line 0,0 80,10;line 80,10 70,70;line 70,70 -10,50;line -10,50 0,0;do GCCOINCIDENT 72,9 79,16;do GCCOINCIDENT 71,64 62,68;do GCCOINCIDENT -2,52 -9,45;do GCCOINCIDENT -1,5 8,1;do GCHORIZONTAL 24,3;do GCVERTICAL 77,28",
+            "LINE (0.0000,0.0000) (80.6226,0.0000) | LINE (80.6226,0.0000) (80.6226,70.8014) | LINE (80.6226,70.8014) (-10.0000,50.0000) | LINE (-10.0000,50.0000) (0.0000,0.0000);G Coincident e0.End e1.Start;G Coincident e1.End e2.Start;G Coincident e2.End e3.Start;G Coincident e3.End e0.Start;G Horizontal e0.Whole;G Vertical e1.Whole"
+        )]
+        [InlineData(
+            "s1",
+            0,
+            "line 0,0 60,25;line 0,0 -20,70;line 0,0 -50,-35;do GCCOINCIDENT 6,2.5 -2,7;do GCCOINCIDENT -2,7 -5,-3.5;do GCHORIZONTAL 42,17.5",
+            "LINE (-5.0000,25.0000) (60.0000,25.0000) | LINE (-5.0000,25.0000) (-25.0000,95.0000) | LINE (-5.0000,25.0000) (-55.0000,-10.0000);G Coincident e0.Start e1.Start;G Coincident e1.Start e2.Start;G Horizontal e0.Whole"
+        )]
+        [InlineData(
+            "s2",
+            0,
+            "line 0,0 60,25;line 0,0 -20,70;line 0,0 -50,-35;do GCCOINCIDENT 6,2.5 -2,7;do GCCOINCIDENT -2,7 -5,-3.5;do GCVERTICAL -14,49",
+            "LINE (-20.0000,-2.8011) (40.0000,22.1989) | LINE (-20.0000,-2.8011) (-20.0000,70.0000) | LINE (-20.0000,-2.8011) (-70.0000,-37.8011);G Coincident e0.Start e1.Start;G Coincident e1.Start e2.Start;G Vertical e1.Whole"
+        )]
+        [InlineData(
+            "y4",
+            0,
+            "line 0,0 80,10;line 80,10 70,70;line 70,70 -10,50;line -10,50 0,0;do GCCOINCIDENT 72,9 79,16;do GCCOINCIDENT 71,64 62,68;do GCCOINCIDENT -2,52 -9,45;do GCCOINCIDENT -1,5 8,1;do GCHORIZONTAL 56,7",
+            "LINE (-0.6226,10.0000) (80.0000,10.0000) | LINE (80.0000,10.0000) (69.3774,80.0000) | LINE (69.3774,80.0000) (-10.6226,60.0000) | LINE (-10.6226,60.0000) (-0.6226,10.0000);G Coincident e0.End e1.Start;G Coincident e1.End e2.Start;G Coincident e2.End e3.Start;G Coincident e3.End e0.Start;G Horizontal e0.Whole"
+        )]
+        [InlineData(
+            "y11",
+            0,
+            "line 0,0 60,20;line 60,20 110,0;line 110,0 150,50;do GCCOINCIDENT 54,18 65,18;do GCCOINCIDENT 105,2 114,5;do GCHORIZONTAL 138,35",
+            "LINE (-24.0312,50.0000) (35.9688,70.0000) | LINE (35.9688,70.0000) (85.9688,50.0000) | LINE (85.9688,50.0000) (150.0000,50.0000);G Coincident e0.End e1.Start;G Coincident e1.End e2.Start;G Horizontal e2.Whole"
+        )]
+        [InlineData(
+            "y13",
+            0,
+            "line 0,0 60,25;line 0,0 -20,70;do GCCOINCIDENT 6,2.5 -2,7;do GCHORIZONTAL 42,17.5",
+            "LINE (-5.0000,25.0000) (60.0000,25.0000) | LINE (-5.0000,25.0000) (-25.0000,95.0000);G Coincident e0.Start e1.Start;G Horizontal e0.Whole"
+        )]
+        [InlineData(
+            "y14",
+            0,
+            "line 0,0 60,25;line -20,70 0,0;do GCCOINCIDENT 6,2.5 -2,7;do GCHORIZONTAL 42,17.5",
+            "LINE (-5.0000,25.0000) (60.0000,25.0000) | LINE (-25.0000,95.0000) (-5.0000,25.0000);G Coincident e0.Start e1.End;G Horizontal e0.Whole"
+        )]
+        public void A_start_that_moves_takes_the_joined_bodily_and_a_closed_figure_is_not_turned(
+            string tag,
+            int removed,
+            string script,
+            string expected
+        ) => ConstraintValuesC55AcadTests.Check(tag, removed, script, expected);
     }
 }

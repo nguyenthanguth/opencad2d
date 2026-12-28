@@ -287,10 +287,11 @@ namespace OpenCAD2D
             return IsFixedPoint(work, axis.Handle, other) && !IsFixedPoint(work, axis.Handle, pivot) ? other : pivot;
         }
 
-        // Turns an axis about one of its ends, and as one body with it what is joined to the other end: a line joined to the
-        // end that moves turns about the same point by the same angle, and so does what is joined to that line. A body GCFIX
-        // holds somewhere is left to the solver. A level or upright object, and one GCEQUAL holds, is not turned: it goes
-        // where the joint goes, as AutoCAD 2021 takes it.
+        // Turns an axis about one of its ends, and takes along what is joined to the other end. Where that other end is the
+        // axis's own end, what is joined there turns about the same point by the same angle, and so does what is joined to
+        // that: a level or upright object, and one GCEQUAL holds, is not turned but goes where the joint goes. Where it is the
+        // axis's start, all of it moves bodily with the joint. A body GCFIX holds somewhere is left to the solver, and so is
+        // one that comes round to the pivot again, a closed figure, where it would be turned. All as AutoCAD 2021 takes them.
         private static void TurnAxis(
             Work work,
             Dictionary<string, CadShape> before,
@@ -369,6 +370,21 @@ namespace OpenCAD2D
                 return;
             }
 
+            if (moving == axis.Start)
+            {
+                foreach (string handle in body)
+                {
+                    Shift(work, before, handle, gone);
+                }
+
+                return;
+            }
+
+            if (ComesRound(work, axis, moving, body, held))
+            {
+                return;
+            }
+
             var onJoint = new HashSet<string>(
                 JoinedPoints(work, axis.Handle, moving).Select(p => p.Handle),
                 StringComparer.OrdinalIgnoreCase
@@ -387,6 +403,43 @@ namespace OpenCAD2D
                     Shift(work, before, handle, gone);
                 }
             }
+        }
+
+        // Whether what is joined to the moving end leads back to what holds the pivot, other than through that joint.
+        private static bool ComesRound(Work work, Axis axis, int moving, List<string> body, HashSet<string> held)
+        {
+            var joint = new HashSet<string>(
+                JoinedPoints(work, axis.Handle, moving).Select(p => PointKey(p.Handle, p.Index)),
+                StringComparer.Ordinal
+            );
+            var seen = new HashSet<string>(body, StringComparer.OrdinalIgnoreCase);
+            var queue = new List<string>(body);
+
+            for (int at = 0; at < queue.Count; at++)
+            {
+                foreach (int point in PointsOfShape(work.Shapes[queue[at]]))
+                {
+                    if (joint.Contains(PointKey(queue[at], point)))
+                    {
+                        continue;
+                    }
+
+                    foreach ((string handle, int _) in JoinedPoints(work, queue[at], point))
+                    {
+                        if (held.Contains(handle))
+                        {
+                            return true;
+                        }
+
+                        if (seen.Add(handle))
+                        {
+                            queue.Add(handle);
+                        }
+                    }
+                }
+            }
+
+            return false;
         }
 
         private static void Shift(Work work, Dictionary<string, CadShape> before, string handle, GeoVector2 by)
