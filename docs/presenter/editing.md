@@ -4818,7 +4818,13 @@ snapping the dragged end back. As AutoCAD 2021 does, the lines beside keep their
 (20, 30) to (90, 30) with its right end stretched by (4, 7) ends at (19.67, 37)-(94, 37). Where objects are moved bodily, what
 is joined to them by GCCOINCIDENT or GCCONCENTRIC goes with them, with what touches that in turn: of two lines joined end to
 start, MOVE of the first moves the whole of the second. Nothing goes along through what stays where it is: a point GCFIX
-holds, an object it fixes, an object on a locked layer. An object on a locked layer is never moved by an edit of another, and
+holds, an object it fixes, an object on a locked layer. An object GCFIX holds whole stays on what is fixed: MOVE of a fixed
+line along itself moves it and a fixed arc turns about its centre, while an edit that takes the object off what is fixed
+(MOVE of the line from (0, 0) to (60, 10) by (5, -6), SCALE of a fixed circle) leaves it exactly where it was. The ends of
+a fixed line or arc are not fixed: they go along it after what is joined to them, where that can stay as it was put (a line
+joined to the end (60, 10), moved by (12, 2), takes the end to (72, 12)). A constraint on a segment of a polyline stays with
+the segment's vertices when vertices are put in before it or the polyline is reversed. STRETCH and
+the grips keep the circle of a constrained arc segment neither end of which they move. An object on a locked layer is never moved by an edit of another, and
 the edited one gives way to it: of those two lines with the second on a locked layer, MOVE of the first by (5, -6) moves its
 start and leaves the shared end. A segment of a polyline that was an arc with constraints and is straightened takes every
 constraint of that polyline with it, as AutoCAD 2021 does. Where the constraints cannot be kept the edit is taken back with `Constraints cannot be satisfied.`;
@@ -4828,7 +4834,7 @@ an object erased takes its constraints and their dimensions with it.
 Perpendicular, Parallel, Tangent (honouring `TangentAtIntersection`), Coincident, Concentric, Collinear and Equal, in the order of the AutoConstrain tab and as
 the boxes there allow (Fix is listed unchecked in the AutoConstrain tab but is not applied by AUTOCONSTRAIN), within a distance of 0.01 and an angle of 1 degree (the tolerances of the tab), the ones that conflict with
 the others left out; `3 constraint(s) applied to 2 object(s)`. CONSTRAINTSETTINGS shows the dialog (Geometric, Dimensional, AutoConstrain tabs).
-`CONSTRAINTINFER` is kept as AutoCAD keeps it (typed command-line points leave no constraints); `DYNCONSTRAINTMODE` is kept without hiding shown dynamic constraints (`DCDISPLAY` hides them, and `*ADSK_CONSTRAINTS` never plots); `PARAMETERCOPYMODE` controls whether `COPY`/`MIRROR` skips (`0`) or copies (`1`–`4`) dimensional constraints with AutoCAD's fresh parameter naming and remapped references; `CONSTRAINTNAMEFORMAT` (`0` name, `1` value, `2` name and expression) updates all existing dimensional constraints in one undo step when changed; `CONSTRAINTSOLVEMODE` is kept as AutoCAD keeps it; `PARAMETERSSTATUS` is read-only; and `CONSTRAINTRELAX` is read-only at `SETVAR` while writable (`0` or `1`) via AutoLISP `(setvar)`. **Left:** interactive viewport constraint inference under `CONSTRAINTINFER` and selection-time display of hidden dynamic constraints under `DYNCONSTRAINTMODE` are not implemented yet, and of the constraints, the dimensional ones, `GCSMOOTH`, AUTOCONSTRAIN and those of level or direction refuse the arc segments of
+`CONSTRAINTINFER` is kept as AutoCAD keeps it (typed command-line points leave no constraints); `DYNCONSTRAINTMODE` is kept without hiding shown dynamic constraints (`DCDISPLAY` hides them, and `*ADSK_CONSTRAINTS` never plots); `PARAMETERCOPYMODE` controls whether `COPY`/`MIRROR` skips (`0`) or copies (`1`–`4`) dimensional constraints with AutoCAD's fresh parameter naming and remapped references; `CONSTRAINTNAMEFORMAT` (`0` name, `1` value, `2` name and expression) updates all existing dimensional constraints in one undo step when changed; `CONSTRAINTSOLVEMODE` is kept as AutoCAD keeps it; `PARAMETERSSTATUS` is read-only; and `CONSTRAINTRELAX` is read-only at `SETVAR` while writable (`0` or `1`) via AutoLISP `(setvar)`. **Left:** interactive viewport constraint inference under `CONSTRAINTINFER` and selection-time display of hidden dynamic constraints under `DYNCONSTRAINTMODE` are not implemented yet, and of the constraints, `GCSMOOTH`, AUTOCONSTRAIN and those of level or direction refuse the arc segments of
 polylines.
 
 **Copies.** The constraints of the objects copied go with them, cut to what is copied, with their constraint dimensions: by
@@ -4869,7 +4875,10 @@ A drawing of AutoCAD 2010 is read and written with the constraint groups of that
 **Polylines with arcs.** The straight segments, the arc segments and the vertices of a polyline with arcs are constrained as
 any other: GCTANGENT, GCCONCENTRIC, GCEQUAL (with a circle or an arc), GCFIX and GCCOINCIDENT take an arc segment, its ends
 and its centre, and ERASE, MOVE, STRETCH and the grips keep or take those constraints. An arc segment that is moved keeps
-its radius and its angles; one made equal in radius grows about its centre. The middle of an arc segment's curve is not taken,
+its radius and its angles; one made equal in radius grows about its centre. DCRADIUS and DCDIAMETER take an arc segment,
+and so do DCANGULAR (the angle of its sweep) and DCLINEAR and DCALIGNED with Object or with its ends. A new radius grows
+the arc about its centre; a new angle turns one end round the same circle; a new distance keeps
+the radius about a new centre, and makes a half circle where the ends come further apart than the radius reaches. The middle of an arc segment's curve is not taken,
 and a drawing from AutoCAD with a constraint on it keeps its constraints as they were read, unsolved, and the command line
 says so.
 
