@@ -147,21 +147,17 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        // The hovered fill is its lifted colour, (255,255,61), as see-through as a selected one; the glow is round it, not
-        // under all of it, where it greyed what stands in the area.
+        // The highlight is drawn over the whole drawing, so a hovered area is not filled again there, where it covered the
+        // words over it: its inside stays as it was, and the glow is round it (C49).
         [Theory]
         [InlineData(0x000000)]
         [InlineData(0xFFFFFF)]
         public void TheGlowRingsAFilledArea_WithoutWashingOverIt(int background)
         {
-            (SKColor pixel, int alpha) = HoveredSolid(background);
-            int ground = background == 0 ? 0 : 255;
+            SKColor pixel = HoveredSolid(background).Pixel;
+            byte ground = background == 0 ? (byte)0 : (byte)255;
 
-            int Over(int part) => (part * alpha + ground * (255 - alpha)) / 255;
-
-            Assert.InRange(pixel.Red, Over(255) - 2, Over(255) + 2);
-            Assert.InRange(pixel.Green, Over(255) - 2, Over(255) + 2);
-            Assert.InRange(pixel.Blue, Over(61) - 2, Over(61) + 2);
+            Assert.Equal(new SKColor(ground, ground, ground), pixel);
         }
 
         private static string[] Exploded(string contents, double width)
