@@ -278,6 +278,17 @@ namespace OpenCAD2D.Wpf
                         return false;
                     }
 
+                    // An object snap taken for this point that found nothing takes no point.
+                    if (
+                        snap != null
+                        && snap.Override.HasValue
+                        && (snapped == null || IsNoObjectSnap(snapped.Kind))
+                        && session.RefuseSnapClick()
+                    )
+                    {
+                        return false;
+                    }
+
                     // Ctrl held as the point is picked turns an arc of ARC or PLINE the other way, as in AutoCAD, and a grip
                     // edit's first point copies. The snap goes with its point, so that a dimension ties the point to its object.
                     return snapped != null && snapped.Handle != null
@@ -323,6 +334,13 @@ namespace OpenCAD2D.Wpf
             return Pick(document, space, cursor.X, cursor.Y, aperture, shift) != null
                 || before != document.Selection.Count;
         }
+
+        /// <summary>Whether a point snapped lies on nothing of the drawing: the cursor's own, or the grid's, ortho's or polar's.</summary>
+        private static bool IsNoObjectSnap(CadSnapKind kind) =>
+            kind == CadSnapKind.None
+            || kind == CadSnapKind.Grid
+            || kind == CadSnapKind.Ortho
+            || kind == CadSnapKind.Polar;
 
         /// <summary>
         /// Gets the handles a window (left to right) or crossing (right to left) box selects in <paramref name="space"/>,

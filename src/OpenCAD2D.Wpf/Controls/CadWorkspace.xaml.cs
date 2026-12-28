@@ -154,8 +154,9 @@ namespace OpenCAD2D.Wpf
             {
                 GeoPoint2? held = _model?.HoldDynamicInput(at);
 
-                // A click that takes the point takes the number typed with it.
-                if (taken && held.HasValue)
+                // A click that takes the point takes the number typed with it, and a text a field refused: left in the command
+                // line, a refused "a" would be run as ARC by the next Space.
+                if (taken && (held.HasValue || (_model?.IsTypedRefused ?? false)))
                 {
                     _model.CommandText = string.Empty;
                 }
@@ -1045,7 +1046,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            _model.CommandText += text;
+            // A text a field refused is selected: what is typed takes its place.
+            _model.AddTyped(text);
 
             if (_model.IsCommandLineShown)
             {
@@ -1154,7 +1156,9 @@ namespace OpenCAD2D.Wpf
             // space at a prompt for text).
             if (_model.CommandText.Length > 0 && e.Key == Key.Back)
             {
-                _model.CommandText = _model.CommandText.Substring(0, _model.CommandText.Length - 1);
+                _model.CommandText = _model.IsTypedRefused
+                    ? string.Empty
+                    : _model.CommandText.Substring(0, _model.CommandText.Length - 1);
                 e.Handled = true;
             }
             else if (_model.CommandText.Length > 0 && e.Key == Key.Space && _model.PromptTakesSpaces)
@@ -2712,17 +2716,45 @@ namespace OpenCAD2D.Wpf
         {
             _model.SubmitCommand();
 
-            if (_model.CommandText.Length > 0)
+            if (_model.IsTypedRefused)
+            {
+                CommandBox.SelectAll();
+            }
+            else if (_model.CommandText.Length > 0)
             {
                 CommandBox.CaretIndex = CommandBox.Text.Length;
             }
         }
+
+        /// <summary>A character the command box takes itself, or a press that places its caret: a refused text is the user's again.</summary>
+        private void OnCommandEdited(object sender, RoutedEventArgs e) => _model?.ForgetRefused();
 
         private void OnCommandKeyDown(object sender, KeyEventArgs e)
         {
             if (_model == null)
             {
                 return;
+            }
+
+            // An arrow, Home, Delete or a key of an input method edits a refused text; the keys that run it and those that make
+            // no edit alone leave it refused.
+            if (
+                e.Key
+                is not (
+                    Key.Enter
+                    or Key.Space
+                    or Key.Tab
+                    or Key.Escape
+                    or Key.LeftShift
+                    or Key.RightShift
+                    or Key.LeftCtrl
+                    or Key.RightCtrl
+                    or Key.CapsLock
+                    or Key.System
+                )
+            )
+            {
+                _model.ForgetRefused();
             }
 
             if (_model.IsSuggestionListOpen)

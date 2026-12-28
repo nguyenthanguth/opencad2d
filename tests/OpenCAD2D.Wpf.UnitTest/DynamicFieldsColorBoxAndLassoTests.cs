@@ -190,7 +190,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.True(model.IsGripDimensionInput);
                     Assert.False(model.IsDynamicInputPolar);
                     Assert.Equal(
-                        new[] { "Length 4 318.56", "Length change 318.56" },
+                        // AutoCAD 2021 (W1): the change in length first, where a number typed goes.
+                        new[] { "Length change 318.56", "Length 4 318.56" },
                         model.GripDimensionFields.Select(f => f.Name + " " + f.Text).ToArray()
                     );
                 }

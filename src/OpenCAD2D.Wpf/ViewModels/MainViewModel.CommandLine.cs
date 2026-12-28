@@ -820,7 +820,7 @@ namespace OpenCAD2D.Wpf
 
             if (!run)
             {
-                CommandText += lines[0];
+                AddTyped(lines[0]);
                 return;
             }
 

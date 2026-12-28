@@ -389,7 +389,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            _model.CommandText += e.Text;
+            _model.AddTyped(e.Text);
             FocusInput();
             e.Handled = true;
         }

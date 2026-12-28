@@ -74,7 +74,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(new[] { "*Current*", "ENTRY", "NORTH" }, dialog.Views);
                     dialog.Configuration = "Two: Vertical";
                     Assert.Equal(new[] { "*Current*", "*Current*" }, dialog.PreviewLabels);
-                    Assert.Equal(0, dialog.PickedTile);
+                    // AutoCAD 2021 (W1): the preview starts at the top left tile, the left one here, the second of Preview.
+                    Assert.Equal(1, dialog.PickedTile);
                     dialog.PickedTile = 1;
                     dialog.ChangeViewTo = "ENTRY";
                     Assert.Equal(new[] { "*Current*", "ENTRY" }, dialog.PreviewLabels);
