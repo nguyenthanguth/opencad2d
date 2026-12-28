@@ -27,6 +27,11 @@ namespace OpenCAD2D.Converter
         private readonly SortedDictionary<string, string> _originals = new SortedDictionary<string, string>(
             StringComparer.OrdinalIgnoreCase
         );
+
+        // Folders of which some files alone are taken, and where to.
+        private readonly SortedDictionary<string, string> _flat = new SortedDictionary<string, string>(
+            StringComparer.OrdinalIgnoreCase
+        );
         private readonly HashSet<string> _alone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         public ToolCopy(string root, string output)
@@ -56,8 +61,8 @@ namespace OpenCAD2D.Converter
                 );
         }
 
-        /// <summary>Whether a path lies in a folder of the original that is copied.</summary>
-        public bool Holds(string path) => _folders.Any(f => IsInside(path, f.From));
+        /// <summary>The folders of the original that are copied whole.</summary>
+        public IEnumerable<string> Folders => _folders.Select(f => f.From);
 
         /// <summary>Where a file or folder of the original lies in the copy; null for one that is not copied.</summary>
         public string Map(string original)
@@ -66,6 +71,11 @@ namespace OpenCAD2D.Converter
             if (_files.TryGetValue(full, out string file))
             {
                 return file;
+            }
+
+            if (_flat.TryGetValue(Path.TrimEndingDirectorySeparator(full), out string flat))
+            {
+                return flat;
             }
 
             foreach ((string from, string to) in _folders)
@@ -132,6 +142,28 @@ namespace OpenCAD2D.Converter
             }
         }
 
+        /// <summary>Takes the files of one folder that a pattern names, and nothing else of the folder.</summary>
+        public void AddFiles(string folder, string pattern)
+        {
+            folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            if (!_flat.TryGetValue(folder, out string to))
+            {
+                to = Unused(Path.Combine(Output, "_outside", "_files", Path.GetFileName(folder)));
+                _flat[folder] = to;
+            }
+
+            foreach (
+                string file in Directory.GetFiles(folder, pattern).OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            )
+            {
+                if (!_files.ContainsKey(file))
+                {
+                    _alone.Add(file);
+                    Add(file, Path.Combine(to, Path.GetFileName(file)));
+                }
+            }
+        }
+
         /// <summary>Takes one file of the original to a place of the copy that is chosen for it.</summary>
         public void AddFileAt(string file, string to)
         {
@@ -185,7 +217,8 @@ namespace OpenCAD2D.Converter
             for (
                 int i = 2;
                 _originals.ContainsKey(candidate)
-                    || _folders.Any(f => f.To.Equals(candidate, StringComparison.OrdinalIgnoreCase));
+                    || _folders.Any(f => f.To.Equals(candidate, StringComparison.OrdinalIgnoreCase))
+                    || _flat.Values.Contains(candidate, StringComparer.OrdinalIgnoreCase);
                 i++
             )
             {

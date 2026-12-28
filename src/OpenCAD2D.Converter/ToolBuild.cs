@@ -17,7 +17,7 @@ namespace OpenCAD2D.Converter
     internal static class ToolBuild
     {
         private static readonly Regex ErrorLine = new Regex(
-            @"^\s*(?:\d+>)?(?<file>.+?)(?:\((?<line>\d+),(?<column>\d+)(?:,\d+,\d+)?\))?\s*: (?:[A-Za-z ]+ )?error\s*(?<code>[A-Z]+\d+)?\s*:\s*(?<message>.*?)(?:\s+\[(?<project>[^\[\]]+proj)(?:::[^\]]*)?\])?\s*$"
+            @"^\s*(?:\d+>)?(?<file>.+?)(?:\((?<line>\d+),(?<column>\d+)(?:,\d+,\d+)?\))?\s*: (?:[A-Za-z ]+ )?(?<severity>error|warning)\s*(?<code>[A-Z]+\d+)?\s*:\s*(?<message>.*?)(?:\s+\[(?<project>[^\[\]]+proj)(?:::[^\]]*)?\])?\s*$"
         );
 
         /// <summary>Why nothing can be built on this machine; null where there is an SDK of .NET 8 or later.</summary>
@@ -40,18 +40,14 @@ namespace OpenCAD2D.Converter
         /// <summary>Restores and builds a project, and gives the errors, each once.</summary>
         public static (bool Succeeded, List<BuildError> Errors) Build(string project, string openCad2D)
         {
-            string[] arguments =
-            {
-                "build",
-                project,
-                "-nologo",
-                "-v:q",
-                "-nodeReuse:false",
-                "-p:UseSharedCompilation=false",
-                "-p:PostBuildEvent=",
-                "-p:OpenCAD2DDir=" + Path.TrimEndingDirectorySeparator(openCad2D),
-            };
-            (int exit, string output) = Run(arguments, Path.GetDirectoryName(project), TimeSpan.FromMinutes(10));
+            var arguments = new List<string> { "build", project, "-v:q", "-nodeReuse:false" };
+            arguments.AddRange(Properties(openCad2D));
+            arguments.AddRange(Alone);
+            (int exit, string output) = Run(
+                arguments.ToArray(),
+                Path.GetDirectoryName(project),
+                TimeSpan.FromMinutes(10)
+            );
             var errors = Parse(output, project);
             if (exit != 0 && errors.Count == 0)
             {
@@ -74,6 +70,27 @@ namespace OpenCAD2D.Converter
             return (exit == 0, errors);
         }
 
+        // No response file of the tool's or of a folder above adds to what is run.
+        private static readonly string[] Alone = { "-nologo", "-noAutoResponse" };
+
+        /// <summary>The properties every build of the copy is given.</summary>
+        public static IReadOnlyList<string> Properties(string openCad2D) =>
+            new[]
+            {
+                "-p:UseSharedCompilation=false",
+                "-p:PreBuildEvent=",
+                "-p:PostBuildEvent=",
+                "-p:OpenCAD2DDir=" + Path.TrimEndingDirectorySeparator(openCad2D),
+            };
+
+        /// <summary>Asks <c>dotnet msbuild</c> about a project; nothing of the project is built.</summary>
+        public static (int Exit, string Output) MsBuild(string project, IEnumerable<string> arguments) =>
+            Run(
+                new[] { "msbuild", project }.Concat(Alone).Concat(arguments).ToArray(),
+                Path.GetDirectoryName(project),
+                TimeSpan.FromMinutes(2)
+            );
+
         internal static List<BuildError> Parse(string output, string project)
         {
             var errors = new List<BuildError>();
@@ -81,7 +98,11 @@ namespace OpenCAD2D.Converter
             foreach (string line in output.Split('\n'))
             {
                 Match match = ErrorLine.Match(line.TrimEnd('\r'));
-                if (!match.Success)
+                // Of the warnings, only what builds and then throws when it runs: Thread.Abort (SYSLIB0006).
+                if (
+                    !match.Success
+                    || (match.Groups["severity"].Value == "warning" && match.Groups["code"].Value != "SYSLIB0006")
+                )
                 {
                     continue;
                 }
@@ -98,7 +119,13 @@ namespace OpenCAD2D.Converter
                     match.Groups["message"].Value.Trim(),
                     match.Groups["project"].Success ? match.Groups["project"].Value : project
                 );
-                if (seen.Add(error))
+                // NuGet writes what it found of a package on lines of their own, each as an error: one message.
+                BuildError last = errors.Count > 0 ? errors[^1] : null;
+                if (error.Message.StartsWith("- ", StringComparison.Ordinal) && last?.Code == error.Code)
+                {
+                    errors[^1] = last with { Message = last.Message + " " + error.Message };
+                }
+                else if (seen.Add(error))
                 {
                     errors.Add(error);
                 }
@@ -128,8 +155,19 @@ namespace OpenCAD2D.Converter
             start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
             start.Environment["VSLANG"] = "1033";
 
+            // Packages go to the user's own folder, whatever a nuget.config of the tool says.
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NUGET_PACKAGES")))
+            {
+                start.Environment["NUGET_PACKAGES"] = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    ".nuget",
+                    "packages"
+                );
+            }
+
             // Set by a dotnet that started this program; a build under it is to find its own.
             start.Environment.Remove("MSBuildSDKsPath");
+            start.Environment.Remove("MSBUILDENABLEALLPROPERTYFUNCTIONS");
             start.Environment.Remove("MSBUILD_EXE_PATH");
             start.Environment.Remove("MSBuildExtensionsPath");
             try

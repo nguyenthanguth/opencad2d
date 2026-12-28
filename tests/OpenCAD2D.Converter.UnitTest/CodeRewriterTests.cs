@@ -57,6 +57,11 @@ namespace OpenCAD2D.Converter
             "var s = \"\"\"\n a \" Autodesk.AutoCAD \n\"\"\"; Autodesk.AutoCAD.Geometry.Point2d p;",
             "var s = \"\"\"\n a \" Autodesk.AutoCAD \n\"\"\"; OpenCAD2D.Geometry.Point2d p;"
         )]
+        // A quote written twice, and a backslash before the closing one: read as two strings they run on.
+        [InlineData(
+            "var s = @\"\"\"\\\"; Autodesk.AutoCAD.Geometry.Point2d p;",
+            "var s = @\"\"\"\\\"; OpenCAD2D.Geometry.Point2d p;"
+        )]
         public void Names_of_AutoCAD_in_code_become_ours(string code, string expected) =>
             Assert.Equal(expected, Rewrite(code));
 
@@ -126,6 +131,7 @@ namespace OpenCAD2D.Converter
         [InlineData("utf-8", true)]
         [InlineData("utf-8", false)]
         [InlineData("utf-16", true)]
+        [InlineData("utf-16 big endian", true)]
         [InlineData("code page", false)]
         public void A_file_keeps_its_encoding_mark_and_line_endings(string name, bool mark)
         {
@@ -139,7 +145,10 @@ namespace OpenCAD2D.Converter
                     return text.Replace("Chiều dài", "Chi\u00ea\u00ecu da\u00ccn").Select(c => (byte)c).ToArray();
                 }
 
-                Encoding encoding = name == "utf-16" ? Encoding.Unicode : new UTF8Encoding(mark);
+                Encoding encoding =
+                    name == "utf-16" ? Encoding.Unicode
+                    : name == "utf-16 big endian" ? Encoding.BigEndianUnicode
+                    : new UTF8Encoding(mark);
                 return (mark ? encoding.GetPreamble() : System.Array.Empty<byte>())
                     .Concat(encoding.GetBytes(text))
                     .ToArray();

@@ -32,6 +32,9 @@ namespace OpenCAD2D.Converter
         public const string SetupAdvice =
             "A package, a reference or a tool of the build could not be had: see the message, then build the copy again.";
 
+        public const string GuardAdvice =
+            "The converter builds only what stays inside the copy: change the project file of the copy, then build it yourself.";
+
         private static readonly Regex ThreeD = new Regex(
             @"(^|\.)(BoundaryRepresentation|GraphicsSystem|PointClouds?)(\.|$)|^(Solid3d|Body|Surface|NurbSurface|PlaneSurface|LoftedSurface|ExtrudedSurface|RevolvedSurface|SweptSurface|BlendSurface|FilletSurface|OffsetSurface|PatchSurface|NetworkSurface|ExtendSurface|SubDMesh|Brep|Light|Sun|Camera|VisualStyle|RenderEnvironment|RenderSettings|RenderGlobal|MentalRay\w*|PointCloud\w*|Sweep\w*Options|Loft\w*Options|Revolve\w*Options)$"
         );
@@ -56,6 +59,7 @@ namespace OpenCAD2D.Converter
                 new Regex(@"Thread\.(Abort|ResetAbort|Suspend|Resume)"),
                 "Threads are not aborted in .NET 8: stop work by a CancellationToken."
             ),
+            (new Regex(@"SYSLIB0006"), "Threads are not aborted in .NET 8: stop work by a CancellationToken."),
             (new Regex(@"System\.Data\.Linq"), "LINQ to SQL is not in .NET 8: use Entity Framework Core or Dapper."),
         };
 
@@ -68,8 +72,11 @@ namespace OpenCAD2D.Converter
             _acad = acad;
         }
 
-        /// <summary>The finding of an error; <paramref name="usesCad"/> says whether its file uses the OpenCAD2D namespaces.</summary>
-        public Finding Explain(string code, string message, bool usesCad)
+        /// <summary>
+        /// The finding of an error; <paramref name="usesCad"/> says whether its file uses the OpenCAD2D namespaces, and
+        /// <paramref name="left"/> is a name of Autodesk's left in the code at the line of the error.
+        /// </summary>
+        public Finding Explain(string code, string message, bool usesCad, string left = null)
         {
             var quoted = Regex.Matches(message, "'([^']*)'").Select(m => m.Groups[1].Value).ToList();
             Finding Say(FindingKind kind, string advice, string name = null) =>
@@ -105,6 +112,16 @@ namespace OpenCAD2D.Converter
                 _ => null,
             };
 
+            // A name of Autodesk's that was left as it is has none here: the compiler only says "Autodesk".
+            if (left != null && (first == "Autodesk" || second.StartsWith("Autodesk", StringComparison.Ordinal)))
+            {
+                return Say(
+                    FindingKind.OutsidePlan,
+                    left.StartsWith("Autodesk.AutoCAD.Interop", StringComparison.Ordinal) ? ComAdvice : VerticalAdvice,
+                    left
+                );
+            }
+
             string all = string.Join(" ", quoted) + " " + wanted;
             if (
                 all.Contains("Autodesk.AutoCAD.Interop")
@@ -129,7 +146,13 @@ namespace OpenCAD2D.Converter
             }
 
             // The interop assemblies of Office and its like, which came by COM references that are taken out.
-            if (code == "CS0234" && (wanted.StartsWith("Microsoft.Office", StringComparison.Ordinal) || wanted.StartsWith("Microsoft.Vbe", StringComparison.Ordinal)))
+            if (
+                code == "CS0234"
+                && (
+                    wanted.StartsWith("Microsoft.Office", StringComparison.Ordinal)
+                    || wanted.StartsWith("Microsoft.Vbe", StringComparison.Ordinal)
+                )
+            )
             {
                 return Say(FindingKind.Setup, ComReferenceAdvice, wanted);
             }
@@ -223,7 +246,12 @@ namespace OpenCAD2D.Converter
 
                 case "CS0538":
                     // What follows of a type of AutoCAD's that is not there: the compiler does not know it is an interface.
-                    if (usesCad && first.Length > 0 && !_ours.HasType(Simple(first)) && (!_acad.Any || _acad.HasType(Simple(first))))
+                    if (
+                        usesCad
+                        && first.Length > 0
+                        && !_ours.HasType(Simple(first))
+                        && (!_acad.Any || _acad.HasType(Simple(first)))
+                    )
                     {
                         return Say(FindingKind.Missing, MissingAdvice, Simple(first));
                     }

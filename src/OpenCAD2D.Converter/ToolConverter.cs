@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using Microsoft.Win32;
 
 namespace OpenCAD2D.Converter
 {
@@ -44,6 +45,7 @@ namespace OpenCAD2D.Converter
             StringComparer.OrdinalIgnoreCase
         );
         private ToolCopy _copy;
+        private string _tooWide;
         private List<string> _asked;
 
         private ToolConverter(ConversionOptions options, Action<string> progress)
@@ -129,8 +131,8 @@ namespace OpenCAD2D.Converter
                 return Refuse("An input and an output folder are needed.");
             }
 
-            string input = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_options.Input));
-            string output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_options.Output));
+            string input = RealPath.Plain(_options.Input);
+            string output = RealPath.Plain(_options.Output);
             _report.Input = input;
             _report.Output = output;
             bool folder = Directory.Exists(input);
@@ -151,7 +153,7 @@ namespace OpenCAD2D.Converter
             }
 
             string root = folder ? input : Path.GetDirectoryName(input);
-            if (kind != ".cs" && ToolCopy.IsInside(output, root))
+            if (kind != ".cs" && RealPath.Lies(output, root))
             {
                 return Refuse($"{output} lies inside the input, {root}.");
             }
@@ -176,17 +178,27 @@ namespace OpenCAD2D.Converter
             // A solution may name projects beside its folder.
             foreach (string project in _asked)
             {
-                _copy.AddFolder(Path.GetDirectoryName(project));
+                AddProjectFolder(project, input);
             }
 
             AddFromAbove(root);
+            if (_tooWide != null)
+            {
+                return Refuse(_tooWide);
+            }
+
             Follow(
                 _asked
                     .Concat(_copy.Files.Where(f => f.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)))
                     .ToList()
             );
+            if (_tooWide != null)
+            {
+                return Refuse(_tooWide);
+            }
+
             if (
-                _copy.Holds(output)
+                _copy.Folders.Any(f => RealPath.Lies(output, f))
                 || _copy
                     .Files.Select(Path.GetDirectoryName)
                     .Any(d => output.Equals(d, StringComparison.OrdinalIgnoreCase))
@@ -247,6 +259,45 @@ namespace OpenCAD2D.Converter
             }
         }
 
+        // A project beside the input is copied with its folder. One whose folder holds the input, or is a whole drive,
+        // would take along all that lies there.
+        private void AddProjectFolder(string project, string by)
+        {
+            string folder = Path.GetDirectoryName(project);
+            if (TooWide(folder))
+            {
+                _tooWide ??=
+                    $"{by} names {project}, whose folder {folder} holds the input itself or is a whole drive: all of it would be copied. Convert that folder instead.";
+                return;
+            }
+
+            _copy.AddFolder(folder);
+        }
+
+        private bool TooWide(string folder) =>
+            !ToolCopy.IsInside(folder, _copy.Root)
+            && (ToolCopy.IsInside(_copy.Root, folder) || Path.GetDirectoryName(folder) == null);
+
+        // Of a folder that is too wide to copy, the files a pattern of one folder names are taken one by one.
+        private void AddWildcard(string folder, string value, string by)
+        {
+            if (!TooWide(folder))
+            {
+                _copy.AddFolder(folder);
+                return;
+            }
+
+            string pattern = value.Substring(value.LastIndexOfAny(new[] { '\\', '/' }) + 1).Trim();
+            if (value.Contains("**", StringComparison.Ordinal) || !Directory.Exists(folder))
+            {
+                _tooWide ??=
+                    $"{by} names {value.Trim()}, all below a folder that holds the input or a whole drive. Convert that folder instead.";
+                return;
+            }
+
+            _copy.AddFiles(folder, pattern);
+        }
+
         // Loads the project files, those they name and those those name, and takes into the copy what lies outside.
         private void Follow(IReadOnlyList<string> projects)
         {
@@ -280,7 +331,7 @@ namespace OpenCAD2D.Converter
                     {
                         if (File.Exists(full))
                         {
-                            _copy.AddFolder(Path.GetDirectoryName(full));
+                            AddProjectFolder(full, path);
                             pending.Enqueue(full);
                         }
                     }
@@ -291,8 +342,7 @@ namespace OpenCAD2D.Converter
                             // One outside is copied where it has to be changed; else the copy imports the original's.
                             if (
                                 !ToolCopy.IsInside(full, _copy.Root)
-                                && ProjectFile.Load(full) is ProjectFile outside
-                                && HasToChange(outside)
+                                && HasToChange(full, new HashSet<string>(StringComparer.OrdinalIgnoreCase))
                             )
                             {
                                 _copy.AddFile(full);
@@ -317,7 +367,7 @@ namespace OpenCAD2D.Converter
                         {
                             if (wildcard)
                             {
-                                _copy.AddFolder(full);
+                                AddWildcard(full, value, path);
                             }
                             else
                             {
@@ -367,10 +417,27 @@ namespace OpenCAD2D.Converter
         private static bool IsInPackages(string path) =>
             path.Split(Path.DirectorySeparatorChar).Contains("packages", StringComparer.OrdinalIgnoreCase);
 
-        private static bool HasToChange(ProjectFile file) =>
-            file.References().Any(r => r.IsAutoCad || r.IsAutoCadCom)
-            || file.Elements("PostBuildEvent").Any()
-            || file.Elements("Target").Any();
+        // Whether an imported file, or one it imports, holds what is changed in the copy.
+        private static bool HasToChange(string path, HashSet<string> seen)
+        {
+            if (!seen.Add(path) || IsInPackages(path) || ProjectFile.Load(path) is not ProjectFile file)
+            {
+                return false;
+            }
+
+            return file.References().Any(r => r.IsAutoCad || r.IsAutoCadCom)
+                || file.Elements("PostBuildEvent").Any()
+                || file.Elements("PreBuildEvent").Any()
+                || file.Elements("Target").Any()
+                || file.Document.Descendants().Any(e => ProjectRewriter.Writes.Contains(e.Name.LocalName))
+                || file.Paths()
+                    .Any(p =>
+                        p.Item == "Import"
+                        && file.Resolve(p.Value) is string next
+                        && File.Exists(next)
+                        && HasToChange(next, seen)
+                    );
+        }
 
         private void RewriteCode()
         {
@@ -396,7 +463,9 @@ namespace OpenCAD2D.Converter
                 }
 
                 Rewritten rewritten =
-                    extension == ".cs" ? CodeRewriter.CSharp(source.Text) : CodeRewriter.Xaml(source.Text);
+                    extension == ".cs"
+                        ? CodeRewriter.CSharp(source.Text, source.CodePage)
+                        : CodeRewriter.Xaml(source.Text);
                 if (rewritten.Changes > 0)
                 {
                     source.Write(copy, rewritten.Text);
@@ -602,10 +671,7 @@ namespace OpenCAD2D.Converter
                         }
                     }
 
-                    var steps = new List<string>();
-                    ProjectRewriter.TakeOutBuildSteps(file, false, changes, steps);
-                    notes.AddRange(steps.Select(s => Note(Relative(copy), s)));
-                    ProjectRewriter.TakeOutOutputPaths(file, Path.GetDirectoryName(copy), _copy.Output, changes);
+                    ProjectRewriter.TakeOutBuildSteps(file, false, changes);
                     ProjectRewriter.ChangeReferences(file, changes, central);
                     ProjectRewriter.ChangeUsings(file, changes);
                     foreach (string name in ProjectRewriter.TakeOutComReferences(file, changes))
@@ -620,10 +686,17 @@ namespace OpenCAD2D.Converter
                 else
                 {
                     // Not built here, but who builds the copy is not to write into the original by it.
-                    ProjectRewriter.TakeOutBuildSteps(file, true, changes, new List<string>());
+                    ProjectRewriter.TakeOutBuildSteps(file, true, changes);
                 }
 
+                ProjectRewriter.TakeOutOutputPaths(file, Path.GetDirectoryName(copy), _copy.Output, changes);
+
                 MovePaths(file, path, copy, changes);
+                if (file.IsProject && LiesAbove(copy))
+                {
+                    ProjectRewriter.LeaveOutside(file, changes);
+                }
+
                 if (converted.Contains(path))
                 {
                     if (file.IsOldStyle)
@@ -655,6 +728,11 @@ namespace OpenCAD2D.Converter
                 File.Delete(config);
             }
         }
+
+        // Whether the patterns of an SDK-style project would take what is in _outside with its own files.
+        private bool LiesAbove(string project) =>
+            Path.GetDirectoryName(project).Equals(_copy.Output, StringComparison.OrdinalIgnoreCase)
+            && _copy.Files.Any(f => ToolCopy.IsInside(_copy.Map(f), Path.Combine(_copy.Output, "_outside")));
 
         private List<ProjectReport> ReportsFor(string file) =>
             _projects
@@ -707,6 +785,11 @@ namespace OpenCAD2D.Converter
             {
                 foreach (XText text in file.Document.DescendantNodes().OfType<XText>().ToList())
                 {
+                    if (ProjectRewriter.Writes.Contains(text.Parent?.Name.LocalName))
+                    {
+                        continue;
+                    }
+
                     text.Value = text.Value.Replace(
                         "$(MSBuildThisFileDirectory)",
                         from + "\\",
@@ -753,7 +836,7 @@ namespace OpenCAD2D.Converter
                 {
                     needs.BinaryResources |= Regex.IsMatch(
                         File.ReadAllText(source),
-                        @"<data[^>]*mimetype\s*=\s*""application/x-microsoft\.net\.object|<data[^>]*type\s*=\s*""System\.(Drawing|Windows)"
+                        @"<data[^>]*mimetype\s*=\s*""application/x-microsoft\.net\.object|<data[^>]*type\s*=\s*""System\.(Drawing|Windows)|ResXFileRef[^<]*<value>[^<;]*;(?!\s*System\.String)"
                     );
                 }
             }
@@ -973,21 +1056,45 @@ namespace OpenCAD2D.Converter
             }
 
             // None named by the tool: those of an installed AutoCAD, where there is one.
-            string autodesk = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                "Autodesk"
-            );
-            string installed = Directory.Exists(autodesk)
-                ? Directory
-                    .EnumerateDirectories(autodesk, "AutoCAD 20*")
-                    .OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase)
-                    .FirstOrDefault()
-                : null;
+            string installed = InstalledAutoCad();
             return installed == null
                 ? Array.Empty<string>()
                 : new[] { "acdbmgd.dll", "acmgd.dll", "accoremgd.dll", "AdWindows.dll" }
                     .Select(n => Path.Combine(installed, n))
                     .Where(File.Exists);
+        }
+
+        // The folder of the newest AutoCAD the registry names (R24.0 is 2021), on whatever drive it is.
+        private static string InstalledAutoCad()
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                return null;
+            }
+
+            using RegistryKey all = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Autodesk\AutoCAD");
+            foreach (
+                string release in (all?.GetSubKeyNames() ?? Array.Empty<string>()).OrderByDescending(
+                    n => n,
+                    StringComparer.OrdinalIgnoreCase
+                )
+            )
+            {
+                using RegistryKey versions = all.OpenSubKey(release);
+                foreach (string product in versions.GetSubKeyNames().OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+                {
+                    using RegistryKey key = versions.OpenSubKey(product);
+                    if (
+                        key?.GetValue("AcadLocation") is string folder
+                        && File.Exists(Path.Combine(folder, "acdbmgd.dll"))
+                    )
+                    {
+                        return folder;
+                    }
+                }
+            }
+
+            return null;
         }
 
         // The projects asked for and those they refer to, of those that were converted.
@@ -1047,9 +1154,20 @@ namespace OpenCAD2D.Converter
                 return;
             }
 
+            LibraryNames acad = LibraryNames.Read(AutoCadLibraries());
+            if (!acad.Any)
+            {
+                _report.Findings.Add(
+                    Note(
+                        null,
+                        "AutoCAD's libraries were not found, so a name that OpenCAD2D.Mgd lacks is taken to be AutoCAD's: a misspelled name of yours can be among them."
+                    )
+                );
+            }
+
             var explainer = new Explainer(
                 LibraryNames.Read(new[] { Path.Combine(openCad2D, "OpenCAD2D.Mgd.dll") }),
-                LibraryNames.Read(AutoCadLibraries())
+                acad
             );
             _progress(BuildWarning);
             var seen = new HashSet<BuildError>();
@@ -1058,6 +1176,16 @@ namespace OpenCAD2D.Converter
             {
                 _progress($"Building {++at} of {wanted.Count}: {project.Path}");
                 string path = Path.Combine(_copy.Output, project.Path);
+                if (BuildGuard.Refusal(path, _copy.Output, ToolBuild.Properties(openCad2D)) is string why)
+                {
+                    project.Builds = false;
+                    Finding refused = Note(project.Path, "Not built: " + why);
+                    refused.Kind = FindingKind.Setup;
+                    refused.Advice = Explainer.GuardAdvice;
+                    project.Findings.Add(refused);
+                    continue;
+                }
+
                 (bool succeeded, List<BuildError> errors) = ToolBuild.Build(path, openCad2D);
                 project.Builds = succeeded;
                 bool own = false;
@@ -1076,7 +1204,10 @@ namespace OpenCAD2D.Converter
                     }
 
                     string file = Path.GetFullPath(error.File, Path.GetDirectoryName(path));
-                    Finding finding = explainer.Explain(error.Code, error.Message, _cadFiles.Contains(file));
+                    string left = _code.TryGetValue(file, out Rewritten code)
+                        ? code.Notes.FirstOrDefault(n => n.Kind == CodeNoteKind.NameLeft && n.Line == error.Line).Text
+                        : null;
+                    Finding finding = explainer.Explain(error.Code, error.Message, _cadFiles.Contains(file), left);
                     finding.File = Relative(file);
                     finding.Line = error.Line;
                     finding.Column = error.Column;

@@ -27,6 +27,38 @@ namespace OpenCAD2D.Converter
     {
         public const string Framework = "net8.0-windows";
 
+        /// <summary>The properties that name a place a build writes to, or the name of what it writes.</summary>
+        internal static readonly string[] Writes =
+        {
+            "OutDir",
+            "OutputPath",
+            "BaseOutputPath",
+            "IntermediateOutputPath",
+            "BaseIntermediateOutputPath",
+            "MSBuildProjectExtensionsPath",
+            "DocumentationFile",
+            "CompilerGeneratedFilesOutputPath",
+            "PackageOutputPath",
+            "PublishDir",
+            "NuGetLockFilePath",
+            "RestoreOutputPath",
+            "ErrorLog",
+            "AssemblyName",
+            "TargetName",
+        };
+
+        // What a target may hold that writes nothing and runs nothing.
+        private static readonly string[] Harmless =
+        {
+            "PropertyGroup",
+            "ItemGroup",
+            "Message",
+            "Warning",
+            "Error",
+            "CallTarget",
+            "OnError",
+        };
+
         // Assemblies of .NET Framework that .NET 8 has as packages.
         private static readonly Dictionary<string, (string Id, string Version)> Moved = new Dictionary<
             string,
@@ -41,42 +73,25 @@ namespace OpenCAD2D.Converter
             ["System.Speech"] = ("System.Speech", "8.0.0"),
         };
 
-        private static readonly Regex Shell = new Regex(
-            @"\b(xcopy|copy|robocopy|move|del|erase|rmdir|rd|mklink)\b",
-            RegexOptions.IgnoreCase
-        );
-
-        private static readonly Regex AutoCadFolder = new Regex(
-            @"\.bundle|ApplicationPlugins|Autodesk|AutoCAD|acad",
-            RegexOptions.IgnoreCase
-        );
-
         // A drive, a share or a folder of the user's or of AutoCAD's, named by a command: it leads out of the copy.
         private static readonly Regex Away = new Regex(
-            @"(?<![A-Za-z])[A-Za-z]:\\|\\\\\w|%\w*APPDATA%|%ProgramFiles|%ProgramData|%USERPROFILE%|\$\((APPDATA|LOCALAPPDATA|ProgramData|ProgramFiles|USERPROFILE)|\.bundle|ApplicationPlugins",
+            @"(?<![A-Za-z])[A-Za-z]:\\|\\\\\w|%\w*APPDATA%|%ProgramFiles|%ProgramData|%USERPROFILE%|\$\((APPDATA|LOCALAPPDATA|ProgramData|ProgramFiles|USERPROFILE)|\.bundle|ApplicationPlugins|(?<![\w.])\.\.(?![\w.])",
             RegexOptions.IgnoreCase
         );
 
         /// <summary>
-        /// Takes out what runs after a build or copies beside it; the copy is never to write outside itself. Of a project
-        /// that is not converted only the steps that name a place outside are taken out.
+        /// Takes out the build events and every target that runs a task, whenever it runs: a task may write anywhere, and
+        /// the copy is never to write outside itself. Of a project that is not converted only the steps that name a place
+        /// outside are taken out.
         /// </summary>
-        public static void TakeOutBuildSteps(ProjectFile file, bool onlyAway, List<string> changes, List<string> notes)
+        public static void TakeOutBuildSteps(ProjectFile file, bool onlyAway, List<string> changes)
         {
             foreach (
                 XElement element in file.Elements("PostBuildEvent").Concat(file.Elements("PreBuildEvent")).ToList()
             )
             {
                 string command = element.Value.Trim();
-                if (
-                    command.Length == 0
-                    || (
-                        element.Name.LocalName == "PreBuildEvent"
-                        && !Shell.IsMatch(command)
-                        && !AutoCadFolder.IsMatch(command)
-                    )
-                    || (onlyAway && !Away.IsMatch(command))
-                )
+                if (command.Length == 0 || (onlyAway && !Away.IsMatch(command)))
                 {
                     continue;
                 }
@@ -85,56 +100,72 @@ namespace OpenCAD2D.Converter
                 ProjectFile.TakeOut(element);
             }
 
-            string[] acting =
-            {
-                "Exec",
-                "Copy",
-                "Move",
-                "Delete",
-                "RemoveDir",
-                "MakeDir",
-                "WriteLinesToFile",
-                "ZipDirectory",
-            };
-            string[] after =
-            {
-                "Build",
-                "CoreBuild",
-                "PostBuildEvent",
-                "AfterBuild",
-                "Compile",
-                "CoreCompile",
-                "CopyFilesToOutputDirectory",
-                "Publish",
-            };
             foreach (XElement target in file.Elements("Target").ToList())
             {
-                List<XElement> tasks = target.Descendants().Where(e => acting.Contains(e.Name.LocalName)).ToList();
-                if (tasks.Count == 0)
+                string what = What(target);
+                if (what == null || (onlyAway && !Away.IsMatch(what)))
                 {
                     continue;
                 }
 
                 string name = target.Attribute("Name")?.Value ?? string.Empty;
-                bool hooked =
-                    name is "PostBuild" or "AfterBuild" or "AfterPublish"
-                    || (target.Attribute("AfterTargets")?.Value ?? string.Empty)
-                        .Split(';')
-                        .Any(t => after.Contains(t.Trim()));
-                string what = OneLine(string.Join("; ", tasks.Select(Command)));
-                if (onlyAway ? Away.IsMatch(what) : hooked || AutoCadFolder.IsMatch(what))
-                {
-                    changes.Add($"Target {name} taken out, not run: {what}");
-                    ProjectFile.TakeOut(target);
-                }
-                else if (!onlyAway)
-                {
-                    notes.Add($"The target {name} runs during the build: {what}");
-                }
-            }
+                changes.Add($"Target {name} taken out, not run: {what}");
 
-            static string Command(XElement task) =>
-                task.Name.LocalName + " " + string.Join(" ", task.Attributes().Select(a => a.Value));
+                // A target the file asks for by name stays, empty: MSBuild stops where one is not there.
+                bool asked =
+                    name.Length > 0
+                    && file.Document.Root.DescendantsAndSelf()
+                        .Any(e =>
+                            e.Attributes()
+                                .Any(a =>
+                                    a.Name.LocalName
+                                        is "DependsOnTargets"
+                                            or "Targets"
+                                            or "InitialTargets"
+                                            or "DefaultTargets"
+                                    && a.Value.Split(';').Any(t => t.Trim() == name)
+                                )
+                            || (
+                                e.Name.LocalName.EndsWith("DependsOn", StringComparison.Ordinal)
+                                && e.Value.Split(';').Any(t => t.Trim() == name)
+                            )
+                        );
+                if (asked)
+                {
+                    var stub = new XElement(target.Name.Namespace + "Target", new XAttribute("Name", name));
+                    target.AddAfterSelf(stub);
+                }
+
+                ProjectFile.TakeOut(target);
+            }
+        }
+
+        /// <summary>The first thing of an imported file that runs or writes during a build; null where there is none.</summary>
+        internal static string Acting(ProjectFile file)
+        {
+            XElement target = file.Elements("Target").FirstOrDefault(t => What(t) != null);
+            return target != null ? "target " + target.Attribute("Name")?.Value
+                : file.Elements("PreBuildEvent").Any(e => e.Value.Trim().Length > 0) ? "PreBuildEvent"
+                : null;
+        }
+
+        // The tasks of a target and the places it sets, in words; null for one that does neither.
+        private static string What(XElement target)
+        {
+            List<string> what = target
+                .Elements()
+                .Where(e => !Harmless.Contains(e.Name.LocalName))
+                .Select(e => e.Name.LocalName + " " + string.Join(" ", e.Attributes().Select(a => a.Value)))
+                .Concat(
+                    target
+                        .Elements()
+                        .Where(e => e.Name.LocalName == "PropertyGroup")
+                        .Elements()
+                        .Where(e => Writes.Contains(e.Name.LocalName))
+                        .Select(e => e.Name.LocalName + " " + e.Value)
+                )
+                .ToList();
+            return what.Count == 0 ? null : OneLine(string.Join("; ", what));
         }
 
         private static string OneLine(string text)
@@ -288,6 +319,12 @@ namespace OpenCAD2D.Converter
             if (needs.Wpf && !file.Elements("UseWPF").Any())
             {
                 properties.Add(("UseWPF", "true"));
+
+                // XAML the project lists itself would be taken a second time by the SDK's own pattern.
+                if (file.Elements("Page").Any(e => e.Attribute("Include") != null))
+                {
+                    properties.Add(("EnableDefaultPageItems", "false"));
+                }
             }
 
             if (needs.WindowsForms && !file.Elements("UseWindowsForms").Any())
@@ -458,6 +495,17 @@ namespace OpenCAD2D.Converter
             changes.Add(
                 $"Old-style project made SDK-style, for {Framework}; its own AssemblyInfo is kept and none is generated."
             );
+        }
+
+        /// <summary>
+        /// Keeps the files under <c>_outside</c> out of the patterns of a project at the top of the copy: each is another
+        /// project's, or is named by the project itself.
+        /// </summary>
+        public static void LeaveOutside(ProjectFile file, List<string> changes)
+        {
+            XElement group = ProjectFile.Append(file.Document.Root, "PropertyGroup");
+            ProjectFile.Append(group, "DefaultItemExcludes", @"$(DefaultItemExcludes);_outside\**");
+            changes.Add("_outside is left out of the project's patterns.");
         }
 
         /// <summary>The packages of a packages.config, in its order.</summary>

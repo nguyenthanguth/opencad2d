@@ -62,8 +62,18 @@ namespace OpenCAD2D.Converter
             FindingKind.Net8,
             "HashCode"
         )]
-        [InlineData("CS0234", "The type or namespace name 'Interop' does not exist in the namespace 'Microsoft.Office'", FindingKind.Setup, "Microsoft.Office.Interop")]
-        [InlineData("CS0538", "'IExtensionApplication' in explicit interface declaration is not an interface", FindingKind.Missing, "IExtensionApplication")]
+        [InlineData(
+            "CS0234",
+            "The type or namespace name 'Interop' does not exist in the namespace 'Microsoft.Office'",
+            FindingKind.Setup,
+            "Microsoft.Office.Interop"
+        )]
+        [InlineData(
+            "CS0538",
+            "'IExtensionApplication' in explicit interface declaration is not an interface",
+            FindingKind.Missing,
+            "IExtensionApplication"
+        )]
         [InlineData("NU1101", "Unable to find package X.", FindingKind.Setup, null)]
         public void Each_message_says_whose_it_is(string code, string message, FindingKind kind, string name)
         {

@@ -81,21 +81,27 @@ namespace OpenCAD2D.Converter
         private readonly StringBuilder _out = new StringBuilder();
         private readonly List<CodeNote> _notes = new List<CodeNote>();
         private readonly bool _imports;
+        private readonly int _codePage;
         private int _copied;
         private int _changes;
         private int _lineAt;
         private int _line = 1;
 
-        private CodeRewriter(string text)
+        private CodeRewriter(string text, int codePage)
         {
             _text = text;
+            _codePage = codePage;
             _imports = Regex.IsMatch(text, @"\b(DllImport|LibraryImport)\b");
         }
 
-        /// <summary>Rewrites a C# file.</summary>
-        public static Rewritten CSharp(string text)
+        /// <summary>
+        /// Rewrites a C# file. For a text read byte by byte, <paramref name="codePage"/> is the code page its bytes are in:
+        /// in a double-byte one the second byte of a character may look like a backslash or a brace (932 writes one
+        /// Japanese character as the bytes 95 5C).
+        /// </summary>
+        public static Rewritten CSharp(string text, int codePage = 0)
         {
-            var rewriter = new CodeRewriter(text);
+            var rewriter = new CodeRewriter(text, codePage);
             rewriter.Code(0, false);
             return rewriter.Result();
         }
@@ -434,8 +440,22 @@ namespace OpenCAD2D.Converter
             return end < 0 ? _text.Length : end + 2;
         }
 
+        // Whether a character is the first byte of two.
+        private bool Leads(char c) =>
+            _codePage switch
+            {
+                932 => c is >= '\x81' and <= '\x9F' or >= '\xE0' and <= '\xFC',
+                936 or 949 or 950 => c is >= '\x81' and <= '\xFE',
+                _ => false,
+            };
+
         private int Character(int i)
         {
+            if (Leads(At(i + 1)) && At(i + 3) == '\'')
+            {
+                return i + 4;
+            }
+
             if (At(i + 1) == '\\')
             {
                 for (int j = i + 3; j < Math.Min(i + 13, _text.Length); j++)
@@ -484,6 +504,12 @@ namespace OpenCAD2D.Converter
             while (j < _text.Length)
             {
                 char c = _text[j];
+                if (Leads(c))
+                {
+                    j += 2;
+                    continue;
+                }
+
                 if (c == '"')
                 {
                     if (raw)

@@ -27,6 +27,14 @@ namespace OpenCAD2D.Converter
         /// <summary>The characters, without the byte order mark.</summary>
         public string Text { get; }
 
+        /// <summary>
+        /// For a file read byte by byte, the code page of the machine, which the compiler reads it by; 0 otherwise.
+        /// </summary>
+        public int CodePage => _encoding == Encoding.Latin1 ? GetACP() : 0;
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern int GetACP();
+
         /// <summary>The line ending of the file: CR LF where it has one, LF otherwise.</summary>
         public string NewLine => Text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
 

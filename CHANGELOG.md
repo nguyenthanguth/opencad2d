@@ -6,7 +6,7 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 **NEW.** `OpenCAD2D.Converter`, a command line that makes a copy of a C# tool written for AutoCAD (a solution, a project,
 a folder or a `.cs` file) that builds for OpenCAD2D: the namespaces, the references and the project files are changed in
-the copy, old-style projects become SDK-style ones for net8.0-windows, post-build copies are taken out, and the copy is
+the copy, old-style projects become SDK-style ones for net8.0-windows, the build steps of the tool are taken out, and the copy is
 built. What is missing is listed by file and line, told apart from what is outside the plan, gone in .NET 8 or an error
 of the source. The original is never written to. It is built from the repository; the installed app does not carry it
 yet. See [the page](docs/presenter/converter.md).
