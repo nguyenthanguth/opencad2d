@@ -74,6 +74,13 @@ how the table is written:
 - Where one `Dxf*` class derives from another (`DxfAttributeDefinition` from `DxfDBText`), the line of the derived one
   comes first; the other way the compiler says the second is never reached.
 
+## Classes and disposing
+
+A new wrapper of a drawing's object needs its row in `Runtime/RXClasses.cs`, with the class's name, DXF name, version and
+parent as AutoCAD 2021's class dictionary has them: `RXObject.GetClass` and `ObjectId.ObjectClass` answer from it, and
+`RuntimeTests` is red for a `DBObject` of ours that has none. A type AutoCAD derives from `DisposableWrapper` derives from
+ours; it has no `DeleteUnmanagedObject` to write, as there is no native object.
+
 ## Errors
 
 - A call AutoCAD refuses throws `Runtime.Exception` with AutoCAD's `ErrorStatus`, measured. Where AutoCAD throws a .NET

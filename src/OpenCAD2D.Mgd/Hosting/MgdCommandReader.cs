@@ -20,12 +20,21 @@ namespace OpenCAD2D.Hosting
                 | BindingFlags.Instance
                 | BindingFlags.DeclaredOnly;
 
+            // As in AutoCAD 2021, a tool that names its classes has the commands and the application of those alone.
+            Type[] named = type.Assembly.GetCustomAttributes<CommandClassAttribute>().Select(a => a.Type).ToArray();
+            Type entry = type.Assembly.GetCustomAttribute<ExtensionApplicationAttribute>()?.Type;
+
             // The order the class declares them in, which reflection does not promise to give.
             MethodInfo[] methods = type.GetMethods(all)
-                .Where(m => m.IsDefined(typeof(CommandMethodAttribute), false))
+                .Where(m =>
+                    (named.Length == 0 || named.Contains(type)) && m.IsDefined(typeof(CommandMethodAttribute), false)
+                )
                 .OrderBy(m => m.MetadataToken)
                 .ToArray();
-            bool application = !type.IsAbstract && typeof(IExtensionApplication).IsAssignableFrom(type);
+            bool application =
+                !type.IsAbstract
+                && (entry == null || entry == type)
+                && typeof(IExtensionApplication).IsAssignableFrom(type);
 
             if (methods.Length == 0 && !application)
             {

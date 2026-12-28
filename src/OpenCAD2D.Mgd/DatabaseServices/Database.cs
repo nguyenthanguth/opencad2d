@@ -406,30 +406,7 @@ namespace OpenCAD2D.DatabaseServices
                 _ => new OtherObject(this, handle),
             };
 
-        internal RXClass ClassOf(ulong handle) =>
-            Find(handle) switch
-            {
-                DxfEntity entity => new RXClass(
-                    entity.DxfName switch
-                    {
-                        "LINE" => "AcDbLine",
-                        "CIRCLE" => "AcDbCircle",
-                        "TEXT" => "AcDbText",
-                        "ATTDEF" => "AcDbAttributeDefinition",
-                        "ARC" => "AcDbArc",
-                        "LWPOLYLINE" => "AcDbPolyline",
-                        "INSERT" => "AcDbBlockReference",
-                        "MTEXT" => "AcDbMText",
-                        _ => "AcDbEntity",
-                    },
-                    entity.DxfName
-                ),
-                DxfBlockTable => new RXClass("AcDbBlockTable", null),
-                DxfLayerTable => new RXClass("AcDbLayerTable", null),
-                DxfBlockTableRecord => new RXClass("AcDbBlockTableRecord", "BLOCK_RECORD"),
-                DxfLayerTableRecord => new RXClass("AcDbLayerTableRecord", "LAYER"),
-                _ => new RXClass("AcDbObject", null),
-            };
+        internal RXClass ClassOf(ulong handle) => RXClasses.Of(Find(handle));
 
         internal ObjectId LayerId(string name) =>
             Drawing.LayerTable.Has(name) ? IdOf(Drawing.LayerTable[name]) : ObjectId.Null;

@@ -27,8 +27,7 @@ a member is named for itself; a pipe in a cell is written `\|`.
 | `Windows.ColorDialog`, `Windows.OpenFileDialog`, `Windows.SaveFileDialog` | every member; only the nested enums are made | M28 |
 | `Windows.Window` | every member; only the nested enum is made | M25 |
 | `DatabaseServices.DBPoint`, `DatabaseServices.Ray`, `DatabaseServices.Solid` | what AutoCAD's have that no line of Tables/Wrappers.tsv or part written by hand makes | M08 |
-| `Runtime.CommandClassAttribute`, `Runtime.ExtensionApplicationAttribute` | the types; every public class is read | M19 |
-| `Runtime.CommandMethodAttribute` | `GROUP.NAME` typed; `CommandFlags` other than `Transparent` and `UsePickSet` are taken and change nothing; `LocalizedNameId`, the shortcut menu and the help are kept and not used; the interface `ICommandLineCallable` | M19 |
+| `Runtime.CommandMethodAttribute` | `GROUP.NAME` typed; `CommandFlags` other than `Transparent` and `UsePickSet` are taken and change nothing; `LocalizedNameId`, the shortcut menu and the help are kept and not used | M19 |
 | `ApplicationServices.Core.Application`, `ApplicationServices.Application` | every member but `DocumentManager` and `ShowAlertDialog` (system variables, windows, events, `Version`) | M18 |
 | `ApplicationServices.DocumentCollection` | every member but `MdiActiveDocument`; `ICollection` | M18 |
 | `ApplicationServices.Document` | every member but `Name`, `Editor` and `LockDocument()`; its base `DisposableWrapper`; `Database` and `TransactionManager` | M02, M18 |
@@ -36,15 +35,19 @@ a member is named for itself; a pipe in a cell is written `\|`.
 | `EditorInput.Editor` | every member but `Document`, `WriteMessage`, `GetPoint`, `GetString`, `GetInteger`, `GetDouble` and `GetKeywords` (`GetCorner`, `GetDistance`, `GetAngle`, selection, `Command`, `StartUserInteraction`); its base `MarshalByRefObject` | M16, M17 |
 | `EditorInput.PromptOptions`, `EditorInput.PromptCornerOptions.DoIt`, `EditorInput.PromptPointOptions.DoIt`, `EditorInput.PromptStringOptions.DoIt`, `EditorInput.PromptIntegerOptions.DoIt`, `EditorInput.PromptDoubleOptions.DoIt`, `EditorInput.PromptDoubleOptions.GetDefaultValueString`, `EditorInput.PromptKeywordOptions.DoIt` | `FormatPrompt`, `GetDefaultValueString`, `DoIt` | M16 |
 | `EditorInput.PromptResult`, `EditorInput.PromptPointResult.ToString`, `EditorInput.PromptIntegerResult.ToString`, `EditorInput.PromptDoubleResult.ToString` | `ToString` as AutoCAD writes it | M16 |
-| `Runtime.Exception` | the constructors with an inner exception and the members that read it | M04 |
 | `DatabaseServices.DBObject`, `DatabaseServices.Entity`, `DatabaseServices.Database` | `Color`, `LineWeight`, `Transparency`, `TransformBy`, `Clone`, `SetDatabaseDefaults`, XData, the events, `CurrentSpaceId`, `NamedObjectsDictionaryId`, the header's variables, `DxfOut`, `Save`, `AddDBObject`, `DisableUndoRecording` and `UndoRecording`, and the rest | M07 |
 | `DatabaseServices.Curve`, `DatabaseServices.Line`, `DatabaseServices.Circle` | the members of `Curve` and what `Line` and `Circle` have beyond their points, centre and radius; every other curve is read as an `Entity` | M08 |
 | `DatabaseServices.DBText` | `Justify`, `AlignmentPoint`, `Oblique`, `Thickness`, `TextStyleId`; a block filled before it is added to the block table | M09 |
 | `DatabaseServices.SymbolTable`, `DatabaseServices.SymbolTableRecord`, `DatabaseServices.BlockTable`, `DatabaseServices.BlockTableRecord`, `DatabaseServices.LayerTable`, `DatabaseServices.LayerTableRecord`, `DatabaseServices.SymbolTableEnumerator`, `DatabaseServices.BlockTableRecordEnumerator` | the other tables and records, dictionaries, layouts, viewports; `LayoutId`, `IncludingErased`, the base `DisposableWrapper` of the walkers and the other members not made | M10 |
 | `DatabaseServices.HostApplicationServices`, `DatabaseServices.ObjectId`, `DatabaseServices.Handle`, `DatabaseServices.Transaction`, `DatabaseServices.TransactionManager`, `DatabaseServices.OpenCloseTransaction` | the members not made, the bases `RXObject` and `DisposableWrapper`; an `OpenCloseTransaction` has what it has from `Transaction` and no constructor of its own | M07 |
-| `Runtime.RXClass` | every member but `Name` and `DxfName`; its base `RXObject` | M07 |
 | `Geometry.Point3d`, `Geometry.Point2d` | every member but the constructors from numbers, `X`, `Y`, `Z`, `Origin`, equality and `ToString` | M05 |
 | `Geometry.Vector3d` | every member but the constructor from numbers, `X`, `Y`, `Z` and equality | M05 |
+| `Runtime.Dictionary.AtKeyAndIdPut`, `Runtime.Dictionary.AtPut`, `Runtime.Dictionary.Remove`, `Runtime.Dictionary.ResetKey` | a tool's own classes and services are not registered: the class dictionary is read only | M19 |
+| `Runtime.SystemObjects.ServiceDictionary`, `Runtime.DynamicLinker.ModuleLoadAborted`, `Runtime.DynamicLinker.ModuleLoaded`, `Runtime.DynamicLinker.ModuleLoading`, `Runtime.DynamicLinker.ModuleUnloadAborted`, `Runtime.DynamicLinker.ModuleUnloaded`, `Runtime.DynamicLinker.ModuleUnloading`, `Runtime.DynamicLinkerEventArgs`, `Runtime.ModuleLoadAbortedEventHandler`, `Runtime.ModuleLoadedEventHandler`, `Runtime.ModuleLoadingEventHandler`, `Runtime.ModuleUnloadAbortedEventHandler`, `Runtime.ModuleUnloadedEventHandler`, `Runtime.ModuleUnloadingEventHandler`, `Runtime.ExtensionLoader`, `Runtime.Factory`, `Runtime.ICondition`, `Runtime.EnvVarExistsConditionAttribute`, `Runtime.FileExistsConditionAttribute`, `Runtime.PerDocumentClassAttribute`, `Runtime.LenientResourceManager`, `Runtime.SynchronizationContext` | not made: loading, the conditions of a bundle and their events | M19 |
+| `Runtime.SystemObjects.Variables`, `Runtime.Variables`, `Runtime.Variable.RangeInfo`, `Runtime.SystemVariableEnumerator`, `Runtime.VariableChangedEventArgs`, `Runtime.VariableChangedEventHandler`, `Runtime.VariableChangingEventArgs`, `Runtime.VariableChangingEventHandler`, `Runtime.ProgressMeter`, `Runtime.ExceptionFilter`, `Runtime.UnhandledExceptionFilter`, `Runtime.ShowExceptionDialogHandler` | not made: system variables, the progress meter and the dialog of an unhandled exception | M18 |
+| `Runtime.Dictionary` | the protected members of `IDictionary` (they are explicit ones here) | M19 |
+| `Runtime.Overrule` | not made | M23, M24 |
+| `Runtime.IMenuItem` | not made: menus | M28 |
 
 ## Differs
 
@@ -86,4 +89,34 @@ a member is named for itself; a pipe in a cell is written `\|`.
 | `Geometry.Vector3d` | a `readonly` struct that is also `IEquatable` | M02 |
 | `Geometry.Vector3d.Equals`, `Geometry.Vector3d.GetHashCode`, `Geometry.Vector3d.ToString` | the overrides of a C# struct, and `Equals(Vector3d)` of `IEquatable` | M02 |
 | `Geometry.Point3d.Equals`, `Geometry.Point3d.GetHashCode`, `Geometry.Point3d.ToString`, `Geometry.Point2d.Equals`, `Geometry.Point2d.GetHashCode`, `Geometry.Point2d.ToString` | marked virtual by the C# compiler, which no code of a tool can tell in a struct | M01 |
-| `Runtime.Exception.ErrorStatus` | read only here; AutoCAD's can be set | M04 |
+| `Runtime.DisposableWrapper.Create`, `Runtime.DisposableWrapper.UnmanagedObject`, `Runtime.DisposableWrapper.DeleteUnmanagedObject`, `Runtime.DisposableWrapper.DisposableWrapper`, `Runtime.RXObject.Create`, `Runtime.RXObject.DeleteUnmanagedObject`, `Runtime.RXObject.QueryX`, `Runtime.RXObject.X`, `Runtime.RXObject.RXObject`, `Runtime.Interop.AttachUnmanagedObject`, `Runtime.Interop.DetachUnmanagedObject`, `Runtime.Interop.SetAutoDelete`, `Colors.Color.DeleteUnmanagedObject`, `Runtime.Dictionary.Dictionary` | there is no native object behind a wrapper: a tool has no pointer to make one of, ask or delete | M04 |
+| `Runtime.DynamicLinker.IsAppBusy`, `Runtime.DynamicLinker.IsAppMdiAware`, `Runtime.DynamicLinker.IsApplicationLocked`, `Runtime.DynamicLinker.SetAppBusy` | these ask about a loaded ARX application, and OpenCAD2D loads none | M04 |
+| `Runtime.DynamicLinker` | no native module is loaded: `IsModuleLoaded` is false, `GetLoadedModules` empty, and loading or unloading throws `InvalidOperationException`, as AutoCAD 2021 does for a module it does not find | M04 |
+| `Colors.Color.Audit`, `Colors.Color.DwgIn`, `Colors.Color.DwgOut`, `Colors.Color.DxfIn`, `Colors.Color.DxfOut` | a colour is read and written with its object; a tool has no filers of its own | M07 |
+| `Colors.Color` | `FromNames` and `FromDictionaryName` refuse every colour of a book (eBadColor): OpenCAD2D has none, so `ColorName` and `BookName` are empty. A read of a disposed colour throws `ObjectDisposedException`, where AutoCAD 2021 stops with a fatal error | M04 |
+| `Colors.Color.ColorValue` | of a negative index it is the colour of the index without its sign; AutoCAD 2021 gives another (-1 is 255,163,204) | M04 |
+| `Colors.Color.Equals`, `Colors.Color.GetHashCode`, `Colors.Color.ToString`, `Colors.EntityColor.Equals`, `Colors.EntityColor.GetHashCode`, `Colors.Transparency.Equals`, `Colors.Transparency.GetHashCode`, `Colors.Transparency.ToString`, `DatabaseServices.TypedValue.Equals`, `DatabaseServices.TypedValue.GetHashCode`, `DatabaseServices.TypedValue.ToString` | the overrides of C#; the hash of an `EntityColor` is its number | M04 |
+| `Colors.EntityColor`, `Colors.Transparency`, `DatabaseServices.TypedValue` | a `readonly` struct | M04 |
+| `Colors.EntityColorCollection`, `Colors.TransparencyCollection` | also name `ICollection` and `IEnumerable`, which `IList` brings; `IList.Add` of another type throws `InvalidCastException` | M04 |
+| `Runtime.Exception`, `Runtime.Exception.Exception`, `Runtime.Exception.GetObjectData` | no serialization: .NET 8 marks it obsolete | M04 |
+| `Runtime.RegistryKey.GetBaseKey`, `Runtime.RegistryKey.Dispose` | without the protected `GetBaseKey(hive, view)` and `Dispose(bool)`, which no code of a tool can reach in a sealed class | M04 |
+| `Runtime.Converter` | a unit that is none of the enum (0, 6) is eInvalidInput, where AutoCAD 2021 gives whatever is in memory; an angle that is not a number is written as 0; at 20 places the last digit of a raw angle's seconds can differ | M04 |
+| `Runtime.RXClass` | one object per class, so `ReferenceEquals` is true where AutoCAD gives two wrappers that are equal; no `AddX`, `DelX`, `GetX`, `QueryX` (protocol extensions) and no `EntityAlignment`; `GetRuntimeType` of an abstract class is that class, and of a class OpenCAD2D.Mgd has no type for yet the nearest above it | M04, M29 |
+| `Runtime.RXClass.AddX`, `Runtime.RXClass.DelX`, `Runtime.RXClass.GetX`, `Runtime.RXClass.QueryX`, `Runtime.RXClass.EntityAlignment` | no protocol extensions, and no alignment event yet | M29 |
+| `Runtime.RXClass.Create` | answers `object`, as `DBObject` is not an `RXObject` here yet | M07 |
+| `Runtime.Dictionary.Item` | read only | M19 |
+| `Runtime.Dictionary` | the members of `IDictionary` are explicit ones; only the classes OpenCAD2D knows are in the class dictionary (AutoCAD 2021 has some 1,450) | M19 |
+| `Runtime.LispFunctionAttribute`, `Runtime.LispFunctionAttribute.GlobalName`, `Runtime.LispFunctionAttribute.HelpFileName`, `Runtime.LispFunctionAttribute.HelpTopic`, `Runtime.LispFunctionAttribute.LocalizedNameId` | the method is not yet a function of AutoLISP; the properties are not virtual | M19 |
+| `Runtime.Utilities.GetRedirectedRegistryValue`, `Runtime.Utilities.GetRedirectedRegistryValueMap` | there is no product key in the registry | M18 |
+| `Runtime.CommandClassAttribute`, `Runtime.ExtensionApplicationAttribute` | without the COM interface `_Attribute` | M04 |
+
+## Not made
+
+Types of the two namespaces and of the root one that no bundle makes.
+
+| Name | Why |
+|---|---|
+| `Autodesk.AutoCAD.UniqueString` | interns strings for native modules |
+| `Runtime.ProfileCurve2d`, `Runtime.ExtractOption` | point clouds are left out of OpenCAD2D.Mgd |
+| `Runtime.Marshaler`, `Runtime.ManagedHost`, `Runtime.RuntimeSystem`, `Runtime.WrapperAttribute`, `Runtime.SecuredApplicationAttribute` | native pointers, the host of .NET inside AutoCAD, custom ARX classes and RealDWG licences |
+| `Runtime.IJavaScriptCallable`, `Runtime.JavaScriptCallbackAttribute`, `Runtime.JavaScriptClassAttribute` | web palettes |

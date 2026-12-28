@@ -7,7 +7,13 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **NEW.** `OpenCAD2D.Mgd.dll`, begun: NETLOAD and the Plugins folder take a .NET 8 tool written for AutoCAD with its
 namespaces changed. Its `[CommandMethod]` methods are commands, `Editor.GetPoint`, `GetString`, `GetInteger`, `GetDouble`
 and `GetKeywords` wait for the answer inside the method with AutoCAD 2021's prompts and refusals, and `IExtensionApplication`
-runs. Drawing objects and transactions are to come; `src/OpenCAD2D.Mgd/DIFFERENCES.md` lists what is not there.
+runs. `Database`, `Transaction`, `ObjectId`, `Line`, `Circle`, `DBText` and the layer and block tables draw, inside a
+transaction that U takes back as one step. `Runtime` has `Exception` with AutoCAD's words (`eInvalidInput`), `RXObject` and
+`RXClass` with the class dictionary, `TypedValue`, `Interop`, `Utilities`, `Registry`, the attributes `CommandClass`,
+`ExtensionApplication` and `LispFunction` (a tool that names its classes has their commands alone; a LISP function is not
+called yet), and `Converter`, which writes 15.5 in architectural units as `1'-3 1/2"`. `Colors` has `Color`,
+`EntityColor`, `Transparency`, their lists and `ColorConverter`; there are no colour books. More is to come;
+`src/OpenCAD2D.Mgd/DIFFERENCES.md` lists what is not there.
 
 ## 6.0.0 (2026-12-29)
 

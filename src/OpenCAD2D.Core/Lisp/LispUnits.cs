@@ -252,6 +252,34 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
+        /// Writes an angle as it is, not brought into one turn, as AutoCAD 2021's <c>Converter.RawAngleToString</c>: -1
+        /// radian is "-57.30" degrees and ten are "572.96"; DIMZIN and UNITMODE as in
+        /// <see cref="Angtos(double, int, int, int)"/>.
+        /// </summary>
+        internal static string RawAngtos(double radians, int mode, int precision, int dimzin, bool unitmode)
+        {
+            double raw = double.IsNaN(radians) || double.IsInfinity(radians) ? 0.0 : radians;
+            bool negative = raw < 0.0;
+            double size = Math.Abs(raw);
+            int clamped = ClampPrecision(precision);
+            int anglePlaces = Math.Min(clamped, 20);
+
+            switch (mode)
+            {
+                case 1:
+                    return Signed(negative, Degrees(size * RadiansToDegrees, clamped, SecondPlaces, wrap: false));
+                case 2:
+                    return Signed(negative, Zeros(Fixed(size * RadiansToGrads, anglePlaces), dimzin) + "g");
+                case 3:
+                    return Signed(negative, Zeros(Fixed(size, anglePlaces), dimzin) + "r");
+                case 4:
+                    return Surveyor(raw, clamped, unitmode);
+                default:
+                    return Signed(negative, Zeros(Fixed(size * RadiansToDegrees, anglePlaces), dimzin));
+            }
+        }
+
+        /// <summary>
         /// Writes a signed angle (an amount turned or delta, such as LENGTHEN delta angle or recent input at a turning
         /// prompt) without wrapping modulo a full turn: <c>-30°</c> stays <c>"-30"</c> and <c>-390°</c> stays
         /// <c>"-390.00"</c>, while values that round to zero drop the minus sign. Reuses the same rounding and DMS
@@ -352,7 +380,7 @@ namespace OpenCAD2D.Lisp
         /// (<c>|radians| / 2pi</c> modulo 1, reflected from <c>2pi</c> when negative): negative zero and a rounding up to
         /// the turn are nought.
         /// </summary>
-        private static double Turn(double radians)
+        internal static double Turn(double radians)
         {
             bool negative = radians < 0.0;
             double turns = Math.Abs(radians) / TwoPi;
@@ -955,8 +983,9 @@ namespace OpenCAD2D.Lisp
         private static string Surveyor(double turn, int precision, bool unitmode)
         {
             // The side is the raw bearing's own, as AutoCAD's: 3.14159265358979 (a hair under pi) is N 90d W and pi is S 90d W.
-            bool north = turn < Math.PI;
-            bool east = turn < HalfPi || turn >= ThreeHalfPi;
+            // A raw angle below nought is south of west, as AutoCAD writes it; a turn is never below nought.
+            bool north = turn >= 0.0 && turn < Math.PI;
+            bool east = (turn >= 0.0 && turn < HalfPi) || turn >= ThreeHalfPi;
             double from = (north ? Math.Abs(HalfPi - turn) : Math.Abs(ThreeHalfPi - turn)) * RadiansToDegrees;
             string nsPrefix = north ? (unitmode ? "N" : "N ") : (unitmode ? "S" : "S ");
             string ewSuffix = east ? (unitmode ? "E" : " E") : (unitmode ? "W" : " W");
