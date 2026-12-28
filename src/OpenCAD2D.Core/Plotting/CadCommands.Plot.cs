@@ -1184,7 +1184,16 @@ namespace OpenCAD2D
             string leaf = path ? CadPlotStyleFolder.Leaf(file) : file;
             string found = null;
 
-            foreach (string name in CadPlotStyleFolder.Names(document.PlotStyleFolder, named))
+            // The plot style folder, then the folder of the drawing, a path to nowhere being its file's name alone.
+            foreach (
+                string name in CadPlotStyleFolder
+                    .Names(document.PlotStyleFolder, named)
+                    .Concat(
+                        document.DrawingFolder == null
+                            ? Enumerable.Empty<string>()
+                            : CadPlotStyleFolder.Names(document.DrawingFolder, named)
+                    )
+            )
             {
                 if (string.Equals(name, leaf, StringComparison.OrdinalIgnoreCase))
                 {

@@ -28,6 +28,12 @@ namespace OpenCAD2D.Lisp
                 StringComparer.OrdinalIgnoreCase
             );
 
+            /// <summary>The handles of the references of each block, by its name, as of <see cref="ReferencesAt"/>.</summary>
+            internal Dictionary<string, List<string>> References { get; set; }
+
+            /// <summary>The edit count of the drawing's file when <see cref="References"/> was made.</summary>
+            internal int ReferencesAt { get; set; }
+
             /// <summary>Maps localized <c>initget</c> keywords to their global counterparts (separated by <c>_</c>) for the next input wait.</summary>
             internal Dictionary<string, string> KeywordMap { get; set; }
 
@@ -778,6 +784,10 @@ namespace OpenCAD2D.Lisp
                     int cloning = pairs.FindIndex(p => p.Key == 281);
                     pairs.Insert(cloning < 0 ? pairs.Count : cloning, LispEntityData.Pair(280, 0));
                 }
+                else if (item.Type == "BLOCK_RECORD")
+                {
+                    CompleteBlockRecord(session.Document, state, pairs);
+                }
             }
 
             List<KeyValuePair<string, List<KeyValuePair<int, object>>>> extended = null;
@@ -806,6 +816,67 @@ namespace OpenCAD2D.Lisp
         #endregion
 
         #region entlast, entnext, handent, entupd
+
+        // What AutoCAD 2021 lists of a BLOCK_RECORD and the file does not hold on it: the block's beginning (360) after its
+        // name, and after the layout (340) the references of the block, {BLKREFS with a 331 for each, where it has any (c52).
+        private static void CompleteBlockRecord(
+            CadDocument document,
+            DrawingState state,
+            List<KeyValuePair<int, object>> pairs
+        )
+        {
+            int named = pairs.FindIndex(p => p.Key == 2);
+
+            if (named < 0 || !(pairs[named].Value is string name))
+            {
+                return;
+            }
+
+            DxfFile file = document.Database.File;
+            DxfFileBlock block = file.Blocks.Values.FirstOrDefault(b =>
+                string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase) && b.Head?.Handle != null
+            );
+
+            if (block != null)
+            {
+                pairs.Insert(named + 1, LispEntityData.Pair(360, new LispEntityName(block.Head.Handle)));
+            }
+
+            // The references of every block, found in one walk and kept until the drawing changes: a routine that lists
+            // every record of a large drawing walks it once.
+            if (state.References == null || state.ReferencesAt != file.EditCount)
+            {
+                state.References = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                state.ReferencesAt = file.EditCount;
+
+                foreach (DxfBlockTableRecord holder in document.Database.BlockTable)
+                {
+                    foreach (DxfEntity entity in holder)
+                    {
+                        if (entity is DxfBlockReference reference)
+                        {
+                            if (!state.References.TryGetValue(reference.Name, out List<string> handles))
+                            {
+                                state.References.Add(reference.Name, handles = new List<string>());
+                            }
+
+                            handles.Add(reference.Handle);
+                        }
+                    }
+                }
+            }
+
+            if (!state.References.TryGetValue(name, out List<string> found))
+            {
+                return;
+            }
+
+            int after = pairs.FindLastIndex(p => p.Key == 340 || p.Key == 360);
+            var list = new List<KeyValuePair<int, object>> { LispEntityData.Pair(102, "{BLKREFS") };
+            list.AddRange(found.Select(h => LispEntityData.Pair(331, new LispEntityName(h))));
+            list.Add(LispEntityData.Pair(102, "}"));
+            pairs.InsertRange(after < 0 ? pairs.Count : after + 1, list);
+        }
 
         // The border polyline of a framed MTEXT is part of the text (CadTextBorders), and no object of the walk.
         private static bool IsLive(DxfItem item) =>

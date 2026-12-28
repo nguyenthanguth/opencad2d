@@ -478,6 +478,7 @@ namespace OpenCAD2D
 
             finished?.Invoke(result);
             CloseLispStep();
+            RunQueuedScript(CadCommandOutcome.Completed);
             _reshapeTold.Clear();
             OpenPendingWindow();
 

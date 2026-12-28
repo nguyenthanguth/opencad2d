@@ -371,6 +371,12 @@ namespace OpenCAD2D
                     Changed();
                     return true;
                 case "AUto":
+                    // After Multiple with no point yet, AUto ends it: the points make a window (AutoCAD 2021, c52).
+                    if (_multiple != null && _multiple.Count == 0)
+                    {
+                        _multiple = null;
+                    }
+
                     _auto = true;
                     Changed();
                     return true;
@@ -479,7 +485,13 @@ namespace OpenCAD2D
             }
 
             Echo(echo);
-            SetLastPoint(new GeoPoint3(point.X, point.Y, CadCommands.DrawingElevation(this)));
+
+            // Of the implied window AutoCAD keeps the first corner as LASTPOINT, and a routine's ssget leaves it (c52).
+            if (!ProgramSelects && !_windowInSelection)
+            {
+                SetLastPoint(new GeoPoint3(point.X, point.Y, CadCommands.DrawingElevation(this)));
+            }
+
             _band.Add(point);
 
             if (_option == "Window" || _option == "Crossing" || _option == "BOX")
@@ -572,7 +584,8 @@ namespace OpenCAD2D
                 }
 
                 EndOption();
-                return GatherWhole(members, expandGroups: false);
+                var named = new CadSelectionHow(9, Array.Empty<GeoPoint2>());
+                return GatherWhole(members, expandGroups: false, how: _ => named);
             }
 
             if (WindowOption(typed, echo))
@@ -955,6 +968,14 @@ namespace OpenCAD2D
         /// <summary>Undo at "Select objects:": the last change of the selection taken back.</summary>
         private void UndoStep()
         {
+            // At "Remove objects:" Undo goes back to "Select objects:" (AutoCAD 2021, c52).
+            if (_removing)
+            {
+                _removing = false;
+                Ask(_asked);
+                _asked = null;
+            }
+
             if (_steps.Count == 0)
             {
                 if (_gathered.Count == 0)
@@ -990,6 +1011,9 @@ namespace OpenCAD2D
 
             Changed();
         }
+
+        /// <summary>Whether the objects are asked by a routine's <c>ssget</c>, not by a command.</summary>
+        private bool ProgramSelects => _lispAsk != null && _lispAsk.Kind == LispAskKind.Selection;
 
         /// <summary>Whether the <c>ssget</c> asked takes points only (<c>"+."</c>): a miss starts no window, and Add, Remove, Undo and SIngle are its only options.</summary>
         private bool PointOnlyAsk => ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.PointOnly;

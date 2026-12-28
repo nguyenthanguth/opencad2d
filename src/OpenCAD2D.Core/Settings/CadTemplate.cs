@@ -649,6 +649,18 @@ namespace OpenCAD2D
             // AutoCAD's drawings have these two from the start, and a routine's dictsearch looks for them before it adds to them.
             database.NamedObjectsDictionary.SetAt("ACAD_PLOTSETTINGS", new DxfDBDictionary());
             database.NamedObjectsDictionary.SetAt("ACAD_COLOR", new DxfDBDictionary());
+
+            // The multiline style STANDARD and the three materials, as every drawing of AutoCAD's has them.
+            var standard = new DxfMlineStyleSettings();
+
+            if (standard.Elements.Count == 0)
+            {
+                standard.Elements.Add(new DxfMlineStyleElement(0.5, DxfColor.ByLayer, "BYLAYER"));
+                standard.Elements.Add(new DxfMlineStyleElement(-0.5, DxfColor.ByLayer, "BYLAYER"));
+            }
+
+            database.AddMlineStyle("Standard", standard);
+            CadLayerEditor.EnsureMaterialDictionary(database);
             return database;
         }
 
