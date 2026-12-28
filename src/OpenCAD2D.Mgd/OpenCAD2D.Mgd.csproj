@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net8.0-windows</TargetFramework>
+        <PlatformTarget>x64</PlatformTarget>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <RootNamespace>OpenCAD2D</RootNamespace>
+        <AssemblyName>OpenCAD2D.Mgd</AssemblyName>
+        <Description>Runs C# tools written for AutoCAD in OpenCAD2D. Not affiliated with Autodesk.</Description>
+        <!-- A package only once the whole 2D interface is there. -->
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Reference Include="GeometryHelper" HintPath="$(GeometryHelperLib)GeometryHelper.dll" />
+        <ProjectReference Include="..\OpenCAD2D.Core\OpenCAD2D.Core.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="OpenCAD2D.Mgd.UnitTest" />
+    </ItemGroup>
+</Project>
