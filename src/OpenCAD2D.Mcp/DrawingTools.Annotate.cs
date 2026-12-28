@@ -68,7 +68,7 @@ namespace OpenCAD2D.Mcp
                     );
                 }
 
-                string cleanStyle = style == null ? null : RecordName(style, "text style");
+                string cleanStyle = style == null ? null : UsedName(style, "text style");
 
                 IDrawingEditing editing = Editing(drawing);
                 DxfEntity target = editing.Objects(new[] { trimmed }).FirstOrDefault()?.Entity;

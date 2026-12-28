@@ -242,8 +242,12 @@ namespace OpenCAD2D
             DisplayBox box = DisplayBox.Empty;
             var rays = new List<DisplayRay2>();
 
+            CadProgressMeter stop = CadProgressMeter.Current;
+
             foreach (DisplayItem2 item in document.GetDisplay(space).Items)
             {
+                stop?.ThrowIfCancelled();
+
                 if (
                     item.IsNotPlotted
                     || (wanted != null && (item.Handle == null || !wanted.Contains(item.Handle)))

@@ -551,6 +551,9 @@ namespace OpenCAD2D
         /// <summary>The layout of an MTEXT's words as the display draws them, in the document's fonts.</summary>
         internal CadMTextLayout LayoutOf(DxfMText text) => _builder.LayoutOf(text);
 
+        /// <summary>The layout EXPLODE makes its TEXTs of where the drawn one spreads a line, never kept.</summary>
+        internal CadMTextLayout ExplodingLayoutOf(DxfMText text) => _builder.LayoutOf(text, null, false, true);
+
         /// <summary>
         /// The layout an MTEXT was last laid out with, kept from one drawing of it to the next, REGEN too, and taken again only
         /// where its inputs and faces are the same (<see cref="DisplayBuilder.KeptLayout"/>). Those of the MTEXTs laid out since
@@ -675,6 +678,27 @@ namespace OpenCAD2D
 
             // The fields of a drawing opened are evaluated again as FIELDEVAL says.
             UpdateFields(CadFieldContexts.Open, CadCommands.VariableLookup(this));
+
+            // Set last, so that nothing done while opening looks for them.
+            _referenceStylesDue = true;
+        }
+
+        private bool _referenceStylesDue;
+
+        /// <summary>
+        /// Makes the records of the styles of the references (<see cref="CadXrefLayers.BringStyles"/>) where they are still
+        /// to be made: called before a command, a line of AutoLISP, a request of Remote and an edit, the first that could look
+        /// for one, so that opening a drawing reads no reference for it. With 20 small references opening alone took 7 ms
+        /// without them and 75 ms with.
+        /// </summary>
+        internal void EnsureReferenceStyles()
+        {
+            // Not on the scratch drawing a preview is drawn from, whose edits come with every move of the cursor.
+            if (_referenceStylesDue && !IsPreviewScratch)
+            {
+                _referenceStylesDue = false;
+                Xrefs.ReadForStyles(() => CadXrefLayers.BringStyles(this));
+            }
         }
 
         /// <summary>The layouts of a drawing other than model space, in the order of their tabs, a tie by name.</summary>

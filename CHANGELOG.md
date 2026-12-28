@@ -18,6 +18,57 @@ default words again.
 **FIXED.** PEDIT Spline keeps the ties of dimensions as AutoCAD 2021 does, and Decurve gives the points back: on a
 polyline the tie of corner k goes to point k - 1 of the curve; on a 3D polyline the ties of the first vertex stay, an
 open one loses the others and a closed one takes them to the start of the curve. PEDIT Fit leaves the points.
+**NEW.** An external reference gives the drawing its text styles and dimension styles, `xs|NOTES` flagged 48, on attaching,
+opening and reloading, as AutoCAD 2021 does. TEXT on one is made by `entmake`, `entmod` and `setpropertyvalue`; a name
+typed at -STYLE, TEXT Style, -DIMSTYLE, -RENAME or SETVAR is refused, and -DIMSTYLE ? lists the dimension styles with
+`Xdep: xs`. A record is written to a file only where something uses it. AutoCAD 2021 writes none of them, and opens no
+DXF that names one; here a dimension in one is saved in a bound style (`xs$0$XSD`), and in a DXF a text style an MTEXT is
+written in is bound too, so that the file opens with AUDIT 0. Opening a drawing reads no reference for these records: they
+are made at the first command, line of AutoLISP, edit or Remote request, so that a program that only opens a drawing and reads
+its `Database` does not see them.
+
+**FIXED.** A layer, linetype, text style or dimension style of the drawing's own with a | (`x|z`) is made current by the
+Layer manager, the ribbon, SETVAR, LAYMCUR and LISP, and objects are drawn on it, as in AutoCAD 2021. A name typed at
+-LAYER Set or Make and CHPROP is refused, as there. The Linetype Manager makes such a linetype current too, and Remote,
+Python and the MCP tools give it and such a text style to objects.
+**FIXED.** A plot to a file, EXPORTPDF, PUBLISH, PNGOUT, JPGOUT, BMPOUT, SVGOUT, WMFOUT and PSOUT stop at Esc while a
+page, a picture or a file is being made, and a plot, publish, SVG export or picture a program asks of the app stops when it
+cancels or goes away (Remote, and MCP attached to the app): nothing is written, and a file of the name stays as it was. A
+program whose plot the user stopped by Esc is told it was cancelled.
+
+**CHANGED.** LIST, Properties and STRETCH take a leader of a DWG with no hook line, and one of a DXF with no group 75, as
+having none, as AutoCAD 2021 does; an elbow as long as the arrow is no longer taken for a hook. A DWG saved by 5.1.0 or
+before holds the hook of a LEADER as a vertex of its own, which AutoCAD 2021 reads so too: such a leader looks as it did,
+and when its note moves, that vertex stays where it is. DXF files are as before.
+
+**FIXED.** A copy of a leader with its note (COPY, ARRAY, a path array) and a note put or added to a group make the leader fit the note again, as
+AutoCAD 2021 does; `entmod` of a note in a block definition moves its leader there; the leader of each scale of an
+annotative TOLERANCE or block note is made from where the note stands at that scale.
+
+**FIXED.** A constraint parameter of a dynamic block takes its value set as AutoCAD 2021 does: the steps count from the
+block's own distance, above the maximum the greatest step within it is taken (262.012, not 265.312), nought is taken but for
+a radius and a diameter, and a value below nought leaves the parameter as it was. A linear, XY or polar value a hair above
+the maximum goes to the greatest step within it too.
+**FIXED.** A chain of constrained lines beside a GCFIX is solved in moments: MOVE of the line joined to the fixed one took
+5 s in a chain of 150 lines and over 5 minutes in one of 500, now 0.03 s and 0.3 s; a MOVE no position meets in a chain of 500
+took 3 minutes to be refused, now 0.4 s. GCFIX itself in a chain of 500 took 5 s, now 0.2 s.
+
+**FIXED.** SCALE leaves a dimensioned size as it was, as AutoCAD 2021: an ARC with a radius keeps both ends where the chord
+still fits, else its start and sweep; an aligned, horizontal or vertical distance of a line or a polyline segment holds its
+start (or what GCFIX holds) and moves the other end; of two objects with a distance between them, both scaled, the point
+picked first moves.
+
+**FIXED.** BREAK, TRIM, EXTEND, FILLET and CHAMFER take the constraints off an end they cut away or move, and an equal
+length off a line or segment they shorten or lengthen, as AutoCAD 2021: left there, a coincidence pulled the neighbour after
+it, or undid the TRIM, and an equal length shortened the other line. The segments of a polyline keep their constraints and
+dimensions through every one of the five, those BREAK takes to a new polyline too (FILLET of a constrained corner used to
+leave the constraints uneditable). The command line says how many went (`1 constraint(s) removed`), and a circle broken into
+an arc loses its own.
+
+**FIXED.** Taken as AutoCAD 2021 takes them: DCANGULAR 3Point on the ends of arc segments, DCALIGNED and DCLINEAR Object of
+an ARC, and GCTANGENT of polyline segments that touch already. Three-point angles on the segments of one polyline are
+written so that AutoCAD drives them; one saved by 5.1.0 is written right when the drawing is saved, copied by DXFOUT or
+WBLOCK, one in a block definition too.
 
 **FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
 and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A
@@ -82,6 +133,21 @@ box and the gap reach it.
 **CHANGED.** DIMROTATED is a command of its own that asks the angle of the dimension line first, as AutoCAD 2021, where it
 was another name of DIMLINEAR.
 
+**CHANGED.** What the cursor is on is drawn as AutoCAD 2021 draws it: its own width, its colour lifted a quarter towards
+white, and a glow about 3 pixels wide round it, grey on a dark background and dark on a light one, for lines, words,
+hatches, blocks and thick lineweights alike. SELECTIONEFFECT 0 keeps the earlier look, 2 pixels wide halfway to the
+selection colour.
+
+**FIXED.** The first pick or preview of HATCH and BOUNDARY among 2,000 splines that all cross took 11 to 16 s; it takes
+about 0.2 s. Among 20,000 short crossing lines it took 1.4 s and takes 0.25 s. A point in a narrow neck of open space can
+still take 4 to 5 s, and Esc stops it.
+
+**FIXED.** EXPLODE of an MTEXT spreads no line, as AutoCAD 2021: a justified line is one TEXT set as the attachment says
+and a distributed line one TEXT in the middle, where each was broken into words or letters. A tracked run,
+`{\T1.6;a m}`, is one TEXT `a m`, where it was a TEXT a letter. A line of spaces alone is no TEXT.
+
+**FIXED.** MTEXT paragraph codes after one with an `x` are read in heights of the text, as AutoCAD 2021 reads them: at a
+height of 2, `\pl6;` after `\pxl2;` is an indent of 12, where it was 6.
 **FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
 of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,
 arc or polyline arc that a tilted or unevenly scaled reference shows as an ellipse has CEN; an ellipse in an unevenly scaled
@@ -271,8 +337,7 @@ does, not the copy made last: after a pick outside a circle, a pick inside gives
 pick that makes nothing ends the object, and with Erase on the object is erased when the next one is asked for.
 
 **FIXED.** A layer, linetype, text style or dimension style with a | of the drawing's own is kept in a DWG and by WBLOCK,
-purged by PURGE, taken by SETVAR CELTYPE, and left alone by an xref of the same name; it was renamed `x$0$z`. Such a layer
-is not made current yet: LAYMCUR says `Cannot set CLAYER to that value.`, and LAYISO of it turns the other layers off.
+purged by PURGE, taken by SETVAR CELTYPE, and left alone by an xref of the same name; it was renamed `x$0$z`.
 
 **FIXED.** A layer or linetype of an attached reference that a DXF of another program holds without the flag of a reference
 is the reference's again, and goes with it when it is detached. In a DWG it stays the drawing's own, as in AutoCAD 2021.

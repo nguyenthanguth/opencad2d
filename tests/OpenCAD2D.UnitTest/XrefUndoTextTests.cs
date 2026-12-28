@@ -194,6 +194,9 @@ namespace OpenCAD2D.UnitTest
             attached.SaveAs(path);
             CadDocument document = CadDocument.Open(path);
             CadCommandSession session = Session(document);
+
+            // AutoCAD 2021 makes the records of a reference's styles as it opens: here they are made when first looked for.
+            document.EnsureReferenceStyles();
             string before = document.Database.ToText();
 
             Run(session, "-XREF", option, "outer");

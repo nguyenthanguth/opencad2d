@@ -449,6 +449,8 @@ namespace OpenCAD2D.UnitTest
                 }
 
                 CadDocument host = CadDocument.From(database, Path.Combine(folder, "host.dxf"), true);
+                // AutoCAD 2021 makes the records of a reference's styles as it opens: here they are made when first looked for.
+                host.EnsureReferenceStyles();
                 string before = host.Database.ToText();
 
                 if (bound)

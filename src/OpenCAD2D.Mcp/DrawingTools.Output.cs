@@ -56,7 +56,8 @@ namespace OpenCAD2D.Mcp
             )]
                 double[] box = null,
             [Description(OverwriteText)] bool overwrite = false,
-            [Description(PlotStyleText)] string plot_style = null
+            [Description(PlotStyleText)] string plot_style = null,
+            CancellationToken cancel = default
         ) => _session.Run("plot_pdf", true, drawing =>
             {
                 RequireEditorClosed(drawing);
@@ -77,7 +78,8 @@ namespace OpenCAD2D.Mcp
                         Scale = scale,
                         Fit = fit,
                         PlotStyle = style,
-                    }
+                    },
+                    cancel
                 );
                 return new PlotResult
                 {
@@ -254,7 +256,8 @@ namespace OpenCAD2D.Mcp
             )]
                 PublishSheet[] sheets,
             [Description(OverwriteText)] bool overwrite = false,
-            [Description(PlotStyleText + " A sheet's own plot_style wins over this one.")] string plot_style = null
+            [Description(PlotStyleText + " A sheet's own plot_style wins over this one.")] string plot_style = null,
+            CancellationToken cancel = default
         ) => _session.Run("publish_pdf", true, drawing =>
             {
                 RequireEditorClosed(drawing);
@@ -335,7 +338,8 @@ namespace OpenCAD2D.Mcp
                     full,
                     overwrite,
                     requests,
-                    defaultPlotStyle
+                    defaultPlotStyle,
+                    cancel
                 );
                 return new PublishResult
                 {
@@ -418,7 +422,8 @@ namespace OpenCAD2D.Mcp
             [Description(BackgroundText)] string background = null,
             [Description(TextText)] JsonElement? text = null,
             [Description(PlotPreviewText)] bool plot_preview = false,
-            [Description(PreviewStyleText)] string plot_style = null
+            [Description(PreviewStyleText)] string plot_style = null,
+            CancellationToken cancel = default
         ) => _session.Run("export_svg", true, drawing =>
             {
                 RenderRequest request = BuildRenderRequest(
@@ -434,7 +439,7 @@ namespace OpenCAD2D.Mcp
                     plot_style
                 );
                 string full = McpKit.Target(path, ".svg", overwrite, drawing.Path, false);
-                McpOutput.Svg(drawing, full, overwrite, request);
+                McpOutput.Svg(drawing, full, overwrite, request, cancel);
                 return new FileResult
                 {
                     Path = full,

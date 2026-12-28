@@ -3452,6 +3452,8 @@ namespace OpenCAD2D
             List<string> wblockSources = c.Session.HearsDeepClone ? entities?.Select(e => e.Handle).ToList() : null;
             bool fileWritten = false;
             bool cloned = false;
+            // What a save repairs, so that the file written has it too.
+            CadConstraints.RepairArms(c.Document);
             c.Session.RaiseWblockNotice();
             c.Session.RaiseDeepCloneBegins(wblockSources, true);
             c.Session.RaiseWblockBegins(request.Source, path, blockName, wblockHandles, basePoint);

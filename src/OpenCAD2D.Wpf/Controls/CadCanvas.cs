@@ -910,6 +910,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>The options the space shown is drawn with: <see cref="Options"/>, or for a layout where the drawer chose the colour round the paper or turned the paper off, a copy with that.</summary>
         private CanvasOptions RenderOptions => Options.ForSpace(Space);
 
+        /// <summary>Whether the object under the cursor glows, as SELECTIONEFFECT says; what a box dragged would take does not.</summary>
+        internal bool RolloverGlow { get; set; } = true;
+
         /// <summary>Gets or sets how much a notch of the wheel zooms: 1.2 by default, as AutoCAD's ZOOMFACTOR (Options › OpenCAD2D).</summary>
         public double WheelZoomFactor { get; set; } = 1.2;
 
@@ -3140,13 +3143,20 @@ namespace OpenCAD2D.Wpf
 
             try
             {
+                // Under a meter that Esc stops, as a program's cancel does: nothing is written then.
+                using (
+                    CadProgressMeter meter = ((CadCommandSession)sender)
+                        .Progress.Start("Writing " + Path.GetFileName(job.FileName), null, true)
+                        .MakeCurrent()
+                )
                 using (
                     SKBitmap picture = CadRasterWriter.Draw(
                         Document,
                         job.Space,
                         view,
                         Options.ForSpace(job.Space).WithoutPrintableArea(),
-                        job.Handles
+                        job.Handles,
+                        meter
                     )
                 )
                 {
@@ -3155,8 +3165,14 @@ namespace OpenCAD2D.Wpf
                         DrawGrid(picture, view, PixelScale, Document.Ucs.WorkingOf(job.Space), job.Space, null);
                     }
 
-                    CadSettingsFile.ReplacingBytes(job.FileName, CadRasterWriter.Encode(picture, job.Format));
+                    byte[] encoded = CadRasterWriter.Encode(picture, job.Format);
+                    meter.ThrowIfCancelled();
+                    CadSettingsFile.ReplacingBytes(job.FileName, encoded);
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                ((CadCommandSession)sender).Write("*Cancel*");
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -7344,6 +7360,10 @@ namespace OpenCAD2D.Wpf
         )
         {
             DxfViewport through = Through;
+
+            // The glow of the rollover is as wide on any monitor; a box or lasso dragged previews without it.
+            Options.RolloverGlow = RolloverGlow && !_boxing && _lasso == null;
+            Options.RolloverScale = (float)VisualTreeHelper.GetDpi(this).DpiScaleX;
 
             if (through == null)
             {

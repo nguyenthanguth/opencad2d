@@ -31,6 +31,19 @@ namespace OpenCAD2D.Mcp
             return trimmed;
         }
 
+        /// <summary>
+        /// Takes the name of a record an object is given, which the drawing has or the tool refuses: as
+        /// <see cref="RecordName"/>, but for a | between other letters, as the drawing's own x|zs has, which AutoCAD 2021's
+        /// entmake and entmod take.
+        /// </summary>
+        internal static string UsedName(string name, string what)
+        {
+            string trimmed = name?.Trim();
+            bool inside = trimmed?.Length > 2 && trimmed[0] != '|' && trimmed[trimmed.Length - 1] != '|';
+            RecordName(inside ? trimmed.Replace('|', '_') : trimmed, what);
+            return trimmed;
+        }
+
         /// <summary>Refuses newlines and other control characters in a single-line DXF string field.</summary>
         private static void CheckSingleLine(string value, string what)
         {

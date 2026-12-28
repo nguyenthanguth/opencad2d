@@ -974,10 +974,12 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-XBIND", "LA", "grid|NOPE");
             Assert.Equal("No matching Layer names found.", session.History.Last());
             Assert.False(session.IsRunning);
-            Run(session, "-XBIND", "S", "grid|*");
+            // The reference's text and dimension styles are records of the drawing, as AutoCAD 2021's are (its -XBIND S xs|*
+            // bound 7, xs|Standard among them): a name the reference has not is asked for.
+            Run(session, "-XBIND", "S", "grid|NOPE");
             Assert.Equal("No matching Style names found.", session.History.Last());
             Assert.False(session.IsRunning);
-            Run(session, "-XBIND", "D", "*");
+            Run(session, "-XBIND", "D", "grid|NOPE");
             Assert.Equal("No matching Dimstyle names found.", session.History.Last());
             Assert.False(session.IsRunning);
             Run(session, "-XBIND", "B", "NOPE");
@@ -1144,9 +1146,13 @@ namespace OpenCAD2D.UnitTest
 
             CadXbindReference grid = Assert.Single(asked.References);
             Assert.Equal("grid", grid.Name);
-            Assert.Equal(new[] { "Block", "Layer", "Linetype" }, grid.Definitions.Select(d => d.Key));
+            Assert.Equal(
+                new[] { "Block", "Dimstyle", "Layer", "Linetype", "Textstyle" },
+                grid.Definitions.Select(d => d.Key)
+            );
             Assert.Equal(new[] { "grid|TAG" }, grid.Definitions[0].Value);
-            Assert.Equal(new[] { "grid|AXIS", "grid|GRID" }, grid.Definitions[1].Value);
+            Assert.Equal(new[] { "grid|AXIS", "grid|GRID" }, grid.Definitions[2].Value);
+            Assert.Contains("grid|Standard", grid.Definitions[4].Value);
             Assert.True(document.Database.BlockTable.Has("grid$0$TAG"));
             Assert.True(document.Database.LayerTable.Has("grid$0$GRID"));
             Assert.Equal("1 Layer(s) bound.", session.History.Last());

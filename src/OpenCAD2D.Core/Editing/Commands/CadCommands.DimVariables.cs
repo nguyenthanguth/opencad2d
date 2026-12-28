@@ -215,8 +215,8 @@ namespace OpenCAD2D
                                 .Database.TextStyleTable.Select(r => r.Name)
                                 .FirstOrDefault(n => string.Equals(n, typed, StringComparison.OrdinalIgnoreCase));
 
-                            return found == null
-                                ? "Cannot find text style \"" + typed + "\"."
+                            return found == null ? "Cannot find text style \"" + typed + "\"."
+                                : c.Database.TextStyleTable[found].IsDependent ? RefuseInvalidValue(c, name)
                                 : DimChange(c, name, variable, found, d => d.TextStyleTable[found]);
                         }
                     );

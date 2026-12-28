@@ -81,6 +81,12 @@ namespace OpenCAD2D
         /// <summary>How many columns the lines stand in: 1 without columns.</summary>
         internal int ColumnCount { get; private set; }
 
+        /// <summary>
+        /// Whether a line of it is justified or distributed, or letters of it are set apart by tracking, which EXPLODE lays out
+        /// again (<see cref="Inputs.Exploding"/>).
+        /// </summary>
+        internal bool HasSpreadLines { get; private set; }
+
         /// <summary>The width of the widest line's ink, as AutoCAD's ActualWidth.</summary>
         internal double ActualWidth { get; private set; }
 
@@ -190,6 +196,14 @@ namespace OpenCAD2D
                     ColumnGutterWidth = text.ColumnGutterWidth;
                 }
             }
+
+            /// <summary>
+            /// Gets or sets whether the words are laid out for EXPLODE, which AutoCAD 2021 spreads nothing of: a tracked run
+            /// is one TEXT of its words, a justified line
+            /// stands as the attachment sets a line (left, centre or right), a distributed one in the middle. A layout so made
+            /// is not one to keep.
+            /// </summary>
+            internal bool Exploding { get; set; }
 
             /// <summary>Whether the words stand in columns: a kind of columns and a column width.</summary>
             internal bool HasColumns => ColumnType != DxfColumnType.NoColumns && ColumnWidth > 0.0;
@@ -455,6 +469,9 @@ namespace OpenCAD2D
             public double After;
             public char Mode;
             public double Factor = 1.0;
+
+            // A code after x was read: AutoCAD 2021 reads the codes of later paragraphs in heights too, x or none.
+            public bool InHeights;
             public List<KeyValuePair<double, char>> Tabs = new List<KeyValuePair<double, char>>();
 
             public Format Copy()
@@ -498,6 +515,7 @@ namespace OpenCAD2D
             private readonly double _width;
             private readonly bool _columns;
             private readonly bool _editing;
+            private readonly bool _exploding;
             private readonly List<Line> _lines = new List<Line>();
             private readonly List<int> _paragraphPlace = new List<int>();
             private readonly List<int> _paragraphLine = new List<int>();
@@ -519,6 +537,7 @@ namespace OpenCAD2D
                 _styleOblique = text.StyleOblique;
                 _h = text.TextHeight;
                 _columns = text.HasColumns;
+                _exploding = text.Exploding;
 
                 // AutoCAD 2021 wraps nothing at a width of at most a tenth of the height, as at none (a width of 1 at a height
                 // of 10; 1.0000001 wraps).
@@ -579,7 +598,7 @@ namespace OpenCAD2D
 
                 foreach (Line line in _lines)
                 {
-                    Align(line, box);
+                    Align(line, box, across);
                 }
 
                 Place(box, across, down);
@@ -598,7 +617,8 @@ namespace OpenCAD2D
                 foreach (string value in CadMTextParagraphFormat.Groups(codes))
                 {
                     bool times = value.StartsWith("x", StringComparison.Ordinal);
-                    double unit = times ? _h : 1.0;
+                    format.InHeights |= times;
+                    double unit = format.InHeights ? _h : 1.0;
                     bool tabs = false;
 
                     // A decimal stop on a comma is written D, before its place, so the items are not split at that comma.
@@ -1644,14 +1664,19 @@ namespace OpenCAD2D
             }
 
             /// <summary>Sets a line across its box, as its paragraph is aligned.</summary>
-            private void Align(Line line, double box)
+            private void Align(Line line, double box, int across)
             {
                 // Where the indents push a line's start past the right edge, AutoCAD 2021 justifies it to where it starts: 20 wide
                 // and 2 high, \pxi6,l3,r3,qr; ends its word at 18, not at 14.
                 double right = Math.Max(box - line.Format.Right, line.Left);
                 double spare = right - line.InkRight;
+                _layout.HasSpreadLines |= line.Align == 'j' || line.Align == 'd';
+                char align =
+                    !_exploding || (line.Align != 'j' && line.Align != 'd') ? line.Align
+                    : line.Align == 'd' && !line.HasTab ? 'c'
+                    : "lcr"[across];
 
-                switch (line.Align)
+                switch (align)
                 {
                     case 'c':
                         line.Shift = spare / 2.0;
@@ -2259,7 +2284,9 @@ namespace OpenCAD2D
                     }
 
                     double ay = y + Rise(a, lineHigh);
-                    bool apart = a.Spread != 0.0 || a.Track != 1.0;
+                    // AutoCAD 2021 explodes a tracked run, "{\T1.6;a m}", into one TEXT "a m".
+                    _layout.HasSpreadLines |= a.Track != 1.0;
+                    bool apart = a.Spread != 0.0 || (a.Track != 1.0 && !_exploding);
                     int spreadCount = isLastDistributed ? Math.Max(0, a.Letters - 1) : a.Letters;
                     double end = ax + a.Advance + (spreadCount * a.Spread);
 

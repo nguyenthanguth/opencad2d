@@ -396,12 +396,11 @@ namespace OpenCAD2D
 
             // A style of an external reference goes in no file of objects, not as the current one either: the file's name
             // for it would be refused, by AutoCAD in a DXF.
-            // Nor one of the drawing's own with a | as the current one: the library makes no such name current.
-            if (current != null && IsOfReference(current))
+            if (current != null && source.DimStyleTable.Has(current) && source.DimStyleTable[current].IsDependent)
             {
                 current = source.DimStyleTable.Has("Standard")
                     ? "Standard"
-                    : source.DimStyleTable.Select(s => s.Name).FirstOrDefault(n => !IsOfReference(n));
+                    : source.DimStyleTable.FirstOrDefault(s => !s.IsDependent)?.Name;
             }
 
             if (current != null)

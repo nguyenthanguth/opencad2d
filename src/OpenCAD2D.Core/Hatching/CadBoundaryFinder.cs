@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Threading.Tasks;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -179,9 +181,29 @@ namespace OpenCAD2D
             // already-computed pairwise Cuts and only cut newly added INSERT/curve raws against plainRaws and each other.
             double expand = gap > tol ? 2.0 * gap + pixel + tol : tol;
             bool hasDeferred = deferredInserts.Count > 0 || curves.Count > 0;
-            bool runPass1 = !hasDeferred || PlainRawsMayEnclose(plainRaws, point, expand);
             List<Cycle> cycles = null;
             Cycle outer = null;
+            bool exact = false;
+
+            // A crowded drawing is not traced whole where it need not be: a point on no face has a way out of the drawing
+            // and is told so at once, and a face is looked for in the objects round the point.
+            if (gap <= tol && !scene.Traced && Crowded(scene))
+            {
+                if (scene.Way.LeadsOut(point))
+                {
+                    return null;
+                }
+
+                outer = NearFace(scene, point, textEntities, out cycles);
+                exact = outer != null;
+
+                if (!exact && scene.FineWay.LeadsOut(point))
+                {
+                    return null;
+                }
+            }
+
+            bool runPass1 = !exact && (!hasDeferred || PlainRawsMayEnclose(plainRaws, point, expand));
             bool pass1AlongX = true;
             bool outerFromCurve = false;
 
@@ -336,7 +358,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (hasDeferred && !outerFromCurve)
+            if (hasDeferred && !outerFromCurve && !exact)
             {
                 if (outer != null)
                 {
@@ -5294,6 +5316,9 @@ namespace OpenCAD2D
             }
         }
 
+        // From this many curves their crossings are found on every core at once: each curve's are its own.
+        private const int ParallelCurves = 64;
+
         /// <summary>
         /// Emits chord <see cref="Raw"/> segments for each analytic curve, using <see cref="PieceBoxes"/> to intersect
         /// each curve only with plain edges and other curves whose bounding boxes meet its box (avoiding O(curves * (raws + curves))).
@@ -5303,90 +5328,40 @@ namespace OpenCAD2D
             int plainCount = raws.Count;
             PieceBoxes plainBoxes = curves.Count > 8 ? BuildRawBoxes(raws, plainCount, tol) : null;
             PieceBoxes curveBoxes = curves.Count > 8 ? BuildCurveBoxes(curves, tol) : null;
-            var nearPlain = new List<int>(16);
-            var nearCurves = new List<int>(8);
-            var parameters = new List<double>(CurvePoints + 16);
+            var cuts = new List<double>[curves.Count];
+
+            // By the block, so that Esc is asked for between two on the thread that may ask the host.
+            for (int start = 0; start < curves.Count; start += ParallelCurves)
+            {
+                CadProgressMeter.Current?.ThrowIfCancelled();
+                int end = Math.Min(start + ParallelCurves, curves.Count);
+
+                if (curves.Count < ParallelCurves)
+                {
+                    for (int i = start; i < end; i++)
+                    {
+                        cuts[i] = CutsOf(i);
+                    }
+
+                    continue;
+                }
+
+                try
+                {
+                    Parallel.For(start, end, i => cuts[i] = CutsOf(i));
+                }
+                catch (AggregateException e)
+                {
+                    ExceptionDispatchInfo.Capture(e.InnerExceptions[0]).Throw();
+                }
+            }
 
             for (int ci = 0; ci < curves.Count; ci++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 CurveSource curve = curves[ci];
-                double qMinX = curve.MinX - tol;
-                double qMaxX = curve.MaxX + tol;
-                double qMinY = curve.MinY - tol;
-                double qMaxY = curve.MaxY + tol;
-
+                List<double> parameters = cuts[ci];
                 int chords = ChordsOf(curve);
-                nearPlain.Clear();
-
-                if (plainBoxes != null)
-                {
-                    plainBoxes.Near(qMinX, qMaxX, qMinY, qMaxY, nearPlain);
-                }
-                else
-                {
-                    for (int i = 0; i < plainCount; i++)
-                    {
-                        Raw r = raws[i];
-
-                        if (r.MaxX >= qMinX && r.MinX <= qMaxX && r.MaxY >= qMinY && r.MinY <= qMaxY)
-                        {
-                            nearPlain.Add(i);
-                        }
-                    }
-                }
-
-                nearCurves.Clear();
-
-                if (curveBoxes != null)
-                {
-                    curveBoxes.Near(qMinX, qMaxX, qMinY, qMaxY, nearCurves);
-                }
-                else if (curves.Count > 1)
-                {
-                    for (int cj = 0; cj < curves.Count; cj++)
-                    {
-                        if (cj == ci)
-                        {
-                            continue;
-                        }
-
-                        CurveSource other = curves[cj];
-
-                        if (other.MaxX >= qMinX && other.MinX <= qMaxX && other.MaxY >= qMinY && other.MinY <= qMaxY)
-                        {
-                            nearCurves.Add(cj);
-                        }
-                    }
-                }
-
-                bool hasOtherCurve = nearCurves.Count > 1 || (nearCurves.Count == 1 && nearCurves[0] != ci);
-
-                parameters.Clear();
-
-                for (int k = 0; k <= chords; k++)
-                {
-                    parameters.Add((double)k / chords);
-                }
-
-                for (int i = 0; i < nearPlain.Count; i++)
-                {
-                    curve.AddIntersections(raws[nearPlain[i]].Edge, tolerance, parameters);
-                }
-
-                for (int i = 0; hasOtherCurve && i < nearCurves.Count; i++)
-                {
-                    int cj = nearCurves[i];
-
-                    if (cj != ci)
-                    {
-                        curve.AddIntersections(curves[cj], tolerance, parameters);
-                    }
-                }
-
-                if (curve.Spline2 != null)
-                {
-                    AddSelfCrossings(curve.Spline2, tol, parameters);
-                }
 
                 if (parameters.Count == chords + 1)
                 {
@@ -5433,6 +5408,91 @@ namespace OpenCAD2D
                 {
                     raws.Add(new Raw(prevPt, curve.PointAt(1.0), 0.0, curve.Handle, curve, prevU, 1.0));
                 }
+            }
+
+            // Where one curve is cut: its chords' ends, and where it crosses the edges, the curves and itself.
+            List<double> CutsOf(int ci)
+            {
+                CurveSource curve = curves[ci];
+                double qMinX = curve.MinX - tol;
+                double qMaxX = curve.MaxX + tol;
+                double qMinY = curve.MinY - tol;
+                double qMaxY = curve.MaxY + tol;
+
+                int chords = ChordsOf(curve);
+                var nearPlain = new List<int>(16);
+
+                if (plainBoxes != null)
+                {
+                    plainBoxes.Near(qMinX, qMaxX, qMinY, qMaxY, nearPlain);
+                }
+                else
+                {
+                    for (int i = 0; i < plainCount; i++)
+                    {
+                        Raw r = raws[i];
+
+                        if (r.MaxX >= qMinX && r.MinX <= qMaxX && r.MaxY >= qMinY && r.MinY <= qMaxY)
+                        {
+                            nearPlain.Add(i);
+                        }
+                    }
+                }
+
+                var nearCurves = new List<int>(8);
+
+                if (curveBoxes != null)
+                {
+                    curveBoxes.Near(qMinX, qMaxX, qMinY, qMaxY, nearCurves);
+                }
+                else if (curves.Count > 1)
+                {
+                    for (int cj = 0; cj < curves.Count; cj++)
+                    {
+                        if (cj == ci)
+                        {
+                            continue;
+                        }
+
+                        CurveSource other = curves[cj];
+
+                        if (other.MaxX >= qMinX && other.MinX <= qMaxX && other.MaxY >= qMinY && other.MinY <= qMaxY)
+                        {
+                            nearCurves.Add(cj);
+                        }
+                    }
+                }
+
+                bool hasOtherCurve = nearCurves.Count > 1 || (nearCurves.Count == 1 && nearCurves[0] != ci);
+
+                var parameters = new List<double>(CurvePoints + 16);
+
+                for (int k = 0; k <= chords; k++)
+                {
+                    parameters.Add((double)k / chords);
+                }
+
+                for (int i = 0; i < nearPlain.Count; i++)
+                {
+                    curve.AddIntersections(raws[nearPlain[i]].Edge, tolerance, parameters);
+                }
+
+                for (int i = 0; hasOtherCurve && i < nearCurves.Count; i++)
+                {
+                    int cj = nearCurves[i];
+
+                    if (cj != ci)
+                    {
+                        curve.AddIntersections(curves[cj], tolerance, parameters);
+                    }
+                }
+
+                if (curve.Spline2 != null)
+                {
+                    AddSelfCrossings(curve.Spline2, tol, parameters);
+                }
+
+                return parameters;
             }
         }
 

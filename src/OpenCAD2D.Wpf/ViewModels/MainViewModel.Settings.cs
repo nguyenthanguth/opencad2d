@@ -415,6 +415,7 @@ namespace OpenCAD2D.Wpf
                 "PICKDRAG",
                 "PREVIEWFILTER",
                 "PROPOBJLIMIT",
+                "SELECTIONEFFECT",
                 "TRACKPATH",
                 "XDWGFADECTL",
             },

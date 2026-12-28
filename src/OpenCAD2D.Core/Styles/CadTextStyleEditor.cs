@@ -292,6 +292,11 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The style " + style.Name + " is of shapes, and cannot be current.");
             }
 
+            if (style.IsDependent)
+            {
+                return CadEditResult.Refuse("Invalid text style name.");
+            }
+
             string set = style.Name;
             string old = Current(document.Database);
 
@@ -563,7 +568,10 @@ namespace OpenCAD2D
             return false;
         }
 
-        /// <summary>Gets the styles of a drawing that are of letters, not shapes, in the order of the table.</summary>
+        /// <summary>
+        /// Gets the styles of a drawing that are of letters, not shapes, and none of an external reference's, in the order of
+        /// the table: those AutoCAD's lists offer.
+        /// </summary>
         /// <param name="database">The drawing.</param>
         /// <returns>The styles.</returns>
         public static IReadOnlyList<DxfTextStyleTableRecord> Styles(DxfDatabase database)
@@ -572,7 +580,7 @@ namespace OpenCAD2D
 
             foreach (DxfTextStyleTableRecord style in database.TextStyleTable)
             {
-                if (!style.IsShapeFile && !string.IsNullOrEmpty(style.Name))
+                if (!style.IsShapeFile && !style.IsDependent && !string.IsNullOrEmpty(style.Name))
                 {
                     styles.Add(style);
                 }

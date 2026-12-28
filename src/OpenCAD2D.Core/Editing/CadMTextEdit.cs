@@ -140,6 +140,14 @@ namespace OpenCAD2D
         {
             CadMTextLayout layout = LayoutOf(text);
 
+            // AutoCAD 2021 spreads no line of what it explodes: such a layout is laid out again, and not kept.
+            if (layout != null && layout.HasSpreadLines)
+            {
+                DxfDatabase database = text.Item.File.Database;
+                layout = CadDocument.Showing(database)?.ExplodingLayoutOf(text)
+                    ?? new DisplayBuilder(database).LayoutOf(text, null, false, true);
+            }
+
             if (layout == null || layout.Pieces.Count == 0)
             {
                 return null;
@@ -173,9 +181,14 @@ namespace OpenCAD2D
             string style = text.TextStyleName;
             double turn = text.Rotation;
 
+            // A line of spaces alone is no TEXT, as AutoCAD 2021 makes none of "iiii \P \P aa"'s middle one.
+            var written = new HashSet<int>(
+                layout.Pieces.Where(p => !string.IsNullOrWhiteSpace(p.Text)).Select(p => p.Line)
+            );
+
             foreach (CadMTextLayout.Piece piece in layout.Pieces)
             {
-                if (string.IsNullOrEmpty(piece.Text))
+                if (string.IsNullOrEmpty(piece.Text) || !written.Contains(piece.Line))
                 {
                     continue;
                 }

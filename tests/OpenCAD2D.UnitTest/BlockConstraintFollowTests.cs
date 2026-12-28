@@ -571,8 +571,27 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(75.0, Block(document).ConstraintParameters.Single().Distance, 6);
         }
 
+        // AutoCAD 2021 takes a distance below nought without a word and leaves the parameter as it was (C47).
+        [Fact]
+        public void ADistanceBelowNought_LeavesABlockReferenceAsItWas()
+        {
+            CadCommandSession session = Plate(false, out CadDocument document);
+            Run(session, "BSAVE");
+            Run(session, "BCLOSE");
+            Run(session, "-INSERT", "PLATE", "500,0", "1", "1", "0");
+            DxfBlockReference reference = document.Database.ModelSpace.OfType<DxfBlockReference>().Single();
+
+            CadEditResult set = CadDynamicBlocks.SetProperty(document, new[] { reference.Handle }, "Width", "-5");
+
+            Assert.True(set.Succeeded, set.Message);
+            Assert.Equal(
+                100.0,
+                (double)reference.DynamicBlockReferencePropertyCollection.Single(p => p.PropertyName == "Width").Value,
+                6
+            );
+        }
+
         [Theory]
-        [InlineData("-5", "above nought")]
         [InlineData("abc", "must be a number")]
         public void AValueABlockReferenceCannotTake_IsRefusedInTheAppsWords(string value, string words)
         {
