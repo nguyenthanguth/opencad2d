@@ -34,10 +34,21 @@ namespace OpenCAD2D.Mcp.UnitTest
             var told = new ConcurrentQueue<float>();
 
             await using McpHarness harness = await McpHarness.StartAsync(new McpOptions());
+
+            // Heard for as long as the client lives: a call's own listener ends with its answer, which can overtake the
+            // progress of a recovery of some milliseconds.
+            await using IAsyncDisposable heard = harness.Client.RegisterNotificationHandler(
+                NotificationMethods.ProgressNotification,
+                (notification, _) =>
+                {
+                    told.Enqueue(notification.Params["progress"].GetValue<float>());
+                    return default;
+                }
+            );
             CallToolResult result = await harness.Client.CallToolAsync(
                 "open_drawing",
                 new System.Collections.Generic.Dictionary<string, object> { ["path"] = path, ["recover"] = true },
-                new Progress<ProgressNotificationValue>(v => told.Enqueue(v.Progress))
+                new Progress<ProgressNotificationValue>()
             );
 
             Assert.False(result.IsError == true);
