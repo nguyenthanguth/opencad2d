@@ -607,6 +607,39 @@ public enum OpenCAD2D.DatabaseServices.EraseFlags : int
     ZeroLengthCurve = 1
     EmptyText = 2
     AllEmptyObj = -1
+public struct OpenCAD2D.DatabaseServices.Extents2d : System.IFormattable
+    public bool Equals(object obj)
+    public Extents2d(OpenCAD2D.Geometry.Point2d minimum, OpenCAD2D.Geometry.Point2d maximum)
+    public Extents2d(double minX, double minY, double maxX, double maxY)
+    public int GetHashCode()
+    public bool IsEqualTo(OpenCAD2D.DatabaseServices.Extents2d a)
+    public bool IsEqualTo(OpenCAD2D.DatabaseServices.Extents2d a, OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.Point2d MaxPoint { get; }
+    public OpenCAD2D.Geometry.Point2d MinPoint { get; }
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
+    public string ToString(string format, System.IFormatProvider provider)
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.Extents2d a, OpenCAD2D.DatabaseServices.Extents2d b)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.Extents2d a, OpenCAD2D.DatabaseServices.Extents2d b)
+public struct OpenCAD2D.DatabaseServices.Extents3d : System.IFormattable
+    public void AddExtents(OpenCAD2D.DatabaseServices.Extents3d source)
+    public void AddPoint(OpenCAD2D.Geometry.Point3d pt)
+    public bool Equals(object obj)
+    public void ExpandBy(OpenCAD2D.Geometry.Vector3d vector)
+    public Extents3d()
+    public Extents3d(OpenCAD2D.Geometry.Point3d min, OpenCAD2D.Geometry.Point3d max)
+    public int GetHashCode()
+    public bool IsEqualTo(OpenCAD2D.DatabaseServices.Extents3d a)
+    public bool IsEqualTo(OpenCAD2D.DatabaseServices.Extents3d a, OpenCAD2D.Geometry.Tolerance tolerance)
+    public OpenCAD2D.Geometry.Point3d MaxPoint { get; }
+    public OpenCAD2D.Geometry.Point3d MinPoint { get; }
+    public void Set(OpenCAD2D.Geometry.Point3d min, OpenCAD2D.Geometry.Point3d max)
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
+    public string ToString(string format, System.IFormatProvider provider)
+    public void TransformBy(OpenCAD2D.Geometry.Matrix3d mat)
+    public static bool op_Equality(OpenCAD2D.DatabaseServices.Extents3d a, OpenCAD2D.DatabaseServices.Extents3d b)
+    public static bool op_Inequality(OpenCAD2D.DatabaseServices.Extents3d a, OpenCAD2D.DatabaseServices.Extents3d b)
 [Flags]
 public enum OpenCAD2D.DatabaseServices.FieldCodeFlags : int
     FieldCode = 1
@@ -817,10 +850,10 @@ public enum OpenCAD2D.DatabaseServices.GsMarkType : int
     ToleranceMark = 15003
 public readonly struct OpenCAD2D.DatabaseServices.Handle : System.IEquatable<OpenCAD2D.DatabaseServices.Handle>
     public bool Equals(OpenCAD2D.DatabaseServices.Handle other)
-    public virtual bool Equals(object obj)
-    public virtual int GetHashCode()
+    public bool Equals(object obj)
+    public int GetHashCode()
     public Handle(long value)
-    public virtual string ToString()
+    public string ToString()
     public long Value { get; }
     public static bool op_Equality(OpenCAD2D.DatabaseServices.Handle a, OpenCAD2D.DatabaseServices.Handle b)
     public static bool op_Inequality(OpenCAD2D.DatabaseServices.Handle a, OpenCAD2D.DatabaseServices.Handle b)
@@ -1185,8 +1218,8 @@ public readonly struct OpenCAD2D.DatabaseServices.ObjectId : System.IComparable<
     public int CompareTo(OpenCAD2D.DatabaseServices.ObjectId other)
     public OpenCAD2D.DatabaseServices.Database Database { get; }
     public bool Equals(OpenCAD2D.DatabaseServices.ObjectId other)
-    public virtual bool Equals(object obj)
-    public virtual int GetHashCode()
+    public bool Equals(object obj)
+    public int GetHashCode()
     public OpenCAD2D.DatabaseServices.DBObject GetObject(OpenCAD2D.DatabaseServices.OpenMode mode)
     public OpenCAD2D.DatabaseServices.DBObject GetObject(OpenCAD2D.DatabaseServices.OpenMode mode, bool openErased)
     public OpenCAD2D.DatabaseServices.DBObject GetObject(OpenCAD2D.DatabaseServices.OpenMode mode, bool openErased, bool forceOpenOnLockedLayer)
@@ -1199,7 +1232,7 @@ public readonly struct OpenCAD2D.DatabaseServices.ObjectId : System.IComparable<
     public OpenCAD2D.DatabaseServices.DBObject Open(OpenCAD2D.DatabaseServices.OpenMode mode)
     public OpenCAD2D.DatabaseServices.DBObject Open(OpenCAD2D.DatabaseServices.OpenMode mode, bool openErased)
     public OpenCAD2D.DatabaseServices.DBObject Open(OpenCAD2D.DatabaseServices.OpenMode mode, bool openErased, bool forceOpenOnLockedLayer)
-    public virtual string ToString()
+    public string ToString()
     public static bool op_Equality(OpenCAD2D.DatabaseServices.ObjectId a, OpenCAD2D.DatabaseServices.ObjectId b)
     public static bool op_GreaterThan(OpenCAD2D.DatabaseServices.ObjectId value1, OpenCAD2D.DatabaseServices.ObjectId value2)
     public static bool op_Inequality(OpenCAD2D.DatabaseServices.ObjectId a, OpenCAD2D.DatabaseServices.ObjectId b)

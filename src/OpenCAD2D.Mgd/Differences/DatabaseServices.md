@@ -15,6 +15,7 @@
 | `DatabaseServices.DBText` | `Justify`, `AlignmentPoint`, `Oblique`, `Thickness`, `TextStyleId`; a block filled before it is added to the block table | M09 |
 | `DatabaseServices.SymbolTable`, `DatabaseServices.SymbolTableRecord`, `DatabaseServices.BlockTable`, `DatabaseServices.BlockTableRecord`, `DatabaseServices.LayerTable`, `DatabaseServices.LayerTableRecord`, `DatabaseServices.SymbolTableEnumerator`, `DatabaseServices.BlockTableRecordEnumerator` | the other tables and records, dictionaries, layouts, viewports; `LayoutId`, `IncludingErased`, the base `DisposableWrapper` of the walkers and the other members not made | M10 |
 | `DatabaseServices.HostApplicationServices`, `DatabaseServices.ObjectId`, `DatabaseServices.Handle`, `DatabaseServices.Transaction`, `DatabaseServices.TransactionManager`, `DatabaseServices.OpenCloseTransaction` | the members not made, the bases `RXObject` and `DisposableWrapper`; an `OpenCloseTransaction` has what it has from `Transaction` and no constructor of its own | M07 |
+| `DatabaseServices.Extents3d.AddBlockExtents` | the box of a block's entities | M07 |
 
 ## Differs
 

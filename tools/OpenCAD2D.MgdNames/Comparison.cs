@@ -307,7 +307,11 @@ namespace OpenCAD2D.MgdNames
                 Missing("interface " + parent);
             }
 
-            foreach (string parent in ours.Interfaces.Except(theirs.Interfaces, StringComparer.Ordinal))
+            // C++/CLI writes IList alone, C# the two it stands on with it: to a tool they are the same.
+            IEnumerable<string> implied = theirs.Interfaces.Contains("System.Collections.IList")
+                ? new[] { "System.Collections.ICollection", "System.Collections.IEnumerable" }
+                : Array.Empty<string>();
+            foreach (string parent in ours.Interfaces.Except(theirs.Interfaces.Concat(implied), StringComparer.Ordinal))
             {
                 Differs("interface " + parent + " AutoCAD has not");
             }

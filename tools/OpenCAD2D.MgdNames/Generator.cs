@@ -8,7 +8,8 @@ namespace OpenCAD2D.MgdNames
 {
     /// <summary>
     /// Writes the C# of src/OpenCAD2D.Mgd/Generated from the tables of src/OpenCAD2D.Mgd/Tables: one file of enums for each
-    /// namespace, the plain wrappers of Wrappers.tsv and the classes of Classes.tsv. The same tables give the same text, so that a test can say a file
+    /// namespace, the lists of Collections.tsv, the plain wrappers of Wrappers.tsv and the classes of Classes.tsv. The same
+    /// tables give the same text, so that a test can say a file
     /// was not made again.
     /// </summary>
     public static class Generator
@@ -47,6 +48,12 @@ namespace OpenCAD2D.MgdNames
             {
                 string space = Path.GetFileNameWithoutExtension(path);
                 files[space + ".Enums.g.cs"] = EnumFile(space, path);
+            }
+
+            string collections = Path.Combine(library, "Tables", "Collections.tsv");
+            if (File.Exists(collections))
+            {
+                files["OpenCAD2D.Geometry.Collections.g.cs"] = Collections.File(collections);
             }
 
             string wrappers = Path.Combine(library, "Tables", "Wrappers.tsv");

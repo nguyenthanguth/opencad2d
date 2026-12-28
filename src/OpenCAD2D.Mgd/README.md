@@ -22,6 +22,7 @@ is otherwise, is in the files of [Differences](Differences), one a namespace.
 | `Tables/Wrappers.tsv` | the plain members of the wrappers | hand |
 | `Tables/Classes.tsv` | each class of the library: our wrapper, RXClass name, DXF name, parent | hand |
 | `Differences/<namespace>.md` | what is not there yet and what is otherwise | hand |
+| `Tables/Collections.tsv` | the lists of Geometry that are alike but for what they hold | hand |
 | `Generated/*.g.cs` | the C# of the tables | `OpenCAD2D.MgdNames generate` |
 | the folders named after the namespaces | what is not plain | hand |
 
