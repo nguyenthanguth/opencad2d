@@ -600,8 +600,8 @@ namespace OpenCAD2D.Wpf
                 ((document.Database.SortEnts & 32) != 0) != ((document.Database.SortEnts & 16) != 0);
             DisplayList2 display =
                 settings.EffectivePlotTransparency || plotOrderDiffers
-                    ? document.GetPlotDisplay(space, settings.EffectivePlotTransparency, plotModels)
-                    : document.GetDisplay(space);
+                    ? document.GetPlotDisplay(space, settings.EffectivePlotTransparency, plotModels, Stop)
+                    : document.GetDisplayUnder(space, Stop);
             canvas.Save();
 
             try

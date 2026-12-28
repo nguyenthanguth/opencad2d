@@ -20,6 +20,8 @@ namespace OpenCAD2D.Remote.UnitTest
 
             public ManualResetEventSlim Gone { get; set; }
 
+            public ManualResetEventSlim Asked { get; } = new ManualResetEventSlim();
+
             public ManualResetEventSlim Done { get; } = new ManualResetEventSlim();
 
             public void Invoke(Action action)
@@ -32,6 +34,7 @@ namespace OpenCAD2D.Remote.UnitTest
                     return;
                 }
 
+                Asked.Set();
                 Assert.True(gone.Wait(TimeSpan.FromSeconds(30)));
 
                 try
@@ -82,6 +85,9 @@ namespace OpenCAD2D.Remote.UnitTest
                     }
 
                     RemoteFrames.Write(pipe, request);
+
+                    // A client gone before the server took it is passed over, its request never read: no work to stop.
+                    Assert.True(dispatcher.Asked.Wait(TimeSpan.FromSeconds(60)));
                 }
 
                 gone.Set();

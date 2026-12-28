@@ -1284,15 +1284,20 @@ namespace OpenCAD2D
                 return dropped;
             }
 
-            // An object erased takes its constraints with it, and the dimensions of the dimensional ones.
+            // An object erased takes its constraints with it, and the dimensions of the dimensional ones; the command line
+            // says how many went, as AutoCAD 2021's does.
+            int held = work.Set.Geometric.Count + work.Set.Dimensional.Count;
+
             foreach (string handle in erased)
             {
                 taken |= RemoveOn(work, handle, followed);
             }
 
+            dropped = held - work.Set.Geometric.Count - work.Set.Dimensional.Count;
+
             if (cut != null)
             {
-                dropped = DropCut(work, cut, followed);
+                dropped += DropCut(work, cut, followed);
                 taken |= dropped > 0;
             }
 
@@ -1856,10 +1861,19 @@ namespace OpenCAD2D
                     {
                         result = Solve(work, pinned, null, pinnedVars, keep: CadKeep.Shapes, edited: part);
 
+                        // A figure too large to be solved with the rounding that keeps a smaller one from moving what was
+                        // placed (see CadConstraintSolver.Sparse.cs) may find an answer that does; it is none, as a smaller
+                        // figure finds none.
+                        bool carriedOff = result.Succeeded && result.Exact && MovesPlaced(work, result, pinnedVars);
+
                         // Where what was edited must give way to what is held, the heaviest weights may leave no answer.
-                        if (!result.Succeeded && givesWay)
+                        if (givesWay && (carriedOff || !result.Succeeded))
                         {
                             result = SolveMildly(work, pinned, pinnedVars);
+                        }
+                        else if (carriedOff)
+                        {
+                            result = null;
                         }
                     }
                 }
@@ -1884,6 +1898,12 @@ namespace OpenCAD2D
 
             return result;
         }
+
+        private static bool MovesPlaced(Work work, CadSolveResult result, Dictionary<string, HashSet<int>> placed) =>
+            placed.Any(of =>
+                result.Values.TryGetValue(of.Key, out double[] values)
+                && of.Value.Any(i => CadConstraintShapes.Differs(work.Shapes[of.Key].Values[i], values[i]))
+            );
 
         // Whether an object was moved bodily: every point its constraints held by the same step, no radius or bulge changed.
         private static bool TryTranslation(CadShape shape, Dictionary<int, double> cached, out double dx, out double dy)

@@ -61,6 +61,7 @@ namespace OpenCAD2D
                     || resized
                         && g.Kind == CadGeoKind.EqualLength
                         && g.Refs.Exists(r => string.Equals(r.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                        && !StillEqual(work, g.Refs)
                 );
 
                 foreach (CadDimConstraint constraint in work.Set.Dimensional.Where(d => d.Refs.Exists(Gone)).ToList())
@@ -73,6 +74,17 @@ namespace OpenCAD2D
         }
 
         private static int Count(CadConstraintSet set) => set.Geometric.Count + set.Dimensional.Count;
+
+        // Whether two lines or segments made equal are of one length still: AutoCAD 2021 keeps the constraint through a cut
+        // that leaves them so, as a corner of two equal sides chamfered 10 and 10 does.
+        private static bool StillEqual(Work work, IReadOnlyList<CadRef> refs) =>
+            refs.Count == 2
+            && work.Take(refs[0].Handle)
+            && work.Take(refs[1].Handle)
+            && !CadConstraintShapes.Differs(
+                LengthOf(work.Shapes[refs[0].Handle], Math.Max(0, refs[0].Segment)),
+                LengthOf(work.Shapes[refs[1].Handle], Math.Max(0, refs[1].Segment))
+            );
 
         // An object as it was before the edit, by the numbers its constraint group still holds.
         private static CadShape WasOf(CadShape shape, IReadOnlyDictionary<int, double> cached)
@@ -304,7 +316,9 @@ namespace OpenCAD2D
 
                 if (
                     refs.Contains(null)
-                    || g.Kind == CadGeoKind.EqualLength && g.Refs.Where((r, i) => Resized(r, refs[i])).Any()
+                    || g.Kind == CadGeoKind.EqualLength
+                        && g.Refs.Where((r, i) => Resized(r, refs[i])).Any()
+                        && !StillEqual(work, refs)
                 )
                 {
                     work.Set.Geometric.Remove(g);

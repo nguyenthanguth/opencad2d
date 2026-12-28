@@ -66,6 +66,7 @@ namespace OpenCAD2D
                     stop,
                     out report
                 );
+                CadHookRepair.Apply(database, openPath);
                 lost = CadReadLoss.Sentences(database, report);
             }
             else

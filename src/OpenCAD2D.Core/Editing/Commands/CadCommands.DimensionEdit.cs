@@ -1125,6 +1125,10 @@ namespace OpenCAD2D
                                     OnLine(P2(diametric.FarChordPoint), P2(diametric.ChordPoint), at)
                                 );
                     break;
+                case DxfArcDimension length:
+                    length.ArcPoint = ArcLengthPointByWords(length, at, false);
+                    DragWords(dimension, at);
+                    return;
                 case DxfPoint3AngularDimension three:
                     three.ArcPoint = ArcPointByWords(dimension, three.ArcPoint, at, false);
                     DragWords(dimension, at);

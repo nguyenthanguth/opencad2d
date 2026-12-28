@@ -598,6 +598,12 @@ ByLayer going over the style's, and in a turned UCS are laid out along its axes.
 linetype where its style names none for a line, and its arrowheads and words the dimension's lineweight. Level words
 DIMTEDIT puts on a slanting line under DIMTAD 2 or 3 and DIMTMOVE 0 stand out from the point given by half the reach of
 their box across the line: "30" on a line at 30 degrees 2.85 out. Two lines (`\X`) stay on the point.
+STRETCH of a jogged radius's chord point alone turns the radius about its centre, the words a tenth of the way in, as the
+grip does; a window holding two of its points moves the dimension whole. After PEDIT Spline a dimension tied to corner k
+of a polyline measures from point k - 1 of the curve, the first corner from its start; of a 3D polyline only the ties of
+the first vertex stay (a closed one takes the others to the start of the curve). Decurve gives the corners back. A dimension
+AutoCAD tied to a POLYLINE drawn as one (PLINETYPE 0) follows the vertex it names instead: moved, stretched or edited
+vertex by vertex it goes along, and PEDIT Spline keeps only the ties of the first vertex.
 
 A block that inserts itself, directly or through other blocks, is told under `Auditing Blocks`, before ` 2       Blocks audited`, as AutoCAD 2021's console tells it (measured in accoreconsole): `Blocks are self referencing`, then a line `Block "A" references block "B"` for each step of the path walked, and with `Yes` `The reference to block "B" from block "A" will be deleted` (the block the closing INSERT stands in first, then the block it places). Each block of the table is walked along its INSERTs in order. Answering No, a walk stops at the first loop it meets, so each block that reaches a loop gives one error: `A` and `B` inserting each other give 2 (`A, B, A` and `B, A, B`), and `D` inserting `A`, which inserts itself, gives 2 (`A, A` and `D, A, A`). Answering Yes, the INSERT that closes a loop is replaced by a text `Circular block ref "A"` 2.5 high at the origin (its handle, layer, colour, linetype, lineweight and extended data kept, as AutoCAD 2021 leaves them (measured); its attributes and a MINSERT's array go) and the walk goes on, so the same two blocks give `Total errors found 1 fixed 1` and `D` none. An anonymous block is named without its number (`*U` for `*U12`). The replacement is one undo step, `AUDIT`. AutoCAD 2021's console RECOVER leaves the loops as they are, in a DXF and in a DWG (measured in accoreconsole), and prints nothing of them; the presenter's RECOVER is on purpose an open followed by AUDIT Yes, so it fixes them and tells them as AUDIT does. The Remote `audit` request and the MCP `audit` tool count it as `SelfReferencingBlock`.
 
@@ -895,8 +901,13 @@ hook line stands where the last segment is more than 15 degrees off the directio
 where it is put until its note is next changed. A leader whose note is erased or exploded, or left behind by a copy, points
 to none and loses its hook line; so does one whose note CHSPACE takes to another space, whether the leader goes too or not.
 A level last segment that is no hook line, as through (0, 0), (8, 20) and (20, 20) in a DWG, is a vertex like any other and
-stays; LIST says `Hook Line: Off` of such a leader, and of one of a DXF that gives no group 75. A DWG saved by 5.1.0 or
-before holds the hook line of a leader as such a vertex. A copy of a pair, by COPY,
+stays; LIST says `Hook Line: Off` of such a leader, and of one of a DXF that gives no group 75. A DWG of R2004, R2010, R2013 or
+R2018 saved by 5.1.0 or before lists the start of a hook line as a vertex; it is told by the writer it names, and where the leader fits
+its note and that last segment is as long as the arrow, it is the hook line again as the drawing is opened. EXPLODE, BURST
+and INSERT `*` of a block keep its leaders tied to the notes that come out with them and make them again from those notes,
+under a scale the same along both axes: the pair of a block inserted at (100, 100) at a scale of 2 ends at (140.625, 140),
+with a hook line of the arrow's 2.5. Under a scale unlike along the axes the leader comes out tied to none. BLOCK of a
+leader without its note and NCOPY let the leader go. A copy of a pair, by COPY,
 ARRAY, a mirroring or a rotation that keeps the source, is made again from the copy of its note, so that a leader that did
 not fit its note fits it there; so is the leader of a note put in a group by GROUP. The words are then taken as wide as the
 leader last found them, whatever the fonts at hand measure. `entmod` of a note inside a block definition moves the leaders
@@ -4901,7 +4912,7 @@ about (0, 0), runs from (20, 20) to (50, 60). Of two objects with a distance bet
 first moves.
 
 BREAK, TRIM, EXTEND, FILLET and CHAMFER take the constraints off an end they cut away or move and keep those on the whole
-object, but for an equal length of a line or segment they make shorter or longer, and say how many went
+object, but for an equal length whose two lines or segments they leave unequal, and say how many went
 (`1 constraint(s) removed`): a level line from 0 to 100 with a line joined to each end, broken from 30 to 60, stays level and
 joined at 0 only, and the new piece has none. The segments of a polyline keep their geometric and dimensional constraints
 through all five, those BREAK takes to the new polyline too; what was on a segment that was cut stays with what the first
@@ -4909,8 +4920,11 @@ piece keeps of it. A circle broken into an arc loses its constraints. JOIN keeps
 LENGTHEN moves what is joined to the end.
 
 A figure of many equations is solved over its sparse form, so that MOVE beside a fixed line in a chain of 500 lines takes
-under a second, met or refused. Where the constraints cannot be kept the edit is taken back with `Constraints cannot be satisfied.`;
-an object erased takes its constraints and their dimensions with it.
+under a second, met or refused. A figure moves what a smaller one of its kind moves: of 80 lines from one point, equal in
+pairs and one fixed, a line moved turns its partner alone. Past some 450 equations in lines tied all round one another the
+figure is solved exactly instead, and positions can then differ a little from a small figure's. Where the constraints cannot be kept the edit is taken back with
+`Constraints cannot be satisfied.`; an object erased takes its constraints and their dimensions with it, and ERASE says
+how many went (`3 constraint(s) removed`).
 
 **AUTOCONSTRAIN** (`Select objects or [Settings]:`) applies the constraints the objects nearly meet: Horizontal, Vertical,
 Perpendicular, Parallel, Tangent (honouring `TangentAtIntersection`), Coincident, Concentric, Collinear and Equal, in the order of the AutoConstrain tab and as

@@ -42,6 +42,28 @@ run is passed before a stack as before words of another look (0.40 further at 2 
 **FIXED.** MTEXT in TrueType fonts stands where AutoCAD 2021 puts it: a line with a run of spaces alone (`aaaa{\C1; }bbbb`),
 or wrapped where the spaces dropped are of another run, stands 0.10 further right at 2 high, and the pen goes past a
 slanted run (`{\Q15;b}`) by the lean of its tallest letter, 0.54 at 2 high.
+**FIXED.** Radius, diameter and angular dimensions follow AutoCAD 2021 under more of the style. Words the fit places
+(DIMATFIT 0 to 2) stand by the centre or the far rim under DIMJUST 1 and by the rim under 2: "R30" of a radius of 30
+stands 6.733 and 23.267 out. Under 3 and 4 they stay inside but in a circle too small for its arrowheads ("R2.4" stands
+outside, "R4" in), both dimension lines are drawn whatever DIMSD1 and DIMSD2 say, and DIMTIX keeps the words inside. DIMJUST 1
+leaves out a radius's arrowhead where AutoCAD does, and there DIMSD2 takes the line past the words. Under ticks (DIMTSZ) the
+justified words keep twice DIMTSZ clear, and level words clear the centre by the chord of their box.
+A jogged radius's words under DIMTAD 2 stand under a line that slopes down, and level words under 2 and 3 clear their
+box. An arc length's words moved under DIMTAD 2 stand away from the arc measured, and DIMTEDIT under DIMTMOVE 1 and 2
+takes its arc point a third or two thirds round. Two-line angles under DIMJUST 1 and 2 have their words where AutoCAD has.
+
+**FIXED.** STRETCH of a jogged radius's chord point alone moves it as its grip does, the centre staying; with a second
+of its points the dimension moves whole. Words a chord point brings inside their default distance outside a circle are
+default words again.
+
+**FIXED.** Dimensions AutoCAD 2021 tied to a POLYLINE drawn as one (PLINETYPE 0) follow its edits: each names the vertex
+its segment starts at, and MOVE, STRETCH, grips and PEDIT take the point along, a spline or curve fit included. Before, the
+first edit of the polyline untied them. PEDIT's Edit vertex keeps each vertex's own record, so a vertex put in or taken out
+leaves the other ties on their vertices.
+
+**FIXED.** PEDIT Spline keeps the ties of dimensions as AutoCAD 2021 does, and Decurve gives the points back: on a
+polyline the tie of corner k goes to point k - 1 of the curve; on a 3D polyline the ties of the first vertex stay, an
+open one loses the others and a closed one takes them to the start of the curve. PEDIT Fit leaves the points.
 **NEW.** An external reference gives the drawing its text styles and dimension styles, `xs|NOTES` flagged 48, on attaching,
 opening and reloading, as AutoCAD 2021 does. TEXT on one is made by `entmake`, `entmod` and `setpropertyvalue`; a name
 typed at -STYLE, TEXT Style, -DIMSTYLE, -RENAME or SETVAR is refused, and -DIMSTYLE ? lists the dimension styles with
@@ -61,9 +83,19 @@ cancels or goes away (Remote, and MCP attached to the app): nothing is written, 
 program whose plot the user stopped by Esc is told it was cancelled.
 
 **CHANGED.** LIST, Properties and STRETCH take a leader of a DWG with no hook line, and one of a DXF with no group 75, as
-having none, as AutoCAD 2021 does; an elbow as long as the arrow is no longer taken for a hook. A DWG saved by 5.1.0 or
-before holds the hook of a LEADER as a vertex of its own, which AutoCAD 2021 reads so too: such a leader looks as it did,
-and when its note moves, that vertex stays where it is. DXF files are as before.
+having none, as AutoCAD 2021 does; an elbow as long as the arrow is no longer taken for a hook. DXF files are as before.
+
+**FIXED.** A DWG of R2004, R2010, R2013 or R2018 saved by 5.1.0 or before holds the hook line of a LEADER as a vertex of
+its own, which AutoCAD 2021 reads as an elbow. Such a drawing is told by the writer it names and is put right as it is
+opened: where the leader's end fits its note and the last segment lies along it, as long as the arrow, it is the hook line
+again, and saved again it is right in AutoCAD too. Opening changes nothing else and does not mark the drawing as changed.
+An elbow you drew just like that in such a file is taken for a hook line as well. Left as they are: a leader that no longer
+fits its note, a DWG of R2000 or R2007, and a DXF saved from such a DWG, which names no writer.
+
+**FIXED.** EXPLODE, BURST and INSERT with `*` keep a LEADER of a block tied to the note that comes out with it, and make its
+end and hook line again from that note, as AutoCAD 2021 does, under any scale that is the same along both axes, mirrored,
+turned or nested; before, the leader pointed to none. A leader that comes out without its note, one BLOCK takes without its
+note and one NCOPY copies are let go and lose the hook line.
 
 **FIXED.** A copy of a leader with its note (COPY, ARRAY, a path array) and a note put or added to a group make the leader fit the note again, as
 AutoCAD 2021 does; `entmod` of a note in a block definition moves its leader there; the leader of each scale of an
@@ -87,12 +119,24 @@ length off a line or segment they shorten or lengthen, as AutoCAD 2021: left the
 it, or undid the TRIM, and an equal length shortened the other line. The segments of a polyline keep their constraints and
 dimensions through every one of the five, those BREAK takes to a new polyline too (FILLET of a constrained corner used to
 leave the constraints uneditable). The command line says how many went (`1 constraint(s) removed`), and a circle broken into
-an arc loses its own.
+an arc loses its own. An equal length stays where the two lengths are equal still, as after a corner of two equal sides
+filleted, or chamfered 10 and 10.
 
 **FIXED.** Taken as AutoCAD 2021 takes them: DCANGULAR 3Point on the ends of arc segments, DCALIGNED and DCLINEAR Object of
 an ARC, and GCTANGENT of polyline segments that touch already. Three-point angles on the segments of one polyline are
 written so that AutoCAD drives them; one saved by 5.1.0 is written right when the drawing is saved, copied by DXFOUT or
 WBLOCK, one in a block definition too.
+
+**FIXED.** ERASE of a constrained object says how many constraints went with it (`3 constraint(s) removed`), as AutoCAD
+2021 does.
+
+**FIXED.** A polyline whose later segment is constrained first (a DCALIGNED of it before the earlier one, a dimension
+picked end to start) holds its two segments by the ends that meet: AutoCAD 2021's AUDIT found 1 error in such a DWG, now
+none. An angle of three points on a polyline is written from the later segment first, as AutoCAD 2021 writes it, so that
+AutoCAD turns the point picked third. Where a ray of such an angle runs along no segment (vertex (140, 60), points (0, 0)
+and (100, 0) of an open polyline), the sector is written as AutoCAD writes it: the DWG had 1 AUDIT error and a value
+changed there threw a vertex to (274, 132). Two points picked on one segment are both named on it, so that a value
+changed later holds the end AutoCAD holds.
 
 **FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
 and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A
@@ -133,6 +177,10 @@ or stopped, made an undo step and forgot the REDO.
 
 **NEW.** The MCP server attached to an app tells the app's progress of `audit` and of a recovery, and a cancelled request
 stops them in the app; one cancelled while it waits for another program's work is not done once that work ends.
+
+**FIXED.** A stop of a plot or a picture is heard while the objects of a large drawing are made ready for it, which was
+most of the wait, and the MCP server on a drawing file stops `plot_pdf`, `publish_pdf`, `export_svg` and `render_png` when
+the request is cancelled: nothing is written.
 
 **FIXED.** In a DXF with no TABLES section, as some programs write one of version 2018 with its entities alone, the
 pictures of the blocks and the previews of the pages went on showing the drawing as it was before an edit.

@@ -354,10 +354,6 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
 - Canvas draw of dashed items (C22, measured again); COPYCLIP and PASTECLIP events raised by analogy (window); boards to bring in line (RibbonSettings, colour box);
   OLE Text Size and Convert (need the OLE server).
 
-- Canvas: own retained GPU renderer (Direct3D 11 + D3DImage, geometry kept on the card) PARKED by the maintainer on
-  2026-12-06 as "for later"; he may take it up when he has time, or never. Plan with six stages (about 4-7 months) in
-  .claude/plans/gpu-renderer-deferred.md; spike numbers in .reports/gpu1/REPORT.md. Not started without his word.
-
 - Editing: the cursor's ortho in an isometric snap squares the point (CHANGE follows AutoCAD's oblique rule).
 - Recent Input: UCS or world storage unmeasured; INPUTHISTORYMODE bits 1 and 8 not built; a point refused by its prompt
   is still kept; the first point of a two-point distance is not kept; the implied window at the Command prompt keeps no
@@ -398,3 +394,24 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
   findings with all 12 real Highs and the chosen Mediums fixed); the 2026-12-14 batch (events, dashes as AutoCAD 2021,
   offline help, OLE write-back). Releases 2.3.0 (2026-12-02), 2.4.0 (2026-12-03), 2.4.1 (2026-12-04), 3.0.0 to 3.2.0
   (2026-12-12/13), 3.3.0 and 3.3.1 (2026-12-14), 4.0.0 (2026-12-15) with GeometryHelper 13.17.0 to 14.0.0.
+
+## After everything above: a .NET API in the shape of AutoCAD's
+
+The maintainer, 2026-12-28: a C# tool written for AutoCAD is to run here after its namespaces are changed and it is built, as with ZWCAD, so
+that users can move over. The whole 2D API; 3D is left out. It begins when the open items above are done. The lead keeps the full plan and its board
+(`.claude/plans/autocad-net-api.md`). AutoCAD 2021's own DLLs say which names and signatures are right (1,566 types, 15,725 members in 2D); what they do is
+measured in accoreconsole. Nothing of Autodesk's goes into the repository, nor its name into a package or a namespace. Each bundle: coder, review, full check.
+
+- [ ] **Phase 0, the two hard things.** NET01 calls that wait for the user (GetPoint, GetSelection; from commands and from a tool's open window).
+      NET02 transactions and ObjectId over an edit that stays open. *Gate: ten small tools run from their source; the maintainer sees it.*
+- [ ] **Phase 1, the ground.** NET03 generator, comparison with the DLLs, enums. NET04 Runtime and Colors. NET05, NET06 Geometry.
+- [ ] **Phase 2, the drawing.** NET07 Database, DBObject, Entity. NET08 curves. NET09 texts, blocks, attributes. NET10 tables of the drawing, layouts,
+      viewports. NET11 dimensions and leaders. NET12 hatches, regions, images, underlays. NET13 tables. NET14 clones, references, scales. NET15 constraints, arrays.
+- [ ] **Phase 3, the application.** NET16, NET17 Editor and selection. NET18 documents, events, variables. NET19 loading, flags, `.bundle` folders.
+      *Gate: two real tools build, their commands draw what they draw in AutoCAD.*
+- [ ] **Phase 4, moving a tool.** NET21 the converter, with a report by file and line. NET22 guide, samples, template, package. *Gate: the first release is offered.*
+- [ ] **Phase 5, windows and the cursor.** NET23 jigs. NET24 transient graphics, draw overrules. NET25 other overrules. NET26 PaletteSet. NET27, NET28 ribbon.
+      NET29 dialogs, context menus, status bar.
+- [ ] **Phase 6, the deep hooks.** NET30 events of objects. NET31 plotting. NET32 publishing, layer filters. NET33 customization files. NET34 data extraction.
+      NET35 COM, looked at first. *Gate: every member of the 2D list is there or named with the reason it is not.*
+- [ ] **Phase 7, going on.** Tools of public repositories with a free licence, round by round.
