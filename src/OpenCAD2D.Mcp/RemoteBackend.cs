@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Remote;
@@ -682,6 +683,10 @@ namespace OpenCAD2D.Mcp
             string output = string.Join("\n", sent.Output);
             return sent.Completed ? output : output + "\n(The command is still waiting for an answer in the app.)";
         }
+
+        /// <summary>A call of the drawing's app, watched for its progress and its cancel (<see cref="CadApplication.Watched{T}"/>).</summary>
+        public T Watched<T>(Func<T> call, IProgress<double> progress, CancellationToken stop) =>
+            Document.Application.Watched(call, progress, stop);
 
         public void Dispose() { }
     }

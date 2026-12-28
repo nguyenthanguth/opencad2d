@@ -221,7 +221,11 @@ namespace OpenCAD2D.Mcp
         {
             if (
                 drawing is RemoteBackend app
-                && app.TryInApp(RemoteOps.Audit, d => d.Audit(), out CadRemoteAuditReport done)
+                && app.TryInApp(
+                    RemoteOps.Audit,
+                    d => d.Application.Watched(() => d.Audit(), progress, stop),
+                    out CadRemoteAuditReport done
+                )
             )
             {
                 return new AuditRows(

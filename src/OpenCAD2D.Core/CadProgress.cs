@@ -56,6 +56,13 @@ namespace OpenCAD2D
         [ThreadStatic]
         internal static Func<bool> StopAsked;
 
+        /// <summary>
+        /// What is told, beside the status bar, the percent of the meters of a work done for another program that asked how
+        /// far it gets. Set and taken as <see cref="StopAsked"/> is.
+        /// </summary>
+        [ThreadStatic]
+        internal static Action<int> Told;
+
         /// <summary>The milliseconds meters are timed by; a test gives its own.</summary>
         internal Func<int> Clock { get; set; } = () => Environment.TickCount;
 

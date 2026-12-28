@@ -1039,6 +1039,57 @@ namespace OpenCAD2D
             return true;
         }
 
+        /// <summary>
+        /// The arcs of the chain a polyline of model space in a tilted plane is drawn as, for its END, MID and CEN: a straight
+        /// segment is one piece of the chain, an arc as many as <c>SampleBulge3d</c> samples it in. Worked out as the snaps
+        /// ask, so that a display of 20 000 such polylines keeps nothing more for each. Null for any other object, and where
+        /// the chain is not the whole polyline in those pieces, as one broken into dashes.
+        /// </summary>
+        /// <param name="entity">The entity of the chain.</param>
+        /// <param name="pieces">How many pieces the chain has.</param>
+        internal static DisplaySnapArc[] TiltedArcsOf(DxfEntity entity, int pieces)
+        {
+            if (!(entity is DxfPolyline polyline) || IsFlat(polyline.Normal))
+            {
+                return null;
+            }
+
+            int n = polyline.NumberOfVertices;
+            int edges = polyline.Closed ? n : n - 1;
+            var arcs = new List<DisplaySnapArc>();
+            int at = 0;
+
+            for (int i = 0; i < edges; i++)
+            {
+                GeoPoint3 p0 = polyline.GetPoint3dAt(i);
+                GeoPoint3 p1 = polyline.GetPoint3dAt((i + 1) % n);
+                double bulge = polyline.GetBulgeAt(i);
+                int taken = 1;
+
+                if (
+                    Math.Abs(bulge) >= 1E-12
+                    && !double.IsInfinity(bulge)
+                    && TryTiltedBulge(
+                        p0,
+                        p1,
+                        bulge,
+                        polyline.Normal,
+                        Affine2.Identity,
+                        out GeoPoint2 centre,
+                        out GeoPoint2 middle
+                    )
+                )
+                {
+                    taken = Math.Max(2, (int)Math.Ceiling(Math.Abs(4.0 * Math.Atan(bulge)) / ArcStep));
+                    arcs.Add(new DisplaySnapArc(at, at + taken - 1, centre, middle, null));
+                }
+
+                at += taken;
+            }
+
+            return at == pieces && arcs.Count > 0 ? arcs.ToArray() : null;
+        }
+
         private List<double> _chainRun = new List<double>(64);
 
         /// <summary>The most numbers the list of <see cref="AddArcChain"/> keeps room for between chains: a chain of 8 000 vertices.</summary>
@@ -1146,6 +1197,7 @@ namespace OpenCAD2D
                     int before = run.Count / 2 - 1;
                     SampleBulge3d(p0, p1, bulge, normal, m, run, true);
 
+                    // Kept for blocks; the arcs of a polyline of the space itself are worked out as the snaps ask (TiltedArcsOf).
                     if (
                         _turnFrame != null
                         && TryTiltedBulge(

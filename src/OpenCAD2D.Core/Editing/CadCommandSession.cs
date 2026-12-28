@@ -376,6 +376,31 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The view the corners of a selection window are listed by (<see cref="CadSelectionHow.Box"/>): the canvas's; with no
+        /// canvas the console's of the space, but for a layout only where one is made already, since making it sets the page of
+        /// a layout up in the drawing; null where there is none, and the corners are then those given.
+        /// </summary>
+        internal CadView CornerView
+        {
+            get
+            {
+                if (View != null)
+                {
+                    return WorkView;
+                }
+
+                CadSpace space = Document.CurrentSpace ?? Document.ModelSpace;
+
+                if (space.IsModel)
+                {
+                    return CommandView;
+                }
+
+                return _consoleViews.TryGetValue(space, out CadView made) ? made : null;
+            }
+        }
+
         /// <summary>The view of the canvas in the units of the space worked in: through the viewport worked in, in model units; else <see cref="View"/>.</summary>
         internal CadView WorkView =>
             View != null && Document.ActiveViewport is DxfViewport viewport
@@ -2068,7 +2093,8 @@ namespace OpenCAD2D
                         window.Value.MinY,
                         window.Value.MaxX,
                         window.Value.MaxY,
-                        crossing
+                        crossing,
+                        CornerView
                     )
                 : null;
             IReadOnlyDictionary<string, CadSelectionHow> fed = _fedHow;
@@ -3775,8 +3801,14 @@ namespace OpenCAD2D
             Finish(stopped ? CadCommandOutcome.Cancelled : CadCommandOutcome.Failed);
         }
 
-        // Whether the command ending was a long work stopped by Esc.
+        // Whether the command ending was a long work stopped by Esc, or one its window's dialog was left without doing.
         private bool _stoppedWork;
+
+        /// <summary>
+        /// Ends the command running as cancelled, leaving the undo and the redo as they were: what a window says where its
+        /// dialog was cancelled, or the work it ran stopped, and nothing was done. Nothing outside a command.
+        /// </summary>
+        internal void LeaveNoStep() => _stoppedWork |= Current != null;
 
         // How many commands are ending: what a reactor sends from there is typed once the last one has ended.
         private int _finishing;
@@ -3829,8 +3861,16 @@ namespace OpenCAD2D
             // not take as run; not one that failed, whose group was taken back; not one that made steps of its own outside its group
             // (a dialog's, TEXTEDIT's), which are its steps; not one that opened or closed the Block Editor or a reference edit,
             // whose session's steps are one.
-            string emptyStep = _stoppedWork ? null : StepWhenEmpty(outcome);
+            bool stopped = _stoppedWork;
             _stoppedWork = false;
+
+            if (stopped)
+            {
+                outcome = CadCommandOutcome.Cancelled;
+                _commandStepRoutine = null;
+            }
+
+            string emptyStep = stopped ? null : StepWhenEmpty(outcome);
 
             // What the command leaves for its next run is part of its step. U, UNDO and REDO make none and record nothing.
             if ((_grouped || emptyStep != null) && _context?.KeptAtStart != null)
@@ -3856,7 +3896,11 @@ namespace OpenCAD2D
                 Document.CommitEmptyStep(emptyStep);
             }
 
-            JoinTypedFormsToCommand(outcome);
+            // A stopped work leaves a typed form's group open as it was, as it leaves the undo.
+            if (!stopped)
+            {
+                JoinTypedFormsToCommand(outcome);
+            }
 
             // Any completed command other than U/UNDO/REDO/MREDO clears pending redo, as AutoCAD 2021 does (ID, DIST, REGEN, ZOOM P);
             // one refused as it started (CHSPACE on the Model tab) was not run, and REDO still brings back what U took.
