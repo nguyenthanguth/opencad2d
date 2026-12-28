@@ -4080,9 +4080,12 @@ namespace OpenCAD2D.Lisp
 
             groups.RemoveAll(p => p.Key == 8);
             Func<Placement> prepare = () =>
-                asGroups != null
-                    ? PrepareKind(session, asGroups, layer, groups, body)
-                    : WithLines(Place(session, type, layer, groups), lineGroups);
+                OnBarredLayer(
+                    asGroups != null
+                        ? PrepareKind(session, asGroups, layer, groups, body)
+                        : WithLines(Place(session, type, layer, groups), lineGroups),
+                    layer
+                );
             PendingBlock block = PendingOf(document).Block;
 
             // An entity made while a BLOCK is pending is kept for its definition.
@@ -4299,6 +4302,19 @@ namespace OpenCAD2D.Lisp
 
             return PlaceFragment(fragment);
         }
+
+        /// <summary>
+        /// A placement that first makes the layer where it is named with a <c>|</c> and not in the drawing: the library takes an
+        /// entity on such a layer where the drawing has the record alone.
+        /// </summary>
+        private static Placement OnBarredLayer(Placement placed, string layer) =>
+            placed == null || layer.IndexOf('|') < 0
+                ? placed
+                : (s, block, space) =>
+                {
+                    EnsureLayer(s.Document, layer);
+                    return placed(s, block, space);
+                };
 
         /// <summary>A placement that puts the lines of an attribute of several lines into the record it makes; the placement itself where there are none.</summary>
         private static Placement WithLines(Placement placed, List<KeyValuePair<int, string>> lines) =>
