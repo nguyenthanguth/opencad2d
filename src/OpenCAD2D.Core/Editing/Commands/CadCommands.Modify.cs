@@ -4378,6 +4378,12 @@ namespace OpenCAD2D
                 CadDrawPlaces places = c.Places
                     ?? new CadDrawPlaces(space, CadDrawPlaces.Inherits(c.Session), once: true);
 
+                // The constraints of a polyline are read before it is cut, to go with the segments to their pieces.
+                CadConstraints.Work constrained =
+                    inPlace && target is DxfPolyline && (how == "Break" || how == "Trim")
+                        ? CadConstraints.BeforeCut(s.Document, space, handle)
+                        : null;
+
                 // Pieces that take the object's place, where it goes and they are all new.
                 if (!inPlace)
                 {
@@ -4443,6 +4449,13 @@ namespace OpenCAD2D
                 if (c.Places == null)
                 {
                     places.Finish(s);
+                }
+
+                if (constrained != null)
+                {
+                    var records = new List<CadEditRecord>();
+                    CadConstraints.CarryPieces(constrained, handle, kept.Skip(1).ToList<DxfEntity>(), records);
+                    records.ForEach(s.Record);
                 }
 
                 if (breakEnds != null)

@@ -1027,6 +1027,10 @@ namespace OpenCAD2D
             // Those of the edited the edit may have given another shape, and not only moved, turned or scaled.
             var reshaped = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
+            // Those cut or run on, and those moved, turned, scaled or mirrored as a whole.
+            var cut = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var whole = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (IReadOnlyList<CadEditRecord> records in new[] { planned, made })
             {
                 foreach (CadEditRecord record in records)
@@ -1047,6 +1051,15 @@ namespace OpenCAD2D
                                 if (record.Kind == CadEditRecordKind.Reshaped)
                                 {
                                     reshaped.Add(record.Handle);
+
+                                    if (Cuts(record.Property))
+                                    {
+                                        cut.Add(record.Handle);
+                                    }
+                                }
+                                else
+                                {
+                                    whole.Add(record.Handle);
                                 }
                             }
 
@@ -1099,7 +1112,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    FollowSpace(document, space, edited, erased, followed, notices, null, reshaped);
+                    FollowSpace(document, space, edited, erased, followed, notices, null, reshaped, cut, whole);
                 }
             }
 
@@ -1186,7 +1199,9 @@ namespace OpenCAD2D
             List<CadEditRecord> followed,
             List<string> notices,
             IReadOnlyDictionary<string, DxfEntity> own = null,
-            ISet<string> reshaped = null
+            ISet<string> reshaped = null,
+            ISet<string> cut = null,
+            ISet<string> whole = null
         )
         {
             Work work = Open(document, space, true, own);
@@ -1256,6 +1271,11 @@ namespace OpenCAD2D
                 taken |= RemoveOn(work, handle, followed);
             }
 
+            if (cut != null)
+            {
+                taken |= DropCut(work, cut, followed);
+            }
+
             var mine = new HashSet<string>(work.Set.Handles(), StringComparer.OrdinalIgnoreCase);
             var editedMine = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -1300,6 +1320,12 @@ namespace OpenCAD2D
             // The solve starts with the fixed objects the edit took off what is fixed where they were; the records are told from
             // the shapes the edit left, so that putting them back is written too.
             Dictionary<string, CadShape> asEdited = PutFixedBack(work, editedMine);
+
+            if (whole != null)
+            {
+                RestoreSizes(work, whole, editedMine, asEdited);
+            }
+
             CadSolveResult result;
 
             try

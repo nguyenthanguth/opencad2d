@@ -378,6 +378,122 @@ namespace OpenCAD2D
                     }
                 }
             }
+
+            set.LacksArm = LacksArm(nodes, plane, set, entityOf);
+        }
+
+        /// <summary>
+        /// The ends of an angle of three points to which AutoCAD 2021 draws a construction line from the vertex, its AUDIT
+        /// erasing or a solve not driving the angle without: of three points on one object each end not joined to the vertex
+        /// by the straight segment the vertex is named on; else the end on another object or segment than the vertex's (the
+        /// first where both or neither are).
+        /// </summary>
+        /// <param name="angle">The angle of three points.</param>
+        /// <param name="vertex">The shape of the vertex's object.</param>
+        /// <returns>The ends, in the order of the angle's references.</returns>
+        private static IEnumerable<CadRef> ArmEnds(CadDimConstraint angle, CadShape vertex)
+        {
+            List<CadRef> refs = angle.Refs;
+
+            if (refs.TrueForAll(r => r.Handle == refs[0].Handle))
+            {
+                bool straight =
+                    vertex.Kind == CadShapeKind.Line
+                    || vertex.Kind == CadShapeKind.Polyline && !vertex.IsArc(refs[0].Segment);
+                return refs.Skip(1).Where(end => !straight || !end.SameObject(refs[0]));
+            }
+
+            bool second = refs[1].SameObject(refs[0]) && !refs[2].SameObject(refs[0]);
+            return new[] { refs[second ? 2 : 1] };
+        }
+
+        // Whether the construction lines of an angle of three points on one object are short of one Write draws.
+        private static bool LacksArm(
+            List<Raw> nodes,
+            WorkPlane plane,
+            CadConstraintSet set,
+            Func<string, DxfEntity> entityOf
+        )
+        {
+            foreach (CadDimConstraint c in set.Dimensional)
+            {
+                if (
+                    c.Kind != CadDimKind.Angular
+                    || c.Refs.Count != 3
+                    || !c.Refs.TrueForAll(r => r.IsPoint && r.Handle == c.Refs[0].Handle)
+                    || CadConstraintShapes.Of(entityOf(c.Refs[0].Handle)) is not CadShape shape
+                    || CadConstraintShapes.PointOf(shape, c.Refs[0]) is not GeoPoint2 vertex
+                )
+                {
+                    continue;
+                }
+
+                foreach (CadRef end in ArmEnds(c, shape))
+                {
+                    if (CadConstraintShapes.PointOf(shape, end) is not GeoPoint2 at)
+                    {
+                        continue;
+                    }
+
+                    bool drawn = nodes.Exists(node =>
+                    {
+                        if (node.Class != "AcConstrained2PointsConstructionLine")
+                        {
+                            return false;
+                        }
+
+                        List<double[]> line = Points(node.Body);
+
+                        if (line.Count < 2)
+                        {
+                            return false;
+                        }
+
+                        double[] from = plane.Point(line[0]);
+                        double[] way = plane.Vector(line[1]);
+                        double dx = at.X - vertex.X;
+                        double dy = at.Y - vertex.Y;
+                        double size = Math.Sqrt(dx * dx + dy * dy) * Math.Sqrt(way[0] * way[0] + way[1] * way[1]);
+                        return Math.Abs(from[0] - vertex.X) + Math.Abs(from[1] - vertex.Y) <= 1E-6
+                            && Math.Abs(dx * way[1] - dy * way[0]) <= 1E-6 * size
+                            && dx * way[0] + dy * way[1] > 0.0;
+                    });
+
+                    if (!drawn)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Whether a constraint group of a space holds an angle of three points: asked of every save, so told from the
+        /// classes the group lists, without reading it.
+        /// </summary>
+        /// <param name="file">The drawing's file.</param>
+        /// <param name="space">The space's block.</param>
+        /// <returns>True where one does.</returns>
+        internal static bool HoldsThreePointAngle(DxfFile file, DxfBlockTableRecord space)
+        {
+            DxfItem network = NetworkOf(space);
+
+            if (network == null)
+            {
+                return false;
+            }
+
+            var actions = CadCenterMarks.ActionsOf(network).Select(file.ObjectItem).ToList();
+            actions.RemoveAll(a => a == null || a.IsRemoved);
+
+            // An angle has a parameter: without one no group is opened.
+            return actions.Exists(a => a.Type == "ACDBASSOCVARIABLE")
+                && actions.Exists(a =>
+                    a.Type == "ACDBASSOC2DCONSTRAINTGROUP"
+                    && a.Groups.Any(g => g.TypeCode == 1 && g.Value == "Ac3PointAngleConstraint")
+                );
         }
 
         private static bool Whole(DxfTypedValue group, out int value) =>

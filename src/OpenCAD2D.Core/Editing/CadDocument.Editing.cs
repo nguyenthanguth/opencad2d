@@ -1879,6 +1879,7 @@ namespace OpenCAD2D
                 PassGivenHandles();
                 _ucs?.WriteTo(Database);
                 _tiles?.WriteTo(Database);
+                CadConstraints.RepairArms(this);
                 CadDocumentTimes.SaveSnapshot timeSnapshot = Times.CaptureSnapshot();
                 var headerSnapshot = CaptureSaveHeaders(Database);
                 var fieldUndo = new List<Action>();

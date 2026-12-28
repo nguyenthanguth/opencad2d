@@ -4,6 +4,21 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A chain of constrained lines beside a GCFIX is solved in moments: MOVE of the line joined to the fixed one took
+5 s in a chain of 150 lines and over 5 minutes in one of 500, now 0.03 s and 0.3 s; a MOVE no position meets in a chain of 500
+took 3 minutes to be refused, now 0.4 s.
+
+**FIXED.** SCALE leaves a dimensioned size as it was, as AutoCAD 2021: an ARC with a radius keeps both ends where the chord
+still fits, else its start and sweep; a line with an aligned length keeps its start.
+
+**FIXED.** BREAK, TRIM, EXTEND, FILLET and CHAMFER take the constraints off an end they cut away or move, as AutoCAD 2021:
+a coincidence left there had pulled the neighbour after it, or undone the TRIM. A segment BREAK takes to a new polyline
+takes its constraints along, and a circle broken into an arc loses its own.
+
+**FIXED.** Taken as AutoCAD 2021 takes them: DCANGULAR 3Point on the ends of arc segments, DCALIGNED and DCLINEAR Object of
+an ARC, and GCTANGENT of polyline segments that touch already. Three-point angles on the segments of one polyline are
+written so that AutoCAD drives them; one saved by 5.1.0 is written right when the drawing is saved.
+
 **FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
 of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,
 arc or polyline arc that a tilted or unevenly scaled reference shows as an ellipse has CEN; an ellipse in an unevenly scaled

@@ -174,7 +174,7 @@ namespace OpenCAD2D
     /// Each step is the least change of the linearised equations, Newton's method on a constrained least-squares problem; the
     /// same input always gives the same answer.
     /// </summary>
-    internal static class CadConstraintSolver
+    internal static partial class CadConstraintSolver
     {
         private const double Tolerance = 1E-9;
         private const double Target = 1E-13;
@@ -1242,7 +1242,21 @@ namespace OpenCAD2D
             {
                 if (!problem.Arcs.TryGetValue(ArcKey(r), out ArcVars arc))
                 {
-                    continue;
+                    if (
+                        !problem.At.TryGetValue(r.Handle, out int a)
+                        || problem.Shapes[r.Handle].Kind != CadShapeKind.Arc
+                    )
+                    {
+                        continue;
+                    }
+
+                    // An ARC's numbers are its centre, radius, start and end.
+                    arc = new ArcVars
+                    {
+                        Centre = a,
+                        P = a + 3,
+                        Q = a + 5,
+                    };
                 }
 
                 CadDimConstraint own = OfEnds(set, r).FirstOrDefault();
@@ -1795,6 +1809,12 @@ namespace OpenCAD2D
         {
             CadRef second = angle.Refs[2];
 
+            if (Of(angle.Refs[0], second.Handle) && Of(angle.Refs[1], second.Handle))
+            {
+                TurnEndOfPolyline(problem, set, angle, degrees);
+                return;
+            }
+
             if (
                 Of(angle.Refs[1], second.Handle)
                 || !IsLoneLine(problem, set, angle, second.Handle)
@@ -1828,6 +1848,75 @@ namespace OpenCAD2D
             double sin = Math.Sin(turn);
 
             for (int i = at; i < at + 4; i += 2)
+            {
+                double x = v[i] - cx;
+                double y = v[i + 1] - cy;
+                problem.X[i] = cx + x * cos - y * sin;
+                problem.X[i + 1] = cy + x * sin + y * cos;
+            }
+        }
+
+        // An angle of three points on the segments of one polyline that nothing else holds: AutoCAD 2021 turns the point
+        // picked third about the vertex, keeping its distance, and leaves the rest, an arc from the vertex to it with it.
+        private static void TurnEndOfPolyline(
+            Problem problem,
+            CadConstraintSet set,
+            CadDimConstraint angle,
+            double degrees
+        )
+        {
+            CadRef second = angle.Refs[2];
+
+            if (
+                !IsLone(problem, set, angle, second.Handle)
+                || !problem.Shapes.TryGetValue(second.Handle, out CadShape shape)
+                || shape.Kind != CadShapeKind.Polyline
+                || !TryPoint(problem, angle.Refs[0], out Pt vertex)
+                || !TryPoint(problem, angle.Refs[1], out Pt first)
+                || !TryPoint(problem, second, out Pt end)
+                || end.A < 0
+                || end.B >= 0
+            )
+            {
+                return;
+            }
+
+            double[] v = problem.X.ToArray();
+            double cx = vertex.X(v);
+            double cy = vertex.Y(v);
+            double ux = first.X(v) - cx;
+            double uy = first.Y(v) - cy;
+            double wx = end.X(v) - cx;
+            double wy = end.Y(v) - cy;
+
+            if (ux * ux + uy * uy <= 1E-18 || wx * wx + wy * wy <= 1E-18)
+            {
+                return;
+            }
+
+            double turn =
+                Math.Atan2(uy, ux)
+                + CadDimConstraint.AngleBetween(angle.Direction, degrees) * Math.PI / 180.0
+                - Math.Atan2(wy, wx);
+            double cos = Math.Cos(turn);
+            double sin = Math.Sin(turn);
+            var moved = new List<int> { end.A };
+
+            foreach (KeyValuePair<string, ArcVars> arc in problem.Arcs)
+            {
+                if (
+                    arc.Key.StartsWith(ArcsOf(second.Handle), StringComparison.Ordinal)
+                    && (
+                        (arc.Value.P == end.A && arc.Value.Q == vertex.A)
+                        || (arc.Value.Q == end.A && arc.Value.P == vertex.A)
+                    )
+                )
+                {
+                    moved.Add(arc.Value.Centre);
+                }
+            }
+
+            foreach (int i in moved)
             {
                 double x = v[i] - cx;
                 double y = v[i + 1] - cy;
@@ -2424,6 +2513,7 @@ namespace OpenCAD2D
                 int side = c.Side >= 0 ? 1 : -1;
                 Seg l = line;
                 Round r = round;
+
                 AddRow(problem, new[] { l.P.A, l.P.A + 1, l.Q.A, l.Q.A + 1, r.C.A, r.C.A + 1, r.R }, v =>
                 {
                     double dx = l.Q.X(v) - l.P.X(v);
@@ -3271,12 +3361,15 @@ namespace OpenCAD2D
                 }
 
                 double reach = Math.Max(baseReach, maxResidual);
-                double[,] j = Jacobian(rows, r, x, local, n);
+                JacobianRow[] j = Jacobian(rows, r, x, local);
 
                 // The least change of the numbers (by weight) that meets the linearised equations:
                 // min ||W^(1/2) dx||_2 s.t. J dx = r, solved via pivoted Gram-Schmidt QR on B = J W^(-1/2)
                 // so that large weight ratios never square the condition number or lose precision.
-                double[] stepDx = SolveWeightedStep(j, r, w, vars, m, n);
+                double[] stepDx =
+                    m < SparseFrom
+                        ? SolveWeightedStep(Dense(j, n), r, w, vars, m, n)
+                        : SolveSparseStep(j, r, w, vars, n);
 
                 if (stepDx == null)
                 {
@@ -3415,27 +3508,49 @@ namespace OpenCAD2D
             return max;
         }
 
-        private static double[,] Jacobian(
+        /// <summary>The derivatives of one equation by the unknowns of its figure that it is written in, each unknown once.</summary>
+        private struct JacobianRow
+        {
+            public int[] Columns;
+            public double[] Values;
+        }
+
+        private static JacobianRow[] Jacobian(
             List<Row> rows,
             double[] residuals,
             double[] x,
-            Dictionary<int, int> local,
-            int n
+            Dictionary<int, int> local
         )
         {
-            var j = new double[rows.Count, n];
+            var j = new JacobianRow[rows.Count];
 
             for (int p = 0; p < rows.Count; p++)
             {
                 Row row = rows[p];
                 double rowNorm = 0.0;
                 int cuspCount = row.CuspVars > 0 ? row.CuspVars : row.Vars.Length;
+                var columns = new int[row.Vars.Length];
+                var values = new double[row.Vars.Length];
+                int count = 0;
+
+                void Put(int column, double value)
+                {
+                    int at = Array.IndexOf(columns, column, 0, count);
+
+                    if (at < 0)
+                    {
+                        at = count++;
+                        columns[at] = column;
+                    }
+
+                    values[at] = value;
+                }
 
                 for (int k = 0; k < row.Vars.Length; k++)
                 {
                     int v = row.Vars[k];
                     double deriv = Derivative(row, x, v, true);
-                    j[p, local[v]] = deriv;
+                    Put(local[v], deriv);
 
                     if (k < cuspCount)
                     {
@@ -3454,10 +3569,33 @@ namespace OpenCAD2D
 
                     foreach (int v in row.Vars)
                     {
-                        j[p, local[v]] = Derivative(row, x, v, true);
+                        Put(local[v], Derivative(row, x, v, true));
                     }
 
                     x[seed] = seedOld;
+                }
+
+                if (count < columns.Length)
+                {
+                    Array.Resize(ref columns, count);
+                    Array.Resize(ref values, count);
+                }
+
+                j[p] = new JacobianRow { Columns = columns, Values = values };
+            }
+
+            return j;
+        }
+
+        private static double[,] Dense(JacobianRow[] rows, int n)
+        {
+            var j = new double[rows.Length, n];
+
+            for (int p = 0; p < rows.Length; p++)
+            {
+                for (int k = 0; k < rows[p].Columns.Length; k++)
+                {
+                    j[p, rows[p].Columns[k]] = rows[p].Values[k];
                 }
             }
 
