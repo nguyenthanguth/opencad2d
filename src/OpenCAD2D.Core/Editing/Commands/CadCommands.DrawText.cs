@@ -1107,6 +1107,13 @@ namespace OpenCAD2D
 
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : current;
 
+                // A name with a | is not typed (AutoCAD 2021), but the current one is taken as it stands.
+                if (IsOfReference(typed) && !string.Equals(typed, current, StringComparison.OrdinalIgnoreCase))
+                {
+                    c.Write("Invalid text style name.");
+                    continue;
+                }
+
                 if (!c.Database.TextStyleTable.Has(typed))
                 {
                     c.Write(mtext ? "Invalid style name" : "Cannot find text style \"" + typed + "\".");

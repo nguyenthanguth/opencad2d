@@ -468,7 +468,8 @@ namespace OpenCAD2D.Wpf
             _shownOblique = new ShownNumber(_oblique, _row.Oblique);
             DxfDatabase database = document.Database;
             Styles = database
-                .TextStyleTable.Select(s => s.Name)
+                .TextStyleTable.Where(s => !s.IsDependent)
+                .Select(s => s.Name)
                 .Where(n => n.Length > 0)
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(n => n, StringComparer.Ordinal)

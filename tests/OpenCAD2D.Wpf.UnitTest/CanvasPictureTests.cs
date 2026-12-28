@@ -87,15 +87,21 @@ namespace OpenCAD2D.Wpf.UnitTest
                 (model, canvas, bottom, column) =>
                 {
                     int scenes = canvas.SceneRenders;
+                    int[] before = Pixels(canvas);
 
-                    // The bottom wall, white, along the border of the rows 569 and 570: hovered, both rows turn a light blue.
+                    // The bottom wall, white, along the border of the rows 569 and 570: hovered it has a glow, grey as the wall
+                    // is white, the brighter the nearer, on the black rows beside it.
+                    Assert.Equal(0, before[567 * Width + 220]);
+                    Assert.Equal(0, before[572 * Width + 220]);
                     canvas.MoveCursorTo(1000, 0);
                     canvas.RenderNow();
                     int[] pixels = Pixels(canvas);
+                    int Grey(int row) => pixels[row * Width + 220] & 0xFF;
 
                     Assert.Equal(scenes, canvas.SceneRenders);
-                    Assert.Equal(0x9ECDFF, pixels[569 * Width + 220]);
-                    Assert.Equal(0x9ECDFF, pixels[570 * Width + 220]);
+                    Assert.True(Grey(569) > Grey(568) && Grey(568) > Grey(567) && Grey(567) > 0);
+                    Assert.True(Grey(570) > Grey(571) && Grey(571) > Grey(572) && Grey(572) > 0);
+                    Assert.Equal(Grey(569) * 0x010101, pixels[569 * Width + 220]);
 
                     // The cursor moved off it: the wall is white again, still from the same picture.
                     canvas.MoveCursorTo(1000, 1000);
@@ -103,7 +109,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                     pixels = Pixels(canvas);
 
                     Assert.Equal(scenes, canvas.SceneRenders);
-                    Assert.NotEqual(0x9ECDFF, pixels[570 * Width + 220]);
+
+                    for (int row = 564; row < 576; row++)
+                    {
+                        Assert.Equal(before[row * Width + 220], pixels[row * Width + 220]);
+                    }
                 }
             );
         }

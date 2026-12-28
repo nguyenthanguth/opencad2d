@@ -743,7 +743,11 @@ namespace OpenCAD2D
 
                 name = c.Input.Text.Trim();
 
-                if (c.Database.LayerTable.Has(name) || CadLayerEditor.IsLayerName(name))
+                // A name with a | is typed at no prompt, the drawing's own neither (AutoCAD 2021), but for the current one.
+                if (
+                    (!IsOfReference(name) && (c.Database.LayerTable.Has(name) || CadLayerEditor.IsLayerName(name)))
+                    || string.Equals(name, current, StringComparison.OrdinalIgnoreCase)
+                )
                 {
                     break;
                 }
@@ -782,6 +786,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> LayerSet(CadCommandContext c)
         {
             string layer = null;
+            bool typed = false;
 
             while (layer == null)
             {
@@ -803,6 +808,7 @@ namespace OpenCAD2D
                     }
 
                     layer = name;
+                    typed = true;
                 }
                 else if (c.Input.IsNone)
                 {
@@ -829,8 +835,11 @@ namespace OpenCAD2D
             }
 
             c.OpenUndoStep();
+            // A name with a | is not typed, the drawing's own neither; the layer of an object picked is taken (AutoCAD 2021).
             CadEditResult result =
-                !c.Database.LayerTable.Has(layer) || c.Database.LayerTable[layer].IsDependent
+                !c.Database.LayerTable.Has(layer)
+                || c.Database.LayerTable[layer].IsDependent
+                || (typed && IsOfReference(layer))
                     ? CadEditResult.Refuse("Invalid layer name.")
                     : CadLayerEditor.SetCurrent(c.Document, layer);
 

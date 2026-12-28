@@ -1168,7 +1168,9 @@ next (after a triangle, the third corner twice), until Enter; the whole command 
 -BOUNDARY asks `Specify internal point or [Advanced options]:` and keeps the area round each point until Enter, which makes
 them all with its islands as closed polylines, one `BOUNDARY created 2 polylines`; Esc makes none, and a point in an area already
 picked says `This area has already been specified.` and adds nothing (AutoCAD's console stops -BOUNDARY with no word, so this follows
-its documented behaviour; BOUNDARY with its dialog still makes each area at its point). Advanced options asks `Enter an option [Boundary set/Island detection/Object type]:` until
+its documented behaviour; BOUNDARY with its dialog still makes each area at its point). Neither closes a gap, whatever
+HPGAPTOL holds, as AutoCAD 2021 (its own trace of a boundary finds nothing at a gap HATCH closes); HATCH with HPBOUNDRETAIN 1
+keeps the polyline or region of an area with a gap. Advanced options asks `Enter an option [Boundary set/Island detection/Object type]:` until
 Enter: Boundary set asks `Specify candidate set for boundary [New/Everything] <Everything>:` (as `-HATCH` does), Island detection reads and writes `HPISLANDDETECTIONMODE` (refusing invalid input with `Yes or No, please.`; off makes the outer loop alone), Object type reads and writes `HPBOUND` (`1` Polyline, `0` Region), and BOUNDARY takes the same settings for the rest of the session.
 BOUNDARY (`BO`) shows the window's Boundary Creation dialog first, as AutoCAD 2021's: Pick Points, Island detection, Boundary
 retention (Retain boundaries, always on, and the object type, Polyline or Region) and the boundary set: Current viewport,
@@ -1635,7 +1637,7 @@ parameters they read. A dimension in the block binds its dimension style the sam
 of it and the text style it uses: a dimension in MYDIM (text 5 high, arrows 3, scale 2, text style MYSTYLE) comes in
 `grid$0$MYDIM`, of the same contents, whose text style is `grid$0$MYSTYLE`; one in Standard comes in `grid$0$Standard`, with
 `grid$0$Standard` for its text style, and the drawing's own Standard is not touched. XBIND's Dimstyle and Style kinds list the
-reference's styles only where the drawing holds them as records, which the presenter does not make of a reference's styles. The command ends immediately after binding or reporting `No matching ... names found.` (empty input included), as AutoCAD 2021 does, and is one undo step. In the window XBIND shows the Xbind dialog: the Xrefs on the left, a tree of each reference
+reference's styles, which the drawing holds as records while the reference is attached. The command ends immediately after binding or reporting `No matching ... names found.` (empty input included), as AutoCAD 2021 does, and is one undo step. In the window XBIND shows the Xbind dialog: the Xrefs on the left, a tree of each reference
 with its Block, Dimstyle, Layer, Linetype and Textstyle definitions (the blocks read from the file it names), closed to start,
 a reference or a kind opened and closed by its ▸ or ▾ or a double-click (a definition's double-click adds it), Definitions to Bind
 on the right, Add (a definition, or every one under a kind or a reference, each listed once) and Remove between them. OK
@@ -3669,15 +3671,32 @@ LWeight, 128 TRansparency, 1024 Description). `VISRETAIN` (`0..1`, default `1`, 
 2021 keeps it with VISRETAINMODE 0, its default, which syncs nothing: `x|WALL` green in the record stayed green when x.dwg
 made WALL blue, reloaded and opened anew alike. Under VISRETAIN 0 what is marked is drawn as the drawing keeps it and the
 rest as the file has it, and Reload writes the file's properties back with 1071 0, as AutoCAD 2021's reload wrote
-`x|WALL` made red back as the file's blue; Unload takes the records out. The presenter takes VISRETAINMODE as 0; it does
+`x|WALL` made red back as the file's blue; Unload takes the records out.
+
+A reference gives the drawing its text styles and dimension styles too, `x|NOTES` flagged 48, every one of them whether
+anything uses it or not, those of a reference nested in it under that reference's name, as AutoCAD 2021 does on attaching,
+opening and reloading. Opening reads no reference for them: the records are made at the first command, line of AutoLISP,
+edit or Remote request, so a program that opens a drawing with `CadDocument.Open` and only reads its `Database` finds those the
+file holds. Multiline, table and multileader styles do not come. TEXT and MTEXT on one are made by `entmake`,
+`entmod` and `setpropertyvalue`; SETVAR, -STYLE, TEXT Style, -DIMSTYLE and -RENAME refuse a name of one typed, PURGE and
+the style boxes leave them out, and -DIMSTYLE ? lists the dimension styles with `Xdep: x`. A record is written to a file only
+where something uses it. Unload takes them out but the used ones, flagged 16; Reload takes the file's anew (one read from the
+host's own file keeps its values under VISRETAIN 1); Detach takes all out, a text in one going to Standard; Bind makes them
+`x$0$NOTES`, Insert `NOTES`, the objects following. AutoCAD 2021 writes no record of them and refuses a DXF that names one,
+so a dimension in one is saved in the bound style `x$0$NAME`, and in a DXF a text style an MTEXT is written in is bound the
+same way. Once a reference is unloaded, a DXF of the drawing opened in AutoCAD shows its texts in Standard, as AutoCAD's own;
+a DWG keeps them, but for a text in a style of a reference nested in the unloaded one, which AutoCAD shows in no style. The
+presenter takes VISRETAINMODE as 0; it does
 not write the records again from the file when it opens a drawing of VISRETAIN 0, as AutoCAD does. The current layer, a new name with a | and deleting are refused in AutoCAD 2021's words:
 "Cannot set CLAYER to that value." (the layer box, the Layer manager, CLAYER), "Invalid layer name." (-LAYER Set) and
 `"grid|X" is an invalid layer name.` (-LAYER New). A linetype of a reference, `grid|DASHED`, is drawn but
 not given to an object or a layer of the drawing, nor made current, as AutoCAD 2021 refuses it: `Invalid linetype name.`
 (-LINETYPE Set, -LAYER Ltype, CHPROP and CHANGE), `Cannot set CELTYPE to that value.` (CELTYPE typed), and `setvar`, `entmod`
 and `entmake` refuse it too. A name with a | that no reference brought, a layer `x|z` or a linetype `x|zl` of the drawing's own,
-is kept in a DWG, by WBLOCK and by an xref `x` attached, detached or bound; PURGE purges it, and SETVAR and CELTYPE take the
-linetype, while a name typed at CHPROP, -LINETYPE or -LAYER is refused, as AutoCAD 2021 refuses it. DIMLTYPE takes it, as AutoCAD's does. A drawing that holds such a name where AutoCAD does not take it is saved so that AutoCAD opens the file, the drawing
+is kept in a DWG, by WBLOCK and by an xref `x` attached, detached or bound; PURGE purges it. It is made current by the Layer
+manager, the ribbon, SETVAR, CELTYPE, LAYMCUR and AutoLISP, and objects are drawn on it, a text style `x|zs` and a
+dimension style `x|zd` alike, while a name typed at CHPROP, -LINETYPE, -LAYER Set or Make, -STYLE, TEXT Style or -DIMSTYLE
+Restore is refused, as AutoCAD 2021 refuses it. DIMLTYPE takes it, as AutoCAD's does. A drawing that holds such a name where AutoCAD does not take it is saved so that AutoCAD opens the file, the drawing
 open unchanged: the file is written from a copy in which a current linetype `grid|DASHED` is ByLayer, the linetype of a layer
 of the drawing is Continuous and that of an object ByLayer; in a DXF a record `grid|NAME` not marked as a reference's, and
 every dimension style of such a name, is bound as `grid$0$NAME` (a DWG keeps the drawing's own); and a dimension or text in a style that has no record is in
@@ -5935,8 +5954,9 @@ whatever its value. Both bits are also exposed as the two ticks under Options �
 ("When a command is active" and "When no command is active"). While a window or
 crossing selection box (or a closed lasso) is dragged on the canvas, each render tick runs the same window/crossing
 query as final selection, excludes the objects PREVIEWFILTER names (those on locked layers, by default) and objects filtered out by the active prompt, highlights all of them up to 100 000
-(a window over 3 000 lines highlights all 3 000; over more than 100 000 objects it highlights the first 100 000 by the value of the handle, not by its text, so "FF" comes before "100"; a frame over 100 000 lines costs 88 ms, over 300 000 189 ms), and draws previewed and hovered items in their colour mixed
-halfway to the selection colour and one device pixel thicker on the canvas only (never in plots or PDF output).
+(a window over 3 000 lines highlights all 3 000; over more than 100 000 objects it highlights the first 100 000 by the value of the handle, not by its text, so "FF" comes before "100"; a frame over 100 000 lines costs 88 ms, over 300 000 189 ms), and draws what a box would take in its colour mixed halfway to the selection colour and one device pixel thicker, on
+the canvas only (never in plots or PDF output). What the cursor is on is drawn as SELECTIONEFFECT says: 1, as AutoCAD
+2021 and the start, its colour lifted a quarter towards white with a glow round it; 0, as what a box would take.
 PREVIEWFILTER, 0 to 63 and 3 by default as AutoCAD 2021 starts it (read in accoreconsole and in the AutoCAD 2021 window; AutoCAD keeps it in the registry
 and writes none into a drawing, and the window keeps it in the settings file), leaves objects out of both: of the highlight
 under the cursor and of the preview of a window, crossing or lasso box. It is a sum of bits: 1 objects on locked layers, 2
@@ -6584,7 +6604,9 @@ keeps them: in an MTEXT of blue, `{\C1;CD}` is a red TEXT, `\C256;` ByLayer, `\C
 colour 0,0,255, and the rest blue; `{\Ftxt.shx;CD}` is a TEXT in a text style `MtXpl_txt_shx` of txt.shx, which the
 drawing is given if it has none, in the same undo step. A run in a TrueType font of its own (`\fArial|b1;`) is a TEXT
 in the MTEXT's style, as in AutoCAD. Each `%` of the shown words is written as `%%%` so TEXT decoding keeps the words
-unchanged: MTEXT `%%c %%% %%65` becomes TEXT `∅ %%%%%%%%% %%%%%%65`.
+unchanged: MTEXT `%%c %%% %%65` becomes TEXT `∅ %%%%%%%%% %%%%%%65`. No line is spread, as AutoCAD 2021 spreads none: a
+line of a justified paragraph is one TEXT, its words a space apart, set left, centre or right as the attachment says,
+and a line of a distributed one is one TEXT in the middle between its start and the right edge. A tracked run is one TEXT of its words. A line of spaces alone is no TEXT.
 
 A dynamic block's custom grips are those AutoCAD 2021 shows, where the INSERT's values put them
 ([`DxfBlockReference.GetDynamicGrips`](xref:GeometryHelper.Dxf.DxfBlockReference.GetDynamicGrips)), each a `CadGrip` of a

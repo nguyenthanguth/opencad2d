@@ -53702,7 +53702,7 @@
             <summary>Whether a transformation that scales alike in every direction turns the space over (a mirror).</summary>
             <exception cref="T:System.NotSupportedException">Thrown when the transformation scales more one way than another, or shears.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.AcisBody.Create(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve}},System.Double,System.Boolean,System.Nullable{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec}})">
+        <member name="M:GeometryHelper.Dxf.AcisBody.Create(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve}},System.Double,System.Boolean,System.Nullable{System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec}},System.Boolean)">
             <summary>
             Makes the body of one face from the curves of an outer loop and of the holes in it, each a set of edges that join end
             to end in any order and direction. An outer loop is turned to run counter-clockwise about the normal of its plane,
@@ -53716,6 +53716,10 @@
             The plane the edges are known to lie in, its origin and normal, as the operands of a boolean give it: taken where the
             outer loop's own normal does not hold its edges, as of a sliver far from the origin, whose area is too little beside
             its coordinates to say which way it faces.
+            </param>
+            <param name="inOrder">
+            Whether the edges of a loop are given in the order it runs, each starting within the tolerance of where the one before
+            ends, and are to be taken so: put in order by their ends, two corners within the tolerance are one.
             </param>
             <exception cref="T:System.ArgumentException">Thrown when a loop does not close, has no area, intersects itself, or does not lie in one plane.</exception>
         </member>
@@ -53882,7 +53886,7 @@
         <member name="T:GeometryHelper.Dxf.AcisBoolean.Piece">
             <summary>One edge of a loop of the answer: where it runs from and to (the loop's points), the curve it lies on (-1 for none) and whether it runs with that chord.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.AcisBoolean.Followed(GeometryHelper.Geometry.GeoFace2,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve}},GeometryHelper.Dxf.AcisBoolean.Sources,System.Double,System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec})">
+        <member name="M:GeometryHelper.Dxf.AcisBoolean.Followed(GeometryHelper.Geometry.GeoFace2,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve}},GeometryHelper.Dxf.AcisBoolean.Sources,System.Double,System.Collections.Generic.KeyValuePair{GeometryHelper.Dxf.AcisVec,GeometryHelper.Dxf.AcisVec},System.Boolean)">
             <summary>
             The face of the edges traced back where splines are among the curves, checked against the face of chords they were
             traced from: each side of it is within the tolerance of its curve, so their areas are within the tolerance along
@@ -53956,6 +53960,10 @@
         </member>
         <member name="P:GeometryHelper.Dxf.AcisCurve.IsFull">
             <summary>Whether the edge is a whole ellipse, one closed edge of a single vertex.</summary>
+            <remarks>
+            By its ends too: an arc of radius 6 500 000 that is all but a thousandth short of a turn, as a region with a notch
+            traced back from a boolean has, is short of it by less than the angle tells and by two thousandths between its ends.
+            </remarks>
         </member>
         <member name="M:GeometryHelper.Dxf.AcisCurve.MarkedAgainstEdge">
             <summary>This line marked as run by its loop against its edge (see <see cref="P:GeometryHelper.Dxf.AcisCurve.AgainstEdge"/>); any other curve as it is.</summary>
@@ -58632,6 +58640,10 @@
             coordinates are the file's own, no unit scaled. Editing is for one thread at a time.
             </para>
             </remarks>
+            <content>
+            The records of the text styles and dimension styles of an external reference, grid|TXT, as AutoCAD 2021 makes them when
+            it attaches, opens or reloads one (flags 16 and 32), for the program that reads the drawing referenced.
+            </content>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.ObjectContextManager">
             <summary>
@@ -62507,7 +62519,8 @@
             <summary>
             Detaches an external reference, as AutoCAD's <c>DetachXref</c>: every INSERT of it erased, in model space, paper
             space and the blocks, then the records it brought, those named after it with a | (the layer <c>COLUMN|steel</c> and
-            the like, of the layer, linetype, text style, dimension style and block tables), and last its block. A record of the
+            the like, of the layer, linetype, text style, dimension style and block tables), and last its block. A text or a
+            dimension of the drawing left written in a text style or dimension style of the reference is put in Standard. A record of the
             drawing's own of such a name, its flag 16 not set, stays, as AutoCAD 2021 leaves a layer x|z of the drawing when x is
             detached.
             </summary>
@@ -62680,6 +62693,49 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Xref(System.String,System.String,System.Int32)">
             <summary>Adds the block of an external reference, its BLOCK's flags those given, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.AttachXref(System.String,System.String)"/> says.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.BringReferenceStyles(GeometryHelper.Dxf.DxfDatabase,System.String,System.Boolean)">
+            <summary>
+            Gives this drawing a record grid|NAME of every text style and dimension style of a drawing referenced, flags 48, as
+            AutoCAD 2021 gives it them, used or not; those it has of the drawing referenced are resolved, those the reference no
+            longer holds are taken out, or flagged 16 where something is written in them. A record made here is written to a
+            file only where something uses it, and takes the reference's values anew each time; one read from a file keeps the
+            drawing's own values under VISRETAIN 1. A record grid|NAME of the drawing's own, its flag 16 not set, is left.
+            </summary>
+            <param name="referenced">The drawing the reference names.</param>
+            <param name="xref">The name of the reference.</param>
+            <param name="write">Whether to change the drawing; false only says whether anything would change.</param>
+            <returns>Whether anything changes.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.BringReferenceStyles(System.Collections.Generic.IEnumerable{System.Collections.Generic.KeyValuePair{System.String,GeometryHelper.Dxf.DxfDatabase}})">
+            <summary>
+            As <see cref="M:GeometryHelper.Dxf.DxfDatabase.BringReferenceStyles(GeometryHelper.Dxf.DxfDatabase,System.String,System.Boolean)"/> for several references at once, as on opening a
+            drawing: its own records are read once for all of them.
+            </summary>
+            <param name="references">Each reference's name with the drawing it names, in the order their records are written in.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.DropReferenceStyles(System.String,System.Boolean)">
+            <summary>
+            Takes out the text styles and dimension styles of an external reference unloaded or gone, those something uses kept
+            flagged 16, as AutoCAD 2021 keeps a used one (grid|TXT under a text of the drawing: 70 of 16).
+            </summary>
+            <param name="xref">The name of the reference.</param>
+            <param name="write">Whether to change the drawing.</param>
+            <returns>Whether anything changes.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.IsWrittenWhereUsed(GeometryHelper.Dxf.DxfSymbolTableRecord)">
+            <summary>
+            Whether a record of a text style or dimension style is one <see cref="M:GeometryHelper.Dxf.DxfDatabase.BringReferenceStyles(GeometryHelper.Dxf.DxfDatabase,System.String,System.Boolean)"/> made, written only
+            where something uses it.
+            </summary>
+            <param name="record">The record, of this drawing.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.UsedReferenceDimStyles">
+            <summary>
+            The names of the dimension styles <see cref="M:GeometryHelper.Dxf.DxfDatabase.BringReferenceStyles(GeometryHelper.Dxf.DxfDatabase,System.String,System.Boolean)"/> made that a dimension, leader or tolerance of
+            the drawing names, in the order of the table: AutoCAD 2021 opens no DXF with a record of one, so what writes the
+            drawing binds them first.
+            </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDatabaseSummaryInfo">
             <summary>
@@ -77880,6 +77936,10 @@
             file.Save("copy.dxf");                              // every other record the same bytes
             </code>
             </remarks>
+            <content>
+            The records of the styles of external references made in the drawing, and their leaving out of what is written where
+            nothing uses them.
+            </content>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.AcisPlace">
             <summary>Where a record of the data store stands: a record of the file as read (no piece), or one of a piece written.</summary>
@@ -80948,7 +81008,7 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.IsLayerName(System.String)">
             <summary>Whether a name of a layer is one <see cref="M:GeometryHelper.Dxf.DxfFile.CheckName(System.String,System.String)"/> takes.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.TakesBarName(System.String,System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.TakesBarName(System.String,System.String,System.Boolean)">
             <summary>
             Whether a name with a | between other letters is one a setter takes: one the table has a record of the drawing's own
             of (its flag 16 not set), letters of either case the same, as AutoCAD 2021 took CLAYER x|z and a TextStyleId of
@@ -80956,6 +81016,7 @@
             </summary>
             <param name="table">The table: LAYER, STYLE or DIMSTYLE.</param>
             <param name="name">The name set.</param>
+            <param name="own">Whether a record of an external reference is none: an object takes a text style xr|TXT of one.</param>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.HasRecordNamed(System.String,System.String,System.Boolean)">
             <summary>Whether a table lists a record of a name, letters of either case the same; of the drawing's own alone where asked.</summary>
@@ -82558,6 +82619,40 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Write(GeometryHelper.Dxf.DxfFile.Builder,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Taken},System.Int32)">
             <summary>Writes the pointers of a queue that stood at or before an ordinal, and takes them out of it.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.Unfiled">
+            <summary>
+            The handles of the STYLE and DIMSTYLE records made of the styles of a reference, which are written only where
+            something uses them; null where there is none. Never changed in place, for the steps of an undo list share it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.DependentStyles(System.String)">
+            <summary>The records of text styles and dimension styles flagged 16 whose names begin with a prefix.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.DropStyles(System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem},System.Boolean)">
+            <summary>Takes out the styles given that nothing uses, and flags the others 16 alone; whether any is changed.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UsedStyles">
+            <summary>
+            The STYLE and DIMSTYLE records something uses: a dimension style by a dimension, leader or tolerance that names it; a
+            text style by what names it (group 7), or points at it, a dimension style that is itself written among them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.UnusedUnfiled">
+            <summary>The records a save leaves out: those made of a reference's styles that are still its own and nothing uses.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.LeavingOutUnused">
+            <summary>
+            Takes the unused styles of references out of the file while it is written: disposed, they are back as they were.
+            Null where there is none to take out, or they are out already.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.BringReferenceStyles(System.Collections.Generic.IReadOnlyList{System.Collections.Generic.KeyValuePair{System.String,GeometryHelper.Dxf.DxfFile}},System.Boolean,System.Boolean)">
+            <summary>
+            The work of <see cref="M:GeometryHelper.Dxf.DxfDatabase.BringReferenceStyles(GeometryHelper.Dxf.DxfDatabase,System.String,System.Boolean)"/>, for every reference given at
+            once: this drawing's records are read once for all of them, not once for each (20 references of 15 styles walked
+            400 records three times apiece). The text styles first, for a dimension style points at one.
+            </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfSolidHistory">
             <summary>
@@ -86056,12 +86151,19 @@
             places of the two are then found on the spline itself by Newton's steps. A place found is given where no step along
             either side comes nearer, and where the spline leaves it by more than two tolerances in between: the two sides of a
             corner come together at the corner alone, and are not given.
+            <para>
+            A spline that runs over itself has all its turns in one another's boxes, and to halve every pair of them to the
+            tolerance took the square of the turns: 30 turns of a circle drawn as one spline took 14 seconds. So where many halved
+            pieces are found to run along one another, the search starts again: a part all of which lies within the tolerance of
+            parts before it in the sweep, a stretch run twice, is given one place on the first of them and left out of the pairs.
+            Where only yes or no is asked, the search ends at the first place.
+            </para>
             </remarks>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfSplineSelf.Find(GeometryHelper.Dxf.DxfNurbs,System.Collections.Generic.IReadOnlyList{System.Double},System.Double)">
+        <member name="M:GeometryHelper.Dxf.DxfSplineSelf.Find(GeometryHelper.Dxf.DxfNurbs,System.Collections.Generic.IReadOnlyList{System.Double},System.Double,System.Boolean)">
             <summary>
             The places where a spline meets itself, with the parameters of the two passes, the first below the second, in order
-            of the first.
+            of the first; with <paramref name="any"/>, the first place found alone, which says that there is one.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfSplineTrim">
@@ -108804,8 +108906,9 @@
             cubic on (0, 0), (30, 20), (-20, 20), (10, 0) gives the one point of its loop, on x = 5, and a spline of 2 000 spans
             that crosses itself nowhere is asked in some milliseconds. The two sides of a corner or a cusp, which come together
             there alone, are no such point, and a closed spline does not meet itself where its end comes to its start. Where
-            the spline runs along itself, some points of that stretch are given, not the whole of it, and the more often it runs
-            over one stretch the longer the question takes: three turns of a circle drawn as one spline take half a second.
+            the spline runs along itself, some points of that stretch are given, not the whole of it, and running over one
+            stretch often costs little: a circle of radius 100 gone round 30 times as one spline is answered with some fifty
+            points in under a tenth of a second.
             </summary>
             <param name="tolerance">The tolerance: two places no further apart than its point tolerance are one.</param>
             <returns>The points, in the order the spline first passes them; empty where it meets itself nowhere. Points no further

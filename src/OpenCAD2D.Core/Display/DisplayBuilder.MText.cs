@@ -203,12 +203,15 @@ namespace OpenCAD2D
         /// (so a scaled annotative clone shares the original entity's cache slot) or computed without caching (for throwaway
         /// tolerance-cell MTEXTs).
         /// </summary>
-        internal CadMTextLayout LayoutOf(DxfMText text, DxfMText cacheKey, bool cache)
+        internal CadMTextLayout LayoutOf(DxfMText text, DxfMText cacheKey, bool cache, bool exploding = false)
         {
             string styleName = text.TextStyleName;
             double styleWidth = WidthFactorOf(styleName);
             CadFontFace styleFace = FaceOf(styleName);
-            var inputs = new CadMTextLayout.Inputs(text, text.Contents, styleWidth, ObliqueOf(styleName));
+            var inputs = new CadMTextLayout.Inputs(text, text.Contents, styleWidth, ObliqueOf(styleName))
+            {
+                Exploding = exploding,
+            };
             KeptLayout kept = cache && cacheKey != null ? _document?.KeptLayoutOf(cacheKey) : null;
             KeptLayout.Entry entry = kept?.Last;
 

@@ -878,6 +878,13 @@ namespace OpenCAD2D
                             break;
                         }
 
+                        // A name with a | is typed at no prompt, the drawing's own neither (AutoCAD 2021).
+                        if (IsOfReference(typed) && db.LayerTable.Has(typed))
+                        {
+                            c.Write("Invalid layer name.");
+                            continue;
+                        }
+
                         if (!db.LayerTable.Has(typed))
                         {
                             c.Write("Cannot find layer \"" + typed + "\".");

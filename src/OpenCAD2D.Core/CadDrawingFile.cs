@@ -630,17 +630,47 @@ namespace OpenCAD2D
             HoldsRefusedNames(database, dxf) ? WithoutRefusedNames(CopyOf(database), dxf) : database;
 
         // AutoCAD 2021 keeps a record xr|NAME of the drawing's own in a DWG, and opens no DXF that has one: there it takes such a
-        // name only where the record's flags say it is a reference's (16), and no dimension style of such a name at all.
-        private static List<string> Refused(DxfSymbolTable table, bool dxf) =>
-            dxf
+        // name only where the record's flags say it is a reference's (16), and no dimension style of such a name at all. A
+        // dimension style made of a reference's is not written where nothing uses it; one a dimension is drawn in is bound in
+        // either kind of file, for AutoCAD 2021 writes none, and a DWG with one audits it beside the reference's own.
+        private static List<string> Refused(DxfDatabase database, DxfSymbolTable table, bool dxf)
+        {
+            bool dimensions = table is DxfDimStyleTable;
+            List<string> refused = dxf
                 ? table
                     .Cast<DxfSymbolTableRecord>()
                     .Where(r =>
-                        CadCommands.IsOfReference(r.Name) && ((FlagsOf(r) & 16) == 0 || r is DxfDimStyleTableRecord)
+                        CadCommands.IsOfReference(r.Name)
+                        && (dimensions ? !database.IsWrittenWhereUsed(r) : (FlagsOf(r) & 16) == 0)
                     )
                     .Select(r => r.Name)
                     .ToList()
                 : new List<string>();
+
+            if (dimensions)
+            {
+                refused.AddRange(database.UsedReferenceDimStyles());
+            }
+
+            // AutoCAD 2021 reads no MTEXT of a DXF in a text style of a reference, one it wrote itself neither (its audit:
+            // "AcDbMText was not repaired"): such a style is bound, with every text in it. A DWG names it by its handle.
+            if (dxf && table is DxfTextStyleTable && table.Cast<DxfSymbolTableRecord>().Any(r => IsOfAReference(r)))
+            {
+                refused.AddRange(
+                    NamingObjects(database)
+                        .OfType<DxfMText>()
+                        .Select(m => m.TextStyleName)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Where(n => CadCommands.IsOfReference(n) && table.Has(n) && IsOfAReference(table[n]))
+                        .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                );
+            }
+
+            return refused;
+        }
+
+        private static bool IsOfAReference(DxfSymbolTableRecord record) =>
+            record.IsDependent && CadCommands.IsOfReference(record.Name);
 
         // Whether a name with a | that an object or a current setting holds cannot be written as it is: any in a DXF, and in a
         // DWG one that is not a record of the drawing's own.
@@ -664,7 +694,7 @@ namespace OpenCAD2D
             || IsRefused(database.LayerTable, database.Clayer, dxf)
             || IsRefused(database.DimStyleTable, database.Dimstyle, dxf)
             || IsRefused(database.TextStyleTable, database.Textstyle, dxf)
-            || NamedTables(database).Any(t => Refused(t, dxf).Count > 0)
+            || NamedTables(database).Any(t => Refused(database, t, dxf).Count > 0)
             || database.LayerTable.Any(l =>
                 (dxf ? !CadCommands.IsOfReference(l.Name) : !l.IsDependent)
                 && IsRefused(database.LinetypeTable, l.LinetypeName, dxf)
@@ -771,7 +801,7 @@ namespace OpenCAD2D
                     : table == database.TextStyleTable ? "STYLE"
                     : table == database.LayerTable ? "LAYER"
                     : "DIMSTYLE";
-                database.BindDependentSymbols(kind, Refused(table, dxf));
+                database.BindDependentSymbols(kind, Refused(database, table, dxf));
             }
 
             if (IsRefused(database.LinetypeTable, database.Celtype, dxf))

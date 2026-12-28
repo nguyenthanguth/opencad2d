@@ -223,6 +223,16 @@ namespace OpenCAD2D.Wpf
         public string Hover { get; set; }
 
         /// <summary>
+        /// Whether what the cursor is on is highlighted as AutoCAD 2021 does with SELECTIONEFFECT 1: its own colour lifted
+        /// a quarter towards white, its own width, and a grey glow about 3 pixels wide round it. The canvas of the app sets
+        /// it; false by default.
+        /// </summary>
+        internal bool RolloverGlow { get; set; }
+
+        /// <summary>The device pixels of a device-independent pixel, which the glow of <see cref="RolloverGlow"/> is as wide as: 1 at 100 %.</summary>
+        internal float RolloverScale { get; set; } = 1f;
+
+        /// <summary>
         /// Gets or sets the handles of the entities previewed for selection (under the cursor or inside a selection box), in
         /// ordinal order, drawn in the hover look (halfway to the selection colour and one device pixel thicker on the canvas);
         /// may be null.
@@ -719,6 +729,18 @@ namespace OpenCAD2D.Wpf
             }
 
             List<DisplayItem2> items = VisibleItems(document, space, view, handles);
+
+            // The glow goes under the items, drawn before them however they are drawn.
+            _tooMany = hover && items.Count > GlowItemsMost;
+
+            if (hover && Glows(options))
+            {
+                using (var stroke = NewStroke())
+                using (var dashes = new DashCache(stroke, 0.0))
+                {
+                    DrawGlow(canvas, document, items, m, zoom, options, background, dashes);
+                }
+            }
 
             if (
                 pixels != null
@@ -2437,7 +2459,7 @@ namespace OpenCAD2D.Wpf
                 dots.Clip.Enter(item.BlockClip);
                 dashes.Clear();
                 stroke.Color = ColorOf(item, options, !hover, hover, background);
-                stroke.StrokeWidth = Math.Max(options.MinimumLineWidth, options.SelectedLineWidth);
+                stroke.StrokeWidth = Math.Max(options.MinimumLineWidth, options.SelectedLineWidth) + _glowExtra;
                 IReadOnlyList<double[]> rings =
                     item is DisplayFill2 mask ? mask.Rings
                     : item is DisplayImage2 picture ? PictureOutline(picture)
@@ -3626,6 +3648,11 @@ namespace OpenCAD2D.Wpf
                 return Color(background, 255);
             }
 
+            if (_glow is SKColor glow)
+            {
+                return glow;
+            }
+
             if (options.IdOf != null && _plot == null)
             {
                 int id = options.IdOf(item);
@@ -3659,7 +3686,17 @@ namespace OpenCAD2D.Wpf
                     | (((rgb & 0xFF) * (256 - f) + (background & 0xFF) * f) >> 8);
             }
 
-            if (isHover && !isSelected)
+            if (isHover && !isSelected && Glows(options))
+            {
+                int Lift(int shift)
+                {
+                    int part = (rgb >> shift) & 0xFF;
+                    return part + (int)Math.Round((255 - part) * GlowLift) << shift;
+                }
+
+                rgb = Lift(16) | Lift(8) | Lift(0);
+            }
+            else if (isHover && !isSelected)
             {
                 int s = options.SelectionColor;
                 rgb =
@@ -3793,7 +3830,8 @@ namespace OpenCAD2D.Wpf
                 _blankFilter != null ? Math.Max(width + 1f, options.SelectedLineWidth)
                 : isSelected ? Math.Max(width, options.SelectedLineWidth)
                 : isHover && _plot == null && options.PlotPreview == null && options.IdOf == null
-                    ? Math.Max(width + 1f, options.SelectedLineWidth)
+                    ? Glows(options) ? width + _glowExtra
+                        : Math.Max(width + 1f, options.SelectedLineWidth)
                 : width;
 
             if (pen != null && pen.HasLinetype)
@@ -3901,7 +3939,7 @@ namespace OpenCAD2D.Wpf
                         }
 
                         break;
-                    case DisplayGradient2 gradient:
+                    case DisplayGradient2 gradient when _glow == null:
                         // Hover draws the gradient as normal draw does; selection draws the solid selection fill.
                         DrawGradient(canvas, gradient, m, fill, options, background, isSelected, color);
                         break;
@@ -3950,7 +3988,16 @@ namespace OpenCAD2D.Wpf
 
                         break;
                     case DisplayText2 text:
+                        // The letters of a TrueType font are filled: their ring is the fill and a stroke round it.
+                        if (_glow != null)
+                        {
+                            fill.Style = SKPaintStyle.StrokeAndFill;
+                            fill.StrokeWidth = _glowExtra;
+                            fill.StrokeJoin = SKStrokeJoin.Round;
+                        }
+
                         DrawText(canvas, text, m, zoom, stroke, fill, color, options, background, dashCache);
+                        fill.Style = SKPaintStyle.Fill;
                         break;
                     case DisplayViewport2 viewport:
                         DrawViewport(canvas, document, viewport, m, options, stroke, background, isSelected, isHover);
@@ -5420,10 +5467,25 @@ namespace OpenCAD2D.Wpf
             fill.Color = area.IsMask
                 ? (options.IdOf != null && _plot == null ? Color(0, 255) : Color(background, 255))
                 : (
-                    isSelected && _blankFilter == null
+                    isSelected && _blankFilter == null && _glow == null
                         ? new SKColor(color.Red, color.Green, color.Blue, options.SelectedFillAlpha)
                         : color
                 );
+            if (_glow != null)
+            {
+                // The halo rings the area: filled, it greyed what stands in it. A mask takes the background and has none.
+                if (!area.IsMask)
+                {
+                    fill.Style = SKPaintStyle.Stroke;
+                    fill.StrokeWidth = _glowExtra;
+                    fill.StrokeJoin = SKStrokeJoin.Round;
+                    canvas.DrawPath(RingsPath(area.Rings, m), fill);
+                    fill.Style = SKPaintStyle.Fill;
+                }
+
+                return;
+            }
+
             DrawFillPath(canvas, area.Rings, m, fill, _blankFilter != null && !area.IsMask);
         }
 
@@ -5432,7 +5494,8 @@ namespace OpenCAD2D.Wpf
             IReadOnlyList<double[]> rings,
             Affine2 m,
             SKPaint fill,
-            bool growBlank
+            bool growBlank,
+            float grow = 2f
         )
         {
             SKPath path = RingsPath(rings, m);
@@ -5444,7 +5507,7 @@ namespace OpenCAD2D.Wpf
             }
 
             fill.Style = SKPaintStyle.StrokeAndFill;
-            fill.StrokeWidth = 2f;
+            fill.StrokeWidth = grow;
             fill.StrokeJoin = SKStrokeJoin.Round;
 
             try

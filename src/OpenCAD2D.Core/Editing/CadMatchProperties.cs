@@ -223,7 +223,10 @@ namespace OpenCAD2D
             }
 
             // A linetype of a reference is not passed on, as it cannot be given.
-            if ((which & CadMatchProperties.Linetype) != 0 && !CadCommands.IsOfReference(from.Linetype))
+            if (
+                (which & CadMatchProperties.Linetype) != 0
+                && (!CadCommands.IsOfReference(from.Linetype) || CadLinetypes.CanBeGiven(db, from.Linetype))
+            )
             {
                 to.Linetype = from.Linetype;
             }

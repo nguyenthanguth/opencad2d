@@ -318,7 +318,9 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (CadCommands.IsOfReference(SelectedRow.Name))
+            DxfLinetypeTable linetypes = Document.Database.LinetypeTable;
+
+            if (linetypes.Has(SelectedRow.Name) && linetypes[SelectedRow.Name].IsDependent)
             {
                 Message = "A linetype of an external reference cannot be made current.";
                 return;

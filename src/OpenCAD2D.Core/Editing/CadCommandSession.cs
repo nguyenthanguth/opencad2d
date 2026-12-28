@@ -1179,6 +1179,7 @@ namespace OpenCAD2D
             }
 
             ReleaseLispHold();
+            Document.EnsureReferenceStyles();
             _stepBeforeCommand = Document.LastStep;
             _previousBeforeCommand = _previous;
             Current = command;

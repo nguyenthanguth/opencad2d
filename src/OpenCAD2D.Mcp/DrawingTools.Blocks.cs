@@ -6,6 +6,7 @@ using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using ModelContextProtocol.Server;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
 {
@@ -94,7 +95,7 @@ namespace OpenCAD2D.Mcp
 
                 if (text_style != null)
                 {
-                    definition.TextStyleName = RecordName(text_style, "text style");
+                    definition.TextStyleName = UsedName(text_style, "text style");
                 }
 
                 return definition;
@@ -484,7 +485,7 @@ namespace OpenCAD2D.Mcp
 
             if (!string.IsNullOrEmpty(style) && !records.TextStyleTable.Has(style))
             {
-                records.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = style });
+                CadRemoteDocument.AddNamed(records.TextStyleTable, new DxfTextStyleTableRecord(), style);
             }
 
             string dimStyle =
@@ -500,7 +501,7 @@ namespace OpenCAD2D.Mcp
                     .Any(s => string.Equals(s.Name, dimStyle, StringComparison.OrdinalIgnoreCase))
             )
             {
-                records.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = dimStyle });
+                CadRemoteDocument.AddNamed(records.DimStyleTable, new DxfDimStyleTableRecord(), dimStyle);
             }
 
             if (entity is DxfBlockReference nested && !string.IsNullOrEmpty(nested.Name))
@@ -524,13 +525,12 @@ namespace OpenCAD2D.Mcp
             if (
                 !string.IsNullOrEmpty(linetype)
                 && !records.LinetypeTable.Has(linetype)
-                && linetype.IndexOf('|') < 0
                 && !string.Equals(linetype, "BYLAYER", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(linetype, "BYBLOCK", StringComparison.OrdinalIgnoreCase)
                 && drawing.Linetypes().Any(l => string.Equals(l, linetype, StringComparison.OrdinalIgnoreCase))
             )
             {
-                records.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = linetype });
+                CadRemoteDocument.AddNamed(records.LinetypeTable, new DxfLinetypeTableRecord(), linetype);
             }
         }
     }

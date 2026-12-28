@@ -880,7 +880,7 @@ namespace OpenCAD2D
                     target.IsFrozen = false;
                 }
 
-                if (!CadCommands.IsOfReference(target.Name))
+                if (!target.IsDependent)
                 {
                     database.Clayer = target.Name;
                 }

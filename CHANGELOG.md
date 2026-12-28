@@ -4,6 +4,19 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** An external reference gives the drawing its text styles and dimension styles, `xs|NOTES` flagged 48, on attaching,
+opening and reloading, as AutoCAD 2021 does. TEXT on one is made by `entmake`, `entmod` and `setpropertyvalue`; a name
+typed at -STYLE, TEXT Style, -DIMSTYLE, -RENAME or SETVAR is refused, and -DIMSTYLE ? lists the dimension styles with
+`Xdep: xs`. A record is written to a file only where something uses it. AutoCAD 2021 writes none of them, and opens no
+DXF that names one; here a dimension in one is saved in a bound style (`xs$0$XSD`), and in a DXF a text style an MTEXT is
+written in is bound too, so that the file opens with AUDIT 0. Opening a drawing reads no reference for these records: they
+are made at the first command, line of AutoLISP, edit or Remote request, so that a program that only opens a drawing and reads
+its `Database` does not see them.
+
+**FIXED.** A layer, linetype, text style or dimension style of the drawing's own with a | (`x|z`) is made current by the
+Layer manager, the ribbon, SETVAR, LAYMCUR and LISP, and objects are drawn on it, as in AutoCAD 2021. A name typed at
+-LAYER Set or Make and CHPROP is refused, as there. The Linetype Manager makes such a linetype current too, and Remote,
+Python and the MCP tools give it and such a text style to objects.
 **FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
 and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A
 leader whose note is erased, exploded or left behind by a copy loses its hook line as well. A leader made to a block now
@@ -67,6 +80,21 @@ box and the gap reach it.
 **CHANGED.** DIMROTATED is a command of its own that asks the angle of the dimension line first, as AutoCAD 2021, where it
 was another name of DIMLINEAR.
 
+**CHANGED.** What the cursor is on is drawn as AutoCAD 2021 draws it: its own width, its colour lifted a quarter towards
+white, and a glow about 3 pixels wide round it, grey on a dark background and dark on a light one, for lines, words,
+hatches, blocks and thick lineweights alike. SELECTIONEFFECT 0 keeps the earlier look, 2 pixels wide halfway to the
+selection colour.
+
+**FIXED.** The first pick or preview of HATCH and BOUNDARY among 2,000 splines that all cross took 11 to 16 s; it takes
+about 0.2 s. Among 20,000 short crossing lines it took 1.4 s and takes 0.25 s. A point in a narrow neck of open space can
+still take 4 to 5 s, and Esc stops it.
+
+**FIXED.** EXPLODE of an MTEXT spreads no line, as AutoCAD 2021: a justified line is one TEXT set as the attachment says
+and a distributed line one TEXT in the middle, where each was broken into words or letters. A tracked run,
+`{\T1.6;a m}`, is one TEXT `a m`, where it was a TEXT a letter. A line of spaces alone is no TEXT.
+
+**FIXED.** MTEXT paragraph codes after one with an `x` are read in heights of the text, as AutoCAD 2021 reads them: at a
+height of 2, `\pl6;` after `\pxl2;` is an indent of 12, where it was 6.
 **FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
 of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,
 arc or polyline arc that a tilted or unevenly scaled reference shows as an ellipse has CEN; an ellipse in an unevenly scaled
@@ -256,8 +284,7 @@ does, not the copy made last: after a pick outside a circle, a pick inside gives
 pick that makes nothing ends the object, and with Erase on the object is erased when the next one is asked for.
 
 **FIXED.** A layer, linetype, text style or dimension style with a | of the drawing's own is kept in a DWG and by WBLOCK,
-purged by PURGE, taken by SETVAR CELTYPE, and left alone by an xref of the same name; it was renamed `x$0$z`. Such a layer
-is not made current yet: LAYMCUR says `Cannot set CLAYER to that value.`, and LAYISO of it turns the other layers off.
+purged by PURGE, taken by SETVAR CELTYPE, and left alone by an xref of the same name; it was renamed `x$0$z`.
 
 **FIXED.** A layer or linetype of an attached reference that a DXF of another program holds without the flag of a reference
 is the reference's again, and goes with it when it is detached. In a DWG it stays the drawing's own, as in AutoCAD 2021.

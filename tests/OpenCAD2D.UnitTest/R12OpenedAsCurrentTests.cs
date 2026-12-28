@@ -509,7 +509,9 @@ namespace OpenCAD2D.UnitTest
             );
             DxfDimension dimension = Assert.Single(All<DxfDimension>(document.ModelSpace));
             Assert.Equal("AAA", dimension.TextStyle.Name);
-            dimension.TextStyle = document.Database.TextStyleTable.Single(style => style.Name.EndsWith("BBB"));
+            dimension.TextStyle = document.Database.TextStyleTable.Single(style =>
+                style.Name.EndsWith("BBB") && !style.IsDependent
+            );
 
             DxfDatabase written = Closed(session, document);
 
