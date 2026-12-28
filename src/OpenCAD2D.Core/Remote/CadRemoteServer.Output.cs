@@ -192,14 +192,21 @@ namespace OpenCAD2D
             return new JsonObject().Set("path", full).Set("bytes", bytes).Set("leftOut", leftOut);
         }
 
-        private static JsonObject Audit(CadDocument document)
+        private JsonObject Audit(CadDocument document)
         {
             DxfRepairReport report;
 
+            // Under a meter of the app's status bar, which Esc stops, and a client that goes away.
+            using (
+                CadProgressMeter meter = _host
+                    .SessionOf(document)
+                    .Progress.Start("Auditing " + document.Title, "objects", true)
+            )
             // The drawing as a save writes it, as the copy of its text that was audited before was; the audit fixes nothing.
             using (document.MinimizedForOutput())
             {
-                report = document.Database.Audit(false);
+                report = document.Database.Audit(false, meter.Part(0.0, 1.0), meter.Token);
+                meter.ThrowIfCancelled();
             }
 
             var kinds = new SortedDictionary<string, long>(StringComparer.Ordinal);

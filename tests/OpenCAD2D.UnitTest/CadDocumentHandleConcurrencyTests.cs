@@ -46,7 +46,7 @@ namespace OpenCAD2D.UnitTest
             var start = new ManualResetEventSlim(false);
             int editing = 1;
 
-            Task writer = Task.Run(() =>
+            Task writer = OwnThread.Run(() =>
             {
                 start.Wait();
 
@@ -103,7 +103,7 @@ namespace OpenCAD2D.UnitTest
             for (int r = 0; r < readers.Length; r++)
             {
                 int seed = r;
-                readers[r] = Task.Run(() =>
+                readers[r] = OwnThread.Run(() =>
                 {
                     start.Wait();
 
@@ -167,7 +167,7 @@ namespace OpenCAD2D.UnitTest
                 for (int t = 0; t < tasks.Length; t++)
                 {
                     int index = t;
-                    tasks[t] = Task.Run(() =>
+                    tasks[t] = OwnThread.Run(() =>
                     {
                         start.Wait();
 

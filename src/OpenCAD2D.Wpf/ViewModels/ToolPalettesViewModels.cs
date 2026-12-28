@@ -814,7 +814,7 @@ namespace OpenCAD2D.Wpf
 
             DxfDatabase source =
                 own ? document.Database
-                : tool.File == null || !File.Exists(tool.File) ? null
+                : tool.File == null || !CadShareProbe.Shared.Answers(tool.File) || !File.Exists(tool.File) ? null
                 : CadDesignCenterDrawing.Open(tool.File).WorkingCopy();
             return _blockPictures[key] = source == null ? null : new BlockPictures(source, fonts, size, size);
         }

@@ -58,6 +58,9 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Called on a client's thread once it has left the list <see cref="Stop"/> takes; a test holds it there.</summary>
+        internal Action ConnectionLeft { get; set; }
+
         private Thread _listener;
         private RemoteInstance _announced;
         private volatile bool _listening;
@@ -303,11 +306,7 @@ namespace OpenCAD2D
 
             foreach (Connection connection in open)
             {
-                try
-                {
-                    connection.Pipe.Dispose();
-                }
-                catch (IOException) { }
+                connection.Close();
             }
 
             lock (_announceGate)
@@ -520,16 +519,15 @@ namespace OpenCAD2D
             {
                 ReleaseConnectionHolds(connection);
 
+                // Closed before it leaves the list: a Stop that no longer finds it must find the name free.
+                connection.Close();
+
                 lock (_gate)
                 {
                     _connections.RemoveAll(connection => connection.Pipe == pipe);
                 }
 
-                try
-                {
-                    pipe.Dispose();
-                }
-                catch (IOException) { }
+                ConnectionLeft?.Invoke();
             }
         }
 
@@ -595,6 +593,19 @@ namespace OpenCAD2D
             public NamedPipeServerStream Pipe { get; }
 
             public Thread Thread { get; set; }
+
+            /// <summary>Closes the server end; a second caller returns once the first has closed it.</summary>
+            public void Close()
+            {
+                lock (this)
+                {
+                    try
+                    {
+                        Pipe.Dispose();
+                    }
+                    catch (IOException) { }
+                }
+            }
 
             /// <summary>Whether the thread is in a read or write on the pipe, the only calls that keep the pipe's name after it is closed.</summary>
             public volatile bool InPipeCall;

@@ -576,7 +576,7 @@ namespace OpenCAD2D
             {
                 double radius = circle.Radius * m.Scale;
                 list.Add(
-                    new DisplayArc2(m.X(c.X, c.Y), m.Y(c.X, c.Y), radius, 0.0, 2.0 * Math.PI, style, handle, layer)
+                    Arc(circle.Normal, m.X(c.X, c.Y), m.Y(c.X, c.Y), radius, 0.0, 2.0 * Math.PI, style, handle, layer)
                 );
                 return;
             }
@@ -585,6 +585,7 @@ namespace OpenCAD2D
                 new DisplayPolyline2(Sampled(shape ?? circle, shape != null, m), true, style, handle, layer)
                 {
                     IsSampled = true,
+                    IsOval = true,
                 }
             );
         }
@@ -705,11 +706,28 @@ namespace OpenCAD2D
                     sweep = -sweep;
                 }
 
-                list.Add(new DisplayArc2(cx, cy, radius * m.Scale, start, sweep, style, handle, layer));
+                list.Add(Arc(normal, cx, cy, radius * m.Scale, start, sweep, style, handle, layer));
                 return;
             }
 
-            list.Add(new DisplayPolyline2(Sampled(shape, true, m), false, style, handle, layer) { IsSampled = true });
+            double[] xy = Sampled(shape, true, m);
+
+            // The shape is the arc itself; its MID is the point half way round its angle.
+            GeoPoint3 half = ((GeoArc3)shape).GetPointAtParameter(0.5);
+            var arc = new DisplaySnapArc(
+                0,
+                xy.Length / 2 - 2,
+                new GeoPoint2(m.X(center.X, center.Y), m.Y(center.X, center.Y)),
+                new GeoPoint2(m.X(half.X, half.Y), m.Y(half.X, half.Y)),
+                null
+            );
+            list.Add(
+                new DisplayPolyline2(xy, false, style, handle, layer)
+                {
+                    IsSampled = true,
+                    SnapMeta = new DisplaySnapMeta { Arcs = new[] { arc } },
+                }
+            );
         }
 
         /// <summary>
@@ -824,6 +842,203 @@ namespace OpenCAD2D
         private static bool IsFlat(GeoVector3 normal) =>
             Math.Abs(Math.Abs(normal.Z) - normal.Length) <= 1E-9 * Math.Max(1.0, normal.Length);
 
+        // The frame of the block whose entity is being drawn; null for one of the space itself.
+        private Frame _turnFrame;
+
+        /// <summary>How the reference of a block stands, as the quadrants of its circles and arcs take it.</summary>
+        private readonly struct FrameTurn
+        {
+            public FrameTurn(bool uniform, bool tilted, bool followsUcs, bool mirrored, double angle)
+            {
+                Uniform = uniform;
+                Tilted = tilted;
+                FollowsUcs = followsUcs;
+                Mirrored = mirrored;
+                Angle = angle;
+            }
+
+            /// <summary>Whether the three axes are scaled alike and stay square.</summary>
+            public bool Uniform { get; }
+
+            /// <summary>Whether the block's plan leaves the drawing's.</summary>
+            public bool Tilted { get; }
+
+            /// <summary>Whether the reference is not turned, so that the quadrants go by the UCS, taken in the block.</summary>
+            public bool FollowsUcs { get; }
+
+            public bool Mirrored { get; }
+
+            /// <summary>The angle of the block's X axis, where it is turned.</summary>
+            public double Angle { get; }
+        }
+
+        // How far the axes of a reference may be from alike and square and still be uniform: AutoCAD 2021 takes scales of
+        // 1 and 1.000001 for one.
+        private const double UniformSlack = 1E-5;
+
+        // How far off the space's X axis the X axis of a block may be, as a share of the lengths, and the reference still count
+        // as not turned: the sine of a half turn or a whole one comes out at 1E-16, and AutoCAD 2021 takes a turn of 1E-12 rad
+        // for a turn.
+        private const double UnturnedSlack = 1E-14;
+
+        private static FrameTurn TurnOf(Frame frame)
+        {
+            if (frame.Turn is FrameTurn read)
+            {
+                return read;
+            }
+
+            GeoTransform3 whole = frame.Transform3D;
+            Affine2 m = frame.Matrix;
+            GeoVector3 x = whole == null ? new GeoVector3(m.A, m.B, 0.0) : Column(whole, 0);
+            GeoVector3 y = whole == null ? new GeoVector3(m.C, m.D, 0.0) : Column(whole, 1);
+            GeoVector3 z = whole == null ? new GeoVector3(0.0, 0.0, frame.ZScale) : Column(whole, 2);
+            double a = x.Length;
+            double b = y.Length;
+            double c = z.Length;
+            double most = Math.Max(a, Math.Max(b, c));
+            bool uniform =
+                Math.Abs(a - b) <= UniformSlack * most
+                && Math.Abs(a - c) <= UniformSlack * most
+                && Math.Abs(x.DotProduct(y)) <= UniformSlack * most * most
+                && Math.Abs(x.DotProduct(z)) <= UniformSlack * most * most
+                && Math.Abs(y.DotProduct(z)) <= UniformSlack * most * most;
+            bool tilted = Math.Abs(z.X) > 1E-9 * c || Math.Abs(z.Y) > 1E-9 * c;
+
+            // The turn is measured from the X axis of the space, in the coordinate system of the normal the reference shows:
+            // that of a normal of -Z has its X along -X.
+            Frame root = frame;
+
+            while (root.Parent != null)
+            {
+                root = root.Parent;
+            }
+
+            double side = z.Z < 0.0 ? -1.0 : 1.0;
+            var along = new GeoVector2(side * root.Matrix.A, side * root.Matrix.B);
+            bool follows =
+                !tilted
+                && Math.Abs(x.X * along.Y - x.Y * along.X) <= UnturnedSlack * a * along.Length
+                && x.X * along.X + x.Y * along.Y > 0.0;
+            var turn = new FrameTurn(uniform, tilted, follows, m.Determinant < 0.0, Math.Atan2(x.Y, x.X));
+            frame.Turn = turn;
+            return turn;
+        }
+
+        private static GeoVector3 Column(GeoTransform3 t, int column) =>
+            new GeoVector3(t[0, column], t[1, column], t[2, column]);
+
+        private static bool IsUniform(Frame frame) => frame == null || TurnOf(frame).Uniform;
+
+        // A circle or an arc of the entity being drawn: one whose quadrants are the UCS's, as most are, is a plain one.
+        private DisplayArc2 Arc(
+            GeoVector3 normal,
+            double cx,
+            double cy,
+            double radius,
+            double start,
+            double sweep,
+            DisplayStyle style,
+            string handle,
+            string layer
+        )
+        {
+            // A normal of -Z mirrors the angles of the entity's own system.
+            bool mirrored = normal.Z < 0.0;
+            double? quadrant = null;
+
+            if (_turnFrame == null)
+            {
+                quadrant = mirrored ? double.NaN : (double?)null;
+            }
+            else
+            {
+                FrameTurn turn = TurnOf(_turnFrame);
+                quadrant =
+                    !turn.Uniform ? double.PositiveInfinity
+                    : !turn.FollowsUcs ? turn.Angle
+                    : turn.Mirrored != mirrored ? double.NaN
+                    : (double?)null;
+            }
+
+            return quadrant is double angle
+                ? new DisplayTurnedArc2(angle, cx, cy, radius, start, sweep, style, handle, layer)
+                : new DisplayArc2(cx, cy, radius, start, sweep, style, handle, layer);
+        }
+
+        // The quadrants of an arc of a polyline, those of the block's axes, in a reference tilted and uniformly scaled; null
+        // otherwise, as AutoCAD 2021 gives a polyline's arc none in a reference not uniformly scaled.
+        private GeoPoint2[] TiltedQuadrants(double cx, double cy, double radius, double start, double sweep, Affine2 m)
+        {
+            if (_turnFrame == null || !(TurnOf(_turnFrame) is FrameTurn turn) || !turn.Tilted || !turn.Uniform)
+            {
+                return null;
+            }
+
+            double from = sweep >= 0.0 ? start : start + sweep;
+            var found = new List<GeoPoint2>(4);
+
+            for (int q = 0; q < 4; q++)
+            {
+                double on = q * Math.PI / 2.0 - from;
+                on -= Math.Floor(on / (2.0 * Math.PI)) * 2.0 * Math.PI;
+
+                if (on <= Math.Abs(sweep) + 1E-9 || on >= 2.0 * Math.PI - 1E-9)
+                {
+                    double x = cx + radius * Math.Cos(q * Math.PI / 2.0);
+                    double y = cy + radius * Math.Sin(q * Math.PI / 2.0);
+                    found.Add(new GeoPoint2(m.X(x, y), m.Y(x, y)));
+                }
+            }
+
+            return found.Count == 0 ? null : found.ToArray();
+        }
+
+        // The centre of an arc of a polyline whose plane is tilted, and the point half way round it, as seen from above.
+        private static bool TryTiltedBulge(
+            GeoPoint3 p0,
+            GeoPoint3 p1,
+            double bulge,
+            GeoVector3 normal,
+            Affine2 m,
+            out GeoPoint2 centre,
+            out GeoPoint2 middle
+        )
+        {
+            var axes = new DxfOcsTransform.Axes(normal);
+            GeoVector3 a = axes.FromWorld(new GeoVector3(p0.X, p0.Y, p0.Z));
+            GeoVector3 b = axes.FromWorld(new GeoVector3(p1.X, p1.Y, p1.Z));
+
+            if (
+                !DisplayItem2.TryBulgeArc(
+                    a.X,
+                    a.Y,
+                    b.X,
+                    b.Y,
+                    bulge,
+                    out double cx,
+                    out double cy,
+                    out double radius,
+                    out double start,
+                    out double sweep
+                )
+            )
+            {
+                centre = default;
+                middle = default;
+                return false;
+            }
+
+            GeoVector3 world = axes.ToWorld(new GeoVector3(cx, cy, a.Z));
+            centre = new GeoPoint2(m.X(world.X, world.Y), m.Y(world.X, world.Y));
+            double half = start + sweep / 2.0;
+            GeoVector3 on = axes.ToWorld(
+                new GeoVector3(cx + radius * Math.Cos(half), cy + radius * Math.Sin(half), a.Z)
+            );
+            middle = new GeoPoint2(m.X(on.X, on.Y), m.Y(on.X, on.Y));
+            return true;
+        }
+
         private List<double> _chainRun = new List<double>(64);
 
         /// <summary>The most numbers the list of <see cref="AddArcChain"/> keeps room for between chains: a chain of 8 000 vertices.</summary>
@@ -853,26 +1068,46 @@ namespace OpenCAD2D
             run.Clear();
             bool sampled = false;
 
+            // The arcs of the run being made that are drawn in pieces.
+            List<DisplaySnapArc> arcs = null;
+
             void Flush()
             {
+                DisplayPolyline2 made = null;
+
                 if (run.Count == 4)
                 {
                     // A chain of two vertices is its box and two flags: its numbers are not made an array to be dropped.
-                    list.Add(
-                        new DisplayPolyline2(run[0], run[1], run[2], run[3], style, handle, layer)
-                        {
-                            IsSampled = sampled,
-                        }
-                    );
+                    made = new DisplayPolyline2(run[0], run[1], run[2], run[3], style, handle, layer)
+                    {
+                        IsSampled = sampled,
+                    };
                 }
                 else if (run.Count > 4)
                 {
-                    list.Add(new DisplayPolyline2(run.ToArray(), false, style, handle, layer) { IsSampled = sampled });
+                    made = new DisplayPolyline2(run.ToArray(), false, style, handle, layer) { IsSampled = sampled };
                 }
 
+                if (made != null)
+                {
+                    if (arcs != null)
+                    {
+                        made.SnapMeta = new DisplaySnapMeta { Arcs = arcs.ToArray() };
+                    }
+
+                    list.Add(made);
+                }
+
+                arcs = null;
                 run.Clear();
                 sampled = false;
             }
+
+            // Notes the arc just sampled into the run, whose first piece starts at the point given.
+            void Note(int first, GeoPoint2 center, GeoPoint2 middle, GeoPoint2[] quadrants) =>
+                (arcs ?? (arcs = new List<DisplaySnapArc>())).Add(
+                    new DisplaySnapArc(first, run.Count / 2 - 2, center, middle, quadrants)
+                );
 
             _firstEdgeEnd = -1;
 
@@ -908,7 +1143,25 @@ namespace OpenCAD2D
                 if (!IsFlat(normal))
                 {
                     sampled = true;
+                    int before = run.Count / 2 - 1;
                     SampleBulge3d(p0, p1, bulge, normal, m, run, true);
+
+                    if (
+                        _turnFrame != null
+                        && TryTiltedBulge(
+                            p0,
+                            p1,
+                            bulge,
+                            normal,
+                            m,
+                            out GeoPoint2 tiltedCentre,
+                            out GeoPoint2 tiltedMiddle
+                        )
+                    )
+                    {
+                        Note(before, tiltedCentre, tiltedMiddle, null);
+                    }
+
                     continue;
                 }
 
@@ -945,7 +1198,8 @@ namespace OpenCAD2D
                     double sx = m.X(cx + radius * Math.Cos(start), cy + radius * Math.Sin(start));
                     double sy = m.Y(cx + radius * Math.Cos(start), cy + radius * Math.Sin(start));
                     list.Add(
-                        new DisplayArc2(
+                        Arc(
+                            normal,
                             mcx,
                             mcy,
                             radius * m.Scale,
@@ -962,7 +1216,23 @@ namespace OpenCAD2D
                 else
                 {
                     sampled = true;
+                    int before = run.Count / 2 - 1;
                     SampleBulgeArc2d(cx, cy, radius, start, sweep, m, run, includeEnd: true);
+
+                    // Kept for the polylines of blocks alone, where AutoCAD 2021 was measured.
+                    if (_turnFrame == null)
+                    {
+                        continue;
+                    }
+
+                    double middleX = cx + radius * Math.Cos(start + sweep / 2.0);
+                    double middleY = cy + radius * Math.Sin(start + sweep / 2.0);
+                    Note(
+                        before,
+                        new GeoPoint2(m.X(cx, cy), m.Y(cx, cy)),
+                        new GeoPoint2(m.X(middleX, middleY), m.Y(middleX, middleY)),
+                        TiltedQuadrants(cx, cy, radius, start, sweep, m)
+                    );
                 }
             }
 

@@ -119,7 +119,9 @@ namespace OpenCAD2D.Wpf
             try
             {
                 string folder = Path.GetDirectoryName(path);
-                return !string.IsNullOrEmpty(folder) && Directory.Exists(folder) ? folder : null;
+                return !string.IsNullOrEmpty(folder) && CadShareProbe.Shared.Answers(folder) && Directory.Exists(folder)
+                    ? folder
+                    : null;
             }
             catch (Exception exception)
                 when (exception is ArgumentException

@@ -92,6 +92,29 @@ namespace OpenCAD2D
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool CloseHandle(IntPtr handle);
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool PeekNamedPipe(
+            SafePipeHandle handle,
+            IntPtr buffer,
+            int size,
+            IntPtr read,
+            IntPtr available,
+            IntPtr left
+        );
+
+        /// <summary>Whether the client at the other end of a pipe has closed it, or the pipe is closed here.</summary>
+        public static bool IsGone(NamedPipeServerStream pipe)
+        {
+            try
+            {
+                return !PeekNamedPipe(pipe.SafePipeHandle, IntPtr.Zero, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException || ex is InvalidOperationException)
+            {
+                return true;
+            }
+        }
+
         /// <summary>The SID of the Windows user of the process as text, such as <c>S-1-5-21-...</c>; null where Windows does not say.</summary>
         private static string CurrentUserSid()
         {

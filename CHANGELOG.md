@@ -4,6 +4,48 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
+of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,
+arc or polyline arc that a tilted or unevenly scaled reference shows as an ellipse has CEN; an ellipse in an unevenly scaled
+reference has no QUA; a polyline arc in a tilted reference has QUA.
+
+**FIXED.** In a block reference scaled (2, 1, 1) an arc had no MID and, to `(osnap)`, END only near its ends, and a polyline
+with an arc had neither on its straight segments: each arc and segment has its END and MID, as AutoCAD 2021. A circle or an
+arc of a reference not uniformly scaled that still stands as one, as in a reference scaled (1, 1, 3), has no QUA, NEA, PER
+or TAN.
+
+**CHANGED.** `ssget` with a point, a window, a polygon, a fence or `"L"` takes the whole group of what it finds where
+PICKSTYLE is 1 or 3, and the boundary of an associative hatch where it is 2 or 3, before its filter is asked, as AutoCAD
+2021 does; `ssnamex` numbers the objects so added 9. A `"+."` mode takes what is picked alone.
+
+**FIXED.** A command whose long work Esc stopped (AUDIT, PURGE, OVERKILL, HATCH and the rest) left an empty undo step and
+forgot what REDO would have brought back.
+
+**FIXED.** PDFIMPORT stopped in the app's window while it read the page made an empty undo step and forgot the REDO.
+
+**NEW.** A Remote program that goes away stops the long work the app does for it, and `Audit()` shows its progress in the
+app. MCP on a drawing file tells the progress of a recovery and of `audit`, and a cancelled request stops them.
+
+**FIXED.** `entdel` of one of a hatch and its boundary that a command erased drops their associativity; a paper space object given at Select objects by a form (`(ssadd q)`, `!s`) is left out, as
+`command` leaves it.
+
+**FIXED.** A layout with no sheet in an imperial drawing, the imperial template's Layout1 among them, read as ISO A3 in
+millimetres until it was first shown; it reads as Letter (ANSI A) on its side in inches, which its first visit gives it.
+**FIXED.** A template, plot style, font or other support folder on a share that is gone no longer holds the window. The ▾
+beside New on the Start tab opens at once, says `Reading the template folder…` and fills in when the folder answers (it
+opened after 21 s, and a second click did nothing meanwhile). Select Template, the plot style lists, STYLE, the hatch
+patterns, DesignCenter, the tool palettes and the file dialogs wait half a second for a server and leave its folders out
+while it is silent (half a second longer than it took the last time, 3 s at most, for one that has answered before); Select
+Template and the Plot Styles folder say that it has not answered. The Sheet Set Manager, which read its set again each time
+its window came to the front, keeps its tree as it is while the share of the set is silent.
+
+**FIXED.** Turning "Allow other programs to connect" off and on again could fail with `Windows error 5` where a program left
+just as the server stopped: its pipe was closed only after the server had stopped looking for it.
+
+**FIXED.** A PNG or SVG preview with plot styles displayed and Plot transparency on, TRANSPARENCYDISPLAY off, makes its
+display list once for previews that follow one another: 300,000 lines took about 400 ms a picture and take about 210 from the
+second on. The list is let go at the next change of the drawing and at the next picture that is no such preview.
+
 **BREAKING.** BACTION and BACTIONTOOL ask no action location and no option of an action, as AutoCAD 2021: the command ends
 at the objects. The prompts `Specify action location or [Multiplier/Offset/Base type/XY]:`, `Enter base point type
 [Dependent/Independent]:` and `Enter XY distance to apply to action [X/Y/XY]:` are gone. A script, routine or program that
@@ -187,9 +229,27 @@ their plan, at any heights, as a pattern hatch does.
 **NEW.** Regions edged by splines. REGION takes closed and open splines, BOUNDARY and `HPBOUNDRETAIN` make regions of
 spline loops, and UNION, SUBTRACT, INTERSECT, MASSPROP, AREA, LIST, HATCH, EXPLODE, viewport clipping, WBLOCK and
 REFEDIT take such a region. MASSPROP integrates a spline knot span by knot span and gives the box of its control
-points, as AutoCAD 2021 does. A spline that crosses itself or has a cusp is refused. BOUNDARY
-makes no region of an area where other objects cut a spline and the cut cannot be taken back to the curve, as before;
-AutoCAD 2021 makes one there.
+points, as AutoCAD 2021 does. A spline that crosses itself or has a cusp is refused by REGION.
+
+**FIXED.** BOUNDARY and HATCH at a picked point take an area that other objects cut out of a spline, or that a spline
+makes by crossing itself, by the pieces of the curve itself, as AutoCAD 2021 does: the crossings are those of the curve
+and not of the 64 points it is drawn through. Of 704 picks among splines, lines, arcs and circles BOUNDARY refused 198;
+it now refuses 6, four of them refused by AutoCAD too. A hatch there has spline edges and was off by up to some parts in
+100 on the chords.
+
+**FIXED.** A point picked near the edge of a spline of many spans was taken by 64 points of it: in a wheel of 100 teeth
+a point inside a tooth found nothing and one between two teeth found the wheel. A spline of more than 16 spans is now
+followed with four chords a span; HATCH at a point in a wheel of 1,000 teeth takes about 0.08 s where it took 0.02 s, and
+BOUNDARY there takes 2 s where it took 3.6 s. A circle
+inside such a tooth selected with the wheel (Select objects) is an island and not a second outer loop, and so is a small
+circle just inside the rim of an ellipse.
+
+**FIXED.** A small loop of a spline that crosses itself, 0.2 high on a span 40 long, is found; an area beside two
+splines that lie on each other in part is kept as a region; and a loop that closes beside one of the curve's sample
+points no longer leaves a region that could not be read back.
+
+**NEW.** A region's `Area`, `Perimeter` and `Centroid` in LISP (`vla-get-Area`, `vlax-property-available-p`,
+`dumpallproperties`) and its `Centroid` field, the centroid two numbers in the UCS as AutoCAD 2021 gives it.
 
 **CHANGED.** MASSPROP of regions with many arcs is faster: twenty runs on the union of 100 discs (360 arcs) take 0.36 s where they took 1.5 s on .NET Framework 4.8, and 0.24 s where they took 0.6 s on .NET 10.
 

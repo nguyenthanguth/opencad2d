@@ -71,7 +71,7 @@ namespace OpenCAD2D.Remote.UnitTest
         {
             using (var scene = new Scene())
             {
-                Task<GeoPoint3> pending = Task.Run(() => scene.Drawing.PickPoint("Pick the corner of the frame"));
+                Task<GeoPoint3> pending = OwnThread.Run(() => scene.Drawing.PickPoint("Pick the corner of the frame"));
                 await scene.WaitForPrompt();
 
                 Assert.Equal("Pick the corner of the frame:", scene.OnApp(() => scene.Session.PromptText));
@@ -92,7 +92,7 @@ namespace OpenCAD2D.Remote.UnitTest
         {
             using (var scene = new Scene())
             {
-                Task<GeoPoint3> pending = Task.Run(() =>
+                Task<GeoPoint3> pending = OwnThread.Run(() =>
                     scene.Drawing.PickPoint("Pick the end", new GeoPoint3(10, 20, 0))
                 );
                 await scene.WaitForPrompt();
@@ -116,7 +116,7 @@ namespace OpenCAD2D.Remote.UnitTest
             using (var scene = new Scene())
             {
                 DxfEntity second = scene.Document.Database.ModelSpace.Skip(1).First();
-                Task<DxfEntity> pending = Task.Run(() => scene.Drawing.PickObject("Select the plate"));
+                Task<DxfEntity> pending = OwnThread.Run(() => scene.Drawing.PickObject("Select the plate"));
                 await scene.WaitForPrompt();
 
                 Assert.Equal("Select the plate:", scene.OnApp(() => scene.Session.PromptText));
@@ -136,7 +136,7 @@ namespace OpenCAD2D.Remote.UnitTest
             using (var scene = new Scene())
             {
                 List<string> handles = scene.Document.Database.ModelSpace.Select(e => e.Handle).ToList();
-                Task<IReadOnlyList<DxfEntity>> pending = Task.Run(() =>
+                Task<IReadOnlyList<DxfEntity>> pending = OwnThread.Run(() =>
                     scene.Drawing.PickObjects("Select the bars to dimension")
                 );
                 await scene.WaitForPrompt();
@@ -161,12 +161,14 @@ namespace OpenCAD2D.Remote.UnitTest
         {
             using (var scene = new Scene())
             {
-                Task<IReadOnlyList<DxfEntity>> objects = Task.Run(() => scene.Drawing.PickObjects("Select objects"));
+                Task<IReadOnlyList<DxfEntity>> objects = OwnThread.Run(() =>
+                    scene.Drawing.PickObjects("Select objects")
+                );
                 await scene.WaitForPrompt();
                 scene.OnApp(() => scene.Session.Enter());
                 Assert.Empty(await objects);
 
-                Task<GeoPoint3> point = Task.Run(() => scene.Drawing.PickPoint("Pick the corner"));
+                Task<GeoPoint3> point = OwnThread.Run(() => scene.Drawing.PickPoint("Pick the corner"));
                 await scene.WaitForPrompt();
                 scene.OnApp(() => scene.Session.Enter());
                 Assert.True((await Assert.ThrowsAsync<CadRemoteException>(() => point)).IsCancelled);
@@ -181,7 +183,9 @@ namespace OpenCAD2D.Remote.UnitTest
                 string handle = scene.Document.Database.ModelSpace.First().Handle;
                 scene.OnApp(() => scene.Document.Selection.Set(new[] { handle }));
 
-                IReadOnlyList<DxfEntity> picked = await Task.Run(() => scene.Drawing.PickObjects("Select objects"));
+                IReadOnlyList<DxfEntity> picked = await OwnThread.Run(() =>
+                    scene.Drawing.PickObjects("Select objects")
+                );
 
                 Assert.Equal(handle, scene.Drawing.HandleOf(Assert.Single(picked)));
                 Assert.False(scene.OnApp(() => scene.Session.IsRunning));
@@ -197,7 +201,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 string handle = scene.Document.Database.ModelSpace.Skip(1).First().Handle;
                 scene.OnApp(() => scene.Document.Selection.Set(new[] { handle }));
 
-                DxfEntity picked = await Task.Run(() => scene.Drawing.PickObject("Select the plate"));
+                DxfEntity picked = await OwnThread.Run(() => scene.Drawing.PickObject("Select the plate"));
 
                 Assert.Equal(handle, scene.Drawing.HandleOf(picked));
             }
@@ -208,7 +212,7 @@ namespace OpenCAD2D.Remote.UnitTest
         {
             using (var scene = new Scene())
             {
-                Task<GeoPoint3> pending = Task.Run(() => scene.Drawing.PickPoint("Pick the corner"));
+                Task<GeoPoint3> pending = OwnThread.Run(() => scene.Drawing.PickPoint("Pick the corner"));
                 await scene.WaitForPrompt();
 
                 scene.OnApp(() => scene.Session.Escape());
@@ -219,7 +223,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Equal(CadCommandOutcome.Cancelled, scene.OnApp(() => scene.Session.LastOutcome));
 
                 // The channel is free again, and a second pick is answered.
-                Task<GeoPoint3> again = Task.Run(() => scene.Drawing.PickPoint("Pick it again"));
+                Task<GeoPoint3> again = OwnThread.Run(() => scene.Drawing.PickPoint("Pick it again"));
                 await scene.WaitForPrompt();
                 scene.OnApp(() => scene.Session.Feed(new GeoPoint2(1, 2)));
                 Assert.Equal(2.0, (await again).Y, 9);
@@ -231,7 +235,9 @@ namespace OpenCAD2D.Remote.UnitTest
         {
             using (var scene = new Scene())
             {
-                Task<IReadOnlyList<DxfEntity>> pending = Task.Run(() => scene.Drawing.PickObjects("Select objects"));
+                Task<IReadOnlyList<DxfEntity>> pending = OwnThread.Run(() =>
+                    scene.Drawing.PickObjects("Select objects")
+                );
                 await scene.WaitForPrompt();
 
                 scene.OnApp(() => scene.Session.Escape());
@@ -248,7 +254,7 @@ namespace OpenCAD2D.Remote.UnitTest
             {
                 CadApplication second = scene.Harness.Connect();
                 CadRemoteDocument other = second.Documents.Single();
-                Task<GeoPoint3> pending = Task.Run(() => scene.Drawing.PickPoint("Pick the corner"));
+                Task<GeoPoint3> pending = OwnThread.Run(() => scene.Drawing.PickPoint("Pick the corner"));
                 await scene.WaitForPrompt();
 
                 // Neither a request of a program already connected nor a new connection waits for the user.
@@ -275,7 +281,9 @@ namespace OpenCAD2D.Remote.UnitTest
             using (var scene = new Scene())
             {
                 CadRemoteException late = await Assert.ThrowsAsync<CadRemoteException>(() =>
-                    Task.Run(() => scene.Drawing.PickPoint("Pick the corner", null, TimeSpan.FromMilliseconds(300)))
+                    OwnThread.Run(() =>
+                        scene.Drawing.PickPoint("Pick the corner", null, TimeSpan.FromMilliseconds(300))
+                    )
                 );
 
                 Assert.False(late.IsCancelled);
@@ -324,7 +332,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 CadRemoteDocument second = scene.Harness.Connect().Documents.Get("B-202.dxf");
                 CadCommandSession session = scene.Host.SessionOf(shown);
 
-                Task<GeoPoint3> pending = Task.Run(() => second.PickPoint("Pick the corner"));
+                Task<GeoPoint3> pending = OwnThread.Run(() => second.PickPoint("Pick the corner"));
 
                 for (int i = 0; i < 1000 && !scene.Host.OnAppThread(() => session.IsRunning); i++)
                 {

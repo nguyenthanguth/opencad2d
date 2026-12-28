@@ -42,7 +42,14 @@ namespace OpenCAD2D.Wpf
             }
 
             string folder = _settings.EffectiveTemplateFolder;
-            var dialog = new SelectTemplateViewModel(folder, CadTemplate.FindIn(folder));
+            bool answers = CadShareProbe.Shared.Answers(folder);
+            var dialog = new SelectTemplateViewModel(folder, answers ? CadTemplate.FindIn(folder) : new string[0]);
+
+            if (!answers)
+            {
+                dialog.EmptyText =
+                    "The template folder has not answered yet. Close this dialog and open it again, browse for a template, or open with no template.";
+            }
 
             if (!ShowSelectTemplate(dialog))
             {

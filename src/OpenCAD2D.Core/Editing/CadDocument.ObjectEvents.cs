@@ -373,6 +373,7 @@ namespace OpenCAD2D
         private void RaiseChanged(CadDocumentChangedEventArgs arguments)
         {
             ChangeCount++;
+            ForgetPreviewDisplay();
             EventHandler<CadDocumentChangedEventArgs> handlers = Changed;
 
             if (handlers == null)

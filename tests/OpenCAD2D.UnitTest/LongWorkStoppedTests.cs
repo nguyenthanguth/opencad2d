@@ -262,15 +262,13 @@ namespace OpenCAD2D.UnitTest
                     wrong.Add("display");
                 }
 
-                // As any command Esc ends, a step of no edits may be left, and then nothing is to redo.
-                bool empty = doc.NextUndo?.Name != undo && doc.NextUndo.Records.Count == 0;
-
-                if (doc.NextUndo?.Name != undo && !empty)
+                // A stopped work is no step, and what U took back is still there to redo.
+                if (doc.NextUndo?.Name != undo)
                 {
                     wrong.Add("undo " + undo + " -> " + doc.NextUndo?.Name);
                 }
 
-                if (doc.NextRedo?.Name != redo && !empty)
+                if (doc.NextRedo?.Name != redo)
                 {
                     wrong.Add("redo " + redo + " -> " + doc.NextRedo?.Name);
                 }
@@ -425,6 +423,150 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Contains("*Cancel*", session.History);
             Assert.Equal(before, doc.ModelSpace.Block.Count(e => !e.IsErased));
+        }
+
+        // Each work run by a routine and by a script, and stopped by the panel's button as by Esc: no step, the redo there,
+        // the reactors told of a command cancelled; then U, REDO and the command again.
+        [Theory]
+        [InlineData("-PURGE \"A\" \"*\" \"N\"", "lisp")]
+        [InlineData("-PURGE \"A\" \"*\" \"N\"", "script")]
+        [InlineData("-PURGE \"A\" \"*\" \"N\"", "button")]
+        [InlineData("AUDIT \"Y\"", "lisp")]
+        [InlineData("AUDIT \"Y\"", "script")]
+        [InlineData("AUDIT \"Y\"", "button")]
+        [InlineData("-OVERKILL \"ALL\" \"\" \"D\"", "lisp")]
+        [InlineData("-OVERKILL \"ALL\" \"\" \"D\"", "script")]
+        [InlineData("-OVERKILL \"ALL\" \"\" \"D\"", "button")]
+        [InlineData("-HATCH \"105,20\" \"\"", "lisp")]
+        [InlineData("-HATCH \"105,20\" \"\"", "script")]
+        [InlineData("-HATCH \"105,20\" \"\"", "button")]
+        [InlineData("-BOUNDARY \"105,20\" \"\"", "lisp")]
+        [InlineData("-BOUNDARY \"105,20\" \"\"", "script")]
+        [InlineData("-BOUNDARY \"105,20\" \"\"", "button")]
+        [InlineData("REGEN", "lisp")]
+        [InlineData("REGEN", "script")]
+        [InlineData("REGEN", "button")]
+        public void StoppedHoweverItWasRun_TheUndoAndTheRedoAreAsBefore(string command, string how)
+        {
+            string name = command.Split(' ')[0];
+            var doc = CadDocument.From(
+                name == "AUDIT" ? Damaged()
+                    : name == "REGEN" ? Big()
+                    : Room(),
+                "stop.dxf"
+            );
+            CadCommandSession session = Session(doc);
+            string told = "(= (car a) \"" + name + "\")";
+            session.Feed(
+                "(progn (vl-load-com) (setq ended 0 cancelled 0) (defun e (r a) (if "
+                    + told
+                    + " (setq ended (1+ ended)))) (defun c (r a) (if "
+                    + told
+                    + " (setq cancelled (1+ cancelled)))) (vlr-command-reactor nil '((:vlr-commandEnded . e) (:vlr-commandCancelled . c))) (princ))"
+            );
+            Run(session, "LINE", P(-50, -50), P(-40, -50), Enter);
+            Run(session, "LINE", P(-50, -60), P(-40, -60), Enter);
+            Assert.True(doc.Undo());
+            string before = Text(doc);
+            CadUndoStep undo = doc.NextUndo;
+            string redo = doc.NextRedo.Name;
+            int now = 0;
+            bool stop = true;
+            session.Progress.Clock = () => now += 100;
+            session.Progress.CancelPoll = () =>
+            {
+                CadProgressMeter shown = session.Progress.Shown;
+
+                if (!stop || shown == null)
+                {
+                    return false;
+                }
+
+                if (how == "button")
+                {
+                    shown.Cancel();
+                    return false;
+                }
+
+                return true;
+            };
+            string[] parts = command.Split(' ').Select(p => p.Trim('"')).ToArray();
+
+            if (how == "lisp")
+            {
+                session.Feed("(command \"" + parts[0] + "\" " + string.Join(" ", command.Split(' ').Skip(1)) + ")");
+            }
+            else if (how == "script")
+            {
+                string script = Path.Combine(Path.GetTempPath(), "uid-" + Guid.NewGuid().ToString("N") + ".scr");
+                File.WriteAllText(script, string.Join("\n", parts) + "\n");
+
+                try
+                {
+                    Run(session, "SCRIPT", script);
+                }
+                finally
+                {
+                    File.Delete(script);
+                }
+            }
+            else
+            {
+                Run(session, parts[0]);
+
+                foreach (string part in parts.Skip(1))
+                {
+                    session.Feed(part);
+
+                    if (session.History.Contains("*Cancel*"))
+                    {
+                        break;
+                    }
+                }
+            }
+
+            stop = false;
+            string said = string.Join(" | ", session.History);
+            Assert.True(session.History.Any(l => l.EndsWith("*Cancel*", StringComparison.Ordinal)), said);
+            Assert.False(session.IsRunning);
+            Assert.True(before == Text(doc), said);
+            if (how == "script")
+            {
+                // SCRIPT is a command of its own, with its empty step; the work stopped in it is none.
+                Assert.Equal("SCRIPT", doc.NextUndo.Name);
+                Assert.Empty(doc.NextUndo.Records);
+                Assert.True(doc.Undo());
+                Assert.True(ReferenceEquals(undo, doc.NextUndo), "undo " + doc.NextUndo?.Name + ": " + said);
+            }
+            else
+            {
+                Assert.True(ReferenceEquals(undo, doc.NextUndo), "undo " + doc.NextUndo?.Name + ": " + said);
+                Assert.Equal(redo, doc.NextRedo?.Name);
+                Assert.True(doc.Redo());
+                Assert.True(doc.Undo());
+            }
+            Assert.Equal("(1 0)", Printed(session, "(list cancelled ended)"));
+
+            // The command again, whole, and it can be taken back and put again.
+            string start = Text(doc);
+            session.Feed(
+                command == "REGEN"
+                    ? "REGEN"
+                    : "(command \"" + parts[0] + "\" " + string.Join(" ", command.Split(' ').Skip(1)) + ")"
+            );
+            Assert.False(session.IsRunning);
+            Assert.Equal("(1 1)", Printed(session, "(list cancelled ended)"));
+            Run(session, "U");
+            Run(session, "REDO");
+            Assert.False(session.IsRunning);
+            Assert.True(start.Length > 0);
+        }
+
+        private static string Printed(CadCommandSession session, string form)
+        {
+            int before = session.History.Count;
+            session.Feed("(progn (princ \"\\n#V \") (prin1 " + form + ") (princ))");
+            return session.History.Skip(before).Last(l => l.StartsWith("#V ", StringComparison.Ordinal)).Substring(3);
         }
 
         [Fact]

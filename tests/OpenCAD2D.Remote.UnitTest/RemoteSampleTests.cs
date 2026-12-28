@@ -39,7 +39,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 CadApplication app = harness.Connect();
                 var said = new StringWriter();
 
-                Task<int> run = Task.Run(() => RemoteSample.Run(app, said));
+                Task<int> run = OwnThread.Run(() => RemoteSample.Run(app, said));
                 await WaitForPrompt(host, session);
 
                 // The title is in the drawing while the app waits for the point.
@@ -83,7 +83,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 CadApplication app = harness.Connect();
                 var said = new StringWriter();
 
-                Task<int> run = Task.Run(() => RemoteSample.Run(app, said));
+                Task<int> run = OwnThread.Run(() => RemoteSample.Run(app, said));
                 await WaitForPrompt(host, session);
                 host.OnAppThread(() => session.Escape());
 
@@ -104,7 +104,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 harness.Serve(host);
                 CadApplication app = harness.Connect();
 
-                Task<int> run = Task.Run(() => RemoteSample.Run(app, new StringWriter()));
+                Task<int> run = OwnThread.Run(() => RemoteSample.Run(app, new StringWriter()));
 
                 for (int i = 0; i < 1000 && host.OnAppThread(() => host.Documents.Count) == 0; i++)
                 {

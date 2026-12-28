@@ -474,7 +474,7 @@ namespace OpenCAD2D.UnitTest
                     entered.Set();
                     return null;
                 });
-                Task<LispResult> running = Task.Run(() => lisp.Run("(progn (signal-start) (while T))"));
+                Task<LispResult> running = OwnThread.Run(() => lisp.Run("(progn (signal-start) (while T))"));
 
                 try
                 {

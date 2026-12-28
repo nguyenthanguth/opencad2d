@@ -190,9 +190,23 @@ namespace OpenCAD2D.Lisp
                 case DxfUnknownEntity solid when solid.DxfName == "3DSOLID":
                     Solid(table, solid);
                     break;
+                case DxfUnknownEntity region when region.DxfName == "REGION":
+                    Region(table, region);
+                    break;
             }
 
             return table;
+        }
+
+        // A region's own, named as AutoCAD 2021 dumps AcDbRegion: none of them is written, and there is no Centroid.
+        private void Region(Table t, DxfUnknownEntity e)
+        {
+            DxfRegionShape Shape() => e.GetRegionShape() ?? throw Fail();
+
+            t.Real("Area", "Area", () => Shape().Area);
+            t.Vector("Normal", "Normal", () => Shape().Normal);
+            t.Real("Perimeter", "Perimeter", () => Shape().Perimeter);
+            t.Real("TrimmedArea", null, () => 0.0);
         }
 
         // The four edges of a 3DFACE, 1 visible.

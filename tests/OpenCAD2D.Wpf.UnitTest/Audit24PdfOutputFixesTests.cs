@@ -640,7 +640,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 if (pageIndex == 1)
                 {
-                    Task concurrent = Task.Run(() =>
+                    Task concurrent = OwnThread.Run(() =>
                     {
                         using (var mem = new MemoryStream())
                         {

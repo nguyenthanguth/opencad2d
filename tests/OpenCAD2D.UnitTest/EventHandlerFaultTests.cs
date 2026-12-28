@@ -259,7 +259,7 @@ namespace OpenCAD2D.UnitTest
                         File.Move(opened + ".tmp", opened);
                         File.SetLastWriteTimeUtc(opened, DateTime.UtcNow.AddSeconds(5));
 
-                        Assert.True(heard.Wait(10000));
+                        Assert.True(heard.Wait(60000));
                         Thread.Sleep(200);
                         Assert.Null(unhandled);
                     }

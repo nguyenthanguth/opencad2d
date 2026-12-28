@@ -106,7 +106,7 @@ namespace OpenCAD2D.Plugins.UnitTest
                 var errors = new List<CadPluginError>();
                 var requests = new[] { new CadPackageRequest("Foo", "1.0.0", 5, 6) };
 
-                Task<List<CadPackageEntry>> work = Task.Run(() =>
+                Task<List<CadPackageEntry>> work = OwnThread.Run(() =>
                     restorer.Resolve("Stairs", "Stairs.csproj", requests, errors)
                 );
 

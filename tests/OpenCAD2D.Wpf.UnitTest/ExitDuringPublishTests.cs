@@ -153,7 +153,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 targetPdf = list.MultiSheetFile();
                 var allowFinish = new ManualResetEventSlim(false);
-                Task worker = Task.Run(() =>
+                Task worker = OwnThread.Run(() =>
                 {
                     if (!allowFinish.Wait(WpfTestSync.GenerousTimeout))
                     {
@@ -204,7 +204,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 targetPdf = list.MultiSheetFile();
                 var cts = new CancellationTokenSource();
                 var cancelReady = new ManualResetEventSlim(false);
-                Task<CadPublishResult> worker = Task.Run(() =>
+                Task<CadPublishResult> worker = OwnThread.Run(() =>
                 {
                     // Wait until ConfirmExit asks and cancels the token, then run the real CadPublisher with the cancelled token.
                     if (!cancelReady.Wait(WpfTestSync.GenerousTimeout))
@@ -257,7 +257,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 targetPdf = list.MultiSheetFile();
                 var allowFinish = new ManualResetEventSlim(false);
-                Task<CadPublishResult> worker = Task.Run(() =>
+                Task<CadPublishResult> worker = OwnThread.Run(() =>
                 {
                     if (!allowFinish.Wait(WpfTestSync.GenerousTimeout))
                     {
