@@ -565,7 +565,12 @@ namespace OpenCAD2D
 
                     if (PickedRef(c, work, false, out CadRef picked, arcs: true))
                     {
-                        if (IsLine(work, picked) || IsArcSegment(work, picked))
+                        // AutoCAD 2021 measures an arc between its ends, a polyline's segment or an ARC.
+                        if (
+                            IsLine(work, picked)
+                            || IsArcSegment(work, picked)
+                            || work.Shapes[picked.Handle].Kind == CadShapeKind.Arc
+                        )
                         {
                             line = picked;
                         }
@@ -667,7 +672,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    PickedRef(c, work, true, out vertex);
+                    PickedRef(c, work, true, out vertex, arcs: true);
                 }
 
                 CadRef p1 = null;
@@ -681,7 +686,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (PickedRef(c, work, true, out CadRef picked))
+                    if (PickedRef(c, work, true, out CadRef picked, arcs: true))
                     {
                         if (picked.Equals(vertex))
                         {
@@ -704,7 +709,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (PickedRef(c, work, true, out CadRef picked))
+                    if (PickedRef(c, work, true, out CadRef picked, arcs: true))
                     {
                         if (picked.Equals(vertex) || picked.Equals(p1))
                         {
@@ -724,6 +729,17 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 at3 = c.Input.Point;
+                // AutoCAD 2021 names the vertex between two segments of a polyline by the one that ends there.
+                if (
+                    vertex.Segment > 0
+                    && vertex.Part == CadPart.Start
+                    && vertex.Handle == p1.Handle
+                    && vertex.Handle == p2.Handle
+                )
+                {
+                    vertex = new CadRef(vertex.Handle, vertex.Segment - 1, CadPart.End);
+                }
+
                 var refs3 = new List<CadRef> { vertex, p1, p2 };
                 int sector3 = ThreePointSector(work, refs3, at3);
 

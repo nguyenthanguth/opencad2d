@@ -4804,7 +4804,9 @@ GCEQUAL of two lines fixed whole is added, their ends running along them, and so
 their points; of lines fixed at their ends GCEQUAL adds nothing. GCCOINCIDENT of two points moves a second line or arc that
 nothing but GCHORIZONTAL or GCVERTICAL holds bodily to the first point, and of a polyline the segment picked (at a vertex,
 the one that starts there), as AutoCAD 2021 does. GCTANGENT takes lines, circles, arcs and
-ellipses and arc segments of polylines; with a line or an ellipse it moves the second object picked as it is, the first where the
+ellipses and arc segments of polylines. Two segments of one polyline, one an arc, are taken where
+they touch already, as the two corners of a rounded corner do; where they do not touch so, the constraint is refused
+(AutoCAD moves them). With a line or an ellipse it moves the second object picked as it is, the first where the
 second is fixed, a line along its normal, where no other constraint ties it. GCEQUAL keeps the start of a polyline segment
 picked second and runs its end along it. GCTANGENT keeps the radius of every circle and arc and moves the free
 object, the second picked, or the first where the second is fixed: beside a circle of radius 20 fixed at (0, 0), one of
@@ -4891,7 +4893,25 @@ the segment's vertices when vertices are put in before it or the polyline is rev
 the grips keep the circle of a constrained arc segment neither end of which they move. An object on a locked layer is never moved by an edit of another, and
 the edited one gives way to it: of those two lines with the second on a locked layer, MOVE of the first by (5, -6) moves its
 start and leaves the shared end. A segment of a polyline that was an arc with constraints and is straightened takes every
-constraint of that polyline with it, as AutoCAD 2021 does. Where the constraints cannot be kept the edit is taken back with `Constraints cannot be satisfied.`;
+constraint of that polyline with it, as AutoCAD 2021 does.
+
+SCALE leaves a dimensioned size as it was: an arc with a radius or diameter keeps both ends where the chord still fits,
+about a new centre, else its start and sweep (an arc of radius 15 about (40, 80) from 0 to 120 degrees, scaled 2 about
+(0, 0), stands about (95, 160)). An aligned, horizontal or vertical distance of a line or a polyline segment holds its
+start, or the end GCFIX holds, and moves the other: a line from (10, 10) to (40, 30) with a horizontal distance, scaled 2
+about (0, 0), runs from (20, 20) to (50, 60). Of two objects with a distance between them, both scaled, the point picked
+first moves.
+
+BREAK, TRIM, EXTEND, FILLET and CHAMFER take the constraints off an end they cut away or move and keep those on the whole
+object, but for an equal length of a line or segment they make shorter or longer, and say how many went
+(`1 constraint(s) removed`): a level line from 0 to 100 with a line joined to each end, broken from 30 to 60, stays level and
+joined at 0 only, and the new piece has none. The segments of a polyline keep their geometric and dimensional constraints
+through all five, those BREAK takes to the new polyline too; what was on a segment that was cut stays with what the first
+piece keeps of it. A circle broken into an arc loses its constraints. JOIN keeps the source's and drops the others', and
+LENGTHEN moves what is joined to the end.
+
+A figure of many equations is solved over its sparse form, so that MOVE beside a fixed line in a chain of 500 lines takes
+under a second, met or refused. Where the constraints cannot be kept the edit is taken back with `Constraints cannot be satisfied.`;
 an object erased takes its constraints and their dimensions with it.
 
 **AUTOCONSTRAIN** (`Select objects or [Settings]:`) applies the constraints the objects nearly meet: Horizontal, Vertical,
@@ -6619,7 +6639,19 @@ drawing is given if it has none, in the same undo step. A run in a TrueType font
 in the MTEXT's style, as in AutoCAD. Each `%` of the shown words is written as `%%%` so TEXT decoding keeps the words
 unchanged: MTEXT `%%c %%% %%65` becomes TEXT `∅ %%%%%%%%% %%%%%%65`. No line is spread, as AutoCAD 2021 spreads none: a
 line of a justified paragraph is one TEXT, its words a space apart, set left, centre or right as the attachment says,
-and a line of a distributed one is one TEXT in the middle between its start and the right edge. A tracked run is one TEXT of its words. A line of spaces alone is no TEXT.
+and a line of a distributed one is one TEXT in the middle between its start and the right edge. A tracked run is one TEXT of its words. A line of spaces alone is no TEXT. A half of a stack with nothing in it, as
+in the subscript `\S^ sub;`, is an empty TEXT where the half would stand, as AutoCAD 2021 writes it. One thing differs
+from AutoCAD 2021: under an empty upper half in a TrueType font it measures the width of the line with the letters of its
+txt.shx (`a \S^sub; b` 2 high is 1.56 wider there), so a centred or right-aligned line with a subscript can stand aside
+of AutoCAD's by half of that or all of it; here the subscript is measured in its own font.
+
+An MTEXT in columns explodes first into an MTEXT a column, as AutoCAD 2021 does: each with its column's words, as wide
+as the column, as high as the column is set, and at the column's left, middle or right as the attachment says (two
+columns 30 wide and 10 apart, attached top left at (0, 0), stand at (0, 0) and (40, 0)). A column that starts inside a
+paragraph has no first line indent (`\pxi3,l2,r1;` is `\pxl2,r1;` in its piece). A second EXPLODE breaks each into its
+TEXTs. Dynamic columns whose words fill one column only break into TEXTs at once, and no column's piece is annotative,
+both as in AutoCAD. The columns are cut where the picture breaks them; AutoCAD cuts some columns of indented paragraphs
+elsewhere.
 
 A dynamic block's custom grips are those AutoCAD 2021 shows, where the INSERT's values put them
 ([`DxfBlockReference.GetDynamicGrips`](xref:GeometryHelper.Dxf.DxfBlockReference.GetDynamicGrips)), each a `CadGrip` of a

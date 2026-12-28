@@ -1011,7 +1011,8 @@ namespace OpenCAD2D
             CadDocument document,
             IReadOnlyList<CadEditRecord> planned,
             IReadOnlyList<CadEditRecord> made,
-            List<string> notices
+            List<string> notices,
+            ref int removed
         )
         {
             var followed = new List<CadEditRecord>();
@@ -1026,6 +1027,11 @@ namespace OpenCAD2D
 
             // Those of the edited the edit may have given another shape, and not only moved, turned or scaled.
             var reshaped = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // Those cut or run on, and those moved, turned, scaled or mirrored as a whole.
+            var cut = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var whole = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var scaled = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (IReadOnlyList<CadEditRecord> records in new[] { planned, made })
             {
@@ -1047,6 +1053,20 @@ namespace OpenCAD2D
                                 if (record.Kind == CadEditRecordKind.Reshaped)
                                 {
                                     reshaped.Add(record.Handle);
+
+                                    if (Cuts(record.Property))
+                                    {
+                                        cut.Add(record.Handle);
+                                    }
+                                }
+                                else
+                                {
+                                    whole.Add(record.Handle);
+
+                                    if (record.Property == "Scale")
+                                    {
+                                        scaled.Add(record.Handle);
+                                    }
                                 }
                             }
 
@@ -1099,7 +1119,18 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    FollowSpace(document, space, edited, erased, followed, notices, null, reshaped);
+                    removed += FollowSpace(
+                        document,
+                        space,
+                        edited,
+                        erased,
+                        followed,
+                        notices,
+                        null,
+                        reshaped,
+                        cut,
+                        scaled
+                    );
                 }
             }
 
@@ -1178,7 +1209,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static void FollowSpace(
+        private static int FollowSpace(
             CadDocument document,
             CadSpace space,
             ISet<string> edited,
@@ -1186,7 +1217,9 @@ namespace OpenCAD2D
             List<CadEditRecord> followed,
             List<string> notices,
             IReadOnlyDictionary<string, DxfEntity> own = null,
-            ISet<string> reshaped = null
+            ISet<string> reshaped = null,
+            ISet<string> cut = null,
+            ISet<string> scaled = null
         )
         {
             Work work = Open(document, space, true, own);
@@ -1200,12 +1233,12 @@ namespace OpenCAD2D
             if (work.Set.BlockParameters)
             {
                 FollowBlock(work, edited, erased, followed);
-                return;
+                return 0;
             }
 
             if (work.Set.Refusal != null || work.Set.IsEmpty)
             {
-                return;
+                return 0;
             }
 
             // An object the presenter does not work out, which the edit did not reshape, was one already (a polyline with arcs
@@ -1217,11 +1250,12 @@ namespace OpenCAD2D
                 && work.Set.Handles().Any(h => !reshaped.Contains(h) && work.Entity(h) != null && !work.Take(h))
             )
             {
-                return;
+                return 0;
             }
 
             // AutoCAD 2021 takes every constraint off a polyline a constrained arc segment of which the edit straightened.
             bool taken = false;
+            int dropped = 0;
 
             foreach (string handle in edited.Where(work.Set.Straightened.Contains))
             {
@@ -1247,13 +1281,19 @@ namespace OpenCAD2D
                     );
                 }
 
-                return;
+                return dropped;
             }
 
             // An object erased takes its constraints with it, and the dimensions of the dimensional ones.
             foreach (string handle in erased)
             {
                 taken |= RemoveOn(work, handle, followed);
+            }
+
+            if (cut != null)
+            {
+                dropped = DropCut(work, cut, followed);
+                taken |= dropped > 0;
             }
 
             var mine = new HashSet<string>(work.Set.Handles(), StringComparer.OrdinalIgnoreCase);
@@ -1269,7 +1309,7 @@ namespace OpenCAD2D
 
             if (editedMine.Count == 0 && !taken)
             {
-                return;
+                return dropped;
             }
 
             foreach (string handle in work.Set.Handles())
@@ -1294,12 +1334,18 @@ namespace OpenCAD2D
                     CadDynamicBlockMaker.DropGraph(space.Block);
                 }
 
-                return;
+                return dropped;
             }
 
             // The solve starts with the fixed objects the edit took off what is fixed where they were; the records are told from
             // the shapes the edit left, so that putting them back is written too.
             Dictionary<string, CadShape> asEdited = PutFixedBack(work, editedMine);
+
+            if (scaled != null)
+            {
+                RestoreSizes(work, scaled, editedMine, asEdited);
+            }
+
             CadSolveResult result;
 
             try
@@ -1325,6 +1371,8 @@ namespace OpenCAD2D
             }
 
             Commit(work, result, edited);
+
+            return dropped;
         }
 
         // How far, in millimetres, an edited object may come from what GCFIX holds and still be on it: the rounding of an edit.

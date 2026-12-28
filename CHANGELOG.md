@@ -4,6 +4,26 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** The cursor over a solid, a solid hatch or a gradient no longer fades or hides the words drawn over it: the
+outline is ringed and the area left as drawn; one so large that no edge of it is in the view is washed with its colour at
+half strength. A wipeout's ring is as heavy as a line's.
+
+**CHANGED.** EXPLODE of an MTEXT in columns gives an MTEXT for each column, with that column's words, as AutoCAD 2021
+does; a second EXPLODE breaks each into TEXT. Dynamic columns filling one column break into TEXT at once.
+
+**FIXED.** A stack with a half that is empty or spaces alone, as the superscript and subscript buttons make them, is set
+as AutoCAD 2021 sets it: in words 2 high the line of `a \Ssup^ ; b` stands at -2.70, was -4.70, so the lines after it,
+the frame and the height follow; a half that starts with a space starts at the pen; EXPLODE writes an empty TEXT for an
+empty half.
+
+**FIXED.** MTEXT stacks as AutoCAD 2021 sets them: after a half that starts with a space (the subscript `\S^ 1;`) the
+words stand where the space and the letters end (in words 2 high an M after `a\S^ 1;` at 3.78, was 3.40); an underlined or
+overlined stack counts its lines in its height (`\La\S2^3;b` 2 high stands 0.8 lower than before); and a slanted TrueType
+run is passed before a stack as before words of another look (0.40 further at 2 high and 15 degrees).
+
+**FIXED.** MTEXT in TrueType fonts stands where AutoCAD 2021 puts it: a line with a run of spaces alone (`aaaa{\C1; }bbbb`),
+or wrapped where the spaces dropped are of another run, stands 0.10 further right at 2 high, and the pen goes past a
+slanted run (`{\Q15;b}`) by the lean of its tallest letter, 0.54 at 2 high.
 **NEW.** An external reference gives the drawing its text styles and dimension styles, `xs|NOTES` flagged 48, on attaching,
 opening and reloading, as AutoCAD 2021 does. TEXT on one is made by `entmake`, `entmod` and `setpropertyvalue`; a name
 typed at -STYLE, TEXT Style, -DIMSTYLE, -RENAME or SETVAR is refused, and -DIMSTYLE ? lists the dimension styles with
@@ -45,6 +65,26 @@ annotative TOLERANCE or block note is made from where the note stands at that sc
 block's own distance, above the maximum the greatest step within it is taken (262.012, not 265.312), nought is taken but for
 a radius and a diameter, and a value below nought leaves the parameter as it was. A linear, XY or polar value a hair above
 the maximum goes to the greatest step within it too.
+**FIXED.** A chain of constrained lines beside a GCFIX is solved in moments: MOVE of the line joined to the fixed one took
+5 s in a chain of 150 lines and over 5 minutes in one of 500, now 0.03 s and 0.3 s; a MOVE no position meets in a chain of 500
+took 3 minutes to be refused, now 0.4 s. GCFIX itself in a chain of 500 took 5 s, now 0.2 s.
+
+**FIXED.** SCALE leaves a dimensioned size as it was, as AutoCAD 2021: an ARC with a radius keeps both ends where the chord
+still fits, else its start and sweep; an aligned, horizontal or vertical distance of a line or a polyline segment holds its
+start (or what GCFIX holds) and moves the other end; of two objects with a distance between them, both scaled, the point
+picked first moves.
+
+**FIXED.** BREAK, TRIM, EXTEND, FILLET and CHAMFER take the constraints off an end they cut away or move, and an equal
+length off a line or segment they shorten or lengthen, as AutoCAD 2021: left there, a coincidence pulled the neighbour after
+it, or undid the TRIM, and an equal length shortened the other line. The segments of a polyline keep their constraints and
+dimensions through every one of the five, those BREAK takes to a new polyline too (FILLET of a constrained corner used to
+leave the constraints uneditable). The command line says how many went (`1 constraint(s) removed`), and a circle broken into
+an arc loses its own.
+
+**FIXED.** Taken as AutoCAD 2021 takes them: DCANGULAR 3Point on the ends of arc segments, DCALIGNED and DCLINEAR Object of
+an ARC, and GCTANGENT of polyline segments that touch already. Three-point angles on the segments of one polyline are
+written so that AutoCAD drives them; one saved by 5.1.0 is written right when the drawing is saved, copied by DXFOUT or
+WBLOCK, one in a block definition too.
 
 **FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
 and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A

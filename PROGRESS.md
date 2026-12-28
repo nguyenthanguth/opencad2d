@@ -277,8 +277,17 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
     - [x] (from int151) drawings and scripts: UNDO of LASTANGLE as AutoCAD (int159, C12). (int157 C7 did: PASTECLIP at an ELEVATION; int155 C6: SAVEALL ends no waiting command; a sheet set that saves a modified open drawing stays, AutoCAD's help says nothing of it)
     - [ ] (open, from int151) snaps and selection: tracking under a one-shot snap (F1-08), window or crossing by direction or winding (F1-04); both need AutoCAD's window.
     - [x] (from int151) Express Tools left out (done, int157 C9)
+    - [x] (int168, 2026-12-28) C42: picks in crowded drawings (2 among 2,000 crossing splines 16.3 -> 1.0 s), the rollover's glow, MTEXT exploded as AutoCAD.
+          C45: text and dimension styles of references in the drawing, own names `x|z` made current and drawn on. Library G41 and G42 (GeometryHelper main
+          44a2fdc8: self-intersections in milliseconds, near-coincident regions, styles of references). F3INT168: Unit 32,830 of
+          32,831 (hidden fonts 32,827, none red), Wpf 6,815 of 6,820, its three red ones held the old way and were turned (28 of 28 of their classes), Python
+          1,926 twice, Mcp 1,184, Remote 618, Plugins 189 + 142, PyStubs 77, Viewer 74 twice; timing 324 of 326: 250 edits over the limit alone too, level
+          with int167 in 11 pairs (609 and 591 Mcycles).
     - [x] (int167, 2026-12-28) C43: groups found by a map (500 ssget 726 -> 19 ms), stops of two Remote clients, MCP attached to the app shows its percent and
-          stops its work, MINSERT by LISP, snaps of tilted polylines, edits of a DXF with no tables counted. C44: dimensions as in the line above. x
+          stops its work, MINSERT by LISP, snaps of tilted polylines, edits of a DXF with no tables counted. C44: dimensions as in the line above. F3INT167: Unit
+          32,768 of 32,769 (hidden fonts 32,765, none red), Wpf 6,817 of 6,819, Python 1,926 twice, Mcp 1,182, Remote 615, Plugins 189 + 142, PyStubs 77,
+          Viewer 74 twice. Three speed tests over their limit under load, two of them again in the second run alone (the merge's message says green
+          twice: wrong); against int165 in turns PURGE is level (3.03 s of processor time each) and so are 250 edits (884 and 848 Mcycles, 11 pairs).
     - [x] (int166, 2026-12-28) C32: definition points of dimensions under grips, DIMJUST of angles, ties to 3D polylines. C40: constraints as in the line above.
           C41: a LEADER follows its note, a Discard without the entities read, words of undo steps. Library G39 and G40 (GeometryHelper main 42a71b71: thin
           overlaps of regions, self-crossings of splines, own names with `|` in every setter, annotative leaders scale by scale). F3INT166: Unit 32,692 of
@@ -335,7 +344,7 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
   - [x] feedback-2026-12-13 leftovers (done: the triage of 2026-12-21 and TR1 took its rows up; DWG-04 and GH-04 cured;
         what stays is in the feedback triage line above)
   - [ ] Audits asked by the maintainer 2026-12-19: left in the preview and UI lines below. (speed and AutoCAD done)
-    - [ ] Audit preview: PV-14 (running, C42: AutoCAD's rollover is about 5 px with a grey halo, ours thinner); PV-P2 measured, nothing runs again at rest (C39); PV-06 dropped by the maintainer's ask. (int164, C34 did PV-03; int106-int149 the rest)
+    - [x] Audit preview: done but PV-06, dropped by the maintainer's ask. (int168, C42 did PV-14, the rollover's glow; C39 measured PV-P2; int164, C34 PV-03; int106-int149 the rest)
     - [x] Audit UI, design first: CHECKSTANDARDS, STANDARDS, Favorite Blocks, ABOUT, LAYOUTWIZARD, a scale per monitor and the inset when maximised (int161: UIA, UIB, C22). To be seen on two real monitors.
     - [x] Audit speed: 14 findings (done, int107 sp1, int109 sp2, int110 sp3, int114 sp4)
     - [x] Audit compare AutoCAD: 24 differences (done, int108 ac1 and ac2, int112 ac3; AC-22 is ghsp3, parked)
