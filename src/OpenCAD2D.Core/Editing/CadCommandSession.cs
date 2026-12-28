@@ -556,6 +556,7 @@ namespace OpenCAD2D
             Write("Command: " + raw);
 
             bool apostrophe = raw.Length > 1 && raw[0] == '\'';
+            _apostropheTyped = apostrophe;
             string afterQuote = apostrophe ? raw.Substring(1) : raw;
 
             // The _ (global/English) and . (built-in bypass of UNDEFINE) in front of a name: _REGEN, .U and _.-BLOCK
@@ -586,6 +587,9 @@ namespace OpenCAD2D
 
             if (command == null)
             {
+                // An unknown command closes the group a form left open: AutoCAD 2021's UNDO 3 passes it.
+                Document.GroupLeftOpen = null;
+
                 // AutoCAD 2021 names the command in capitals, as typed in any case: Unknown command "WORLD" (q3, runs/tca).
                 RaiseUnknownCommand(name.ToUpperInvariant());
                 Write(string.Format(CultureInfo.InvariantCulture, Unknown, name.ToUpperInvariant()));

@@ -128,7 +128,8 @@ what it did before: one a Remote client types (`FeedForProgram`), the commands t
 none, as the group is. The Block Editor's *has unsaved changes* does not count a step of no edits, and closing the editor drops them.
 
 A routine of AutoLISP is a step where it runs a command: `(command "ID" "2,2")` typed is a step that `U` writes as "GROUP (Lisp
-Expression)", a `c:TE` that runs `(command "DIST" ...)` one that `U` and `REDO` write as "GROUP TE"; a routine that runs no command
+Expression)", a command a typed form runs that changes something (a LINE, a ZOOM, a SETVAR, a LIST, an AREA) is "(Lisp
+Expression) GROUP", a `c:TE` that runs `(command "DIST" ...)` one that `U` and `REDO` write as "GROUP TE"; a routine that runs no command
 and changes nothing (`(princ)`, a `c:` function that only reads) is none. The forms typed after a command join its step, a step of
 no edits too: `REGEN`, `entmake` and `U` take the `REGEN` and the `entmake` together, as AutoCAD 2021 does.
 
@@ -881,7 +882,20 @@ STRETCH moves the vertices of a leader that lie in the crossing window, annotati
 of them; an annotative one is changed at the scale shown alone. MOVE, ROTATE, SCALE and MIRROR take every scale with them, and
 so does the arrow when the object it is tied to moves. A dimension style given in Properties or by -DIMSTYLE Apply makes a
 leader annotative or not as the style is, and MATCHPROP passes Annotative on from one leader to another, as AutoCAD 2021
-does. A leader does not yet follow its note when the note alone is moved.
+does.
+
+**A leader follows its note.** When the MTEXT, TOLERANCE or block a LEADER points to is changed, by any command, a grip,
+Properties or `entmod`, the end of the leader and its hook line are made again from it, in the same undo step and at every
+annotation scale, as AutoCAD 2021 does; the arrow and the vertices between stay. Words with their point at (20.625, 20) and a
+gap of 0.625 hold the end at (20, 20); moved left of the vertex before, they are held by their right edge, the leader's end
+on their right. Words above the line (DIMTAD not 0) are met a gap under the bottom of the edge next to the leader, however
+they are attached: words 2.5 high held by their top left at (20.625, 20.625) end it at (20, 17.5); changing sides, they keep
+their place along the line. A frame is met at its left or right edge; a block keeps the offset of the end from its insertion point. The
+hook line stands where the last segment is more than 15 degrees off the direction of the note. A leader moved alone stays
+where it is put until its note is next changed. A leader whose note is erased or exploded, or left behind by a copy, points
+to none and loses its hook line; so does one whose note CHSPACE takes to another space, whether the leader goes too or not.
+A level last segment that is no hook line, as through (0, 0), (8, 20) and (20, 20) in a DWG, is a vertex like any other and
+stays. `setpropertyvalue` takes `DimensionStyle` for a LEADER and a TOLERANCE.
 
 In OFFSET Multiple each offset is of the object picked, as many distances from it as picks have gone to that side: a circle of
 100 offset by 10 outside, outside, inside and outside gives 110, 120, 90 and 130, and a spline that comes apart is offset at
@@ -3301,7 +3315,7 @@ it was. LEADER and QLEADER are each one undo step.
 
 ERASE of a leader's note (its MTEXT, TOLERANCE or INSERT) leaves the leader pointing to nothing, in the same undo step,
 as AutoCAD 2021's ERASE does; a leader erased with its note is left as it was. OOPS brings the note back without the link,
-as in AutoCAD. A second `entdel` brings it back without the link too; AutoCAD keeps it only where both `entdel` calls stand
+as in AutoCAD; the hook line the leader lost stays out. A second `entdel` brings it back without the link too; AutoCAD keeps it only where both `entdel` calls stand
 in one LISP expression. `entdel` twice of the leader itself brings it back pointing at the note that stands, with no second
 note, as AutoCAD 2021 does. A leader copied with its note (COPY, MIRROR, ROTATE and SCALE with Copy, ARRAY) points at the
 copy of the note, and one copied without it points to nothing, as AutoCAD's copies do. The pieces EXPLODE, BURST, FLATTEN,
@@ -4197,7 +4211,13 @@ reads 13: after LINE, LINE and `(command "_.REGEN")`, `UNDO 3` and UNDO Back wri
 `Start of Group encountered.` with both lines left, U writes `(Lisp Expression)`, the next U `GROUP`, neither taking
 anything visible, and the third takes the line. A mark UNDO Mark sets while such a group is open goes with it. The next
 such form closes the group and is a step by itself, which U and REDO write as `(Lisp Expression)` alone; under UNDO
-Control One, which keeps no group, the form's own step is written so. A second
+Control One, which keeps no group, the form's own step is written so. A command that changes something closes the group
+and is one step with it: after a `c:TE` of DIST, CIRCLE is taken back by one U, written `CIRCLE GROUP TE`. An unknown
+command closes it too, so that `UNDO 3` goes on past it. A typed routine that runs no command names the next step: after a
+`c:TN` of `(princ)`, ID is written `TN`; a routine cancelled with Esc before it ran a command names it too, and one
+cancelled after a command of its own closes its group, so that the next command stands alone. `'_.REDRAW`, `'_.ZOOM` and
+`'_.-PAN` typed at the Command prompt are steps written `'.REDRAW`, `'.ZOOM` and `'.-PAN`; typed inside a command, REDRAW
+is no step. A second
 BEgin closes the group open and starts a new
 one; End with no group open says nothing. Control asks `Enter an UNDO control option [All/None/One/Combine/Layer] <All>:`:
 None turns U off (`U command disabled.  Use UNDO command to turn it on`), REDO off (`REDO command disabled. Use UNDO C to
