@@ -136,6 +136,11 @@ namespace OpenCAD2D.Geometry
         /// <returns>The new point.</returns>
         public Point2d ScaleBy(double scaleFactor, Point2d origin) => origin + ((this - origin) * scaleFactor);
 
+        /// <summary>The point reflected in a line.</summary>
+        /// <param name="line">The line.</param>
+        /// <returns>The reflected point.</returns>
+        public Point2d Mirror(Line2d line) => TransformBy(Matrix2d.Mirroring(line));
+
         /// <summary>The point transformed. A matrix with a last row other than 0, 0, 1 divides by what it gives.</summary>
         /// <param name="leftSide">The matrix.</param>
         /// <returns>The new point.</returns>

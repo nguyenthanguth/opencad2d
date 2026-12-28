@@ -35,6 +35,13 @@ dotnet tools/OpenCAD2D.MgdNames/bin/Release/net8.0/OpenCAD2D.MgdNames.dll genera
 
 `GeneratedTests` makes the files again and compares, so a file changed by hand, or a table not made again, is red in CI.
 
+### Curves
+
+A curve is a `Path` (`Geometry/Curves`): a point and its derivatives for each parameter between two bounds. `Curve3d` holds
+one and writes each behaviour once; `Curve2d` holds the `Curve3d` of the same curve at z = 0 and converts what goes in and
+out. Meetings are `Curves/Meet.cs`, nearest pairs `Curves/Nearest.cs`, offsets of polylines and composite curves
+`Curves/ChainOffset.cs` (GeometryHelper's offset of chains).
+
 ### Enums
 
 A value without words gets its name as a sentence (`TopLeft`: "Top left."). Write words where the name does not say what
