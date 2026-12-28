@@ -593,12 +593,23 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(model.Document.Database.LayerTable.Has("grid|GRID"));
                 model.ShowXbind = dialog =>
                 {
-                    Assert.Equal(new[] { "grid", "Layer", "grid|AXIS", "grid|GRID" }, dialog.Xrefs.Select(r => r.Text));
-                    dialog.Picked = dialog.Xrefs[3];
+                    // Its styles are in the drawing too, as AutoCAD 2021 lists them: Dimstyle before Layer, Textstyle after.
+                    Assert.Equal("grid", dialog.Xrefs[0].Text);
+                    Assert.Equal(
+                        new[] { "Dimstyle", "Layer", "Textstyle" },
+                        dialog.Xrefs.Where(r => r.Depth == 1).Select(r => r.Text)
+                    );
+                    XbindNode layers = dialog.Xrefs.Single(r => r.Text == "Layer");
+                    int at = dialog.Xrefs.ToList().IndexOf(layers);
+                    Assert.Equal(
+                        new[] { "grid|AXIS", "grid|GRID", "Textstyle" },
+                        dialog.Xrefs.Skip(at + 1).Take(3).Select(r => r.Text)
+                    );
+                    dialog.Picked = dialog.Xrefs[at + 2];
                     dialog.Add();
                     dialog.Add();
                     Assert.Single(dialog.ToBind);
-                    dialog.Picked = dialog.Xrefs[1];
+                    dialog.Picked = layers;
                     dialog.Add();
                     Assert.Equal(new[] { "grid|GRID", "grid|AXIS" }, dialog.ToBind.Select(r => r.Text));
                     dialog.Chosen = dialog.ToBind[1];
