@@ -9,11 +9,14 @@ opening and reloading, as AutoCAD 2021 does. TEXT on one is made by `entmake`, `
 typed at -STYLE, TEXT Style, -DIMSTYLE, -RENAME or SETVAR is refused, and -DIMSTYLE ? lists the dimension styles with
 `Xdep: xs`. A record is written to a file only where something uses it. AutoCAD 2021 writes none of them, and opens no
 DXF that names one; here a dimension in one is saved in a bound style (`xs$0$XSD`), and in a DXF a text style an MTEXT is
-written in is bound too, so that the file opens with AUDIT 0.
+written in is bound too, so that the file opens with AUDIT 0. Opening a drawing reads no reference for these records: they
+are made at the first command, line of AutoLISP, edit or Remote request, so that a program that only opens a drawing and reads
+its `Database` does not see them.
 
 **FIXED.** A layer, linetype, text style or dimension style of the drawing's own with a | (`x|z`) is made current by the
 Layer manager, the ribbon, SETVAR, LAYMCUR and LISP, and objects are drawn on it, as in AutoCAD 2021. A name typed at
--LAYER Set or Make and CHPROP is refused, as there.
+-LAYER Set or Make and CHPROP is refused, as there. The Linetype Manager makes such a linetype current too, and Remote,
+Python and the MCP tools give it and such a text style to objects.
 **FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
 and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A
 leader whose note is erased, exploded or left behind by a copy loses its hook line as well. A leader made to a block now

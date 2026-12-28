@@ -147,7 +147,9 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Empty(Names(CadDrawingFile.Open(path).TextStyleTable));
             Assert.Empty(Names(CadDrawingFile.Open(path).DimStyleTable));
+            // Made when first looked for, so that opening alone reads no reference.
             CadDocument again = CadDocument.Open(path);
+            Lisp(Session(again), "(tblsearch \"STYLE\" \"x|XSUN\")");
             Assert.Contains("x|XSUN", Names(again.Database.TextStyleTable));
             Assert.Contains("x|XSD", Names(again.Database.DimStyleTable));
             Assert.Contains("x|XSUN", Names(document.Database.TextStyleTable));

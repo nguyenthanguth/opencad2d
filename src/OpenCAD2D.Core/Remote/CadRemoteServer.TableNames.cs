@@ -9,7 +9,8 @@ namespace OpenCAD2D
     /// refuses a name its own file has no record of. A small drawing that named every record of a drawing of 1 000 styles would
     /// weigh 120 KB more per record kind and cost the library 0.2 s to build, so an answer that carries objects names none of
     /// them, and a client asks for the names (<see cref="RemoteOps.TableNames"/>) when one is set on an object it read. A record of
-    /// an external reference (<c>grid|DASHED</c>) cannot be set by name and is left out.
+    /// an external reference (<c>grid|DASHED</c>) cannot be set by name and is left out; one of the drawing's own with a |
+    /// (<c>x|zl</c>), which AutoCAD 2021's entmod gives, is named like any other.
     /// </remarks>
     public sealed partial class CadRemoteServer
     {
@@ -22,7 +23,7 @@ namespace OpenCAD2D
 
             foreach (DxfLinetypeTableRecord record in database.LinetypeTable)
             {
-                if (IsSettable(record.Name))
+                if (IsSettable(record))
                 {
                     linetypes.Add(record.Name);
                 }
@@ -30,7 +31,7 @@ namespace OpenCAD2D
 
             foreach (DxfTextStyleTableRecord record in database.TextStyleTable)
             {
-                if (IsSettable(record.Name))
+                if (IsSettable(record))
                 {
                     textStyles.Add(record.Name);
                 }
@@ -38,7 +39,7 @@ namespace OpenCAD2D
 
             foreach (DxfDimStyleTableRecord record in database.DimStyleTable)
             {
-                if (IsSettable(record.Name))
+                if (IsSettable(record))
                 {
                     dimStyles.Add(record.Name);
                 }
@@ -50,6 +51,7 @@ namespace OpenCAD2D
                 .Set("dimStyles", dimStyles);
         }
 
-        private static bool IsSettable(string name) => !string.IsNullOrEmpty(name) && name.IndexOf('|') < 0;
+        private static bool IsSettable(DxfSymbolTableRecord record) =>
+            !string.IsNullOrEmpty(record.Name) && !record.IsDependent;
     }
 }

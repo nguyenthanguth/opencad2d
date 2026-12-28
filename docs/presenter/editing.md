@@ -3673,7 +3673,9 @@ rest as the file has it, and Reload writes the file's properties back with 1071 
 
 A reference gives the drawing its text styles and dimension styles too, `x|NOTES` flagged 48, every one of them whether
 anything uses it or not, those of a reference nested in it under that reference's name, as AutoCAD 2021 does on attaching,
-opening and reloading. Multiline, table and multileader styles do not come. TEXT and MTEXT on one are made by `entmake`,
+opening and reloading. Opening reads no reference for them: the records are made at the first command, line of AutoLISP,
+edit or Remote request, so a program that opens a drawing with `CadDocument.Open` and only reads its `Database` finds those the
+file holds. Multiline, table and multileader styles do not come. TEXT and MTEXT on one are made by `entmake`,
 `entmod` and `setpropertyvalue`; SETVAR, -STYLE, TEXT Style, -DIMSTYLE and -RENAME refuse a name of one typed, PURGE and
 the style boxes leave them out, and -DIMSTYLE ? lists the dimension styles with `Xdep: x`. A record is written to a file only
 where something uses it. Unload takes them out but the used ones, flagged 16; Reload takes the file's anew (one read from the
@@ -3681,7 +3683,8 @@ host's own file keeps its values under VISRETAIN 1); Detach takes all out, a tex
 `x$0$NOTES`, Insert `NOTES`, the objects following. AutoCAD 2021 writes no record of them and refuses a DXF that names one,
 so a dimension in one is saved in the bound style `x$0$NAME`, and in a DXF a text style an MTEXT is written in is bound the
 same way. Once a reference is unloaded, a DXF of the drawing opened in AutoCAD shows its texts in Standard, as AutoCAD's own;
-a DWG keeps them. The presenter takes VISRETAINMODE as 0; it does
+a DWG keeps them, but for a text in a style of a reference nested in the unloaded one, which AutoCAD shows in no style. The
+presenter takes VISRETAINMODE as 0; it does
 not write the records again from the file when it opens a drawing of VISRETAIN 0, as AutoCAD does. The current layer, a new name with a | and deleting are refused in AutoCAD 2021's words:
 "Cannot set CLAYER to that value." (the layer box, the Layer manager, CLAYER), "Invalid layer name." (-LAYER Set) and
 `"grid|X" is an invalid layer name.` (-LAYER New). A linetype of a reference, `grid|DASHED`, is drawn but

@@ -492,6 +492,7 @@ namespace OpenCAD2D
             }
 
             planned = planned ?? Array.Empty<CadEditRecord>();
+            EnsureReferenceStyles();
             EnsureStart();
 
             string refused = CheckPlanned(planned);
@@ -1098,6 +1099,7 @@ namespace OpenCAD2D
 
             if (_groupDepth++ == 0)
             {
+                EnsureReferenceStyles();
                 EnsureStart();
                 _groupName = name;
                 _groupRecords = new List<CadEditRecord>();

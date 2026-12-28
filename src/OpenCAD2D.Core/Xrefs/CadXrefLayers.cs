@@ -165,11 +165,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gives a drawing just read the records of the text styles and dimension styles of its references, as AutoCAD 2021
+        /// Gives a drawing as read the records of the text styles and dimension styles of its references, as AutoCAD 2021
         /// makes them on opening it: those of every reference loaded and found, and of the references nested in it. Its file
-        /// holds those something is written in alone, so this is part of reading it: no edit, and nothing to undo.
+        /// holds those something is written in alone, so this is part of reading it, done when first looked for
+        /// (<see cref="CadDocument.EnsureReferenceStyles"/>): no edit, and nothing to undo.
         /// </summary>
-        internal static void BringStylesAsRead(CadDocument document)
+        internal static void BringStyles(CadDocument document)
         {
             DxfDatabase host = document.Database;
             List<DxfBlockTableRecord> blocks = host
@@ -180,43 +181,46 @@ namespace OpenCAD2D
 
             var brought = new List<KeyValuePair<string, DxfDatabase>>();
 
+            // Each name once: a host holds a block of a reference nested in another (as AutoCAD 2021 writes it), so that it
+            // comes both by itself, which counts, and with the reference that places it.
+            var nestedBrought = new List<KeyValuePair<string, DxfDatabase>>();
+
             foreach (DxfBlockTableRecord block in blocks)
             {
-                CadXrefContent content;
-
                 try
                 {
-                    content = document.Xrefs.ContentOf(block, document.DrawingFolder, out _);
+                    CadXrefContent content = document.Xrefs.ContentOf(block, document.DrawingFolder, out _);
+
+                    if (content?.Database == null)
+                    {
+                        continue;
+                    }
+
+                    brought.Add(new KeyValuePair<string, DxfDatabase>(block.Name, content.Database));
+                    string folder = Path.GetDirectoryName(content.FullPath);
+
+                    foreach (
+                        (string name, DxfDatabase nested, string _) in document.Xrefs.NestedDrawings(
+                            content.Database,
+                            folder,
+                            block.Name
+                        )
+                    )
+                    {
+                        nestedBrought.Add(new KeyValuePair<string, DxfDatabase>(name, nested));
+                    }
                 }
                 catch (Exception e)
                 {
-                    // A drawing referenced that cannot be read gives no style; the drawing opens all the same.
+                    // A drawing referenced that cannot be read gives no style; what looked for one goes on all the same.
                     GeometryHelperLog.Warn(
                         "CadXrefLayers: the styles of " + block.Name + " are not read: " + e.Message
                     );
-                    continue;
-                }
-
-                if (content?.Database == null)
-                {
-                    continue;
-                }
-
-                brought.Add(new KeyValuePair<string, DxfDatabase>(block.Name, content.Database));
-                string folder = Path.GetDirectoryName(content.FullPath);
-
-                foreach (
-                    (string name, DxfDatabase nested, string _) in document.Xrefs.NestedDrawings(
-                        content.Database,
-                        folder,
-                        block.Name
-                    )
-                )
-                {
-                    brought.Add(new KeyValuePair<string, DxfDatabase>(name, nested));
                 }
             }
 
+            var taken = new HashSet<string>(brought.Select(r => r.Key), StringComparer.OrdinalIgnoreCase);
+            brought.AddRange(nestedBrought.Where(r => taken.Add(r.Key)));
             host.BringReferenceStyles(brought);
         }
 

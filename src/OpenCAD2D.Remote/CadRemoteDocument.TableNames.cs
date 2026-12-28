@@ -64,21 +64,30 @@ namespace OpenCAD2D.Remote
                 return false;
             }
 
-            if (kind == 0)
-            {
-                table.Add(new DxfLinetypeTableRecord { Name = known });
-            }
-            else if (kind == 1)
-            {
-                table.Add(new DxfTextStyleTableRecord { Name = known });
-            }
-            else
-            {
-                table.Add(new DxfDimStyleTableRecord { Name = known });
-            }
+            DxfSymbolTableRecord record =
+                kind == 0 ? new DxfLinetypeTableRecord()
+                : kind == 1 ? new DxfTextStyleTableRecord()
+                : (DxfSymbolTableRecord)new DxfDimStyleTableRecord();
+            AddNamed(table, record, known);
 
             resolved.Added[kind].Add(known);
             return true;
+        }
+
+        /// <summary>
+        /// Adds a record of the name alone to a table of a small drawing. A name of the app's drawing with a |, as x|zl, is no
+        /// name of a new record, which the library refuses, but one a record is renamed to.
+        /// </summary>
+        internal static void AddNamed(DxfSymbolTable table, DxfSymbolTableRecord record, string name)
+        {
+            bool bar = name.IndexOf('|') >= 0;
+            record.Name = bar ? "BAR-" + Guid.NewGuid().ToString("N") : name;
+            table.Add(record);
+
+            if (bar)
+            {
+                record.Name = name;
+            }
         }
 
         /// <summary>
