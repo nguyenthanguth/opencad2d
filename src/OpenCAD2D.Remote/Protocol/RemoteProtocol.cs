@@ -41,6 +41,12 @@ namespace OpenCAD2D.Remote
         /// <summary>Reads the objects that match a filter (<c>kind</c>, <c>dxfType</c>, <c>layer</c>, <c>layout</c>); an app that announces the feature <c>queryDxfType</c> takes <c>dxfType</c>, an older one ignores it.</summary>
         public const string Query = "query";
 
+        /// <summary>
+        /// Asks how far the work of a request that named it (<c>work</c>) has got, and with <c>stop</c> asks it to stop; answered
+        /// while that request is done. An app that announces the feature <c>work</c> takes it.
+        /// </summary>
+        public const string Work = "work";
+
         /// <summary>The handles of the objects selected.</summary>
         public const string Selected = "selected";
 

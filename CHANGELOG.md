@@ -14,6 +14,68 @@ written in is bound too, so that the file opens with AUDIT 0.
 **FIXED.** A layer, linetype, text style or dimension style of the drawing's own with a | (`x|z`) is made current by the
 Layer manager, the ribbon, SETVAR, LAYMCUR and LISP, and objects are drawn on it, as in AutoCAD 2021. A name typed at
 -LAYER Set or Make and CHPROP is refused, as there.
+**FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
+and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A
+leader whose note is erased, exploded or left behind by a copy loses its hook line as well. A leader made to a block now
+writes how far its end stands from the block's insertion point (212). Words above the line (DIMTAD not 0) are met under
+their bottom line, however they are attached. CHSPACE of a note lets its leader go. A level last segment the user drew,
+as in a leader of a DWG with no hook line, is kept.
+
+**NEW.** `setpropertyvalue` sets `DimensionStyle` of a LEADER and a TOLERANCE.
+
+**CHANGED.** The words of undo steps follow AutoCAD 2021: a command a typed form runs that changes something is
+`(Lisp Expression) GROUP`; a command that changes something after an open group is one step with it (`CIRCLE GROUP TE`); a
+typed routine that runs no command names the next step, one cancelled with Esc too; an unknown command closes the open
+group.
+
+**CHANGED.** `'REDRAW` and `'REDRAWALL` run transparently; `'_.REDRAW`, `'_.ZOOM` and `'_.-PAN` typed at the Command
+prompt are steps written `'.REDRAW`, `'.ZOOM` and `'.-PAN`.
+
+**CHANGED.** BCLOSE with Discard that keeps other changes no longer reads the entities of the spaces: in a drawing with
+200,000 lines, the block is put back in a tenth of a second where that took over half a second.
+**FIXED.** A pick, a click and `ssget` in a drawing with groups walked every group each time. The groups an object is in are
+now kept until the drawing changes: in a drawing of 1,000 groups 500 `(ssget pt)` take 19 ms, were 726, and 2,000 clicks
+3 ms, were 3.6 s.
+
+**CHANGED.** `ssnamex` gives the corners of a window or crossing as AutoCAD 2021 does, half a pixel of the view outside those
+given and cut to the view; the places a program's fence crosses each object, exact on circles and arcs; and every point of a
+program's `ssget` in the world under a UCS.
+
+**FIXED.** `entmake` and `entmakex` of an INSERT dropped the columns, rows and spacings (70, 71, 44, 45): they make a
+MINSERT, as AutoCAD 2021, but that a count of 0, which AutoCAD keeps and its AUDIT then reports, is written 1. `entmod` no
+longer gives a plain INSERT a column count, which made a file AutoCAD does not open.
+
+**FIXED.** A polyline of model space in a tilted plane, with an arc, had no END nor MID at its inner vertices and segments.
+
+**FIXED.** A second Remote program asking while a dialog of the first one's work was up left that work going on after the
+first one went away. A work Esc stopped closed the undo group a typed form had left open. ETRANSMIT cancelled in its window,
+or stopped, made an undo step and forgot the REDO.
+
+**NEW.** The MCP server attached to an app tells the app's progress of `audit` and of a recovery, and a cancelled request
+stops them in the app; one cancelled while it waits for another program's work is not done once that work ends.
+
+**FIXED.** In a DXF with no TABLES section, as some programs write one of version 2018 with its entities alone, the
+pictures of the blocks and the previews of the pages went on showing the drawing as it was before an edit.
+
+**FIXED.** A MINSERT of very many columns and rows hung the app: 32,767 by 32,767 are a billion cells. It is drawn up to
+2,000,000 pieces (1,000 columns by 1,000 rows of a block of two lines), then its far corners alone, so that ZOOM Extents
+still reaches them.
+**FIXED.** Grips of arc length dimensions whose ends stand at different distances from the centre left the arc point off
+AutoCAD's, and read the length on the first end where the arc runs from the second (36.13 x 293.67 degrees read as 4.76 x
+293.67). Under DIMJUST 3 and 4 an arc length's words now stand over an extension line, as an angle's.
+
+**CHANGED.** As AutoCAD 2021, a drag of a radius's or a diameter's chord point grip brings words put by hand a tenth of
+their way nearer the centre (STRETCH of a chord point too; level words outside the circle keep their distance), and the
+words are recorded where they are drawn; a jogged radius keeps its jog along the radius under the chord point and words
+grips, and its words' grip dragged outside the circle changes nothing. A dimension's grip clicked and let go without
+moving changes nothing.
+
+**FIXED.** Two grips of a radius or a diameter hot moved its points one after the other; they move it whole, as AutoCAD
+2021. Words of a jogged radius put under DIMTMOVE 2 broke its line however far off they stood; they break it where their
+box and the gap reach it.
+
+**CHANGED.** DIMROTATED is a command of its own that asks the angle of the dimension line first, as AutoCAD 2021, where it
+was another name of DIMLINEAR.
 
 **FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
 of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,
@@ -115,6 +177,34 @@ included: of 1,000 rows in 10 pieces 21 ms where it took 44 ms with the first pi
 
 **NEW.** The grips of a linear parameter measured from its midpoint are dragged from both ends at once, as AutoCAD 2021
 drags them: 20 on takes 100 to 140. They were refused.
+**NEW.** DCRADIUS and DCDIAMETER take an arc segment of a polyline, and DCANGULAR (the angle of its sweep), DCLINEAR and
+DCALIGNED (between its ends) do too, as AutoCAD 2021; they refused it. The arc from (100, 0) to (140, 30) of bulge 0.5
+has rad1 = 31.25 about (108.75, 30): 40 grows it about that centre to (97.55, -8.4)-(148.75, 30), an angle of 90 in
+place of 106.26 turns its end to (138.75, 21.25), and a level distance of 60 in place of 40 makes it a half circle to
+(160, 30). DCCONVERT takes a radius or diameter dimension of an arc segment, as made in AutoCAD.
+
+**FIXED.** An object GCFIX holds whole is where it was after an edit that takes it off what is fixed, as AutoCAD 2021:
+MOVE of a fixed line from (0, 0) to (60, 10) by (5, -6) leaves it, where it slid along itself to (3.89, 0.65); MOVE by
+(12, 2), along the line, moves it. What is fixed is the line or the circle, so its ends still go along it after what is
+joined to them: with a second line from (60, 10) to (90, 55) moved by (12, 2) the fixed line's end goes to (72, 12),
+while by (5, -6), off the line, the joint stays at (60, 10). Of 200 random networks MOVE of all differs from AutoCAD in 49
+(63 before) and MOVE of one in 67 (77).
+
+**FIXED.** A constraint on a segment of a polyline stays with its vertices when PEDIT puts a vertex in before it,
+and when the polyline is reversed, as AutoCAD 2021: with a vertex put in on the segment before, the constraint was applied
+to the wrong segment, and reversing took it off.
+
+**FIXED.** DCANGULAR of an arc, the angle of its sweep, is written with a line from the centre to each end, as AutoCAD 2021
+writes it: it was written with one, and AutoCAD dropped the constraint as it read the drawing (from DWG with an AUDIT
+error).
+
+**CHANGED.** STRETCH and the grips keep the circle of a constrained arc segment neither end of which was moved: of 100
+drawings with a polyline, two lines and a circle, the geometry after STRETCH equals AutoCAD 2021's in 80 (73 before), and
+of 60 with tangent arcs in 42 (3 before). Rounded rectangles that are tangent all round still differ.
+
+**CHANGED.** A constrained network is solved much faster: MOVE of one line of a chain of 500 joined lines takes 0.2 s
+(7 s or more before), and a step of a grip drag over 500 constraints 55 ms (1 s or more before).
+
 **NEW.** Geometric constraints on an arc segment of a polyline, as AutoCAD 2021: GCTANGENT, GCCONCENTRIC, GCEQUAL,
 GCFIX and GCCOINCIDENT take the arc, its ends and its centre, the drawing is written with them and read back, and ERASE,
 MOVE, STRETCH and the grips keep or take them. With the arc from (100, 0) to (140, 30) at a bulge of 0.5, GCTANGENT of a

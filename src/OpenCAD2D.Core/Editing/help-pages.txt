@@ -210,6 +210,7 @@ DIMOVERRIDE editing.html#the-commands
 DIMRADIUS editing.html#the-commands
 DIMREASSOCIATE editing.html#the-commands
 DIMREGEN editing.html#the-commands
+DIMROTATED editing.html#the-commands
 DIMSPACE editing.html#the-commands
 DIMSTYLE editing.html#the-commands
 DIMTEDIT editing.html#the-commands

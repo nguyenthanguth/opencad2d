@@ -271,6 +271,9 @@ namespace OpenCAD2D
                 || (work.Shapes[r.Handle].Kind == CadShapeKind.Polyline && !work.Shapes[r.Handle].IsArc(r.Segment))
             );
 
+        private static bool IsArcSegment(CadConstraints.Work work, CadRef r) =>
+            r != null && !r.IsPoint && work.Shapes[r.Handle].IsArc(r.Segment);
+
         private static bool IsAxis(CadConstraints.Work work, CadRef r) =>
             r != null
             && !r.IsPoint

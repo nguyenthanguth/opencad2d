@@ -128,7 +128,8 @@ what it did before: one a Remote client types (`FeedForProgram`), the commands t
 none, as the group is. The Block Editor's *has unsaved changes* does not count a step of no edits, and closing the editor drops them.
 
 A routine of AutoLISP is a step where it runs a command: `(command "ID" "2,2")` typed is a step that `U` writes as "GROUP (Lisp
-Expression)", a `c:TE` that runs `(command "DIST" ...)` one that `U` and `REDO` write as "GROUP TE"; a routine that runs no command
+Expression)", a command a typed form runs that changes something (a LINE, a ZOOM, a SETVAR, a LIST, an AREA) is "(Lisp
+Expression) GROUP", a `c:TE` that runs `(command "DIST" ...)` one that `U` and `REDO` write as "GROUP TE"; a routine that runs no command
 and changes nothing (`(princ)`, a `c:` function that only reads) is none. The forms typed after a command join its step, a step of
 no edits too: `REGEN`, `entmake` and `U` take the `REGEN` and the `entmake` together, as AutoCAD 2021 does.
 
@@ -508,7 +509,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | text and clipboard | TEXTEDIT, MLEADERCONTENTEDIT, MTEDIT, COPYCLIP, CUTCLIP, COPYBASE, PASTECLIP, PASTEBLOCK, PASTEORIG, PASTESPEC, COPYHIST |
 | annotation | DIMOVERRIDE (Clear overrides), TEXTALIGN (alIgnment, Options, Point), MLEADEREDIT / AIMLEADEREDITADD / AIMLEADEREDITREMOVE (Remove leaders, Add leaders), MLEADERALIGN (Options), MLEADERCOLLECT (Vertical, Horizontal, Wrap), ATTIPEDIT, SPELL (All, Dictionary), SCALETEXT (Existing, Left, Center, Middle, Right, TL to BR; Paper height, Match object, Scale factor, Reference), JUSTIFYTEXT (Left, Align, Fit, Center, Middle, Right, TL to BR), TXT2MTXT (Settings), ATTDISP (Normal, ON, OFF), FIELD (Height, Justify), UPDATEFIELD, ANNORESET, ANNOUPDATE (see [Annotation commands](#annotation-commands)) |
 | plot | PLOT, -PLOT, PREVIEW, PAGESETUP, PNGOUT, JPGOUT, BMPOUT, WMFOUT, PSOUT (what to plot, preview, units, scale, size), STLOUT, SVGOUT, EXPORT, -EXPORT (Dwf, dwfX, Pdf) ([Plotting](plot.md)) |
-| dimension | DIM (Angular, Baseline, Continue, Ordinate, aliGn, Distribute, Layer, Undo), DIMLINEAR (Mtext, Text, Angle, Horizontal, Vertical, Rotated), DIMALIGNED (Mtext, Text, Angle), DIMRADIUS (Mtext, Text, Angle), DIMDIAMETER (Mtext, Text, Angle), DIMANGULAR (Mtext, Text, Angle, Quadrant), DIMARC (Mtext, Text, Angle, Partial, Leader), DIMORDINATE (Xdatum, Ydatum, Mtext, Text, Angle), DIMCONTINUE, DIMBASELINE, QDIM, DIMEDIT, DIMTEDIT, DIMSPACE, DIMBREAK, DIMINSPECT, -DIMINSPECT (Add, Remove; Round, Angular, None), DIMJOGLINE (Remove), DIMJOGGED (Mtext, Text, Angle), DIMREASSOCIATE (Select object), DIMDISASSOCIATE, DIMREGEN, DIMCENTER, CENTERMARK, CENTERLINE, -DIMSTYLE (ANnotative, Save, Restore, STatus, Variables, Apply, ?), DIMUPDATE |
+| dimension | DIM (Angular, Baseline, Continue, Ordinate, aliGn, Distribute, Layer, Undo), DIMLINEAR (Mtext, Text, Angle, Horizontal, Vertical, Rotated), DIMALIGNED (Mtext, Text, Angle), DIMROTATED (Mtext, Text, Angle), DIMRADIUS (Mtext, Text, Angle), DIMDIAMETER (Mtext, Text, Angle), DIMANGULAR (Mtext, Text, Angle, Quadrant), DIMARC (Mtext, Text, Angle, Partial, Leader), DIMORDINATE (Xdatum, Ydatum, Mtext, Text, Angle), DIMCONTINUE, DIMBASELINE, QDIM, DIMEDIT, DIMTEDIT, DIMSPACE, DIMBREAK, DIMINSPECT, -DIMINSPECT (Add, Remove; Round, Angular, None), DIMJOGLINE (Remove), DIMJOGGED (Mtext, Text, Angle), DIMREASSOCIATE (Select object), DIMDISASSOCIATE, DIMREGEN, DIMCENTER, CENTERMARK, CENTERLINE, -DIMSTYLE (ANnotative, Save, Restore, STatus, Variables, Apply, ?), DIMUPDATE |
 | parametric | GCCOINCIDENT (Object, Autoconstrain), GCCOLLINEAR, GCEQUAL (Multiple), GCCONCENTRIC, GCPARALLEL, GCPERPENDICULAR, GCTANGENT, GCFIX (Object), GCHORIZONTAL, GCVERTICAL (2Points), GCSYMMETRIC (2Points), GCSMOOTH, GEOMCONSTRAINT, AUTOCONSTRAIN (Settings), CONSTRAINTBAR (Show, Hide, Reset), DELCONSTRAINT, DCLINEAR, DCHORIZONTAL, DCVERTICAL, DCALIGNED, DCANGULAR, DCRADIUS, DCDIAMETER, DIMCONSTRAINT, DCCONVERT, DCFORM, DCDISPLAY, -PARAMETERS (New, Edit, Rename, Delete, ?), PARAMETERS, PARAMETERSCLOSE, CONSTRAINTSETTINGS; the variables CCONSTRAINTFORM, CONSTRAINTBARDISPLAY, CONSTRAINTBARMODE, CONSTRAINTINFER, CONSTRAINTNAMEFORMAT, DYNCONSTRAINTMODE, CONSTRAINTSOLVEMODE, PARAMETERCOPYMODE, PARAMETERSSTATUS, CONSTRAINTRELAX (see Parametric constraints below) |
 | tables | TABLE, -TABLE (Style, Width, Height, data Link), TABLESTYLE, TABLEDIT, TABLEEXPORT, DATALINK, DATALINKUPDATE, DATAEXTRACTION, -DATAEXTRACTION |
 | express | SUPERHATCH, NCOPY, FLATTEN, TCOUNT, TORIENT, BLOCKREPLACE, -BLOCKREPLACE, COPYM, BCOUNT (see [below](#ncopy-flatten-tcount-torient-blockreplace-copym-and-bcount)), TCASE, -TCASE, TCIRCLE, TEXTFIT, TEXTMASK, TEXTUNMASK, PSTSCALE, EXTRIM, MOCORO, BSCALE, PSBSCALE, ALIGNSPACE, CLIPIT, GETSEL, SSX, FASTSEL, FSMODE, QLATTACH, QLATTACHSET, QLDETACHSET, BREAKLINE, EXOFFSET, XLIST, -XLIST, DIMEX, DIMIM, BLOCKTOXREF, -BLOCKTOXREF, LAYOUTMERGE, -LAYOUTMERGE, REVERT (the app's) |
@@ -881,7 +882,20 @@ STRETCH moves the vertices of a leader that lie in the crossing window, annotati
 of them; an annotative one is changed at the scale shown alone. MOVE, ROTATE, SCALE and MIRROR take every scale with them, and
 so does the arrow when the object it is tied to moves. A dimension style given in Properties or by -DIMSTYLE Apply makes a
 leader annotative or not as the style is, and MATCHPROP passes Annotative on from one leader to another, as AutoCAD 2021
-does. A leader does not yet follow its note when the note alone is moved.
+does.
+
+**A leader follows its note.** When the MTEXT, TOLERANCE or block a LEADER points to is changed, by any command, a grip,
+Properties or `entmod`, the end of the leader and its hook line are made again from it, in the same undo step and at every
+annotation scale, as AutoCAD 2021 does; the arrow and the vertices between stay. Words with their point at (20.625, 20) and a
+gap of 0.625 hold the end at (20, 20); moved left of the vertex before, they are held by their right edge, the leader's end
+on their right. Words above the line (DIMTAD not 0) are met a gap under the bottom of the edge next to the leader, however
+they are attached: words 2.5 high held by their top left at (20.625, 20.625) end it at (20, 17.5); changing sides, they keep
+their place along the line. A frame is met at its left or right edge; a block keeps the offset of the end from its insertion point. The
+hook line stands where the last segment is more than 15 degrees off the direction of the note. A leader moved alone stays
+where it is put until its note is next changed. A leader whose note is erased or exploded, or left behind by a copy, points
+to none and loses its hook line; so does one whose note CHSPACE takes to another space, whether the leader goes too or not.
+A level last segment that is no hook line, as through (0, 0), (8, 20) and (20, 20) in a DWG, is a vertex like any other and
+stays. `setpropertyvalue` takes `DimensionStyle` for a LEADER and a TOLERANCE.
 
 In OFFSET Multiple each offset is of the object picked, as many distances from it as picks have gone to that side: a circle of
 100 offset by 10 outside, outside, inside and outside gives 110, 120, 90 and 130, and a spline that comes apart is offset at
@@ -1896,7 +1910,19 @@ line breaking about them where they are on it. Under DIMTMOVE 1 words of a radiu
 circle go out to two arrowheads, the gap and half their width beyond it. Dragged by their grip under DIMTMOVE 0, the
 words of an angle or an arc length go as DIMTEDIT puts them: the arc through the point, the words above it there. An
 arc length whose ends stand at different distances from the centre, after STRETCH or a grip, draws each extension
-line from its end. DIMTEDIT Angle moves words on a level line out again
+line from its end; its arc point is counted between where the two lines meet the dimension's arc, and its length is the
+radius of the end the arc starts at times the sweep. A radius's or a diameter's words put by hand come a tenth of their
+distance from the centre nearer it at every drag of a chord point's grip (40 out, then 36, then 32.4), as do a STRETCH
+of a chord point; level words outside the circle keep their distance, and a grip clicked and let go without moving changes
+nothing (AutoCAD 2021 brings the words in even then). Any two of its grips hot move a radius or a diameter whole. After a
+grip of a chord point or of the centre the words are recorded where they are drawn, on the radius. A jogged radius's words
+put under DIMTMOVE 2 break its line where their box and the gap reach it ("R40" 2.5 high: 1.9 off, not 1.92). A jogged radius's jog stays on
+the middle line, as far along from half the centre drawn, under the grips of its chord point and words; words put by hand
+come a tenth of the way to the jog's end on the radius under the chord point's grip, and its words' grip dragged outside
+the circle changes nothing. Under DIMJUST 3 and 4 an arc length's words stand over an extension line as an angle's do,
+on the ray from the centre through that end of the dimension's arc. DIMROTATED asks the angle of the dimension line
+first (a number or two points, 0 on Enter), then the two origins or `<select object>` and the location with
+[Mtext/Text/Angle]. DIMTEDIT Angle moves words on a level line out again
 where turned they need more room: "100" 18 high put past a line of 100 stands at 146.01, turned 30 at 150.34.
 DIMTEDIT Left, Right and Center set the dimension's horizontal justification (`DIMJUST` override 1, 2 or 0, chosen on linear dimensions from the world X span between extension-line origins so mirrored and `-Z`-normal dimensions match AutoCAD 2021, while walking `ACAD` `DSTYLE` overrides in code/value pairs so a `1070` value of `280` such as `DIMDSEP` is kept intact) with default text placement restored (without setting a manual text position) on linear, angular, arc length, radial and diametric dimensions — and refuse ordinate dimensions with `Cannot justify text.` — while Center preserves any explicit text angle and Home resets explicit text rotation back to 0 (and resets radial/diametric leader length to 0) without clearing `DIMJUST`, matching AutoCAD 2021. Under
 DIMTIH they stand level, centred on the line, which is broken about them: 6.895 in on that line. Under DIMTMOVE 1 words
@@ -3301,7 +3327,7 @@ it was. LEADER and QLEADER are each one undo step.
 
 ERASE of a leader's note (its MTEXT, TOLERANCE or INSERT) leaves the leader pointing to nothing, in the same undo step,
 as AutoCAD 2021's ERASE does; a leader erased with its note is left as it was. OOPS brings the note back without the link,
-as in AutoCAD. A second `entdel` brings it back without the link too; AutoCAD keeps it only where both `entdel` calls stand
+as in AutoCAD; the hook line the leader lost stays out. A second `entdel` brings it back without the link too; AutoCAD keeps it only where both `entdel` calls stand
 in one LISP expression. `entdel` twice of the leader itself brings it back pointing at the note that stands, with no second
 note, as AutoCAD 2021 does. A leader copied with its note (COPY, MIRROR, ROTATE and SCALE with Copy, ARRAY) points at the
 copy of the note, and one copied without it points to nothing, as AutoCAD's copies do. The pieces EXPLODE, BURST, FLATTEN,
@@ -4211,7 +4237,13 @@ reads 13: after LINE, LINE and `(command "_.REGEN")`, `UNDO 3` and UNDO Back wri
 `Start of Group encountered.` with both lines left, U writes `(Lisp Expression)`, the next U `GROUP`, neither taking
 anything visible, and the third takes the line. A mark UNDO Mark sets while such a group is open goes with it. The next
 such form closes the group and is a step by itself, which U and REDO write as `(Lisp Expression)` alone; under UNDO
-Control One, which keeps no group, the form's own step is written so. A second
+Control One, which keeps no group, the form's own step is written so. A command that changes something closes the group
+and is one step with it: after a `c:TE` of DIST, CIRCLE is taken back by one U, written `CIRCLE GROUP TE`. An unknown
+command closes it too, so that `UNDO 3` goes on past it. A typed routine that runs no command names the next step: after a
+`c:TN` of `(princ)`, ID is written `TN`; a routine cancelled with Esc before it ran a command names it too, and one
+cancelled after a command of its own closes its group, so that the next command stands alone. `'_.REDRAW`, `'_.ZOOM` and
+`'_.-PAN` typed at the Command prompt are steps written `'.REDRAW`, `'.ZOOM` and `'.-PAN`; typed inside a command, REDRAW
+is no step. A second
 BEgin closes the group open and starts a new
 one; End with no group open says nothing. Control asks `Enter an UNDO control option [All/None/One/Combine/Layer] <All>:`:
 None turns U off (`U command disabled.  Use UNDO command to turn it on`), REDO off (`REDO command disabled. Use UNDO C to
@@ -4601,7 +4633,7 @@ command, the window's own among them, with the page and heading of the guides th
 sheet-sets-dialogs.md, lisp.md, python.md or app.md that names the command, else the table of
 [the commands](#the-commands) above. A few commands whose chapter does not name them in its heading are listed in the
 test itself, as `OPEN app.html#opening-a-drawing` and `PLOT plot.html#the-page-setup`, where the Help button of the
-command's dialog goes. Of the 498 commands with a line, 85 open a chapter of their own and 413 the table of the commands.
+command's dialog goes. Of the 499 commands with a line, 85 open a chapter of their own and 414 the table of the commands.
 The anchor is the one docfx gives the heading: lower case, spaces as hyphens, any mark but `-` and `_` dropped (a dot
 too: `The .NET names` is `the-net-names`). A test, `HelpPagesTests`, runs the same rules over these guides and fails with
 the text the file should have when a heading is renamed or a command moves, when an anchor of the file is no heading, when
@@ -4832,7 +4864,13 @@ snapping the dragged end back. As AutoCAD 2021 does, the lines beside keep their
 (20, 30) to (90, 30) with its right end stretched by (4, 7) ends at (19.67, 37)-(94, 37). Where objects are moved bodily, what
 is joined to them by GCCOINCIDENT or GCCONCENTRIC goes with them, with what touches that in turn: of two lines joined end to
 start, MOVE of the first moves the whole of the second. Nothing goes along through what stays where it is: a point GCFIX
-holds, an object it fixes, an object on a locked layer. An object on a locked layer is never moved by an edit of another, and
+holds, an object it fixes, an object on a locked layer. An object GCFIX holds whole stays on what is fixed: MOVE of a fixed
+line along itself moves it and a fixed arc turns about its centre, while an edit that takes the object off what is fixed
+(MOVE of the line from (0, 0) to (60, 10) by (5, -6), SCALE of a fixed circle) leaves it exactly where it was. The ends of
+a fixed line or arc are not fixed: they go along it after what is joined to them, where that can stay as it was put (a line
+joined to the end (60, 10), moved by (12, 2), takes the end to (72, 12)). A constraint on a segment of a polyline stays with
+the segment's vertices when vertices are put in before it or the polyline is reversed. STRETCH and
+the grips keep the circle of a constrained arc segment neither end of which they move. An object on a locked layer is never moved by an edit of another, and
 the edited one gives way to it: of those two lines with the second on a locked layer, MOVE of the first by (5, -6) moves its
 start and leaves the shared end. A segment of a polyline that was an arc with constraints and is straightened takes every
 constraint of that polyline with it, as AutoCAD 2021 does. Where the constraints cannot be kept the edit is taken back with `Constraints cannot be satisfied.`;
@@ -4842,7 +4880,7 @@ an object erased takes its constraints and their dimensions with it.
 Perpendicular, Parallel, Tangent (honouring `TangentAtIntersection`), Coincident, Concentric, Collinear and Equal, in the order of the AutoConstrain tab and as
 the boxes there allow (Fix is listed unchecked in the AutoConstrain tab but is not applied by AUTOCONSTRAIN), within a distance of 0.01 and an angle of 1 degree (the tolerances of the tab), the ones that conflict with
 the others left out; `3 constraint(s) applied to 2 object(s)`. CONSTRAINTSETTINGS shows the dialog (Geometric, Dimensional, AutoConstrain tabs).
-`CONSTRAINTINFER` is kept as AutoCAD keeps it (typed command-line points leave no constraints); `DYNCONSTRAINTMODE` is kept without hiding shown dynamic constraints (`DCDISPLAY` hides them, and `*ADSK_CONSTRAINTS` never plots); `PARAMETERCOPYMODE` controls whether `COPY`/`MIRROR` skips (`0`) or copies (`1`–`4`) dimensional constraints with AutoCAD's fresh parameter naming and remapped references; `CONSTRAINTNAMEFORMAT` (`0` name, `1` value, `2` name and expression) updates all existing dimensional constraints in one undo step when changed; `CONSTRAINTSOLVEMODE` is kept as AutoCAD keeps it; `PARAMETERSSTATUS` is read-only; and `CONSTRAINTRELAX` is read-only at `SETVAR` while writable (`0` or `1`) via AutoLISP `(setvar)`. **Left:** interactive viewport constraint inference under `CONSTRAINTINFER` and selection-time display of hidden dynamic constraints under `DYNCONSTRAINTMODE` are not implemented yet, and of the constraints, the dimensional ones, `GCSMOOTH`, AUTOCONSTRAIN and those of level or direction refuse the arc segments of
+`CONSTRAINTINFER` is kept as AutoCAD keeps it (typed command-line points leave no constraints); `DYNCONSTRAINTMODE` is kept without hiding shown dynamic constraints (`DCDISPLAY` hides them, and `*ADSK_CONSTRAINTS` never plots); `PARAMETERCOPYMODE` controls whether `COPY`/`MIRROR` skips (`0`) or copies (`1`–`4`) dimensional constraints with AutoCAD's fresh parameter naming and remapped references; `CONSTRAINTNAMEFORMAT` (`0` name, `1` value, `2` name and expression) updates all existing dimensional constraints in one undo step when changed; `CONSTRAINTSOLVEMODE` is kept as AutoCAD keeps it; `PARAMETERSSTATUS` is read-only; and `CONSTRAINTRELAX` is read-only at `SETVAR` while writable (`0` or `1`) via AutoLISP `(setvar)`. **Left:** interactive viewport constraint inference under `CONSTRAINTINFER` and selection-time display of hidden dynamic constraints under `DYNCONSTRAINTMODE` are not implemented yet, and of the constraints, `GCSMOOTH`, AUTOCONSTRAIN and those of level or direction refuse the arc segments of
 polylines.
 
 **Copies.** The constraints of the objects copied go with them, cut to what is copied, with their constraint dimensions: by
@@ -4883,7 +4921,10 @@ A drawing of AutoCAD 2010 is read and written with the constraint groups of that
 **Polylines with arcs.** The straight segments, the arc segments and the vertices of a polyline with arcs are constrained as
 any other: GCTANGENT, GCCONCENTRIC, GCEQUAL (with a circle or an arc), GCFIX and GCCOINCIDENT take an arc segment, its ends
 and its centre, and ERASE, MOVE, STRETCH and the grips keep or take those constraints. An arc segment that is moved keeps
-its radius and its angles; one made equal in radius grows about its centre. The middle of an arc segment's curve is not taken,
+its radius and its angles; one made equal in radius grows about its centre. DCRADIUS and DCDIAMETER take an arc segment,
+and so do DCANGULAR (the angle of its sweep) and DCLINEAR and DCALIGNED with Object or with its ends. A new radius grows
+the arc about its centre; a new angle turns one end round the same circle; a new distance keeps
+the radius about a new centre, and makes a half circle where the ends come further apart than the radius reaches. The middle of an arc segment's curve is not taken,
 and a drawing from AutoCAD with a constraint on it keeps its constraints as they were read, unsolved, and the command line
 says so.
 

@@ -1857,8 +1857,38 @@ namespace OpenCAD2D
         ) => PeditVertexApply(c, handle, state, s =>
             {
                 var polyline = (DxfCurve)s.Document.FindEntity(handle);
+
+                if (polyline is DxfPolyline light)
+                {
+                    PeditKeepVertices(light, frame);
+                }
+
                 PeditWrite(polyline, frame, closed, PeditType(polyline));
             });
+
+        // Takes out and puts in the vertices of a LWPOLYLINE where Edit vertex did, before PeditWrite sets every number by
+        // its place: a vertex that stays keeps its record, and with it the identifier constraints name it by.
+        private static void PeditKeepVertices(DxfPolyline polyline, List<PeditPoint> frame)
+        {
+            var stay = new HashSet<int>(frame.Select(p => p.Was));
+
+            for (int i = polyline.NumberOfVertices - 1; i >= 0; i--)
+            {
+                if (!stay.Contains(i))
+                {
+                    polyline.RemoveVertexAt(i);
+                }
+            }
+
+            for (int i = 0; i < frame.Count; i++)
+            {
+                if (frame[i].Was < 0)
+                {
+                    PeditPoint p = frame[i];
+                    polyline.AddVertexAt(i, p.At, p.Bulge, p.Start, p.End);
+                }
+            }
+        }
 
         /// <summary>Makes a change of Edit vertex, the savepoint of the first being that which Undo goes back to.</summary>
         private static void PeditVertexApply(
@@ -2008,6 +2038,9 @@ namespace OpenCAD2D
 
             public DxfVertex2d Source { get; set; }
 
+            /// <summary>The index of the vertex of a LWPOLYLINE this was read from; -1 for one new.</summary>
+            public int Was { get; set; } = -1;
+
             public PeditPoint Copy() => (PeditPoint)MemberwiseClone();
         }
 
@@ -2057,6 +2090,7 @@ namespace OpenCAD2D
                             Bulge = light.GetBulgeAt(i),
                             Start = light.GetStartWidthAt(i),
                             End = light.GetEndWidthAt(i),
+                            Was = i,
                         }
                     );
                 }

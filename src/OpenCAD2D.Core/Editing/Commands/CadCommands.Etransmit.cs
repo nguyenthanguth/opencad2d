@@ -349,6 +349,7 @@ namespace OpenCAD2D
             catch (OperationCanceledException)
             {
                 c.Write("The transmittal was canceled.");
+                c.Session.LeaveNoStep();
                 return false;
             }
             catch (Exception e)

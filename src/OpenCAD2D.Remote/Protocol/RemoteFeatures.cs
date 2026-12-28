@@ -42,6 +42,7 @@ namespace OpenCAD2D.Remote
             "tableNames",
             "undoGroupCancel",
             "queryDxfType",
+            "work",
         };
     }
 }

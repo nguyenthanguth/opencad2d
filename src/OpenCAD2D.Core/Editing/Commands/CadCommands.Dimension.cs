@@ -135,6 +135,8 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> DimAligned(CadCommandContext c) => DimLine(c, true);
 
+        private static IEnumerable<CadPrompt> DimRotated(CadCommandContext c) => DimLine(c, false, askAngle: true);
+
         /// <summary>
         /// DIMLINEAR, DIMALIGNED and DIM's two-origin linear branch: two origins (or a line selected for DIMLINEAR and
         /// DIMALIGNED), then where the line goes, with AutoCAD 2021's prompts and options: Mtext and Text ask for the
@@ -143,13 +145,15 @@ namespace OpenCAD2D
         /// <paramref name="first"/>, and the last point before it as <paramref name="lastBefore"/>, asking the second
         /// origin with [Undo] and the location with [Mtext/Text/text aNgle/Undo] (no H/V/R). A perpendicular or a tangent
         /// snapped at the first origin is drawn from the last point given before it, as AutoCAD 2021 draws it, and tied
-        /// with that point as its last point.
+        /// with that point as its last point. DIMROTATED (<paramref name="askAngle"/>) asks the angle of the line before
+        /// the first origin, 0 on Enter, and the location with [Mtext/Text/Angle], as AutoCAD 2021 does.
         /// </summary>
         private static IEnumerable<CadPrompt> DimLine(
             CadCommandContext c,
             bool aligned,
             GeoPoint2? first = null,
-            GeoPoint2? lastBefore = null
+            GeoPoint2? lastBefore = null,
+            bool askAngle = false
         )
         {
             DxfDimStyleTableRecord style = DimStyle(c, CadDimStyleKind.Linear);
@@ -168,6 +172,21 @@ namespace OpenCAD2D
             DxfCircle pickedCircle = null;
             DxfViewport selectedViewport = null;
             var inside = new List<CadDimAssociation.Leaf>();
+            double? fixedAngle = null;
+            bool rotated = false;
+
+            if (askAngle)
+            {
+                var asked = new Ref<double?>();
+
+                foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension line", Number(0.0), asked))
+                {
+                    yield return prompt;
+                }
+
+                fixedAngle = asked.Value ?? 0.0;
+                rotated = true;
+            }
 
             if (fromDim)
             {
@@ -255,8 +274,6 @@ namespace OpenCAD2D
 
             string text = null;
             bool textGiven = false;
-            double? fixedAngle = null;
-            bool rotated = false;
             double? textAngle = null;
             bool needSecond = fromDim;
 
@@ -306,14 +323,14 @@ namespace OpenCAD2D
                     // fixes the axis, then [Mtext/Text/Angle] on one line.
                     bool fixedByHV = fixedAngle.HasValue && !rotated;
                     string[] keywords =
-                        aligned || fixedByHV
+                        aligned || fixedByHV || askAngle
                             ? DimTextAngleKeywords
                             : new[] { "Mtext", "Text", "Angle", "Horizontal", "Vertical", "Rotated" };
                     location = CadPrompt
                         .ForPoint("Specify dimension line location", p2, keywords)
                         .Refusing("Invalid point input.");
 
-                    if (!fixedByHV)
+                    if (!fixedByHV && !askAngle)
                     {
                         location.BreakingBeforeKeywords();
                     }
@@ -383,6 +400,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // DIMROTATED offers none of Horizontal, Vertical and Rotated.
                 if (!fromDim && c.Input.Is("Horizontal"))
                 {
                     fixedAngle = 0.0;

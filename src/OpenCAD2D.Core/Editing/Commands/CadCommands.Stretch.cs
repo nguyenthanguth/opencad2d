@@ -283,6 +283,27 @@ namespace OpenCAD2D
                                 }
                             });
                             Redraw(dimension);
+
+                            // An arc length whose end was taken has its arc point written as a grip of the end writes it: a third
+                            // or two thirds along its own arc, between where the extension lines meet it.
+                            if (dimension is DxfArcDimension && (points[0] || points[1]))
+                            {
+                                SettleDragged(dimension, 0);
+                            }
+
+                            // A radius's or a diameter's chord point STRETCH took has its words recorded where they are drawn,
+                            // as its grip has.
+                            if (
+                                (
+                                    dimension is DxfRadialDimension && points[0]
+                                    || dimension is DxfDiametricDimension && (points[0] || points[1])
+                                )
+                                && by.Length > GeometryHelper.Tolerance.Default.EqualPoint
+                            )
+                            {
+                                SettleDragged(dimension, 0);
+                            }
+
                             continue;
                         }
 
@@ -1012,6 +1033,10 @@ namespace OpenCAD2D
         {
             IReadOnlyList<CadGrip> grips = CadGrips.Of(dimension);
             int words = grips.Count - 1;
+            // A chord point STRETCH moves brings words placed by hand in as its grip does; one moved by nothing does not.
+            bool brought =
+                (dimension is DxfRadialDimension || dimension is DxfDiametricDimension)
+                && by.Length > GeometryHelper.Tolerance.Default.EqualPoint;
 
             for (int i = 0; i < words; i++)
             {
@@ -1025,12 +1050,22 @@ namespace OpenCAD2D
                     // STRETCH takes the far end of a diameter and the near one the same way the other way, unlike a grip: the
                     // circle keeps its middle and changes its radius.
                     var step = new GeoVector3(by.X, by.Y, 0.0);
+                    GeoPoint2 was = P2(diametric.ChordPoint);
                     diametric.FarChordPoint = diametric.FarChordPoint + step;
                     diametric.ChordPoint = diametric.ChordPoint - step;
+
+                    if (brought)
+                    {
+                        GeoPoint2 near = P2(diametric.ChordPoint);
+                        GeoPoint2 far = P2(diametric.FarChordPoint);
+                        var middle = new GeoPoint2((near.X + far.X) / 2.0, (near.Y + far.Y) / 2.0);
+                        CadGrips.TurnWords(dimension, middle, was, near, CadGrips.GripReach);
+                    }
+
                     continue;
                 }
 
-                CadGrips.MoveDimensionPoint(dimension, i, grips[i].Point + by);
+                CadGrips.MoveDimensionPoint(dimension, i, grips[i].Point + by, brought);
             }
 
             // A jogged radius whose drawn centre was taken has its jog halfway from there to its chord point, as AutoCAD 2021

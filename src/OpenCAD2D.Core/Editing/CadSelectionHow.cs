@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using GeometryHelper.Geometry;
 
@@ -26,9 +27,41 @@ namespace OpenCAD2D
         /// <summary>A pick at a point.</summary>
         internal static CadSelectionHow Pick(GeoPoint2 point) => new CadSelectionHow(1, new[] { point });
 
-        /// <summary>A window or crossing box, its corners from the top left round.</summary>
-        internal static CadSelectionHow Box(double left, double bottom, double right, double top, bool crossing) =>
-            new CadSelectionHow(
+        /// <summary>
+        /// A window or crossing box, its corners from the top left round, as AutoCAD 2021 lists them (console): half a pixel of
+        /// the view outside those given, and cut to the view where the box reaches past its edge. In a view 120 high on a
+        /// screen 534 pixels high the window (-2,-5) to (12,7) has its corners 0.1124 further out. A box wholly off the view,
+        /// which AutoCAD takes nothing by, and any box through a twisted view are not cut.
+        /// </summary>
+        internal static CadSelectionHow Box(
+            double left,
+            double bottom,
+            double right,
+            double top,
+            bool crossing,
+            CadView view
+        )
+        {
+            double half = view == null ? 0.0 : 0.5 / view.PixelsPerUnit;
+            left -= half;
+            bottom -= half;
+            right += half;
+            top += half;
+
+            if (view != null && view.Twist == 0.0)
+            {
+                DisplayBox seen = view.VisibleBox;
+
+                if (left < seen.MaxX && right > seen.MinX && bottom < seen.MaxY && top > seen.MinY)
+                {
+                    left = Math.Max(left, seen.MinX);
+                    bottom = Math.Max(bottom, seen.MinY);
+                    right = Math.Min(right, seen.MaxX);
+                    top = Math.Min(top, seen.MaxY);
+                }
+            }
+
+            return new CadSelectionHow(
                 crossing ? 3 : 2,
                 new[]
                 {
@@ -38,6 +71,7 @@ namespace OpenCAD2D
                     new GeoPoint2(left, bottom),
                 }
             );
+        }
 
         /// <summary>A window or crossing polygon, its points from the last back to the first.</summary>
         internal static CadSelectionHow Polygon(IReadOnlyList<GeoPoint2> points, bool crossing)

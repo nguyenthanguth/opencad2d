@@ -218,6 +218,7 @@ namespace OpenCAD2D
                         s.AddedAgain(target, entity);
                     }
 
+                    CadLeaderNotes.LetGoOfMoved(s, toMove);
                     moved = toMove.Count;
                 }
             });
