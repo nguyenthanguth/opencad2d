@@ -4850,6 +4850,26 @@ picked nearest where it was picked. GCHORIZONTAL, GCVERTICAL, GCPARALLEL, GCPERP
 rigidly while preserving its length (a line of 10 by 1 made horizontal becomes 10.0499 along x, pivoting about the end nearer the
 pick point on Horizontal, Vertical, Parallel and Perpendicular, with Start breaking ties).
 
+**What turns, and which way.** Where a line stands at right angles to what is asked, so that neither way is nearer,
+GCHORIZONTAL turns it to +X, GCVERTICAL to +Y, GCPARALLEL and GCCOLLINEAR to the way of the first line, and
+GCPERPENDICULAR 90 degrees counterclockwise of it, about the end picked, as AutoCAD 2021: a line from (200, 100) to
+(200, 180) picked near its start and made level ends at (280, 100). The major axis of an ellipse and the baseline of a text
+turn the same way. GCHORIZONTAL and GCVERTICAL take along what is joined to the end that moves. Where that is the
+line's end, what is joined there turns round with the line as one body, and a neighbour that is level, upright or equal
+moves with the joint and keeps its way; in a closed figure of lines only the line itself is turned. Where it is the line's
+start, what is joined there moves bodily with the joint: of two lines from (0, 0) to (60, 25) and to (-20, 70), the first
+made level about (60, 25) takes the second to (-25, 95). Of two segments of one polyline
+made parallel or perpendicular the first stands: the second turns about its start, or, where it runs into the first, its
+start slides to the line through the shared vertex. Two points of two objects made level or upright move the second
+object bodily. An angle between two lines is read in the sector its dimension was made in also at 90 degrees, where two
+sectors hold the value.
+
+**One of tied objects edited.** ROTATE, SCALE and MOVE of one of them leave what was rotated at the start it was put
+(at its end where it was rotated about its start), turn it back where its own GCHORIZONTAL or GCVERTICAL asks, and move
+every other line bodily, its direction kept, as AutoCAD 2021: a level line 80 long joined to an upright one 50 long,
+rotated by 40 degrees, is still level and 80 long. What is parallel or perpendicular to what was rotated turns to it about
+its own start. A circle or an arc and a line tangent to it stay on the sides of each other they have after the edit.
+
 **Constraint bars.** A bar of small icons stands by each object whose bar is shown, one icon for each geometric constraint on it
 (CONSTRAINTBARDISPLAY: 1 the objects selected, 2 those a constraint was just made on, 3 both; CONSTRAINTBARMODE the types shown,
 4095 for all twelve). CONSTRAINTBAR (`Enter an option [Show/Hide/Reset]<Show>:`, and hidden `Showall`/`Hideall` at `Select objects:`) shows or hides the bars of objects for good, as
@@ -4916,6 +4936,8 @@ any other goes, and the command line says how many (`1 constraint(s) removed`), 
 their ends one mirrored loses the coincidence; of two equal lines it keeps the equal length; a horizontal line mirrored
 across a slanting line loses GCHORIZONTAL and across an upright one keeps it. The copies MIRROR and ROTATE make with
 the source kept take GCHORIZONTAL and GCVERTICAL only where the copy is still level or upright.
+COPY, MIRROR and ROTATE with Copy give a copy DCHORIZONTAL or DCVERTICAL only where it still measures the same along
+that axis: a level line 80 long rotated 90 degrees as a copy gets none, rotated 180 degrees it gets one.
 
 **Long solves.** The solve of 50 constraints or more is a long work: once it has run a second the panel over the canvas
 says `Solving constraints`, and Esc stops it, in an edit, a grip, a value changed, a Remote program's call and a request

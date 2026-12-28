@@ -57,6 +57,34 @@ namespace OpenCAD2D.UnitTest
                     )
                 );
             }
+            else if (w[0] == "ellipse")
+            {
+                GeoPoint2 c = At(w[1]);
+                GeoPoint2 m = At(w[2]);
+                space.AppendEntity(
+                    new DxfEllipse(
+                        new GeoPoint3(c.X, c.Y, 0),
+                        GeoVector3.ZAxis,
+                        new GeoVector3(m.X, m.Y, 0),
+                        N(w[3]),
+                        0.0,
+                        2.0 * Math.PI
+                    )
+                );
+            }
+            else if (w[0] == "text")
+            {
+                GeoPoint2 c = At(w[1]);
+                space.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(c.X, c.Y, 0),
+                        Height = N(w[2]),
+                        TextString = "ABCD",
+                        Rotation = N(w[3]) * Math.PI / 180.0,
+                    }
+                );
+            }
             else
             {
                 var polyline = new DxfPolyline();
@@ -119,6 +147,19 @@ namespace OpenCAD2D.UnitTest
                                     + (p.GetBulgeAt(i) != 0 ? " b" + F(p.GetBulgeAt(i)) : "")
                                 )
                         );
+                case DxfEllipse el:
+                    return "ELLIPSE ("
+                        + F(el.Center.X)
+                        + ","
+                        + F(el.Center.Y)
+                        + ") m("
+                        + F(el.MajorAxis.X)
+                        + ","
+                        + F(el.MajorAxis.Y)
+                        + ") k"
+                        + F(el.RadiusRatio);
+                case DxfDBText t:
+                    return "TEXT (" + F(t.Position.X) + "," + F(t.Position.Y) + ") a" + F(t.Rotation);
                 default:
                     return entity.GetType().Name;
             }
@@ -162,7 +203,7 @@ namespace OpenCAD2D.UnitTest
         private static string State(CadDocument document) =>
             string.Join(" | ", Objects(document).Select(Show)) + " ; " + string.Join(" ; ", Constraints(document));
 
-        private static void Check(string tag, int removed, string script, string expected)
+        internal static void Check(string tag, int removed, string script, string expected)
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -183,13 +224,7 @@ namespace OpenCAD2D.UnitTest
                 }
 
                 // The last command is the edit measured, or the last two where two values were changed.
-                bool edit =
-                    (w[1] == "-PARAMETERS" && w[2] == "Edit")
-                    || w[1] == "MIRROR"
-                    || w[1] == "ROTATE"
-                    || w[1] == "SCALE"
-                    || w[1] == "MOVE"
-                    || (c == commands.Length - 1 && (w[1] == "GCCOINCIDENT" || w[1] == "GCFIX"));
+                bool edit = (w[1] == "-PARAMETERS" && w[2] == "Edit") || c == commands.Length - 1;
 
                 if (before == null && (edit || IsTyped(w)))
                 {
@@ -662,17 +697,21 @@ namespace OpenCAD2D.UnitTest
             "pl 0,0,0 100,0,0.414214 140,40,0 140,100,0;do DCRADIUS 128.284,11.716 160,-10 -;do -PARAMETERS Edit rad1 55 -",
             "LWPOLYLINE (0.0000,0.0000) (100.0000,-15.0000) b0.4142 (155.0000,40.0000) (140.0000,100.0000);D Radius e0.s1.Whole"
         )]
+        // At 90 two sectors hold the value. AutoCAD 2021, given 60 or 70 after it, turns the line as the one said here does
+        // (ConstraintTurnsC57AcadTests).
         [InlineData(
             "gq12",
             0,
             "plc 0,0 100,0 120,80 0,80;do DCANGULAR 60,0 112,48 90,20 -;do -PARAMETERS Edit ang1 90 -",
-            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (100.0000,82.4621) (0.0000,80.0000);D Angular e0.s0.Whole e0.s1.Whole dir 1"
+            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (100.0000,82.4621) (0.0000,80.0000);D Angular e0.s0.Whole e0.s1.Whole dir -2"
         )]
+        // At 90 two sectors hold the value. AutoCAD 2021, given 60 or 70 after it, turns the line as the one said here does
+        // (ConstraintTurnsC57AcadTests).
         [InlineData(
             "gq21",
             0,
             "plc 0,0 100,0 120,80 0,80;do DCANGULAR 112,48 60,0 90,20 -;do -PARAMETERS Edit ang1 90 -",
-            "LWPOLYLINE (2.9857,24.2536) (100.0000,0.0000) (120.0000,80.0000) (0.0000,80.0000);D Angular e0.s1.Whole e0.s0.Whole dir -1"
+            "LWPOLYLINE (2.9857,24.2536) (100.0000,0.0000) (120.0000,80.0000) (0.0000,80.0000);D Angular e0.s1.Whole e0.s0.Whole dir 2"
         )]
         [InlineData(
             "gs23",
@@ -1657,11 +1696,13 @@ namespace OpenCAD2D.UnitTest
             "pl 0,0 100,0 130,60 200,60;do GCFIX 130,60;do DCALIGNED 130,60 0,0 57.457,46.343 -",
             "LWPOLYLINE (-0.0000,-0.0000) (100.0000,-0.0000) (130.0000,60.0000) (200.0000,60.0000);D Aligned e0.s2.Start e0.s0.Start;G Fix e0.s2.Start"
         )]
+        // At 90 two sectors hold the value. AutoCAD 2021, given 60 or 70 after it, turns the line as the one said here does
+        // (ConstraintTurnsC57AcadTests).
         [InlineData(
             "m16",
             0,
             "plc 0,0 100,0 100,60 0,60;do GCHORIZONTAL 50,0;do DCANGULAR 60,0 100,40 80,20 -;do DCALIGNED 100,0 100,60 118,30 -",
-            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (100.0000,60.0000) (0.0000,60.0000);D Aligned e0.s0.End e0.s1.End;D Angular e0.s0.Whole e0.s1.Whole dir 1;G Horizontal e0.s0.Whole"
+            "LWPOLYLINE (0.0000,0.0000) (100.0000,0.0000) (100.0000,60.0000) (0.0000,60.0000);D Aligned e0.s0.End e0.s1.End;D Angular e0.s0.Whole e0.s1.Whole dir -2;G Horizontal e0.s0.Whole"
         )]
         public void AVertexIsNamedAsAutoCadNamesIt(string tag, int removed, string script, string expected) =>
             Check(tag, removed, script, expected);

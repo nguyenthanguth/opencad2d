@@ -4,6 +4,24 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** GCHORIZONTAL, GCVERTICAL, GCPARALLEL, GCPERPENDICULAR and GCCOLLINEAR of a line at right angles to what is
+asked were refused with `Constraints cannot be satisfied`; they turn it as AutoCAD 2021 does, the length kept: a line
+from (200, 100) to (200, 180) made level ends at (280, 100). So do the axes of ellipses and texts.
+
+**CHANGED.** GCHORIZONTAL and GCVERTICAL take what is joined to the end that moves with the line, turned with it where
+that end is the line's end and bodily where it is its start, and
+GCPARALLEL or GCPERPENDICULAR of two segments of one polyline moves one vertex of the second, as AutoCAD 2021. Two points
+of two objects made level or upright move the second object bodily.
+
+**CHANGED.** ROTATE, SCALE or MOVE of one of constrained objects leaves the others running as they ran, as AutoCAD 2021:
+a level line 80 long joined to an upright one 50 long, rotated by 40 degrees, stays 80 long, where it came out 45.2.
+A circle stays on the side of a tangent line it is on.
+
+**FIXED.** An angle of 90 degrees made here between lines joined end to start was read back in the wrong sector: ang1 =
+45 then turned the second line to the other side; so did one AutoCAD saved.
+
+**FIXED.** COPY, MIRROR and ROTATE with Copy gave the copy a level or upright dimension it no longer measured; it gets
+none, as AutoCAD 2021.
 **FIXED.** A click on a layout tab shows the layout. Since 3.0.0 a click on any tab but Model did nothing: the tab's
 handler let go of the mouse before the button had seen the release, so that the button raised no click (CTAB still
 showed the layout). A tab dragged and dropped back on itself shows its layout too.

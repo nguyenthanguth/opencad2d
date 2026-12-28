@@ -442,6 +442,11 @@ namespace OpenCAD2D
                 ?? CarriedOntoCurve(work, constraint, pickedSecond)
                 ?? CarriedToTouch(work, constraint);
 
+            // Where the objects are turned to what is asked, the solver starts from there too.
+            Dictionary<string, CadShape> turned = carried.HasValue
+                ? new Dictionary<string, CadShape>()
+                : CadConstraints.TurnAsAdded(work, constraint, pivotVars);
+
             // Where the second object is moved bodily the solver starts from there; what it changes is told from where it stands.
             try
             {
@@ -467,6 +472,14 @@ namespace OpenCAD2D
 
                 if (result == null || !result.Succeeded)
                 {
+                    result = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars, keepRadii: radii);
+                }
+
+                // Where the solve finds no answer from the turned objects, it is made from where they stand.
+                if (!result.Succeeded && turned.Count > 0)
+                {
+                    CadConstraints.RestoreTurned(work, turned);
+                    turned.Clear();
                     result = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars, keepRadii: radii);
                 }
 
@@ -544,6 +557,7 @@ namespace OpenCAD2D
             // Preserve original line segment length(s) when orienting/aligning lines (AutoCAD 2021 rotates rigidly
             // rather than projecting endpoints), falling back cleanly if another constraint forces a length change.
             result = PreserveLineLengths(work, constraint, held, anchor, pivotVars, result);
+            CadConstraints.RestoreTurned(work, turned);
 
             if (work.Set.BlockParameters)
             {
