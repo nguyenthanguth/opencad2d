@@ -14,22 +14,34 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 
 ## Open
 
-Running:
+Release 6.0.0 (int171), each bundle coded and then reviewed by another agent:
 
-- [ ] (C54, in review) Dimensions after random sequences: 646 of 5 000 pictures unlike AutoCAD's (877 before C48; the aim is under 500): level words after
-      STRETCH, the drawn centre of jogs, arc lengths under grips, ties of splined POLYLINEs; its speed is measured before it goes in.
-- [ ] (C55, to be reviewed) Constraints: Esc stops a long solve, a value holds the point picked first, MIRROR with erase of one of two joined objects. Parked in it:
-      DCALIGNED after two point fixes.
-- [ ] Left by C52: `entmakex` of LAYOUT and VISUALSTYLE, dots of arcs in a plot, a get function inside `(command)` asks before the command's own prompt, `getpoint` after
-      SCRIPT in one routine.
-- [ ] (C53, review half done) A dead network share never holds the window; Esc in every long command (TXT2MTXT still to come); GCTANGENT of objects that do not touch
-      (10 of 240 DWGs with an AUDIT error).
-- [ ] (G45, review half done) Dynamic blocks: constraint values on an INSERT keep the parameter's base point (29 of 200 hung cases are silently wrong in main: to be refused
-      where they cannot be had), flips of chains (Weld Symbols), the side after a distance of 0. Left: GCSMOOTH, MESH and LIGHT in a reshaped block.
-- [ ] Left by G46: the second content of a cell in the DXF of a DWG older than 2010, boxes of sweeps along a helix or an open spline turned by odd angles and scaled.
-- [ ] (G47, five tests red) Booleans of polygons: holes that touch the outline counted as holes, with no area changed; spirals searched in time.
-- [ ] (G48, to be reviewed) Periodic splines as AutoCAD reads and writes them, hatches with open loops (11 of 1 684 differ), the DXF save of drawings opened from a DWG
-      (48 of them 0.85 s, 0.04 s in 14.1.0).
+- [x] LT1: a click on a layout tab shows the layout; every such click was lost since 3.0.0 (told by the maintainer 2026-12-28).
+- [x] C53: a dead network share no longer holds the window, Esc in EXPLODE, JOIN, PEDIT, TXT2MTXT and other long commands, GCTANGENT of objects that do not touch.
+- [x] C54: dimensions after random edits, 577 of 5 000 pictures unlike AutoCAD's (735 before).
+- [x] C55: Esc stops a constraint solve, a value holds the point picked first, MIRROR with erase.
+- [x] C56: get functions inside `(command)`, the lines of a SCRIPT a routine runs, `entmake` of LAYOUT and VISUALSTYLE.
+- [x] C57: constraints that turn a line with what is joined to it, edits of one of tied objects.
+- [x] G45: constraint parameters of dynamic blocks, flips of chains.
+- [x] G47: holes that touch the outline to within rounding are holes, a part hung on a sliver is kept only where it is wide enough.
+- [x] G48: periodic splines and hatches with loose loops as AutoCAD.
+- [x] G49: edits of a table are no longer lost in a DWG saved in its own version, second contents of cells, annotation taken off.
+- [x] Checks of GeometryHelper 15.1.0 (26 505 tests, IfcConvert, TeklaConvert, benchmarks, docs) and the full check of OpenCAD2D 6.0.0.
+- [ ] (running) Release of GeometryHelper 15.1.0 on NuGet, then of OpenCAD2D 6.0.0, then installed on the maintainer's machine.
+
+Left by the bundles of 6.0.0:
+
+- [ ] Dimensions after random sequences: 577 of 5 000 pictures unlike AutoCAD's (arc lengths 219, jogs 106, radii 80, angles 67, diameters 63, the rest 42); the aim is under 500. Ties to polylines drawn as one.
+- [ ] Constraints: STRETCH of tied and tangent sets, chains with a GCFIX in them, two lines joined at their starts with a value picked from the second's end; an elliptical arc is written without its ends (one AUDIT error).
+- [ ] Programs: a number `command` gives at a point prompt is a direct distance in AutoCAD; `grread` in a SCRIPT; the table beside a drawing in the Plot dialog's list, to be measured in the window.
+- [ ] JOIN and PEDIT Join of many objects grow with the square (20 000 in 133 s): a grid in the library's `JoinEntities`. FIND, DATAEXTRACTION, SAVEAS and EXPORT of 100 000 objects timed, and Esc in them.
+- [ ] Shares: a slow one that is alive, a mapped drive, a wrong server; what Remote and MCP say where a template, a linetype file or a reference falls back.
+- [ ] Dynamic blocks: 13 values set in the block itself and two on an INSERT silently wrong (a polyline segment in line with a moving side), Bind of a reshaped block, GCSMOOTH, MESH and LIGHT in one.
+- [ ] Tables: a row or column put into one with attributes in a cell loses the doubled edges in a DWG; hidden cells of merged ranges come out with an empty value.
+- [ ] `UndoStepCostTests.TwentyEdits...`: 20 edits in 200 000 objects take 40 to 45 ms on this machine, with the library before too; the limit is 40: the cost found and brought down, or the limit set right.
+- [ ] Boxes of sweeps along a helix or an open spline turned by odd angles and scaled.
+- [ ] Periodic splines: grips (one moved breaks the seam), the copy of the whole file at a DXF save (100 000 lines and one such spline 160 ms, 3.8 before), a Remote client's periodic spline of fit points.
+- [ ] Booleans of polygons: holes that touch the outline with a gap under the tolerance but over rounding stay folded; spirals searched in time.
 
 To be measured in AutoCAD's window (no mouse or key is sent; the maintainer is told before):
 
@@ -37,11 +49,18 @@ To be measured in AutoCAD's window (no mouse or key is sent; the maintainer is t
 - [ ] Extension and Parallel with tracking under ORTHO; tracking under a one-shot snap; window or crossing by direction or by winding.
 - [ ] A click at "ALL or AUto?" (a posted one is ignored by AutoCAD); the Viewports dialog's Four, Right and Left.
 
-## Planned, not begun: the maintainer says when
+## OpenCAD2D.Mgd, begun on the maintainer's word of 2026-12-29
 
-- **OpenCAD2D.Mgd**: a C# tool written for AutoCAD runs here after its namespaces are changed (`Autodesk.AutoCAD` to `OpenCAD2D`) and it is built for .NET 8. One DLL and one package over
-  OpenCAD2D.Core, which stays as it is; the whole 2D API before its first release, 3D left out. 34 bundles in seven phases, the first two to try calls that wait for the user and
-  transactions. The plan is approved (2026-12-28) and kept by the lead; nobody begins it before the maintainer's word.
+A C# tool written for AutoCAD runs here after its namespaces are changed (`Autodesk.AutoCAD` to `OpenCAD2D`) and it is built for .NET 8. One DLL and one package over OpenCAD2D.Core, which stays as it is; the whole
+2D API before its first release, 3D left out. 34 bundles in seven phases, kept by the lead; its release waits for the maintainer's word.
+
+- [ ] Phase 0, the two hardest things tried first: M01 calls that wait for the user, M02 transactions, object ids and drawings open in the background.
+- [ ] Phase 1, the base: M03 generator, comparison of the names and enums, M04 Runtime and Colors, M05 and M06 Geometry.
+- [ ] Phase 2, the drawing: M07 to M15.
+- [ ] Phase 3, the application: M16 to M19.
+- [ ] Phase 4, the conversion of a tool: M20, M21.
+- [ ] Phase 5, windows and cursor: M22 to M28.
+- [ ] Phase 6, the deeper parts: M29 to M34.
 
 ## Parked (left out, the maintainer 2026-12-28: not taken up, also when the open list is empty, unless he asks)
 
@@ -60,6 +79,11 @@ To be measured in AutoCAD's window (no mouse or key is sent; the maintainer is t
 
 ## Done
 
+- **int171, release 6.0.0** (2026-12-29): a click on a layout tab shows the layout (lost since 3.0.0). C53 dead network shares, Esc in long commands, GCTANGENT. C54 dimensions (577 of 5 000 unlike AutoCAD's, 735 before). C55 and C57
+  constraints: Esc, values, MIRROR, lines turned with their chain, edits of one of tied objects. C56 get functions inside `(command)`, scripts of routines, LAYOUT and VISUALSTYLE by `entmake`. GeometryHelper 15.1.0, released, with G45, G48, G49 and G47: dynamic
+  blocks, periodic splines, hatches with loose loops, lost edits of tables in a DWG, annotation taken off. F3INT171: Unit 33 912 of 33 913 (hidden fonts 33 909, none red), Wpf 6 836 of
+  6 838 (two skipped), Python 1 929 twice, Mcp 1 197, Remote 626, Plugins 189 + 142, PyStubs 77, Viewer 74 twice; timing 331 of 332: 20 edits in 200 000 objects 40.3 ms, the limit 40, as slow with the library
+  before (40.6 to 42.1 ms, now 41.5 to 45.1, in turns). GeometryHelper 0ef978c7: 26 505 of 26 507, IfcConvert 389, TeklaConvert 126 three times.
 - **int170** (2026-12-28): C52 selection, programs and lists as AutoCAD (undo of picks, LASTPOINT, `ssnamex`, `command-s`, a .ctb beside the drawing), a new drawing's
   multiline style and materials. GeometryHelper 1fa78b00 with G46: columns of annotative MTEXT, titles of tables through a DWG. F3INT170: Unit 33,197 of 33,198 (hidden fonts 33,194, none red), Wpf 6,820 of
   6,824, its two red ones read the corner of a window from LASTPOINT, which AutoCAD leaves alone, and are turned (32 of 32 of their classes), Python 1,929 twice,
