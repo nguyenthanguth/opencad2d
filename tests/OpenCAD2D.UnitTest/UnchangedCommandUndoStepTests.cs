@@ -8,7 +8,8 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// A modify or style command that changes nothing still makes one undo step, which U names, as AutoCAD 2021 (accoreconsole:
     /// MOVE by 0,0, SCALE 1, ROTATE 0, CHPROP to the colour held, -LAYER Set current): the change before it is taken back by the
-    /// second U only. MATCHPROP and TEXTEDIT, which the console cannot run, follow the same rule.
+    /// second U only. Typed as a form, the step is written "(Lisp Expression) GROUP" (c41, its console). MATCHPROP and TEXTEDIT,
+    /// which the console cannot run, follow the same rule.
     /// </summary>
     public class UnchangedCommandUndoStepTests
     {
@@ -26,10 +27,10 @@ namespace OpenCAD2D.UnitTest
             int before = session.Document.ModelSpace.Block.Count();
 
             session.Feed(form);
-            Assert.False(session.IsRunning, string.Join("\n", session.History));
+            Assert.False(session.IsRunning, name + "\n" + string.Join("\n", session.History));
             session.Feed("U");
 
-            Assert.EndsWith(name, session.History.Last().Trim(), StringComparison.Ordinal);
+            Assert.EndsWith("(Lisp Expression) GROUP", session.History.Last().Trim(), StringComparison.Ordinal);
             Assert.Equal(before, session.Document.ModelSpace.Block.Count());
         }
 

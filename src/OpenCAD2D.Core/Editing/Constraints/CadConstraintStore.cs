@@ -533,13 +533,7 @@ namespace OpenCAD2D
 
                 int[] vertexIds = VertexIdsOf(entity, shape.Vertices);
 
-                for (int i = 0; i < shape.Segments; i++)
-                {
-                    if (vertexIds[i] == from && vertexIds[(i + 1) % vertexIds.Length] == to)
-                    {
-                        segment = i;
-                    }
-                }
+                segment = SegmentOf(vertexIds, shape.Segments, from, to);
 
                 if (segment < 0)
                 {
@@ -718,6 +712,31 @@ namespace OpenCAD2D
         /// numbers only the vertices it has constrained (30 and 31 for one side of four). A polyline with none at all has 1,
         /// 2, 3 and on.
         /// </summary>
+        // The segment an edge names by the identifiers of its two vertices: the one that runs from the first to the second;
+        // else the one that runs the other way, the polyline reversed since, of which AutoCAD 2021 takes start and end as
+        // they run now and moves what is joined to them; else the one that starts at the first, a vertex put in on it or its
+        // far one taken out, which AutoCAD keeps the constraint on. -1 where the first is gone.
+        private static int SegmentOf(int[] ids, int segments, int from, int to)
+        {
+            for (int i = 0; i < segments; i++)
+            {
+                if (ids[i] == from && ids[(i + 1) % ids.Length] == to)
+                {
+                    return i;
+                }
+            }
+
+            for (int i = 0; i < segments; i++)
+            {
+                if (ids[i] == to && ids[(i + 1) % ids.Length] == from)
+                {
+                    return i;
+                }
+            }
+
+            return Array.IndexOf(ids, from, 0, segments);
+        }
+
         internal static int[] VertexIdsOf(DxfEntity entity, int vertices)
         {
             int[] ids = (entity as DxfPolyline)?.VertexIds();

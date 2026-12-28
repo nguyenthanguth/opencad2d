@@ -131,7 +131,9 @@ namespace OpenCAD2D.UnitTest
             Run(s, "(command \"LINE\" \"0,0\" \"10,0\" \"\")");
             Run(s, "U");
 
-            Assert.Equal("LINE", s.History.Last().Trim());
+            // As AutoCAD 2021 writes it (its console, review of c41): a routine cancelled before it ran a command names the next
+            // step, a form's command too.
+            Assert.Equal("MYCMD GROUP", s.History.Last().Trim());
         }
 
         #endregion

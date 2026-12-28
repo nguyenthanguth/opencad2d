@@ -4,6 +4,26 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
+and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A
+leader whose note is erased, exploded or left behind by a copy loses its hook line as well. A leader made to a block now
+writes how far its end stands from the block's insertion point (212). Words above the line (DIMTAD not 0) are met under
+their bottom line, however they are attached. CHSPACE of a note lets its leader go. A level last segment the user drew,
+as in a leader of a DWG with no hook line, is kept.
+
+**NEW.** `setpropertyvalue` sets `DimensionStyle` of a LEADER and a TOLERANCE.
+
+**CHANGED.** The words of undo steps follow AutoCAD 2021: a command a typed form runs that changes something is
+`(Lisp Expression) GROUP`; a command that changes something after an open group is one step with it (`CIRCLE GROUP TE`); a
+typed routine that runs no command names the next step, one cancelled with Esc too; an unknown command closes the open
+group.
+
+**CHANGED.** `'REDRAW` and `'REDRAWALL` run transparently; `'_.REDRAW`, `'_.ZOOM` and `'_.-PAN` typed at the Command
+prompt are steps written `'.REDRAW`, `'.ZOOM` and `'.-PAN`.
+
+**CHANGED.** BCLOSE with Discard that keeps other changes no longer reads the entities of the spaces: in a drawing with
+200,000 lines, the block is put back in a tenth of a second where that took over half a second.
+
 **FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
 of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,
 arc or polyline arc that a tilted or unevenly scaled reference shows as an ellipse has CEN; an ellipse in an unevenly scaled
@@ -45,6 +65,30 @@ just as the server stopped: its pipe was closed only after the server had stoppe
 **FIXED.** A PNG or SVG preview with plot styles displayed and Plot transparency on, TRANSPARENCYDISPLAY off, makes its
 display list once for previews that follow one another: 300,000 lines took about 400 ms a picture and take about 210 from the
 second on. The list is let go at the next change of the drawing and at the next picture that is no such preview.
+**FIXED.** A grip of a definition point or of the arc of an angle or an arc length leaves the dimension's arc point a
+third of the way round its arc (two thirds where the words go outside), as AutoCAD 2021 writes it, and words placed by
+hand go back to their place: the angle of (40, 0) and (20, 30) about (0, 0), its first origin dragged to (33, 4), has
+its arc point at (20.525, 8.872). Words of a radius or a diameter dragged inside the circle are recorded where they are
+drawn. An ordinate dimension's leader runs toward words placed by hand, whichever side of the point they are on. The
+centre drawn of a jogged radius dragged puts the jog half way to the rim. Several hot grips leave the arc point as one
+does, and the leader end of an ordinate dragged under DIMTMOVE 2 leaves its words.
+
+**FIXED.** DIMJUST 3 and 4 put an angle's words over an extension line, as AutoCAD 2021 does; they stood in the middle
+of the arc. Words by a ray (DIMJUST 1 and 2) stand where AutoCAD puts them, on the arc or level, and read as words in
+the middle of the arc would.
+
+**CHANGED.** An arc length has no grip at the centre of its arc, as AutoCAD 2021 has none.
+
+**FIXED.** DIMLINEAR and DIMALIGNED of a picked line, arc or polyline segment start at the end nearer the pick, as
+AutoCAD 2021 does; a pick at the middle keeps the object's start. They always started at the object's start.
+
+**FIXED.** A dimension with one half of its line suppressed (DIMSD1, DIMSD2), its arrowheads outside and its words put
+free under DIMTMOVE 2 keeps the piece of line AutoCAD 2021 draws past the arrowhead left; some short ones still differ.
+
+**FIXED.** Ties of dimensions to 3D polylines are kept through BREAK, BLOCK with EXPLODE, WBLOCK and the Clipboard's
+paste, and a vertex of a
+3D polyline inside a block at a height is tied, as AutoCAD 2021 keeps them. BREAK ties a point still on a vertex to the
+piece that holds it, takes an end that was cut off to the break point, and unties a vertex cut out.
 
 **BREAKING.** BACTION and BACTIONTOOL ask no action location and no option of an action, as AutoCAD 2021: the command ends
 at the objects. The prompts `Specify action location or [Multiplier/Offset/Base type/XY]:`, `Enter base point type
@@ -80,6 +124,34 @@ included: of 1,000 rows in 10 pieces 21 ms where it took 44 ms with the first pi
 
 **NEW.** The grips of a linear parameter measured from its midpoint are dragged from both ends at once, as AutoCAD 2021
 drags them: 20 on takes 100 to 140. They were refused.
+**NEW.** DCRADIUS and DCDIAMETER take an arc segment of a polyline, and DCANGULAR (the angle of its sweep), DCLINEAR and
+DCALIGNED (between its ends) do too, as AutoCAD 2021; they refused it. The arc from (100, 0) to (140, 30) of bulge 0.5
+has rad1 = 31.25 about (108.75, 30): 40 grows it about that centre to (97.55, -8.4)-(148.75, 30), an angle of 90 in
+place of 106.26 turns its end to (138.75, 21.25), and a level distance of 60 in place of 40 makes it a half circle to
+(160, 30). DCCONVERT takes a radius or diameter dimension of an arc segment, as made in AutoCAD.
+
+**FIXED.** An object GCFIX holds whole is where it was after an edit that takes it off what is fixed, as AutoCAD 2021:
+MOVE of a fixed line from (0, 0) to (60, 10) by (5, -6) leaves it, where it slid along itself to (3.89, 0.65); MOVE by
+(12, 2), along the line, moves it. What is fixed is the line or the circle, so its ends still go along it after what is
+joined to them: with a second line from (60, 10) to (90, 55) moved by (12, 2) the fixed line's end goes to (72, 12),
+while by (5, -6), off the line, the joint stays at (60, 10). Of 200 random networks MOVE of all differs from AutoCAD in 49
+(63 before) and MOVE of one in 67 (77).
+
+**FIXED.** A constraint on a segment of a polyline stays with its vertices when PEDIT puts a vertex in before it,
+and when the polyline is reversed, as AutoCAD 2021: with a vertex put in on the segment before, the constraint was applied
+to the wrong segment, and reversing took it off.
+
+**FIXED.** DCANGULAR of an arc, the angle of its sweep, is written with a line from the centre to each end, as AutoCAD 2021
+writes it: it was written with one, and AutoCAD dropped the constraint as it read the drawing (from DWG with an AUDIT
+error).
+
+**CHANGED.** STRETCH and the grips keep the circle of a constrained arc segment neither end of which was moved: of 100
+drawings with a polyline, two lines and a circle, the geometry after STRETCH equals AutoCAD 2021's in 80 (73 before), and
+of 60 with tangent arcs in 42 (3 before). Rounded rectangles that are tangent all round still differ.
+
+**CHANGED.** A constrained network is solved much faster: MOVE of one line of a chain of 500 joined lines takes 0.2 s
+(7 s or more before), and a step of a grip drag over 500 constraints 55 ms (1 s or more before).
+
 **NEW.** Geometric constraints on an arc segment of a polyline, as AutoCAD 2021: GCTANGENT, GCCONCENTRIC, GCEQUAL,
 GCFIX and GCCOINCIDENT take the arc, its ends and its centre, the drawing is written with them and read back, and ERASE,
 MOVE, STRETCH and the grips keep or take them. With the arc from (100, 0) to (140, 30) at a bulge of 0.5, GCTANGENT of a

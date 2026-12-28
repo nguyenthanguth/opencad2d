@@ -163,7 +163,17 @@ namespace OpenCAD2D
             {
                 if (current is DxfPolyline3d path && i == chain.Count - 1)
                 {
-                    return SegmentFrom(path, chain[i]);
+                    // The segment where the INSERTs on the way draw it.
+                    DxfLine segment = SegmentFrom(path, chain[i]);
+
+                    if (segment == null || chain.Count == 2)
+                    {
+                        return segment;
+                    }
+
+                    DxfEntity put = IsSimilarity(placing) ? Placed(segment, placing) : null;
+                    unknown = put == null;
+                    return put;
                 }
 
                 if (!(current is DxfBlockReference insert))
@@ -374,7 +384,8 @@ namespace OpenCAD2D
             DxfBlockReference top,
             GeoPoint2 at,
             double reach,
-            out bool scaled
+            out bool scaled,
+            bool vertices = false
         )
         {
             var leaves = new List<Leaf>();
@@ -418,7 +429,11 @@ namespace OpenCAD2D
                         inside.IsErased
                         || inside.Handle == null
                         || (!outside && !CadDocument.IsDrawn(document.Database, inside, carrier))
-                        || !(inside is DxfBlockReference || IsFollowed(inside))
+                        || !(
+                            inside is DxfBlockReference
+                            || IsFollowed(inside)
+                            || vertices && !outside && definition == null && inside is DxfPolyline3d
+                        )
                     )
                     {
                         continue;
@@ -544,6 +559,27 @@ namespace OpenCAD2D
                 second != null ? second.Path : reference.IntersectionPathHandles
             );
 
+        /// <summary>A reference as it is, of another point of its dimension.</summary>
+        internal static DxfOsnapPointRef AsPoint(DxfOsnapPointRef reference, int pointIndex) =>
+            new DxfOsnapPointRef(
+                pointIndex,
+                reference.OsnapType,
+                reference.ObjectHandle,
+                reference.SubentType,
+                reference.GsMarker,
+                reference.NearParameter,
+                reference.Point,
+                reference.IntersectionObjectHandle,
+                reference.IntersectionSubentType,
+                reference.IntersectionGsMarker,
+                reference.LastPointReference,
+                reference.ViewportHandle,
+                reference.XrefHandles,
+                reference.IntersectionXrefHandles,
+                reference.PathHandles,
+                reference.IntersectionPathHandles
+            );
+
         /// <summary>The references made on copies of objects of blocks (<see cref="PickInside"/>) naming those objects; the others as they are.</summary>
         internal static DxfOsnapPointRef[] Nest(DxfOsnapPointRef[] references, IReadOnlyList<Leaf> picked)
         {
@@ -622,8 +658,20 @@ namespace OpenCAD2D
             DxfOsnapPointRef fromTied
         )
         {
-            foreach (Leaf leaf in LeavesOf(document, insert, snap.Point, Tolerance.Default.EqualPoint, out _))
+            foreach (
+                Leaf leaf in LeavesOf(document, insert, snap.Point, Tolerance.Default.EqualPoint, out _, vertices: true)
+            )
             {
+                if (leaf.World is DxfPolyline3d drawn)
+                {
+                    if (OnNestedVertex(document, pointIndex, snap, drawn, leaf, from, fromTied) is DxfOsnapPointRef on)
+                    {
+                        return on;
+                    }
+
+                    continue;
+                }
+
                 DxfOsnapPointRef reference = OnEntity(pointIndex, snap, leaf.World, from, fromTied);
 
                 if (reference != null && Holds(reference, leaf.World, snap.Point))
@@ -634,6 +682,23 @@ namespace OpenCAD2D
 
             return null;
         }
+
+        /// <summary>
+        /// The reference a snap gives on a 3D polyline of a block, <paramref name="drawn"/> the copy where its references draw
+        /// it: the vertex of the polyline in the block, the INSERTs and the polyline its path, as AutoCAD 2021 ties it.
+        /// </summary>
+        private static DxfOsnapPointRef OnNestedVertex(
+            CadDocument document,
+            int pointIndex,
+            CadSnapResult snap,
+            DxfPolyline3d drawn,
+            Leaf leaf,
+            GeoPoint2? from,
+            DxfOsnapPointRef fromTied
+        ) =>
+            document.Database.TryGetObject(leaf.Handle, out DxfDBObject found) && found is DxfPolyline3d named
+                ? OnPolyline3d(pointIndex, snap, drawn, from, fromTied, named, leaf.Path)
+                : null;
 
         /// <summary>Whether a reference's point on an object is the point snapped.</summary>
         private static bool Holds(DxfOsnapPointRef reference, DxfEntity entity, GeoPoint2 point)

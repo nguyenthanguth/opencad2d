@@ -370,7 +370,8 @@ namespace OpenCAD2D
             bool xDatum,
             double turn,
             string words,
-            bool free = false
+            bool free = false,
+            GeoPoint2? placed = null
         )
         {
             Sizes(
@@ -400,7 +401,11 @@ namespace OpenCAD2D
             GeoVector2 measured = xDatum ? x : y;
             double reach = (end - feature).X * square.X + (end - feature).Y * square.Y;
             double aside = (end - feature).X * measured.X + (end - feature).Y * measured.Y;
-            GeoVector2 way = reach < 0.0 ? -square : square;
+            // With words placed by hand the leader runs toward them, whichever side of the point its end is on.
+            double toward = placed.HasValue
+                ? (placed.Value - feature).X * square.X + (placed.Value - feature).Y * square.Y
+                : reach;
+            GeoVector2 way = toward < 0.0 ? -square : square;
             double leg = 2.0 * arrow;
             double first = Math.Max(leg, Math.Abs(reach) - 2.0 * leg);
 
@@ -535,7 +540,10 @@ namespace OpenCAD2D
                 ordinate.UsingXAxis,
                 -ordinate.HorizontalRotation,
                 ExplicitTextRotation(dimension) == null ? own : PartedAtX(own),
-                !dimension.UsingDefaultTextPosition && style.Dimtmove == 2
+                !dimension.UsingDefaultTextPosition && style.Dimtmove == 2,
+                dimension.UsingDefaultTextPosition || style.Dimtmove == 2
+                    ? (GeoPoint2?)null
+                    : P2(dimension.TextPosition)
             );
         }
     }
