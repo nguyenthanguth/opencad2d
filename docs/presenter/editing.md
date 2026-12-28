@@ -4883,6 +4883,29 @@ AUPREC and DIMZIN: 30 degrees at AUPREC 2 is `30.00` at DIMZIN 0 and `30` at DIM
 or AUPREC writes every constraint dimension's words again with the DIMZIN of that moment (`d1=50.5000` becomes `d1=50.50`);
 DIMZIN alone rewrites nothing until then, as AutoCAD 2021.
 
+**Changing a value.** A value changed or typed (-PARAMETERS, the Parameters Manager, the value asked as a dimension is
+made) holds the point picked first, as AutoCAD 2021 does, and the line or segment of the other point goes with it as a
+whole where nothing holds its other end. Of a polyline (0, 0), (100, 0), (130, 60), (200, 60) with the second segment
+67.08 long, 80.50 moves (130, 60) to (136, 72) where (100, 0) was picked first, and (100, 0) to (94, -12) where
+(130, 60) was. A horizontal distance of 130 from (0, 0) to (130, 60) given 160 moves the third segment to
+(160, 60)-(230, 60). Where the point held is the start of a line or segment, or a centre, the whole of that object is
+held. Of an angle the line or segment picked first stays and the other turns, keeping its length. A radius or diameter
+grows an arc about its centre, its ends keeping their directions; a line joined to the arc stays, and the centre then
+moves. A dimension between two points names a vertex of a polyline on the segment that starts there, both ends of one
+segment on that segment, and the vertex a closed polyline starts at on segment 0, also where the closing segment was
+picked. Where the constraints allow no such answer, the least change that keeps them is taken. This holds in model space and on
+layouts; the constraints of a block in the Block Editor are solved as before.
+
+**MIRROR.** With the source objects erased, nothing else moves: a constraint the mirrored object still meets stays and
+any other goes, and the command line says how many (`1 constraint(s) removed`), as AutoCAD 2021. Of two lines joined at
+their ends one mirrored loses the coincidence; of two equal lines it keeps the equal length; a horizontal line mirrored
+across a slanting line loses GCHORIZONTAL and across an upright one keeps it.
+
+**Long solves.** The solve of 50 constraints or more is a long work: once it has run a second the panel over the canvas
+says `Solving constraints`, and Esc stops it, in an edit, a grip, a value changed, a Remote program's call and a request
+of the MCP server that is cancelled. The drawing, its undo and its redo are then as before, and the command line says
+`*Cancel*`.
+
 **Editing.** A constrained object edited by a grip, MOVE, STRETCH or Properties carries the others with it in the same undo step:
 the points or radius that the edit actually moved are pinned, the rest moves the least way that keeps the constraints, so that
 stretching one end of a horizontal line given a distance of 10 from x = 10 to x = 18 translates the other end to x = 8 rather than

@@ -4,6 +4,18 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A value of a dimensional constraint changed or typed moves what AutoCAD 2021 moves: the point picked first is
+held and the other line or segment goes with it. A segment of a polyline 100 long given 120 now runs from 0 to 120 (was
+-10 to 110); an arc given another radius keeps its centre (it moved by half the change); of an angle between two segments
+the first stays. A dimension picked on the closing segment of a closed polyline names its start as segment 0, as
+AutoCAD, so that a value changed there moves the same vertices.
+
+**CHANGED.** MIRROR with the source objects erased leaves every other object where it is, as AutoCAD 2021: a constraint
+the mirrored object no longer meets goes (`1 constraint(s) removed`), where the other object was dragged after it before.
+
+**NEW.** The solve of 50 constraints or more shows `Solving constraints` on the panel of long work and stops at Esc, a
+Remote call that is cancelled or an MCP request that is cancelled, the drawing left as it was.
+
 **FIXED.** The cursor over a solid, a solid hatch or a gradient no longer fades or hides the words drawn over it: the
 outline is ringed and the area left as drawn; one so large that no edge of it is in the view is washed with its colour at
 half strength. A wipeout's ring is as heavy as a line's.

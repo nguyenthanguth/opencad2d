@@ -612,7 +612,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            OnOneSegment(work, ref first, ref second);
+            NameVertices(work, ref first, ref second);
             GeoPoint2 p = AtOf(work, first);
             GeoPoint2 q = AtOf(work, second);
 
@@ -642,18 +642,37 @@ namespace OpenCAD2D
             }
         }
 
-        // A vertex of a polyline ends one segment and starts the next. AutoCAD 2021 names the two ends of one segment, picked
-        // as points, both on that segment; named on two, a value changed later moves the polyline another way.
-        private static void OnOneSegment(CadConstraints.Work work, ref CadRef first, ref CadRef second)
+        // A vertex of a polyline ends one segment and starts the next, and which of the two a dimension names decides what goes
+        // with the point when its value is changed. AutoCAD 2021 names the two ends of one segment both on that one, else a
+        // vertex on the segment that starts there; the vertex a closed polyline starts at is named on segment 0, also where
+        // the closing segment was picked. Where only the segment that ends there is constrained already, it is named on that
+        // one.
+        private static void NameVertices(CadConstraints.Work work, ref CadRef first, ref CadRef second)
+        {
+            if (!OnOneSegment(work, ref first, ref second))
+            {
+                first = OnSegmentStartingThere(work, first);
+                second = OnSegmentStartingThere(work, second);
+            }
+            else
+            {
+                first = OffTheClosingEnd(work, first);
+                second = OffTheClosingEnd(work, second);
+            }
+
+            first = OnTheSegmentConstrained(work, first);
+            second = OnTheSegmentConstrained(work, second);
+        }
+
+        private static bool OnOneSegment(CadConstraints.Work work, ref CadRef first, ref CadRef second)
         {
             if (
                 first.Segment < 0
                 || second.Segment < 0
-                || first.Segment == second.Segment
                 || !string.Equals(first.Handle, second.Handle, StringComparison.OrdinalIgnoreCase)
             )
             {
-                return;
+                return false;
             }
 
             GeoPoint2 p = AtOf(work, first);
@@ -672,9 +691,55 @@ namespace OpenCAD2D
                 {
                     first = along ? start : end;
                     second = along ? end : start;
-                    return;
+                    return true;
                 }
             }
+
+            return false;
+        }
+
+        // Whether a reference names an end of a segment of a polyline.
+        private static bool IsVertex(CadConstraints.Work work, CadRef r) =>
+            r.Segment >= 0
+            && (r.Part == CadPart.Start || r.Part == CadPart.End)
+            && work.Shapes[r.Handle].Kind == CadShapeKind.Polyline;
+
+        // The end of the closing segment of a closed polyline is the start of segment 0.
+        private static CadRef OffTheClosingEnd(CadConstraints.Work work, CadRef r) =>
+            IsVertex(work, r)
+            && r.Part == CadPart.End
+            && work.Shapes[r.Handle] is CadShape shape
+            && shape.Segments == shape.Vertices
+            && r.Segment == shape.Segments - 1
+                ? new CadRef(r.Handle, 0, CadPart.Start)
+                : r;
+
+        private static CadRef OnSegmentStartingThere(CadConstraints.Work work, CadRef r)
+        {
+            r = OffTheClosingEnd(work, r);
+            return IsVertex(work, r) && r.Part == CadPart.End && r.Segment + 1 < work.Shapes[r.Handle].Segments
+                ? new CadRef(r.Handle, r.Segment + 1, CadPart.Start)
+                : r;
+        }
+
+        private static CadRef OnTheSegmentConstrained(CadConstraints.Work work, CadRef r)
+        {
+            if (!IsVertex(work, r) || r.Part != CadPart.Start || r.Segment == 0)
+            {
+                return r;
+            }
+
+            bool Constrained(int segment) =>
+                work
+                    .Set.Geometric.SelectMany(g => g.Refs)
+                    .Concat(work.Set.Dimensional.SelectMany(d => d.Refs))
+                    .Any(o =>
+                        o.Segment == segment && string.Equals(o.Handle, r.Handle, StringComparison.OrdinalIgnoreCase)
+                    );
+
+            return !Constrained(r.Segment) && Constrained(r.Segment - 1)
+                ? new CadRef(r.Handle, r.Segment - 1, CadPart.End)
+                : r;
         }
 
         /// <summary>
@@ -1853,6 +1918,12 @@ namespace OpenCAD2D
             if (!result.Succeeded && result.Message != null)
             {
                 c.Write(result.Message);
+            }
+
+            // Esc stopped it: no empty step, which would forget the redo.
+            if (result.IsStopped)
+            {
+                c.Session.LeaveNoStep();
             }
         }
 

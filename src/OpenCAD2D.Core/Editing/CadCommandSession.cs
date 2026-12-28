@@ -238,6 +238,7 @@ namespace OpenCAD2D
                         live.TellReshaped(line);
                     }
                 };
+                Document.ProgressOf = () => owner.TryGetTarget(out CadCommandSession live) ? live.Progress : null;
                 Document.ObjectHandlerErrorWriter = line =>
                 {
                     if (owner.TryGetTarget(out CadCommandSession live))
@@ -2727,6 +2728,7 @@ namespace OpenCAD2D
             Document.EditGapPixel =
                 WorkView is CadView view && view.PixelsPerUnit > 0.0 ? 1.0 / view.PixelsPerUnit : 0.0;
             CadEditResult result;
+            Document.SolveStopped = false;
 
             try
             {
@@ -2748,6 +2750,13 @@ namespace OpenCAD2D
                 if (!result.IsStopped)
                 {
                     Write(result.Message);
+                }
+                // Esc stopped the solve of the constraints, of which the command knows nothing: said as AutoCAD says it, and
+                // no empty step, which would forget the redo.
+                else if (Document.SolveStopped)
+                {
+                    Write("*Cancel*");
+                    LeaveNoStep();
                 }
             }
             else if (!deferNotices && result.Notices != null)
