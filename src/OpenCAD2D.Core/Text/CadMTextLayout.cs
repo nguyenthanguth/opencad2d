@@ -381,6 +381,9 @@ namespace OpenCAD2D
             internal int Line { get; set; }
 
             internal int Column { get; set; }
+
+            /// <summary>Whether it is a half of a stack with nothing in it, which EXPLODE alone is laid out with.</summary>
+            internal bool IsEmptyHalf { get; set; }
         }
 
         /// <summary>A straight line drawn with the letters, in the colour of a look.</summary>
@@ -453,6 +456,9 @@ namespace OpenCAD2D
 
             // How far the half of a stack of ~ moved to its separator reaches past the stack's width: the pen passes it, the width of the line does not count it.
             public double Overhang;
+
+            // Spaces that are a run of their own, or the atom such a run followed at the end of its paragraph: see End.
+            public bool OwnSpace;
 
             // Placed.
             public double X;
@@ -882,15 +888,27 @@ namespace OpenCAD2D
                     {
                         atoms[n].Place = code != null ? runPlace : runPlace + at;
                         atoms[n].Single = code != null;
+                        atoms[n].OwnSpace =
+                            code == null && atoms[n].Kind == Kind.Spaces && atoms[n].Text.Length == run.Text.Length;
                         at += atoms[n].Text.Length;
                     }
                 }
 
-                // The spaces a paragraph ends with are not set.
+                // The spaces a paragraph ends with are not set, though a run of them alone still counts for its line.
+                bool own = false;
+
                 while (atoms.Count > 0 && atoms[atoms.Count - 1].Kind == Kind.Spaces)
                 {
+                    own |= atoms[atoms.Count - 1].OwnSpace;
                     atoms.RemoveAt(atoms.Count - 1);
                 }
+
+                if (own && atoms.Count > 0)
+                {
+                    atoms[atoms.Count - 1].OwnSpace = true;
+                }
+
+                LeanPast(atoms);
 
                 return atoms;
             }
@@ -917,6 +935,53 @@ namespace OpenCAD2D
                     Italic = italic,
                     Track = look.Tracking ?? 1.0,
                 };
+            }
+
+            /// <summary>
+            /// Moves the pen past a slanted run of TrueType letters before a run of another look, by the lean of its tallest
+            /// letter, as AutoCAD 2021 sets it: "{\Q15;b}| m" of arial.ttf 2 high writes "| m" 0.54 (2 by the tangent of 15
+            /// degrees) further than unslanted, after an a 0.40. A letter is as tall as its ink above the baseline, one wholly
+            /// below it has no height. SHX letters and a lean to the left are left as they are.
+            /// </summary>
+            private static void LeanPast(List<Atom> atoms)
+            {
+                double high = 0.0;
+
+                for (int i = 0; i < atoms.Count - 1; i++)
+                {
+                    Atom a = atoms[i];
+
+                    if (!(a.Slant > 0.0) || a.Ink.IsShx)
+                    {
+                        continue;
+                    }
+
+                    if (a.Kind == Kind.Word)
+                    {
+                        Span(
+                            a.Ink,
+                            a.Text,
+                            a.H,
+                            a.Wf,
+                            a.Track,
+                            0.0,
+                            out _,
+                            out _,
+                            out _,
+                            out double bottom,
+                            out double top,
+                            out bool inked,
+                            out _
+                        );
+                        high = Math.Max(high, !inked ? 0.0 : top - Math.Max(bottom, 0.0));
+                    }
+
+                    if (!a.Look.Equals(atoms[i + 1].Look))
+                    {
+                        a.Advance += high * Math.Tan(a.Slant);
+                        high = 0.0;
+                    }
+                }
             }
 
             /// <summary>Measures the letters of an atom: its advance and the box of its ink, a line over or under it taken in up and down.</summary>
@@ -1055,6 +1120,7 @@ namespace OpenCAD2D
                     out bool uInked,
                     out _
                 );
+                SetInsideSpaces(atom, atom.Upper, atom.UpperAdvance, ref ul, ref ur, out bool uSpaced);
                 Span(
                     atom.Ink,
                     atom.Lower,
@@ -1070,24 +1136,20 @@ namespace OpenCAD2D
                     out bool lInked,
                     out _
                 );
+                SetInsideSpaces(atom, atom.Lower, atom.LowerAdvance, ref ll, ref lr, out bool lSpaced);
                 // Under tracking the right of a TrueType half goes with the pen, its last letter's added room too, as every
                 // letter's does ("\T2;\S1/2;B" of arial.ttf 10 high moves B 6.17 further than tracking B alone, and a diagonal
                 // stack's halves 6.17 each).
-                double uw = uInked ? ur - ul : 0.0;
-                double lw = lInked ? lr - ll : 0.0;
+                double uw = uInked || uSpaced ? ur - ul : 0.0;
+                double lw = lInked || lSpaced ? lr - ll : 0.0;
                 double wide = Math.Max(uw, lw);
 
                 // Each part is as high as its ink from bottom to top: Arial's 0 a fiftieth over its height, a y as high as a capital, a hyphen an eighth.
-                // A part with nothing in it has no height: "H\S1/;" 2.5 high is 3.344 high, its bar 0.417 over the baseline, where
-                // "H\S1/2;" is 5.854 (AutoCAD 2021, / and # as ^).
-                double upperTop =
-                    atom.Upper.Length == 0 ? 0.0
-                    : uInked ? ut - ub
-                    : h;
-                double lowerTop =
-                    atom.Lower.Length == 0 ? 0.0
-                    : lInked ? lt - lb
-                    : h;
+                // A part with nothing in it, or spaces alone, has no height: "H\S1/;" 2.5 high is 3.344 high, its bar 0.417 over
+                // the baseline, where "H\S1/2;" is 5.854, and "a \Ssup^ ; b" 2 high stands on -2.70, not -4.70 (AutoCAD 2021,
+                // / and # as ^).
+                double upperTop = uInked ? ut - ub : 0.0;
+                double lowerTop = lInked ? lt - lb : 0.0;
                 double end;
 
                 if (sign == '#')
@@ -1131,12 +1193,8 @@ namespace OpenCAD2D
                         if (above != null && below != null)
                         {
                             double shift = below.Value - above.Value;
-                            atom.UpperX =
-                                (atom.Upper.StartsWith(" ", StringComparison.Ordinal) ? 0.0 : -ul)
-                                + Math.Max(shift, 0.0);
-                            atom.LowerX =
-                                (atom.Lower.StartsWith(" ", StringComparison.Ordinal) ? 0.0 : -ll)
-                                + Math.Max(-shift, 0.0);
+                            atom.UpperX = -ul + Math.Max(shift, 0.0);
+                            atom.LowerX = -ll + Math.Max(-shift, 0.0);
                             atom.UpperY = lowerTop + (h / 3.0);
                             end = Math.Max(uw + Math.Max(shift, 0.0), lw + Math.Max(-shift, 0.0));
                             atom.Overhang = end - wide;
@@ -1151,6 +1209,34 @@ namespace OpenCAD2D
                 atom.Top = atom.StackHigh;
                 atom.Bottom = 0.0;
                 return atom;
+            }
+
+            // AutoCAD 2021 sets a half that starts with a space from the pen, not its ink ("a \S^ sub; b" writes " sub" where
+            // the pen is), and one of spaces alone, or that starts and ends with one, as wide as the pen's move less the stack's
+            // gap: "a \S1^  ; b" 2 high in arial.ttf stands its b 1.55, two spaces, past the stack's start.
+            private static void SetInsideSpaces(
+                Atom atom,
+                string half,
+                double advance,
+                ref double left,
+                ref double right,
+                out bool spaced
+            )
+            {
+                spaced = false;
+
+                if (half.Length == 0 || half[0] != ' ')
+                {
+                    return;
+                }
+
+                left = 0.0;
+
+                if (half[half.Length - 1] == ' ')
+                {
+                    right = Math.Max(0.0, advance - StackGap(atom));
+                    spaced = true;
+                }
             }
 
             // How far the separator of a half of a stack stands from where its ink begins, the spaces the half starts with left
@@ -1567,6 +1653,7 @@ namespace OpenCAD2D
                 List<Atom> atoms = line.Atoms;
 
                 Atom dropped = null;
+                bool ownSpace = atoms.Exists(a => a.OwnSpace);
 
                 while (atoms.Count > 0 && atoms[atoms.Count - 1].Kind == Kind.Spaces && HasWord(atoms))
                 {
@@ -1574,14 +1661,20 @@ namespace OpenCAD2D
                     atoms.RemoveAt(atoms.Count - 1);
                 }
 
-                // In a text that wraps, a line whose dropped spaces are a run of their own, after a stack or in another font or size
-                // than the word before them, begins with the pen at its left edge and not its ink: a B there stands 0.19 of
-                // its height further right, whatever the line is aligned by.
-                if (dropped != null && _width > 0.0 && atoms.Count > 0)
+                // AutoCAD 2021 sets some lines with the pen at their left edge and not their ink, a B there 0.19 of its height
+                // further right, whatever the line is aligned by: a line with a run of spaces alone, anywhere in it, wrapped or
+                // not ("aaaa{\C1; }bbbb" of arial.ttf 2 high writes aaaa at 0, not -0.10); and in a text that wraps, one whose
+                // dropped spaces are of another run than the word before them, after a stack or in another look.
+                if (ownSpace)
+                {
+                    line.Push = line.Lead;
+                }
+                else if (dropped != null && _width > 0.0 && atoms.Count > 0)
                 {
                     Atom last = atoms[atoms.Count - 1];
                     bool own =
                         last.Kind == Kind.Stack
+                        || !last.Look.Equals(dropped.Look)
                         || !SameFace(last.Face, dropped.Face)
                         || last.H != dropped.H
                         || last.Wf != dropped.Wf
@@ -2255,15 +2348,10 @@ namespace OpenCAD2D
                         open = null;
                         double sy = y + StackRise(a, lineHigh);
 
-                        if (a.Upper.Length > 0)
-                        {
-                            AddWords(a, a.Upper, ax + a.UpperX, sy + a.UpperY, number, line.Column, a.UpperAdvance);
-                        }
-
-                        if (a.Lower.Length > 0)
-                        {
-                            AddWords(a, a.Lower, ax + a.LowerX, sy, number, line.Column, a.LowerAdvance);
-                        }
+                        // AutoCAD 2021 explodes a half with nothing in it too, into an empty TEXT where the half would stand.
+                        _layout.HasSpreadLines |= a.Upper.Length == 0 || a.Lower.Length == 0;
+                        AddHalf(a, a.Upper, ax + a.UpperX, sy + a.UpperY, number, line.Column, a.UpperAdvance);
+                        AddHalf(a, a.Lower, ax + a.LowerX, sy, number, line.Column, a.LowerAdvance);
 
                         if (a.Bar != null)
                         {
@@ -2343,6 +2431,19 @@ namespace OpenCAD2D
 
             private static bool UsesFallbackHardSpace(Atom a) =>
                 a.Face.Shx != null && !ShxText.HasOwnGlyph(a.Face.Shx, 0xA0);
+
+            /// <summary>A half of a stack: its words, or for EXPLODE an empty piece where the half has none.</summary>
+            private void AddHalf(Atom a, string text, double x, double y, int number, int column, double advance)
+            {
+                if (text.Length > 0)
+                {
+                    AddWords(a, text, x, y, number, column, advance);
+                }
+                else if (_exploding)
+                {
+                    Add(a, text, x, y, number, column).IsEmptyHalf = true;
+                }
+            }
 
             private void AddWords(Atom a, string text, double x, double y, int number, int column, double advance)
             {

@@ -188,7 +188,7 @@ namespace OpenCAD2D
 
             foreach (CadMTextLayout.Piece piece in layout.Pieces)
             {
-                if (string.IsNullOrEmpty(piece.Text) || !written.Contains(piece.Line))
+                if ((string.IsNullOrEmpty(piece.Text) && !piece.IsEmptyHalf) || !written.Contains(piece.Line))
                 {
                     continue;
                 }
@@ -255,6 +255,130 @@ namespace OpenCAD2D
                 var bar = new DxfLine { StartPoint = At(stroke.X0, stroke.Y0), EndPoint = At(stroke.X1, stroke.Y1) };
                 bar.SetPropertiesFrom(text);
                 pieces.Add(bar);
+            }
+
+            return pieces.Count == 0 ? null : pieces;
+        }
+
+        /// <summary>
+        /// The pieces EXPLODE makes of an MTEXT in columns, as AutoCAD 2021 makes them: an MTEXT a column that holds words,
+        /// with those words, as wide as the column, as high as the column is set, and put at the column's left, middle or
+        /// right, as the attachment says. A column that starts inside a paragraph has no first line indent:
+        /// <c>\pxi3,l2,r1;</c> is <c>\pxl2,r1;</c> in its piece. Null for an MTEXT in no drawing or of no words.
+        /// </summary>
+        /// <remarks>
+        /// The words are cut where the picture breaks its columns. AutoCAD 2021 cuts some columns of indented paragraphs
+        /// elsewhere (9 of 50 made at random), which is not followed.
+        /// </remarks>
+        internal static IReadOnlyList<DxfEntity> SplitColumns(DxfMText text)
+        {
+            DxfDatabase database = text.IsResident ? text.Item.File.Database : null;
+
+            if (database == null)
+            {
+                return null;
+            }
+
+            double styleWidth = 1.0;
+            string styleName = string.IsNullOrEmpty(text.TextStyleName) ? "Standard" : text.TextStyleName;
+
+            if (database.TextStyleTable.Has(styleName) && database.TextStyleTable[styleName].XScale > 0.0)
+            {
+                styleWidth = database.TextStyleTable[styleName].XScale;
+            }
+
+            Place(text, out int across, out _);
+            char alignment = "lcr"[across];
+            CadMTextEditor Open() =>
+                new CadMTextEditor(text.Contents, text.TextHeight, null, styleWidth, defaultAlignment: alignment);
+
+            CadMTextEditor words = Open();
+            CadDocument document = CadDocument.Showing(database);
+            CadMTextLayout layout =
+                document != null
+                    ? document.EditorLayoutOf(text, words.Content)
+                    : new DisplayBuilder(database).EditorLayoutOf(text, words.Content);
+            CadMTextLayout.PlaceMap map = layout.Places;
+            int count = map.Line.Length - 1;
+
+            // The first place of each column that holds one; the places of a column follow one another.
+            var starts = new List<(int Column, int Place)>();
+
+            for (int place = 0; place < count; place++)
+            {
+                int column = map.Lines[map.Line[place]].Column;
+
+                if (starts.Count == 0 || column > starts[starts.Count - 1].Column)
+                {
+                    starts.Add((column, place));
+                }
+            }
+
+            double width = text.ColumnWidth;
+            double gutter = Math.Max(0.0, text.ColumnGutterWidth);
+            int columns =
+                text.ColumnType == DxfColumnType.StaticColumns
+                    ? CadMTextLayout.ColumnsOf(text.ColumnCount)
+                    : layout.ColumnCount;
+            double fraction = across / 2.0;
+            double left = -fraction * ((columns * width) + ((columns - 1) * gutter));
+            GeoVector3 along = text.ReadingDirection;
+            double length = Math.Sqrt((along.X * along.X) + (along.Y * along.Y) + (along.Z * along.Z));
+            var pieces = new List<DxfEntity>(starts.Count);
+
+            for (int i = 0; i < starts.Count; i++)
+            {
+                (int column, int first) = starts[i];
+                int end = i + 1 < starts.Count ? starts[i + 1].Place : count;
+                // The first piece is cut from the words laid out, which nothing reads after.
+                CadMTextEditor part = i == 0 ? words : Open();
+                int paragraph = part.ParagraphOf(first);
+                CadMTextParagraphFormat format = part.FormatOf(paragraph);
+                char aligned = part.OwnAlignmentOf(paragraph);
+
+                // A column that starts inside a paragraph is not at its first line.
+                if (first > 0 && part.TextAt(first - 1) != "\n")
+                {
+                    format = format.WithIndents(format.HangingIndent, format.HangingIndent, format.RightIndent);
+                }
+
+                if (end < count)
+                {
+                    part.Select(end, count - end);
+                    part.Delete();
+                }
+
+                if (first > 0)
+                {
+                    part.Select(0, first);
+                    part.Delete();
+                }
+
+                part.MoveTo(0);
+                part.SetFormat(_ => format);
+
+                if ("lcrjd".IndexOf(aligned) >= 0)
+                {
+                    part.SetAlignment(aligned);
+                }
+
+                var piece = (DxfMText)text.Clone();
+                double x = (left + (column * (width + gutter)) + (fraction * width)) / (length > 0.0 ? length : 1.0);
+                double height =
+                    text.ColumnType == DxfColumnType.DynamicColumns && !text.ColumnAutoHeight
+                        ? text.GetColumnHeight(column)
+                        : text.Height;
+                piece.ColumnType = DxfColumnType.NoColumns;
+                piece.Contents = part.Contents;
+                piece.Width = width;
+                piece.Height = height;
+                GeoPoint3 location = text.Location;
+                piece.Location = new GeoPoint3(
+                    location.X + (along.X * x),
+                    location.Y + (along.Y * x),
+                    location.Z + (along.Z * x)
+                );
+                pieces.Add(piece);
             }
 
             return pieces.Count == 0 ? null : pieces;

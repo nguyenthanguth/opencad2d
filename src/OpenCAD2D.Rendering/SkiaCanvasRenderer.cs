@@ -735,6 +735,8 @@ namespace OpenCAD2D.Wpf
 
             if (hover && Glows(options))
             {
+                LeaveFramedMasks(items);
+
                 using (var stroke = NewStroke())
                 using (var dashes = new DashCache(stroke, 0.0))
                 {
@@ -786,6 +788,27 @@ namespace OpenCAD2D.Wpf
             {
                 TrimChainPath();
             }
+        }
+
+        /// <summary>
+        /// Takes out of what the cursor is on each wipeout whose frame is among it too: the frame is ringed, and ringing the
+        /// same outline again drew its glow twice, a ring heavier than a line's.
+        /// </summary>
+        private static void LeaveFramedMasks(List<DisplayItem2> items)
+        {
+            double near = GeometryHelper.Tolerance.Default.EqualPoint;
+
+            bool Framed(DisplayItem2 mask) =>
+                items.Exists(o =>
+                    !(o is DisplayFill2 other && other.IsMask)
+                    && o.Handle == mask.Handle
+                    && Math.Abs(o.Bounds.MinX - mask.Bounds.MinX) <= near
+                    && Math.Abs(o.Bounds.MinY - mask.Bounds.MinY) <= near
+                    && Math.Abs(o.Bounds.MaxX - mask.Bounds.MaxX) <= near
+                    && Math.Abs(o.Bounds.MaxY - mask.Bounds.MaxY) <= near
+                );
+
+            items.RemoveAll(i => i is DisplayFill2 area && area.IsMask && Framed(area));
         }
 
         /// <summary>Gets the tiles, one thread each, the last <see cref="RenderHighlight"/> was drawn in; 0 where the calling thread drew it alone.</summary>
@@ -2459,7 +2482,13 @@ namespace OpenCAD2D.Wpf
                 dots.Clip.Enter(item.BlockClip);
                 dashes.Clear();
                 stroke.Color = ColorOf(item, options, !hover, hover, background);
-                stroke.StrokeWidth = Math.Max(options.MinimumLineWidth, options.SelectedLineWidth) + _glowExtra;
+                // Under the glow an outline is as wide as a line, as what else the cursor is on keeps its own width.
+                stroke.StrokeWidth =
+                    (
+                        hover && Glows(options)
+                            ? options.MinimumLineWidth
+                            : Math.Max(options.MinimumLineWidth, options.SelectedLineWidth)
+                    ) + _glowExtra;
                 IReadOnlyList<double[]> rings =
                     item is DisplayFill2 mask ? mask.Rings
                     : item is DisplayImage2 picture ? PictureOutline(picture)
@@ -3938,6 +3967,13 @@ namespace OpenCAD2D.Wpf
                             DrawDashEnds(canvas, arc, m, zoom, stroke, dashCache, extendStart, extendEnd);
                         }
 
+                        break;
+                    // What the cursor is on is drawn over the whole drawing: an area filled again would cover the words drawn
+                    // over it, so the rollover rings its outline alone.
+                    case DisplayFill2 area
+                        when isHover && !isSelected && !area.IsMask && _glow == null && Glows(options):
+                        dashCache.Clear();
+                        canvas.DrawPath(RingsPath(area.Rings, m), stroke);
                         break;
                     case DisplayGradient2 gradient when _glow == null:
                         // Hover draws the gradient as normal draw does; selection draws the solid selection fill.
