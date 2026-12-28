@@ -84,7 +84,7 @@ namespace OpenCAD2D
 
                 foreach (DisplayBox box in boxes)
                 {
-                    meeting += Meets(box, face, tol) ? 1 : 0;
+                    meeting += Reaches(box, face, tol) ? 1 : 0;
                 }
 
                 // A face so large that its box takes in far more than was tried is not yet the face: a wider try.
@@ -107,14 +107,6 @@ namespace OpenCAD2D
             return null;
         }
 
-        private static bool Meets(DisplayBox box, DisplayBox search, double tol) =>
-            !(
-                box.MaxX < search.MinX - tol
-                || box.MinX > search.MaxX + tol
-                || box.MaxY < search.MinY - tol
-                || box.MinY > search.MaxY + tol
-            );
-
         // The smallest face round a point of the edges, curves and INSERTs that reach a box, in the order of the scene.
         private static Cycle TraceWithin(
             Scene scene,
@@ -132,7 +124,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < boxes.Length; i++)
             {
-                if (!Meets(boxes[i], search, tol))
+                if (!Reaches(boxes[i], search, tol))
                 {
                     continue;
                 }
@@ -272,13 +264,28 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    Along(raw.At, 16, tol);
+                    // So many chords that the arc leaves none of them by more than a cell.
+                    double sweep = Math.Abs(raw.Sweep);
+                    double most = 2.0 * Math.Acos(Math.Max(0.0, 1.0 - _cell / raw.Radius));
+                    int chords = (int)Math.Max(16.0, Math.Min(65536.0, Math.Ceiling(sweep / most)));
+                    Along(raw.At, chords, Sagitta(raw.Radius, sweep, chords) + 4.0 * tol);
                 }
 
                 foreach (CurveSource curve in scene.Curves)
                 {
                     CadProgressMeter.Current?.ThrowIfCancelled();
-                    Along(curve.PointAt, ChordsOf(curve), tol);
+                    int chords = ChordsOf(curve);
+
+                    if (curve.Ellipse2 is GeoEllipse2 ellipse)
+                    {
+                        // An ellipse is its circle pressed flat, so it leaves a chord no further than that circle does.
+                        double sweep = Math.Abs(curve.ParamEnd - curve.ParamStart);
+                        Along(curve.PointAt, chords, Sagitta(ellipse.MajorRadius, sweep, chords) + 4.0 * tol);
+                    }
+                    else
+                    {
+                        AlongSpline(curve, chords, tol);
+                    }
                 }
 
                 foreach (DisplayBox box in inserts)
@@ -287,26 +294,103 @@ namespace OpenCAD2D
                 }
             }
 
-            // The chords of a curve, each widened by twice how far the curve leaves it at its quarters and middle.
-            private void Along(Func<double, GeoPoint2> at, int chords, double tol)
+            private static double Sagitta(double radius, double sweep, int chords) =>
+                radius * (1.0 - Math.Cos(Math.Min(Math.PI, sweep / (2.0 * chords))));
+
+            // The chords the trace draws a spline with, between which its cut chords run; and, unless those chords are shown
+            // to hold the spline within half a cell, the spline itself, by the straight pieces the library cuts it into
+            // within a quarter of one, which hold every spike and loop of it.
+            private void AlongSpline(CurveSource curve, int chords, double tol)
+            {
+                if (!ChordsHold(curve.Spline2, chords, _cell / 2.0))
+                {
+                    try
+                    {
+                        IReadOnlyList<GeoPoint2> flat = curve.Spline2.Flatten(_cell / 4.0).Vertices;
+
+                        for (int i = 1; i < flat.Count; i++)
+                        {
+                            Mark(flat[i - 1], flat[i], _cell / 4.0 + 4.0 * tol);
+                        }
+                    }
+                    catch (ArgumentException)
+                    {
+                        // A spline too long for so many pieces, or of no length: it and every chord of it lie in its box.
+                        double margin = 4.0 * tol;
+                        Fill(curve.MinX - margin, curve.MinY - margin, curve.MaxX + margin, curve.MaxY + margin);
+                        return;
+                    }
+                }
+
+                Along(curve.PointAt, chords, _cell / 2.0 + 4.0 * tol);
+            }
+
+            // Whether no place of a spline is further than a distance from the chord of the trace between whose ends it is:
+            // for one that is not rational and turns no corner, the chord over a step h of the knots leaves it by no more
+            // than h * h / 8 times its greatest second derivative, which the second differences of its control points bound.
+            private static bool ChordsHold(GeoSpline2 spline, int chords, double within)
+            {
+                int degree = spline.Degree;
+
+                if (spline.IsRational || degree < 2)
+                {
+                    return false;
+                }
+
+                IReadOnlyList<GeoPoint2> points = spline.ControlPoints;
+                IReadOnlyList<double> knots = spline.Knots;
+                double step = (spline.DomainEnd - spline.DomainStart) / chords;
+                double most = 8.0 * within / (step * step);
+                double beforeX = 0.0;
+                double beforeY = 0.0;
+
+                for (int i = 0; i + 1 < points.Count; i++)
+                {
+                    // Nought where a knot stands as often as the degree: the spline may turn a corner there.
+                    double width = knots[i + degree + 1] - knots[i + 1];
+
+                    if (!(width > 0.0))
+                    {
+                        return false;
+                    }
+
+                    double x = degree * (points[i + 1].X - points[i].X) / width;
+                    double y = degree * (points[i + 1].Y - points[i].Y) / width;
+
+                    if (i > 0)
+                    {
+                        double between = knots[i + degree] - knots[i + 1];
+
+                        if (!(between > 0.0))
+                        {
+                            return false;
+                        }
+
+                        double turnX = (degree - 1) * (x - beforeX) / between;
+                        double turnY = (degree - 1) * (y - beforeY) / between;
+
+                        if (!(turnX * turnX + turnY * turnY <= most * most))
+                        {
+                            return false;
+                        }
+                    }
+
+                    beforeX = x;
+                    beforeY = y;
+                }
+
+                return true;
+            }
+
+            // The chords of a curve, each widened by the margin.
+            private void Along(Func<double, GeoPoint2> at, int chords, double margin)
             {
                 GeoPoint2 from = at(0.0);
 
                 for (int k = 1; k <= chords; k++)
                 {
                     GeoPoint2 to = at((double)k / chords);
-                    double away = 0.0;
-
-                    for (int quarter = 1; quarter < 4; quarter++)
-                    {
-                        double share = quarter / 4.0;
-                        GeoPoint2 on = at((k - 1 + share) / chords);
-                        double dx = on.X - (from.X + (to.X - from.X) * share);
-                        double dy = on.Y - (from.Y + (to.Y - from.Y) * share);
-                        away = Math.Max(away, Math.Sqrt(dx * dx + dy * dy));
-                    }
-
-                    Mark(from, to, 2.0 * away + 4.0 * tol);
+                    Mark(from, to, margin);
                     from = to;
                 }
             }
@@ -316,7 +400,8 @@ namespace OpenCAD2D
                 double dx = b.X - a.X;
                 double dy = b.Y - a.Y;
 
-                int steps = 1 + (int)(Math.Sqrt(dx * dx + dy * dy) / (_cell / 2.0));
+                // Steps no shorter than the margin, so that a wide chord fills little more than its own cells.
+                int steps = 1 + (int)(Math.Sqrt(dx * dx + dy * dy) / Math.Max(_cell / 2.0, margin));
                 double x = a.X;
                 double y = a.Y;
 

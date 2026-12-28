@@ -81,7 +81,10 @@ namespace OpenCAD2D
         /// <summary>How many columns the lines stand in: 1 without columns.</summary>
         internal int ColumnCount { get; private set; }
 
-        /// <summary>Whether a line of it is justified or distributed, which EXPLODE lays out again (<see cref="Inputs.Exploding"/>).</summary>
+        /// <summary>
+        /// Whether a line of it is justified or distributed, or letters of it are set apart by tracking, which EXPLODE lays out
+        /// again (<see cref="Inputs.Exploding"/>).
+        /// </summary>
         internal bool HasSpreadLines { get; private set; }
 
         /// <summary>The width of the widest line's ink, as AutoCAD's ActualWidth.</summary>
@@ -195,7 +198,8 @@ namespace OpenCAD2D
             }
 
             /// <summary>
-            /// Gets or sets whether the words are laid out for EXPLODE, which AutoCAD 2021 spreads no line of: a justified one
+            /// Gets or sets whether the words are laid out for EXPLODE, which AutoCAD 2021 spreads nothing of: a tracked run
+            /// is one TEXT of its words, a justified line
             /// stands as the attachment sets a line (left, centre or right), a distributed one in the middle. A layout so made
             /// is not one to keep.
             /// </summary>
@@ -465,6 +469,9 @@ namespace OpenCAD2D
             public double After;
             public char Mode;
             public double Factor = 1.0;
+
+            // A code after x was read: AutoCAD 2021 reads the codes of later paragraphs in heights too, x or none.
+            public bool InHeights;
             public List<KeyValuePair<double, char>> Tabs = new List<KeyValuePair<double, char>>();
 
             public Format Copy()
@@ -610,7 +617,8 @@ namespace OpenCAD2D
                 foreach (string value in CadMTextParagraphFormat.Groups(codes))
                 {
                     bool times = value.StartsWith("x", StringComparison.Ordinal);
-                    double unit = times ? _h : 1.0;
+                    format.InHeights |= times;
+                    double unit = format.InHeights ? _h : 1.0;
                     bool tabs = false;
 
                     // A decimal stop on a comma is written D, before its place, so the items are not split at that comma.
@@ -2276,7 +2284,9 @@ namespace OpenCAD2D
                     }
 
                     double ay = y + Rise(a, lineHigh);
-                    bool apart = a.Spread != 0.0 || a.Track != 1.0;
+                    // AutoCAD 2021 explodes a tracked run, "{\T1.6;a m}", into one TEXT "a m".
+                    _layout.HasSpreadLines |= a.Track != 1.0;
+                    bool apart = a.Spread != 0.0 || (a.Track != 1.0 && !_exploding);
                     int spreadCount = isLastDistributed ? Math.Max(0, a.Letters - 1) : a.Letters;
                     double end = ax + a.Advance + (spreadCount * a.Spread);
 

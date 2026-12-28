@@ -116,6 +116,9 @@ namespace OpenCAD2D
             LineSpacingValue = lineSpacing == '\0' ? 1.0 : lineSpacingValue;
         }
 
+        // Whether the codes read so far had an x, after which AutoCAD 2021 reads every value in heights.
+        private bool _inHeights;
+
         /// <summary>Gets the format of a paragraph with no codes: no indents, no stops, no spacing of its own.</summary>
         public static CadMTextParagraphFormat Default { get; } =
             new CadMTextParagraphFormat(0.0, 0.0, 0.0, Array.Empty<CadMTextTabStop>(), 0.0, 0.0, '\0', 1.0);
@@ -261,7 +264,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Reads the paragraph codes of a paragraph, in drawing units, over the format of the paragraph before it: a value
         /// after <c>x</c> is a number of heights, one without is a distance; <c>*</c> and <c>tz</c> reset; other codes are
-        /// left alone. <c>\pxi-3.2,l4;</c> of an MTEXT 2.5 high starts the first line at 2 and the rest at 10.
+        /// left alone. <c>\pxi-3.2,l4;</c> of an MTEXT 2.5 high starts the first line at 2 and the rest at 10. After a code with
+        /// an <c>x</c> the values of the later ones are heights too, as AutoCAD 2021 reads them: <c>\pl6;</c> after
+        /// <c>\pxl2;</c> at a height of 2 is 12.
         /// </summary>
         /// <param name="before">The format of the paragraph before; null for <see cref="Default"/>.</param>
         /// <param name="codes">The codes, any number of <c>\p...;</c>; null for none.</param>
@@ -285,11 +290,13 @@ namespace OpenCAD2D
             double spaceAfter = format.SpaceAfter;
             char mode = format.LineSpacing;
             double value = format.LineSpacingValue;
+            bool inHeights = format._inHeights;
 
             foreach (string group in Groups(codes))
             {
                 bool times = group.StartsWith("x", StringComparison.Ordinal);
-                double unit = times ? height : 1.0;
+                inHeights |= times;
+                double unit = inHeights ? height : 1.0;
                 bool tabbing = false;
 
                 foreach (string raw in Items(times ? group.Substring(1) : group))
@@ -413,7 +420,7 @@ namespace OpenCAD2D
                 firstLine = hanging;
             }
 
-            return new CadMTextParagraphFormat(
+            var read = new CadMTextParagraphFormat(
                 Math.Max(0.0, firstLine),
                 Math.Max(0.0, hanging),
                 Math.Max(0.0, right),
@@ -423,6 +430,8 @@ namespace OpenCAD2D
                 mode,
                 value
             );
+            read._inHeights = inHeights;
+            return read;
         }
 
         /// <summary>

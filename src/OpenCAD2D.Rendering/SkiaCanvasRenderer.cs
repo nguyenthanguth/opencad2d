@@ -5473,7 +5473,16 @@ namespace OpenCAD2D.Wpf
                 );
             if (_glow != null)
             {
-                DrawFillPath(canvas, area.Rings, m, fill, true, _glowExtra);
+                // The halo rings the area: filled, it greyed what stands in it. A mask takes the background and has none.
+                if (!area.IsMask)
+                {
+                    fill.Style = SKPaintStyle.Stroke;
+                    fill.StrokeWidth = _glowExtra;
+                    fill.StrokeJoin = SKStrokeJoin.Round;
+                    canvas.DrawPath(RingsPath(area.Rings, m), fill);
+                    fill.Style = SKPaintStyle.Fill;
+                }
+
                 return;
             }
 

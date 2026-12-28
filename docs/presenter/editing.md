@@ -6548,7 +6548,7 @@ drawing is given if it has none, in the same undo step. A run in a TrueType font
 in the MTEXT's style, as in AutoCAD. Each `%` of the shown words is written as `%%%` so TEXT decoding keeps the words
 unchanged: MTEXT `%%c %%% %%65` becomes TEXT `∅ %%%%%%%%% %%%%%%65`. No line is spread, as AutoCAD 2021 spreads none: a
 line of a justified paragraph is one TEXT, its words a space apart, set left, centre or right as the attachment says,
-and a line of a distributed one is one TEXT in the middle between its start and the right edge. A line of spaces alone is no TEXT.
+and a line of a distributed one is one TEXT in the middle between its start and the right edge. A tracked run is one TEXT of its words. A line of spaces alone is no TEXT.
 
 A dynamic block's custom grips are those AutoCAD 2021 shows, where the INSERT's values put them
 ([`DxfBlockReference.GetDynamicGrips`](xref:GeometryHelper.Dxf.DxfBlockReference.GetDynamicGrips)), each a `CadGrip` of a
