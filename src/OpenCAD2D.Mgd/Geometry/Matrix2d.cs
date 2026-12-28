@@ -27,17 +27,11 @@ namespace OpenCAD2D.Geometry
             _m22;
 
         /// <summary>
-        /// Makes a matrix of 9 numbers, row by row. Fewer throw; more than 9 give all noughts, as AutoCAD's does.
+        /// Makes a matrix of 9 numbers, row by row. Fewer throw; of more the first 9 are taken.
         /// </summary>
         /// <param name="data">The numbers.</param>
         public Matrix2d(double[] data)
-            : this()
         {
-            if (data.Length > 9)
-            {
-                return;
-            }
-
             _m00 = data[0];
             _m01 = data[1];
             _m02 = data[2];
@@ -196,9 +190,11 @@ namespace OpenCAD2D.Geometry
         /// <returns>The new matrix.</returns>
         public Matrix2d Transpose() => new(new[] { _m00, _m10, _m20, _m01, _m11, _m21, _m02, _m12, _m22 });
 
-        /// <summary>The determinant.</summary>
+        /// <summary>
+        /// The determinant of the two rows and columns that turn and scale, as AutoCAD's: the third ones are not read.
+        /// </summary>
         /// <returns>The determinant.</returns>
-        public double GetDeterminant() => (_m00 * Cofactor(0, 0)) + (_m01 * Cofactor(0, 1)) + (_m02 * Cofactor(0, 2));
+        public double GetDeterminant() => (_m00 * _m11) - (_m01 * _m10);
 
         /// <summary>
         /// The matrix that undoes this one. One that has none gives infinities and NaN and no error, as AutoCAD's.
@@ -206,7 +202,8 @@ namespace OpenCAD2D.Geometry
         /// <returns>The inverse.</returns>
         public Matrix2d Inverse()
         {
-            double by = 1.0 / GetDeterminant();
+            // All nine numbers here, as GetDeterminant does not take them.
+            double by = 1.0 / ((_m00 * Cofactor(0, 0)) + (_m01 * Cofactor(0, 1)) + (_m02 * Cofactor(0, 2)));
             var made = new double[9];
             for (int row = 0; row < 3; row++)
             {
@@ -220,22 +217,25 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>
-        /// Whether the matrix only turns, moves, reflects and scales evenly: its two axes square and of one length, within a
-        /// limit of AutoCAD's own near 1e-7. An axis shorter than 1e-7 is not. The information given is not filled in, since
-        /// it is passed by value in AutoCAD too.
+        /// Whether the matrix only turns, moves, reflects and scales evenly, nearer than 1e-7, a limit of AutoCAD's own: its X
+        /// axis is at least that long, and its Y axis is the X axis a quarter turn further or back, number by number after
+        /// both are divided by the X axis' length, with no more than that of it along the X axis. The information given is
+        /// not filled in, since it is passed by value in AutoCAD too.
         /// </summary>
         /// <param name="info">Not read and not written.</param>
         /// <returns>True where it is.</returns>
         public bool IsConformal(Matrix2dInfo info)
         {
-            double first = X.Length;
-            if (!(first > Conformal))
+            double length = X.Length;
+            if (!(length >= Conformal))
             {
                 return false;
             }
 
-            double limit = Conformal * Math.Min(1.0, Math.Max(Math.Abs(_m00), Math.Abs(_m10)));
-            return Math.Abs(X.DotProduct(Y)) / first <= limit && Math.Abs(Y.Length - first) <= Conformal * first;
+            double turn = GetDeterminant() < 0.0 ? -1.0 : 1.0;
+            return Math.Abs((_m01 + (turn * _m10)) / length) < Conformal
+                && Math.Abs((_m11 - (turn * _m00)) / length) < Conformal
+                && Math.Abs(X.DotProduct(Y)) / length < Conformal;
         }
 
         /// <summary>Whether an axis has no length or the two run one way or opposite ways.</summary>

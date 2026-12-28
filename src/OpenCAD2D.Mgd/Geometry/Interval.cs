@@ -77,8 +77,8 @@ namespace OpenCAD2D.Geometry
         /// <summary>Gets whether it has neither.</summary>
         public bool IsUnbounded => !IsBoundedBelow && !IsBoundedAbove;
 
-        /// <summary>Gets whether it is one number: bounded, and the bounds within the tolerance.</summary>
-        public bool IsSingleton => IsBounded && Math.Abs(_upper - _lower) <= _tolerance;
+        /// <summary>Gets whether it is one number: bounded, and the bounds nearer than the tolerance.</summary>
+        public bool IsSingleton => IsBounded && Math.Abs(_upper - _lower) < _tolerance;
 
         /// <summary>Gets the upper bound less the lower one, nought for one number and -1 without two bounds.</summary>
         public double Length =>
@@ -102,12 +102,15 @@ namespace OpenCAD2D.Geometry
         public bool Contains(double value) =>
             (!IsBoundedBelow || value >= _lower - _tolerance) && (!IsBoundedAbove || value <= _upper + _tolerance);
 
-        /// <summary>Whether all of another range is in this one.</summary>
+        /// <summary>
+        /// Whether all of another range is in this one: each bound it has is in this one, and where it has none, neither has
+        /// this. A range from 4 to 1, the wrong way round, holds nothing, itself neither.
+        /// </summary>
         /// <param name="otherInterval">The other range.</param>
         /// <returns>True where it is, within this range's tolerance.</returns>
         public bool Contains(Interval otherInterval) =>
-            (!IsBoundedBelow || (otherInterval.IsBoundedBelow && otherInterval._lower >= _lower - _tolerance))
-            && (!IsBoundedAbove || (otherInterval.IsBoundedAbove && otherInterval._upper <= _upper + _tolerance));
+            (otherInterval.IsBoundedBelow ? Contains(otherInterval._lower) : !IsBoundedBelow)
+            && (otherInterval.IsBoundedAbove ? Contains(otherInterval._upper) : !IsBoundedAbove);
 
         /// <summary>
         /// Whether two ranges have nothing in common. The tolerance of the one that lies higher says how near is touching.
@@ -124,11 +127,11 @@ namespace OpenCAD2D.Geometry
             return before || after;
         }
 
-        /// <summary>Whether another range starts where this one ends.</summary>
+        /// <summary>Whether another range starts where this one ends, nearer than the tolerance.</summary>
         /// <param name="otherInterval">The other range.</param>
         /// <returns>True where it does.</returns>
         public bool IsContinuousAtUpper(Interval otherInterval) =>
-            IsBoundedAbove && otherInterval.IsBoundedBelow && Math.Abs(_upper - otherInterval._lower) <= _tolerance;
+            IsBoundedAbove && otherInterval.IsBoundedBelow && Math.Abs(_upper - otherInterval._lower) < _tolerance;
 
         /// <summary>Whether the lower bound is at a number.</summary>
         /// <param name="value">The number.</param>
@@ -196,14 +199,12 @@ namespace OpenCAD2D.Geometry
 
         /// <summary>The part two ranges have in common.</summary>
         /// <param name="otherInterval">The other range.</param>
-        /// <returns>The new range, with a tolerance of 1e-12; null where they are apart.</returns>
+        /// <returns>
+        /// The new range, with a tolerance of 1e-12; null where it would start past its end by more than this range's
+        /// tolerance. So two that <see cref="IsDisjoint"/> calls apart may still have one: it asks the other's tolerance.
+        /// </returns>
         public Interval IntersectWith(Interval otherInterval)
         {
-            if (IsDisjoint(otherInterval))
-            {
-                return null;
-            }
-
             double lower = !_below ? otherInterval._lower : _lower;
             double upper = !_above ? otherInterval._upper : _upper;
             if (_below && otherInterval._below)
@@ -216,7 +217,11 @@ namespace OpenCAD2D.Geometry
                 upper = Math.Min(_upper, otherInterval._upper);
             }
 
-            return new Interval(_below || otherInterval._below, lower, _above || otherInterval._above, upper, Usual);
+            bool below = _below || otherInterval._below;
+            bool above = _above || otherInterval._above;
+            return below && above && lower > upper + _tolerance
+                ? null
+                : new Interval(below, lower, above, upper, Usual);
         }
 
         /// <summary>

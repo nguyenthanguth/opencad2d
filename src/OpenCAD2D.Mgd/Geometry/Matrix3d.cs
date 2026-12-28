@@ -17,6 +17,8 @@ namespace OpenCAD2D.Geometry
         // AutoCAD 2021 gives the identity where the determinant is nearer nought than this.
         private const double NoInverse = 1e-30;
 
+        private const double NearEnd = 1e-10;
+
         private readonly double _m00,
             _m01,
             _m02,
@@ -35,17 +37,11 @@ namespace OpenCAD2D.Geometry
             _m33;
 
         /// <summary>
-        /// Makes a matrix of 16 numbers, row by row. Fewer throw; more than 16 give all noughts, as AutoCAD's does.
+        /// Makes a matrix of 16 numbers, row by row. Fewer throw; of more the first 16 are taken.
         /// </summary>
         /// <param name="data">The numbers.</param>
         public Matrix3d(double[] data)
-            : this()
         {
-            if (data.Length > 16)
-            {
-                return;
-            }
-
             _m00 = data[0];
             _m01 = data[1];
             _m02 = data[2];
@@ -159,7 +155,12 @@ namespace OpenCAD2D.Geometry
 
         private Vector3d Z => new(_m02, _m12, _m22);
 
-        private bool Affine => _m30 == 0.0 && _m31 == 0.0 && _m32 == 0.0 && _m33 == 1.0;
+        // AutoCAD 2021 inverts a matrix whose last row is this near 0, 0, 0, 1 as if it were that, whatever the tolerance is.
+        private bool Affine =>
+            Math.Abs(_m30) <= NearEnd
+            && Math.Abs(_m31) <= NearEnd
+            && Math.Abs(_m32) <= NearEnd
+            && Math.Abs(_m33 - 1.0) <= NearEnd;
 
         /// <summary>A matrix that moves by a vector.</summary>
         /// <param name="vector">The way.</param>
@@ -167,7 +168,10 @@ namespace OpenCAD2D.Geometry
         public static Matrix3d Displacement(Vector3d vector) =>
             new(Vector3d.XAxis, Vector3d.YAxis, Vector3d.ZAxis, vector);
 
-        /// <summary>A matrix that turns about an axis. An axis of no length gives the identity.</summary>
+        /// <summary>
+        /// A matrix that turns about an axis. An axis no longer than <see cref="Tolerance.Global"/> allows is taken as it
+        /// is, so it turns by about its own length times the angle's sine, and one of no length gives the identity.
+        /// </summary>
         /// <param name="angle">Radians, counterclockwise seen from where the axis points.</param>
         /// <param name="axis">The axis' direction, of any length.</param>
         /// <param name="center">A point of the axis.</param>
@@ -176,11 +180,6 @@ namespace OpenCAD2D.Geometry
         {
             // By the quaternion of half the angle: a quarter turn has -2.2e-16 where the cosine stands, as AutoCAD's.
             Vector3d unit = axis.GetNormal();
-            if (unit.IsZeroLength())
-            {
-                return Identity;
-            }
-
             double sin = Math.Sin(angle / 2.0);
             double w = Math.Cos(angle / 2.0);
             double x = unit.X * sin;
@@ -247,13 +246,19 @@ namespace OpenCAD2D.Geometry
             Displacement(plane.PointOnPlane.GetAsVector()) * PlaneToWorld(plane.Normal);
 
         /// <summary>
-        /// The matrix from the object coordinates of a normal to the world's, by the arbitrary axis of the DWG format.
+        /// The matrix from the object coordinates of a normal to the world's, by the arbitrary axis of the DWG format. A
+        /// normal whose direction is the world's Z within <see cref="Tolerance.Global"/> gives the identity.
         /// </summary>
         /// <param name="normal">The normal, of any length.</param>
         /// <returns>The matrix.</returns>
         public static Matrix3d PlaneToWorld(Vector3d normal)
         {
             Vector3d z = normal.GetNormal();
+            if (z.IsEqualTo(Vector3d.ZAxis))
+            {
+                return Identity;
+            }
+
             Vector3d x = z.GetPerpendicularVector().GetNormal();
             return new Matrix3d(x, z.CrossProduct(x), z, default);
         }
@@ -349,6 +354,12 @@ namespace OpenCAD2D.Geometry
         /// <returns>The inverse.</returns>
         public Matrix3d Inverse()
         {
+            // Beside a last row that does more, a hair in it counts as nought, for the determinant too.
+            if (!Affine && (IsHair(_m30) || IsHair(_m31) || IsHair(_m32)))
+            {
+                return WithoutHairs().Inverse();
+            }
+
             // The last row counts here, as it does not for GetDeterminant.
             double determinant = Affine
                 ? GetDeterminant()
@@ -517,6 +528,22 @@ namespace OpenCAD2D.Geometry
                 (_m10 * vector.X) + (_m11 * vector.Y) + (_m12 * vector.Z),
                 (_m20 * vector.X) + (_m21 * vector.Y) + (_m22 * vector.Z)
             );
+
+        private static bool IsHair(double value) => Math.Abs(value) is > 0.0 and <= NearEnd;
+
+        private Matrix3d WithoutHairs()
+        {
+            double[] numbers = ToArray();
+            for (int i = 12; i < 15; i++)
+            {
+                if (IsHair(numbers[i]))
+                {
+                    numbers[i] = 0.0;
+                }
+            }
+
+            return new Matrix3d(numbers);
+        }
 
         // A matrix of three axes that keeps one point where it is.
         private static Matrix3d About(Vector3d x, Vector3d y, Vector3d z, Point3d center)

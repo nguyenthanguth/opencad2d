@@ -215,7 +215,8 @@ namespace OpenCAD2D.Geometry
         /// <param name="point">The other point.</param>
         /// <param name="tolerance">The tolerance.</param>
         /// <returns>True where it is.</returns>
-        public bool IsEqualTo(Point3d point, Tolerance tolerance) => (point - this).Length <= tolerance.EqualPoint;
+        public bool IsEqualTo(Point3d point, Tolerance tolerance) =>
+            (point - this).LengthSqrd <= tolerance.EqualPoint * tolerance.EqualPoint;
 
         /// <summary>The three numbers in an array.</summary>
         /// <returns>X, Y and Z.</returns>

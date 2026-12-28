@@ -69,8 +69,8 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="pt">The point.</param>
         public void AddPoint(Point3d pt)
         {
-            _min = new Point3d(Math.Min(_min.X, pt.X), Math.Min(_min.Y, pt.Y), Math.Min(_min.Z, pt.Z));
-            _max = new Point3d(Math.Max(_max.X, pt.X), Math.Max(_max.Y, pt.Y), Math.Max(_max.Z, pt.Z));
+            _min = new Point3d(Lower(_min.X, pt.X), Lower(_min.Y, pt.Y), Lower(_min.Z, pt.Z));
+            _max = new Point3d(Upper(_max.X, pt.X), Upper(_max.Y, pt.Y), Upper(_max.Z, pt.Z));
         }
 
         /// <summary>Grows the box to hold another; one that holds nothing adds nothing.</summary>
@@ -79,8 +79,8 @@ namespace OpenCAD2D.DatabaseServices
         {
             Point3d min = source._min;
             Point3d max = source._max;
-            _min = new Point3d(Math.Min(_min.X, min.X), Math.Min(_min.Y, min.Y), Math.Min(_min.Z, min.Z));
-            _max = new Point3d(Math.Max(_max.X, max.X), Math.Max(_max.Y, max.Y), Math.Max(_max.Z, max.Z));
+            _min = new Point3d(Lower(_min.X, min.X), Lower(_min.Y, min.Y), Lower(_min.Z, min.Z));
+            _max = new Point3d(Upper(_max.X, max.X), Upper(_max.Y, max.Y), Upper(_max.Z, max.Z));
         }
 
         /// <summary>
@@ -155,5 +155,10 @@ namespace OpenCAD2D.DatabaseServices
         /// <returns>The text.</returns>
         public readonly string ToString(string format, IFormatProvider provider) =>
             "(" + _min.ToString(format, provider) + "," + _max.ToString(format, provider) + ")";
+
+        // As AutoCAD 2021 compares: a number held that is no number gives way to the next one, which Math.Min would not.
+        private static double Lower(double held, double given) => held < given ? held : given;
+
+        private static double Upper(double held, double given) => held > given ? held : given;
     }
 }

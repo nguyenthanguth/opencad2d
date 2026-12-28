@@ -105,10 +105,18 @@ namespace OpenCAD2D.Geometry
         /// <returns>The new factors.</returns>
         public Scale2d PreMultiplyBy(Scale2d leftSide) => leftSide * this;
 
-        /// <summary>Factor by factor.</summary>
+        /// <summary>
+        /// Multiplies these factors by others, and answers what they were before, as AutoCAD 2021's does: of (2, 3) by
+        /// (5, 7) the answer is (2, 3) and the factors are (10, 21) afterwards.
+        /// </summary>
         /// <param name="rightSide">The other.</param>
-        /// <returns>The new factors.</returns>
-        public Scale2d PostMultiplyBy(Scale2d rightSide) => this * rightSide;
+        /// <returns>The factors as they were.</returns>
+        public Scale2d PostMultiplyBy(Scale2d rightSide)
+        {
+            Scale2d was = this;
+            this = was * rightSide;
+            return was;
+        }
 
         /// <summary>Whether the factors are equal without their signs, by <see cref="Tolerance.Global"/>.</summary>
         /// <returns>True where they are.</returns>
@@ -129,7 +137,8 @@ namespace OpenCAD2D.Geometry
         /// <param name="tolerance">Its <see cref="Tolerance.EqualVector"/> is taken.</param>
         /// <returns>True where they are.</returns>
         public bool IsEqualTo(Scale2d a, Tolerance tolerance) =>
-            Math.Abs(X - a.X) <= tolerance.EqualVector && Math.Abs(Y - a.Y) <= tolerance.EqualVector;
+            Math.Abs(X - a.X) <= Math.Abs(tolerance.EqualVector)
+            && Math.Abs(Y - a.Y) <= Math.Abs(tolerance.EqualVector);
 
         /// <summary>The two factors in an array.</summary>
         /// <returns>X and Y.</returns>
@@ -208,7 +217,7 @@ namespace OpenCAD2D.Geometry
             var x = new Vector3d(mat[0, 0], mat[1, 0], mat[2, 0]);
             var y = new Vector3d(mat[0, 1], mat[1, 1], mat[2, 1]);
             var z = new Vector3d(mat[0, 2], mat[1, 2], mat[2, 2]);
-            bool reflects = x.CrossProduct(y).DotProduct(z) < 0.0;
+            bool reflects = x.DotProduct(y.CrossProduct(z)) < 0.0;
             return new Scale3d(x.Length, y.Length, reflects ? -z.Length : z.Length);
         }
 
@@ -293,9 +302,9 @@ namespace OpenCAD2D.Geometry
         /// <param name="tolerance">Its <see cref="Tolerance.EqualVector"/> is taken.</param>
         /// <returns>True where they are.</returns>
         public bool IsEqualTo(Scale3d scaleVector, Tolerance tolerance) =>
-            Math.Abs(X - scaleVector.X) <= tolerance.EqualVector
-            && Math.Abs(Y - scaleVector.Y) <= tolerance.EqualVector
-            && Math.Abs(Z - scaleVector.Z) <= tolerance.EqualVector;
+            Math.Abs(X - scaleVector.X) <= Math.Abs(tolerance.EqualVector)
+            && Math.Abs(Y - scaleVector.Y) <= Math.Abs(tolerance.EqualVector)
+            && Math.Abs(Z - scaleVector.Z) <= Math.Abs(tolerance.EqualVector);
 
         /// <summary>The three factors in an array.</summary>
         /// <returns>X, Y and Z.</returns>

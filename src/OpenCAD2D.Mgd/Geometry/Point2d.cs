@@ -150,7 +150,8 @@ namespace OpenCAD2D.Geometry
         /// <param name="a">The other point.</param>
         /// <param name="tolerance">The tolerance.</param>
         /// <returns>True where it is.</returns>
-        public bool IsEqualTo(Point2d a, Tolerance tolerance) => (a - this).Length <= tolerance.EqualPoint;
+        public bool IsEqualTo(Point2d a, Tolerance tolerance) =>
+            (a - this).LengthSqrd <= tolerance.EqualPoint * tolerance.EqualPoint;
 
         /// <summary>The two numbers in an array.</summary>
         /// <returns>X and Y.</returns>

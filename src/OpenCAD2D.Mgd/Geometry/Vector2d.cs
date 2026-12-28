@@ -205,17 +205,23 @@ namespace OpenCAD2D.Geometry
         /// <summary>Whether the vector is no longer than a tolerance's <see cref="Tolerance.EqualVector"/>.</summary>
         /// <param name="tolerance">The tolerance.</param>
         /// <returns>True where it is.</returns>
-        public bool IsZeroLength(Tolerance tolerance) => Length <= tolerance.EqualVector;
+        public bool IsZeroLength(Tolerance tolerance) => LengthSqrd <= tolerance.EqualVector * tolerance.EqualVector;
 
         /// <summary>Whether the length is 1, by <see cref="Tolerance.Global"/>.</summary>
         /// <returns>True where it is.</returns>
         public bool IsUnitLength() => IsUnitLength(Tolerance.Global);
 
-        /// <summary>Whether the length is 1. A vector of no length by the tolerance never is.</summary>
+        /// <summary>
+        /// Whether the length is 1. A vector no longer than a half never is, whatever the tolerance: with a tolerance of 2
+        /// one of length 3 is and one of length 0.5 is not, as AutoCAD 2021 answers.
+        /// </summary>
         /// <param name="tolerance">The tolerance.</param>
         /// <returns>True where it is.</returns>
-        public bool IsUnitLength(Tolerance tolerance) =>
-            !IsZeroLength(tolerance) && Math.Abs(Length - 1.0) <= tolerance.EqualVector;
+        public bool IsUnitLength(Tolerance tolerance)
+        {
+            double length = Length;
+            return length > 0.5 && Math.Abs(length - 1.0) <= Math.Abs(tolerance.EqualVector);
+        }
 
         /// <summary>Whether two vectors are equal within <see cref="Tolerance.Global"/>.</summary>
         /// <param name="vector">The other vector.</param>
@@ -226,7 +232,8 @@ namespace OpenCAD2D.Geometry
         /// <param name="vector">The other vector.</param>
         /// <param name="tolerance">The tolerance.</param>
         /// <returns>True where it is.</returns>
-        public bool IsEqualTo(Vector2d vector, Tolerance tolerance) => (this - vector).Length <= tolerance.EqualVector;
+        public bool IsEqualTo(Vector2d vector, Tolerance tolerance) =>
+            (this - vector).LengthSqrd <= tolerance.EqualVector * tolerance.EqualVector;
 
         /// <summary>Whether two vectors run one way or opposite ways, by <see cref="Tolerance.Global"/>.</summary>
         /// <param name="vector">The other vector.</param>
@@ -244,7 +251,7 @@ namespace OpenCAD2D.Geometry
         {
             Vector2d mine = GetNormal();
             Vector2d other = vector.GetNormal();
-            return mine.IsEqualTo(other, tolerance) || mine.IsEqualTo(-other, tolerance);
+            return Near(mine, other, tolerance) || Near(mine, -other, tolerance);
         }
 
         /// <summary>Whether two vectors run one way, by <see cref="Tolerance.Global"/>.</summary>
@@ -257,7 +264,7 @@ namespace OpenCAD2D.Geometry
         /// <param name="tolerance">The tolerance.</param>
         /// <returns>True where they do.</returns>
         public bool IsCodirectionalTo(Vector2d vector, Tolerance tolerance) =>
-            GetNormal().IsEqualTo(vector.GetNormal(), tolerance);
+            Near(GetNormal(), vector.GetNormal(), tolerance);
 
         /// <summary>Whether two vectors stand square, by <see cref="Tolerance.Global"/>.</summary>
         /// <param name="vector">The other vector.</param>
@@ -274,6 +281,11 @@ namespace OpenCAD2D.Geometry
         /// <summary>The two numbers in an array.</summary>
         /// <returns>X and Y.</returns>
         public double[] ToArray() => new[] { X, Y };
+
+        // Directions, unlike IsEqualTo, are compared by the length itself: a tolerance below nought finds none, as in
+        // AutoCAD 2021.
+        private static bool Near(Vector2d a, Vector2d b, Tolerance tolerance) =>
+            (a - b).Length <= tolerance.EqualVector;
 
         /// <inheritdoc/>
         public override bool Equals(object obj) => obj is Vector2d other && IsEqualTo(other);

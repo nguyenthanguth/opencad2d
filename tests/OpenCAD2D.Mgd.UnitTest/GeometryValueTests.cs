@@ -50,7 +50,9 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Equal("(1.50,-0.33,0.00)", point.ToString("F2", CultureInfo.InvariantCulture));
             Assert.Equal(
                 "(NaN,Infinity,-Infinity)",
-                new Point3d(double.NaN, double.PositiveInfinity, double.NegativeInfinity).ToString(null)
+                new Point3d(double.NaN, double.PositiveInfinity, double.NegativeInfinity).ToString(
+                    CultureInfo.InvariantCulture
+                )
             );
             Assert.Equal("(0,0)", new Vector2d(-0.0, -0.001).ToString("F0", CultureInfo.InvariantCulture));
             Assert.Equal("(1.5,2)", new Scale2d(1.5, 2).ToString(CultureInfo.InvariantCulture));

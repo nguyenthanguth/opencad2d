@@ -77,9 +77,9 @@ namespace OpenCAD2D.Geometry
         /// <param name="tolerance">The tolerance.</param>
         /// <returns>True where they are; never for a plane of no normal.</returns>
         public bool IsCoplanarTo(PlanarEntity otherPlanarEntity, Tolerance tolerance) =>
-            !Normal.IsZeroLength(tolerance)
+            Normal.LengthSqrd > 0.0
             && IsParallelTo(otherPlanarEntity, tolerance)
-            && Math.Abs(Height(otherPlanarEntity.PointOnPlane)) <= tolerance.EqualPoint;
+            && Math.Abs(Height(otherPlanarEntity.PointOnPlane)) <= Math.Abs(tolerance.EqualPoint);
 
         /// <summary>The points of two planes nearest each other, by <see cref="Tolerance.Global"/>.</summary>
         /// <param name="otherPlane">The other plane.</param>
@@ -98,7 +98,7 @@ namespace OpenCAD2D.Geometry
         public Point3d[] ClosestPointToPlanarEntity(PlanarEntity otherPlane, Tolerance tolerance)
         {
             // AutoCAD 2021 gives two points at the origin where either plane has no normal.
-            if (Normal.IsZeroLength(tolerance) || otherPlane.Normal.IsZeroLength(tolerance))
+            if (!(Normal.LengthSqrd > 0.0 && otherPlane.Normal.LengthSqrd > 0.0))
             {
                 return new Point3d[2];
             }
@@ -107,6 +107,12 @@ namespace OpenCAD2D.Geometry
             if (IsParallelTo(otherPlane, tolerance))
             {
                 return new[] { theirs - (Normal * Height(theirs)), theirs };
+            }
+
+            // AutoCAD 2021 gives the origin twice where the line the two meet in is too short to have a direction.
+            if (Normal.CrossProduct(otherPlane.Normal).Length <= tolerance.EqualVector)
+            {
+                return new Point3d[2];
             }
 
             // Along this plane, square to the line of both, until the other plane is reached.

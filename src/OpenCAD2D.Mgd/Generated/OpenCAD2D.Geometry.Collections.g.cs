@@ -36,7 +36,9 @@ namespace OpenCAD2D.Geometry
         /// <summary>Gets how many there are.</summary>
         public virtual int Count => _count;
 
-        /// <summary>Gets or sets how many there is room for.</summary>
+        /// <summary>
+        /// Gets or sets how many there is room for. A room of just Count is not taken, as in AutoCAD 2021: TrimToSize gives that.
+        /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Set below <see cref="Count"/>.</exception>
         public virtual int Capacity
         {
@@ -48,7 +50,10 @@ namespace OpenCAD2D.Geometry
                     throw new ArgumentOutOfRangeException(nameof(value));
                 }
 
-                Array.Resize(ref _items, value);
+                if (value > _count)
+                {
+                    Array.Resize(ref _items, value);
+                }
             }
         }
 
@@ -100,15 +105,14 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Puts one at a place, moving those from there on.</summary>
-        /// <param name="index">The place, 0 to <see cref="Count"/>.</param>
+        /// <param name="index">The place, 0 to one before <see cref="Count"/>.</param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Anywhere else, at <see cref="Count"/> too: AutoCAD 2021 adds nothing at the end this way.
+        /// </exception>
         /// <param name="value">The number.</param>
         public virtual void Insert(int index, double value)
         {
-            if (index < 0 || index > _count)
-            {
-                throw new ArgumentOutOfRangeException(nameof(index));
-            }
-
+            Inside(index);
             Room(1);
             Array.Copy(_items, index, _items, index + 1, _count - index);
             _items[index] = value;
@@ -170,7 +174,7 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Gives back the room nothing is in.</summary>
-        public virtual void TrimToSize() => Capacity = _count;
+        public virtual void TrimToSize() => Array.Resize(ref _items, _count);
 
         /// <summary>Walks through the list.</summary>
         /// <returns>The walker.</returns>
@@ -259,7 +263,9 @@ namespace OpenCAD2D.Geometry
         /// <summary>Gets how many there are.</summary>
         public virtual int Count => _count;
 
-        /// <summary>Gets or sets how many there is room for.</summary>
+        /// <summary>
+        /// Gets or sets how many there is room for. A room of just Count is not taken, as in AutoCAD 2021: TrimToSize gives that.
+        /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Set below <see cref="Count"/>.</exception>
         public virtual int Capacity
         {
@@ -271,7 +277,10 @@ namespace OpenCAD2D.Geometry
                     throw new ArgumentOutOfRangeException(nameof(value));
                 }
 
-                Array.Resize(ref _items, value);
+                if (value > _count)
+                {
+                    Array.Resize(ref _items, value);
+                }
             }
         }
 
@@ -323,15 +332,14 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Puts one at a place, moving those from there on.</summary>
-        /// <param name="index">The place, 0 to <see cref="Count"/>.</param>
+        /// <param name="index">The place, 0 to one before <see cref="Count"/>.</param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Anywhere else, at <see cref="Count"/> too: AutoCAD 2021 adds nothing at the end this way.
+        /// </exception>
         /// <param name="value">The number.</param>
         public virtual void Insert(int index, int value)
         {
-            if (index < 0 || index > _count)
-            {
-                throw new ArgumentOutOfRangeException(nameof(index));
-            }
-
+            Inside(index);
             Room(1);
             Array.Copy(_items, index, _items, index + 1, _count - index);
             _items[index] = value;
@@ -393,7 +401,7 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Gives back the room nothing is in.</summary>
-        public virtual void TrimToSize() => Capacity = _count;
+        public virtual void TrimToSize() => Array.Resize(ref _items, _count);
 
         /// <summary>Walks through the list.</summary>
         /// <returns>The walker.</returns>
@@ -482,7 +490,9 @@ namespace OpenCAD2D.Geometry
         /// <summary>Gets how many there are.</summary>
         public virtual int Count => _count;
 
-        /// <summary>Gets or sets how many there is room for.</summary>
+        /// <summary>
+        /// Gets or sets how many there is room for. A room of just Count is not taken, as in AutoCAD 2021: TrimToSize gives that.
+        /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Set below <see cref="Count"/>.</exception>
         public virtual int Capacity
         {
@@ -494,7 +504,10 @@ namespace OpenCAD2D.Geometry
                     throw new ArgumentOutOfRangeException(nameof(value));
                 }
 
-                Array.Resize(ref _items, value);
+                if (value > _count)
+                {
+                    Array.Resize(ref _items, value);
+                }
             }
         }
 
@@ -546,15 +559,14 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Puts one at a place, moving those from there on.</summary>
-        /// <param name="index">The place, 0 to <see cref="Count"/>.</param>
+        /// <param name="index">The place, 0 to one before <see cref="Count"/>.</param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Anywhere else, at <see cref="Count"/> too: AutoCAD 2021 adds nothing at the end this way.
+        /// </exception>
         /// <param name="value">The number.</param>
         public virtual void Insert(int index, int value)
         {
-            if (index < 0 || index > _count)
-            {
-                throw new ArgumentOutOfRangeException(nameof(index));
-            }
-
+            Inside(index);
             Room(1);
             Array.Copy(_items, index, _items, index + 1, _count - index);
             _items[index] = value;
@@ -616,7 +628,7 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Gives back the room nothing is in.</summary>
-        public virtual void TrimToSize() => Capacity = _count;
+        public virtual void TrimToSize() => Array.Resize(ref _items, _count);
 
         /// <summary>Walks through the list.</summary>
         /// <returns>The walker.</returns>
@@ -705,7 +717,9 @@ namespace OpenCAD2D.Geometry
         /// <summary>Gets how many there are.</summary>
         public virtual int Count => _count;
 
-        /// <summary>Gets or sets how many there is room for.</summary>
+        /// <summary>
+        /// Gets or sets how many there is room for. A room of just Count is not taken, as in AutoCAD 2021: TrimToSize gives that.
+        /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Set below <see cref="Count"/>.</exception>
         public virtual int Capacity
         {
@@ -717,7 +731,10 @@ namespace OpenCAD2D.Geometry
                     throw new ArgumentOutOfRangeException(nameof(value));
                 }
 
-                Array.Resize(ref _items, value);
+                if (value > _count)
+                {
+                    Array.Resize(ref _items, value);
+                }
             }
         }
 
@@ -769,15 +786,14 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Puts one at a place, moving those from there on.</summary>
-        /// <param name="index">The place, 0 to <see cref="Count"/>.</param>
+        /// <param name="index">The place, 0 to one before <see cref="Count"/>.</param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Anywhere else, at <see cref="Count"/> too: AutoCAD 2021 adds nothing at the end this way.
+        /// </exception>
         /// <param name="value">The number.</param>
         public virtual void Insert(int index, uint value)
         {
-            if (index < 0 || index > _count)
-            {
-                throw new ArgumentOutOfRangeException(nameof(index));
-            }
-
+            Inside(index);
             Room(1);
             Array.Copy(_items, index, _items, index + 1, _count - index);
             _items[index] = value;
@@ -839,7 +855,7 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Gives back the room nothing is in.</summary>
-        public virtual void TrimToSize() => Capacity = _count;
+        public virtual void TrimToSize() => Array.Resize(ref _items, _count);
 
         /// <summary>Walks through the list.</summary>
         /// <returns>The walker.</returns>
@@ -928,7 +944,9 @@ namespace OpenCAD2D.Geometry
         /// <summary>Gets how many there are.</summary>
         public virtual int Count => _count;
 
-        /// <summary>Gets or sets how many there is room for.</summary>
+        /// <summary>
+        /// Gets or sets how many there is room for. A room of just Count is not taken, as in AutoCAD 2021: TrimToSize gives that.
+        /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Set below <see cref="Count"/>.</exception>
         public virtual int Capacity
         {
@@ -940,7 +958,10 @@ namespace OpenCAD2D.Geometry
                     throw new ArgumentOutOfRangeException(nameof(value));
                 }
 
-                Array.Resize(ref _items, value);
+                if (value > _count)
+                {
+                    Array.Resize(ref _items, value);
+                }
             }
         }
 
@@ -992,15 +1013,14 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Puts one at a place, moving those from there on.</summary>
-        /// <param name="index">The place, 0 to <see cref="Count"/>.</param>
+        /// <param name="index">The place, 0 to one before <see cref="Count"/>.</param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Anywhere else, at <see cref="Count"/> too: AutoCAD 2021 adds nothing at the end this way.
+        /// </exception>
         /// <param name="value">The handle.</param>
         public virtual void Insert(int index, IntPtr value)
         {
-            if (index < 0 || index > _count)
-            {
-                throw new ArgumentOutOfRangeException(nameof(index));
-            }
-
+            Inside(index);
             Room(1);
             Array.Copy(_items, index, _items, index + 1, _count - index);
             _items[index] = value;
@@ -1062,7 +1082,7 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Gives back the room nothing is in.</summary>
-        public virtual void TrimToSize() => Capacity = _count;
+        public virtual void TrimToSize() => Array.Resize(ref _items, _count);
 
         /// <summary>Walks through the list.</summary>
         /// <returns>The walker.</returns>
@@ -1151,7 +1171,9 @@ namespace OpenCAD2D.Geometry
         /// <summary>Gets how many there are.</summary>
         public virtual int Count => _count;
 
-        /// <summary>Gets or sets how many there is room for.</summary>
+        /// <summary>
+        /// Gets or sets how many there is room for. A room of just Count is not taken, as in AutoCAD 2021: TrimToSize gives that.
+        /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Set below <see cref="Count"/>.</exception>
         public virtual int Capacity
         {
@@ -1163,7 +1185,10 @@ namespace OpenCAD2D.Geometry
                     throw new ArgumentOutOfRangeException(nameof(value));
                 }
 
-                Array.Resize(ref _items, value);
+                if (value > _count)
+                {
+                    Array.Resize(ref _items, value);
+                }
             }
         }
 
@@ -1215,15 +1240,14 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Puts one at a place, moving those from there on.</summary>
-        /// <param name="index">The place, 0 to <see cref="Count"/>.</param>
+        /// <param name="index">The place, 0 to one before <see cref="Count"/>.</param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Anywhere else, at <see cref="Count"/> too: AutoCAD 2021 adds nothing at the end this way.
+        /// </exception>
         /// <param name="value">The point.</param>
         public virtual void Insert(int index, Point2d value)
         {
-            if (index < 0 || index > _count)
-            {
-                throw new ArgumentOutOfRangeException(nameof(index));
-            }
-
+            Inside(index);
             Room(1);
             Array.Copy(_items, index, _items, index + 1, _count - index);
             _items[index] = value;
@@ -1285,7 +1309,7 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Gives back the room nothing is in.</summary>
-        public virtual void TrimToSize() => Capacity = _count;
+        public virtual void TrimToSize() => Array.Resize(ref _items, _count);
 
         /// <summary>Walks through the list.</summary>
         /// <returns>The walker.</returns>
@@ -1374,7 +1398,9 @@ namespace OpenCAD2D.Geometry
         /// <summary>Gets how many there are.</summary>
         public virtual int Count => _count;
 
-        /// <summary>Gets or sets how many there is room for.</summary>
+        /// <summary>
+        /// Gets or sets how many there is room for. A room of just Count is not taken, as in AutoCAD 2021: TrimToSize gives that.
+        /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Set below <see cref="Count"/>.</exception>
         public virtual int Capacity
         {
@@ -1386,7 +1412,10 @@ namespace OpenCAD2D.Geometry
                     throw new ArgumentOutOfRangeException(nameof(value));
                 }
 
-                Array.Resize(ref _items, value);
+                if (value > _count)
+                {
+                    Array.Resize(ref _items, value);
+                }
             }
         }
 
@@ -1438,15 +1467,14 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Puts one at a place, moving those from there on.</summary>
-        /// <param name="index">The place, 0 to <see cref="Count"/>.</param>
+        /// <param name="index">The place, 0 to one before <see cref="Count"/>.</param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Anywhere else, at <see cref="Count"/> too: AutoCAD 2021 adds nothing at the end this way.
+        /// </exception>
         /// <param name="value">The vector.</param>
         public virtual void Insert(int index, Vector2d value)
         {
-            if (index < 0 || index > _count)
-            {
-                throw new ArgumentOutOfRangeException(nameof(index));
-            }
-
+            Inside(index);
             Room(1);
             Array.Copy(_items, index, _items, index + 1, _count - index);
             _items[index] = value;
@@ -1508,7 +1536,7 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Gives back the room nothing is in.</summary>
-        public virtual void TrimToSize() => Capacity = _count;
+        public virtual void TrimToSize() => Array.Resize(ref _items, _count);
 
         /// <summary>Walks through the list.</summary>
         /// <returns>The walker.</returns>
@@ -1597,7 +1625,9 @@ namespace OpenCAD2D.Geometry
         /// <summary>Gets how many there are.</summary>
         public virtual int Count => _count;
 
-        /// <summary>Gets or sets how many there is room for.</summary>
+        /// <summary>
+        /// Gets or sets how many there is room for. A room of just Count is not taken, as in AutoCAD 2021: TrimToSize gives that.
+        /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Set below <see cref="Count"/>.</exception>
         public virtual int Capacity
         {
@@ -1609,7 +1639,10 @@ namespace OpenCAD2D.Geometry
                     throw new ArgumentOutOfRangeException(nameof(value));
                 }
 
-                Array.Resize(ref _items, value);
+                if (value > _count)
+                {
+                    Array.Resize(ref _items, value);
+                }
             }
         }
 
@@ -1661,15 +1694,14 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Puts one at a place, moving those from there on.</summary>
-        /// <param name="index">The place, 0 to <see cref="Count"/>.</param>
+        /// <param name="index">The place, 0 to one before <see cref="Count"/>.</param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Anywhere else, at <see cref="Count"/> too: AutoCAD 2021 adds nothing at the end this way.
+        /// </exception>
         /// <param name="value">The vector.</param>
         public virtual void Insert(int index, Vector3d value)
         {
-            if (index < 0 || index > _count)
-            {
-                throw new ArgumentOutOfRangeException(nameof(index));
-            }
-
+            Inside(index);
             Room(1);
             Array.Copy(_items, index, _items, index + 1, _count - index);
             _items[index] = value;
@@ -1731,7 +1763,7 @@ namespace OpenCAD2D.Geometry
         }
 
         /// <summary>Gives back the room nothing is in.</summary>
-        public virtual void TrimToSize() => Capacity = _count;
+        public virtual void TrimToSize() => Array.Resize(ref _items, _count);
 
         /// <summary>Walks through the list.</summary>
         /// <returns>The walker.</returns>
