@@ -4,6 +4,10 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** A click on a layout tab shows the layout. Since 3.0.0 a click on any tab but Model did nothing: the tab's
+handler let go of the mouse before the button had seen the release, so that the button raised no click (CTAB still
+showed the layout). A tab dragged and dropped back on itself shows its layout too.
+
 **FIXED.** A value of a dimensional constraint changed or typed moves what AutoCAD 2021 moves: the point picked first is
 held and the other line or segment goes with it. A segment of a polyline 100 long given 120 now runs from 0 to 120 (was
 -10 to 110); an arc given another radius keeps its centre (it moved by half the change); of an angle between two segments

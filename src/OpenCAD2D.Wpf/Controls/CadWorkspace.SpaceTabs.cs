@@ -222,16 +222,27 @@ namespace OpenCAD2D.Wpf
             Point pos = e.GetPosition(SpaceTabsControl);
             ClearSpaceTabDrag();
 
-            if (((UIElement)sender).IsMouseCaptured)
+            // A press that became no drag is a click, and the Button's own: it holds the mouse since the press, and a
+            // Button that loses it before the release raises no Click.
+            if (!wasDragging)
             {
-                ((UIElement)sender).ReleaseMouseCapture();
+                return;
             }
 
-            if (wasDragging && _model != null)
+            var button = (FrameworkElement)sender;
+            Point on = e.GetPosition(button);
+            button.ReleaseMouseCapture();
+
+            if (_model != null)
             {
                 e.Handled = true;
 
-                if (ComputeSpaceTabDropTarget(pos.X, out string beforeLayout, out _))
+                // Let go on the tab it was taken from: nothing is moved, so it was a click of a hand that slid.
+                if (new Rect(button.RenderSize).Contains(on))
+                {
+                    _model.ClickSpaceTab(dragged, false, false);
+                }
+                else if (ComputeSpaceTabDropTarget(pos.X, out string beforeLayout, out _))
                 {
                     IReadOnlyList<string> targets = _model.TargetLayoutNames(dragged);
 
