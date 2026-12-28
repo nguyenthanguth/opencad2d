@@ -156,7 +156,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] (int164, C34; from an2, tx3) ActiveX StyleName: of TEXT and MTEXT the name alone, of a dimension drawn in the style, leaders, tables, tolerances too.
     - [x] (from ft2) .ttc faces (int151 G10), Wansung maps and .VnArialH (struck, int151 T1: AutoCAD takes another font too)
     - [x] (from wt1, done before V2) CadImageCache.Decoded holds its canvas weakly (CanvasPictureListenerTests); the viewer listens to no static event (V2).
-    - [ ] (running, C44; from dr2) dimensions: 1 138 of 5 000 pictures after random sequences unlike AutoCAD's (1 802 before int166): arc length, jogged, radius and diameter under grips; DIMSAH after DIMTEDIT, short ones with DIMSD. (int166, C32 did: definition points, DIMJUST of angles, ties to 3D polylines through BREAK, BLOCK, WBLOCK and paste)
+    - [ ] (running, C48; from dr2) dimensions: 877 of 5 000 pictures after random sequences unlike AutoCAD's: DIMTEDIT of arc lengths, jogs and radii, STRETCH of a jog, DIMSAH after DIMTEDIT, ties of PEDIT Spline. (int166, int167, C32 and C44 did: definition points, DIMJUST of angles and arc lengths, grips of jogs and radii, DIMROTATED; 1 802 before)
     - [x] (from et1) the folder picker of ETRANSMIT and two runs into one folder (struck, int151 R2 and C1: done in int136)
     - [x] (from pf1) guessed text boxes, Off layers in extents and plots, tilted, low and tracked texts (done, int149 A3, int151 E1, T1)
     - [x] (from rw1) closing span of a control-vertex spline (int161, C20)
@@ -277,6 +277,8 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
     - [x] (from int151) drawings and scripts: UNDO of LASTANGLE as AutoCAD (int159, C12). (int157 C7 did: PASTECLIP at an ELEVATION; int155 C6: SAVEALL ends no waiting command; a sheet set that saves a modified open drawing stays, AutoCAD's help says nothing of it)
     - [ ] (open, from int151) snaps and selection: tracking under a one-shot snap (F1-08), window or crossing by direction or winding (F1-04); both need AutoCAD's window.
     - [x] (from int151) Express Tools left out (done, int157 C9)
+    - [x] (int167, 2026-12-28) C43: groups found by a map (500 ssget 726 -> 19 ms), stops of two Remote clients, MCP attached to the app shows its percent and
+          stops its work, MINSERT by LISP, snaps of tilted polylines, edits of a DXF with no tables counted. C44: dimensions as in the line above. x
     - [x] (int166, 2026-12-28) C32: definition points of dimensions under grips, DIMJUST of angles, ties to 3D polylines. C40: constraints as in the line above.
           C41: a LEADER follows its note, a Discard without the entities read, words of undo steps. Library G39 and G40 (GeometryHelper main 42a71b71: thin
           overlaps of regions, self-crossings of splines, own names with `|` in every setter, annotative leaders scale by scale). F3INT166: Unit 32,692 of
