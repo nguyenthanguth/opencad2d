@@ -14,6 +14,7 @@ follows the prompt on its line (`Specify first point: PA: 30,1`).
 
 **FIXED.** The lines of a SCRIPT a routine runs answer the get functions, `entsel`, `ssget` and `PAUSE` that follow it,
 where the user was asked. A table beside the drawing is listed by -PLOT's `?` and the Plot dialog.
+A second SCRIPT the routine runs takes the place of the first, as in AutoCAD: its lines answer what is asked next.
 
 **NEW.** `entmake` and `entmakex` make a LAYOUT, a VISUALSTYLE, an IDBUFFER and a LAYER_FILTER, which gave `nil`.
 

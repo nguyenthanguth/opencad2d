@@ -689,6 +689,7 @@ Command: nil
 
 The lines of a SCRIPT that `command` runs answer the questions the routine asks after it (`getpoint` and the other get
 functions, `entsel`, `ssget`, `read-line`, a `PAUSE`); a line the prompt refuses stops the script and the user answers.
+A second SCRIPT the routine runs takes the place of the first: its lines answer what is asked next.
 The lines left are read once the routine is done, and until then CMDACTIVE has 4 in it.
 
 As AutoCAD 2021, `command` is taken by its name alone: `apply` and `mapcar` take `'command`, and a lambda or a function

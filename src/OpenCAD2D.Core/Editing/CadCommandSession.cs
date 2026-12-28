@@ -4321,7 +4321,16 @@ namespace OpenCAD2D
                     }
 
                     _pausedScript = paused.Count > 0 ? paused : null;
+                    _script = null;
                     return;
+                }
+
+                // A SCRIPT a routine of the line ran waits still, the routine asking or done: it takes the place of this one
+                // at once, and its lines answer (AutoCAD 2021, c56).
+                if (_script != null)
+                {
+                    _scriptNext = _script;
+                    _script = null;
                 }
 
                 // A SCRIPT or RSCRIPT inside this script took its place: what is left of it is not read.

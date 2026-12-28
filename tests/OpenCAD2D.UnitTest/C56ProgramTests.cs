@@ -305,6 +305,54 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("(T 1)", text);
         }
 
+        [Theory]
+        // AutoCAD 2021 (c56 review): a second SCRIPT takes the place of the one that runs, and its lines answer what the
+        // routine asks then; nothing of it waits for a later command, and the lines of the first are dropped.
+        [InlineData(
+            "9,9\n",
+            "6,6\n",
+            "(progn (command \"_.SCRIPT\" \"$A\") (setq p (getpoint \"P: \")) (command \"_.SCRIPT\" \"$B\") (setq q (getpoint \"Q: \"))(prin1 (list p q))(princ))",
+            "((9.0 9.0 0.0) (6.0 6.0 0.0))"
+        )]
+        [InlineData(
+            "(c:zz)\n8,8\n",
+            "6,6\n",
+            "(progn (defun c:zz () (command \"_.SCRIPT\" \"$B\") (prin1 (getpoint \"Z: \"))(princ)) (command \"_.SCRIPT\" \"$A\"))",
+            "(6.0 6.0 0.0)"
+        )]
+        [InlineData(
+            "(command \"_.SCRIPT\" \"$B\")\n8,8\n",
+            "(princ \"SECOND\")\n",
+            "(command \"_.SCRIPT\" \"$A\")",
+            "SECOND"
+        )]
+        public void ASecondScriptTakesThePlaceOfTheFirst(string first, string second, string form, string expected)
+        {
+            string stem = Path.Combine(Path.GetTempPath(), "c56-" + Guid.NewGuid().ToString("N"));
+            string a = stem + "a.scr";
+            string b = stem + "b.scr";
+            File.WriteAllText(a, first.Replace("$B", b.Replace('\\', '/')));
+            File.WriteAllText(b, second);
+
+            try
+            {
+                CadCommandSession session = Session(Blank());
+                session.Feed("(setvar \"FILEDIA\" 0)");
+                session.Feed(form.Replace("$A", a.Replace('\\', '/')).Replace("$B", b.Replace('\\', '/')));
+                string text = string.Join("\n", session.History);
+
+                Assert.Contains(expected, text);
+                Assert.DoesNotContain("Unknown command \"8,8\"", text);
+                Assert.False(session.IsScriptPending);
+                Assert.False(session.IsLispWaiting);
+            }
+            finally
+            {
+                File.Delete(a);
+                File.Delete(b);
+            }
+        }
+
         [Fact]
         public void CmdactiveSaysAScriptWaits()
         {
