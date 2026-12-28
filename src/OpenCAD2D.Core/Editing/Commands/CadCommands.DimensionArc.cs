@@ -540,8 +540,6 @@ namespace OpenCAD2D
 
             GeoPoint2 center = P2(dimension.CenterPoint);
             double around = Math.Atan2(at.Y - center.Y, at.X - center.X);
-            // Words on the very middle of the arc are not nearer its first end: the arc point goes a third of the way.
-            bool first = ApartRoundTheCircle(around, start) < ApartRoundTheCircle(around, start + sweep) - 1E-9;
             GeoPoint2[] ends = ArcLengthEnds(
                 center,
                 radius,
@@ -550,6 +548,7 @@ namespace OpenCAD2D
                 new[] { P2(dimension.XLine1Point), P2(dimension.XLine2Point) }
             );
             double size = through ? (at - center).Length : (P2(dimension.ArcPoint) - center).Length;
+            bool first = NearerFirstEnd(center, radius, start, sweep, size, ends, around);
             GeoVector2 old = P2(dimension.ArcPoint) - center;
 
             // Moved in along the middle of the arc, the dimension's arc runs not through the point but as far from the centre as
@@ -569,6 +568,42 @@ namespace OpenCAD2D
 
             ArcLengthPlace(center, radius, start, sweep, size, first, out GeoPoint2 arcPoint, ends);
             return P3(arcPoint);
+        }
+
+        /// <summary>
+        /// Whether words standing at an angle from the centre of the arc measured are nearer the first end of the drawn arc than
+        /// its second, as AutoCAD 2021 chooses two thirds or a third for the arc point of words put by hand. The ends are those
+        /// of the dimension's own arc, where the extension lines meet it: below 90 degrees, with the two origins 27 and 29 from
+        /// the centre at 1.5 and 88.6 degrees and the arc 38 out, they stand at 15.8 and 76.3 degrees, and words at 45.9 degrees
+        /// are nearer the first (the middle of the arc measured, 45.1, would have them nearer the second). Words on the very
+        /// middle are not nearer the first.
+        /// </summary>
+        private static bool NearerFirstEnd(
+            GeoPoint2 center,
+            double radius,
+            double start,
+            double sweep,
+            double distance,
+            GeoPoint2[] ends,
+            double around
+        )
+        {
+            double from = start;
+            double turn = sweep;
+
+            if (sweep < RadialFrom)
+            {
+                GeoVector2 bisector = Heading(start + sweep / 2.0);
+                GeoPoint2 middle = distance >= radius ? center : center + bisector * (distance - radius);
+                double size = Math.Max(distance, radius);
+                GeoPoint2 first = AlongTo(ends[0], bisector, middle, size);
+                GeoPoint2 second = AlongTo(ends[1], bisector, middle, size);
+                from = Math.Atan2(first.Y - middle.Y, first.X - middle.X);
+                turn = Turned(Math.Atan2(second.Y - middle.Y, second.X - middle.X) - from);
+                turn = turn <= 1E-12 ? sweep : turn;
+            }
+
+            return ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, from + turn) - 1E-9;
         }
 
         /// <summary>Where a line from a point along a way meets a circle, the nearer of the two; the point itself where it misses.</summary>
@@ -675,7 +710,9 @@ namespace OpenCAD2D
                 true,
                 symbol == 1 ? 0.3 * tall : 0.0,
                 nearerThanMeasured: distance < (radial ? Math.Min(radius, (ends[1] - center).Length) : radius),
-                turnsAbout: center
+                turnsAbout: center,
+                // Words that follow the arc turn with the bisector, whatever the middle of the drawn arc.
+                wordsLean: radial ? 0.0 : Math.IEEERemainder(start + sweep / 2.0 - (from + turn / 2.0), 2.0 * Math.PI)
             );
 
             if (picture == null)
@@ -1066,12 +1103,13 @@ namespace OpenCAD2D
                 // 1E-6 of the arc length) absorbs the round-off of that placement.
                 bool? placedFirst = null;
 
-                // Words placed by hand: two thirds where they stand nearer the first end than the second.
-                if (placed.HasValue)
+                // Words placed by hand: two thirds where they stand nearer the first end than the second. So are the words of
+                // an arc whose ends stand at different distances: turned with the bisector, they stand off its middle.
+                if (placed.HasValue || Math.Abs((ends[0] - center).Length - (ends[1] - center).Length) > 1E-9)
                 {
-                    double around = Math.Atan2(placed.Value.Y - center.Y, placed.Value.X - center.X);
-                    placedFirst =
-                        ApartRoundTheCircle(around, start) < ApartRoundTheCircle(around, start + sweep) - 1E-9;
+                    GeoPoint2 stand = placed ?? P2(words.Location);
+                    double around = Math.Atan2(stand.Y - center.Y, stand.X - center.X);
+                    placedFirst = NearerFirstEnd(center, radius, start, sweep, distance, ends, around);
                 }
 
                 ArcFits.Add(

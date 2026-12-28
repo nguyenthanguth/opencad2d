@@ -1927,6 +1927,10 @@ namespace OpenCAD2D
         /// beside the ray DIMJUST names by what they take of the chord, and <paramref name="wordsFirst"/> says whether they stand
         /// nearer the first end than the middle of the arc, where AutoCAD 2021 writes its arc point two thirds of the way round, not a
         /// third. <paramref name="over"/> is the room the arc symbol takes above the words (DIMARCSYM 1), added to their height.
+        /// <paramref name="wordsLean"/> turns words that follow the arc by so much from the tangent where they stand: an arc length
+        /// below 90 degrees with its two ends at different distances from the centre draws its arc between extension lines that
+        /// run along the bisector, and AutoCAD 2021 turns the words with the bisector, not with the drawn arc's middle (ends 22
+        /// and 17 from the centre at 131 and 181 degrees: words standing at 154.6 degrees round are turned as at 156.3).
         /// </summary>
         /// <remarks>
         /// Words with a text angle are fitted and led out as level ones are, then turned by it. Words put by hand leave the
@@ -1956,7 +1960,8 @@ namespace OpenCAD2D
             double over = 0.0,
             double? twoLines = null,
             bool nearerThanMeasured = false,
-            GeoPoint2? turnsAbout = null
+            GeoPoint2? turnsAbout = null,
+            double wordsLean = 0.0
         )
         {
             wordsFirst = false;
@@ -2407,7 +2412,7 @@ namespace OpenCAD2D
             {
                 at = placed.Value;
                 double toward = Math.Atan2(at.Y - vertex.Y, at.X - vertex.X);
-                textAngle = Readable(toward + Math.PI / 2.0);
+                textAngle = Readable(toward + wordsLean + Math.PI / 2.0);
 
                 // Free words (DIMTMOVE 2) stand level where DIMTIH keeps them so, outside the arc too, as AutoCAD 2021 writes
                 // them after DIMTEDIT; else they turn about the vertex, an arc length's about the centre of the arc measured.
@@ -2695,15 +2700,15 @@ namespace OpenCAD2D
                     : middle;
                 textTheta = theta;
                 wordsFirst = theta < middle - 1E-9;
-                double tangent = Readable(theta + Math.PI / 2.0);
+                double tangent = Readable(theta + wordsLean + Math.PI / 2.0);
 
                 if (style.Dimjust == 1 || style.Dimjust == 2)
                 {
                     // Words by a ray read the way those in the middle of the arc would, whichever way their own tangent points:
                     // "3.6652" aligned by the second ray of an arc of 3 from 135 to 205 degrees, its tangent there at 276 degrees,
                     // is turned to 96 by AutoCAD 2021, as the middle's at 260 is turned to 80.
-                    double own = theta + Math.PI / 2.0;
-                    double across = middle + Math.PI / 2.0;
+                    double own = theta + wordsLean + Math.PI / 2.0;
+                    double across = middle + wordsLean + Math.PI / 2.0;
                     tangent =
                         Math.Atan2(Math.Sin(own), Math.Cos(own))
                         + (Math.Cos(Readable(across) - across) < 0.0 ? Math.PI : 0.0);
@@ -2805,7 +2810,7 @@ namespace OpenCAD2D
                 // Such words stay in the middle of the arc, and AutoCAD 2021 writes its arc point a third of the way round.
                 GeoVector2 outward = Heading(middle);
                 overArc = true;
-                textAngle = Readable(middle + Math.PI / 2.0);
+                textAngle = Readable(middle + wordsLean + Math.PI / 2.0);
                 bool towardVertex = Dot(new GeoVector2(-Math.Sin(textAngle), Math.Cos(textAngle)), outward) < 0.0;
                 double farthest = 0.0;
 
@@ -2927,8 +2932,9 @@ namespace OpenCAD2D
                     : new GeoVector2(Math.Sin(end), -Math.Cos(end));
 
                 // Turned along the arc there, read the way words in the middle of the arc would read.
-                double across = middle - Math.PI / 2.0;
-                double tangent = end - Math.PI / 2.0 + (Math.Cos(Readable(across) - across) < 0.0 ? Math.PI : 0.0);
+                double across = middle + wordsLean - Math.PI / 2.0;
+                double tangent =
+                    end + wordsLean - Math.PI / 2.0 + (Math.Cos(Readable(across) - across) < 0.0 ? Math.PI : 0.0);
                 var up = new GeoVector2(-Math.Sin(tangent), Math.Cos(tangent));
                 // Turned words led out level stand on their landing whatever DIMTAD says, as AutoCAD 2021 draws them.
                 bool on = round.On(false) || turned.HasValue;

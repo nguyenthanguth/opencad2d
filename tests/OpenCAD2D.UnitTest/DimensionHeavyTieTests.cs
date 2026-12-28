@@ -140,6 +140,70 @@ namespace OpenCAD2D.UnitTest
             Points(session, dimension, a.X + 1, a.Y + 2, b.X + 1, b.Y + 2);
         }
 
+        private static int Ties(CadCommandSession session, string handle) =>
+            Entity<DxfAlignedDimension>(session.Document, handle).DimAssoc?.PointReferences.Count ?? 0;
+
+        private static DxfPolyline2d Polyline(CadCommandSession session, double x, double y) =>
+            session
+                .Document.ModelSpace.Block.OfType<DxfPolyline2d>()
+                .Single(p =>
+                    !p.IsErased
+                    && p.Any(v =>
+                        Math.Abs(p.VertexPosition(v).X - x) < 1E-3 && Math.Abs(p.VertexPosition(v).Y - y) < 1E-3
+                    )
+                );
+
+        [Fact]
+        public void BreakAtAPoint_KeepsTheTiesOfTheSegmentsLeftWhole()
+        {
+            (CadCommandSession session, string polyline) = Start();
+            string dimension = Tied(session, polyline, 0, 1);
+            string other = Tied(session, polyline, 1, 2);
+
+            Run(session, "BREAK", new[] { polyline }, "F", P(35, 20), "@");
+
+            // The second segment is cut: its end at (50,10) is tied no more; the first and third are whole.
+            Assert.Equal(1, Ties(session, dimension));
+            Assert.Equal(1, Ties(session, other));
+            Points(session, dimension, 20, 30, 50, 10);
+            Move(session, Polyline(session, 0, 0).Handle, 1, 2);
+            Points(session, dimension, 21, 32, 50, 10);
+            Move(session, Polyline(session, 90, 0).Handle, 0, 5);
+            Points(session, other, 50, 10, 70, 45);
+        }
+
+        [Fact]
+        public void TrimOfTheStart_KeepsTheTieAtTheEndOfTheCutSegment()
+        {
+            (CadCommandSession session, string polyline) = Start();
+            string dimension = Tied(session, polyline, 1, 2);
+            Run(session, "LINE", P(30, -5), P(30, 45), Enter);
+            string edge = session.Document.ModelSpace.Block.OfType<DxfLine>().Last(l => !l.IsErased).Handle;
+
+            Run(session, "TRIM", "O", "S", "T", new[] { edge }, Enter, P(5, 7.5), Enter);
+
+            // The segment to (50,10) is cut and its vertex goes with what is left of it: its end stays tied.
+            Assert.Equal(2, Ties(session, dimension));
+            Move(session, Polyline(session, 90, 0).Handle, 0, 5);
+            Points(session, dimension, 50, 15, 70, 45);
+        }
+
+        [Fact]
+        public void JoinOfALineToThePolyline_KeepsEveryTie()
+        {
+            (CadCommandSession session, string polyline) = Start();
+            string dimension = Tied(session, polyline, 0, 1);
+            Run(session, "LINE", P(-10, -10), P(0, 0), Enter);
+            string line = session.Document.ModelSpace.Block.OfType<DxfLine>().Last(l => !l.IsErased).Handle;
+
+            Run(session, "JOIN", new[] { polyline }, Enter, new[] { line }, Enter);
+
+            Assert.Equal(2, Ties(session, dimension));
+            Move(session, Polyline(session, 90, 0).Handle, 1, 2);
+            Points(session, dimension, 21, 32, 51, 12);
+            AssertReopens(session.Document);
+        }
+
         [Fact]
         public void CopyOfThePolylineAndItsDimension_TiesTheCopyToTheCopy()
         {

@@ -4,6 +4,18 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Arc length dimensions whose ends stand at different distances from the centre (after STRETCH or a grip) turn
+their words with the bisector of the ends, and count the third and two thirds of their arc point by where the extension
+lines meet the dimension's arc, as AutoCAD 2021.
+
+**FIXED.** Jogged radius dimensions after grips, as AutoCAD 2021: the grip of the drawn centre (and STRETCH of it) brings
+the words to the radius a tenth of the way to the jog's end; the grip of the chord point does so for words off the line
+and default words too; words put clear of the line under DIMTAD 0 no longer break it; and DIMJOGGED under DIMTMOVE 1 or
+2 leaves words where they are put.
+
+**FIXED.** BREAK, TRIM and JOIN of a POLYLINE drawn as one (PLINETYPE 0) dropped every dimension tie to it; ties of the
+segments left whole are kept, as AutoCAD 2021.
+
 ## 6.0.0 (2026-12-29)
 
 A major version for the changes that break, marked **BREAKING.** below. Needs GeometryHelper 15.1.0.

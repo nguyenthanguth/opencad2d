@@ -3456,11 +3456,20 @@ namespace OpenCAD2D
                 return;
             }
 
+            // A POLYLINE drawn as one is given new vertices: the ties that name the old ones are made again on them.
+            List<CadDimAssociation.BrokenTie> ties = seed is DxfPolyline2d heavy
+                ? CadDimAssociation.CaptureHeavyTies(space.Block, heavy)
+                : null;
             IReadOnlyList<int> taken = seed.JoinEntities(others);
 
             if (taken.Count == 0)
             {
                 return;
+            }
+
+            if (ties != null && ties.Count > 0)
+            {
+                CadDimAssociation.TieHeavyPieces(s.Document, new[] { (DxfPolyline2d)seed }, ties);
             }
 
             joinedAll.Add(seed.Handle);
@@ -4389,6 +4398,10 @@ namespace OpenCAD2D
                     how == "Break" && target is DxfPolyline3d path
                         ? CadDimAssociation.CaptureBreakTies(space.Block, path)
                         : null;
+                List<CadDimAssociation.BrokenTie> heavyTies =
+                    (how == "Break" || how == "Trim") && target is DxfPolyline2d heavy
+                        ? CadDimAssociation.CaptureHeavyTies(space.Block, heavy)
+                        : null;
 
                 CadDrawPlaces places = c.Places
                     ?? new CadDrawPlaces(space, CadDrawPlaces.Inherits(c.Session), once: true);
@@ -4463,6 +4476,11 @@ namespace OpenCAD2D
                 if (breakEnds != null)
                 {
                     CadDimAssociation.TransferBreakEnds(s.Document, keptFirst, addedPieces, breakEnds);
+                }
+
+                if (heavyTies != null && heavyTies.Count > 0)
+                {
+                    CadDimAssociation.TieHeavyPieces(s.Document, kept.OfType<DxfPolyline2d>().ToList(), heavyTies);
                 }
 
                 if (ties != null && ties.Count > 0)

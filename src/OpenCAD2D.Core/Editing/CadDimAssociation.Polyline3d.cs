@@ -375,6 +375,162 @@ namespace OpenCAD2D
 
         private static bool Same(GeoPoint3 a, GeoPoint3 b) => Distance(a, b) <= Tolerance.Default.EqualPoint;
 
+        /// <summary>
+        /// The ties of the dimensions of a space to a POLYLINE drawn as one, before BREAK, TRIM or JOIN gives it other
+        /// vertices: each with the point its dimension holds and the segment its vertex starts.
+        /// </summary>
+        internal static List<BrokenTie> CaptureHeavyTies(DxfBlockTableRecord space, DxfPolyline2d heavy)
+        {
+            var ties = new List<BrokenTie>();
+
+            // A splined or fitted one is left as it was: AutoCAD 2021 numbers its vertices by another rule.
+            // A tie makes a reactor of what it names: with none there is nothing to look for in the space.
+            if (
+                heavy.PolyType != DxfPoly2dType.SimplePoly
+                || (!heavy.GetPersistentReactorIds().Any() && !heavy.Any(v => v.GetPersistentReactorIds().Any()))
+            )
+            {
+                return ties;
+            }
+
+            foreach (DxfDimension dimension in space.OfType<DxfDimension>())
+            {
+                if (dimension.IsErased || dimension.DimAssoc == null)
+                {
+                    continue;
+                }
+
+                IReadOnlyList<DxfOsnapPointRef> references = dimension.DimAssoc.PointReferences;
+
+                for (int i = 0; i < references.Count; i++)
+                {
+                    DxfOsnapPointRef reference = references[i];
+
+                    if (
+                        reference.PathHandles.Count != 1
+                        || !DxfDatabase.SameHandle(reference.PathHandles[0], heavy.Handle)
+                        || PointOf(dimension, reference.PointIndex) is not GeoPoint3 point
+                        || !(VertexSegment(heavy, reference.ObjectHandle, reference.GsMarker) is DxfPolyline segment)
+                    )
+                    {
+                        continue;
+                    }
+
+                    ties.Add(
+                        new BrokenTie
+                        {
+                            Dimension = dimension.Handle,
+                            Index = i,
+                            Point = point,
+                            From = segment.GetPoint3dAt(segment.NumberOfVertices - 2),
+                            To = segment.GetPoint3dAt(segment.NumberOfVertices - 1),
+                        }
+                    );
+                }
+            }
+
+            return ties;
+        }
+
+        /// <summary>
+        /// Ties the dimensions to the POLYLINEs drawn as one that BREAK, TRIM or JOIN left, as AutoCAD 2021 does: a point
+        /// stays tied where the segment it named is whole. A point on one end of a segment that was cut stays tied where that
+        /// end is left and the other end is a vertex of no piece (the segment's vertex goes with what is left of it), else it
+        /// is tied no more. The points are left where they are. Of a polyline through (0,0), (20,30), (50,10), ...: broken at
+        /// (35,20), the point at (50,10) is tied no more, since (20,30) still starts the other piece's cut segment; with the
+        /// first two vertices trimmed off to there, it stays.
+        /// </summary>
+        internal static void TieHeavyPieces(
+            CadDocument document,
+            IReadOnlyList<DxfPolyline2d> pieces,
+            IReadOnlyList<BrokenTie> ties
+        )
+        {
+            var segments = new List<(DxfPolyline2d Path, string Vertex, int Marker, GeoPoint3 A, GeoPoint3 B)>();
+
+            foreach (DxfPolyline2d piece in pieces)
+            {
+                int marker = 0;
+
+                foreach (DxfVertex2d vertex in piece)
+                {
+                    marker++;
+
+                    if (VertexSegment(piece, vertex.Handle, 1) is DxfPolyline segment)
+                    {
+                        segments.Add((piece, vertex.Handle, marker, segment.GetPoint3dAt(0), segment.GetPoint3dAt(1)));
+                    }
+                }
+            }
+
+            bool IsVertex(GeoPoint3 at) => pieces.Any(p => p.Any(v => Same(p.VertexPosition(v), at)));
+
+            foreach (IGrouping<string, BrokenTie> one in ties.GroupBy(t => t.Dimension))
+            {
+                if (!(document.FindEntity(one.Key) is DxfDimension dimension))
+                {
+                    continue;
+                }
+
+                var references = new List<DxfOsnapPointRef>(
+                    dimension.DimAssoc?.PointReferences ?? Array.Empty<DxfOsnapPointRef>()
+                );
+                var made = new List<DxfOsnapPointRef>();
+
+                for (int i = 0; i < references.Count; i++)
+                {
+                    BrokenTie tie = one.FirstOrDefault(t => t.Index == i);
+                    DxfOsnapPointRef reference = references[i];
+
+                    if (tie == null)
+                    {
+                        made.Add(reference);
+                        continue;
+                    }
+
+                    double share = reference.NearParameter;
+                    int found = segments.FindIndex(s => Same(s.A, tie.From) && Same(s.B, tie.To));
+
+                    if (found < 0)
+                    {
+                        found = segments.FindIndex(s => Same(s.A, tie.To) && Same(s.B, tie.From));
+                        share = found < 0 ? share : 1.0 - share;
+                    }
+
+                    if (found < 0 && Same(tie.Point, tie.To) && !IsVertex(tie.From))
+                    {
+                        found = segments.FindIndex(s => Same(s.B, tie.Point));
+                    }
+
+                    if (found < 0 && Same(tie.Point, tie.From) && !IsVertex(tie.To))
+                    {
+                        found = segments.FindIndex(s => Same(s.A, tie.Point));
+                    }
+
+                    if (found < 0)
+                    {
+                        continue;
+                    }
+
+                    var at = segments[found];
+                    DxfOsnapPointRef onto = OnVertex(
+                        reference.PointIndex,
+                        reference.OsnapType,
+                        at.Path.Handle,
+                        at.Vertex,
+                        at.Marker,
+                        share,
+                        tie.Point
+                    );
+                    made.Add(
+                        reference.LastPointReference != null ? WithLast(onto, reference.LastPointReference, null) : onto
+                    );
+                }
+
+                SetAssoc(dimension, made);
+            }
+        }
+
         /// <summary>A reference to the segment a vertex of a 3D polyline starts.</summary>
         private static DxfOsnapPointRef OnVertex(
             int pointIndex,

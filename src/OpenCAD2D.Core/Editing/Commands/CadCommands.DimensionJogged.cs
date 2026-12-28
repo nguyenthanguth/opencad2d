@@ -248,6 +248,7 @@ namespace OpenCAD2D
                 gap,
                 width,
                 style.Dimtad,
+                style.Dimtmove,
                 style.Dimtih,
                 tall,
                 c.Session.Tolerance.EqualPoint,
@@ -327,6 +328,7 @@ namespace OpenCAD2D
             double gap,
             double width,
             int tad,
+            int tmove,
             bool levelWords,
             double height,
             double tolerance,
@@ -395,7 +397,9 @@ namespace OpenCAD2D
 
             // Words whose box reaches back over the jog's end and out past the rim stand half way between that end and the
             // arrowhead: "R21.12" put 16.9 out of a circle of 21.12, the jog's end 11.09 out, stands 14.85 out, where one put
-            // 17.25 out, clear of the jog's end, or 14.78 out, short of the rim, stays.
+            // 17.25 out, clear of the jog's end, or 14.78 out, short of the rim, stays. Only under DIMTMOVE 0: under 1 and 2
+            // AutoCAD 2021 leaves them where they were put.
+            if (tmove == 0)
             {
                 bool level = levelWords && Math.Abs(u.Y) > 1E-9;
                 double reach = level ? Chord(width, height, gap, -Math.Atan2(u.Y, u.X)) : width / 2.0 + gap;
@@ -607,8 +611,15 @@ namespace OpenCAD2D
                         || (loose && offLine <= 1E-6);
             GeoPoint2 wordsAt = at;
             GeoPoint2 tick2 = back;
+            // Words put by hand on a line of DIMTAD 0 whose box, grown by the gap, does not reach it leave it whole, as AutoCAD
+            // 2021 draws them: words 2.5 high put 7 off the radius stand there with the radius unbroken.
+            double reach = across
+                ? (width / 2.0 + gap) * Math.Abs(Math.Sin(wordsAngle - Math.Atan2(u.Y, u.X)))
+                    + (height / 2.0 + gap) * Math.Abs(Math.Cos(wordsAngle - Math.Atan2(u.Y, u.X)))
+                : height / 2.0 + gap;
+            bool clear = onLine && free && !loose && offLine > reach + 1E-6;
 
-            if (onLine)
+            if (onLine && !clear)
             {
                 double along = Dot(at - center, u);
                 // Words across the line take out of it what runs through their box grown by the gap.
@@ -693,7 +704,7 @@ namespace OpenCAD2D
                     KeepStub(run, back, arrowBack, arrow);
                 }
             }
-            else if (!loose)
+            else if (!loose && !clear)
             {
                 var reads = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
                 var above = new GeoVector2(-reads.Y, reads.X);
@@ -846,9 +857,9 @@ namespace OpenCAD2D
         /// the words with it; the centre drawn (1) moves; the jog (2) goes where it is dragged; the words (3) move and the radius
         /// turns through them. The jog is then put back half way between the radius and its parallel, as DIMJOGGED puts it.
         /// Under the chord point and the words the jog stays as far along from half the centre drawn as it was. A grip
-        /// (<paramref name="grip"/>, not STRETCH) of the chord point brings words placed by hand a tenth of the way to the jog's
-        /// end on the radius: words 29.109 out past a jog ending 15.799 out go to 27.778. The words' grip dragged outside the
-        /// circle changes nothing, as in AutoCAD 2021: of a radius of 31.99, a drag to 41.1 from the centre.
+        /// (<paramref name="grip"/>, which STRETCH moving the point is too) of the chord point or of the drawn centre brings the
+        /// words a tenth of the way to the jog's end on the radius (<see cref="SettleJoggedWords"/>). The words' grip dragged
+        /// outside the circle changes nothing, as in AutoCAD 2021: of a radius of 31.99, a drag to 41.1 from the centre.
         /// </summary>
         internal static void MoveJogged(DxfRadialDimensionLarge jogged, int gripIndex, GeoPoint2 to, bool grip = false)
         {
@@ -878,14 +889,14 @@ namespace OpenCAD2D
                     GeoVector2 delta0 = to - center;
                     GeoVector2 turned = delta0.Length > 1E-12 ? delta0 / delta0.Length : u;
                     double turn = Math.Atan2(turned.Y, turned.X) - Math.Atan2(u.Y, u.X);
-                    GeoVector2 out0 = words - center;
-
-                    if (grip && !jogged.UsingDefaultTextPosition)
+                    // A grip brings the words towards the jog first, by the radius as it lies before the turn.
+                    if (grip)
                     {
-                        // The jog's end on the radius, away from the rim.
-                        double end = along - JogReach(off * 2.0, jogged.GetDimstyleData().Dimjogang);
-                        out0 -= u * ((Dot(out0, u) - end) * (1.0 - CadGrips.GripReach));
+                        SettleJoggedWords(jogged, keepSide: true);
+                        words = P2(jogged.TextPosition);
                     }
+
+                    GeoVector2 out0 = words - center;
 
                     words =
                         center
@@ -941,6 +952,49 @@ namespace OpenCAD2D
             }
 
             jogged.TextPosition = new GeoPoint3(words.X, words.Y, jogged.TextPosition.Z);
+
+            if (grip && gripIndex == 1)
+            {
+                SettleJoggedWords(jogged);
+            }
+        }
+
+        /// <summary>
+        /// Puts the words of a jogged radius where AutoCAD 2021 puts them once its drawn centre or its chord point was moved by
+        /// a grip or by STRETCH, whatever DIMTMOVE says and whether they were put by hand or not: on the radius, a tenth of the
+        /// way to the jog's end on it (the end away from the rim) as measured from where they stood. The drawn centre moved is
+        /// measured by the jog where it now is; the chord point, before the radius turns. A radius of 30 with the jog ending
+        /// 13.37 from the chord point and words 7.98 from it has them at 8.52; words put 16.7 from it, off the radius by 5.2,
+        /// go to 8.48 (13.37 less 0.9 times their distance of 5.42 from the jog's end). Words past the jog's end come back to
+        /// the chord point's side of it under the drawn centre's grip, and stay past it under the chord point's
+        /// (<paramref name="keepSide"/>): 17 from the chord point and the jog ending 14.6 from it, they go to 16.76.
+        /// </summary>
+        internal static void SettleJoggedWords(DxfRadialDimensionLarge jogged, bool keepSide = false)
+        {
+            GeoPoint2 center = P2(jogged.Center);
+            GeoPoint2 chord = P2(jogged.ChordPoint);
+            double radius = (chord - center).Length;
+
+            if (radius <= 1E-12)
+            {
+                return;
+            }
+
+            GeoVector2 u = (chord - center) / radius;
+            var across = new GeoVector2(-u.Y, u.X);
+            GeoPoint2 words = P2(jogged.TextPosition);
+
+            // Words at their default place are recorded where they stand, off the radius for DIMTAD 1 and 4.
+            if (jogged.UsingDefaultTextPosition)
+            {
+                words = center + u * Dot(words - center, u);
+            }
+
+            GeoPoint2 jog = P2(jogged.JogPoint);
+            double end = Dot(jog - center, u) - JogReach(2.0 * Dot(jog - center, across), ShownStyle(jogged).Dimjogang);
+            double way = keepSide && Dot(words - center, u) < end ? -1.0 : 1.0;
+            GeoPoint2 at = center + u * (end + way * CadGrips.GripReach * (words - (center + u * end)).Length);
+            jogged.TextPosition = new GeoPoint3(at.X, at.Y, jogged.TextPosition.Z);
         }
     }
 }
