@@ -540,6 +540,19 @@ that MOVE takes it along as in AutoCAD; `entget` and a save then show the
 flag, which AutoCAD leaves out. A drawing of 5 000 such linear dimensions opens in about 2.5 s on .NET Framework 4.8 and 1.2 s on .NET 10, against
 0.45 s and 0.3 s with their pictures.
 
+A network share that no longer answers is not waited for the 20 seconds or so Windows takes to give up. The server is
+asked on a thread of its own: a menu or a dialog waits half a second for it, a command that reads a file 3 seconds, and
+what lies on it then counts as absent, said as "The server \\\\plans\\drawings has not answered yet." This goes for QNEW's
+and NEW's template, -LINETYPE Load, plot style tables, GETFILED's starting folder, files dropped on APPLOAD, external
+references, sheet sets and their drawings, the list of a drawing's folder, typed SAVE, SAVEAS and QSAVE, opening a
+drawing, a drawing dropped on the window and the folders of hatch patterns. While the server is silent no second
+question is sent; a server that answers, however late, is asked again after 10 seconds.
+
+A plot whose plot style table is not read for this says so and what it uses instead (another table of the name, the
+built-in one, the one beside the drawing, or none): on the command line, in the Plot dialog, in PUBLISH's report and as
+`warning` of each page a plot by Remote, MCP or Python answers. It says so too where the plot style folder has no table
+of the name and the drawing's folder, where one may lie, has not answered.
+
 ## Drawings in use and read-only drawings
 
 A drawing open in the app's window is held as AutoCAD 2021 holds one: others may read the file but not write it, and
@@ -612,6 +625,7 @@ greys the bar, and the panel goes when the work has ended, after half a second a
 | Work | Esc leaves |
 |---|---|
 | OVERKILL, PURGE, DATAEXTRACTION | the drawing as before; no edit |
+| EXPLODE, XPLODE, BURST, JOIN, JUSTIFYTEXT, PEDIT, TXT2MTXT | the drawing as before; no edit |
 | HATCH, -HATCH, BOUNDARY and SUPERHATCH, while the boundary of a picked point is traced | nothing made |
 | REGEN | the drawing drawn as before |
 | AUDIT, RECOVER | the drawing, undo and redo as before; a stopped RECOVER opens nothing. Both show their percent; an AUDIT that has begun to fix is taken back once it has ended |
@@ -1916,7 +1930,7 @@ still read in the command line's history and in the text window.
 ### The start-up window
 
 OpenCAD2D.exe shows a start-up window as soon as it starts, as AutoCAD does: 600 by 340 device-independent units with no frame, the mark and the
-name of the app, "Free 2D CAD for Windows", its version (`Version 5.1.0`, from the exe), the step the start is at, the copyright
+name of the app, "Free 2D CAD for Windows", its version (`Version 6.0.0`, from the exe), the step the start is at, the copyright
 and a thin bar. It is drawn on a thread of its own, so it paints while the main thread builds the window, and it is centred on
 the monitor the main window opens on (the one it was closed on, see [Where the window opens](#where-the-window-opens); the middle
 of the screen where no place is kept). It is not topmost, not on the taskbar and does not move, as AutoCAD's does not. It closes,
@@ -2024,7 +2038,7 @@ the plot styles and the plugin list, as AutoCAD leaves its user folders. What th
 `%LocalAppData%\OpenCAD2D`: the NuGet packages of plugins (`NuGet`), the builds of source plugins (`PluginCache`), and the
 venv of each Python tool with the base they share (`python`); delete the folder to take them back, and the next use makes
 them again, after asking. Silent installs take the same switches as any
-Inno Setup: `OpenCAD2D-Setup-5.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
+Inno Setup: `OpenCAD2D-Setup-6.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
 association and no desktop shortcut.
 
 ### ABOUT
@@ -2032,17 +2046,17 @@ association and no desktop shortcut.
 **ABOUT**, or **About OpenCAD2D** in the Help menu of the title bar, shows the versions of the app, of GeometryHelper (with
 the commit it was built from), of .NET and of Windows, the licence, and the whole text of the licence and of the third-party
 notices, which the setup also installs beside `OpenCAD2D.exe` as `THIRD-PARTY-NOTICES.md`. **Copy** puts those rows, as
-`Product: OpenCAD2D 5.1.0` lines, and the whole text on the clipboard. ABOUT needs no drawing open.
+`Product: OpenCAD2D 6.0.0` lines, and the whole text on the clipboard. ABOUT needs no drawing open.
 
 ### Updates
 
 OpenCAD2D can look for a newer release and, when you say so, download and install it. It asks GitHub for the latest
-release (`https://api.github.com/repos/nguyenthanguth/opencad2d/releases/latest`, as `OpenCAD2D/5.1.0` and with no token);
+release (`https://api.github.com/repos/nguyenthanguth/opencad2d/releases/latest`, as `OpenCAD2D/6.0.0` and with no token);
 where that fails or is rate-limited, it reads the version alone from where `https://opencad2d.com/download/windows`
-leads (the file name `OpenCAD2D-Setup-5.1.0.exe` in the redirect), and then has no notes, no size and no SHA-256: the
+leads (the file name `OpenCAD2D-Setup-6.0.0.exe` in the redirect), and then has no notes, no size and no SHA-256: the
 dialog says the notes are on the website and its main button, **Open Download Page**, opens
 `https://opencad2d.com/download` in the browser, since nothing is installed that has no SHA-256 to check. A tag with a
-pre-release part (`v5.1.0-beta.1`) is never a newer version; versions are compared number by number, so 4.10.0 is newer
+pre-release part (`v6.0.0-beta.1`) is never a newer version; versions are compared number by number, so 4.10.0 is newer
 than 4.9.0.
 
 **Check for Updates.** The **?** button at the right of the title bar, before the window's own buttons, runs HELP as F1
@@ -2054,10 +2068,10 @@ downloads; its content follows the state:
 | State | Says | Buttons |
 |---|---|---|
 | Checking | `Checking for updates...` | Cancel |
-| Up to date | `OpenCAD2D 5.1.0 is the latest version.` and `Last checked: 2026-12-13 15:52` (local time) | Close, Help |
-| Update available | `A newer version of OpenCAD2D is available.`, the installed and the new version, the day it was released, the setup (`OpenCAD2D-Setup-5.2.0.exe, 92.3 MB`, a megabyte being 1 048 576 bytes) and the release notes as plain text: `#` headings in bold, `-`, `*` and `1.` items as bullets, a link as its words, no image or HTML, never rendered, at most 20 000 characters | Download and Install, Skip This Version, Remind Me Later, Help |
+| Up to date | `OpenCAD2D 6.0.0 is the latest version.` and `Last checked: 2026-12-13 15:52` (local time) | Close, Help |
+| Update available | `A newer version of OpenCAD2D is available.`, the installed and the new version, the day it was released, the setup (`OpenCAD2D-Setup-6.1.0.exe, 92.3 MB`, a megabyte being 1 048 576 bytes) and the release notes as plain text: `#` headings in bold, `-`, `*` and `1.` items as bullets, a link as its words, no image or HTML, never rendered, at most 20 000 characters | Download and Install, Skip This Version, Remind Me Later, Help |
 | Downloading | the file name, a bar, `36.1 MB of 86.4 MB` and `5.0 MB/s, about 11 s left` (over the last five seconds; `about 3 min left` above 90 s); `You can keep working while it downloads.` | Cancel (stops it and deletes the partial file) |
-| Verified | `OpenCAD2D 5.1.0 is downloaded and verified.` and which drawings have unsaved changes | Install and Restart, Cancel |
+| Verified | `OpenCAD2D 6.0.0 is downloaded and verified.` and which drawings have unsaved changes | Install and Restart, Cancel |
 | No connection | `Could not reach the update server.` and `Details: No such host is known. (api.github.com)`; `The download could not be saved.` where the folder cannot be written and `The download was refused.` where an address or size is not allowed | Retry, Close |
 | Digest mismatch | `The download did not match the published file and was deleted.` with the first and last 8 digits of the two SHA-256 values; or `The release has no published SHA-256, so the download was not installed.` | Retry, Close |
 | Setup failed | `The setup could not be started.` and `Details: The operation was canceled by the user. (error 1223)` | Retry, Close |
@@ -2073,11 +2087,11 @@ the settings: the notice at start is not shown for it again, and is for a later 
 Chosen while a lookup or a download goes on, or with a setup downloaded and waiting, programs to close first or a setup that did not start, `CHECKUPDATES` brings that window to the
 front instead of starting a second; in any other state it looks again.
 
-**The download.** The setup goes to `%TEMP%\OpenCAD2D-update\OpenCAD2D-Setup-5.1.0.exe` (first to a `.part` file) while its
+**The download.** The setup goes to `%TEMP%\OpenCAD2D-update\OpenCAD2D-Setup-6.0.0.exe` (first to a `.part` file) while its
 SHA-256 is worked out as it arrives, and is kept only if that is the `sha256:` digest GitHub publishes for the asset (the
 case of the hex digits does not matter); a file that does not match, or a download that is cancelled, breaks off or stands
 still for 60 seconds, leaves no file. A release with no digest is not downloaded at all. Before a download starts, the setups of earlier releases and tries and any
-`.part` file in `OpenCAD2D-update` are deleted (one in use is left), keeping only the verified file of the same release that is used again. At the next start of the app (whether or not Global settings ask for the check at start) the setups in `OpenCAD2D-update` of the version that is running or an older one are deleted too: the 5.1.0 setup that installed 5.1.0 (about 100 MB) goes at the first start of 5.1.0, and the 5.2.0 setup of an update downloaded and not yet installed stays. A verified file left by Cancel is used
+`.part` file in `OpenCAD2D-update` are deleted (one in use is left), keeping only the verified file of the same release that is used again. At the next start of the app (whether or not Global settings ask for the check at start) the setups in `OpenCAD2D-update` of the version that is running or an older one are deleted too: the 6.0.0 setup that installed 6.0.0 (about 100 MB) goes at the first start of 6.0.0, and the 6.1.0 setup of an update downloaded and not yet installed stays. A verified file left by Cancel is used
 on the next try, after its SHA-256 is worked out again, and again just before the setup is started. Only HTTPS addresses on
 `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` and `opencad2d.com` are asked, each
 redirect (five at most) checked before it is followed; the asset must be called `OpenCAD2D-Setup-<version>.exe` for the
@@ -2117,7 +2131,7 @@ Windows user's credentials to a proxy that asks for them.
 
 **At start.** Where Options allows it, the app asks once the window has drawn, at most once in 24 hours, and puts a notice at
 the bottom right of the drawing area, 12 px from its right edge and 10 px above the command line (above the status bar where the command line is hidden), when the release is newer than the running app and not
-the skipped one: `OpenCAD2D 5.2.0 is available`, `You have 5.1.0.` and a **Details** button that opens the dialog at the
+the skipped one: `OpenCAD2D 6.1.0 is available`, `You have 6.0.0.` and a **Details** button that opens the dialog at the
 release with no new request. The notice takes no focus, so the command line keeps the keyboard; its x hides it until the next
 start. A start-up check that fails says nothing and is tried again at the next start. Only the app's own start asks: a
 screenshot, a test, the MCP server and a program driving the app (Remote) never do, and nothing is ever downloaded by itself.
@@ -2125,7 +2139,7 @@ screenshot, a test, the MCP server and a program driving the app (Remote) never 
 **Options.** The **Updates** group of the OpenCAD2D tab has **Check for updates when OpenCAD2D starts** (on by default),
 **Check Now**, which opens the dialog at once over Options and needs no OK or Apply, and `Last checked: 2026-12-13 15:52` or
 `Last checked: never`. The settings file keeps them as `updates.checkAtStart`, `updates.lastChecked` (UTC, as
-`2026-12-13T08:30:15.0000000Z`) and `updates.skippedVersion` (`5.2.0`); the last two are kept as the recent files are, so
+`2026-12-13T08:30:15.0000000Z`) and `updates.skippedVersion` (`6.1.0`); the last two are kept as the recent files are, so
 Reset and Import do not change them. `--dialog updates:checking`, `up-to-date`, `available`, `downloading`, `ready`,
 `no-connection`, `digest-mismatch`, `setup-failed` and `programs-open` draw the dialog in each state over a sample release, `updates:notice`
 the window with the notice and `updates:help` the Help menu; none of them asks the network.
@@ -2273,7 +2287,7 @@ F12 (DYN) shows the prompt, the cursor's coordinates or its distance and angle f
 
 The status bar sits in three columns so the right-hand controls (coordinates, `MODEL`/`PAPER`, drafting toggles, scale and viewport lock) never move or clip even at the window's minimum width of 960 pixels with many layouts: each Model or layout tab caps at 160 pixels with an ellipsis and full-name tooltip, `SpaceTabsPanel` keeps `Model` and the active tab visible and shows a double-chevron overflow button (`<n> layouts: show them all`) that opens an upward scrollable list of all spaces in tab order with unshown tabs marked `hidden`, and the middle column caps status text and notes at 160 pixels (and the progress label at 120 pixels while the progress meter replaces the status text).
 
-Right-clicking a layout tab opens the layout tab menu: **New Layout** (`LAYOUT New`), **From Template…** (`LAYOUT Template`), **Delete**, **Rename**, **Move or Copy…**, **Select All Layouts**, **Activate Previous Layout**, **Activate Model Tab**, **Page Setup Manager…**, **Plot…**, **Import Layout as Sheet…** (enabled when a writable sheet set is open in the Sheet Set Manager), **Export Layout to Model…** (greyed, `Not built yet.`), **Hide Layout and Model tabs** (`LAYOUTTAB` `0`, saved under `appearance` › `showLayoutTabs`, on by default), and **Dock above Status Bar** (or **Dock inline with Status Bar** when docked above, saved under `appearance` › `layoutTabsAbove`, off by default, moving the tabs into their own 24-pixel row above the status bar with the same overflow button). Right-clicking the **Model** tab leaves out the layout-only items (Delete, Rename, Move or Copy…, Activate Model Tab, Import Layout as Sheet…, Export Layout to Model…); while the tabs are hidden, right-clicking `MODEL`/`PAPER` on the status bar offers **Display Layout and Model Tabs** (`LAYOUTTAB` `1`). Items act on the tab right-clicked (or the chosen layout set), not the active space, and editing items end any running command first. Double-clicking a layout tab (or choosing **Rename**) swaps the tab's label for an inline monospace box (90 pixels wide at least, name selected): Enter runs `LAYOUT Rename` in one undo step, Esc or losing focus unchanged drops it, and a taken or invalid name writes AutoCAD's refusal to the command line while keeping the box open. **Select All Layouts**, Ctrl+click and Shift+click mark a chosen layout set (Model is never chosen; a plain click clears it) used by **Delete**, **Move or Copy…** and **Plot…** (multi-tab **Plot…** opens **Publish** pre-filtered to those layouts). **Delete** confirms first (`The selected layouts (Layout2, Layout3) will be permanently deleted.`, OK/Cancel) and deletes the chosen set in one undo step; deleting the last remaining layout replaces it with a new `LayoutN` (for example, deleting `Layout1` alone leaves `Layout2`) as `LAYOUT Delete` does. **Move or Copy…** opens the 300-pixel **Move or Copy** dialog listing every layout in tab order plus `(move to end)` and a **Create a copy** check (`Layout1 (2)`, `Layout1 (3)`). Dragging a layout tab 8 pixels or more along the strip shows a 2-pixel blue insertion bar and reorders the tab (or chosen set) in one `TABORDER` undo step saved in each layout's `TabOrder` (group 71); Model never moves and nothing lands before Model.
+Right-clicking a layout tab opens the layout tab menu: **New Layout** (`LAYOUT New`), **From Template…** (`LAYOUT Template`), **Delete**, **Rename**, **Move or Copy…**, **Select All Layouts**, **Activate Previous Layout**, **Activate Model Tab**, **Page Setup Manager…**, **Plot…**, **Import Layout as Sheet…** (enabled when a writable sheet set is open in the Sheet Set Manager), **Export Layout to Model…** (greyed, `Not built yet.`), **Hide Layout and Model tabs** (`LAYOUTTAB` `0`, saved under `appearance` › `showLayoutTabs`, on by default), and **Dock above Status Bar** (or **Dock inline with Status Bar** when docked above, saved under `appearance` › `layoutTabsAbove`, off by default, moving the tabs into their own 24-pixel row above the status bar with the same overflow button). Right-clicking the **Model** tab leaves out the layout-only items (Delete, Rename, Move or Copy…, Activate Model Tab, Import Layout as Sheet…, Export Layout to Model…); while the tabs are hidden, right-clicking `MODEL`/`PAPER` on the status bar offers **Display Layout and Model Tabs** (`LAYOUTTAB` `1`). Items act on the tab right-clicked (or the chosen layout set), not the active space, and editing items end any running command first. Double-clicking a layout tab (or choosing **Rename**) swaps the tab's label for an inline monospace box (90 pixels wide at least, name selected): Enter runs `LAYOUT Rename` in one undo step, Esc or losing focus unchanged drops it, and a taken or invalid name writes AutoCAD's refusal to the command line while keeping the box open. **Select All Layouts**, Ctrl+click and Shift+click mark a chosen layout set (Model is never chosen; a plain click clears it) used by **Delete**, **Move or Copy…** and **Plot…** (multi-tab **Plot…** opens **Publish** pre-filtered to those layouts). **Delete** confirms first (`The selected layouts (Layout2, Layout3) will be permanently deleted.`, OK/Cancel) and deletes the chosen set in one undo step; deleting the last remaining layout replaces it with a new `LayoutN` (for example, deleting `Layout1` alone leaves `Layout2`) as `LAYOUT Delete` does. **Move or Copy…** opens the 300-pixel **Move or Copy** dialog listing every layout in tab order plus `(move to end)` and a **Create a copy** check (`Layout1 (2)`, `Layout1 (3)`). Dragging a layout tab 8 pixels or more along the strip shows a 2-pixel blue insertion bar and reorders the tab (or chosen set) in one `TABORDER` undo step saved in each layout's `TabOrder` (group 71); Model never moves and nothing lands before Model. A tab dragged and let go on itself moves nothing and is shown, as a click shows it.
 
 The status bar starts as AutoCAD 2021's does, in AutoCAD's control order: Coordinates, `MODEL`/`PAPER`, `GRID`, `SNAP` ▾, `DYN`, `ORTHO`, `POLAR` ▾, `ISODRAFT` ▾, `OTRACK`, `OSNAP` ▾, `LWT` (shown by default, though AutoCAD hides it), `SC` and `QP` (hidden by default; `QP` sits with the toggles, where AutoCAD 2021 puts it after the scale), a divider, Annotation Visibility (`ANNOALLVISIBLE`, shown where the scale is), AutoScale (`ANNOAUTOSCALE` sign, shown where the scale is), the scale, a divider, Isolate Objects (lightbulb turning red `#F2584B` on `#3A1E1C` while objects are isolated or hidden), the viewport lock padlock, Clean Screen (`CLEANSCREENON`/`CLEANSCREENOFF`, lit while on with the status bar kept visible), and Customization (`≡`). SNAP and ORTHO start off (SNAPMODE 0, ORTHOMODE 0), POLAR, OTRACK and OSNAP on (AUTOSNAP 63, OSMODE without 16384), and DYN as the settings file says, on by default (DYNMODE 3). SNAP, GRID, ORTHO and the lineweights are each drawing's own, as AutoCAD keeps SNAPMODE, GRIDMODE, ORTHOMODE and LWDISPLAY in the drawing: a drawing opened shows SNAP and GRID, and their spacing, from its `*Active` viewport, ORTHO from its `$ORTHOMODE` and its lineweights from its `$LWDISPLAY`, and its tab shows them again whenever it is shown, while POLAR, OTRACK, OSNAP and DYN stay the window's, as AutoCAD keeps them in the registry. A drawing with a snap of 2.5 by 5 and a grid of 10 by 20 steps the cursor by 2.5 across and 5 up, and draws its grid lines 10 apart across and 20 up, every fifth the stronger (GRIDMAJOR 5); a grid spacing of nought takes the snap's, as GRIDUNIT 0 does. A drawing that has no such value takes the window's: SNAP and ORTHO off, GRID as Options › OpenCAD2D › Start-up says and the lineweights as the settings file says, a spacing of 10; a new drawing is given the grid of Options › OpenCAD2D › Start-up. Switched, by the status bar, F7 to F9, the commands, the variables or Drafting Settings, each is written into the drawing shown, and the snap spacing too, as AutoCAD saves them, so that a save keeps them. Right-clicking any status toggle (except `ORTHO` and `QP`, which have no menu) or clicking the 12-wide ▾ arrow on `SNAP`, `POLAR`, `ISODRAFT` and `OSNAP` opens its menu: `GRID` offers Grid Settings… (Snap and Grid), `SNAP` offers Polar Snap / Grid Snap (`SNAPTYPE` 1/0) and Snap Settings…, `POLAR` lists AutoCAD's eight increment angles (90 down to 5, plus any custom `POLARANG` as a ninth ticked row before the separator) — picking an angle sets `POLARANG` and turns `POLAR` on (with `ORTHO` exclusion) — and Tracking Settings…, `ISODRAFT` offers Isoplane Left / Top / Right (`SNAPISOPAIR` 0/1/2, setting `SNAPSTYL` 1), `OTRACK` offers Object Snap Tracking Settings… (Polar Tracking), `OSNAP` lists the fourteen snaps and Object Snap Settings… (OSNAP, OS and DDOSNAP always on the Object Snap tab; DSETTINGS, DS and SE on the tab used last) with AutoCAD's six 2D tabs: Snap and Grid, Polar Tracking, Object Snap, Dynamic Input, Quick Properties and Selection Cycling (Object Snap Tracking On (F11) among them), `DYN` offers Dynamic Input Settings…, `LWT` offers Lineweight Settings… (`LWEIGHT`), and `SC` offers Selection Cycling Settings…; every settings item opens transparently without ending a running command, and every menu pick echoes its variable line on the command line (such as `POLARANG 45`). Isolate Objects opens a menu of Isolate Objects, Hide Objects and End Object Isolation (`ISOLATEOBJECTS`, `HIDEOBJECTS`, `UNISOLATEOBJECTS`). The Customization (`≡`) menu lists 19 checkable rows that stay open across clicks and save hidden item names (sorted) in `GlobalSettings.StatusBarItems` (`panels` › `statusBarItems`, defaulting to `Quick Properties` and `Selection Cycling`). When the window is too narrow for the least layout tab set (`Model`, active tab, overflow and `+`), the status bar hides `Clean Screen`, `AutoScale`, `Annotation Visibility`, `Isolate Objects` and `LineWeight` right to left and marks them `no room` in Customization without ever hiding the drafting toggles. OTRACK on the status bar, before OSNAP and on as in AutoCAD, switches object snap tracking: at a point prompt, a rest of half a second on a snap point acquires it, marked by a small cross, and the cursor is then held on the level and upright lines through it (every polar angle while POLAR is on) and where two of them cross, the lines drawn dotted. EXT, PAR, APP (or APPINT) and INS typed at a point prompt take Extension, Parallel, Apparent Intersection and Insertion for that point alone. A POINT is a node. `ObjectSnap.Override` takes snaps for the next point alone, whether OSNAP is on or not, as END typed at a prompt does; `CadSnapMarker` gives each kind's marker as strokes in pixels, 9 across.
 

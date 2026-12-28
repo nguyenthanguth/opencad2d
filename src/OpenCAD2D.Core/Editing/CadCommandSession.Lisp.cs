@@ -273,22 +273,55 @@ namespace OpenCAD2D
             }
 
             string[] lines = output.Split('\n');
+            bool prompted = false;
 
             if (open != null)
             {
                 lines[0] = open + lines[0];
+                prompted = HasLispCommand && open == Prompt.Text + " ";
             }
 
             // The line the routine left open goes on with the first line; a prompt the session held has taken its place.
             int from = open == null && ContinueOpenLine(lines[0]) ? 1 : 0;
 
-            for (int i = from; i < lines.Length; i++)
+            // A new line that ends the text ends the prompt's line, with no blank line after it (AutoCAD 2021, c56).
+            int count =
+                prompted && lines.Length > 1 && lines[lines.Length - 1].Length == 0 ? lines.Length - 1 : lines.Length;
+
+            for (int i = from; i < count; i++)
             {
                 Write(lines[i]);
             }
 
+            if (prompted)
+            {
+                _shownPrompt = Prompt;
+            }
+
             // The last piece has no new line after it: the line stays open for what is written next.
             _openLine = Quiet || lines[lines.Length - 1].Length == 0 ? -1 : _history.Count - 1;
+        }
+
+        /// <summary>
+        /// Writes what waits to open the routine's next text, the Command prompt or the prompt of its command, as a line a get
+        /// function's prompt goes on (<c>Specify first point: PA: 30,1</c>, <c>Command: P1: 7,7</c>).
+        /// </summary>
+        private void WriteHeldPrompt()
+        {
+            string held = _lispPrefix;
+            _lispPrefix = null;
+            bool prompted = HasLispCommand && held == Prompt.Text + " ";
+            Write(held);
+
+            if (!Quiet)
+            {
+                _openLine = _history.Count - 1;
+
+                if (prompted)
+                {
+                    _shownPrompt = Prompt;
+                }
+            }
         }
 
         // The history line a routine's text left open, with no new line after it, so that what is written next goes on it, as in

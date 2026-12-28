@@ -615,6 +615,12 @@ namespace OpenCAD2D
         /// <summary>Where a line about a dynamic block reshaped without entities goes: the command line of the drawing.</summary>
         internal Action<string> ReshapeTold { get; set; }
 
+        /// <summary>The meters of the command line of the drawing, on which a long work of an edit is shown; null for a drawing with none.</summary>
+        internal Func<CadProgress> ProgressOf { get; set; }
+
+        /// <summary>Whether Esc stopped the solve of the constraints in the edit last applied by the command line.</summary>
+        internal bool SolveStopped { get; set; }
+
         /// <summary>Writes an edit: the action run, the records kept as a step or in the open group, the change announced.</summary>
         private CadEditResult Write(
             string name,
@@ -2957,7 +2963,7 @@ namespace OpenCAD2D
 
             KeptState state = _states[_position];
             byte[] bytes = state.Bytes.Unpack();
-            DxfDatabase before = DxfDatabase.Open(bytes, bytes.Length);
+            DxfDatabase before = DxfDatabase.OpenState(bytes, bytes.Length);
             before.UnreadState = state.Unread;
             CopySettingsRun(before);
             CopyDrafting(before);
@@ -3353,7 +3359,7 @@ namespace OpenCAD2D
 
                     DxfDatabase database = SavesAs(left, bytes)
                         ? left
-                        : DxfDatabase.Open(bytes, bytes.Length, _stop.Token);
+                        : DxfDatabase.OpenState(bytes, bytes.Length, _stop.Token);
                     left = null;
 
                     if (_dropped)
@@ -3469,7 +3475,7 @@ namespace OpenCAD2D
         private void Reload(PackedDrawing state, IReadOnlyList<CadEditRecord> records)
         {
             byte[] bytes = state.Unpack();
-            Rebind(DxfDatabase.Open(bytes, bytes.Length), records);
+            Rebind(DxfDatabase.OpenState(bytes, bytes.Length), records);
 
             // Rebind handed on what the drawing replaced keeps unread; the state's own says what it kept then.
             Database.UnreadState = state.Unread;
@@ -3556,7 +3562,7 @@ namespace OpenCAD2D
             }
 
             byte[] made = latin.GetBytes(text.Insert(at, section));
-            Rebind(DxfDatabase.Open(new MemoryStream(made)), null);
+            Rebind(DxfDatabase.OpenState(new MemoryStream(made)), null);
         }
 
         /// <summary>

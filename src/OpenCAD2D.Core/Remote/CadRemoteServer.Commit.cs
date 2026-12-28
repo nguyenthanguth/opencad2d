@@ -42,7 +42,7 @@ namespace OpenCAD2D
 
             try
             {
-                return DxfDatabase.Parse(text);
+                return DxfDatabase.ParseState(text);
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {

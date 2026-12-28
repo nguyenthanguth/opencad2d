@@ -673,8 +673,30 @@ Command: nil
 
 `vl-cmdf` does the same and gives `T`. `command` gives each argument to the command before it evaluates the next, so
 `(command "_.LINE" "1,1" "2,2" (car 1))` fails with LINE waiting and its first segment drawn; `vl-cmdf`, `command-s` and
-`(apply 'command ...)` evaluate them all first. A SCRIPT that `command` runs is read once the routine is done. Each
-argument goes to whatever prompt is current:
+`(apply 'command ...)` evaluate them all first.
+
+A get function among the arguments asks after the command's prompt, on its line, as AutoCAD 2021 writes it, and what
+`princ` writes there follows it too:
+
+```text
+Command: (command "_.LINE" (getpoint "PA: ") "5,5" "")
+_.LINE
+Specify first point: PA: 30,1
+Specify next point or [Undo]: 5,5
+Specify next point or [Undo]:
+Command: nil
+```
+
+The lines of a SCRIPT that `command` runs answer the questions the routine asks after it (`getpoint` and the other get
+functions, `entsel`, `ssget`, `read-line`, a `PAUSE`); a line the prompt refuses stops the script and the user answers.
+A second SCRIPT the routine runs takes the place of the first: its lines answer what is asked next.
+The lines left are read once the routine is done, and until then CMDACTIVE has 4 in it.
+
+As AutoCAD 2021, `command` is taken by its name alone: `apply` and `mapcar` take `'command`, and a lambda or a function
+of your own may call it, but `vl-catch-all-apply`, `vl-some`, `vl-every`, `vl-member-if`, `vl-remove-if`,
+`vl-remove-if-not`, `vl-sort` and `vl-sort-i` answer `; error: bad order function: COMMAND`, `(setq f command) (f)` is
+`cannot apply special form: COMMAND`, and the value of `command`, `vl-cmdf` or `command-s` given to `apply`, `mapcar` or
+`vl-catch-all-apply` (`(apply command ...)`) is `bad function`. Each argument goes to whatever prompt is current:
 
 | Argument | What it does |
 |---|---|
@@ -1559,6 +1581,10 @@ As in AutoCAD 2021, `dictadd` and `dictrename` give a material the key as its na
 | `DBCOLOR` (`AcDbColor`) | nothing more | `62` 256. The list is read in order: a `62` sets the index, a `420` after it the true colour and its nearest index, a `430` with a `$` after that the book's name; a `420` or `430` elsewhere is left out |
 | `FIELD` (`AcDbField`) | nothing more; a value of text (`90` 4 after the `7`) or none | `1` and `2` empty, `90` 0, `97` 0, `91` 63, `92` 0, `94` 0, `95` 1, `96` 0, `300` empty and an empty value `ACFD_FIELD_VALUE`. Another data type, child fields (`360`) or objects (`331`) are `nil` here |
 | `SORTENTSTABLE` (`AcDbSortentsTable`) | nothing more | it lists the block its `330` names with that block's own pairs, whatever pairs the list gives; with no `330`, `(330 . 0)` alone |
+| `LAYOUT` (`AcDbPlotSettings`, then `AcDbLayout`) | both markers | the page setup's groups as `PLOTSETTINGS` has them, then `1` empty, `70` 1, `71` -1, `10` 0, `11` 12 by 9, `146` 0, the UCS the world's, `76` 0 and the block record `330` 0. Another group is `nil` |
+| `VISUALSTYLE` (`AcDbVisualStyle`) | nothing more; only `2` and `70` | `2` empty, `70` 7, and AutoCAD's 122 groups of a new style |
+| `IDBUFFER` (`AcDbIdBuffer`) | nothing more; only `330` | none |
+| `LAYER_FILTER` (`AcDbFilter`, then `AcDbLayerFilter`) | both markers; only `8` | none |
 | `GROUP` (`AcDbGroup`) | `340` members that are entities | `70` 0 (its first two bits are kept), `71` 1 (0 or 1); the members get the group as a reactor |
 | `MATERIAL` (`AcDbMaterial`) | `1`, its name | every other group of a new material |
 | `IMAGEDEF` (`AcDbRasterImageDef`) | nothing more | `90` 0, `1` empty, `10` 1 by 1, `11` 0 by 0, `280` and `281` 0. AutoCAD also reads the pixels of a file it finds; here the list's are kept |
@@ -1570,9 +1596,13 @@ outside), and degrees in the file. Its elements are listed from the highest offs
 offsets. A material's map source (`72`, `77`, `171`, `175`, `179`, `273`) is 0 or 1 here (`nil` otherwise; AutoCAD takes 2 in
 memory). `dictadd` puts a page setup in `ACAD_PLOTSETTINGS`, where PAGESETUP and PLOT list it, and a book colour in
 `ACAD_COLOR`; a new drawing has both dictionaries, as AutoCAD's has (one opened from a file without them has none until
-something makes it), and a DBCOLOR is kept but no entity is coloured by it. VISUALSTYLE, which AutoCAD 2021
-makes too, and ACDBPLACEHOLDER, which it does not, are `nil`. So is a LAYOUT: AutoCAD 2021 takes one, but the layout it
-makes has no paper space block of its own, and its AUDIT finds the drawing at fault; make a layout with the LAYOUT command.
+something makes it), and a DBCOLOR is kept but no entity is coloured by it. ACDBPLACEHOLDER, which AutoCAD 2021 does
+not make, is `nil`.
+
+A LAYOUT made this way has no paper space block: `-LAYOUT` does not list it and cannot make it current, and AutoCAD 2021,
+opening the file, leaves it out of `ACAD_LAYOUT`, as it does its own; make a layout to draw on with the LAYOUT command. A
+VISUALSTYLE is in the file, and a new drawing of OpenCAD2D has no `ACAD_VISUALSTYLE` dictionary yet. An IDBUFFER and a
+LAYER_FILTER are kept by a DXF; a DWG does not hold them yet.
 
 A routine copies a style as in AutoCAD: `(setq s (dictsearch styles "Standard"))`, the groups `-1`, `5`, `102` and `330` taken
 out or left in, some of them changed, `(dictadd styles "Mine" (entmakex s))`, where `styles` is the name of

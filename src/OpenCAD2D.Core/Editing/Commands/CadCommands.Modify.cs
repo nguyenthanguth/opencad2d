@@ -2938,7 +2938,12 @@ namespace OpenCAD2D
 
             // Concentric coplanar arcs whose combined sweep covers 360 degrees prompt to convert to a CIRCLE,
             // as AutoCAD 2021 asks before modifying the drawing.
-            List<List<string>> fullCircleArcs = FindFullCircleArcGroups(c, usable, source);
+            List<List<string>> fullCircleArcs;
+
+            using (c.LongWork("Joining objects"))
+            {
+                fullCircleArcs = FindFullCircleArcGroups(c, usable, source);
+            }
             var circleGroups = new List<List<string>>();
             var handledArcs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             bool declinedAnyCircle = false;
@@ -2967,6 +2972,8 @@ namespace OpenCAD2D
                 }
             }
 
+            // Esc stops it from here on: nothing is written before the one edit, which takes itself back.
+            using CadProgressMeter meter = c.LongWork("Joining objects");
             var remainingUsable = usable.Where(h => !handledArcs.Contains(h)).ToList();
             string remainingSource =
                 source != null
@@ -3089,6 +3096,8 @@ namespace OpenCAD2D
                         .ToList()
                 )
                 {
+                    meter.ThrowIfCancelled();
+
                     if (!alive.Contains(seed))
                     {
                         continue;
@@ -3152,6 +3161,7 @@ namespace OpenCAD2D
 
             if (!result.Succeeded)
             {
+                meter.Token.ThrowIfCancellationRequested();
                 yield break;
             }
 
@@ -3260,6 +3270,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < limit; i++)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 string seedHandle = arcs[i].Key;
 
                 if (!grouped.Add(seedHandle))
@@ -3434,6 +3445,7 @@ namespace OpenCAD2D
             HashSet<string> joinedAll
         )
         {
+            CadProgressMeter.Current?.ThrowIfCancelled();
             var others = alive
                 .Where(e => e != seed && (kind == null || e.GetType() == kind))
                 .Cast<DxfEntity>()
@@ -3505,6 +3517,7 @@ namespace OpenCAD2D
 
             void DryJoin(Tuple<string, DxfCurve> seed, Type kind)
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
                 List<Tuple<string, DxfCurve>> others = clones
                     .Where(e => e != seed && (kind == null || e.Item2.GetType() == kind))
                     .ToList();
@@ -3585,6 +3598,8 @@ namespace OpenCAD2D
                     .ToList()
             )
             {
+                CadProgressMeter.Current?.ThrowIfCancelled();
+
                 if (!clones.Contains(seed))
                 {
                     continue;

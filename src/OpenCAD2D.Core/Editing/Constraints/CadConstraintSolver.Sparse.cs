@@ -129,8 +129,12 @@ namespace OpenCAD2D
                 }
             }
 
+            CadProgressMeter stop = CadProgressMeter.Current;
+
             for (int step = 0; step < m; step++)
             {
+                stop?.ThrowIfCancelled();
+
                 if (longest.Count == 0)
                 {
                     break;
@@ -375,8 +379,11 @@ namespace OpenCAD2D
                 value[column] += number;
             }
 
+            CadProgressMeter stop = CadProgressMeter.Current;
+
             for (int p = 0; p < j.Length; p++)
             {
+                stop?.ThrowIfCancelled();
                 double right = r[p];
                 double size = 0.0;
 
@@ -617,8 +624,11 @@ namespace OpenCAD2D
             var triangle = new SparseRow[free];
             var right = new double[free];
 
+            CadProgressMeter stop = CadProgressMeter.Current;
+
             foreach ((SparseRow row, double first, double _, int _) in rows)
             {
+                stop?.ThrowIfCancelled();
                 for (int i = 0; i < row.Columns.Length; i++)
                 {
                     row.Columns[i] = place[row.Columns[i]];

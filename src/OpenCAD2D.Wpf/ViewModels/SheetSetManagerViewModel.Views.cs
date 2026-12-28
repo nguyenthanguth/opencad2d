@@ -232,6 +232,11 @@ namespace OpenCAD2D.Wpf
                     return CadSheetSetPlacement.ScaleOf(open.Database, named.Name);
                 }
 
+                if (!CadShareProbe.Shared.Answers(path))
+                {
+                    return string.Empty;
+                }
+
                 var info = new FileInfo(path);
                 string key = path + "|" + named.Name + "|" + info.LastWriteTimeUtc.Ticks + "|" + info.Length;
 

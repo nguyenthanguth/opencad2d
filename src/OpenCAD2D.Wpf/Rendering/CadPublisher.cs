@@ -185,7 +185,18 @@ namespace OpenCAD2D.Wpf
 
             string name = step.Settings.EffectiveStyleSheet.Trim();
 
-            if (name.Length != 0 && CadPlotStyleResolver.Create(step.Sheet.Document, name).Sheet == null)
+            if (name.Length == 0)
+            {
+                return;
+            }
+
+            CadPlotStyleResolver resolver = CadPlotStyleResolver.Create(step.Sheet.Document, name);
+
+            if (resolver.Warning != null)
+            {
+                result.Say(step.Sheet.Name + ": " + resolver.Warning);
+            }
+            else if (resolver.Sheet == null)
             {
                 result.Say(step.Sheet.Name + ": Incompatible or missing plot style (" + name + ").");
             }

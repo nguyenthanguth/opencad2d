@@ -929,6 +929,15 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            // Looking for the file among those open, or reading it, waits some 20 seconds for a share that is gone.
+            string silent = CadShareProbe.Shared.Silence(full);
+
+            if (silent != null)
+            {
+                Say("Cannot open " + full + ": " + silent);
+                return false;
+            }
+
             KnownFile open = FindOpen(full, out KnownFile known);
 
             if (open != null)
@@ -3291,6 +3300,13 @@ namespace OpenCAD2D.Wpf
                 case "GETFILED":
                     if (AskGetFile != null && e.GetFile != null)
                     {
+                        string start = e.GetFile.DefaultName;
+
+                        if (!string.IsNullOrWhiteSpace(start) && !CadShareProbe.Shared.Answers(start))
+                        {
+                            Say(CadShareProbe.Shared.Silence(start));
+                        }
+
                         e.Answer = AskGetFile(e.GetFile);
                         e.Handled = true;
                     }
@@ -4050,7 +4066,8 @@ namespace OpenCAD2D.Wpf
 
         private void ListFolder(string folder)
         {
-            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
+            // A folder on a share that does not answer lists nothing this time.
+            if (string.IsNullOrEmpty(folder) || !CadShareProbe.Shared.Answers(folder) || !Directory.Exists(folder))
             {
                 return;
             }

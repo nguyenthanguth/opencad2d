@@ -44,10 +44,11 @@ namespace OpenCAD2D.Lisp
             // command evaluates an argument and gives it to the command before it evaluates the next: (command "_.LINE" "1,1"
             // "2,2" (car 1)) draws nothing more but leaves LINE waiting with its first segment (AutoCAD 2021, c52). vl-cmdf
             // evaluates them all first, as apply does for either.
-            lisp.Define("COMMAND", 0, -1, a => Command(lisp, session, a.Length, a, vl: false)).OneByOne = (count, a) =>
-                Command(lisp, session, count, a, vl: false);
-            lisp.Define("VL-CMDF", 0, -1, a => Command(lisp, session, a.Length, a, vl: true));
-            lisp.Define("COMMAND-S", 0, -1, a => CommandStack(lisp, session, a));
+            LispBuiltin command = lisp.Define("COMMAND", 0, -1, a => Command(lisp, session, a.Length, a, vl: false));
+            command.OneByOne = (count, a) => Command(lisp, session, count, a, vl: false);
+            command.RunsCommand = true;
+            lisp.Define("VL-CMDF", 0, -1, a => Command(lisp, session, a.Length, a, vl: true)).RunsCommand = true;
+            lisp.Define("COMMAND-S", 0, -1, a => CommandStack(lisp, session, a)).RunsCommand = true;
         }
 
         // Esc stopped a work the routine asked for: the routine ends there, as Esc ends it at a question.

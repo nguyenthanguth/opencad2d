@@ -137,9 +137,34 @@ namespace OpenCAD2D.Remote.UnitTest
 
         // An app that draws: it asks the meter of the work as the writers of OpenCAD2D.Rendering do, and writes its file at the
         // end. The server is what gives the work its meter.
+        [Theory]
+        [InlineData("plot")]
+        [InlineData("publish")]
+        public void WhatAPlotHadToSayOfAPage_ReachesTheClient(string kind)
+        {
+            using (var harness = new Harness())
+            {
+                var host = new DrawingHost { Warning = "The plot style table mine.ctb is not read." };
+                Lines(host, null);
+                using CadRemoteServer server = Serve(harness, host);
+                CadRemoteDocument drawing = harness.Connect().Documents.Single();
+                string path = Path.Combine(harness.Folder, "a.pdf");
+
+                CadRemotePlotResult result =
+                    kind == "plot"
+                        ? drawing.PlotPdf(path, false, new CadRemotePlotRequest())
+                        : drawing.PublishPdf(path, false, new[] { new CadRemotePlotRequest() });
+
+                Assert.Equal(host.Warning, Assert.Single(result.Pages).Warning);
+            }
+        }
+
         private sealed class DrawingHost : ICadRemoteHost, ICadRemoteOutput
         {
             public TestHost Inner { get; } = new TestHost();
+
+            /// <summary>What a plot of this host says of its page.</summary>
+            public string Warning { get; set; }
 
             public string Title => Inner.Title;
             public IReadOnlyList<CadDocument> Documents => Inner.Documents;
@@ -180,7 +205,14 @@ namespace OpenCAD2D.Remote.UnitTest
             public CadPlotPage PlotPdf(CadDocument document, string path, CadRemotePlotRequest request)
             {
                 Draw(path);
-                return CadPlotPage.Compute(document, document.ModelSpace, new CadPlotSettings(), DisplayBox.Empty);
+                CadPlotPage page = CadPlotPage.Compute(
+                    document,
+                    document.ModelSpace,
+                    new CadPlotSettings(),
+                    DisplayBox.Empty
+                );
+                page.Warning = Warning;
+                return page;
             }
 
             public IReadOnlyList<CadPlotPage> PublishPdf(

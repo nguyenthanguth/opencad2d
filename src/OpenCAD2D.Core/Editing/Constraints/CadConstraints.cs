@@ -36,6 +36,9 @@ namespace OpenCAD2D
         /// <summary>The weight of the object a constraint is made on first, or the unmoved parts of an edited object.</summary>
         private const double Anchored = 1E20;
 
+        // The end of a line an edit placed anew: below what CadConstraintSolver takes as placed, far above a start.
+        private const double PlacedEnd = 1E17;
+
         /// <summary>The weight of a line's start (or picked pivot end) over its other end.</summary>
         private const double Start = 1E10;
 
@@ -66,6 +69,12 @@ namespace OpenCAD2D
 
             /// <summary>The objects on locked layers an edit did not touch, which no solve after it may move; else null.</summary>
             internal ISet<string> Locked;
+
+            /// <summary>The lines an edit placed anew, whose ends give way to a constraint before their starts do; else null.</summary>
+            internal ISet<string> PlacedByStart;
+
+            /// <summary>The points of each joint of GCCOINCIDENT, by point; null until a turn asks.</summary>
+            internal Dictionary<string, List<(string Handle, int Index)>> Joints;
 
             /// <summary>The numbers of the objects GCFIX holds whole an edit left where they were, which no solve after it may move; else null.</summary>
             internal IReadOnlyDictionary<string, SortedSet<int>> Held;
@@ -235,6 +244,7 @@ namespace OpenCAD2D
             ISet<string> edited = null
         )
         {
+            using CadProgressMeter meter = LongSolve(work);
             Func<string, double?> parameter = name =>
             {
                 CadParameter p = work.Set.Parameter(name);
@@ -246,6 +256,14 @@ namespace OpenCAD2D
                 if (pinnedVars != null && pinnedVars.TryGetValue(handle, out HashSet<int> moved))
                 {
                     double held = moved.Contains(index) ? Pinned : Anchored;
+
+                    // Of a line placed anew the end still stands before the objects no edit touched, but not so firmly that
+                    // the rounding of its solve counts as giving it up.
+                    if (index >= 2 && work.PlacedByStart != null && work.PlacedByStart.Contains(handle))
+                    {
+                        held = PlacedEnd;
+                    }
+
                     return mild ? Math.Pow(held, Mild) : held;
                 }
 
@@ -313,8 +331,36 @@ namespace OpenCAD2D
                 keep: keep,
                 edited: edited,
                 locked: work.Locked,
-                heldNumbers: work.Held
+                heldNumbers: work.Held,
+                // No edit placed anything and no constraint is being put on: a value made or changed. Measured in AutoCAD 2021
+                // in model space only, so the constraints of a block definition are solved as before.
+                dimensioned: work.Space.Block.IsLayout
+                    && pinned == null
+                    && pinnedVars == null
+                    && pivotVars == null
+                    && keepLengths == null
+                    && keepRadii == null
+                    && !mild
             );
+        }
+
+        // The constraints from which a solve is a long work: the panel shows it, and Esc stops it.
+        private const int LongSolveFrom = 50;
+
+        // The meter of the solve of many constraints, made the current one of the thread so that the solver asks it whether
+        // Esc went down; null where the figure is small, or a meter hears for the work already.
+        private static CadProgressMeter LongSolve(Work work)
+        {
+            if (
+                CadProgressMeter.Current != null
+                || work.Set.Geometric.Count + work.Set.Dimensional.Count < LongSolveFrom
+            )
+            {
+                return null;
+            }
+
+            CadProgress progress = work.Document.ProgressOf?.Invoke() ?? new CadProgress();
+            return progress.Start("Solving constraints", null, true).MakeCurrent();
         }
 
         /// <summary>
@@ -774,6 +820,17 @@ namespace OpenCAD2D
 
                     var refs = MapRefs(geo.Refs, copies, work);
                     var clone = new CadGeoConstraint(geo.Kind, refs) { Side = geo.Side };
+
+                    // A copy turned or mirrored off the level takes no GCHORIZONTAL with it, nor off the upright GCVERTICAL,
+                    // as AutoCAD 2021.
+                    if (
+                        (geo.Kind == CadGeoKind.Horizontal || geo.Kind == CadGeoKind.Vertical)
+                        && !CadConstraintSolver.Meets(work.Set, work.Shapes, clone, null, 0.0)
+                    )
+                    {
+                        continue;
+                    }
+
                     newGeometric.Add(clone);
                 }
 
@@ -787,6 +844,17 @@ namespace OpenCAD2D
                     }
 
                     CadParameter oldParam = work.Set.Parameter(dim.Name);
+
+                    // A copy takes DCHORIZONTAL or DCVERTICAL only where it still measures the value along that axis, as
+                    // AutoCAD 2021: a level line 80 long rotated 90 degrees as a copy gets none.
+                    if (
+                        oldParam != null
+                        && (dim.Kind == CadDimKind.Horizontal || dim.Kind == CadDimKind.Vertical)
+                        && !StillMeasured(work, dim, MapRefs(dim.Refs, copies, work), oldParam.Value)
+                    )
+                    {
+                        continue;
+                    }
 
                     if (oldParam != null)
                     {
@@ -917,6 +985,22 @@ namespace OpenCAD2D
             }
         }
 
+        // Whether the points of a copy stand as far apart along the axis of a distance as its value.
+        private static bool StillMeasured(Work work, CadDimConstraint dim, List<CadRef> refs, double value)
+        {
+            if (
+                refs.Count != 2
+                || !(CadConstraintShapes.PointOf(work.Shapes[refs[0].Handle], refs[0]) is GeoPoint2 p)
+                || !(CadConstraintShapes.PointOf(work.Shapes[refs[1].Handle], refs[1]) is GeoPoint2 q)
+            )
+            {
+                return true;
+            }
+
+            double apart = dim.Kind == CadDimKind.Horizontal ? q.X - p.X : q.Y - p.Y;
+            return !CadConstraintShapes.Differs(Math.Abs(apart), Math.Abs(value));
+        }
+
         private static bool AllCopied(List<CadRef> refs, Dictionary<string, DxfEntity> copies)
         {
             if (refs == null || refs.Count == 0)
@@ -1032,6 +1116,7 @@ namespace OpenCAD2D
             var cut = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             var whole = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             var scaled = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var mirrored = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (IReadOnlyList<CadEditRecord> records in new[] { planned, made })
             {
@@ -1066,6 +1151,10 @@ namespace OpenCAD2D
                                     if (record.Property == "Scale")
                                     {
                                         scaled.Add(record.Handle);
+                                    }
+                                    else if (record.Property == "Mirror")
+                                    {
+                                        mirrored.Add(record.Handle);
                                     }
                                 }
                             }
@@ -1129,7 +1218,8 @@ namespace OpenCAD2D
                         null,
                         reshaped,
                         cut,
-                        scaled
+                        scaled,
+                        mirrored
                     );
                 }
             }
@@ -1219,7 +1309,8 @@ namespace OpenCAD2D
             IReadOnlyDictionary<string, DxfEntity> own = null,
             ISet<string> reshaped = null,
             ISet<string> cut = null,
-            ISet<string> scaled = null
+            ISet<string> scaled = null,
+            ISet<string> mirrored = null
         )
         {
             Work work = Open(document, space, true, own);
@@ -1301,6 +1392,14 @@ namespace OpenCAD2D
                 taken |= dropped > 0;
             }
 
+            if (mirrored != null && mirrored.Count > 0)
+            {
+                int broken = DropBroken(work, mirrored, followed);
+                dropped += broken;
+                taken |= broken > 0;
+            }
+
+            using CadProgressMeter meter = LongSolve(work);
             var mine = new HashSet<string>(work.Set.Handles(), StringComparer.OrdinalIgnoreCase);
             var editedMine = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -1357,6 +1456,11 @@ namespace OpenCAD2D
             {
                 result = SolveBesideFixed(work, editedMine, asEdited);
             }
+            catch (OperationCanceledException) when (meter != null)
+            {
+                document.SolveStopped = true;
+                throw;
+            }
             finally
             {
                 foreach (KeyValuePair<string, CadShape> pair in asEdited)
@@ -1376,6 +1480,68 @@ namespace OpenCAD2D
             }
 
             Commit(work, result, edited);
+
+            return dropped;
+        }
+
+        // MIRROR with its source erased moves nothing else in AutoCAD 2021: a constraint the mirrored object still meets
+        // stays, its direction, sector or side turned over where that is what meets it, and any other goes. Gives how many
+        // went.
+        private static int DropBroken(Work work, ISet<string> mirrored, List<CadEditRecord> followed)
+        {
+            bool Touched(List<CadRef> refs) =>
+                refs.Exists(r => mirrored.Contains(r.Handle)) && refs.TrueForAll(r => work.Take(r.Handle));
+            int dropped = 0;
+
+            for (int i = work.Set.Geometric.Count - 1; i >= 0; i--)
+            {
+                CadGeoConstraint g = work.Set.Geometric[i];
+
+                if (!Touched(g.Refs) || CadConstraintSolver.Meets(work.Set, work.Shapes, g, null, 0.0))
+                {
+                    continue;
+                }
+
+                if (g.Kind == CadGeoKind.Tangent && g.Side != 0)
+                {
+                    g.Side = -g.Side;
+
+                    if (CadConstraintSolver.Meets(work.Set, work.Shapes, g, null, 0.0))
+                    {
+                        continue;
+                    }
+                }
+
+                work.Set.Geometric.RemoveAt(i);
+                dropped++;
+            }
+
+            for (int i = work.Set.Dimensional.Count - 1; i >= 0; i--)
+            {
+                CadDimConstraint d = work.Set.Dimensional[i];
+
+                if (d.IsReference || !Touched(d.Refs) || !(work.Set.Parameter(d.Name) is CadParameter parameter))
+                {
+                    continue;
+                }
+
+                if (CadConstraintSolver.Meets(work.Set, work.Shapes, null, d, parameter.Value))
+                {
+                    continue;
+                }
+
+                d.Direction = -d.Direction;
+
+                if (CadConstraintSolver.Meets(work.Set, work.Shapes, null, d, parameter.Value))
+                {
+                    continue;
+                }
+
+                work.Set.Dimensional.RemoveAt(i);
+                EraseDimension(work, d, followed);
+                DropParameter(work, d.Name);
+                dropped++;
+            }
 
             return dropped;
         }
@@ -1791,6 +1957,12 @@ namespace OpenCAD2D
                 StringComparer.OrdinalIgnoreCase
             );
 
+            // The objects an edit placed anew other than by a step: rotated, mirrored or scaled.
+            var rotated = new List<string>();
+            var byStart = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var byEnd = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            work.PlacedByStart = byStart;
+
             foreach (string handle in editedMine.OrderBy(h => h, StringComparer.OrdinalIgnoreCase))
             {
                 if (!work.Shapes.TryGetValue(handle, out CadShape shape))
@@ -1830,9 +2002,36 @@ namespace OpenCAD2D
                     else if (moved.Count > 0)
                     {
                         part.Add(handle);
+
+                        if (PlacedAnew(shape, cached, moved))
+                        {
+                            rotated.Add(handle);
+
+                            // Where the start was left and the end was not, the end is what was placed: a line rotated about
+                            // its start keeps its new end.
+                            if (shape.Kind == CadShapeKind.Line && !moved.Contains(0) && !moved.Contains(1))
+                            {
+                                byEnd.Add(handle);
+                            }
+
+                            // Of a line so placed that a dimension measures AutoCAD 2021 holds the start: the end goes where
+                            // the value asks it.
+                            if (
+                                shape.Kind == CadShapeKind.Line
+                                && moved.Contains(0)
+                                && moved.Contains(1)
+                                && IsSizedOrLevelled(work, handle)
+                            )
+                            {
+                                byStart.Add(handle);
+                            }
+                        }
                     }
                 }
             }
+
+            KeepSides(work, editedMine);
+            Dictionary<string, CadShape> turned = TurnEdited(work, rotated, byEnd);
 
             // What was moved bodily, all one way, takes what is joined to it along, as AutoCAD 2021 does: the solver starts
             // from there.
@@ -1896,7 +2095,38 @@ namespace OpenCAD2D
                 result = SolveMildly(work, pinned, pinnedVars);
             }
 
+            RestoreTurned(work, turned);
             return result;
+        }
+
+        // Whether a dimension measures a line, or it is held level or upright.
+        private static bool IsSizedOrLevelled(Work work, string handle)
+        {
+            bool Is(CadRef r) => string.Equals(r.Handle, handle, StringComparison.OrdinalIgnoreCase);
+
+            return work.Set.Dimensional.Any(d => !d.IsReference && d.Refs.Any(Is))
+                || work.Set.Geometric.Any(g =>
+                    (g.Kind == CadGeoKind.Horizontal || g.Kind == CadGeoKind.Vertical) && g.Refs.Any(Is)
+                );
+        }
+
+        // Whether an edit placed a line anew rather than stretching it: every number held moved, or its length is what it was.
+        private static bool PlacedAnew(CadShape shape, Dictionary<int, double> cached, HashSet<int> moved)
+        {
+            if (cached == null || shape.Kind != CadShapeKind.Line)
+            {
+                return cached != null && cached.Keys.All(moved.Contains);
+            }
+
+            if (cached.Keys.All(moved.Contains))
+            {
+                return true;
+            }
+
+            double Was(int i) => cached.TryGetValue(i, out double v) ? v : shape.Values[i];
+            double was = new GeoVector2(Was(2) - Was(0), Was(3) - Was(1)).Length;
+            double now = new GeoVector2(shape.Values[2] - shape.Values[0], shape.Values[3] - shape.Values[1]).Length;
+            return !CadConstraintShapes.Differs(was, now);
         }
 
         private static bool MovesPlaced(Work work, CadSolveResult result, Dictionary<string, HashSet<int>> placed) =>

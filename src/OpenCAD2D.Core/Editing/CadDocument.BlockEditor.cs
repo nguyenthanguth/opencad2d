@@ -708,7 +708,7 @@ namespace OpenCAD2D
                 using var memory = new MemoryStream();
                 Database.SaveState(memory);
                 memory.Position = 0;
-                read = DxfDatabase.Open(memory);
+                read = DxfDatabase.OpenState(memory);
             }
 
             DxfBlockTableRecord from = read.BlockTable[source];
@@ -988,7 +988,7 @@ namespace OpenCAD2D
             EnsureStart();
             records.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Keep changes", null, editor.Name));
             object unread = Database.UnreadState;
-            Rebind(DxfDatabase.Open(kept, kept.Length), records);
+            Rebind(DxfDatabase.OpenState(kept, kept.Length), records);
             Database.UnreadState = unread;
             // In a group UNDO BEgin opened before BEDIT it is a step of the group; one opened in the editor stays
             // after it.

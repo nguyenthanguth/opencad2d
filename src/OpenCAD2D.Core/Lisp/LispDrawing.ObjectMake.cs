@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
 
@@ -7,7 +8,8 @@ namespace OpenCAD2D.Lisp
 {
     /// <summary>
     /// The other objects <c>entmake</c> and <c>entmakex</c> make (see <see cref="TryMakeObject"/>): a SCALE, a DICTIONARYVAR, a
-    /// MLINESTYLE, a GROUP, a MATERIAL, an IMAGEDEF, a MLEADERSTYLE, a TABLESTYLE, a PLOTSETTINGS, a DBCOLOR, a FIELD and a SORTENTSTABLE, each from the list AutoCAD 2021's console took (2026-12-22), with the defaults it
+    /// MLINESTYLE, a GROUP, a MATERIAL, an IMAGEDEF, a MLEADERSTYLE, a TABLESTYLE, a PLOTSETTINGS, a DBCOLOR, a FIELD, a SORTENTSTABLE, a
+    /// LAYOUT, a VISUALSTYLE, an IDBUFFER and a LAYER_FILTER, each from the list AutoCAD 2021's console took (2026-12-22), with the defaults it
     /// gave what the list left out. Like an XRECORD each is made with no owner, and <c>dictadd</c> puts it in its dictionary.
     /// </summary>
     internal static partial class LispDrawing
@@ -29,6 +31,10 @@ namespace OpenCAD2D.Lisp
             new[] { "DBCOLOR", "AcDbColor" },
             new[] { "FIELD", "AcDbField" },
             new[] { "SORTENTSTABLE", "AcDbSortentsTable" },
+            new[] { "LAYOUT", "AcDbPlotSettings" },
+            new[] { "VISUALSTYLE", "AcDbVisualStyle" },
+            new[] { "IDBUFFER", "AcDbIdBuffer" },
+            new[] { "LAYER_FILTER", "AcDbFilter" },
         };
 
         /// <summary>The groups of an object made of the body of a list, its marker apart; null for a list that makes nothing.</summary>
@@ -39,6 +45,17 @@ namespace OpenCAD2D.Lisp
             List<LispCons> body
         )
         {
+            // A LAYOUT has two subclasses, and so has a LAYER_FILTER.
+            if (type == "LAYOUT")
+            {
+                return LayoutGroups(document, state, body);
+            }
+
+            if (type == "LAYER_FILTER")
+            {
+                return LayerFilterGroups(body);
+            }
+
             var given = new List<KeyValuePair<int, object>>(body.Count);
 
             foreach (LispCons group in body)
@@ -78,8 +95,145 @@ namespace OpenCAD2D.Lisp
                 : type == "DBCOLOR" ? ColourGroups(given)
                 : type == "FIELD" ? FieldGroups(given)
                 : type == "SORTENTSTABLE" ? SortentsGroups(document, given)
+                : type == "VISUALSTYLE" ? VisualStyleGroups(given)
+                : type == "IDBUFFER" ? IdBufferGroups(given)
                 : MaterialGroups(given);
             return made == null ? null : LispEntityData.ToGroups(type, made);
+        }
+
+        // A LAYOUT: the groups of a PLOTSETTINGS, then (100 . "AcDbLayout") and the layout's own with AutoCAD 2021's defaults,
+        // its block record 0 at the end: the layout has no block, and AutoCAD lists it as "Block name: <Empty>" (c56). Without
+        // the second marker, or with another group, nothing is made.
+        private static List<KeyValuePair<int, string>> LayoutGroups(
+            CadDocument document,
+            DrawingState state,
+            List<LispCons> body
+        )
+        {
+            int at = body.FindIndex(g => IsMarker(g, "AcDbLayout"));
+            List<KeyValuePair<int, string>> plot =
+                at < 0 ? null : ObjectGroups(document, state, "PLOTSETTINGS", body.GetRange(0, at));
+
+            if (plot == null)
+            {
+                return null;
+            }
+
+            var made = new List<KeyValuePair<int, object>>
+            {
+                LispEntityData.Pair(1, string.Empty),
+                LispEntityData.Pair(70, 1),
+                LispEntityData.Pair(71, -1),
+                LispEntityData.Pair(10, new[] { 0.0, 0.0, 0.0 }),
+                LispEntityData.Pair(11, new[] { 12.0, 9.0, 0.0 }),
+                LispEntityData.Pair(12, new[] { 0.0, 0.0, 0.0 }),
+                LispEntityData.Pair(14, new[] { 0.0, 0.0, 0.0 }),
+                LispEntityData.Pair(15, new[] { 0.0, 0.0, 0.0 }),
+                LispEntityData.Pair(146, 0.0),
+                LispEntityData.Pair(13, new[] { 0.0, 0.0, 0.0 }),
+                LispEntityData.Pair(16, new[] { 1.0, 0.0, 0.0 }),
+                LispEntityData.Pair(17, new[] { 0.0, 1.0, 0.0 }),
+                LispEntityData.Pair(76, 0),
+            };
+
+            foreach (LispCons group in body.Skip(at + 1))
+            {
+                int code = (int)group.Car;
+                int place = made.FindIndex(p => p.Key == code);
+
+                if (place < 0 || !TryKind(code, out DataKind kind))
+                {
+                    return null;
+                }
+
+                object value = ValueOfData(group, kind);
+
+                if (!LispEntityData.IsStorable("LAYOUT", code, value))
+                {
+                    return null;
+                }
+
+                made[place] = LispEntityData.Pair(code, value);
+            }
+
+            made.Add(LispEntityData.Pair(330, new LispEntityName("0")));
+            plot.Add(new KeyValuePair<int, string>(100, "AcDbLayout"));
+            plot.AddRange(LispEntityData.ToGroups("LAYOUT", made));
+            return plot;
+        }
+
+        private static bool IsMarker(LispCons group, string marker) =>
+            (int)group.Car == 100 && string.Equals(group.Cdr as string, marker, StringComparison.OrdinalIgnoreCase);
+
+        // A LAYER_FILTER: (100 . "AcDbLayerFilter") and the names of its layers (8).
+        private static List<KeyValuePair<int, string>> LayerFilterGroups(List<LispCons> body)
+        {
+            if (body.Count == 0 || !IsMarker(body[0], "AcDbLayerFilter"))
+            {
+                return null;
+            }
+
+            var made = new List<KeyValuePair<int, string>> { new(100, "AcDbLayerFilter") };
+
+            foreach (LispCons group in body.Skip(1))
+            {
+                if (
+                    (int)group.Car != 8
+                    || group.Cdr is not string name
+                    || !LispEntityData.IsStorable("LAYER_FILTER", 8, name)
+                )
+                {
+                    return null;
+                }
+
+                made.Add(new KeyValuePair<int, string>(8, name));
+            }
+
+            return made;
+        }
+
+        // An IDBUFFER: the objects (330) it holds.
+        private static List<KeyValuePair<int, object>> IdBufferGroups(List<KeyValuePair<int, object>> given) =>
+            given.Exists(p => p.Key != 330) ? null : given;
+
+        // The groups AutoCAD 2021 gives a VISUALSTYLE made of its name and type alone (c56), "code value" each, in its order.
+        private const string VisualStyleDefaults =
+            "177 3;291 0;70 58;90 2;176 1;90 2;176 1;90 0;176 1;90 0;176 1;40 0.6;176 1;40 30.0;176 1;"
+            + "62 7;420 16777215;176 1;90 1;176 1;90 4;176 1;62 7;176 1;62 257;176 1;90 1;176 1;90 1;"
+            + "176 1;40 1.0;176 1;90 8;176 1;62 7;176 1;40 1.0;176 1;90 1;176 1;90 6;176 1;90 2;176 1;"
+            + "62 7;176 1;90 5;176 1;90 0;176 1;90 0;176 1;290 0;176 1;90 1;176 1;40 0.0;176 1;90 0;176 1;"
+            + "290 0;176 1;290 1;176 1;290 1;176 1;290 0;176 1;290 0;176 1;290 0;176 1;290 0;176 1;290 0;"
+            + "176 1;290 0;176 1;90 50;176 1;40 0.0;176 1;40 1.0;176 1;90 0;176 1;62 18;420 0;176 1;90 50;"
+            + "176 1;90 3;176 1;62 5;420 255;176 1;290 0;176 1;90 50;176 1;90 50;176 1;90 50;176 1;290 0;"
+            + "176 1;90 50;176 1;62 256;176 0;40 1.0;176 0;90 2;176 1;1 strokes_ogs.tif;176 1;290 0;176 1;"
+            + "40 1.0;176 1;40 1.0;176 1;";
+
+        // A VISUALSTYLE takes its name (2, empty where none is given) and type (70, 7) and no other group; the rest is
+        // AutoCAD 2021's list of a style made in a program, whatever the type (c56).
+        private static List<KeyValuePair<int, object>> VisualStyleGroups(List<KeyValuePair<int, object>> given)
+        {
+            if (given.Exists(p => p.Key != 2 && p.Key != 70))
+            {
+                return null;
+            }
+
+            var made = new List<KeyValuePair<int, object>>();
+            Take(made, given, 2, string.Empty);
+            Take(made, given, 70, 7);
+
+            foreach (string group in VisualStyleDefaults.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int space = group.IndexOf(' ');
+                int code = int.Parse(group.Substring(0, space), CultureInfo.InvariantCulture);
+                string text = group.Substring(space + 1);
+                object value =
+                    code == 1 ? text
+                    : code == 40 ? double.Parse(text, CultureInfo.InvariantCulture)
+                    : int.Parse(text, CultureInfo.InvariantCulture);
+                made.Add(LispEntityData.Pair(code, value));
+            }
+
+            return made;
         }
 
         // A FIELD: its evaluator 1 and code 2, the counts and states with AutoCAD 2021's defaults, then its cached value
@@ -613,6 +767,18 @@ namespace OpenCAD2D.Lisp
                     break;
                 case "SORTENTSTABLE":
                     file.AddClass("SORTENTSTABLE", "AcDbSortentsTable", 0);
+                    break;
+                case "LAYOUT":
+                    file.AddClass("LAYOUT", "AcDbLayout", 0);
+                    break;
+                case "VISUALSTYLE":
+                    file.AddClass("VISUALSTYLE", "AcDbVisualStyle", 4095);
+                    break;
+                case "IDBUFFER":
+                    file.AddClass("IDBUFFER", "AcDbIdBuffer", 0);
+                    break;
+                case "LAYER_FILTER":
+                    file.AddClass("LAYER_FILTER", "AcDbLayerFilter", 0);
                     break;
                 case "GROUP":
                     foreach (DxfTypedValue group in item.Groups.Where(g => g.TypeCode == 340))

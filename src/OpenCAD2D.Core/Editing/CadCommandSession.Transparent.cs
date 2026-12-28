@@ -433,6 +433,19 @@ namespace OpenCAD2D
                 {
                     FeedLispAnswer(lispValue);
                 }
+                else if (
+                    !IsLispWaiting
+                    && !_scriptFeeding
+                    && Prompt != null
+                    && ReferenceEquals(Prompt, _shownPrompt)
+                    && CommandEchoOn
+                )
+                {
+                    // The routine ended with its command still at the prompt a get function wrote after: it is written
+                    // again (AutoCAD 2021, c56).
+                    _shownPrompt = null;
+                    Write(Prompt.Text);
+                }
 
                 // The form that ran here may be the routine whose point of command still waits.
                 OpenPendingWindow();

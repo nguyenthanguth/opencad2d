@@ -3295,7 +3295,7 @@ namespace OpenCAD2D
 
             using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(dxfTarget), false))
             {
-                return DxfDatabase.Open(stream);
+                return DxfDatabase.OpenState(stream);
             }
         }
 

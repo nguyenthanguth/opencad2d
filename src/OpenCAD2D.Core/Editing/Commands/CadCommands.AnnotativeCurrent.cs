@@ -341,53 +341,5 @@ namespace OpenCAD2D
                 WriteContextValues(context, Marker, values);
             }
         }
-
-        /// <summary>
-        /// Gives the record of an annotative TEXT, MTEXT or multileader what the current scale shows of it, before it is made not
-        /// annotative, as AutoCAD 2021 leaves a text given a style that is not annotative: at 1:2 a text of height 2.5 at 1:1,
-        /// moved to (30, 20) there, is left 5 high at (30, 20).
-        /// </summary>
-        internal static void TakeShownRepresentation(CadDocument document, DxfEntity entity)
-        {
-            if (entity is DxfMLeader mleader)
-            {
-                mleader.SetContextData(ShownContext(document, mleader));
-                return;
-            }
-
-            DxfAnnotationScale scale = DxfObjectContextCollection.Find(
-                document.Database,
-                CadAnnotationScale.CurrentScaleName(document)
-            );
-
-            if (scale == null)
-            {
-                return;
-            }
-
-            if (!entity.TryFactorAt(scale, true, out double factor))
-            {
-                return;
-            }
-
-            if (entity is DxfMText mtext)
-            {
-                DxfMText shown = DisplayBuilder.MTextAtScale(mtext, scale, true, factor);
-
-                if (!ReferenceEquals(shown, mtext))
-                {
-                    mtext.TextHeight = shown.TextHeight;
-                    mtext.Width = shown.Width;
-                    mtext.Attachment = shown.Attachment;
-                    mtext.Location = shown.Location;
-                    mtext.Direction = shown.Direction;
-                }
-            }
-            else if (entity is DxfDBText text)
-            {
-                TextStand stands = TextStand.Read(text, scale);
-                stands.Give(text, stands.Height, text.WidthFactor);
-            }
-        }
     }
 }

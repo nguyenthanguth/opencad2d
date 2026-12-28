@@ -196,11 +196,18 @@ namespace OpenCAD2D.Remote.UnitTest
                 CadDocument document = host.Inner.Add(CadDocument.From(database, "A-101.dxf"));
                 CadCommandSession session = host.SessionOf(document);
                 int now = 0;
-                int looks = 0;
+                int unheard = 0;
+                int heard = 0;
                 session.Progress.Clock = () => now += 100;
                 session.Progress.CancelPoll = () =>
                 {
-                    if (Interlocked.Increment(ref looks) <= 20)
+                    // Held until its own program has heard of the work, however late on a busy machine, and 2 seconds more, in
+                    // which the second one waits and gives up.
+                    if (
+                        working.IsSet
+                            ? Interlocked.Increment(ref heard) <= 20
+                            : Interlocked.Increment(ref unheard) <= 300
+                    )
                     {
                         Thread.Sleep(100);
                     }
@@ -220,7 +227,7 @@ namespace OpenCAD2D.Remote.UnitTest
                         Task audit = Task.Run(() =>
                             one.Watched(() => first.Audit(), new Heard(working.Set), CancellationToken.None)
                         );
-                        Assert.True(working.Wait(10000));
+                        Assert.True(working.Wait(30000));
                         cancel.CancelAfter(300);
 
                         Assert.ThrowsAny<OperationCanceledException>(() =>

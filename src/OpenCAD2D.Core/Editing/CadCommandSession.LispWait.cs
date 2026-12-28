@@ -444,13 +444,34 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="result">What the evaluation gave: the first, or one after an answer.</param>
         /// <param name="finished">Called with the last result of the evaluation; null for none.</param>
-        private void LispContinue(LispResult result, Action<LispResult> finished)
+        /// <param name="inBody">Whether the body of a wait that gave its place calls: the lines of a script are read after it (<see cref="PumpScript"/>).</param>
+        private void LispContinue(LispResult result, Action<LispResult> finished, bool inBody = false)
         {
             string held = _lispPrefix;
+
+            // A get function asks after the prompt that is up, on its line, and after the Command prompt where a script's line
+            // answers it (AutoCAD 2021, c56).
+            if (
+                held != null
+                && result.IsWaiting
+                && result.Output.Length == 0
+                && Lisp.Waiting.Kind != LispAskKind.Pause
+                && (_script != null || (HasLispCommand && held == Prompt.Text + " "))
+            )
+            {
+                WriteHeldPrompt();
+            }
+
             WriteLisp(result.Output);
 
             if (result.IsWaiting)
             {
+                // ssget starts a line of its own.
+                if (Lisp.Waiting.Kind == LispAskKind.Selection)
+                {
+                    _openLine = -1;
+                }
+
                 if (Lisp.Waiting.Kind == LispAskKind.Pause)
                 {
                     BeginPause(finished);
@@ -458,6 +479,11 @@ namespace OpenCAD2D
                 else
                 {
                     StartLispWait(finished);
+                }
+
+                if (!inBody)
+                {
+                    PumpScript();
                 }
 
                 return;
@@ -488,6 +514,20 @@ namespace OpenCAD2D
             }
 
             TypeSentCommands();
+        }
+
+        /// <summary>
+        /// Reads the lines of a SCRIPT a routine's command ran into the questions the routine then asks, as AutoCAD 2021 does
+        /// (c56): <c>(command "_.SCRIPT" file) (setq p (getpoint))</c> takes its point from the file, and so do getstring,
+        /// getint, getreal, getdist, getkword, entsel, ssget, read-line and a PAUSE; a line refused stops the script and the user
+        /// answers. The lines left are read once the routine is done. Not measured, so left to the keyboard: grread.
+        /// </summary>
+        private void PumpScript()
+        {
+            if (_script != null && !_scriptFeeding && IsLispWaiting && Lisp.Waiting.Kind != LispAskKind.Input)
+            {
+                RunQueuedScript(CadCommandOutcome.Completed);
+            }
         }
 
         // The text vla-SendCommand gave, typed once the routine that sent it has ended.
@@ -746,7 +786,7 @@ namespace OpenCAD2D
                     // in the session, not in this body.
                     if (carrier.Retired)
                     {
-                        LispContinue(result, finished);
+                        LispContinue(result, finished, inBody: true);
                         yield break;
                     }
 
@@ -759,11 +799,12 @@ namespace OpenCAD2D
             }
             finally
             {
-                _lispAsk = null;
-                _lispAskPrompt = null;
-
+                // A body that gave its place leaves alone what the question that came after it asks.
                 if (!carrier.Retired)
                 {
+                    _lispAsk = null;
+                    _lispAskPrompt = null;
+
                     // Esc or an error ended the wait with a base point still the last point.
                     if (!ended)
                     {

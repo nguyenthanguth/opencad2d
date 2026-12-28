@@ -8,9 +8,10 @@ using GeometryHelper.Geometry;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// The flags of a SPLINE record as AutoCAD 2021 reads one of a DXF, of <c>entmake</c> and of <c>entmod</c>: the periodic
-    /// flag 2048 is dropped from a record whose knots are clamped (AutoCAD honours it only on its own unclamped form, and
-    /// reads the clamped one as a closed spline, 70 3115 as 1067), and the planar flag 8 is what the points say.
+    /// The flags of a SPLINE record as AutoCAD 2021 gives them: the planar flag 8 is what the points say, of a DXF, of
+    /// <c>entmake</c> and of <c>entmod</c>; and after <c>entmod</c> the periodic flag 2048 is dropped from a record whose knots
+    /// are clamped. A DXF read and <c>entmake</c> need no such drop: the library reads their records as AutoCAD reads a DXF,
+    /// and a periodic form it clamps is periodic.
     /// </summary>
     internal static class CadSplines
     {
@@ -34,8 +35,10 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Settles the flags 8 and 2048 of one spline from its knots and points.</summary>
-        internal static void Settle(DxfItem item)
+        /// <summary>Settles the flag 8 of one spline from its points, and after <c>entmod</c> its flag 2048 from its knots.</summary>
+        /// <param name="item">The record of the spline.</param>
+        /// <param name="listed">Whether <c>entmod</c> has just written the record from a list.</param>
+        internal static void Settle(DxfItem item, bool listed = false)
         {
             var knots = new List<double>();
             var control = new List<GeoPoint3>();
@@ -84,7 +87,7 @@ namespace OpenCAD2D
 
             int wanted = flags;
 
-            if ((flags & Periodic) != 0 && Clamped(knots, degree))
+            if (listed && (flags & Periodic) != 0 && Clamped(knots, degree))
             {
                 wanted &= ~Periodic;
             }

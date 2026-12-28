@@ -598,6 +598,12 @@ ByLayer going over the style's, and in a turned UCS are laid out along its axes.
 linetype where its style names none for a line, and its arrowheads and words the dimension's lineweight. Level words
 DIMTEDIT puts on a slanting line under DIMTAD 2 or 3 and DIMTMOVE 0 stand out from the point given by half the reach of
 their box across the line: "30" on a line at 30 degrees 2.85 out. Two lines (`\X`) stay on the point.
+DIMTEDIT of an arc length whose arc moves in toward the centre puts that arc as far out as the point on the way of the
+old arc point, and turns the words about the centre of the arc measured. DIMTEDIT of a jogged radius brings words put
+short of the jog past its end: on a radius of 40 with the jog ending 21 out, "R40" put 16.5 out stands 27.1 out. The
+words' grip of a jogged radius does the same with DIMTIH off. The words' grip of a radius with level words ends their
+landing at the dragged point, the words past it. DIMTEDIT past an extension line turns the arrowheads out under
+DIMATFIT 0 and 1.
 STRETCH of a jogged radius's chord point alone turns the radius about its centre, the words a tenth of the way in, as the
 grip does; a window holding two of its points moves the dimension whole. After PEDIT Spline a dimension tied to corner k
 of a polyline measures from point k - 1 of the curve, the first corner from its start; of a 3D polyline only the ties of
@@ -4809,11 +4815,18 @@ GCTANGENT of circles and arcs fixed whole (or of one and a fixed line), add noth
 GCEQUAL of two lines fixed whole is added, their ends running along them, and so is GCHORIZONTAL or GCVERTICAL of two of
 their points; of lines fixed at their ends GCEQUAL adds nothing. GCCOINCIDENT of two points moves a second line or arc that
 nothing but GCHORIZONTAL or GCVERTICAL holds bodily to the first point, and of a polyline the segment picked (at a vertex,
-the one that starts there), as AutoCAD 2021 does. GCTANGENT takes lines, circles, arcs and
-ellipses and arc segments of polylines. Two segments of one polyline, one an arc, are taken where
-they touch already, as the two corners of a rounded corner do; where they do not touch so, the constraint is refused
-(AutoCAD moves them). With a line or an ellipse it moves the second object picked as it is, the first where the
-second is fixed, a line along its normal, where no other constraint ties it. GCEQUAL keeps the start of a polyline segment
+the one that starts there), as AutoCAD 2021 does. GCCOINCIDENT of a point and an object moves the object of the second
+pick the same way, straight onto the other, or the first where GCFIX holds the second whole: a line from (50, 10) to
+(70, 60) whose start is put on the line y = 0 goes to (50, 0) - (70, 50).
+GCTANGENT takes lines, circles, arcs and
+ellipses and arc segments of polylines. Where the two do not touch, GCTANGENT moves the second object picked as it is,
+the first where the second is fixed whole, and only where no other constraint ties it (level, upright and a radius stay
+as they are): a line along its normal, an arc or circle along the line of centres. Of two neighbouring segments of a
+polyline the one picked first keeps its line, or its centre, radius and far end, and the vertex they share goes to the
+point where they touch: of (100, 0) bulge 0.5, (140, 30), (170, 30), picked arc then line, the line goes up to y = 61.25,
+the vertex to (108.75, 61.25) and the bulge to 1.153. A line after such an arc, its far end fixed, turns about that end.
+Two segments that touch already, as the two corners of a rounded corner do, are taken as they stand. Two circles or arcs of
+one radius come to lie on each other, and a pick of another object, as a spline, is refused in AutoCAD's words. GCEQUAL keeps the start of a polyline segment
 picked second and runs its end along it. GCTANGENT keeps the radius of every circle and arc and moves the free
 object, the second picked, or the first where the second is fixed: beside a circle of radius 20 fixed at (0, 0), one of
 radius 30 at (100, 0) moves to (50, 0). GCEQUAL of polyline segments fixed whole slides one vertex of the second along
@@ -4836,6 +4849,26 @@ Coincident/CONcentric/COLlinear/Symmetric/Equal/Fix] <Coincident>:`. A point is 
 picked nearest where it was picked. GCHORIZONTAL, GCVERTICAL, GCPARALLEL, GCPERPENDICULAR and GCCOLLINEAR turn the moved line
 rigidly while preserving its length (a line of 10 by 1 made horizontal becomes 10.0499 along x, pivoting about the end nearer the
 pick point on Horizontal, Vertical, Parallel and Perpendicular, with Start breaking ties).
+
+**What turns, and which way.** Where a line stands at right angles to what is asked, so that neither way is nearer,
+GCHORIZONTAL turns it to +X, GCVERTICAL to +Y, GCPARALLEL and GCCOLLINEAR to the way of the first line, and
+GCPERPENDICULAR 90 degrees counterclockwise of it, about the end picked, as AutoCAD 2021: a line from (200, 100) to
+(200, 180) picked near its start and made level ends at (280, 100). The major axis of an ellipse and the baseline of a text
+turn the same way. GCHORIZONTAL and GCVERTICAL take along what is joined to the end that moves. Where that is the
+line's end, what is joined there turns round with the line as one body, and a neighbour that is level, upright or equal
+moves with the joint and keeps its way; in a closed figure of lines only the line itself is turned. Where it is the line's
+start, what is joined there moves bodily with the joint: of two lines from (0, 0) to (60, 25) and to (-20, 70), the first
+made level about (60, 25) takes the second to (-25, 95). Of two segments of one polyline
+made parallel or perpendicular the first stands: the second turns about its start, or, where it runs into the first, its
+start slides to the line through the shared vertex. Two points of two objects made level or upright move the second
+object bodily. An angle between two lines is read in the sector its dimension was made in also at 90 degrees, where two
+sectors hold the value.
+
+**One of tied objects edited.** ROTATE, SCALE and MOVE of one of them leave what was rotated at the start it was put
+(at its end where it was rotated about its start), turn it back where its own GCHORIZONTAL or GCVERTICAL asks, and move
+every other line bodily, its direction kept, as AutoCAD 2021: a level line 80 long joined to an upright one 50 long,
+rotated by 40 degrees, is still level and 80 long. What is parallel or perpendicular to what was rotated turns to it about
+its own start. A circle or an arc and a line tangent to it stay on the sides of each other they have after the edit.
 
 **Constraint bars.** A bar of small icons stands by each object whose bar is shown, one icon for each geometric constraint on it
 (CONSTRAINTBARDISPLAY: 1 the objects selected, 2 those a constraint was just made on, 3 both; CONSTRAINTBARMODE the types shown,
@@ -4882,6 +4915,34 @@ as AutoCAD 2021 writes it in EXPLODE, in model space and when the value changes:
 AUPREC and DIMZIN: 30 degrees at AUPREC 2 is `30.00` at DIMZIN 0 and `30` at DIMZIN 8. A change of LUNITS, LUPREC, AUNITS
 or AUPREC writes every constraint dimension's words again with the DIMZIN of that moment (`d1=50.5000` becomes `d1=50.50`);
 DIMZIN alone rewrites nothing until then, as AutoCAD 2021.
+
+**Changing a value.** A value changed or typed (-PARAMETERS, the Parameters Manager, the value asked as a dimension is
+made) holds the point picked first, as AutoCAD 2021 does, and the line or segment of the other point goes with it as a
+whole where nothing holds its other end. Of a polyline (0, 0), (100, 0), (130, 60), (200, 60) with the second segment
+67.08 long, 80.50 moves (130, 60) to (136, 72) where (100, 0) was picked first, and (100, 0) to (94, -12) where
+(130, 60) was. A horizontal distance of 130 from (0, 0) to (130, 60) given 160 moves the third segment to
+(160, 60)-(230, 60). Where the point held is the start of a line or segment, or a centre, the whole of that object is
+held. Of an angle the line or segment picked first stays and the other turns, keeping its length. A radius or diameter
+grows an arc about its centre, its ends keeping their directions; a line joined to the arc stays, and the centre then
+moves. Several values changed at once, as a parameter two dimensions use, are taken in the order their constraints were
+made, a point an earlier one moved held no longer: a rectangle 100 by 50 with its height written `d1/2`, given 140 at d1,
+becomes 140 by 70 with its first corner where it was. A dimension, GCFIX and GCCOINCIDENT name a vertex of a polyline on
+the segment that ends there where a constraint is on that one already, else on the one that starts there, and the vertex
+a closed polyline starts at on segment 0, also where the closing segment was picked. Where the constraints allow no such answer, the least change that keeps them is taken. This holds in model space and on
+layouts; the constraints of a block in the Block Editor are solved as before.
+
+**MIRROR.** With the source objects erased, nothing else moves: a constraint the mirrored object still meets stays and
+any other goes, and the command line says how many (`1 constraint(s) removed`), as AutoCAD 2021. Of two lines joined at
+their ends one mirrored loses the coincidence; of two equal lines it keeps the equal length; a horizontal line mirrored
+across a slanting line loses GCHORIZONTAL and across an upright one keeps it. The copies MIRROR and ROTATE make with
+the source kept take GCHORIZONTAL and GCVERTICAL only where the copy is still level or upright.
+COPY, MIRROR and ROTATE with Copy give a copy DCHORIZONTAL or DCVERTICAL only where it still measures the same along
+that axis: a level line 80 long rotated 90 degrees as a copy gets none, rotated 180 degrees it gets one.
+
+**Long solves.** The solve of 50 constraints or more is a long work: once it has run a second the panel over the canvas
+says `Solving constraints`, and Esc stops it, in an edit, a grip, a value changed, a Remote program's call and a request
+of the MCP server that is cancelled. The command ends, the drawing, its undo and its redo are as before, and the command
+line says `*Cancel*`.
 
 **Editing.** A constrained object edited by a grip, MOVE, STRETCH or Properties carries the others with it in the same undo step:
 the points or radius that the edit actually moved are pinned, the rest moves the least way that keeps the constraints, so that

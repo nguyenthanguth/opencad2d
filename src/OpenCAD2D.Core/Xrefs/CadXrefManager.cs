@@ -1221,7 +1221,9 @@ namespace OpenCAD2D
         {
             try
             {
-                return File.Exists(candidate) ? Path.GetFullPath(candidate) : null;
+                return CadShareProbe.Shared.Answers(candidate, CadShareProbe.CommandWait) && File.Exists(candidate)
+                    ? Path.GetFullPath(candidate)
+                    : null;
             }
             catch (Exception exception)
                 when (exception is ArgumentException

@@ -612,7 +612,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            OnOneSegment(work, ref first, ref second);
+            NameVertices(work, ref first, ref second);
             GeoPoint2 p = AtOf(work, first);
             GeoPoint2 q = AtOf(work, second);
 
@@ -642,18 +642,41 @@ namespace OpenCAD2D
             }
         }
 
-        // A vertex of a polyline ends one segment and starts the next. AutoCAD 2021 names the two ends of one segment, picked
-        // as points, both on that segment; named on two, a value changed later moves the polyline another way.
-        private static void OnOneSegment(CadConstraints.Work work, ref CadRef first, ref CadRef second)
+        // A vertex of a polyline ends one segment and starts the next, and which of the two a constraint names decides what
+        // goes with the point. AutoCAD 2021 names a vertex on the segment that ends there where that one is constrained
+        // already, else on the one that starts there; the vertex a closed polyline starts at is named on segment 0, also
+        // where the closing segment was picked. The two ends of one segment are named on it, but for that first rule.
+        private static void NameVertices(CadConstraints.Work work, ref CadRef first, ref CadRef second)
+        {
+            if (!OnOneSegment(work, ref first, ref second))
+            {
+                first = NameVertex(work, first);
+                second = NameVertex(work, second);
+                return;
+            }
+            else
+            {
+                first = OffTheClosingEnd(work, first);
+                second = OffTheClosingEnd(work, second);
+            }
+
+            first = OnTheSegmentConstrained(work, first);
+            second = OnTheSegmentConstrained(work, second);
+        }
+
+        // The name of one vertex picked by itself, as GCFIX and GCCOINCIDENT name it too.
+        private static CadRef NameVertex(CadConstraints.Work work, CadRef r) =>
+            OnTheSegmentConstrained(work, OnSegmentStartingThere(work, r));
+
+        private static bool OnOneSegment(CadConstraints.Work work, ref CadRef first, ref CadRef second)
         {
             if (
                 first.Segment < 0
                 || second.Segment < 0
-                || first.Segment == second.Segment
                 || !string.Equals(first.Handle, second.Handle, StringComparison.OrdinalIgnoreCase)
             )
             {
-                return;
+                return false;
             }
 
             GeoPoint2 p = AtOf(work, first);
@@ -672,9 +695,53 @@ namespace OpenCAD2D
                 {
                     first = along ? start : end;
                     second = along ? end : start;
-                    return;
+                    return true;
                 }
             }
+
+            return false;
+        }
+
+        // Whether a reference names an end of a segment of a polyline.
+        private static bool IsVertex(CadConstraints.Work work, CadRef r) =>
+            r.Segment >= 0
+            && (r.Part == CadPart.Start || r.Part == CadPart.End)
+            && work.Shapes[r.Handle].Kind == CadShapeKind.Polyline;
+
+        // The end of the closing segment of a closed polyline is the start of segment 0.
+        private static CadRef OffTheClosingEnd(CadConstraints.Work work, CadRef r) =>
+            IsVertex(work, r)
+            && r.Part == CadPart.End
+            && work.Shapes[r.Handle] is CadShape shape
+            && shape.Segments == shape.Vertices
+            && r.Segment == shape.Segments - 1
+                ? new CadRef(r.Handle, 0, CadPart.Start)
+                : r;
+
+        private static CadRef OnSegmentStartingThere(CadConstraints.Work work, CadRef r)
+        {
+            r = OffTheClosingEnd(work, r);
+            return IsVertex(work, r) && r.Part == CadPart.End && r.Segment + 1 < work.Shapes[r.Handle].Segments
+                ? new CadRef(r.Handle, r.Segment + 1, CadPart.Start)
+                : r;
+        }
+
+        private static CadRef OnTheSegmentConstrained(CadConstraints.Work work, CadRef r)
+        {
+            if (!IsVertex(work, r) || r.Part != CadPart.Start || r.Segment == 0)
+            {
+                return r;
+            }
+
+            bool Constrained(int segment) =>
+                work
+                    .Set.Geometric.SelectMany(g => g.Refs)
+                    .Concat(work.Set.Dimensional.SelectMany(d => d.Refs))
+                    .Any(o =>
+                        o.Segment == segment && string.Equals(o.Handle, r.Handle, StringComparison.OrdinalIgnoreCase)
+                    );
+
+            return Constrained(r.Segment - 1) ? new CadRef(r.Handle, r.Segment - 1, CadPart.End) : r;
         }
 
         /// <summary>
@@ -941,20 +1008,49 @@ namespace OpenCAD2D
                 return 1;
             }
 
+            var rays = new GeoVector2[2];
             AngularSector(
                 line1,
                 line2,
                 vertex,
                 new GeoPoint2[2],
                 at,
-                new GeoVector2[2],
+                rays,
                 new double[2],
                 new double[2],
                 out _,
                 out double sweep
             );
             double between = Measured(work, CadDimKind.Angular, forward, out _);
-            return CadDimConstraint.AngleSector(between, sweep * 180.0 / Math.PI, tolerance);
+            double value = sweep * 180.0 / Math.PI;
+
+            // At a right angle two sectors hold the value: the one whose rays run as those the angle was picked between, one
+            // line taken backwards where its ray runs against it. AutoCAD 2021 takes the second of two lines joined end to
+            // start, (20, 20) to (20, 100) and on to (90, 100), to (69.5, 50.5) for 45 degrees.
+            bool Runs(GeoPoint2 from, GeoPoint2 to)
+            {
+                GeoVector2 along = to - from;
+                GeoVector2 ray =
+                    Math.Abs(rays[0].X * along.Y - rays[0].Y * along.X)
+                    <= Math.Abs(rays[1].X * along.Y - rays[1].Y * along.X)
+                        ? rays[0]
+                        : rays[1];
+                return ray.X * along.X + ray.Y * along.Y >= 0.0;
+            }
+
+            int size = Runs(a0, a1) == Runs(b0, b1) ? 1 : 2;
+
+            foreach (int sector in new[] { size, -size })
+            {
+                double off = Math.IEEERemainder(between - CadDimConstraint.AngleBetween(sector, value), 360.0);
+
+                if (Math.Abs(off) * Math.PI / 180.0 <= tolerance.EqualAngleRad)
+                {
+                    return sector;
+                }
+            }
+
+            return CadDimConstraint.AngleSector(between, value, tolerance);
         }
 
         private static IEnumerable<CadPrompt> DcRound(CadCommandContext c, bool diameter)
@@ -1853,6 +1949,12 @@ namespace OpenCAD2D
             if (!result.Succeeded && result.Message != null)
             {
                 c.Write(result.Message);
+            }
+
+            // Esc stopped it: no empty step, which would forget the redo.
+            if (result.IsStopped)
+            {
+                c.Session.LeaveNoStep();
             }
         }
 

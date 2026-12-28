@@ -218,6 +218,15 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            // A sheet set on a share that does not answer is not waited for longer than a command waits.
+            string silent = CadShareProbe.Shared.Silence(full);
+
+            if (silent != null)
+            {
+                _main.Say("Cannot open the sheet set " + full + ": " + silent);
+                return false;
+            }
+
             CadSheetSetFile known = _sets.FirstOrDefault(s => SamePath(s.Path, full));
 
             if (known != null)
@@ -652,11 +661,15 @@ namespace OpenCAD2D.Wpf
             if (node.IsMissing)
             {
                 CadFoundLayout found = node.Found;
+                // A drawing on another server than the set's may be there all the same.
+                string unasked = node
+                    .Expected?.File.Candidates(_current.Folder)
+                    .FirstOrDefault(p => !CadShareProbe.Shared.Answers(p));
                 Details.Add(
                     new SheetSetDetailRow(
                         "Status",
-                        found.DrawingFile == null
-                            ? "Not found: the drawing file does not exist."
+                        found.DrawingFile == null && unasked != null ? CadShareProbe.Shared.NotAnswered(unasked)
+                            : found.DrawingFile == null ? "Not found: the drawing file does not exist."
                             : "Not found: the drawing has no layout \"" + node.Expected?.Name + "\".",
                         SheetSetTone.Error
                     )

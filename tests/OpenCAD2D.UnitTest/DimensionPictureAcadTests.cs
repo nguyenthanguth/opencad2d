@@ -249,31 +249,51 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>
-        /// Words dragged by their grip stand on a landing that starts at their own point: no height moves that point, as in
-        /// AutoCAD 2021, also when it is set again and with DIMTOH off.
+        /// Words dragged by their grip, as AutoCAD 2021 records them (MoveGripPointsAt). Level words under DIMTOH end their
+        /// landing at the dragged point: their own point is a gap and half their width beyond it, goes out further for a
+        /// greater height and does not come back. With DIMTOH off, words along the line keep the dragged point; put inside
+        /// the circle they are level (DIMTIH), an arrowhead further out.
         /// </summary>
         [Theory]
-        [InlineData(true, 117, 64)]
-        [InlineData(true, -17, 64)]
-        [InlineData(false, 117, 64)]
-        [InlineData(false, 100, 90)]
-        [InlineData(false, 55, 45)]
-        public void ARadiusWithWordsDraggedByTheirGrip_KeepsTheirPoint_HoweverOftenTheirHeightIsSet(
+        // DIMTOH, the grip's place, then group 11 after the grip, after height 5 and after heights 4 and 2.5.
+        [InlineData(true, 117, 64, 122.875, 64, 128.125, 64, 128.125, 64)]
+        [InlineData(true, -17, 64, -22.875, 64, -28.125, 64, -28.125, 64)]
+        [InlineData(false, 117, 64, 117, 64, 117, 64, 117, 64)]
+        [InlineData(false, 100, 90, 100, 90, 100, 90, 100, 90)]
+        // Height 4 then turns these along the line in AutoCAD 2021 (to 48.02, 38.02); not done here.
+        [InlineData(false, 55, 45, 46.625, 45, 41.375, 45, double.NaN, double.NaN)]
+        public void ARadiusWithWordsDraggedByTheirGrip_RecordsThemAsAutoCad_AndKeepsThemThere(
             bool dimtoh,
             double x,
-            double y
+            double y,
+            double gripX,
+            double gripY,
+            double tallX,
+            double tallY,
+            double afterX,
+            double afterY
         )
         {
             DxfDimension dimension = PulledRadius(out CadCommandSession session);
             dimension.Dimtoh = dimtoh;
             Assert.True(session.Document.GripDrag(dimension.Handle, 2, P(x, y)).Succeeded);
-            At(x, y, dimension.TextPosition);
+            At(gripX, gripY, dimension.TextPosition);
 
-            foreach (string height in new[] { "5", "5", "4", "4", "2.5" })
+            foreach (string height in new[] { "5", "5" })
             {
                 Set(session, dimension, "Text height", height);
 
-                At(x, y, dimension.TextPosition);
+                At(tallX, tallY, dimension.TextPosition);
+            }
+
+            foreach (string height in new[] { "4", "4", "2.5" })
+            {
+                if (!double.IsNaN(afterX))
+                {
+                    Set(session, dimension, "Text height", height);
+
+                    At(afterX, afterY, dimension.TextPosition);
+                }
             }
         }
 

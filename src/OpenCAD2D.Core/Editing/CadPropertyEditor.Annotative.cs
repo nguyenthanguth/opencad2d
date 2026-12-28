@@ -110,9 +110,10 @@ namespace OpenCAD2D
             {
                 shown = CadCommands.TakeShownDimension(document, before, false);
             }
-            else if (!(entity is DxfMLeader) || label == "Annotative")
+            else if (entity is DxfMLeader && label != "Annotative")
             {
-                CadCommands.TakeShownRepresentation(document, entity);
+                // Out of its contexts first, for the library leaves an object as the current scale shows it.
+                entity.ExtensionDictionary?.Remove("AcDbContextDataManager");
             }
 
             CadCommands.SetAnnotative(document.Database, entity, false);

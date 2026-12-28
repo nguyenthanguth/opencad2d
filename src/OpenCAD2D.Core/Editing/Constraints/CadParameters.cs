@@ -621,7 +621,17 @@ namespace OpenCAD2D
                 }
             }
 
-            CadSolveResult result = work.Set.Dimensional.Count == 0 ? null : CadConstraints.Solve(work, null, anchor);
+            CadSolveResult result;
+
+            try
+            {
+                result = work.Set.Dimensional.Count == 0 ? null : CadConstraints.Solve(work, null, anchor);
+            }
+            // Esc stopped the solve before anything was written.
+            catch (OperationCanceledException stopped)
+            {
+                return CadEditResult.Fail(stopped);
+            }
 
             if (result != null && !result.Succeeded)
             {

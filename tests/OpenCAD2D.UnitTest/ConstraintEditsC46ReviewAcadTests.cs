@@ -142,7 +142,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(Constraints(document).Geometric);
         }
 
-        // (0, 0) (100, 0) (100, 50) (160, 50): level, upright, level, with the first and the last length.
+        // (0, 0) (100, 0) (100, 50) (160, 50): level, upright, level, with the first and the last length. The last length
+        // names (100, 50) on the upright segment, which GCVERTICAL is on already, as AutoCAD 2021 (accoreconsole, 2026-12-28).
         private static (CadDocument, CadCommandSession, DxfPolyline) Steps(double? edge = null)
         {
             (CadDocument document, CadCommandSession session) = Start();
@@ -181,7 +182,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(
                 new[]
                 {
-                    "Aligned 0.3.Start 0.3.End",
+                    "Aligned 0.2.End 0.3.End",
                     "Horizontal 0.0.Whole",
                     "Horizontal 0.3.Whole",
                     "Vertical 0.2.Whole",
@@ -221,7 +222,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(
                 new[]
                 {
-                    "Aligned 0.2.Start 0.2.End",
+                    "Aligned 0.1.End 0.2.End",
                     "Horizontal 0.0.Whole",
                     "Horizontal 0.2.Whole",
                     "Vertical 0.1.Whole",

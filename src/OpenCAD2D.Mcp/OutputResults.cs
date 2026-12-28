@@ -22,6 +22,9 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>Gets or sets the part of the drawing on the page, <c>[minX, minY, maxX, maxY]</c>; null for an empty page.</summary>
         public double[] Area { get; set; }
+
+        /// <summary>Gets or sets what the plot had to say, as that its plot style table's server did not answer; null for nothing.</summary>
+        public string Warning { get; set; }
     }
 
     /// <summary>One sheet of a <c>publish_pdf</c>: what <c>plot_pdf</c> takes to plot one page.</summary>
@@ -73,6 +76,9 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>Gets or sets the part of the drawing on the page, <c>[minX, minY, maxX, maxY]</c>; null for an empty page.</summary>
         public double[] Area { get; set; }
+
+        /// <summary>Gets or sets what the plot had to say, as that its plot style table's server did not answer; null for nothing.</summary>
+        public string Warning { get; set; }
     }
 
     /// <summary>What <c>publish_pdf</c> answers.</summary>

@@ -74,8 +74,9 @@ namespace OpenCAD2D.Remote
     /// <summary>One page of a PDF the app plotted: the layout, the sheet, the scale and the part of the drawing on it.</summary>
     public sealed class CadRemotePlottedPage
     {
-        internal CadRemotePlottedPage(string layout, double[] sheet, string scale, double[] area)
+        internal CadRemotePlottedPage(string layout, double[] sheet, string scale, double[] area, string warning = null)
         {
+            Warning = warning;
             Layout = layout;
             Sheet = sheet;
             Scale = scale;
@@ -93,6 +94,12 @@ namespace OpenCAD2D.Remote
 
         /// <summary>Gets the part of the space plotted as <c>[minX, minY, maxX, maxY]</c>; null where nothing was plotted.</summary>
         public double[] Area { get; }
+
+        /// <summary>
+        /// Gets what the plot had to say of this page, as that its plot style table is on a server that did not answer; null
+        /// where there is nothing to say.
+        /// </summary>
+        public string Warning { get; }
     }
 
     /// <summary>A PDF the app wrote: where, how many bytes, and what is on each page.</summary>

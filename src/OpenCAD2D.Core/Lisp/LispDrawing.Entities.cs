@@ -2285,7 +2285,7 @@ namespace OpenCAD2D.Lisp
 
             try
             {
-                fragment = DxfDatabase.Parse(kept.Key.Drawing);
+                fragment = DxfDatabase.ParseState(kept.Key.Drawing);
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
@@ -2770,13 +2770,18 @@ namespace OpenCAD2D.Lisp
                         target.Item.File.ReplaceTail(target.Item, 0, written)
                     );
 
-                    // The flags of a spline are settled where the list changed its curve; another change leaves them.
+                    // The flags of a spline are settled where the list changed its curve; another change leaves them, but
+                    // for a periodic spline, which AutoCAD 2021 gives as not periodic after any entmod (70 2059 is 11).
                     if (
-                        target is DxfSpline
-                        && SplineBodyCodes.Any(code => !LispEntityData.SameGroups(record, recordBefore, code))
+                        target is DxfSpline curve
+                        && (
+                            curve.IsPeriodic
+                            || SplineBodyCodes.Any(code => !LispEntityData.SameGroups(record, recordBefore, code))
+                        )
                     )
                     {
-                        CadSplines.Settle(target.Item);
+                        // A list in the periodic form, a knot for each point and one more, AutoCAD 2021 takes as periodic.
+                        CadSplines.Settle(target.Item, !curve.ReadRecord(false));
                     }
 
                     if (solid != null)
@@ -3880,7 +3885,7 @@ namespace OpenCAD2D.Lisp
             return false;
         }
 
-        // What entmake makes of a SPLINE has its periodic and planar flags settled as it is made (CadSplines).
+        // What entmake makes of a SPLINE has its planar flag settled as it is made (CadSplines).
         private static Placement SettlingSplines(Placement made) =>
             made == null
                 ? (Placement)null

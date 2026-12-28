@@ -427,7 +427,7 @@ namespace OpenCAD2D
 
             try
             {
-                fragment = DxfDatabase.Parse(data.Drawing);
+                fragment = DxfDatabase.ParseState(data.Drawing);
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
@@ -734,7 +734,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            DxfDatabase fragment = DxfDatabase.Parse(data.Drawing);
+            DxfDatabase fragment = DxfDatabase.ParseState(data.Drawing);
 
             if (Held(fragment).Exists(e => e is DxfViewport))
             {

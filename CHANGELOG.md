@@ -4,6 +4,115 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+## 6.0.0 (2026-12-29)
+
+A major version for the changes that break, marked **BREAKING.** below. Needs GeometryHelper 15.1.0.
+
+**FIXED.** GCHORIZONTAL, GCVERTICAL, GCPARALLEL, GCPERPENDICULAR and GCCOLLINEAR of a line at right angles to what is
+asked were refused with `Constraints cannot be satisfied`; they turn it as AutoCAD 2021 does, the length kept: a line
+from (200, 100) to (200, 180) made level ends at (280, 100). So do the axes of ellipses and texts.
+
+**CHANGED.** GCHORIZONTAL and GCVERTICAL take what is joined to the end that moves with the line, turned with it where
+that end is the line's end and bodily where it is its start, and
+GCPARALLEL or GCPERPENDICULAR of two segments of one polyline moves one vertex of the second, as AutoCAD 2021. Two points
+of two objects made level or upright move the second object bodily.
+
+**CHANGED.** ROTATE, SCALE or MOVE of one of constrained objects leaves the others running as they ran, as AutoCAD 2021:
+a level line 80 long joined to an upright one 50 long, rotated by 40 degrees, stays 80 long, where it came out 45.2.
+A circle stays on the side of a tangent line it is on.
+
+**FIXED.** An angle of 90 degrees made here between lines joined end to start was read back in the wrong sector: ang1 =
+45 then turned the second line to the other side; so did one AutoCAD saved.
+
+**FIXED.** COPY, MIRROR and ROTATE with Copy gave the copy a level or upright dimension it no longer measured; it gets
+none, as AutoCAD 2021.
+**FIXED.** A click on a layout tab shows the layout. Since 3.0.0 a click on any tab but Model did nothing: the tab's
+handler let go of the mouse before the button had seen the release, so that the button raised no click (CTAB still
+showed the layout). A tab dragged and dropped back on itself shows its layout too.
+**CHANGED.** A `command` in a routine writes its prompts as AutoCAD 2021: a get function or `princ` among the arguments
+follows the prompt on its line (`Specify first point: PA: 30,1`).
+
+**FIXED.** A periodic spline stays periodic through U, REDO, COPYCLIP and PASTECLIP, OOPS and the Block Editor, one of fit
+points too, and a list in the periodic form given to `entmake` or `entmod` makes one.
+
+**CHANGED.** `entmod` of a periodic spline gives it as not periodic, as AutoCAD 2021 does.
+
+**FIXED.** A table of a DWG AutoCAD made, with a block with attributes in a cell, keeps what was edited in it when the drawing
+is saved in its own version: the file held the table as it was before.
+
+**BREAKING.** A routine takes `command` by its name alone, as AutoCAD 2021:
+`vl-catch-all-apply`, `vl-some`, `vl-sort` and the other `vl-` list functions answer `bad order function: COMMAND`,
+`(setq f command) (f)` is `cannot apply special form: COMMAND`, and `(apply command ...)` with the function's value is
+`bad function`.
+
+**FIXED.** The lines of a SCRIPT a routine runs answer the get functions, `entsel`, `ssget` and `PAUSE` that follow it,
+where the user was asked. A table beside the drawing is listed by -PLOT's `?` and the Plot dialog.
+A second SCRIPT the routine runs takes the place of the first, as in AutoCAD: its lines answer what is asked next.
+
+**NEW.** `entmake` and `entmakex` make a LAYOUT, a VISUALSTYLE, an IDBUFFER and a LAYER_FILTER, which gave `nil`.
+
+**FIXED.** A value of a dimensional constraint changed or typed moves what AutoCAD 2021 moves: the point picked first is
+held and the other line or segment goes with it. A segment of a polyline 100 long given 120 now runs from 0 to 120 (was
+-10 to 110); an arc given another radius keeps its centre (it moved by half the change); of an angle between two segments
+the first stays. A dimension picked on the closing segment of a closed polyline names its start as segment 0, as
+AutoCAD, so that a value changed there moves the same vertices. Two values changed at once, as of a rectangle's height
+written `d1/2`, hold the first point too, where the whole figure moved.
+
+**CHANGED.** GCCOINCIDENT of a point and an object moves the object of the second pick as it is onto the other, as
+AutoCAD 2021: a line put by its start on another 10 below keeps its length, where only its start moved. GCFIX,
+GCCOINCIDENT and the dimensional constraints name a vertex of a polyline on the segment AutoCAD names.
+
+**FIXED.** MIRROR and ROTATE that keep the source gave a copy turned off the level GCHORIZONTAL, or off the upright
+GCVERTICAL; it takes none, as AutoCAD 2021.
+
+**CHANGED.** MIRROR with the source objects erased leaves every other object where it is, as AutoCAD 2021: a constraint
+the mirrored object no longer meets goes (`1 constraint(s) removed`), where the other object was dragged after it before.
+
+**NEW.** The solve of 50 constraints or more shows `Solving constraints` on the panel of long work and stops at Esc, a
+Remote call that is cancelled or an MCP request that is cancelled, the command ended and the drawing left as it was.
+
+**FIXED.** A network share that no longer answers holds a command 3 seconds and a window half a second, not the 20 or so
+that Windows takes to give up: QNEW and NEW and their template, -LINETYPE Load, plot style tables, GETFILED's starting
+folder, a file dropped on APPLOAD, external references, the Sheet Set Manager and its dialogs, drawings on another server
+than their sheet set, and the list of a drawing's folder. What cannot be looked at is said, as "The server
+\\\\plans\\drawings has not answered yet."; run the command again once the share is back. A share that is slow but alive is
+waited for, up to 3 seconds by a command. Typed SAVE, SAVEAS and QSAVE, opening a drawing, a drawing dropped on the
+window and the hatch pattern folders go the same way.
+
+**NEW.** A plot whose plot style table is on a server that has not answered says so and what it uses instead: on the
+command line, in the Plot dialog, in PUBLISH's report, and as `warning` of each page a plot by Remote, MCP or Python
+answers; it says so too where a table may lie beside a drawing whose folder has not answered.
+
+**BREAKING.** Python: `PlotInfo`, what `layout.plot_pdf` gives, has a fifth name, `warning`: code that takes it apart into
+four (`file, sheet, scale, area = ...`) takes five, or reads `info.scale` by name.
+
+**CHANGED.** GCTANGENT of two segments, or a segment and an arc, that do not touch moves what AutoCAD 2021 moves: the
+object picked second goes as it is (a line along its normal, an arc or circle along the line of centres), and of two
+neighbouring segments of a polyline the one picked first keeps its place, the vertex they share going to the point where
+they touch. Neighbouring segments were refused before, and others could jump to the far side. Two circles or arcs of one
+radius come to lie on each other, and a pick of another object, as a spline, is refused in AutoCAD's words.
+
+**CHANGED.** Esc stops EXPLODE, XPLODE, BURST, JOIN, JUSTIFYTEXT, TXT2MTXT and PEDIT (Join, Width and its other
+options, and the conversion of lines to polylines): the drawing is as before the command, with nothing to undo.
+
+**FIXED.** TXT2MTXT and JUSTIFYTEXT of many texts no longer slow down with the square of their count: 100 000 texts
+combined by TXT2MTXT in 2 s, not 30; 40 000 justified in 3 s, not 7.
+
+**FIXED.** Esc while an old drawing with no handles is opened is heard at once: a drawing of 1 000 000 lines of R12 could
+go on for 2 seconds more.
+**FIXED.** Dimensions as AutoCAD 2021 draws and records them. A radius's or diameter's words the fit moves along the line
+under DIMTMOVE 1, or a grip of the words pushes out, are recorded where they stand: level words dragged by their grip end
+their landing at the dragged point and go out further for a greater height. An angle's words by a ray or over an
+extension line under DIMTAD 2 go by the first point round the sweep: with it 40 out and the arc at 30, words of either ray
+stand inside. Level words by an extension line of a slanting linear dimension stand clear by their box along the line.
+DIMTEDIT of an arc length whose arc moves in puts that arc as far out as the point on the way of the old arc point (words
+put 24 out on an arc of 40: the arc's centre moves 16.04, not 16), turns the words about the centre of the arc measured,
+and keeps free words (DIMTMOVE 2) level under DIMTIH. An arc length's words off its arc leave the arrowheads in. Jog words
+too long for the run between the jog and the arrowhead stand in its middle ("R21.12" at 14.85, not 16.9), and DIMTEDIT
+brings words short of the jog past its end, as does the words' grip (DIMTIH off). Words put past an extension line under
+DIMATFIT 0 or 1 turn the arrowheads out under every DIMTMOVE and with DIMTIX. An angle's free words (DIMTMOVE 2) stand
+level under DIMTIH, words put on the bisector take the first third, and words put by DIMTEDIT under DIMTAD 2 and
+DIMTMOVE 0 stand off the arc away from the points measured.
 **CHANGED.** Selection as AutoCAD 2021: U at `Remove objects:` goes back to `Select objects:`, and a pick of objects taken
 already is a step of U; with PICKADD 0 `(ssget ":E")` gathers its picks and a Multiple that takes nothing says
 `1 selected, 0 found, 0 total`; SCALETEXT, JUSTIFYTEXT and DIMDISASSOCIATE say `0 found` for a line; `M` then `AU` draws

@@ -175,7 +175,7 @@ namespace OpenCAD2D.Lisp
                 return;
             }
 
-            DxfEntity now = DxfDatabase.Parse(after.Key.Drawing).ModelSpace.Cast<DxfEntity>().FirstOrDefault();
+            DxfEntity now = DxfDatabase.ParseState(after.Key.Drawing).ModelSpace.Cast<DxfEntity>().FirstOrDefault();
             document.RecordSetting(
                 "ERASE",
                 "Erased object " + handle,

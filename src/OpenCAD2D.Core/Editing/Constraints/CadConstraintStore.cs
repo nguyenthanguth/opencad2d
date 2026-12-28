@@ -1456,7 +1456,9 @@ namespace OpenCAD2D
 
                     dimKind = CadDimKind.Angular;
 
-                    // Which sector it measures is not kept apart: the lines as they are cached hold the value in one of them.
+                    // The sector it measures is the 280 (see SectorOf in the writer), which alone tells at a right angle: there
+                    // the lines as they are cached hold the value in two. Where they do not hold it in that one, the first that
+                    // does.
                     if (
                         linked[0].Cached is double[] one
                         && linked[1].Cached is double[] two
@@ -1466,11 +1468,23 @@ namespace OpenCAD2D
                     {
                         double between =
                             Math.Atan2(two[3] - two[1], two[2] - two[0]) - Math.Atan2(one[3] - one[1], one[2] - one[0]);
-                        direction = CadDimConstraint.AngleSector(
-                            between * 180.0 / Math.PI,
-                            parameter.Value,
-                            Tolerance.Default
+                        int written =
+                            kind == 0 ? 1
+                            : kind == 1 ? -2
+                            : kind == 2 ? -1
+                            : 2;
+                        double off = Math.IEEERemainder(
+                            between * 180.0 / Math.PI - CadDimConstraint.AngleBetween(written, parameter.Value),
+                            360.0
                         );
+                        direction =
+                            Math.Abs(off) * Math.PI / 180.0 <= Tolerance.Default.EqualAngleRad
+                                ? written
+                                : CadDimConstraint.AngleSector(
+                                    between * 180.0 / Math.PI,
+                                    parameter.Value,
+                                    Tolerance.Default
+                                );
                     }
 
                     break;
