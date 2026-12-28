@@ -313,6 +313,48 @@ namespace OpenCAD2D
 
         private static readonly string[] LineWords = { "Select a line segment or polyline segment." };
 
+        private const string OverConstrains =
+            "The constraint would over-constrain the objects: the others already hold them so.";
+
+        // Of a straight and an arc segment of one polyline with a vertex between them, whether the radius at it stands square
+        // to the straight one; null for any other two.
+        private static bool? TangentBeside(CadConstraints.Work work, List<CadRef> refs)
+        {
+            if (refs.Count != 2 || !string.Equals(refs[0].Handle, refs[1].Handle, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            CadShape shape = work.Shapes[refs[0].Handle];
+            CadRef arc = shape.IsArc(refs[0].Segment) ? refs[0] : refs[1];
+            CadRef line = ReferenceEquals(arc, refs[0]) ? refs[1] : refs[0];
+
+            if (shape.Kind != CadShapeKind.Polyline || !shape.IsArc(arc.Segment) || shape.IsArc(line.Segment))
+            {
+                return null;
+            }
+
+            int shared =
+                (arc.Segment + 1) % shape.Vertices == line.Segment ? line.Segment
+                : (line.Segment + 1) % shape.Vertices == arc.Segment ? arc.Segment
+                : -1;
+
+            if (
+                shared < 0
+                || CadConstraintShapes.PointOf(shape, arc.Of(CadPart.Center)) is not GeoPoint2 centre
+                || CadConstraintShapes.PointOf(shape, line.Of(CadPart.Start)) is not GeoPoint2 from
+                || CadConstraintShapes.PointOf(shape, line.Of(CadPart.End)) is not GeoPoint2 to
+            )
+            {
+                return null;
+            }
+
+            var vertex = new GeoPoint2(shape.Values[2 * shared], shape.Values[2 * shared + 1]);
+            GeoVector2 radius = vertex - centre;
+            GeoVector2 along = to - from;
+            return Math.Abs(radius.X * along.X + radius.Y * along.Y) <= 1E-6 * radius.Length * along.Length;
+        }
+
         /// <summary>
         /// Applies a constraint: the objects moved to meet it (the first picked held), the constraint written; one undo step.
         /// False, with the reason written and nothing changed, where it cannot be met or only repeats the constraints there are.
@@ -349,6 +391,16 @@ namespace OpenCAD2D
                 )
             )
             {
+                return false;
+            }
+
+            // A segment and the arc segment beside it are taken where they touch already, as AutoCAD 2021 takes a rounded
+            // corner; where they do not, which way AutoCAD moves them is not worked out here.
+            bool? beside = constraint.Kind == CadGeoKind.Tangent ? TangentBeside(work, constraint.Refs) : null;
+
+            if (beside == false)
+            {
+                c.Write(OverConstrains);
                 return false;
             }
 
@@ -456,9 +508,15 @@ namespace OpenCAD2D
                 return false;
             }
 
-            bool overConstrained = allowPartialRank
-                ? result.Rank <= before.Rank
-                : result.Equations - result.Rank > before.Equations - before.Rank;
+            // Where the two touch already, the distance of the centre from the line is as large as it can be, which the
+            // count of independent equations takes for a repeat: AutoCAD 2021 takes it.
+            bool overConstrained =
+                beside != true
+                && (
+                    allowPartialRank
+                        ? result.Rank <= before.Rank
+                        : result.Equations - result.Rank > before.Equations - before.Rank
+                );
 
             // AutoCAD 2021 takes GCFIX of an object held by fixed points, or by them and HORIZONTAL or VERTICAL (both ends of a
             // line fixed, then the line).
@@ -473,7 +531,7 @@ namespace OpenCAD2D
             if (overConstrained)
             {
                 work.Set.Geometric.Remove(constraint);
-                c.Write("The constraint would over-constrain the objects: the others already hold them so.");
+                c.Write(OverConstrains);
                 return false;
             }
 

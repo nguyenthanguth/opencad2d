@@ -370,6 +370,12 @@ namespace OpenCAD2D
         /// </summary>
         internal string Unread { get; set; }
 
+        /// <summary>
+        /// Whether an angle of three points of one object was read without the construction line AutoCAD 2021 asks for, as
+        /// releases to 5.1.0 wrote it: the network is written again as the drawing is saved.
+        /// </summary>
+        internal bool LacksArm { get; set; }
+
         /// <summary>Whether the space is a block with constraint or user parameters, which the library alone writes again.</summary>
         internal bool BlockParameters { get; set; }
 
