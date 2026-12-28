@@ -365,7 +365,7 @@ namespace OpenCAD2D
                     kept.Succeeded
                     && (
                         keep == CadKeep.Arcs
-                        || kept.CirclesHeld
+                        || (kept.CirclesHeld && !RunsOff(kept, shapes))
                         || PlacedStand(kept, shapes, weight, level == Kept.Rigid ? ArcAnchored : ArcPlaced)
                     )
                 )
@@ -388,6 +388,40 @@ namespace OpenCAD2D
                 heldNumbers,
                 out _
             );
+        }
+
+        // With a circle held the straight segments beside it keep no length, and nothing then holds a vertex near: a solve
+        // that ends one farther from where it was than its polyline is large is no answer. A rectangle 80 by 60 with
+        // rounded corners had a corner thrown 470 away.
+        private static bool RunsOff(CadSolveResult result, IReadOnlyDictionary<string, CadShape> shapes)
+        {
+            foreach (KeyValuePair<string, double[]> pair in result.Values)
+            {
+                CadShape shape = shapes[pair.Key];
+
+                if (shape.Kind != CadShapeKind.Polyline)
+                {
+                    continue;
+                }
+
+                IEnumerable<int> vertices = Enumerable.Range(0, shape.Vertices);
+                double size = Math.Max(
+                    vertices.Max(i => shape.Values[2 * i]) - vertices.Min(i => shape.Values[2 * i]),
+                    vertices.Max(i => shape.Values[2 * i + 1]) - vertices.Min(i => shape.Values[2 * i + 1])
+                );
+
+                if (
+                    vertices.Any(i =>
+                        Math.Abs(pair.Value[2 * i] - shape.Values[2 * i]) > size
+                        || Math.Abs(pair.Value[2 * i + 1] - shape.Values[2 * i + 1]) > size
+                    )
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool PlacedStand(

@@ -1403,15 +1403,22 @@ namespace OpenCAD2D
                     return false;
                 }
 
-                if (
-                    !work.Take(points[0].ObjectHandle)
-                    || !IsRound(work, new CadRef(points[0].ObjectHandle, -1, CadPart.Whole))
-                )
+                if (!work.Take(points[0].ObjectHandle))
                 {
                     return false;
                 }
 
-                refs.Add(new CadRef(points[0].ObjectHandle, -1, CadPart.Whole));
+                // Of a polyline, the arc segment the dimension is associated with.
+                CadShape of = work.Shapes[points[0].ObjectHandle];
+                int segment = of.Kind == CadShapeKind.Polyline ? Math.Max(0, points[0].GsMarker - 1) : -1;
+                var round = new CadRef(points[0].ObjectHandle, segment, CadPart.Whole);
+
+                if (segment >= of.Segments || !IsRound(work, round))
+                {
+                    return false;
+                }
+
+                refs.Add(round);
             }
             else if (dimension is DxfLineAngularDimension2 twoLines)
             {

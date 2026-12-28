@@ -4820,7 +4820,10 @@ is joined to them by GCCOINCIDENT or GCCONCENTRIC goes with them, with what touc
 start, MOVE of the first moves the whole of the second. Nothing goes along through what stays where it is: a point GCFIX
 holds, an object it fixes, an object on a locked layer. An object GCFIX holds whole stays on what is fixed: MOVE of a fixed
 line along itself moves it and a fixed arc turns about its centre, while an edit that takes the object off what is fixed
-(MOVE of the line from (0, 0) to (60, 10) by (5, -6), SCALE of a fixed circle) leaves it exactly where it was. STRETCH and
+(MOVE of the line from (0, 0) to (60, 10) by (5, -6), SCALE of a fixed circle) leaves it exactly where it was. The ends of
+a fixed line or arc are not fixed: they go along it after what is joined to them, where that can stay as it was put (a line
+joined to the end (60, 10), moved by (12, 2), takes the end to (72, 12)). A constraint on a segment of a polyline stays with
+the segment's vertices when vertices are put in before it or the polyline is reversed. STRETCH and
 the grips keep the circle of a constrained arc segment neither end of which they move. An object on a locked layer is never moved by an edit of another, and
 the edited one gives way to it: of those two lines with the second on a locked layer, MOVE of the first by (5, -6) moves its
 start and leaves the shared end. A segment of a polyline that was an arc with constraints and is straightened takes every

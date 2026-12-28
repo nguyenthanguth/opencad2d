@@ -108,19 +108,26 @@ drags them: 20 on takes 100 to 140. They were refused.
 DCALIGNED (between its ends) do too, as AutoCAD 2021; they refused it. The arc from (100, 0) to (140, 30) of bulge 0.5
 has rad1 = 31.25 about (108.75, 30): 40 grows it about that centre to (97.55, -8.4)-(148.75, 30), an angle of 90 in
 place of 106.26 turns its end to (138.75, 21.25), and a level distance of 60 in place of 40 makes it a half circle to
-(160, 30).
+(160, 30). DCCONVERT takes a radius or diameter dimension of an arc segment, as made in AutoCAD.
 
 **FIXED.** An object GCFIX holds whole is where it was after an edit that takes it off what is fixed, as AutoCAD 2021:
 MOVE of a fixed line from (0, 0) to (60, 10) by (5, -6) leaves it, where it slid along itself to (3.89, 0.65); MOVE by
-(12, 2), along the line, moves it. It is not slid along itself to meet what is joined to it. Of 200 random networks MOVE of
-all differs from AutoCAD in 51 (63 before) and MOVE of one in 67 (77).
+(12, 2), along the line, moves it. What is fixed is the line or the circle, so its ends still go along it after what is
+joined to them: with a second line from (60, 10) to (90, 55) moved by (12, 2) the fixed line's end goes to (72, 12),
+while by (5, -6), off the line, the joint stays at (60, 10). Of 200 random networks MOVE of all differs from AutoCAD in 49
+(63 before) and MOVE of one in 67 (77).
+
+**FIXED.** A constraint on a segment of a polyline stays with its vertices when PEDIT puts a vertex in before it,
+and when the polyline is reversed, as AutoCAD 2021: with a vertex put in on the segment before, the constraint was applied
+to the wrong segment, and reversing took it off.
 
 **FIXED.** DCANGULAR of an arc, the angle of its sweep, is written with a line from the centre to each end, as AutoCAD 2021
 writes it: it was written with one, and AutoCAD dropped the constraint as it read the drawing (from DWG with an AUDIT
 error).
 
 **CHANGED.** STRETCH and the grips keep the circle of a constrained arc segment neither end of which was moved: of 100
-drawings with a polyline, two lines and a circle, the geometry after STRETCH equals AutoCAD 2021's in 80 (73 before).
+drawings with a polyline, two lines and a circle, the geometry after STRETCH equals AutoCAD 2021's in 80 (73 before), and
+of 60 with tangent arcs in 42 (3 before). Rounded rectangles that are tangent all round still differ.
 
 **CHANGED.** A constrained network is solved much faster: MOVE of one line of a chain of 500 joined lines takes 0.2 s
 (7 s or more before), and a step of a grip drag over 500 constraints 55 ms (1 s or more before).
