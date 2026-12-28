@@ -895,8 +895,8 @@ hook line stands where the last segment is more than 15 degrees off the directio
 where it is put until its note is next changed. A leader whose note is erased or exploded, or left behind by a copy, points
 to none and loses its hook line; so does one whose note CHSPACE takes to another space, whether the leader goes too or not.
 A level last segment that is no hook line, as through (0, 0), (8, 20) and (20, 20) in a DWG, is a vertex like any other and
-stays; LIST says `Hook Line: Off` of such a leader, and of one of a DXF that gives no group 75. A DWG of R2004 to R2018 saved
-by 5.1.0 or before lists the start of a hook line as a vertex; it is told by the writer it names, and where the leader fits
+stays; LIST says `Hook Line: Off` of such a leader, and of one of a DXF that gives no group 75. A DWG of R2004, R2010, R2013 or
+R2018 saved by 5.1.0 or before lists the start of a hook line as a vertex; it is told by the writer it names, and where the leader fits
 its note and that last segment is as long as the arrow, it is the hook line again as the drawing is opened. EXPLODE, BURST
 and INSERT `*` of a block keep its leaders tied to the notes that come out with them and make them again from those notes,
 under a scale the same along both axes: the pair of a block inserted at (100, 100) at a scale of 2 ends at (140.625, 140),

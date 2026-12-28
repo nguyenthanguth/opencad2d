@@ -829,13 +829,28 @@ namespace OpenCAD2D
             List<DxfEntity> made = pieces.Where(p => added?.Contains(p) != true && kept(p)).ToList();
 
             // The objects of a kind come out in the order of the block, one for one: the piece of an object is that of its
-            // place among those of its kind; null where the pieces of the kind are not as many.
-            DxfEntity PieceOf(DxfEntity definition)
+            // place among those of its kind; no piece where those of the kind are not as many. All are placed at once:
+            // looked for one by one, the 4 000 leaders of a block and their notes took 5 s to explode.
+            ILookup<Type, DxfEntity> from = made.ToLookup(p => p.GetType());
+            var pieceOf = new Dictionary<DxfEntity, DxfEntity>();
+
+            foreach (IGrouping<Type, DxfEntity> of in definitions.GroupBy(d => d.GetType()))
             {
-                List<DxfEntity> of = definitions.Where(d => d.GetType() == definition.GetType()).ToList();
-                List<DxfEntity> from = made.Where(p => p.GetType() == definition.GetType()).ToList();
-                return of.Count == from.Count ? from[of.IndexOf(definition)] : null;
+                List<DxfEntity> found = from[of.Key].ToList();
+
+                if (of.Count() == found.Count)
+                {
+                    int place = 0;
+
+                    foreach (DxfEntity definition in of)
+                    {
+                        pieceOf[definition] = found[place++];
+                    }
+                }
             }
+
+            DxfEntity PieceOf(DxfEntity definition) =>
+                pieceOf.TryGetValue(definition, out DxfEntity piece) ? piece : null;
 
             var notes = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
 
@@ -876,7 +891,33 @@ namespace OpenCAD2D
 
                 pair.Key.Annotation = pair.Value;
                 Reshape(pair.Key, pair.Value);
+                LevelAtOneLength(pair.Key);
             }
+        }
+
+        // The exploded piece of a leader has its horizontal (211) scaled with it, as 2 long from a reference scaled by 2,
+        // which Reshape leaves where nothing else of the leader changes, as of one with a block note right of it. AutoCAD
+        // 2021 gives a direction.
+        private static void LevelAtOneLength(DxfLeader leader)
+        {
+            string x = leader.Item.File.ValueOf(leader.Item, 211);
+            string y = leader.Item.File.ValueOf(leader.Item, 221);
+            string z = leader.Item.File.ValueOf(leader.Item, 231);
+            var written = new GeoVector3(Read(x, 1.0), Read(y, 0.0), Read(z, 0.0));
+
+            if (Math.Abs(written.Length - 1.0) > Tolerance.Default.EqualVector)
+            {
+                leader.SetMade(
+                    leader.HasHookLine,
+                    leader.Item.File.ValueOf(leader.Item, 74)?.Trim() == "1",
+                    leader.AnnoHeight,
+                    leader.AnnoWidth,
+                    Horizontal(leader)
+                );
+            }
+
+            double Read(string text, double fallback) =>
+                Numbers.TryRead(text ?? string.Empty, out double value) ? value : fallback;
         }
 
         /// <summary>

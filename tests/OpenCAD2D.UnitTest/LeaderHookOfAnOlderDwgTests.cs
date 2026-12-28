@@ -99,12 +99,8 @@ namespace OpenCAD2D.UnitTest
             return path;
         }
 
-        // The version a file this build writes names in its AcDb:AppInfo.
-        private static string Named()
-        {
-            Version library = typeof(DxfDatabase).Assembly.GetName().Version;
-            return library <= new Version(15, 0, 0, 0) ? "15.0.0.1" : library.ToString();
-        }
+        // The version a file this build writes names in its AcDb:AppInfo: the library's, past the last that listed a start.
+        private static string Named() => typeof(DxfDatabase).Assembly.GetName().Version.ToString();
 
         // Puts another text of the same length in place of one of the file's, held as UTF-16.
         private static void Rewrite(string path, string text, string by)
@@ -169,6 +165,24 @@ namespace OpenCAD2D.UnitTest
 
             // The elbow as long as the arrow is the user's own: this build's writer says which vertices are a hook line's.
             Assert.False(Leader(CadDocument.Open(path)).HasHookLine);
+        }
+
+        [Fact]
+        public void ADwgHeldByAProgramThatMayDeleteIt_HasItsHookLineBackToo()
+        {
+            string path = Dwg(Listed(P(0, 0), P(20, 20)));
+
+            // Read through a share of its own, as the drawing is: without one for deleting, the writer could not be told.
+            using var held = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.ReadWrite,
+                FileShare.ReadWrite | FileShare.Delete,
+                4096,
+                FileOptions.DeleteOnClose
+            );
+
+            Assert.True(Leader(CadDocument.Open(path)).HasHookLine);
         }
 
         [Fact]

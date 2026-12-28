@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using GeometryHelper.Dwg;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -20,31 +19,6 @@ namespace OpenCAD2D
     {
         // The last release whose DWG writer listed the start of a hook line.
         private static readonly Version Listed = new Version(15, 0, 0, 0);
-
-        /// <summary>
-        /// Writes a DWG with a writer that lists no start of a hook line, so that it is told from the files of the releases
-        /// that did: while the library still numbers itself as the last of them, 15.0.0.0, its AcDb:AppInfo says 15.0.0.1.
-        /// </summary>
-        /// <param name="write">What writes it, on this thread.</param>
-        /// <returns>The bytes written.</returns>
-        internal static byte[] Written(Func<byte[]> write)
-        {
-            string before = DwgFileWriter.AppVersionOverride;
-
-            if (before == null && typeof(DwgWriter).Assembly.GetName().Version <= Listed)
-            {
-                DwgFileWriter.AppVersionOverride = new Version(Listed.Major, Listed.Minor, Listed.Build, 1).ToString();
-            }
-
-            try
-            {
-                return write();
-            }
-            finally
-            {
-                DwgFileWriter.AppVersionOverride = before;
-            }
-        }
 
         /// <summary>Gives the hook lines back to a drawing just read, where the file it was read from is one of those.</summary>
         /// <param name="database">The drawing.</param>
@@ -88,7 +62,12 @@ namespace OpenCAD2D
         {
             try
             {
-                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var file = new FileStream(
+                    path,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete
+                );
                 using var reader = new BinaryReader(file);
                 string version = Encoding.ASCII.GetString(reader.ReadBytes(6));
 

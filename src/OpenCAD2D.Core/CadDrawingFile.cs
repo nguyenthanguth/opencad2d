@@ -402,17 +402,13 @@ namespace OpenCAD2D
 
             try
             {
-                IDictionary<string, int> omitted = null;
-                bytes = CadHookRepair.Written(() =>
-                    DwgWriter.ToDwg(
-                        database,
-                        version ?? DwgWriter.DefaultVersion,
-                        out omitted,
-                        progress,
-                        templateDescription
-                    )
+                bytes = DwgWriter.ToDwg(
+                    database,
+                    version ?? DwgWriter.DefaultVersion,
+                    out left,
+                    progress,
+                    templateDescription
                 );
-                left = omitted;
             }
             catch (Exception exception)
                 when (!(exception is OutOfMemoryException || exception is NotSupportedException))

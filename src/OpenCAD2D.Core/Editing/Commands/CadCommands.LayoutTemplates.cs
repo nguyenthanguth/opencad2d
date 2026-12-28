@@ -628,15 +628,12 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    IDictionary<string, int> left = null;
-                    byte[] bytes = CadHookRepair.Written(() =>
-                        DwgWriter.ToDwg(
-                            template,
-                            DwgWriter.DefaultVersion,
-                            out left,
-                            null,
-                            options != null && options.IsAccepted ? options.Description : null
-                        )
+                    byte[] bytes = DwgWriter.ToDwg(
+                        template,
+                        DwgWriter.DefaultVersion,
+                        out IDictionary<string, int> left,
+                        null,
+                        options != null && options.IsAccepted ? options.Description : null
                     );
                     CadSettingsFile.ReplacingBytes(Path.GetFullPath(file), bytes);
 
