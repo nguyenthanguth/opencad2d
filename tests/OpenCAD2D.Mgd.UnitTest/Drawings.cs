@@ -1,0 +1,109 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using GeometryHelper.Dxf;
+using OpenCAD2D.DatabaseServices;
+using OpenCAD2D.Geometry;
+using Xunit;
+
+namespace OpenCAD2D.Mgd.UnitTest
+{
+    /// <summary>The tests that set the hooks of the active document, run one at a time.</summary>
+    [CollectionDefinition(Name)]
+    public sealed class DrawingCollection
+    {
+        public const string Name = "Mgd drawings";
+    }
+
+    /// <summary>A drawing of a document in memory, with its command line, as the active one.</summary>
+    public abstract class Drawings : IDisposable
+    {
+        protected Drawings()
+        {
+            Document = CadDocument.From(new DxfDatabase("AC1032"));
+            Session = new CadCommandSession(Document);
+            Db = DatabaseServices.Database.Of(Document);
+            HostApplicationServices.ActiveDocument = () => Document;
+            HostApplicationServices.SessionOf = d => d == Document ? Session : null;
+        }
+
+        protected CadDocument Document { get; }
+
+        protected CadCommandSession Session { get; }
+
+        protected Database Db { get; }
+
+        public virtual void Dispose()
+        {
+            HostApplicationServices.ActiveDocument = null;
+            HostApplicationServices.SessionOf = null;
+            HostApplicationServices.WorkingDatabase = null;
+            GC.SuppressFinalize(this);
+        }
+
+        // The drawing as it is saved for undo, to compare to the byte.
+        protected byte[] State()
+        {
+            var bytes = new MemoryStream();
+            Document.Database.Save(bytes);
+            return bytes.ToArray();
+        }
+
+        protected static BlockTableRecord Space(Transaction tr, Database db, OpenMode mode)
+        {
+            var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+            return (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], mode);
+        }
+
+        protected static ObjectId Append(Database db, Entity entity)
+        {
+            using Transaction tr = db.TransactionManager.StartTransaction();
+            Space(tr, db, OpenMode.ForWrite).AppendEntity(entity);
+            tr.AddNewlyCreatedDBObject(entity, true);
+            tr.Commit();
+            return entity.ObjectId;
+        }
+
+        protected static Line NewLine(double y) => new Line(new Point3d(0, y, 0), new Point3d(10, y, 0));
+
+        protected static T Read<T>(Database db, ObjectId id, Func<T, object> read)
+            where T : DBObject
+        {
+            using Transaction tr = db.TransactionManager.StartTransaction();
+            return (T)tr.GetObject(id, OpenMode.ForRead, true) is T found ? found : null;
+        }
+
+        protected static Line Line(Database db, ObjectId id)
+        {
+            using Transaction tr = db.TransactionManager.StartTransaction();
+            return (Line)tr.GetObject(id, OpenMode.ForRead, true);
+        }
+
+        protected static void Change(Database db, ObjectId id, Action<Line> change, bool commit = true)
+        {
+            using Transaction tr = db.TransactionManager.StartTransaction();
+            change((Line)tr.GetObject(id, OpenMode.ForWrite));
+
+            if (commit)
+            {
+                tr.Commit();
+            }
+        }
+
+        protected List<string> Entities() =>
+            Document.Database.ModelSpace.Where(e => !e.IsErased).Select(e => e.DxfName).ToList();
+
+        // Runs code as a command of the drawing does.
+        protected void Command(Action code)
+        {
+            Session.Start(new CadCommand("TOOL", _ => Run(code)));
+        }
+
+        private static IEnumerable<CadPrompt> Run(Action code)
+        {
+            code();
+            yield break;
+        }
+    }
+}
