@@ -264,7 +264,8 @@ namespace OpenCAD2D
         /// The pieces EXPLODE makes of an MTEXT in columns, as AutoCAD 2021 makes them: an MTEXT a column that holds words,
         /// with those words, as wide as the column, as high as the column is set, and put at the column's left, middle or
         /// right, as the attachment says. A column that starts inside a paragraph has no first line indent:
-        /// <c>\pxi3,l2,r1;</c> is <c>\pxl2,r1;</c> in its piece. Null for an MTEXT in no drawing or of no words.
+        /// <c>\pxi3,l2,r1;</c> is <c>\pxl2,r1;</c> in its piece. No piece is annotative. Null for an MTEXT in no drawing or of
+        /// no words, and for dynamic columns whose words fill one column only, which EXPLODE breaks into TEXTs at once.
         /// </summary>
         /// <remarks>
         /// The words are cut where the picture breaks its columns. AutoCAD 2021 cuts some columns of indented paragraphs
@@ -312,6 +313,11 @@ namespace OpenCAD2D
                 {
                     starts.Add((column, place));
                 }
+            }
+
+            if (text.ColumnType == DxfColumnType.DynamicColumns && starts.Count < 2)
+            {
+                return null;
             }
 
             double width = text.ColumnWidth;
@@ -368,6 +374,7 @@ namespace OpenCAD2D
                     text.ColumnType == DxfColumnType.DynamicColumns && !text.ColumnAutoHeight
                         ? text.GetColumnHeight(column)
                         : text.Height;
+                LeaveAnnotation(piece);
                 piece.ColumnType = DxfColumnType.NoColumns;
                 piece.Contents = part.Contents;
                 piece.Width = width;
@@ -382,6 +389,18 @@ namespace OpenCAD2D
             }
 
             return pieces.Count == 0 ? null : pieces;
+        }
+
+        // Takes the annotation off a clone that is in no drawing yet, where the setter of Annotative does nothing: its flag
+        // and the places it keeps for its scales.
+        private static void LeaveAnnotation(DxfMText piece)
+        {
+            if (piece.GetXDataForApplication("AcadAnnotative") != null)
+            {
+                piece.WriteXData(new[] { new DxfTypedValue(1001, "AcadAnnotative") }, false);
+            }
+
+            piece.ExtensionDictionary?.Remove("AcDbContextDataManager");
         }
 
         /// <summary>The style AutoCAD 2021's EXPLODE gives a run of an SHX font of its own: <c>MtXpl_txt_shx</c> for txt.shx.</summary>

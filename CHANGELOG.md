@@ -5,15 +5,21 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 **FIXED.** The cursor over a solid, a solid hatch or a gradient no longer fades or hides the words drawn over it: the
-outline is ringed and the area left as drawn. A wipeout's ring is as heavy as a line's.
+outline is ringed and the area left as drawn; one so large that no edge of it is in the view is washed with its colour at
+half strength. A wipeout's ring is as heavy as a line's.
 
 **CHANGED.** EXPLODE of an MTEXT in columns gives an MTEXT for each column, with that column's words, as AutoCAD 2021
-does; a second EXPLODE breaks each into TEXT.
+does; a second EXPLODE breaks each into TEXT. Dynamic columns filling one column break into TEXT at once.
 
 **FIXED.** A stack with a half that is empty or spaces alone, as the superscript and subscript buttons make them, is set
 as AutoCAD 2021 sets it: in words 2 high the line of `a \Ssup^ ; b` stands at -2.70, was -4.70, so the lines after it,
 the frame and the height follow; a half that starts with a space starts at the pen; EXPLODE writes an empty TEXT for an
 empty half.
+
+**FIXED.** MTEXT stacks as AutoCAD 2021 sets them: after a half that starts with a space (the subscript `\S^ 1;`) the
+words stand where the space and the letters end (in words 2 high an M after `a\S^ 1;` at 3.78, was 3.40); an underlined or
+overlined stack counts its lines in its height (`\La\S2^3;b` 2 high stands 0.8 lower than before); and a slanted TrueType
+run is passed before a stack as before words of another look (0.40 further at 2 high and 15 degrees).
 
 **FIXED.** MTEXT in TrueType fonts stands where AutoCAD 2021 puts it: a line with a run of spaces alone (`aaaa{\C1; }bbbb`),
 or wrapped where the spaces dropped are of another run, stands 0.10 further right at 2 high, and the pen goes past a

@@ -48,6 +48,67 @@ namespace OpenCAD2D.UnitTest
             @"bb llllll bb eeeee iii bb ffffff m dddd dddd pppp ffffff m dddd eeeee kkkkk jjjj ffffff llllll hh iii bb jjjj \S1^2; ffffff pppp llllll dddd a m";
 
         [Fact]
+        public void DynamicColumnsThatFillOneColumnExplodeStraightIntoTexts()
+        {
+            // AutoCAD 2021 (accoreconsole, 2026-12-28) writes no MTEXT between; static columns, one of them filled, do.
+            (CadDocument document, CadCommandSession session, DxfMText mtext) = Made(
+                "aaaa bbbb",
+                DxfColumnType.DynamicColumns,
+                30.0,
+                10.0,
+                17.0,
+                DxfAttachmentPoint.TopLeft
+            );
+            Run(session, "EXPLODE", new[] { mtext.Handle }, Enter);
+
+            Assert.Empty(All<DxfMText>(document.ModelSpace));
+            Assert.Equal("aaaa bbbb", Assert.Single(All<DxfDBText>(document.ModelSpace)).TextString);
+        }
+
+        [Fact]
+        public void StaticColumnsThatFillOneColumnStillExplodeIntoAnMText()
+        {
+            (CadDocument document, CadCommandSession session, DxfMText mtext) = Made(
+                "aaaa bbbb",
+                DxfColumnType.StaticColumns,
+                30.0,
+                10.0,
+                17.0,
+                DxfAttachmentPoint.TopLeft
+            );
+            Run(session, "EXPLODE", new[] { mtext.Handle }, Enter);
+
+            Assert.Equal(30.0, Assert.Single(All<DxfMText>(document.ModelSpace)).Width, 6);
+        }
+
+        [Fact]
+        public void TheColumnPiecesOfAnAnnotativeMTextAreNotAnnotative()
+        {
+            // AutoCAD 2021 (accoreconsole, 2026-12-28): the piece's annotative flag is 0.
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf");
+            document.Database.Cannoscale = "1:1";
+            var mtext = new DxfMText
+            {
+                Contents = Dynamic,
+                TextHeight = 2.0,
+                Width = 70.0,
+                ColumnType = DxfColumnType.StaticColumns,
+                ColumnCount = 2,
+                ColumnWidth = 30.0,
+                ColumnGutterWidth = 10.0,
+                Height = 17.0,
+            };
+            document.Database.ModelSpace.AppendEntity(mtext);
+            mtext.Annotative = DxfAnnotativeStates.True;
+            Run(Session(document), "EXPLODE", new[] { mtext.Handle }, Enter);
+
+            Assert.NotEmpty(All<DxfMText>(document.ModelSpace));
+            Assert.All(All<DxfMText>(document.ModelSpace), piece =>
+                Assert.NotEqual(DxfAnnotativeStates.True, piece.Annotative)
+            );
+        }
+
+        [Fact]
         public void EachColumnIsAnMTextOfItsOwnWords()
         {
             (CadDocument document, CadCommandSession session, DxfMText mtext) = Made(

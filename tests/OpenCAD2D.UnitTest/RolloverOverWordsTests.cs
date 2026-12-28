@@ -155,6 +155,38 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ASolidThatFillsTheViewIsStillSeenUnderTheCursor()
+        {
+            // No edge of it is in the view, so no ring is: it is washed with the hover's colour at half strength.
+            (SKColor[,] scene, SKColor[,] hovered) = Drawn(db => new DxfSolid(
+                new GeoPoint3(-100, -100, 0),
+                new GeoPoint3(300, -100, 0),
+                new GeoPoint3(-100, 200, 0),
+                new GeoPoint3(300, 200, 0)
+            )
+            {
+                Color = Red,
+            });
+
+            Assert.NotEqual(scene[5, 5], hovered[5, 5]);
+            int words = 0;
+
+            for (int x = 20; x < 180; x++)
+            {
+                for (int y = 28; y < 72; y++)
+                {
+                    if (scene[x, y].Green > 200)
+                    {
+                        words++;
+                        Assert.True(hovered[x, y].Green > hovered[5, 5].Green + 60, x + "," + y + ": " + hovered[x, y]);
+                    }
+                }
+            }
+
+            Assert.True(words > 20, "no words in the scene: " + words);
+        }
+
+        [Fact]
         public void AWipeoutIsRingedAtTheWidthOfALine()
         {
             (SKColor[,] scene, SKColor[,] hovered) = Drawn(db =>

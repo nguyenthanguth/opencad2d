@@ -938,8 +938,8 @@ namespace OpenCAD2D
             }
 
             /// <summary>
-            /// Moves the pen past a slanted run of TrueType letters before a run of another look, by the lean of its tallest
-            /// letter, as AutoCAD 2021 sets it: "{\Q15;b}| m" of arial.ttf 2 high writes "| m" 0.54 (2 by the tangent of 15
+            /// Moves the pen past a slanted run of TrueType letters before a stack or a run of another look, by the lean of its
+            /// tallest letter, as AutoCAD 2021 sets it: "{\Q15;b}| m" of arial.ttf 2 high writes "| m" 0.54 (2 by the tangent of 15
             /// degrees) further than unslanted, after an a 0.40. A letter is as tall as its ink above the baseline, one wholly
             /// below it has no height. SHX letters and a lean to the left are left as they are.
             /// </summary>
@@ -976,7 +976,7 @@ namespace OpenCAD2D
                         high = Math.Max(high, !inked ? 0.0 : top - Math.Max(bottom, 0.0));
                     }
 
-                    if (!a.Look.Equals(atoms[i + 1].Look))
+                    if (atoms[i + 1].Kind == Kind.Stack || !a.Look.Equals(atoms[i + 1].Look))
                     {
                         a.Advance += high * Math.Tan(a.Slant);
                         high = 0.0;
@@ -1148,8 +1148,8 @@ namespace OpenCAD2D
                 // A part with nothing in it, or spaces alone, has no height: "H\S1/;" 2.5 high is 3.344 high, its bar 0.417 over
                 // the baseline, where "H\S1/2;" is 5.854, and "a \Ssup^ ; b" 2 high stands on -2.70, not -4.70 (AutoCAD 2021,
                 // / and # as ^).
-                double upperTop = uInked ? ut - ub : 0.0;
-                double lowerTop = lInked ? lt - lb : 0.0;
+                double upperTop = HalfHeight(atom, atom.Upper, ub, ut, uInked);
+                double lowerTop = HalfHeight(atom, atom.Lower, lb, lt, lInked);
                 double end;
 
                 if (sign == '#')
@@ -1212,8 +1212,8 @@ namespace OpenCAD2D
             }
 
             // AutoCAD 2021 sets a half that starts with a space from the pen, not its ink ("a \S^ sub; b" writes " sub" where
-            // the pen is), and one of spaces alone, or that starts and ends with one, as wide as the pen's move less the stack's
-            // gap: "a \S1^  ; b" 2 high in arial.ttf stands its b 1.55, two spaces, past the stack's start.
+            // the pen is), as wide as the pen's move less the stack's gap, or TrueType ink where that reaches further: after
+            // "a\S^ 1;" 2 high in arial.ttf an M stands at 3.78, the advance of " 1" past the a, after "a\S^ f;" at 3.10.
             private static void SetInsideSpaces(
                 Atom atom,
                 string half,
@@ -1231,12 +1231,60 @@ namespace OpenCAD2D
                 }
 
                 left = 0.0;
+                double reach = advance;
 
-                if (half[half.Length - 1] == ' ')
+                if (!atom.Ink.IsShx)
                 {
-                    right = Math.Max(0.0, advance - StackGap(atom));
-                    spaced = true;
+                    // Slanted, its upright width and the lean of its tallest ink above the baseline, as after a slanted run:
+                    // "{\Q15;a\S^ 1;}{\C1;M}" puts the M 0.54 further past the half than unslanted.
+                    double slant = atom.Slant > 0.0 ? atom.Slant : 0.0;
+                    double upright = right;
+                    double lean = 0.0;
+
+                    if (slant > 0.0)
+                    {
+                        Span(
+                            atom.Ink,
+                            half,
+                            atom.H,
+                            atom.Wf,
+                            atom.Track,
+                            0.0,
+                            out _,
+                            out _,
+                            out upright,
+                            out double bottom,
+                            out double top,
+                            out bool inked,
+                            out _
+                        );
+                        lean = inked ? (top - Math.Max(bottom, 0.0)) * Math.Tan(slant) : 0.0;
+                    }
+
+                    reach = Math.Max(advance, upright) + lean;
                 }
+
+                right = Math.Max(0.0, reach - StackGap(atom));
+                spaced = true;
+            }
+
+            // The height of a half: its ink from bottom to top, nought for none. Under or over a line, and in an SHX font
+            // after a space, it is taken from the baseline too: "\La\S2^ ;b" 2 high has a lower half 0.4 high, its line,
+            // and in simplex.shx the upper half over "\S^ -;" stands on the hyphen's 0.86.
+            private static double HalfHeight(Atom atom, string half, double bottom, double top, bool inked)
+            {
+                bool under = half.Length > 0 && atom.Look.Underline;
+                bool over = half.Length > 0 && atom.Look.Overline;
+                bool fromBaseline = under || over || (inked && atom.Ink.IsShx && half[0] == ' ');
+
+                if (!fromBaseline)
+                {
+                    return inked ? top - bottom : 0.0;
+                }
+
+                double high = Math.Max(inked ? top : 0.0, over ? 1.2 * atom.H : 0.0);
+                double low = Math.Min(inked ? bottom : 0.0, under ? -0.2 * atom.H : 0.0);
+                return Math.Max(high, 0.0) - Math.Min(low, 0.0);
             }
 
             // How far the separator of a half of a stack stands from where its ink begins, the spaces the half starts with left

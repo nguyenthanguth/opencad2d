@@ -874,7 +874,7 @@ namespace OpenCAD2D
         /// <summary>An MTEXT in columns into an MTEXT a column, another into its TEXTs and lines.</summary>
         private static IReadOnlyList<DxfEntity> ExplodedMText(DxfMText words, IDictionary<string, string> styles) =>
             words.ColumnType != DxfColumnType.NoColumns && words.ColumnWidth > 0.0
-                ? CadMTextEdit.SplitColumns(words)
+                ? CadMTextEdit.SplitColumns(words) ?? CadMTextEdit.Explode(words, styles)
                 : CadMTextEdit.Explode(words, styles);
 
         /// <summary>Whether an object is held as ACIS data: a 3DSOLID, a REGION, a BODY or a surface.</summary>

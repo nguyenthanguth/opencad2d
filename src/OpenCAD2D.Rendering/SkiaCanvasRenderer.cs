@@ -3983,11 +3983,23 @@ namespace OpenCAD2D.Wpf
 
                         break;
                     // What the cursor is on is drawn over the whole drawing: an area filled again would cover the words drawn
-                    // over it, so the rollover rings its outline alone.
+                    // over it, so the rollover rings its outline alone. Where no edge of it is in the view no ring would show,
+                    // and it is washed with the colour at half strength, the words seen through it.
                     case DisplayFill2 area
                         when isHover && !isSelected && !area.IsMask && _glow == null && Glows(options):
                         dashCache.Clear();
-                        canvas.DrawPath(RingsPath(area.Rings, m), stroke);
+
+                        if (EdgeInView(canvas.LocalClipBounds, area.Rings, m))
+                        {
+                            canvas.DrawPath(RingsPath(area.Rings, m), stroke);
+                        }
+                        else
+                        {
+                            fill.Shader = null;
+                            fill.Color = color.WithAlpha(128);
+                            canvas.DrawPath(RingsPath(area.Rings, m), fill);
+                        }
+
                         break;
                     case DisplayGradient2 gradient when _glow == null:
                         // Hover draws the gradient as normal draw does; selection draws the solid selection fill.
@@ -5460,6 +5472,37 @@ namespace OpenCAD2D.Wpf
             double tolerance = pixels / zoom;
             int n = arc.FlattenInto(tolerance, ref _arcScratch);
             canvas.DrawPath(ChainPath(_arcScratch, n, m, arc.IsCircle), stroke);
+        }
+
+        /// <summary>Whether an edge of the rings, drawn through <paramref name="m"/>, passes through <paramref name="view"/>.</summary>
+        private static bool EdgeInView(SKRect view, IReadOnlyList<double[]> rings, Affine2 m)
+        {
+            var box = new DisplayBox(view.Left, view.Top, view.Right, view.Bottom);
+
+            foreach (double[] ring in rings)
+            {
+                int n = ring.Length / 2;
+
+                for (int i = 0; i < n; i++)
+                {
+                    int next = (i + 1) % n;
+
+                    if (
+                        DisplayClipRegion.SegmentMeets(
+                            box,
+                            m.X(ring[2 * i], ring[2 * i + 1]),
+                            m.Y(ring[2 * i], ring[2 * i + 1]),
+                            m.X(ring[2 * next], ring[2 * next + 1]),
+                            m.Y(ring[2 * next], ring[2 * next + 1])
+                        )
+                    )
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
