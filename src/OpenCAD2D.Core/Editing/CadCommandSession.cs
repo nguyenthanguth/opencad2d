@@ -1212,6 +1212,7 @@ namespace OpenCAD2D
         {
             try
             {
+                Document.KeepLeftOpen();
                 _body = command.Body(_context).GetEnumerator();
             }
             catch (Exception exception)

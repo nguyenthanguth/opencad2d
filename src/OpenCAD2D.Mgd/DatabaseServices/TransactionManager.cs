@@ -1,0 +1,545 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GeometryHelper.Dxf;
+using OpenCAD2D.Runtime;
+using Exception = OpenCAD2D.Runtime.Exception;
+
+namespace OpenCAD2D.DatabaseServices
+{
+    /// <summary>The transactions of one drawing, as AutoCAD's <c>TransactionManager</c>.</summary>
+    public class TransactionManager
+    {
+        private readonly Database _database;
+        private readonly List<Transaction> _stack = new List<Transaction>();
+
+        // The wrappers the transactions hold open, one an object, and those ObjectId.Open opened.
+        private readonly Dictionary<ulong, DBObject> _held = new Dictionary<ulong, DBObject>();
+        private readonly List<DBObject> _byThemselves = new List<DBObject>();
+
+        internal TransactionManager(Database database) => _database = database;
+
+        /// <summary>Gets the innermost transaction, an <see cref="OpenCloseTransaction"/> not counted; null with none.</summary>
+        public virtual Transaction TopTransaction => _stack.LastOrDefault(t => !(t is OpenCloseTransaction));
+
+        /// <summary>Gets how many transactions are open, the <see cref="OpenCloseTransaction"/>s not counted.</summary>
+        public virtual int NumberOfActiveTransactions => _stack.Count(t => !(t is OpenCloseTransaction));
+
+        /// <summary>Gets how many objects the transactions hold open.</summary>
+        public virtual int NumberOfOpenedObjects => _held.Count;
+
+        /// <summary>Starts a transaction, inside the one open where there is one.</summary>
+        /// <returns>The transaction, to <see cref="Transaction.Commit"/> and dispose.</returns>
+        public virtual Transaction StartTransaction() => Start(new Transaction(this));
+
+        /// <summary>Starts an <see cref="OpenCloseTransaction"/>.</summary>
+        /// <returns>The transaction.</returns>
+        public virtual OpenCloseTransaction StartOpenCloseTransaction()
+        {
+            var transaction = new OpenCloseTransaction(this);
+            Start(transaction);
+            return transaction;
+        }
+
+        /// <summary>Gets an object through the innermost transaction; eNoActiveTransactions with none.</summary>
+        /// <param name="id">The object.</param>
+        /// <param name="mode">What it is opened for.</param>
+        /// <returns>The object.</returns>
+        public virtual DBObject GetObject(ObjectId id, OpenMode mode) => GetObject(id, mode, false, false);
+
+        /// <summary>Gets an object through the innermost transaction.</summary>
+        /// <param name="id">The object.</param>
+        /// <param name="mode">What it is opened for.</param>
+        /// <param name="openErased">Whether an erased object is opened.</param>
+        /// <returns>The object.</returns>
+        public virtual DBObject GetObject(ObjectId id, OpenMode mode, bool openErased) =>
+            GetObject(id, mode, openErased, false);
+
+        /// <summary>Gets an object through the innermost transaction.</summary>
+        /// <param name="id">The object.</param>
+        /// <param name="mode">What it is opened for.</param>
+        /// <param name="openErased">Whether an erased object is opened.</param>
+        /// <param name="forceOpenOnLockedLayer">Whether an entity of a locked layer is opened for write.</param>
+        /// <returns>The object.</returns>
+        public virtual DBObject GetObject(ObjectId id, OpenMode mode, bool openErased, bool forceOpenOnLockedLayer) =>
+            (TopTransaction ?? throw new Exception(ErrorStatus.NoActiveTransactions)).GetObject(
+                id,
+                mode,
+                openErased,
+                forceOpenOnLockedLayer
+            );
+
+        /// <summary>Tells the innermost transaction of an object just appended to the drawing.</summary>
+        /// <param name="obj">The object.</param>
+        /// <param name="add">True to tell it; false does nothing.</param>
+        public virtual void AddNewlyCreatedDBObject(DBObject obj, bool add) =>
+            (TopTransaction ?? throw new Exception(ErrorStatus.NotInDatabase)).AddNewlyCreatedDBObject(obj, add);
+
+        internal DBObject Held(ulong handle) => _held.GetValueOrDefault(handle);
+
+        internal void Hold(DBObject wrapper) => _held[wrapper.Number] = wrapper;
+
+        internal void Release(DBObject wrapper)
+        {
+            wrapper.IsReadEnabled = false;
+            wrapper.IsWriteEnabled = false;
+            wrapper.IsNewObject = false;
+
+            if (_held.TryGetValue(wrapper.Number, out DBObject held) && ReferenceEquals(held, wrapper))
+            {
+                _held.Remove(wrapper.Number);
+            }
+        }
+
+        // A transaction below the one given, outermost first.
+        internal IEnumerable<Transaction> Below(Transaction transaction) =>
+            _stack.TakeWhile(t => !ReferenceEquals(t, transaction));
+
+        internal bool IsInnermost(Transaction transaction) =>
+            _stack.Count > 0 && ReferenceEquals(_stack[_stack.Count - 1], transaction);
+
+        // Whether no Transaction was started inside the one given: an OpenCloseTransaction left open there does not hold up
+        // its commit or abort, as in AutoCAD 2021.
+        internal bool MayEnd(Transaction transaction) =>
+            ReferenceEquals(
+                _stack.LastOrDefault(t => ReferenceEquals(t, transaction) || !(t is OpenCloseTransaction)),
+                transaction
+            );
+
+        internal Transaction Innermost => _stack[_stack.Count - 1];
+
+        internal void Remove(Transaction transaction) => _stack.Remove(transaction);
+
+        // An object just appended: held by the innermost transaction, else open until it is closed.
+        internal void Appended(DBObject wrapper)
+        {
+            wrapper.IsReadEnabled = true;
+            wrapper.IsWriteEnabled = true;
+
+            if (_stack.Count > 0)
+            {
+                Hold(wrapper);
+                Innermost.Opened(wrapper, true);
+            }
+            else
+            {
+                wrapper.OpenedByItself = true;
+                _database.OnOwner(() => wrapper.Level = _database.Document?.OpenForEdit("Open"));
+                _byThemselves.Add(wrapper);
+            }
+        }
+
+        // What an open asks of an object: whether it is there, and whether it may be written. Gives the object found.
+        internal DxfDBObject Check(ObjectId id, OpenMode mode, bool openErased, bool force)
+        {
+            if (id.IsNull)
+            {
+                throw new Exception(ErrorStatus.NullObjectId);
+            }
+
+            if (!ReferenceEquals(id.Database, _database))
+            {
+                throw new Exception(ErrorStatus.NotFromThisDocument);
+            }
+
+            DxfDBObject found = _database.Find(id.Number, out bool gone);
+
+            if ((found == null || gone || found.IsErased) && !openErased)
+            {
+                throw new Exception(ErrorStatus.WasErased);
+            }
+
+            if (mode == OpenMode.ForWrite)
+            {
+                CheckWrite(found, force);
+            }
+
+            return found;
+        }
+
+        private void CheckWrite(DxfDBObject found, bool force)
+        {
+            if (!(found is DxfEntity entity) || entity.IsErased)
+            {
+                return;
+            }
+
+            DxfLayerTable layers = _database.Drawing.LayerTable;
+
+            if (!force && layers.Has(entity.Layer) && layers[entity.Layer].IsLocked)
+            {
+                throw new Exception(ErrorStatus.OnLockedLayer);
+            }
+
+            if (_database.Document?.CheckChange(entity) is string refused)
+            {
+                throw new Exception(ErrorStatus.NotAllowedForThisProxy, refused);
+            }
+        }
+
+        internal DBObject Open(ObjectId id, OpenMode mode, bool openErased, bool force)
+        {
+            DxfDBObject found = Check(id, mode, openErased, force);
+
+            if (Held(id.Number) is DBObject held)
+            {
+                if (mode == OpenMode.ForWrite && !held.IsWriteEnabled)
+                {
+                    Upgrade(held, force);
+                }
+
+                return held;
+            }
+
+            foreach (DBObject other in _byThemselves)
+            {
+                if (other.Number == id.Number && (other.IsWriteEnabled || mode == OpenMode.ForWrite))
+                {
+                    throw new Exception(
+                        other.IsWriteEnabled ? ErrorStatus.WasOpenForWrite : ErrorStatus.WasOpenForRead
+                    );
+                }
+            }
+
+            DBObject wrapper = _database.Wrap(id.Number, found);
+            wrapper.OpenedByItself = true;
+            wrapper.IsReadEnabled = true;
+
+            if (mode == OpenMode.ForWrite)
+            {
+                wrapper.IsWriteEnabled = true;
+                _database.OnOwner(() => wrapper.Level = _database.Document?.OpenForEdit("Open"));
+            }
+
+            _byThemselves.Add(wrapper);
+            return wrapper;
+        }
+
+        internal void Close(DBObject wrapper, bool keep)
+        {
+            _byThemselves.Remove(wrapper);
+            CadDocument.CadOpenLevel level = wrapper.Level;
+            wrapper.Level = null;
+            wrapper.IsReadEnabled = false;
+            wrapper.IsWriteEnabled = false;
+            wrapper.IsNewObject = false;
+            wrapper.IsDisposed = true;
+
+            End(level, keep);
+        }
+
+        // Ends a level of the open edit, which changes the drawing and tells of it.
+        internal void End(CadDocument.CadOpenLevel level, bool keep)
+        {
+            if (level == null)
+            {
+                return;
+            }
+
+            _database.OnOwner(() =>
+            {
+                if (keep)
+                {
+                    level.Commit();
+                }
+                else
+                {
+                    level.Abort();
+                }
+            });
+        }
+
+        internal void Upgrade(DBObject wrapper, bool force)
+        {
+            CheckWrite(_database.Find(wrapper.Number), force);
+            wrapper.IsWriteEnabled = true;
+
+            if (wrapper.OpenedByItself)
+            {
+                _database.OnOwner(() => wrapper.Level ??= _database.Document?.OpenForEdit("Open"));
+            }
+            else if (_stack.Count > 0)
+            {
+                Innermost.Opened(wrapper, true);
+            }
+        }
+
+        internal void Downgrade(DBObject wrapper)
+        {
+            // As AutoCAD 2021: an object a Transaction holds stays open for write.
+            if (wrapper.OpenedByItself || TopTransaction == null)
+            {
+                wrapper.IsWriteEnabled = false;
+            }
+        }
+
+        // The drawing is gone under what is open: every transaction is over, nothing kept and nothing taken back.
+        internal void Abandon(string why)
+        {
+            while (_stack.Count > 0)
+            {
+                Innermost.Abandon(why);
+            }
+
+            foreach (DBObject wrapper in _byThemselves.ToArray())
+            {
+                wrapper.Level = null;
+                Close(wrapper, false);
+            }
+        }
+
+        // The drawing is disposed: what is open ends.
+        internal void End()
+        {
+            while (_stack.Count > 0)
+            {
+                Innermost.Dispose();
+            }
+
+            foreach (DBObject wrapper in _byThemselves.ToArray())
+            {
+                Close(wrapper, false);
+            }
+        }
+
+        private Transaction Start(Transaction transaction)
+        {
+            if (_database.Document is CadDocument document)
+            {
+                _database.OnOwner(() =>
+                {
+                    // Inside a command its step is opened now, so that an edit made before the transaction first writes is
+                    // one of it.
+                    HostApplicationServices.SessionOf?.Invoke(document)?.OpenUndoStep();
+                    transaction.Level = document.OpenForEdit("Transaction");
+                });
+            }
+
+            _stack.Add(transaction);
+            transaction.Run = ToolRun.Current;
+            transaction.Run?.Started(transaction);
+            return transaction;
+        }
+    }
+
+    /// <summary>
+    /// A group of changes kept or taken back as one, as AutoCAD's <c>Transaction</c>: <see cref="Commit"/> keeps them;
+    /// <see cref="Abort"/>, or a dispose with no commit, gives the drawing back as it was. Transactions nest, and the
+    /// outermost commit makes one undo step, or part of the running command's.
+    /// </summary>
+    public class Transaction : IDisposable
+    {
+        private readonly TransactionManager _manager;
+
+        // The objects the transaction holds and those it opened for write; walked in no order that shows.
+        private readonly HashSet<DBObject> _opened = new HashSet<DBObject>(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<DBObject> _written = new HashSet<DBObject>(ReferenceEqualityComparer.Instance);
+        private bool _done;
+
+        // Why the transaction is over, where its command or its drawing ended it and not the tool; null otherwise.
+        private string _over;
+
+        internal Transaction(TransactionManager manager) => _manager = manager;
+
+        internal ToolRun Run { get; set; }
+
+        /// <summary>Gets the manager the transaction is of.</summary>
+        public virtual TransactionManager TransactionManager => _manager;
+
+        /// <summary>Gets how many objects the transaction holds open.</summary>
+        public virtual int NumberOfOpenedObjects => _opened.Count;
+
+        internal CadDocument.CadOpenLevel Level { get; set; }
+
+        /// <summary>Gets an object, open until the transaction ends.</summary>
+        /// <param name="id">The object.</param>
+        /// <param name="mode">What it is opened for.</param>
+        /// <returns>The object.</returns>
+        public virtual DBObject GetObject(ObjectId id, OpenMode mode) => GetObject(id, mode, false, false);
+
+        /// <summary>Gets an object, open until the transaction ends.</summary>
+        /// <param name="id">The object.</param>
+        /// <param name="mode">What it is opened for.</param>
+        /// <param name="openErased">Whether an erased object is opened.</param>
+        /// <returns>The object.</returns>
+        public virtual DBObject GetObject(ObjectId id, OpenMode mode, bool openErased) =>
+            GetObject(id, mode, openErased, false);
+
+        /// <summary>Gets an object, open until the transaction ends.</summary>
+        /// <param name="id">The object.</param>
+        /// <param name="mode">What it is opened for.</param>
+        /// <param name="openErased">Whether an erased object is opened.</param>
+        /// <param name="forceOpenOnLockedLayer">Whether an entity of a locked layer is opened for write.</param>
+        /// <returns>The object.</returns>
+        public virtual DBObject GetObject(ObjectId id, OpenMode mode, bool openErased, bool forceOpenOnLockedLayer)
+        {
+            RequireActive();
+            DxfDBObject found = _manager.Check(id, mode, openErased, forceOpenOnLockedLayer);
+            DBObject wrapper = _manager.Held(id.Number);
+
+            if (wrapper == null)
+            {
+                wrapper = id.Database.Wrap(id.Number, found);
+                wrapper.IsReadEnabled = true;
+                _manager.Hold(wrapper);
+            }
+
+            bool write = mode == OpenMode.ForWrite;
+            wrapper.IsWriteEnabled |= write;
+            Opened(wrapper, write);
+            return wrapper;
+        }
+
+        /// <summary>Tells the transaction of an object just appended to the drawing.</summary>
+        /// <param name="obj">The object.</param>
+        /// <param name="add">True to tell it; false does nothing.</param>
+        public virtual void AddNewlyCreatedDBObject(DBObject obj, bool add)
+        {
+            ArgumentNullException.ThrowIfNull(obj);
+            RequireActive();
+
+            if (!add)
+            {
+                return;
+            }
+
+            if (obj.Home == null)
+            {
+                throw new Exception(ErrorStatus.NotInDatabase);
+            }
+
+            if (!obj.IsNewObject)
+            {
+                throw new Exception(ErrorStatus.NotNewlyCreated);
+            }
+
+            _manager.Hold(obj);
+            Opened(obj, true);
+        }
+
+        /// <summary>Keeps what was changed and closes the objects.</summary>
+        public virtual void Commit()
+        {
+            RequireInnermost();
+            Finish(true);
+        }
+
+        /// <summary>Takes back what was changed and closes the objects.</summary>
+        public virtual void Abort()
+        {
+            RequireInnermost();
+            Finish(false);
+        }
+
+        /// <summary>Aborts the transaction where it was not committed, those started inside it first.</summary>
+        public void Dispose()
+        {
+            if (!_done)
+            {
+                while (!_manager.IsInnermost(this))
+                {
+                    _manager.Innermost.Dispose();
+                }
+
+                Finish(false);
+            }
+
+            GC.SuppressFinalize(this);
+        }
+
+        internal void Opened(DBObject wrapper, bool written)
+        {
+            _opened.Add(wrapper);
+
+            if (written)
+            {
+                _written.Add(wrapper);
+            }
+        }
+
+        // Aborted for the tool, which is told why where it goes on with the transaction.
+        internal void Stop(string why)
+        {
+            if (!_done)
+            {
+                _over = why;
+                Dispose();
+            }
+        }
+
+        // Over with nothing written: the drawing is gone.
+        internal void Abandon(string why)
+        {
+            _over = why;
+            Level = null;
+            Finish(false);
+        }
+
+        private void RequireActive()
+        {
+            if (_over != null)
+            {
+                throw new Exception(ErrorStatus.NotOpenForWrite, _over);
+            }
+
+            if (_done)
+            {
+                throw new InvalidOperationException("The transaction has ended.");
+            }
+        }
+
+        private void RequireInnermost()
+        {
+            RequireActive();
+
+            if (!_manager.MayEnd(this))
+            {
+                throw new InvalidOperationException("A transaction started inside this one is still open.");
+            }
+        }
+
+        private void Finish(bool keep)
+        {
+            _done = true;
+            Run?.Finished(this);
+            Transaction[] below = _manager.Below(this).ToArray();
+            _manager.Remove(this);
+
+            try
+            {
+                _manager.End(Level, keep);
+            }
+            finally
+            {
+                // The objects of an OpenCloseTransaction are closed with it; those of a Transaction go to the one around it.
+                Transaction parent = this is OpenCloseTransaction || below.Length == 0 ? null : below[below.Length - 1];
+
+                foreach (DBObject wrapper in _opened)
+                {
+                    if (parent != null && keep)
+                    {
+                        parent.Opened(wrapper, _written.Contains(wrapper));
+                    }
+                    else if (!below.Any(t => t._opened.Contains(wrapper)))
+                    {
+                        _manager.Release(wrapper);
+                    }
+                    else if (_written.Contains(wrapper) && !below.Any(t => t._written.Contains(wrapper)))
+                    {
+                        wrapper.IsWriteEnabled = false;
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A transaction whose objects are its own to close, as AutoCAD's <c>OpenCloseTransaction</c>: not counted by the manager
+    /// and not its <see cref="TransactionManager.TopTransaction"/>.
+    /// </summary>
+    public class OpenCloseTransaction : Transaction
+    {
+        internal OpenCloseTransaction(TransactionManager manager)
+            : base(manager) { }
+    }
+}

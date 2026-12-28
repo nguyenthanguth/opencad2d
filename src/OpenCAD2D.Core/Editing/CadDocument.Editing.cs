@@ -302,6 +302,7 @@ namespace OpenCAD2D
             _modifiedSinceSave
             || HasModifiedSteps()
             || HasDrawingRecord(_groupRecords)
+            || OpenEdit?.Wrote == true
             || (_ucs != null && _ucs.IsModified);
 
         /// <summary>Whether any step between the saved position and the current position modified the drawing (skipping in-memory-only variable steps).</summary>
@@ -495,6 +496,13 @@ namespace OpenCAD2D
             EnsureReferenceStyles();
             EnsureStart();
 
+            // An edit made inside a command, or inside a transaction that has written, is one of the transaction: its abort
+            // takes it back. Outside both, a transaction left open and unwritten must not open a group nothing would close.
+            if (_groupDepth > 0)
+            {
+                OpenEdit?.Start();
+            }
+
             string refused = CheckPlanned(planned);
 
             if (refused != null)
@@ -663,88 +671,9 @@ namespace OpenCAD2D
                         reshaped = heard.Reshaped;
                     }
 
-                    int removed = 0;
-
-                    if (cut != null)
-                    {
-                        var erasedWith = new List<CadEditRecord>();
-                        removed = CadConstraints.CarryPieces(cut, scope.Records, erasedWith);
-                        erasedWith.ForEach(scope.Record);
-                    }
-
-                    // A framed text of a drawing older than R2018 changed takes its border polyline out with it.
-                    CadTextBorders.Follow(this, planned, scope);
-
-                    CadTableEditor.GiveOwnPictures(this, scope);
-
-                    // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
-                    // move is what the other associations then follow, as if the edit had moved it.
                     notices = new List<string>();
-                    List<CadEditRecord> solved = CadConstraints.Follow(
-                        this,
-                        planned,
-                        scope.Records,
-                        notices,
-                        ref removed
-                    );
-
-                    if (removed > 0)
-                    {
-                        notices.Add(removed.ToString(CultureInfo.InvariantCulture) + " constraint(s) removed");
-                    }
-
-                    IReadOnlyList<CadEditRecord> seen = scope.Records;
-
-                    if (solved.Count > 0)
-                    {
-                        var both = new List<CadEditRecord>(scope.Records);
-                        both.AddRange(solved);
-                        seen = both;
-                    }
-
-                    // The associative dimensions tied to what the edit changed follow it, in the same step.
-                    List<CadEditRecord> followed = CadDimAssociation.Follow(this, planned, seen, notices);
-                    followed.AddRange(solved);
-
-                    // The words of constraints are written in the drawing's units.
-                    if (!units.Equals(CadConstraints.WordUnits(Database)))
-                    {
-                        followed.AddRange(CadConstraints.Restate(this));
-                    }
-
-                    // A center mark or center line follows the circle or the lines it is drawn from.
-                    followed.AddRange(CadCenterMarks.Follow(this, planned, seen));
-
-                    // An associative array follows what the edit did to its INSERT or its path curve.
-                    followed.AddRange(CadArrays.Follow(this, planned, seen, scope.ArraysKept));
-
-                    // A viewport clipped by an entity follows the entity: its frame is the box of the entity again.
-                    followed.AddRange(CadViewportClips.Follow(this, planned, seen));
-
-                    // A dimension or multileader broken at objects follows them: the breaks are made again where they cross it now.
-                    followed.AddRange(CadBreakFollow.Follow(this, planned, seen));
-
-                    // A leader whose annotation the edit erased points to none.
-                    followed.AddRange(CadLeaderNotes.Follow(this, planned, seen));
-
-                    // An associative hatch follows edits to its boundary objects, or drops associativity when erased/opened or moved alone.
-                    followed.AddRange(
-                        CadHatchAssociation.Follow(this, planned, seen, notices, insertBefore, closedPolylinesBefore)
-                    );
-
-                    records = new List<CadEditRecord>(planned.Count + scope.Records.Count + followed.Count);
-                    records.AddRange(planned);
-                    records.AddRange(scope.Records);
-                    records.AddRange(followed);
-                    KeepHandlesLocked(records, scope);
-                    CadTextBorders.Note(this, records, scope);
-                    EndLayerCapture(layersBefore);
-                    _entityCount = null;
-
-                    if (records.Exists(r => r.Kind == CadEditRecordKind.TableChanged && !r.DrawsNothing))
-                    {
-                        clearSelection = AddNewSpaces(records);
-                    }
+                    var before = new EditBefore(cut, insertBefore, closedPolylinesBefore, units, layersBefore);
+                    records = Settle(planned, scope, before, notices, out clearSelection);
                 }
                 catch (Exception exception)
                 {
@@ -808,6 +737,127 @@ namespace OpenCAD2D
 
             Announce(CadChangeKind.Edit, name, records);
             return CadEditResult.Done(records, notices);
+        }
+
+        // What an edit is read for before it is written, which what follows it needs.
+        private sealed class EditBefore
+        {
+            public EditBefore(
+                List<(CadConstraints.Work, string)> cut,
+                Dictionary<string, CadHatchAssociation.BlockBefore> inserts,
+                HashSet<string> closedPolylines,
+                (int, int, int, int) units,
+                CadLayerSnapshot layers
+            )
+            {
+                Cut = cut;
+                Inserts = inserts;
+                ClosedPolylines = closedPolylines;
+                Units = units;
+                Layers = layers;
+            }
+
+            public List<(CadConstraints.Work, string)> Cut { get; }
+
+            public Dictionary<string, CadHatchAssociation.BlockBefore> Inserts { get; }
+
+            public HashSet<string> ClosedPolylines { get; }
+
+            public (int, int, int, int) Units { get; }
+
+            public CadLayerSnapshot Layers { get; }
+        }
+
+        /// <summary>
+        /// What follows an edit just written, in the same step: constraints, associations and the bookkeeping of handles, layers
+        /// and spaces. Gives the records of the whole of it. Called under the lock of the handles.
+        /// </summary>
+        private List<CadEditRecord> Settle(
+            IReadOnlyList<CadEditRecord> planned,
+            CadEditScope scope,
+            EditBefore before,
+            List<string> notices,
+            out bool clearSelection
+        )
+        {
+            clearSelection = false;
+            int removed = 0;
+
+            if (before.Cut != null)
+            {
+                var erasedWith = new List<CadEditRecord>();
+                removed = CadConstraints.CarryPieces(before.Cut, scope.Records, erasedWith);
+                erasedWith.ForEach(scope.Record);
+            }
+
+            // A framed text of a drawing older than R2018 changed takes its border polyline out with it.
+            CadTextBorders.Follow(this, planned, scope);
+
+            CadTableEditor.GiveOwnPictures(this, scope);
+
+            // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
+            // move is what the other associations then follow, as if the edit had moved it.
+            List<CadEditRecord> solved = CadConstraints.Follow(this, planned, scope.Records, notices, ref removed);
+
+            if (removed > 0)
+            {
+                notices.Add(removed.ToString(CultureInfo.InvariantCulture) + " constraint(s) removed");
+            }
+
+            IReadOnlyList<CadEditRecord> seen = scope.Records;
+
+            if (solved.Count > 0)
+            {
+                var both = new List<CadEditRecord>(scope.Records);
+                both.AddRange(solved);
+                seen = both;
+            }
+
+            // The associative dimensions tied to what the edit changed follow it, in the same step.
+            List<CadEditRecord> followed = CadDimAssociation.Follow(this, planned, seen, notices);
+            followed.AddRange(solved);
+
+            // The words of constraints are written in the drawing's units.
+            if (!before.Units.Equals(CadConstraints.WordUnits(Database)))
+            {
+                followed.AddRange(CadConstraints.Restate(this));
+            }
+
+            // A center mark or center line follows the circle or the lines it is drawn from.
+            followed.AddRange(CadCenterMarks.Follow(this, planned, seen));
+
+            // An associative array follows what the edit did to its INSERT or its path curve.
+            followed.AddRange(CadArrays.Follow(this, planned, seen, scope.ArraysKept));
+
+            // A viewport clipped by an entity follows the entity: its frame is the box of the entity again.
+            followed.AddRange(CadViewportClips.Follow(this, planned, seen));
+
+            // A dimension or multileader broken at objects follows them: the breaks are made again where they cross it now.
+            followed.AddRange(CadBreakFollow.Follow(this, planned, seen));
+
+            // A leader whose annotation the edit erased points to none.
+            followed.AddRange(CadLeaderNotes.Follow(this, planned, seen));
+
+            // An associative hatch follows edits to its boundary objects, or drops associativity when erased/opened or moved alone.
+            followed.AddRange(
+                CadHatchAssociation.Follow(this, planned, seen, notices, before.Inserts, before.ClosedPolylines)
+            );
+
+            var records = new List<CadEditRecord>(planned.Count + scope.Records.Count + followed.Count);
+            records.AddRange(planned);
+            records.AddRange(scope.Records);
+            records.AddRange(followed);
+            KeepHandlesLocked(records, scope);
+            CadTextBorders.Note(this, records, scope);
+            EndLayerCapture(before.Layers);
+            _entityCount = null;
+
+            if (records.Exists(r => r.Kind == CadEditRecordKind.TableChanged && !r.DrawsNothing))
+            {
+                clearSelection = AddNewSpaces(records);
+            }
+
+            return records;
         }
 
         /// <summary>
@@ -1037,6 +1087,8 @@ namespace OpenCAD2D
                 _groupRecords.RemoveRange(kept, _groupRecords.Count - kept);
             }
 
+            // What an open edit appended before the savepoint is an object of the drawing just read, no longer the one it was.
+            OpenEdit?.Reread();
             AnnounceRollback(_groupName, dropped);
         }
 
@@ -1179,6 +1231,12 @@ namespace OpenCAD2D
         /// <exception cref="InvalidOperationException">Thrown when no group is open.</exception>
         internal bool EndGroup(bool joinsPrevious)
         {
+            // A transaction left open goes into the group that ends around it, as AutoCAD 2021 keeps its changes.
+            if (OpenEdit != null && _groupDepth <= OpenEdit.GroupDepth)
+            {
+                OpenEdit.Flush(quietly: true);
+            }
+
             if (_groupDepth == 0)
             {
                 throw new InvalidOperationException("No group of edits is open.");
@@ -1230,6 +1288,8 @@ namespace OpenCAD2D
         {
             ThrowIfInObjectHandler(nameof(EndGroup));
 
+            // EndGroup takes in what a transaction begun inside the command left open. One open since before the command's step
+            // stays as it is, so that an abort of it still takes back what the command did.
             if (!EndGroup(false))
             {
                 CommitEmptyStep(name);
@@ -1279,7 +1339,9 @@ namespace OpenCAD2D
                 throw new InvalidOperationException("No group of edits is open.");
             }
 
-            bool made = !_groupFailed && _groupRecords.Count > 0;
+            // What a transaction open in the group wrote goes back with it.
+            bool written = OpenEdit?.Drop() ?? false;
+            bool made = !_groupFailed && (_groupRecords.Count > 0 || written);
             List<CadEditRecord> records = _groupRecords;
             string name = _groupName;
             _groupDepth = 0;
@@ -1292,7 +1354,7 @@ namespace OpenCAD2D
 
             if (made)
             {
-                bool shared = SharesState(records);
+                bool shared = !written && SharesState(records);
 
                 if (shared)
                 {
@@ -1320,8 +1382,9 @@ namespace OpenCAD2D
         /// in its one step. Where the group has made nothing yet the savepoint is the drawing before the group, so the first
         /// pick of a command costs no saving.
         /// </summary>
+        /// <param name="packLater">Whether the savepoint is packed only when it is read back, for one that mostly is not, as a transaction's.</param>
         /// <exception cref="InvalidOperationException">Thrown when no group is open.</exception>
-        internal CadGroupMark MarkGroup()
+        internal CadGroupMark MarkGroup(bool packLater = false)
         {
             if (_groupDepth == 0)
             {
@@ -1339,7 +1402,8 @@ namespace OpenCAD2D
                 && started.EditCount == _groupEdits
             )
             {
-                return new CadGroupMark(_states[_position].Bytes, kept);
+                KeptState state = _states[_position];
+                return new CadGroupMark(new Lazy<PackedDrawing>(() => state.Bytes), kept);
             }
 
             // Saved as the undo list saves a step, the runs of bytes the drawing was read as kept where they lie, then packed: the blocks
@@ -1349,8 +1413,19 @@ namespace OpenCAD2D
             Database.SaveState(saved);
             saved.Complete();
             _savedLength = (int)saved.Length;
-            PackedDrawing packed = PackedDrawing.Pack(saved);
-            packed.Unread = Database.UnreadState;
+            object unread = Database.UnreadState;
+            var packed = new Lazy<PackedDrawing>(() =>
+            {
+                PackedDrawing made = PackedDrawing.Pack(saved);
+                made.Unread = unread;
+                return made;
+            });
+
+            if (!packLater)
+            {
+                _ = packed.Value;
+            }
+
             return new CadGroupMark(packed, kept);
         }
 
@@ -1756,6 +1831,9 @@ namespace OpenCAD2D
             }
 
             ThrowIfDryRun();
+
+            // What a transaction left open has written is saved with the rest, and its own group does not stay to be closed.
+            OpenEdit?.Flush(quietly: true);
 
             if (_groupDepth == 0)
             {
@@ -4780,13 +4858,15 @@ namespace OpenCAD2D
     /// <summary>A savepoint inside a group of edits: the drawing as it stood, and how many of the group's records were made by then.</summary>
     internal sealed class CadGroupMark
     {
-        internal CadGroupMark(PackedDrawing state, int kept)
+        private readonly Lazy<PackedDrawing> _state;
+
+        internal CadGroupMark(Lazy<PackedDrawing> state, int kept)
         {
-            State = state;
+            _state = state;
             Kept = kept;
         }
 
-        internal PackedDrawing State { get; }
+        internal PackedDrawing State => _state.Value;
 
         internal int Kept { get; }
 
@@ -5298,6 +5378,31 @@ namespace OpenCAD2D
             };
             _records.Add(record);
             _added[record] = entity;
+        }
+
+        /// <summary>
+        /// Takes the entities of the records that added one again from the drawing, after it was read back: what follows the
+        /// edit and the index of handles would otherwise be given an entity of the drawing thrown away.
+        /// </summary>
+        internal void Reread(Func<string, DxfEntity> now)
+        {
+            foreach (CadEditRecord record in _records)
+            {
+                if (_added.ContainsKey(record) && now(record.Handle) is DxfEntity read)
+                {
+                    _added[record] = read;
+                }
+            }
+        }
+
+        /// <summary>Forgets the records after the first <paramref name="kept"/>, what they added taken back.</summary>
+        internal void Forget(int kept)
+        {
+            for (int i = _records.Count - 1; i >= kept; i--)
+            {
+                _added.Remove(_records[i]);
+                _records.RemoveAt(i);
+            }
         }
 
         /// <summary>The entity <see cref="Added"/> recorded with a record of this scope; null for a record made otherwise.</summary>
