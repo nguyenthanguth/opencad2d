@@ -23,7 +23,14 @@ first one went away. A work Esc stopped closed the undo group a typed form had l
 or stopped, made an undo step and forgot the REDO.
 
 **NEW.** The MCP server attached to an app tells the app's progress of `audit` and of a recovery, and a cancelled request
-stops them in the app.
+stops them in the app; one cancelled while it waits for another program's work is not done once that work ends.
+
+**FIXED.** In a DXF with no TABLES section, as some programs write one of version 2018 with its entities alone, the
+pictures of the blocks and the previews of the pages went on showing the drawing as it was before an edit.
+
+**FIXED.** A MINSERT of very many columns and rows hung the app: 32,767 by 32,767 are a billion cells. It is drawn up to
+2,000,000 pieces (1,000 columns by 1,000 rows of a block of two lines), then its far corners alone, so that ZOOM Extents
+still reaches them.
 
 **FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
 of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,

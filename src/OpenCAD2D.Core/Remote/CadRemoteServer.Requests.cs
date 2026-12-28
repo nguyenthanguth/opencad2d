@@ -204,16 +204,15 @@ namespace OpenCAD2D
                             throw new Refusal("OpenCAD2D is shutting down.");
                         }
 
-                        // Cancelled while it waited for another program's work.
-                        if (connection.Work?.Asked() == true)
-                        {
-                            throw new Refusal("The request was cancelled.", true);
-                        }
+                        RefuseWhereCancelled(connection);
                     }
 
                     try
                     {
                         RefuseWhileDialogIsUp();
+                        // The turn may be had with no look in the wait above: the question about a dialog waits on the
+                        // window's thread for the work before.
+                        RefuseWhereCancelled(connection);
                         _working = connection;
                         answer =
                             op == RemoteOps.Command ? RunCommand(request, changes)
@@ -337,6 +336,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>The refusal of a request made while a dialog modal to the whole app is up.</summary>
+        // A request cancelled while it waited for another program's work is not done.
+        private static void RefuseWhereCancelled(Connection connection)
+        {
+            if (connection.Work?.Asked() == true)
+            {
+                throw new Refusal("The request was cancelled.", true);
+            }
+        }
+
         private const string DialogBusy = "OpenCAD2D is busy: a dialog is open in the app. Close it and try again.";
 
         /// <summary>Refuses the request where a dialog modal to the whole app is up, when the host can say so (<see cref="ICadRemoteDialogs"/>).</summary>

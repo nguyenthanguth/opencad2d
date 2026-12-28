@@ -1736,6 +1736,13 @@ namespace OpenCAD2D
         /// <summary>How many runs ahead of the next one are looked at for an entity whose handle is not the next run's: an entity erased leaves its run just ahead of the entity that followed it.</summary>
         private const int Lookahead = 16;
 
+        /// <summary>
+        /// The most cells a MINSERT is drawn in, and the most pieces it adds to a display, as many as the entities an export
+        /// of a drawing gives at most: a block of two lines in 1 000 columns by 1 000 rows is drawn whole, a billion cells
+        /// are not.
+        /// </summary>
+        private const int MostArrayPieces = 2000000;
+
         /// <summary>How many runs passed over are kept to be looked at again, before the runs are looked up by handle instead.</summary>
         private const int MostSkipped = 64;
 
@@ -4941,6 +4948,7 @@ namespace OpenCAD2D
             GeoVector3 row = default;
             bool leaning = (columns > 1 || rows > 1) && TryTiltedSteps(reference, out column, out row);
             int cellsDrawn = 0;
+            int first = list.Items.Count;
 
             for (int r = 0; r < rows; r++)
             {
@@ -4950,6 +4958,21 @@ namespace OpenCAD2D
                     {
                         Cancellation.ThrowIfCancellationRequested();
                     }
+
+                    // An array too big to draw whole goes on to its far corners alone, which keep its extents.
+                    if (cellsDrawn >= MostArrayPieces || list.Items.Count - first >= MostArrayPieces)
+                    {
+                        if (r > 0 && r < rows - 1)
+                        {
+                            r = rows - 1;
+                            c = 0;
+                        }
+                        else if (c > 0 && c < columns - 1)
+                        {
+                            c = columns - 1;
+                        }
+                    }
+
                     double dx = c * columnSpacing;
                     double dy = r * rowSpacing;
                     double shiftX = dx * cos - dy * sin;

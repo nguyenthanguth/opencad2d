@@ -111,7 +111,7 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="database">The drawing; null for none.</param>
         /// <returns>The count; 0 for no drawing.</returns>
-        internal static int EditCountOf(DxfDatabase database) => database?.ModelSpace?.Item?.File?.EditCount ?? 0;
+        internal static int EditCountOf(DxfDatabase database) => database?.File.EditCount ?? 0;
 
         /// <summary>
         /// Gets the objects a pick takes with PICKSTYLE: those given, then (when bit 1 is set) the other eligible members of
@@ -507,8 +507,7 @@ namespace OpenCAD2D
         /// </summary>
         private void IndexSelectableGroups()
         {
-            // The file of the drawing, not that of its model space, which a DXF with no tables has no record of to ask by.
-            int edits = Database.File.EditCount;
+            int edits = EditCountOf(Database);
 
             if (ReferenceEquals(_groupsDatabase, Database) && _groupsEditCount == edits)
             {

@@ -56,5 +56,27 @@ namespace OpenCAD2D.UnitTest
         {
             Assert.Equal(expected, Snap(Drawn(), x, y, mode));
         }
+
+        // Closed, the last segment an arc of bulge 0.5 from (20, 10) back to (0, 0): its pieces are counted too.
+        [Theory]
+        [InlineData("_end", 0.1, -1.2, "0 -1.2")]
+        [InlineData("_end", 20.1, 6.8, "20 6.8")]
+        [InlineData("_mid", 7.6, 6.8, "7.5 6.8")]
+        [InlineData("_mid", 15.1, -3.2, "15 -3.2")]
+        public void Osnap_OnAClosedTiltedPolyline_TakesItsClosingArcsPointsToo(
+            string mode,
+            double x,
+            double y,
+            string expected
+        )
+        {
+            CadCommandSession session = Session(CadDocument.From(new DxfDatabase("AC1027"), "snap.dxf"));
+            session.Feed("(setvar \"OSMODE\" 0)");
+            session.Feed(
+                "(progn (entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (90 . 4) (70 . 1) (38 . 2.0) (10 0.0 0.0) (10 10.0 0.0) (42 . 0.5) (10 20.0 0.0) (10 20.0 10.0) (42 . 0.5) (210 0.0 -0.6 0.8))) (princ))"
+            );
+
+            Assert.Equal(expected, Snap(session, x, y, mode));
+        }
     }
 }
