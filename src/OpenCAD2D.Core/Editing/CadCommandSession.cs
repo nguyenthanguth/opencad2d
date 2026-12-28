@@ -238,6 +238,7 @@ namespace OpenCAD2D
                         live.TellReshaped(line);
                     }
                 };
+                Document.ProgressOf = () => owner.TryGetTarget(out CadCommandSession live) ? live.Progress : null;
                 Document.ObjectHandlerErrorWriter = line =>
                 {
                     if (owner.TryGetTarget(out CadCommandSession live))
@@ -2766,6 +2767,7 @@ namespace OpenCAD2D
             Document.EditGapPixel =
                 WorkView is CadView view && view.PixelsPerUnit > 0.0 ? 1.0 / view.PixelsPerUnit : 0.0;
             CadEditResult result;
+            Document.SolveStopped = false;
 
             try
             {
@@ -2787,6 +2789,11 @@ namespace OpenCAD2D
                 if (!result.IsStopped)
                 {
                     Write(result.Message);
+                }
+                // Esc stopped the solve of the constraints, of which the command knows nothing: it ends cancelled here.
+                else if (Document.SolveStopped)
+                {
+                    throw new OperationCanceledException();
                 }
             }
             else if (!deferNotices && result.Notices != null)
@@ -3015,7 +3022,17 @@ namespace OpenCAD2D
             if (beforeFilter != null)
             {
                 deferredFilter = handles;
-                handles = Prompt.FilterFound(new List<string>(handles));
+
+                try
+                {
+                    handles = Prompt.FilterFound(new List<string>(handles));
+                }
+                catch (OperationCanceledException exception)
+                {
+                    // A filter that works each object out, as EXPLODE's, heard Esc: the command ends here.
+                    Fail(exception);
+                    return true;
+                }
             }
 
             // The one pick or window of ssget with :S ends the selection, and it writes neither "found" nor the end; an object the

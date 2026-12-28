@@ -335,6 +335,15 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> QuickSave(CadCommandContext c)
         {
+            // Asked before anything looks at the file: a share that is gone holds the window for some 20 seconds.
+            string silent = c.Document.HasFile ? CadShareProbe.Shared.Silence(c.Document.FileName) : null;
+
+            if (silent != null)
+            {
+                c.Write("Cannot save " + c.Document.FileName + ": " + silent);
+                yield break;
+            }
+
             // A hold lost and the file written since makes the drawing read-only here, the window saying why.
             c.Document.CheckHold();
 

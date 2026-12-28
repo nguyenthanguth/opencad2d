@@ -926,6 +926,7 @@ namespace OpenCAD2D
                         .Set("sheet", sheet)
                         .Set("scale", CadLayouts.ScaleText(page.Scale))
                         .Set("area", area)
+                        .Set("warning", page.Warning)
                 );
             }
 

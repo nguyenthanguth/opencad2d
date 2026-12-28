@@ -148,7 +148,7 @@ namespace OpenCAD2D
             {
                 try
                 {
-                    if (Directory.Exists(folder))
+                    if (CadShareProbe.Shared.Answers(folder, CadShareProbe.CommandWait) && Directory.Exists(folder))
                     {
                         names.AddRange(
                             Directory
@@ -203,7 +203,10 @@ namespace OpenCAD2D
 
             if (IsFullPath(name))
             {
-                CadPlotStyleSheet there = File.Exists(name) ? Read(name) : null;
+                CadPlotStyleSheet there =
+                    CadShareProbe.Shared.Answers(name, CadShareProbe.CommandWait) && File.Exists(name)
+                        ? Read(name)
+                        : null;
 
                 if (there != null)
                 {
@@ -218,7 +221,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (!string.IsNullOrWhiteSpace(folder))
+            if (!string.IsNullOrWhiteSpace(folder) && CadShareProbe.Shared.Answers(folder, CadShareProbe.CommandWait))
             {
                 try
                 {
@@ -250,6 +253,67 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// What a plot says where a folder its table is looked for in has not answered: the server of its full path, of the
+        /// plot style folder, or of the drawing's folder where the plot style folder lacks the table; null where the table is
+        /// read as asked. A table the presenter makes stands in for its file, and another name plots without a table.
+        /// </summary>
+        /// <param name="document">The drawing.</param>
+        /// <param name="fileName">The table asked for, by name or full path.</param>
+        internal static string Silent(CadDocument document, string fileName)
+        {
+            string folder = document.PlotStyleFolder;
+            string name = (fileName ?? string.Empty).Trim();
+
+            if (name.Length == 0)
+            {
+                return null;
+            }
+
+            string silent = null;
+
+            if (IsFullPath(name))
+            {
+                silent = CadShareProbe.Shared.Silence(name);
+
+                if (silent == null && File.Exists(name))
+                {
+                    return null;
+                }
+            }
+
+            string leaf = Leaf(name);
+
+            if (leaf.Length == 0 || leaf.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                return silent == null ? null : Said(name, silent, "The plot is made without it.");
+            }
+
+            silent = silent ?? (string.IsNullOrWhiteSpace(folder) ? null : CadShareProbe.Shared.Silence(folder));
+
+            // The table beside the drawing is asked for only where the plot style folder has none of the name.
+            silent = silent ?? (Holds(folder, leaf) ? null : CadShareProbe.Shared.Silence(document.DrawingFolder));
+
+            if (silent == null)
+            {
+                return null;
+            }
+
+            string holding = FolderHolding(document, name);
+
+            return Said(
+                name,
+                silent,
+                Load(holding, name) == null ? "The plot is made without it."
+                    : !Holds(holding, leaf) ? "The built-in table of that name is used."
+                    : holding != folder ? "The table of that name beside the drawing is used."
+                    : "Another table of that name is used."
+            );
+        }
+
+        private static string Said(string name, string silent, string instead) =>
+            "The plot style table " + name + " is not read: " + silent + " " + instead;
+
+        /// <summary>
         /// The table a drawing means by a name: that of the plot style folder, or one beside the drawing's file where the folder
         /// has none, as AutoCAD 2021 finds it, else the built-in one.
         /// </summary>
@@ -268,16 +332,26 @@ namespace OpenCAD2D
                 return folder;
             }
 
+            return !Holds(folder, name) && Holds(beside, name) ? beside : folder;
+        }
+
+        /// <summary>Whether a folder has a file of a name; false where its server does not answer or it cannot be read.</summary>
+        private static bool Holds(string folder, string name)
+        {
             try
             {
-                return
-                    (string.IsNullOrWhiteSpace(folder) || FileOf(folder, name) == null) && FileOf(beside, name) != null
-                    ? beside
-                    : folder;
+                return !string.IsNullOrWhiteSpace(folder)
+                    && CadShareProbe.Shared.Answers(folder, CadShareProbe.CommandWait)
+                    && FileOf(folder, name) != null;
             }
-            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
             {
-                return folder;
+                return false;
             }
         }
 

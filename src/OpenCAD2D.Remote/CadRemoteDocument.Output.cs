@@ -324,7 +324,8 @@ namespace OpenCAD2D.Remote
                         page.GetString("layout"),
                         NumbersOf(page.GetArray("sheet")),
                         page.GetString("scale"),
-                        area.Count == 0 ? null : NumbersOf(area)
+                        area.Count == 0 ? null : NumbersOf(area),
+                        page.GetString("warning")
                     )
                 );
             }

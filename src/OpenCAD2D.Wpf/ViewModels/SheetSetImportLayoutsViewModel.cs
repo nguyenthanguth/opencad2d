@@ -181,7 +181,11 @@ namespace OpenCAD2D.Wpf
             try
             {
                 string full = Path.GetFullPath(_drawingFile);
-                if (!System.IO.File.Exists(full))
+                if (!CadShareProbe.Shared.Answers(full))
+                {
+                    _loadError = CadShareProbe.Shared.NotAnswered(full);
+                }
+                else if (!System.IO.File.Exists(full))
                 {
                     _loadError = "The drawing " + full + " is not there.";
                 }

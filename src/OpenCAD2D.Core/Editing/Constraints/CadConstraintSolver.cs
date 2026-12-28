@@ -202,6 +202,9 @@ namespace OpenCAD2D
         private const double DimensionHeld = 1E16;
         private const double DimensionMoving = 1E10;
 
+        // The most a number weighs where the preferred rows hold what is held.
+        private const double PreferredWeight = 1E4;
+
         /// <summary>The weight of a number: what the caller gives each of the numbers of an object, 1 for every one not asked about.</summary>
         internal delegate double Weighter(string handle, int index);
 
@@ -327,6 +330,7 @@ namespace OpenCAD2D
         /// <param name="edited">The objects an edit has changed in part, of which only the lengths are kept.</param>
         /// <param name="locked">The objects no number of which may change; null where there are none.</param>
         /// <param name="heldNumbers">The numbers of each object that may not change; null where there are none.</param>
+        /// <param name="dimensioned">Whether the solve is for a value made or changed, no edit having placed anything: what AutoCAD 2021 holds then is kept where it can be (<see cref="KeepFirstPicked"/>).</param>
         /// <returns>The result: the numbers solved, or why there are none.</returns>
         internal static CadSolveResult Solve(
             CadConstraintSet set,
@@ -339,9 +343,40 @@ namespace OpenCAD2D
             CadKeep keep = CadKeep.Arcs,
             ISet<string> edited = null,
             ISet<string> locked = null,
-            IReadOnlyDictionary<string, SortedSet<int>> heldNumbers = null
+            IReadOnlyDictionary<string, SortedSet<int>> heldNumbers = null,
+            bool dimensioned = false
         )
         {
+            // A value made or changed: first the point picked first is held and everything else keeps its shape, then that
+            // point alone is held, and where neither can be met the constraints are solved as they are below.
+            foreach (Kept level in dimensioned ? new[] { Kept.DimensionRigid, Kept.DimensionHeld } : new Kept[0])
+            {
+                CadSolveResult kept = SolveKeeping(
+                    set,
+                    shapes,
+                    parameter,
+                    weight,
+                    keepLengths,
+                    turnLoneAngles,
+                    placed,
+                    level,
+                    edited,
+                    locked,
+                    heldNumbers,
+                    out bool held
+                );
+
+                if (!held)
+                {
+                    break;
+                }
+
+                if (kept.Succeeded)
+                {
+                    return kept;
+                }
+            }
+
             // What is kept goes by steps: first the most, then less, and last nothing but the constraints.
             foreach (Kept level in keep == CadKeep.Shapes ? new[] { Kept.Rigid, Kept.Lengths } : new[] { Kept.Arcs })
             {
@@ -394,6 +429,38 @@ namespace OpenCAD2D
                 heldNumbers,
                 out _
             );
+        }
+
+        // The numbers of the objects, in the order of the handles, and the rows that hold each together.
+        private static void AddObjects(Problem problem, List<string> handles, Weighter weight)
+        {
+            foreach (string handle in handles)
+            {
+                CadShape shape = problem.Shapes[handle];
+                problem.At[handle] = problem.X.Count;
+
+                for (int i = 0; i < shape.Values.Length; i++)
+                {
+                    problem.X.Add(shape.Values[i] - ShiftOf(problem, shape, i));
+                    problem.W.Add(Math.Max(1E-12, weight == null ? 1.0 : weight(handle, i)));
+                }
+
+                // The ends of an arc lie on its circle.
+                if (shape.Kind == CadShapeKind.Arc)
+                {
+                    int a = problem.At[handle];
+                    AddRound(problem, a, a + 3);
+                    AddRound(problem, a, a + 5);
+                }
+                else if (shape.Kind == CadShapeKind.Text)
+                {
+                    // A text baseline keeps unit length so rotating it never shrinks it to a point.
+                    int a = problem.At[handle];
+                    AddRow(problem, new[] { a, a + 1, a + 2, a + 3 }, v =>
+                        Math.Sqrt(Sq(v[a + 2] - v[a]) + Sq(v[a + 3] - v[a + 1])) - 1.0
+                    );
+                }
+            }
         }
 
         // With a circle held the straight segments beside it keep no length, and nothing then holds a vertex near: a solve
@@ -452,6 +519,8 @@ namespace OpenCAD2D
             Arcs,
             Lengths,
             Rigid,
+            DimensionHeld,
+            DimensionRigid,
         }
 
         // One solve with the rows of what is kept; held is false where those are no rows at all.
@@ -488,33 +557,8 @@ namespace OpenCAD2D
 
             ChooseShift(problem, handles);
 
-            foreach (string handle in handles)
-            {
-                CadShape shape = problem.Shapes[handle];
-                problem.At[handle] = problem.X.Count;
-
-                for (int i = 0; i < shape.Values.Length; i++)
-                {
-                    problem.X.Add(shape.Values[i] - ShiftOf(problem, shape, i));
-                    problem.W.Add(Math.Max(1E-12, weight == null ? 1.0 : weight(handle, i)));
-                }
-
-                // The ends of an arc lie on its circle.
-                if (shape.Kind == CadShapeKind.Arc)
-                {
-                    int a = problem.At[handle];
-                    AddRound(problem, a, a + 3);
-                    AddRound(problem, a, a + 5);
-                }
-                else if (shape.Kind == CadShapeKind.Text)
-                {
-                    // A text baseline keeps unit length so rotating it never shrinks it to a point.
-                    int a = problem.At[handle];
-                    AddRow(problem, new[] { a, a + 1, a + 2, a + 3 }, v =>
-                        Math.Sqrt(Sq(v[a + 2] - v[a]) + Sq(v[a + 3] - v[a + 1])) - 1.0
-                    );
-                }
-            }
+            AddObjects(problem, handles, weight);
+            int ofObjects = problem.X.Count;
 
             AddArcSegments(problem, set, weight, parameter);
 
@@ -527,12 +571,14 @@ namespace OpenCAD2D
             HoldLocked(problem, handles, locked, heldNumbers);
             int before = problem.Rows.Count;
 
+            bool dimension = level == Kept.DimensionHeld || level == Kept.DimensionRigid;
+
             if (level != Kept.Nothing)
             {
-                AddKept(problem, set, level, edited);
+                AddKept(problem, set, dimension ? Kept.Arcs : level, edited);
                 held = problem.Rows.Count > before;
 
-                if (!held)
+                if (!held && !dimension)
                 {
                     return result;
                 }
@@ -546,6 +592,9 @@ namespace OpenCAD2D
                     return result;
                 }
             }
+
+            // The dimensional constraints the objects do not meet where they stand.
+            var changed = new List<CadDimConstraint>();
 
             foreach (CadDimConstraint constraint in set.Dimensional)
             {
@@ -562,9 +611,37 @@ namespace OpenCAD2D
                     return result;
                 }
 
+                int first = problem.Rows.Count;
+
                 if (!AddDimensional(problem, constraint, target.Value))
                 {
                     result.Message = problem.Failure ?? "A constraint is tied to an object it does not fit.";
+                    return result;
+                }
+
+                if (dimension && !Met(problem, first))
+                {
+                    changed.Add(constraint);
+                }
+            }
+
+            // Rows that only choose among the answers: they count neither as equations nor towards the rank.
+            var preferred = new HashSet<Row>();
+
+            if (dimension)
+            {
+                int from = problem.Rows.Count;
+                // What is held has rows of its own, and weights far apart would leave them no answer the rounding can find.
+                for (int i = 0; i < ofObjects; i++)
+                {
+                    problem.W[i] = Math.Min(problem.W[i], PreferredWeight);
+                }
+
+                held = changed.Count > 0 && KeepFirstPicked(problem, set, changed, level == Kept.DimensionRigid);
+                preferred.UnionWith(problem.Rows.Skip(from));
+
+                if (!held)
+                {
                     return result;
                 }
             }
@@ -668,6 +745,12 @@ namespace OpenCAD2D
             if (converged && !Bulges(problem, x))
             {
                 converged = false;
+            }
+
+            if (preferred.Count > 0)
+            {
+                figures.ForEach(figure => figure.Rows.RemoveAll(preferred.Contains));
+                result.Equations -= preferred.Count;
             }
 
             // No equation of one figure reads a number of another, so the rank of all of them is the sum of the ranks.
@@ -3361,8 +3444,12 @@ namespace OpenCAD2D
             // Whether the rows of the sparse Gram-Schmidt filled up at a step of this figure.
             bool filled = false;
 
+            // The meter of a long solve: Esc is heard between the steps and between the pivots of a step.
+            CadProgressMeter stop = CadProgressMeter.Current;
+
             for (int step = 0; step < Steps; step++)
             {
+                stop?.ThrowIfCancelled();
                 double maxResidual = MaxAbs(r);
 
                 if (maxResidual <= Target)
@@ -3700,8 +3787,11 @@ namespace OpenCAD2D
             var rFactors = new double[m, m];
             var y = new double[m];
 
+            CadProgressMeter stop = CadProgressMeter.Current;
+
             for (int step = 0; step < m; step++)
             {
+                stop?.ThrowIfCancelled();
                 int best = -1;
                 double bestNorm = 0.0;
 
@@ -3829,8 +3919,11 @@ namespace OpenCAD2D
             // beside them takes nothing from it, so a chain of 500 lines is counted in a tenth of the time.
             var basis = new List<(double[] Row, int First, int Last)>();
 
+            CadProgressMeter stop = CadProgressMeter.Current;
+
             foreach (Row row in rows)
             {
+                stop?.ThrowIfCancelled();
                 var d = new double[n];
                 int first = n;
                 int last = -1;

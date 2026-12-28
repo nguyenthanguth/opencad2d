@@ -636,6 +636,14 @@ namespace OpenCAD2D
                 if (standIn == null)
                 {
                     c.Write("\"" + name + "\": Can't find file.");
+                    string silent = CadShareProbe.Shared.Silence(
+                        new[] { name }.Concat(c.Document.SupportFolders).Where(Path.IsPathRooted).ToArray()
+                    );
+
+                    if (silent != null)
+                    {
+                        c.Write(silent);
+                    }
                 }
 
                 return standIn;

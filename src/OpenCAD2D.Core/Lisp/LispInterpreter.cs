@@ -580,6 +580,11 @@ namespace OpenCAD2D.Lisp
             {
                 return builtin.Implementation(arguments);
             }
+            // Esc stopped a work the built-in asked for, as the solve of many constraints after an entmod.
+            catch (OperationCanceledException)
+            {
+                throw new LispException("Function cancelled");
+            }
             catch (Exception exception) when (IsForeign(exception))
             {
                 throw new LispException("internal error: " + exception.Message);
@@ -591,6 +596,10 @@ namespace OpenCAD2D.Lisp
             try
             {
                 return builtin.Special(forms);
+            }
+            catch (OperationCanceledException)
+            {
+                throw new LispException("Function cancelled");
             }
             catch (Exception exception) when (IsForeign(exception))
             {

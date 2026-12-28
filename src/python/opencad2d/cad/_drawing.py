@@ -4158,7 +4158,8 @@ def _scale_text(scale: float | str) -> str:
 
 class PlotInfo(NamedTuple):
     """What ``layout.plot_pdf`` wrote: the file, the sheet in millimetres, the scale as ``'1:50'`` and the part of the drawing
-    plotted, as the plot laid it on the sheet.
+    plotted, as the plot laid it on the sheet. ``warning`` is what the plot had to say, as that its plot style table is on a
+    server that has not answered and the plot is made without it; None where there is nothing to say.
 
     Example:
         info = drawing.layouts["Layout1"].plot_pdf("sheet.pdf")
@@ -4170,6 +4171,7 @@ class PlotInfo(NamedTuple):
     sheet: tuple[float, float]
     scale: str | None
     area: Box | None
+    warning: str | None = None
 
 
 class Layout(str):
@@ -4425,6 +4427,7 @@ class Layout(str):
             (float(page.SheetWidth), float(page.SheetHeight)),
             _page_scale(page),
             None if bool(area.IsEmpty) else Box(float(area.MinX), float(area.MinY), float(area.MaxX), float(area.MaxY)),
+            None if page.Warning is None else str(page.Warning),
         )
 
     def __repr__(self) -> str:

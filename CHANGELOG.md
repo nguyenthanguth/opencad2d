@@ -17,6 +17,55 @@ where the user was asked. A table beside the drawing is listed by -PLOT's `?` an
 
 **NEW.** `entmake` and `entmakex` make a LAYOUT, a VISUALSTYLE, an IDBUFFER and a LAYER_FILTER, which gave `nil`.
 
+**FIXED.** A value of a dimensional constraint changed or typed moves what AutoCAD 2021 moves: the point picked first is
+held and the other line or segment goes with it. A segment of a polyline 100 long given 120 now runs from 0 to 120 (was
+-10 to 110); an arc given another radius keeps its centre (it moved by half the change); of an angle between two segments
+the first stays. A dimension picked on the closing segment of a closed polyline names its start as segment 0, as
+AutoCAD, so that a value changed there moves the same vertices. Two values changed at once, as of a rectangle's height
+written `d1/2`, hold the first point too, where the whole figure moved.
+
+**CHANGED.** GCCOINCIDENT of a point and an object moves the object of the second pick as it is onto the other, as
+AutoCAD 2021: a line put by its start on another 10 below keeps its length, where only its start moved. GCFIX,
+GCCOINCIDENT and the dimensional constraints name a vertex of a polyline on the segment AutoCAD names.
+
+**FIXED.** MIRROR and ROTATE that keep the source gave a copy turned off the level GCHORIZONTAL, or off the upright
+GCVERTICAL; it takes none, as AutoCAD 2021.
+
+**CHANGED.** MIRROR with the source objects erased leaves every other object where it is, as AutoCAD 2021: a constraint
+the mirrored object no longer meets goes (`1 constraint(s) removed`), where the other object was dragged after it before.
+
+**NEW.** The solve of 50 constraints or more shows `Solving constraints` on the panel of long work and stops at Esc, a
+Remote call that is cancelled or an MCP request that is cancelled, the command ended and the drawing left as it was.
+
+**FIXED.** A network share that no longer answers holds a command 3 seconds and a window half a second, not the 20 or so
+that Windows takes to give up: QNEW and NEW and their template, -LINETYPE Load, plot style tables, GETFILED's starting
+folder, a file dropped on APPLOAD, external references, the Sheet Set Manager and its dialogs, drawings on another server
+than their sheet set, and the list of a drawing's folder. What cannot be looked at is said, as "The server
+\\\\plans\\drawings has not answered yet."; run the command again once the share is back. A share that is slow but alive is
+waited for, up to 3 seconds by a command. Typed SAVE, SAVEAS and QSAVE, opening a drawing, a drawing dropped on the
+window and the hatch pattern folders go the same way.
+
+**NEW.** A plot whose plot style table is on a server that has not answered says so and what it uses instead: on the
+command line, in the Plot dialog, in PUBLISH's report, and as `warning` of each page a plot by Remote, MCP or Python
+answers; it says so too where a table may lie beside a drawing whose folder has not answered.
+
+**BREAKING.** Python: `PlotInfo`, what `layout.plot_pdf` gives, has a fifth name, `warning`: code that takes it apart into
+four (`file, sheet, scale, area = ...`) takes five, or reads `info.scale` by name.
+
+**CHANGED.** GCTANGENT of two segments, or a segment and an arc, that do not touch moves what AutoCAD 2021 moves: the
+object picked second goes as it is (a line along its normal, an arc or circle along the line of centres), and of two
+neighbouring segments of a polyline the one picked first keeps its place, the vertex they share going to the point where
+they touch. Neighbouring segments were refused before, and others could jump to the far side. Two circles or arcs of one
+radius come to lie on each other, and a pick of another object, as a spline, is refused in AutoCAD's words.
+
+**CHANGED.** Esc stops EXPLODE, XPLODE, BURST, JOIN, JUSTIFYTEXT, TXT2MTXT and PEDIT (Join, Width and its other
+options, and the conversion of lines to polylines): the drawing is as before the command, with nothing to undo.
+
+**FIXED.** TXT2MTXT and JUSTIFYTEXT of many texts no longer slow down with the square of their count: 100 000 texts
+combined by TXT2MTXT in 2 s, not 30; 40 000 justified in 3 s, not 7.
+
+**FIXED.** Esc while an old drawing with no handles is opened is heard at once: a drawing of 1 000 000 lines of R12 could
+go on for 2 seconds more.
 **CHANGED.** Selection as AutoCAD 2021: U at `Remove objects:` goes back to `Select objects:`, and a pick of objects taken
 already is a step of U; with PICKADD 0 `(ssget ":E")` gathers its picks and a Multiple that takes nothing says
 `1 selected, 0 found, 0 total`; SCALETEXT, JUSTIFYTEXT and DIMDISASSOCIATE say `0 found` for a line; `M` then `AU` draws

@@ -529,12 +529,33 @@ namespace OpenCAD2D.Wpf
         /// .csproj is a C# plugin, a folder with a requirements.txt a Python tool); any other folder is passed over.
         /// </summary>
         /// <param name="paths">The full paths dropped.</param>
-        public void LoadDropped(IEnumerable<string> paths) =>
-            LoadMany(
-                (paths ?? Enumerable.Empty<string>()).Where(p =>
-                    !string.IsNullOrWhiteSpace(p) && (File.Exists(p) || IsToolFolder(p))
-                )
-            );
+        public void LoadDropped(IEnumerable<string> paths)
+        {
+            var silent = new List<KeyValuePair<string, string>>();
+            var there = new List<string>();
+
+            foreach (string path in paths ?? Enumerable.Empty<string>())
+            {
+                if (string.IsNullOrWhiteSpace(path))
+                {
+                    continue;
+                }
+
+                // Dropped from a share that no longer answers: said, not looked for.
+                string refusal = CadShareProbe.Shared.Silence(path);
+
+                if (refusal != null)
+                {
+                    silent.Add(new KeyValuePair<string, string>(Path.GetFileName(path), " was not loaded. " + refusal));
+                }
+                else if (File.Exists(path) || IsToolFolder(path))
+                {
+                    there.Add(path);
+                }
+            }
+
+            LoadMany(there, silent);
+        }
 
         /// <summary>Whether a path is the folder of a tool: a folder with a .csproj directly in it, or with a requirements.txt.</summary>
         internal static bool IsToolFolder(string path) =>
@@ -742,10 +763,16 @@ namespace OpenCAD2D.Wpf
             row.ShowAtStart(value);
         }
 
-        private string LoadMany(IEnumerable<string> paths)
+        private string LoadMany(IEnumerable<string> paths, List<KeyValuePair<string, string>> refused = null)
         {
             string last = null;
             BeginLoad();
+
+            foreach (KeyValuePair<string, string> one in refused ?? new List<KeyValuePair<string, string>>())
+            {
+                _model.Say(one.Key + one.Value);
+                _failures.Add(one);
+            }
 
             foreach (string path in paths)
             {

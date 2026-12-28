@@ -117,7 +117,7 @@ namespace OpenCAD2D.Wpf
             foreach (CadFileReference location in _current.SheetSet.ResourceLocations)
             {
                 string folder = location.Locate(_current.Folder) ?? location.FileName ?? string.Empty;
-                bool there = Directory.Exists(folder);
+                bool there = CadShareProbe.Shared.Answers(folder) && Directory.Exists(folder);
                 SheetSetTabRow row = _modelTree.Row(SheetSetTabRowKind.Location, "loc:" + folder, "folder", root);
                 row.Text = folder;
                 row.Path = folder;
@@ -175,6 +175,12 @@ namespace OpenCAD2D.Wpf
         {
             try
             {
+                // A drawing on a share that does not answer lists no view this time.
+                if (!CadShareProbe.Shared.Answers(drawing))
+                {
+                    return Array.Empty<CadModelView>();
+                }
+
                 var info = new FileInfo(drawing);
 
                 if (
@@ -197,6 +203,18 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // Whether the server of a path does not answer, which is then said.
+        private bool Silent(string path)
+        {
+            if (CadShareProbe.Shared.Answers(path))
+            {
+                return false;
+            }
+
+            _main.Say(CadShareProbe.Shared.NotAnswered(path));
+            return true;
+        }
+
         // ---- The details
 
         private void DescribeModelView(SheetSetTabRow row)
@@ -208,6 +226,15 @@ namespace OpenCAD2D.Wpf
 
             if (row.Kind == SheetSetTabRowKind.Location)
             {
+                if (!CadShareProbe.Shared.Answers(row.Path))
+                {
+                    Details.Add(new SheetSetDetailRow("Folder", row.Path));
+                    Details.Add(
+                        new SheetSetDetailRow("Status", CadShareProbe.Shared.NotAnswered(row.Path), SheetSetTone.Warn)
+                    );
+                    return;
+                }
+
                 bool there = Directory.Exists(row.Path);
                 Details.Add(new SheetSetDetailRow("Folder", row.Path));
                 Details.Add(
@@ -236,6 +263,14 @@ namespace OpenCAD2D.Wpf
 
             Details.Add(new SheetSetDetailRow("Drawing", Path.GetFileName(row.Path)));
             Details.Add(new SheetSetDetailRow("Folder", folder));
+
+            if (!CadShareProbe.Shared.Answers(row.Path))
+            {
+                Details.Add(
+                    new SheetSetDetailRow("Status", CadShareProbe.Shared.NotAnswered(row.Path), SheetSetTone.Warn)
+                );
+                return;
+            }
 
             if (!file.Exists)
             {
@@ -321,6 +356,11 @@ namespace OpenCAD2D.Wpf
             catch (Exception ex) when (IsFileProblem(ex))
             {
                 _main.Say("Cannot add the location " + folder + ": " + ex.Message);
+                return false;
+            }
+
+            if (Silent(full))
+            {
                 return false;
             }
 
@@ -427,6 +467,11 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            if (Silent(row.Path))
+            {
+                return false;
+            }
+
             if (!File.Exists(row.Path))
             {
                 _main.Say("The drawing " + row.Path + " is not found.");
@@ -462,6 +507,11 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            if (Silent(row.Path))
+            {
+                return false;
+            }
+
             if (!File.Exists(row.Path))
             {
                 _main.Say("The drawing " + row.Path + " is not found.");
@@ -491,7 +541,9 @@ namespace OpenCAD2D.Wpf
                 {
                     string folder = Path.GetDirectoryName(offered);
                     string start =
-                        !string.IsNullOrEmpty(folder) && Directory.Exists(folder)
+                        !string.IsNullOrEmpty(folder)
+                        && CadShareProbe.Shared.Answers(folder)
+                        && Directory.Exists(folder)
                             ? offered
                             : Path.Combine(Path.GetDirectoryName(row.Path), Path.GetFileName(offered));
                     zipPath = _main.AskGetFile(new CadGetFileRequest("Specify Zip File", start, "zip", 1));
@@ -654,6 +706,11 @@ namespace OpenCAD2D.Wpf
                 _main.Say(
                     "Place on Sheet needs the layout current to be a sheet of the sheet set: show a sheet first."
                 );
+                return false;
+            }
+
+            if (Silent(row.Path))
+            {
                 return false;
             }
 
