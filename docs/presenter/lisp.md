@@ -671,7 +671,10 @@ Specify next point or [Undo]:
 Command: nil
 ```
 
-`vl-cmdf` does the same and gives `T`. Each argument goes to whatever prompt is current:
+`vl-cmdf` does the same and gives `T`. `command` gives each argument to the command before it evaluates the next, so
+`(command "_.LINE" "1,1" "2,2" (car 1))` fails with LINE waiting and its first segment drawn; `vl-cmdf`, `command-s` and
+`(apply 'command ...)` evaluate them all first. A SCRIPT that `command` runs is read once the routine is done. Each
+argument goes to whatever prompt is current:
 
 | Argument | What it does |
 |---|---|
@@ -789,7 +792,9 @@ dropped (`(command-s "_.POINT" "0,0" "_.POINT" "1,1")` makes one point); when th
 until the command ends, whatever the user types going to it, and Esc gives `nil`, not `Function cancelled`. `(command-s)` with
 no arguments is a no-op returning `nil`. A transparent command in the arguments (`"'_.ZOOM"`) runs inside the command. With
 CMDECHO on, the value follows the last line the command wrote (`Specify radius of circle or [Diameter]: 5 nil`) where `command`
-starts a Command prompt for it.
+starts a Command prompt for it. Run while a `(command)` of the same routine waits, the command runs inside it, the same
+command too (LINE inside LINE); one its arguments leave unfinished waits for the user as at the top, and the waiting one
+goes on once it ends, by its last answer or by Esc.
 
 A first argument that names no command, an empty one or a number is `; error: Unknown (command-s) failure.`, and `nil` and a
 list that is neither a point nor an `(ename pt)` pair are written first as `Application ERROR: Invalid type sent as command
@@ -1047,16 +1052,19 @@ set, `(ssadd e)` a new set with `e`, `(ssadd e ss)` adds to `ss` in place and gi
 `(ssnamex ss [index])` says how each entity of a set was selected: a list with one item for each, `(method name 0)`, or for the
 one of the index (a real is cut to a whole number, `nil` or a negative index gives all of them, an index past the last `nil`);
 `nil` for a set with no entity. Each entity keeps its own method, so one set may hold several, and it keeps it through
-`Remove`, `ssdel`, Previous and a command the set is handed to. The third item is `0`; for a pick or a fence on a polyline
-AutoCAD 2021 gives the number of the segment there, which the presenter does not. The method is:
+`Remove`, `ssdel`, Previous and a command the set is handed to. The third item is `0`, but for a polyline (LWPOLYLINE) taken
+by a pick, a crossing or a fence it is the number of a segment, the first being 1: the lowest a pick lies on, the lowest a
+crossing meets, the highest a fence crosses. It is read from the polyline as it is when `ssnamex` is asked. The method is:
 
 | Method | Taken by | What follows the `0` of the item |
 |---|---|---|
-| 0 | `ALL`, `L`, `"X"`, `"A"`, `"L"`, `ssadd`; also implied, `"I"`, groups by `G`, and an entity of a set handed to a command with no record of how it was taken, where AutoCAD 2021 says 6 or 9 | nothing |
+| 0 | `ALL`, `L`, `"X"`, `"A"`, `"L"`, `ssadd` | nothing |
 | 1 | a pick, typed or clicked, `Multiple`, `(ssget point)` | the point, `(0 (5.0 0.0 0.0))` |
 | 2 | a window, `BOX` left to right, `WP` | `-1`, the number of its window or polygon |
 | 3 | a crossing, `BOX` right to left, `CP` | `-1`, the same |
 | 4 | a fence | each place the fence crosses the entity, in order along the fence |
+| 6 | handed over as a set or an entity name (`(command "_.SELECT" ss "")`), or selected before `ssget` (implied, `"I"`) | nothing |
+| 9 | a group named at `G`, and the objects a program's `ssget` added for their group or hatch | nothing |
 
 The windows and polygons follow the entities: `(-1 (0 (-1.0 6.0 0.0)) (0 (11.0 6.0 0.0)) (0 (11.0 -1.0 0.0)) (0 (-1.0 -1.0 0.0)))`,
 a window's corners from the top left round, a polygon's points from the last back to the first. Two windows are numbered
@@ -1297,7 +1305,9 @@ two markers `(100 . "AcDbSymbolTableRecord")` and the table's own (`AcDbLayerTab
 `nil` with nothing written. A layer that names a linetype the drawing has not writes `Error: Undefined line type NOSUCH in
 LayerTableRecord GHL4` (no line break) and gives `nil`. What the list leaves out is AutoCAD's: a layer is colour 7 and
 Continuous, a dimension style takes the drawing's imperial defaults for every variable not given. A layer's `70` of 5 is
-frozen and locked, and its `62` of -2 is colour 2 turned off. A BLOCK_RECORD is `nil`. A record made does not change
+frozen and locked, and its `62` of -2 is colour 2 turned off. A BLOCK_RECORD is `nil`; its `entget` lists the block's
+beginning (`360`) after the name and, where the block is inserted, `{BLKREFS` with a `331` for each insert, which `entmod`
+leaves as they are. A record made does not change
 `(entlast)`, and is one undo step with the form that made it, as an entity is.
 
 **Records of the tables** are changed by `entmod` as AutoCAD 2021 changes them (measured in its console). The list is the one `entget`

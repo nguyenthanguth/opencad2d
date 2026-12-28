@@ -190,15 +190,24 @@ namespace OpenCAD2D
         {
             isDwg = IsDwg(path);
 
+            DxfDatabase database;
+
             try
             {
-                return Read(path, isDwg, progress, stop);
+                database = Read(path, isDwg, progress, stop);
             }
             catch (IOException ex) when (CadDrawingLock.IsHeld(ex))
             {
                 // Another program has the file open to write it, as AutoCAD has a drawing it edits: it is read as it lets it be.
-                return ReadShared(path, isDwg, progress, stop);
+                database = ReadShared(path, isDwg, progress, stop);
             }
+
+            if (isDwg)
+            {
+                CadHookRepair.Apply(database, CadSettingsFile.LongIfNeeded(path));
+            }
+
+            return database;
         }
 
         private static DxfDatabase ReadShared(

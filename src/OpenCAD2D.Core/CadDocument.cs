@@ -1320,7 +1320,34 @@ namespace OpenCAD2D
         /// <param name="space">The space.</param>
         /// <returns>The items to draw.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the space is null.</exception>
-        public DisplayList2 GetDisplay(CadSpace space)
+        public DisplayList2 GetDisplay(CadSpace space) => Display(space, _builder);
+
+        /// <summary>
+        /// The list <see cref="GetDisplay(CadSpace)"/> gives, for a plot that can be stopped: a list that is not there yet is
+        /// made by a builder of its own that looks for the stop, and is kept only when it is whole. The canvas, which may be
+        /// painted while the plot's host is asked, makes its lists with its own builder, which nothing stops.
+        /// </summary>
+        /// <param name="space">The space.</param>
+        /// <param name="stop">The meter of the plot; null where nothing stops it.</param>
+        /// <returns>The items to draw.</returns>
+        /// <exception cref="OperationCanceledException">Thrown when the plot was asked to stop; no list is kept.</exception>
+        internal DisplayList2 GetDisplayUnder(CadSpace space, CadProgressMeter stop)
+        {
+            if (stop == null || space == null || _displays.ContainsKey(space))
+            {
+                return GetDisplay(space);
+            }
+
+            DisplayBuilder builder = NewScreenBuilder(Database);
+            builder.Stop = stop;
+            builder.Cancellation = stop.Token;
+            return Display(space, builder);
+        }
+
+        /// <summary>Whether the screen's list of a space is kept: that of a plot stopped part way is not.</summary>
+        internal bool KeepsDisplay(CadSpace space) => _displays.ContainsKey(space);
+
+        private DisplayList2 Display(CadSpace space, DisplayBuilder builder)
         {
             if (space == null)
             {
@@ -1332,14 +1359,15 @@ namespace OpenCAD2D
                 if (!space.IsModel)
                 {
                     // A viewport draws the display list of model space, which may have been kept from before the builder was made.
-                    _builder.UseModel(GetDisplay(ModelSpace));
+                    builder.UseModel(Display(ModelSpace, builder));
                 }
 
                 if (_stale.TryGetValue(space, out StaleDisplay stale))
                 {
-                    // Only what the edits since the list was made changed is drawn again.
+                    // Only what the edits since the list was made changed is drawn again. The old list may be patched where it
+                    // is, so it is let go first: after a patch stopped part way the space is drawn whole.
                     _stale.Remove(space);
-                    list = _builder.Patch(
+                    list = builder.Patch(
                         space.Block,
                         ReferenceEquals(space, ModelSpace),
                         stale.List,
@@ -1362,7 +1390,13 @@ namespace OpenCAD2D
                 else
                 {
                     // Only model space's own list is the one viewports draw; the Block Editor's block is drawn as model space is, but is not it.
-                    list = _builder.Build(space.Block, ReferenceEquals(space, ModelSpace));
+                    list = builder.Build(space.Block, ReferenceEquals(space, ModelSpace));
+                }
+
+                // The canvas may have made the list while the plot's host was asked: that one stays.
+                if (builder != _builder && _displays.TryGetValue(space, out DisplayList2 made))
+                {
+                    return made;
                 }
 
                 _displays[space] = list;
@@ -1383,7 +1417,13 @@ namespace OpenCAD2D
         /// through its viewports, and the plot of model space itself, is taken from it where it holds one and put into it where
         /// it does not, so that the pages of a PDF make it once; null to make it for this plot alone.
         /// </param>
-        internal DisplayList2 GetPlotDisplay(CadSpace space, bool resolveAlpha = true, CadPlotModels models = null)
+        /// <param name="stop">The meter of the plot, whose stop is heard inside the lists made; null where nothing stops it.</param>
+        internal DisplayList2 GetPlotDisplay(
+            CadSpace space,
+            bool resolveAlpha = true,
+            CadPlotModels models = null,
+            CadProgressMeter stop = null
+        )
         {
             if (space == null)
             {
@@ -1398,7 +1438,11 @@ namespace OpenCAD2D
                 return model;
             }
 
-            var builder = new DisplayBuilder(Database, this, resolveAlpha: resolveAlpha, isPlot: true);
+            var builder = new DisplayBuilder(Database, this, resolveAlpha: resolveAlpha, isPlot: true)
+            {
+                Stop = stop,
+                Cancellation = stop?.Token ?? default,
+            };
 
             if (!space.IsModel)
             {

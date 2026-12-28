@@ -1180,6 +1180,7 @@ namespace OpenCAD2D
 
                 var explodedDimensions = new List<DxfDimension>();
                 var constrained = new List<KeyValuePair<CadSpace, CadConstraints.Exploding>>();
+                var noted = new List<KeyValuePair<DxfLeader, DxfEntity>>();
 
                 // The pieces take the place of what they were exploded from; one order for each space, written once.
                 bool takes = CadDrawPlaces.Inherits(c.Session);
@@ -1204,6 +1205,11 @@ namespace OpenCAD2D
                     )
                     {
                         tied.Add(pairs);
+                    }
+
+                    if (entity is DxfBlockReference holder)
+                    {
+                        noted.AddRange(CadLeaderNotes.PairExploded(holder, pieces, added));
                     }
 
                     CadConstraints.Exploding held = entity is DxfBlockReference reference
@@ -1264,6 +1270,7 @@ namespace OpenCAD2D
                 }
 
                 RedrawExplodedDimensions(s.Database, explodedDimensions);
+                CadLeaderNotes.TieExploded(noted);
                 // Reference by reference: two of one block have their pieces apart.
                 untied.AddRange(tied.SelectMany(one => CadDimAssociation.TieExploded(s, one)).ToList());
             });

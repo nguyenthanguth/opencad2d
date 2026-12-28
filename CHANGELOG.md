@@ -13,6 +13,25 @@ put 24 out on an arc of 40: the arc's centre moves 16.04, not 16), turns the wor
 and keeps free words (DIMTMOVE 2) level under DIMTIH. An arc length's words off its arc leave the arrowheads in. Jog words
 too long for the run between the jog and the arrowhead stand in its middle ("R21.12" at 14.85, not 16.9), and DIMTEDIT
 brings words short of the jog past its end.
+**CHANGED.** Selection as AutoCAD 2021: U at `Remove objects:` goes back to `Select objects:`, and a pick of objects taken
+already is a step of U; with PICKADD 0 `(ssget ":E")` gathers its picks and a Multiple that takes nothing says
+`1 selected, 0 found, 0 total`; SCALETEXT, JUSTIFYTEXT and DIMDISASSOCIATE say `0 found` for a line; `M` then `AU` draws
+a window; a point picked at a command's `Select objects:` or at its pick of one object is LASTPOINT, not the corners of a
+window typed as an option, nor `entsel`'s. Taking out an object that is not in the set is a step of U. `ssnamex` gives
+method 6 for objects handed over as a set or a name or selected before `ssget`, 9 for a group by `G`, and the segment of
+a polyline, where it gave 0.
+
+**CHANGED.** `command` gives each argument to the command before it evaluates the next, as AutoCAD 2021:
+`(command "_.LINE" "1,1" "2,2" (car 1))` leaves LINE waiting with one segment, where nothing was drawn.
+
+**FIXED.** `command-s` of the command already waiting (LINE inside LINE) left both waiting; it runs inside and the outer
+goes on. A script that a routine's `command` runs took its lines of AutoLISP for unknown commands; it is read once the
+routine is done. A plot style table beside the drawing was `not found`. Load Linetypes and `linetypes.load` in Python did
+not know `acadiso.lin` and `acad.lin`.
+
+**NEW.** A new drawing has the multiline style STANDARD in ACAD_MLINESTYLE and the materials ByBlock, ByLayer and Global,
+CMLSTYLE follows `dictrename` of the current style, and `entget` of a BLOCK_RECORD lists the block's beginning (360) and
+its references (`{BLKREFS`).
 
 **FIXED.** The cursor over a solid, a solid hatch or a gradient no longer fades or hides the words drawn over it: the
 outline is ringed and the area left as drawn; one so large that no edge of it is in the view is washed with its colour at
@@ -75,9 +94,19 @@ cancels or goes away (Remote, and MCP attached to the app): nothing is written, 
 program whose plot the user stopped by Esc is told it was cancelled.
 
 **CHANGED.** LIST, Properties and STRETCH take a leader of a DWG with no hook line, and one of a DXF with no group 75, as
-having none, as AutoCAD 2021 does; an elbow as long as the arrow is no longer taken for a hook. A DWG saved by 5.1.0 or
-before holds the hook of a LEADER as a vertex of its own, which AutoCAD 2021 reads so too: such a leader looks as it did,
-and when its note moves, that vertex stays where it is. DXF files are as before.
+having none, as AutoCAD 2021 does; an elbow as long as the arrow is no longer taken for a hook. DXF files are as before.
+
+**FIXED.** A DWG of R2004, R2010, R2013 or R2018 saved by 5.1.0 or before holds the hook line of a LEADER as a vertex of
+its own, which AutoCAD 2021 reads as an elbow. Such a drawing is told by the writer it names and is put right as it is
+opened: where the leader's end fits its note and the last segment lies along it, as long as the arrow, it is the hook line
+again, and saved again it is right in AutoCAD too. Opening changes nothing else and does not mark the drawing as changed.
+An elbow you drew just like that in such a file is taken for a hook line as well. Left as they are: a leader that no longer
+fits its note, a DWG of R2000 or R2007, and a DXF saved from such a DWG, which names no writer.
+
+**FIXED.** EXPLODE, BURST and INSERT with `*` keep a LEADER of a block tied to the note that comes out with it, and make its
+end and hook line again from that note, as AutoCAD 2021 does, under any scale that is the same along both axes, mirrored,
+turned or nested; before, the leader pointed to none. A leader that comes out without its note, one BLOCK takes without its
+note and one NCOPY copies are let go and lose the hook line.
 
 **FIXED.** A copy of a leader with its note (COPY, ARRAY, a path array) and a note put or added to a group make the leader fit the note again, as
 AutoCAD 2021 does; `entmod` of a note in a block definition moves its leader there; the leader of each scale of an
@@ -101,12 +130,24 @@ length off a line or segment they shorten or lengthen, as AutoCAD 2021: left the
 it, or undid the TRIM, and an equal length shortened the other line. The segments of a polyline keep their constraints and
 dimensions through every one of the five, those BREAK takes to a new polyline too (FILLET of a constrained corner used to
 leave the constraints uneditable). The command line says how many went (`1 constraint(s) removed`), and a circle broken into
-an arc loses its own.
+an arc loses its own. An equal length stays where the two lengths are equal still, as after a corner of two equal sides
+filleted, or chamfered 10 and 10.
 
 **FIXED.** Taken as AutoCAD 2021 takes them: DCANGULAR 3Point on the ends of arc segments, DCALIGNED and DCLINEAR Object of
 an ARC, and GCTANGENT of polyline segments that touch already. Three-point angles on the segments of one polyline are
 written so that AutoCAD drives them; one saved by 5.1.0 is written right when the drawing is saved, copied by DXFOUT or
 WBLOCK, one in a block definition too.
+
+**FIXED.** ERASE of a constrained object says how many constraints went with it (`3 constraint(s) removed`), as AutoCAD
+2021 does.
+
+**FIXED.** A polyline whose later segment is constrained first (a DCALIGNED of it before the earlier one, a dimension
+picked end to start) holds its two segments by the ends that meet: AutoCAD 2021's AUDIT found 1 error in such a DWG, now
+none. An angle of three points on a polyline is written from the later segment first, as AutoCAD 2021 writes it, so that
+AutoCAD turns the point picked third. Where a ray of such an angle runs along no segment (vertex (140, 60), points (0, 0)
+and (100, 0) of an open polyline), the sector is written as AutoCAD writes it: the DWG had 1 AUDIT error and a value
+changed there threw a vertex to (274, 132). Two points picked on one segment are both named on it, so that a value
+changed later holds the end AutoCAD holds.
 
 **FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
 and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A
@@ -147,6 +188,10 @@ or stopped, made an undo step and forgot the REDO.
 
 **NEW.** The MCP server attached to an app tells the app's progress of `audit` and of a recovery, and a cancelled request
 stops them in the app; one cancelled while it waits for another program's work is not done once that work ends.
+
+**FIXED.** A stop of a plot or a picture is heard while the objects of a large drawing are made ready for it, which was
+most of the wait, and the MCP server on a drawing file stops `plot_pdf`, `publish_pdf`, `export_svg` and `render_png` when
+the request is cancelled: nothing is written.
 
 **FIXED.** In a DXF with no TABLES section, as some programs write one of version 2018 with its entities alone, the
 pictures of the blocks and the previews of the pages went on showing the drawing as it was before an edit.

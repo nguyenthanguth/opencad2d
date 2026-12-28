@@ -322,6 +322,8 @@ namespace OpenCAD2D
         {
             isBlank = false;
             // With the objects of layers that are off, as AutoCAD's EXTMIN and EXTMAX hold them.
+            // The list the extents are read from is most of the wait of a large drawing: a plot stopped is heard inside it.
+            document.GetDisplayUnder(space, CadProgressMeter.Current);
             DisplayBox extents = CadZoom.ObjectsExtents(document, space);
 
             switch (settings.Area)

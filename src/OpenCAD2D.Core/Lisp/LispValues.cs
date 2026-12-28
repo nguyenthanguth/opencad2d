@@ -99,6 +99,12 @@ namespace OpenCAD2D.Lisp
         /// <summary>The body of an ordinary built-in, given its evaluated arguments.</summary>
         internal Func<object[], object> Implementation { get; }
 
+        /// <summary>
+        /// The body of a function that takes its arguments one at a time, as they are evaluated (<c>command</c>): given their
+        /// number and the values, each evaluated only when it is read. Null for the rest.
+        /// </summary>
+        internal Func<int, IEnumerable<object>, object> OneByOne { get; set; }
+
         /// <summary>The body of a special form, given the list of its arguments as they were written; null for an ordinary function.</summary>
         internal Func<object, object> Special { get; }
     }

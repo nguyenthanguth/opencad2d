@@ -284,13 +284,13 @@ and at a plain `(ssget)` `S` is taken and does nothing:
 | `ALL`, `L`, `P` | every object of the space not on a frozen layer (and in the Block Editor every parameter and action of the block too, but not at BVHIDE's and BVSHOW's, which take objects alone; AutoLISP's `(ssget "A")` holds them as well) (nor on a layer frozen in the active viewport; objects on off layers or hidden by HIDEOBJECTS are taken, and objects on locked layers are found then left out by editing commands with "N was/were on a locked layer."), the newest first, as AutoCAD 2021 counts them (a command that copies them, or an AutoLISP routine that walks the set, meets the last object made first); the last selectable object made in the space (skipping off/frozen/viewport-frozen layers and paper viewport 1 while keeping hidden objects from HIDEOBJECTS); the objects the command before took |
 | `G` | the selectable members of a selectable group by name (`Enter group name:`), skipping frozen/viewport-frozen layers and re-prompting on unselectable (`That group is not selectable.` / `Invalid group name.`) or unknown (`Invalid group name.`) groups |
 | `R`, `A` | from `R` on, what is picked is taken out (`Remove objects:`) until `A` |
-| `U` | takes back the last change of the selection; with nothing selected and nothing to take back it says `All selections have been undone.` |
-| `M` | points picked until Enter, then the objects at each (`N selected, M found (D duplicate)`) |
+| `U` | takes back the last change of the selection, a pick of objects taken already too, and at `Remove objects:` goes back to `Select objects:`; with nothing selected and nothing to take back it says `All selections have been undone.` |
+| `M` | points picked until Enter, then the objects at each (`N selected, M found (D duplicate)`); `AU` before the first point ends it, and the points make a window |
 | `SI` | ends the selection with the first objects taken, with no `Select objects:` line after them |
 | `AU` | a click on an object picks it, on nothing starts a box, as without it |
 | `SU`, `O` | accepted by ERASE, MOVE, COPY, ROTATE, SCALE and SELECT as AutoCAD 2021's `SUbobject` and `Object` keywords and do nothing (no 3D sub-object selection in 2D); the other commands and a plain `(ssget)` refuse them and do not list them |
 
-The line counts as AutoCAD's: `1 found`, `2 found, 1 group` (when `PICKSTYLE` bit 1 expands selectable groups), `2 found (1 duplicate), 3 total`, `1 found` when removing on an empty selection, and `1 found, 1 removed, 2 total`. The total is written, as AutoCAD 2021 writes it, once an earlier pick or option of the same selection found something and this one does too, even where the set was emptied between: a pick, `U` and another pick say `1 found` and `1 found, 1 total`. A pick that a filter drops or a locked layer keeps out counts too: under a LINE filter a picked circle says `0 found` and the line after it `1 found, 1 total`, and under `":L"` a locked line says `1 found`, `1 was on a locked layer.` and the next pick `1 found, 1 total`. A window round nothing does not count, and says `0 found` alone. A command that asks its objects again with none gathered starts the count afresh. With `PICKADD` 0 a click or a box dragged replaces the set, while an option typed adds to it (`ALL` after a picked line, of four objects, says `4 found (1 duplicate), 4 total`); an option that finds nothing counts for the total, and after a click or a box it empties the set (`0 found, 0 total`). Anything else is
+The line counts as AutoCAD's: `1 found`, `2 found, 1 group` (when `PICKSTYLE` bit 1 expands selectable groups), `2 found (1 duplicate), 3 total`, `1 found` when removing on an empty selection, and `1 found, 1 removed, 2 total`. The total is written, as AutoCAD 2021 writes it, once an earlier pick or option of the same selection found something and this one does too, even where the set was emptied between: a pick, `U` and another pick say `1 found` and `1 found, 1 total`. A pick that a filter drops or a locked layer keeps out counts too: under a LINE filter a picked circle says `0 found` and the line after it `1 found, 1 total`, and under `":L"` a locked line says `1 found`, `1 was on a locked layer.` and the next pick `1 found, 1 total`. A window round nothing does not count, and says `0 found` alone. A command that asks its objects again with none gathered starts the count afresh. With `PICKADD` 0 a click or a box dragged replaces the set, while an option typed adds to it (`ALL` after a picked line, of four objects, says `4 found (1 duplicate), 4 total`); an option that finds nothing counts for the total, and after a click or a box it empties the set (`0 found, 0 total`). `(ssget ":E")` gathers its picks all the same, and a pick on nothing keeps them (`0 found, 1 total`). A point typed or clicked at a command's `Select objects:` (a pick, a point of `M`, the first corner of the implied window) is `LASTPOINT`, and so is the point of a pick a command asks one object at; the corners and points of `W`, `C`, `BOX`, `F`, `WP` and `CP`, a routine's `ssget`, `entsel` and `nentsel` leave it. Anything else is
 `*Invalid selection*` with `Expects a point or` and the options (ending with `/SUbobject/Object` at ERASE, MOVE, COPY, ROTATE, SCALE and SELECT). Window, Crossing, BOX, Fence, WPolygon and CPolygon draw
 their band on the canvas as their points are given (`CadPrompt.Band`), and
 [`PickIndex`](xref:OpenCAD2D.PickIndex) answers them: `Fence(points)`, `WindowPolygon(ring)` and
@@ -439,7 +439,7 @@ command is typed; the console does not clear it between lines as long as the lin
   console; their LISP asks with `SSGET`, which takes the selection and writes `N found`).
 - Commands that take it and say nothing: ALIGN, DRAWORDER, MIRROR3D, SELECTSIMILAR, RESETBLOCK (`1 block reset.`), OBJECTSCALE,
   -OBJECTSCALE, AIOBJECTSCALEADD, AIOBJECTSCALEREMOVE.
-- Commands that filter it: JUSTIFYTEXT and SCALETEXT count the texts and MTEXTs (`2 found` of a selection of nine), DIMDISASSOCIATE and
+- Commands that filter it: JUSTIFYTEXT and SCALETEXT count the texts, MTEXTs and inserts with attributes (`2 found` of a selection of nine, `0 found` of a line picked), DIMDISASSOCIATE and
   DIMREASSOCIATE the dimensions, TRANSPARENCY, IMAGEADJUST and PDFADJUST the images or underlays (a line selected says `0 found` and
   the command asks `Select image(s):`); TEXTALIGN, MLEADERALIGN, MLEADERCOLLECT, STLOUT and XCLIP say `N found` and then how many
   were filtered out or ineligible, and where none is left ask again.
@@ -904,8 +904,13 @@ hook line stands where the last segment is more than 15 degrees off the directio
 where it is put until its note is next changed. A leader whose note is erased or exploded, or left behind by a copy, points
 to none and loses its hook line; so does one whose note CHSPACE takes to another space, whether the leader goes too or not.
 A level last segment that is no hook line, as through (0, 0), (8, 20) and (20, 20) in a DWG, is a vertex like any other and
-stays; LIST says `Hook Line: Off` of such a leader, and of one of a DXF that gives no group 75. A DWG saved by 5.1.0 or
-before holds the hook line of a leader as such a vertex. A copy of a pair, by COPY,
+stays; LIST says `Hook Line: Off` of such a leader, and of one of a DXF that gives no group 75. A DWG of R2004, R2010, R2013 or
+R2018 saved by 5.1.0 or before lists the start of a hook line as a vertex; it is told by the writer it names, and where the leader fits
+its note and that last segment is as long as the arrow, it is the hook line again as the drawing is opened. EXPLODE, BURST
+and INSERT `*` of a block keep its leaders tied to the notes that come out with them and make them again from those notes,
+under a scale the same along both axes: the pair of a block inserted at (100, 100) at a scale of 2 ends at (140.625, 140),
+with a hook line of the arrow's 2.5. Under a scale unlike along the axes the leader comes out tied to none. BLOCK of a
+leader without its note and NCOPY let the leader go. A copy of a pair, by COPY,
 ARRAY, a mirroring or a rotation that keeps the source, is made again from the copy of its note, so that a leader that did
 not fit its note fits it there; so is the leader of a note put in a group by GROUP. The words are then taken as wide as the
 leader last found them, whatever the fonts at hand measure. `entmod` of a note inside a block definition moves the leaders
@@ -4907,7 +4912,7 @@ about (0, 0), runs from (20, 20) to (50, 60). Of two objects with a distance bet
 first moves.
 
 BREAK, TRIM, EXTEND, FILLET and CHAMFER take the constraints off an end they cut away or move and keep those on the whole
-object, but for an equal length of a line or segment they make shorter or longer, and say how many went
+object, but for an equal length whose two lines or segments they leave unequal, and say how many went
 (`1 constraint(s) removed`): a level line from 0 to 100 with a line joined to each end, broken from 30 to 60, stays level and
 joined at 0 only, and the new piece has none. The segments of a polyline keep their geometric and dimensional constraints
 through all five, those BREAK takes to the new polyline too; what was on a segment that was cut stays with what the first
@@ -4915,8 +4920,11 @@ piece keeps of it. A circle broken into an arc loses its constraints. JOIN keeps
 LENGTHEN moves what is joined to the end.
 
 A figure of many equations is solved over its sparse form, so that MOVE beside a fixed line in a chain of 500 lines takes
-under a second, met or refused. Where the constraints cannot be kept the edit is taken back with `Constraints cannot be satisfied.`;
-an object erased takes its constraints and their dimensions with it.
+under a second, met or refused. A figure moves what a smaller one of its kind moves: of 80 lines from one point, equal in
+pairs and one fixed, a line moved turns its partner alone. Past some 450 equations in lines tied all round one another the
+figure is solved exactly instead, and positions can then differ a little from a small figure's. Where the constraints cannot be kept the edit is taken back with
+`Constraints cannot be satisfied.`; an object erased takes its constraints and their dimensions with it, and ERASE says
+how many went (`3 constraint(s) removed`).
 
 **AUTOCONSTRAIN** (`Select objects or [Settings]:`) applies the constraints the objects nearly meet: Horizontal, Vertical,
 Perpendicular, Parallel, Tangent (honouring `TangentAtIntersection`), Coincident, Concentric, Collinear and Equal, in the order of the AutoConstrain tab and as

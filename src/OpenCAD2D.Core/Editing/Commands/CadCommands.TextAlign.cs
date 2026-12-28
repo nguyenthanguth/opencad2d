@@ -209,6 +209,10 @@ namespace OpenCAD2D
         /// <summary>Whether an object is a TEXT or an MTEXT.</summary>
         private static bool IsText(DxfEntity entity) => entity is DxfDBText || entity is DxfMText;
 
+        // What SCALETEXT and JUSTIFYTEXT count at the pick, as AutoCAD 2021: texts, and inserts with attributes.
+        private static bool IsTextOrAttributed(DxfEntity entity) =>
+            IsText(entity) || (entity is DxfBlockReference insert && insert.AttributeCollection.Any(a => !a.IsErased));
+
         /// <summary>The TEXT and MTEXT among the handles not on a locked layer (an ATTDEF too unless <paramref name="attributeDefinitions"/> is false, as TXT2MTXT takes none), saying how many were not texts and how many were locked.</summary>
         private static List<string> TextsOf(
             CadCommandContext c,

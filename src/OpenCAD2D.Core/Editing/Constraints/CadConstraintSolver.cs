@@ -143,6 +143,9 @@ namespace OpenCAD2D
 
         private int? _rank;
 
+        // Whether a figure was too large to be solved with the rounding a smaller one is solved with.
+        internal bool Exact { get; set; }
+
         /// <summary>The rank of the equations; less than <see cref="Equations"/> where one repeats another.</summary>
         internal int Rank => _rank ??= RankNow?.Invoke() ?? 0;
 
@@ -250,6 +253,9 @@ namespace OpenCAD2D
             internal readonly List<int> Vars = new List<int>();
             internal readonly List<Row> Rows = new List<Row>();
             internal readonly List<(CadShape Shape, int At)> Shapes = new List<(CadShape, int)>();
+
+            // Whether a step of it was worked out exactly, and not with the rounding of SolveWeightedStep.
+            internal bool Exact;
         }
 
         // The numbers of an arc segment of a polyline: its centre and radius (three in a row), its two ends and its bulge.
@@ -666,6 +672,7 @@ namespace OpenCAD2D
 
             // No equation of one figure reads a number of another, so the rank of all of them is the sum of the ranks.
             double[] solved = x;
+            result.Exact = figures.Any(figure => figure.Exact);
             result.Unknowns = solved.Length;
             result.RankNow = () => figures.Sum(figure => RankOf(figure, solved));
 
@@ -3351,6 +3358,9 @@ namespace OpenCAD2D
 
             double baseReach = Math.Max(1E-6, counted == 0 ? 1.0 : 0.3 * extent / counted);
 
+            // Whether the rows of the sparse Gram-Schmidt filled up at a step of this figure.
+            bool filled = false;
+
             for (int step = 0; step < Steps; step++)
             {
                 double maxResidual = MaxAbs(r);
@@ -3366,10 +3376,27 @@ namespace OpenCAD2D
                 // The least change of the numbers (by weight) that meets the linearised equations:
                 // min ||W^(1/2) dx||_2 s.t. J dx = r, solved via pivoted Gram-Schmidt QR on B = J W^(-1/2)
                 // so that large weight ratios never square the condition number or lose precision.
-                double[] stepDx =
-                    m < SparseFrom
-                        ? SolveWeightedStep(Dense(j, n), r, w, vars, m, n)
-                        : SolveSparseStep(j, r, w, vars, n);
+                double[] stepDx = null;
+                bool dense = (double)m * m * n <= DenseWork;
+
+                if (m >= SparseFrom && !filled)
+                {
+                    long budget = dense ? SharedPerEquation * m : SharedWork;
+                    stepDx = SolveSharedStep(j, r, w, vars, n, budget, out filled);
+                }
+
+                if (m < SparseFrom || filled)
+                {
+                    if (m < SparseFrom || dense)
+                    {
+                        stepDx = SolveWeightedStep(Dense(j, n), r, w, vars, m, n);
+                    }
+                    else
+                    {
+                        figure.Exact = true;
+                        stepDx = SolveEliminationStep(j, r, w, vars, n);
+                    }
+                }
 
                 if (stepDx == null)
                 {

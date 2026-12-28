@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Lisp
@@ -40,8 +41,12 @@ namespace OpenCAD2D.Lisp
         static partial void RegisterCommand(LispInterpreter lisp, CadCommandSession session)
         {
             lisp.SetValue("PAUSE", Pause);
-            lisp.Define("COMMAND", 0, -1, a => Command(lisp, session, a, vl: false));
-            lisp.Define("VL-CMDF", 0, -1, a => Command(lisp, session, a, vl: true));
+            // command evaluates an argument and gives it to the command before it evaluates the next: (command "_.LINE" "1,1"
+            // "2,2" (car 1)) draws nothing more but leaves LINE waiting with its first segment (AutoCAD 2021, c52). vl-cmdf
+            // evaluates them all first, as apply does for either.
+            lisp.Define("COMMAND", 0, -1, a => Command(lisp, session, a.Length, a, vl: false)).OneByOne = (count, a) =>
+                Command(lisp, session, count, a, vl: false);
+            lisp.Define("VL-CMDF", 0, -1, a => Command(lisp, session, a.Length, a, vl: true));
             lisp.Define("COMMAND-S", 0, -1, a => CommandStack(lisp, session, a));
         }
 
@@ -62,8 +67,16 @@ namespace OpenCAD2D.Lisp
         /// An argument that is no string, number, point, entity name, selection set or nil is
         /// <c>bad argument value: AutoCAD command: </c> and what it is.
         /// </summary>
-        private static object Command(LispInterpreter lisp, CadCommandSession session, object[] a, bool vl)
+        private static object Command(
+            LispInterpreter lisp,
+            CadCommandSession session,
+            int count,
+            IEnumerable<object> arguments,
+            bool vl
+        )
         {
+            using IEnumerator<object> values = arguments.GetEnumerator();
+
             // A dialog on the screen takes no commands: the evaluation ends (D343).
             if (lisp.RunningDialogs > 0)
             {
@@ -80,14 +93,15 @@ namespace OpenCAD2D.Lisp
                 }
 
                 throw new LispException(
-                    "AutoCAD command rejected: " + LispInterpreter.Print(a.Length > 0 ? a[0] : null, true)
+                    "AutoCAD command rejected: "
+                        + LispInterpreter.Print(values.MoveNext() ? values.Current : null, true)
                 );
             }
 
             // *error* may call command only where the routine said so before the error came.
             lisp.CheckCommandAllowed();
 
-            if (a.Length == 0)
+            if (count == 0)
             {
                 lisp.OnOwner(() =>
                 {
@@ -103,7 +117,7 @@ namespace OpenCAD2D.Lisp
                 // invalid lists print Application ERROR: Invalid entity/point list. and return nil; T prints
                 // Application ERROR: Invalid type sent as command input and returns nil; other symbols/functions
                 // throw invalid data type or data overflow: <printed>.
-                foreach (object argument in a)
+                foreach (object argument in arguments)
                 {
                     if (CadCommandSession.IsLispCommandArgument(argument))
                     {
@@ -132,10 +146,10 @@ namespace OpenCAD2D.Lisp
 
             bool refused = false;
 
-            for (int i = 0; i < a.Length; i++)
+            for (int i = 0; values.MoveNext(); i++)
             {
-                object argument = a[i];
-                bool follows = i < a.Length - 1;
+                object argument = values.Current;
+                bool follows = i < count - 1;
 
                 if (argument is string text && text == Pause)
                 {
@@ -242,7 +256,7 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            var started = (CadCommand)lisp.OnOwner(() => session.StartLispStack(a[0], a.Length > 1));
+            object started = lisp.OnOwner(() => session.StartLispStack(a[0], a.Length > 1));
 
             for (int i = 1; i < a.Length; i++)
             {

@@ -580,9 +580,12 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="firstArgument">The first argument of <c>command-s</c>, naming the command.</param>
         /// <param name="answersFollow">Whether further arguments of the same <c>command-s</c> call follow.</param>
-        /// <returns>The command instance started if it is still waiting at a prompt; null if it ended immediately.</returns>
+        /// <returns>
+        /// What stands for the command still waiting at a prompt: the command itself, or the frame of the command it runs
+        /// inside, which may be the very same command (LINE inside LINE); null if it ended immediately.
+        /// </returns>
         /// <exception cref="LispException">Thrown with <c>Unknown (command-s) failure.</c> where the first argument is no command name.</exception>
-        internal CadCommand StartLispStack(object firstArgument, bool answersFollow)
+        internal object StartLispStack(object firstArgument, bool answersFollow)
         {
             if (!(firstArgument is string raw) || raw.Trim().Length == 0 || LispCommandNamed(raw.Trim()) == null)
             {
@@ -640,15 +643,34 @@ namespace OpenCAD2D
                 return null;
             }
 
+            if (pushedStack)
+            {
+                foreach (Suspended frame in _suspended)
+                {
+                    if (frame.ForStack)
+                    {
+                        return HasLispCommand ? frame : null;
+                    }
+                }
+
+                return null;
+            }
+
             return HasLispCommand && !ReferenceEquals(Current, outer) ? Current : null;
         }
 
         /// <summary>Whether the command started by <c>command-s</c> is still active (either current or suspended under a transparent command).</summary>
-        internal bool IsStackCommandRunning(CadCommand started)
+        internal bool IsStackCommandRunning(object started)
         {
             if (started == null || !HasLispCommand)
             {
                 return false;
+            }
+
+            // A command run inside another waits as long as the other stays put aside.
+            if (started is Suspended aside)
+            {
+                return _suspended.Contains(aside);
             }
 
             if (ReferenceEquals(Current, started))
@@ -671,7 +693,7 @@ namespace OpenCAD2D
         /// Prepares the trailing wait after all arguments of <c>command-s</c> have been fed: shows the current prompt when
         /// CMDECHO is 0 (AutoCAD 2021, probe g6) and reports whether <c>command-s</c> must keep waiting until its command ends.
         /// </summary>
-        internal bool PrepareLispStackWait(CadCommand started)
+        internal bool PrepareLispStackWait(object started)
         {
             if (!IsStackCommandRunning(started))
             {

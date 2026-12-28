@@ -31,7 +31,11 @@ namespace OpenCAD2D
         {
             foreach (
                 CadPrompt prompt in c.SelectFirst(
-                    CadPrompt.ForSelection().WhenFound(c.ReportLocked).LeavingOutLocked(),
+                    CadPrompt
+                        .ForSelection()
+                        .WhenFound(c.ReportLocked)
+                        .LeavingOutLocked()
+                        .Filtering(IsTextOrAttributed, gather: true),
                     IsText
                 )
             )

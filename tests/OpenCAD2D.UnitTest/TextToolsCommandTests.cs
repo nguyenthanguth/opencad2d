@@ -219,7 +219,8 @@ namespace OpenCAD2D.UnitTest
                 "4"
             );
 
-            Assert.Contains("1 was filtered out.", session.History);
+            // The line is not even counted at the pick, as AutoCAD 2021's (c52).
+            Assert.Contains("2 found", session.History);
             Assert.Contains("2 objects changed", session.History);
             Assert.Equal(4.0, Entity<DxfDBText>(document, "B1").Height, 9);
             Assert.Equal(4.0, Entity<DxfDBText>(document, "B2").Height, 9);
