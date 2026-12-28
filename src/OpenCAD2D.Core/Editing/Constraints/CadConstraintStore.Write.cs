@@ -744,11 +744,14 @@ namespace OpenCAD2D
 
                 int count = shape.Segments;
 
+                // The segment before and the one after. Which is which is not told from their numbers: of a polyline of two
+                // segments the one after the first is also the one before it going round, and a later segment made first
+                // was held by the wrong ends, which AutoCAD 2021's AUDIT counts as an error in a DWG.
                 foreach (
-                    int neighbour in new[]
+                    (int neighbour, bool before) in new[]
                     {
-                        r.Segment - 1 < 0 && shape.Closed ? count - 1 : r.Segment - 1,
-                        r.Segment + 1 < count ? r.Segment + 1 : (shape.Closed ? 0 : -1),
+                        (r.Segment - 1 < 0 && shape.Closed ? count - 1 : r.Segment - 1, true),
+                        (r.Segment + 1 < count ? r.Segment + 1 : (shape.Closed ? 0 : -1), false),
                     }
                 )
                 {
@@ -765,7 +768,6 @@ namespace OpenCAD2D
                     }
 
                     Geometry mine = _geometry[KeyOf(r)];
-                    bool before = neighbour == (r.Segment - 1 + count) % count;
                     Node joined = NewNode("AcPointCoincidenceConstraint", 0);
                     joined.Body.G(90, 0);
                     joined.Body.G(290, 1);
@@ -777,7 +779,8 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        Tie(joined, mine.End, near.Start);
+                        // The one made first is named first, as AutoCAD 2021 names them.
+                        Tie(joined, near.Start, mine.End);
                     }
                 }
             }
@@ -974,6 +977,22 @@ namespace OpenCAD2D
 
             private Node AddDimensional(CadDimConstraint c)
             {
+                // The segments of an angle of three points on one polyline are written from the last to the first, as
+                // AutoCAD 2021 writes them; from the first, it turns another point than the one picked third.
+                if (
+                    c.Kind == CadDimKind.Angular
+                    && c.Refs.Count == 3
+                    && c.Refs.All(r =>
+                        r.Segment >= 0 && string.Equals(r.Handle, c.Refs[0].Handle, StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                {
+                    foreach (CadRef r in c.Refs.OrderByDescending(r => r.Segment))
+                    {
+                        GeometryOf(r);
+                    }
+                }
+
                 Prepare(c.Refs);
                 CadParameter parameter = _parameters[c.Name];
                 DxfItem variable = _variableItems[c.Name];
@@ -1020,31 +1039,16 @@ namespace OpenCAD2D
                     case CadDimKind.Angular:
                         if (c.Refs.Count == 3)
                         {
-                            bool second =
-                                string.Equals(c.Refs[1].Handle, c.Refs[0].Handle, StringComparison.OrdinalIgnoreCase)
-                                && !string.Equals(
-                                    c.Refs[2].Handle,
-                                    c.Refs[0].Handle,
-                                    StringComparison.OrdinalIgnoreCase
-                                );
-                            ArmLine(c.Refs[0], c.Refs[second ? 2 : 1]);
-
-                            // The sweep of an arc, its centre and its own two ends: AutoCAD 2021 writes a line to each, and
-                            // drops the constraint of one as it reads it.
-                            if (
-                                c.Refs[0].Part == CadPart.Center
-                                && c.Refs[1].SameObject(c.Refs[0])
-                                && c.Refs[2].SameObject(c.Refs[0])
-                            )
+                            foreach (CadRef end in ArmEnds(c, _shapes[c.Refs[0].Handle]))
                             {
-                                ArmLine(c.Refs[0], c.Refs[2]);
+                                ArmLine(c.Refs[0], end);
                             }
 
                             n = NewNode("Ac3PointAngleConstraint", 0);
                             Plain(n, 0, active);
                             n.Body.G(340, valueDependency);
                             n.Body.G(340, dimensionDependency);
-                            n.Body.G(280, SectorOf(c));
+                            n.Body.G(280, ThreePointSectorOf(c));
                             Tie(n, PointOf(c.Refs[0]), PointOf(c.Refs[1]), PointOf(c.Refs[2]));
                             break;
                         }
@@ -1069,9 +1073,7 @@ namespace OpenCAD2D
                 return n;
             }
 
-            // The line from the vertex of an angle of three points to an end on another object than the vertex's (the first end
-            // where both or neither are), which AutoCAD 2021 writes with the angle: its AUDIT erases the dimension of one
-            // without.
+            // The line from the vertex of an angle of three points to one of its ends.
             private void ArmLine(CadRef vertex, CadRef end)
             {
                 Node from = PointOf(vertex);
@@ -1103,6 +1105,53 @@ namespace OpenCAD2D
                     2 => 3,
                     _ => 0,
                 };
+
+            // The sector of an angle of three points: as that of two lines, 0 counterclockwise and 2 clockwise, but 3 and 1
+            // where one of its two rays, along a straight segment of the polyline all three points are on, runs against the
+            // segment (the point is its start, the vertex its end). AutoCAD 2021 writes 1 for the corner of an L measured
+            // clockwise; with 2 it drops the constraint of a DXF and reports the one of a DWG.
+            private int ThreePointSectorOf(CadDimConstraint c)
+            {
+                CadShape shape = _shapes[c.Refs[0].Handle];
+
+                if (shape.Kind != CadShapeKind.Polyline || !c.Refs.TrueForAll(r => r.Handle == c.Refs[0].Handle))
+                {
+                    return SectorOf(c);
+                }
+
+                // A ray drawn as a construction line runs from the vertex to its point, against nothing.
+                List<CadRef> arms = ArmEnds(c, shape).ToList();
+
+                bool Against(CadRef end)
+                {
+                    if (arms.Contains(end))
+                    {
+                        return false;
+                    }
+
+                    GeoPoint2? vertex = CadConstraintShapes.PointOf(shape, c.Refs[0]);
+                    GeoPoint2? point = CadConstraintShapes.PointOf(shape, end);
+
+                    for (int i = 0; vertex.HasValue && point.HasValue && i < shape.Segments; i++)
+                    {
+                        var a = new GeoPoint2(shape.Values[2 * i], shape.Values[2 * i + 1]);
+                        int next = (i + 1) % shape.Vertices;
+                        var b = new GeoPoint2(shape.Values[2 * next], shape.Values[2 * next + 1]);
+
+                        if (!shape.IsArc(i) && (a - point.Value).Length <= 1E-9 && (b - vertex.Value).Length <= 1E-9)
+                        {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                }
+
+                bool clockwise = c.Direction < 0;
+                return Against(c.Refs[1]) != Against(c.Refs[2]) ? (clockwise ? 1 : 3)
+                    : clockwise ? 2
+                    : 0;
+            }
 
             #endregion
 

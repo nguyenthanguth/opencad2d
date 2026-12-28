@@ -1858,12 +1858,18 @@ namespace OpenCAD2D
             {
                 var polyline = (DxfCurve)s.Document.FindEntity(handle);
 
+                DxfPoly2dType type = PeditType(polyline);
+
                 if (polyline is DxfPolyline light)
                 {
                     PeditKeepVertices(light, frame);
                 }
+                else if (polyline is DxfPolyline2d heavy)
+                {
+                    PeditKeepVertices(heavy, frame);
+                }
 
-                PeditWrite(polyline, frame, closed, PeditType(polyline));
+                PeditWrite(polyline, frame, closed, type);
             });
 
         // Takes out and puts in the vertices of a LWPOLYLINE where Edit vertex did, before PeditWrite sets every number by
@@ -1887,6 +1893,50 @@ namespace OpenCAD2D
                     PeditPoint p = frame[i];
                     polyline.AddVertexAt(i, p.At, p.Bulge, p.Start, p.End);
                 }
+            }
+        }
+
+        // The same of a POLYLINE: a dimension's tie names the vertex, so AutoCAD 2021 keeps each vertex's own record.
+        private static void PeditKeepVertices(DxfPolyline2d polyline, List<PeditPoint> frame)
+        {
+            polyline.Straighten();
+            var stay = new HashSet<string>(
+                frame.Where(p => p.Source != null).Select(p => p.Source.Handle),
+                StringComparer.OrdinalIgnoreCase
+            );
+            var kept = new Dictionary<string, DxfVertex2d>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfVertex2d vertex in polyline.ToList())
+            {
+                if (stay.Contains(vertex.Handle))
+                {
+                    kept[vertex.Handle] = vertex;
+                }
+                else
+                {
+                    vertex.Erase();
+                }
+            }
+
+            DxfVertex2d before = null;
+
+            foreach (PeditPoint p in frame)
+            {
+                if (p.Source != null && kept.TryGetValue(p.Source.Handle, out DxfVertex2d own))
+                {
+                    before = own;
+                    continue;
+                }
+
+                var made = new DxfVertex2d(
+                    new GeoPoint3(p.At.X, p.At.Y, polyline.Elevation),
+                    p.Bulge,
+                    p.Start,
+                    p.End,
+                    0.0
+                );
+                polyline.InsertVertexAt(before, made);
+                before = made;
             }
         }
 

@@ -258,7 +258,8 @@ namespace OpenCAD2D.Wpf
         // A publish on the window's thread, told sheet by sheet on the meter; Esc stops it before the next sheet.
         private CadPublishResult PublishHeard(CadPublishList list)
         {
-            using (CadProgressMeter meter = Progress.Start("Publishing", "sheets", true))
+            // Current, so that the page being drawn stops too, not the sheets after it alone.
+            using (CadProgressMeter meter = Progress.Start("Publishing", "sheets", true).MakeCurrent())
             {
                 return CadPublisher.Publish(list, Printers(), new SheetsOnMeter(meter), meter.Token);
             }

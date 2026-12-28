@@ -899,6 +899,7 @@ namespace OpenCAD2D
                     }
 
                     CadDimAssociation.TieVertexCopies(entities, copies);
+                    CadLeaderNotes.LetGoOfCopiedAlone(entities, copies);
 
                     CadArrays.ReassociateCopies(s.Database, record, entities, copies);
                 }
@@ -2594,6 +2595,7 @@ namespace OpenCAD2D
 
                 IReadOnlyList<DxfEntity> pieces = CadDefinitionWords.Explode(c.Document, insert);
                 CadLeaderNotes.PointToNone(pieces);
+                List<KeyValuePair<DxfLeader, DxfEntity>> noted = CadLeaderNotes.PairExploded(insert, pieces);
                 CadTableEditor.ScaleStyledWords(insert, pieces);
                 pieces = CadConstructionGeometry.Exploded(insert, pieces);
                 List<KeyValuePair<DxfEntity, DxfEntity>> tied = CadConstraints.PairExploded(insert, pieces);
@@ -2605,6 +2607,7 @@ namespace OpenCAD2D
                     CollectExplodedDimension(insert, piece, explodedDimensions);
                 }
 
+                CadLeaderNotes.TieExploded(noted);
                 insert.Erase();
                 if (held != null)
                 {
@@ -3452,6 +3455,8 @@ namespace OpenCAD2D
             List<string> wblockSources = c.Session.HearsDeepClone ? entities?.Select(e => e.Handle).ToList() : null;
             bool fileWritten = false;
             bool cloned = false;
+            // What a save repairs, so that the file written has it too.
+            CadConstraints.RepairArms(c.Document);
             c.Session.RaiseWblockNotice();
             c.Session.RaiseDeepCloneBegins(wblockSources, true);
             c.Session.RaiseWblockBegins(request.Source, path, blockName, wblockHandles, basePoint);

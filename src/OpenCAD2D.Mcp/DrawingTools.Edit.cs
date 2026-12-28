@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using GeometryHelper.Geometry;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -334,7 +335,8 @@ namespace OpenCAD2D.Mcp
             [Description(BackgroundText)] string background = null,
             [Description(TextText)] JsonElement? text = null,
             [Description(PlotPreviewText)] bool plot_preview = false,
-            [Description(PreviewStyleText)] string plot_style = null
+            [Description(PreviewStyleText)] string plot_style = null,
+            CancellationToken cancel = default
         ) => _session.Run("render_png", false, drawing =>
             {
                 RenderRequest request = BuildRenderRequest(
@@ -349,7 +351,10 @@ namespace OpenCAD2D.Mcp
                     plot_preview,
                     plot_style
                 );
-                byte[] png = drawing.RenderPng(request);
+                // Attached, the app draws it: a cancel stops it there, as one of a drawing file stops it here.
+                byte[] png = drawing is RemoteBackend app
+                    ? app.Watched(() => app.RenderPng(request), null, cancel)
+                    : McpOutput.Heard(cancel, "Drawing a picture", () => drawing.RenderPng(request));
                 return new CallToolResult
                 {
                     Content = new List<ContentBlock>

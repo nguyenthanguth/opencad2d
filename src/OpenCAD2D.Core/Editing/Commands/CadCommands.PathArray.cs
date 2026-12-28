@@ -628,6 +628,7 @@ namespace OpenCAD2D
 
                         CadDimAssociation.TieCopies(s, copies);
                         CadLeaderNotes.TieCopies(s, copies);
+                        CadLeaderNotes.FollowCopies(copies, true);
                         CadFields.TieCopies(copies);
                     }
                 }

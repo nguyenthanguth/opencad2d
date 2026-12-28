@@ -395,6 +395,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>The rules of the plot being drawn; null on the screen.</summary>
         private PlotRules _plot;
 
+        /// <summary>
+        /// The meter of the file being written, asked as the items are drawn, so that a plot or a picture stops part way; null
+        /// for the canvas, which a long work repaints.
+        /// </summary>
+        internal CadProgressMeter Stop;
+
         /// <summary>The pixels of the output a unit of the canvas is, in a plot; see <see cref="RenderPlot"/>.</summary>
         private double _plotPixelsPerUnit = 1.0;
 
@@ -594,8 +600,8 @@ namespace OpenCAD2D.Wpf
                 ((document.Database.SortEnts & 32) != 0) != ((document.Database.SortEnts & 16) != 0);
             DisplayList2 display =
                 settings.EffectivePlotTransparency || plotOrderDiffers
-                    ? document.GetPlotDisplay(space, settings.EffectivePlotTransparency, plotModels)
-                    : document.GetDisplay(space);
+                    ? document.GetPlotDisplay(space, settings.EffectivePlotTransparency, plotModels, Stop)
+                    : document.GetDisplayUnder(space, Stop);
             canvas.Save();
 
             try
@@ -735,6 +741,8 @@ namespace OpenCAD2D.Wpf
 
             if (hover && Glows(options))
             {
+                LeaveFramedMasks(items);
+
                 using (var stroke = NewStroke())
                 using (var dashes = new DashCache(stroke, 0.0))
                 {
@@ -786,6 +794,27 @@ namespace OpenCAD2D.Wpf
             {
                 TrimChainPath();
             }
+        }
+
+        /// <summary>
+        /// Takes out of what the cursor is on each wipeout whose frame is among it too: the frame is ringed, and ringing the
+        /// same outline again drew its glow twice, a ring heavier than a line's.
+        /// </summary>
+        private static void LeaveFramedMasks(List<DisplayItem2> items)
+        {
+            double near = GeometryHelper.Tolerance.Default.EqualPoint;
+
+            bool Framed(DisplayItem2 mask) =>
+                items.Exists(o =>
+                    !(o is DisplayFill2 other && other.IsMask)
+                    && o.Handle == mask.Handle
+                    && Math.Abs(o.Bounds.MinX - mask.Bounds.MinX) <= near
+                    && Math.Abs(o.Bounds.MinY - mask.Bounds.MinY) <= near
+                    && Math.Abs(o.Bounds.MaxX - mask.Bounds.MaxX) <= near
+                    && Math.Abs(o.Bounds.MaxY - mask.Bounds.MaxY) <= near
+                );
+
+            items.RemoveAll(i => i is DisplayFill2 area && area.IsMask && Framed(area));
         }
 
         /// <summary>Gets the tiles, one thread each, the last <see cref="RenderHighlight"/> was drawn in; 0 where the calling thread drew it alone.</summary>
@@ -2459,7 +2488,13 @@ namespace OpenCAD2D.Wpf
                 dots.Clip.Enter(item.BlockClip);
                 dashes.Clear();
                 stroke.Color = ColorOf(item, options, !hover, hover, background);
-                stroke.StrokeWidth = Math.Max(options.MinimumLineWidth, options.SelectedLineWidth) + _glowExtra;
+                // Under the glow an outline is as wide as a line, as what else the cursor is on keeps its own width.
+                stroke.StrokeWidth =
+                    (
+                        hover && Glows(options)
+                            ? options.MinimumLineWidth
+                            : Math.Max(options.MinimumLineWidth, options.SelectedLineWidth)
+                    ) + _glowExtra;
                 IReadOnlyList<double[]> rings =
                     item is DisplayFill2 mask ? mask.Rings
                     : item is DisplayImage2 picture ? PictureOutline(picture)
@@ -3201,6 +3236,7 @@ namespace OpenCAD2D.Wpf
             DisplayList2 words = null
         )
         {
+            Stop?.ThrowIfCancelled();
             double zoom = m.Scale;
 
             if (!(zoom > 0.0) || double.IsInfinity(zoom))
@@ -3303,8 +3339,15 @@ namespace OpenCAD2D.Wpf
                     int w = 0;
                     int wordCount = words?.Count ?? 0;
 
+                    int drawn = 0;
+
                     while (a < shownCount || b < moreCount || w < wordCount)
                     {
+                        if (Stop != null && (++drawn & 255) == 0)
+                        {
+                            Stop.ThrowIfCancelled();
+                        }
+
                         // A word comes right after the item it belongs to: before the first item past that one.
                         bool isWord =
                             w < wordCount
@@ -3936,6 +3979,25 @@ namespace OpenCAD2D.Wpf
                         if (entityDashes)
                         {
                             DrawDashEnds(canvas, arc, m, zoom, stroke, dashCache, extendStart, extendEnd);
+                        }
+
+                        break;
+                    // What the cursor is on is drawn over the whole drawing: an area filled again would cover the words drawn
+                    // over it, so the rollover rings its outline alone. Where no edge of it is in the view no ring would show,
+                    // and it is washed with the colour at half strength, the words seen through it.
+                    case DisplayFill2 area
+                        when isHover && !isSelected && !area.IsMask && _glow == null && Glows(options):
+                        dashCache.Clear();
+
+                        if (EdgeInView(canvas.LocalClipBounds, area.Rings, m))
+                        {
+                            canvas.DrawPath(RingsPath(area.Rings, m), stroke);
+                        }
+                        else
+                        {
+                            fill.Shader = null;
+                            fill.Color = color.WithAlpha(128);
+                            canvas.DrawPath(RingsPath(area.Rings, m), fill);
                         }
 
                         break;
@@ -5410,6 +5472,37 @@ namespace OpenCAD2D.Wpf
             double tolerance = pixels / zoom;
             int n = arc.FlattenInto(tolerance, ref _arcScratch);
             canvas.DrawPath(ChainPath(_arcScratch, n, m, arc.IsCircle), stroke);
+        }
+
+        /// <summary>Whether an edge of the rings, drawn through <paramref name="m"/>, passes through <paramref name="view"/>.</summary>
+        private static bool EdgeInView(SKRect view, IReadOnlyList<double[]> rings, Affine2 m)
+        {
+            var box = new DisplayBox(view.Left, view.Top, view.Right, view.Bottom);
+
+            foreach (double[] ring in rings)
+            {
+                int n = ring.Length / 2;
+
+                for (int i = 0; i < n; i++)
+                {
+                    int next = (i + 1) % n;
+
+                    if (
+                        DisplayClipRegion.SegmentMeets(
+                            box,
+                            m.X(ring[2 * i], ring[2 * i + 1]),
+                            m.Y(ring[2 * i], ring[2 * i + 1]),
+                            m.X(ring[2 * next], ring[2 * next + 1]),
+                            m.Y(ring[2 * next], ring[2 * next + 1])
+                        )
+                    )
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         /// <summary>

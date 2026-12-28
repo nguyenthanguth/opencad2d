@@ -598,6 +598,12 @@ ByLayer going over the style's, and in a turned UCS are laid out along its axes.
 linetype where its style names none for a line, and its arrowheads and words the dimension's lineweight. Level words
 DIMTEDIT puts on a slanting line under DIMTAD 2 or 3 and DIMTMOVE 0 stand out from the point given by half the reach of
 their box across the line: "30" on a line at 30 degrees 2.85 out. Two lines (`\X`) stay on the point.
+STRETCH of a jogged radius's chord point alone turns the radius about its centre, the words a tenth of the way in, as the
+grip does; a window holding two of its points moves the dimension whole. After PEDIT Spline a dimension tied to corner k
+of a polyline measures from point k - 1 of the curve, the first corner from its start; of a 3D polyline only the ties of
+the first vertex stay (a closed one takes the others to the start of the curve). Decurve gives the corners back. A dimension
+AutoCAD tied to a POLYLINE drawn as one (PLINETYPE 0) follows the vertex it names instead: moved, stretched or edited
+vertex by vertex it goes along, and PEDIT Spline keeps only the ties of the first vertex.
 
 A block that inserts itself, directly or through other blocks, is told under `Auditing Blocks`, before ` 2       Blocks audited`, as AutoCAD 2021's console tells it (measured in accoreconsole): `Blocks are self referencing`, then a line `Block "A" references block "B"` for each step of the path walked, and with `Yes` `The reference to block "B" from block "A" will be deleted` (the block the closing INSERT stands in first, then the block it places). Each block of the table is walked along its INSERTs in order. Answering No, a walk stops at the first loop it meets, so each block that reaches a loop gives one error: `A` and `B` inserting each other give 2 (`A, B, A` and `B, A, B`), and `D` inserting `A`, which inserts itself, gives 2 (`A, A` and `D, A, A`). Answering Yes, the INSERT that closes a loop is replaced by a text `Circular block ref "A"` 2.5 high at the origin (its handle, layer, colour, linetype, lineweight and extended data kept, as AutoCAD 2021 leaves them (measured); its attributes and a MINSERT's array go) and the walk goes on, so the same two blocks give `Total errors found 1 fixed 1` and `D` none. An anonymous block is named without its number (`*U` for `*U12`). The replacement is one undo step, `AUDIT`. AutoCAD 2021's console RECOVER leaves the loops as they are, in a DXF and in a DWG (measured in accoreconsole), and prints nothing of them; the presenter's RECOVER is on purpose an open followed by AUDIT Yes, so it fixes them and tells them as AUDIT does. The Remote `audit` request and the MCP `audit` tool count it as `SelfReferencingBlock`.
 
@@ -895,7 +901,18 @@ hook line stands where the last segment is more than 15 degrees off the directio
 where it is put until its note is next changed. A leader whose note is erased or exploded, or left behind by a copy, points
 to none and loses its hook line; so does one whose note CHSPACE takes to another space, whether the leader goes too or not.
 A level last segment that is no hook line, as through (0, 0), (8, 20) and (20, 20) in a DWG, is a vertex like any other and
-stays. `setpropertyvalue` takes `DimensionStyle` for a LEADER and a TOLERANCE.
+stays; LIST says `Hook Line: Off` of such a leader, and of one of a DXF that gives no group 75. A DWG of R2004, R2010, R2013 or
+R2018 saved by 5.1.0 or before lists the start of a hook line as a vertex; it is told by the writer it names, and where the leader fits
+its note and that last segment is as long as the arrow, it is the hook line again as the drawing is opened. EXPLODE, BURST
+and INSERT `*` of a block keep its leaders tied to the notes that come out with them and make them again from those notes,
+under a scale the same along both axes: the pair of a block inserted at (100, 100) at a scale of 2 ends at (140.625, 140),
+with a hook line of the arrow's 2.5. Under a scale unlike along the axes the leader comes out tied to none. BLOCK of a
+leader without its note and NCOPY let the leader go. A copy of a pair, by COPY,
+ARRAY, a mirroring or a rotation that keeps the source, is made again from the copy of its note, so that a leader that did
+not fit its note fits it there; so is the leader of a note put in a group by GROUP. The words are then taken as wide as the
+leader last found them, whatever the fonts at hand measure. `entmod` of a note inside a block definition moves the leaders
+of that block. Of an annotative TOLERANCE or block, the leader of each scale is made from where the note stands at that
+scale. `setpropertyvalue` takes `DimensionStyle` for a LEADER and a TOLERANCE.
 
 In OFFSET Multiple each offset is of the object picked, as many distances from it as picks have gone to that side: a circle of
 100 offset by 10 outside, outside, inside and outside gives 110, 120, 90 and 130, and a spline that comes apart is offset at
@@ -924,6 +941,8 @@ reference point of the last selected object (center for circle/arc/ellipse, star
 insertion point for text/mtext/block/point) unless `Base` is specified. In `-OVERKILL`, `Optimize polylines = Yes` still merges
 consecutive collinear segments within a polyline even when both `Combine partial overlap` and `Combine end-to-end` are `No`,
 while suppressing the overlap count line as AutoCAD 2021 does.
+Two MINSERTs that differ in their spacing alone are both kept, where AutoCAD 2021 deletes the one made first: they draw
+different things.
 
 In the window MLEDIT shows the Multiline Edit Tools dialog (`-MLEDIT` always prompts on the command line): the twelve
 tools as pictures in AutoCAD's rows of four (Closed Cross, Closed Tee, Corner Joint, Cut Single; Open Cross, Open Tee,
@@ -4791,7 +4810,9 @@ GCEQUAL of two lines fixed whole is added, their ends running along them, and so
 their points; of lines fixed at their ends GCEQUAL adds nothing. GCCOINCIDENT of two points moves a second line or arc that
 nothing but GCHORIZONTAL or GCVERTICAL holds bodily to the first point, and of a polyline the segment picked (at a vertex,
 the one that starts there), as AutoCAD 2021 does. GCTANGENT takes lines, circles, arcs and
-ellipses and arc segments of polylines; with a line or an ellipse it moves the second object picked as it is, the first where the
+ellipses and arc segments of polylines. Two segments of one polyline, one an arc, are taken where
+they touch already, as the two corners of a rounded corner do; where they do not touch so, the constraint is refused
+(AutoCAD moves them). With a line or an ellipse it moves the second object picked as it is, the first where the
 second is fixed, a line along its normal, where no other constraint ties it. GCEQUAL keeps the start of a polyline segment
 picked second and runs its end along it. GCTANGENT keeps the radius of every circle and arc and moves the free
 object, the second picked, or the first where the second is fixed: beside a circle of radius 20 fixed at (0, 0), one of
@@ -4878,8 +4899,29 @@ the segment's vertices when vertices are put in before it or the polyline is rev
 the grips keep the circle of a constrained arc segment neither end of which they move. An object on a locked layer is never moved by an edit of another, and
 the edited one gives way to it: of those two lines with the second on a locked layer, MOVE of the first by (5, -6) moves its
 start and leaves the shared end. A segment of a polyline that was an arc with constraints and is straightened takes every
-constraint of that polyline with it, as AutoCAD 2021 does. Where the constraints cannot be kept the edit is taken back with `Constraints cannot be satisfied.`;
-an object erased takes its constraints and their dimensions with it.
+constraint of that polyline with it, as AutoCAD 2021 does.
+
+SCALE leaves a dimensioned size as it was: an arc with a radius or diameter keeps both ends where the chord still fits,
+about a new centre, else its start and sweep (an arc of radius 15 about (40, 80) from 0 to 120 degrees, scaled 2 about
+(0, 0), stands about (95, 160)). An aligned, horizontal or vertical distance of a line or a polyline segment holds its
+start, or the end GCFIX holds, and moves the other: a line from (10, 10) to (40, 30) with a horizontal distance, scaled 2
+about (0, 0), runs from (20, 20) to (50, 60). Of two objects with a distance between them, both scaled, the point picked
+first moves.
+
+BREAK, TRIM, EXTEND, FILLET and CHAMFER take the constraints off an end they cut away or move and keep those on the whole
+object, but for an equal length whose two lines or segments they leave unequal, and say how many went
+(`1 constraint(s) removed`): a level line from 0 to 100 with a line joined to each end, broken from 30 to 60, stays level and
+joined at 0 only, and the new piece has none. The segments of a polyline keep their geometric and dimensional constraints
+through all five, those BREAK takes to the new polyline too; what was on a segment that was cut stays with what the first
+piece keeps of it. A circle broken into an arc loses its constraints. JOIN keeps the source's and drops the others', and
+LENGTHEN moves what is joined to the end.
+
+A figure of many equations is solved over its sparse form, so that MOVE beside a fixed line in a chain of 500 lines takes
+under a second, met or refused. A figure moves what a smaller one of its kind moves: of 80 lines from one point, equal in
+pairs and one fixed, a line moved turns its partner alone. Past some 450 equations in lines tied all round one another the
+figure is solved exactly instead, and positions can then differ a little from a small figure's. Where the constraints cannot be kept the edit is taken back with
+`Constraints cannot be satisfied.`; an object erased takes its constraints and their dimensions with it, and ERASE says
+how many went (`3 constraint(s) removed`).
 
 **AUTOCONSTRAIN** (`Select objects or [Settings]:`) applies the constraints the objects nearly meet: Horizontal, Vertical,
 Perpendicular, Parallel, Tangent (honouring `TangentAtIntersection`), Coincident, Concentric, Collinear and Equal, in the order of the AutoConstrain tab and as
@@ -6606,7 +6648,19 @@ drawing is given if it has none, in the same undo step. A run in a TrueType font
 in the MTEXT's style, as in AutoCAD. Each `%` of the shown words is written as `%%%` so TEXT decoding keeps the words
 unchanged: MTEXT `%%c %%% %%65` becomes TEXT `∅ %%%%%%%%% %%%%%%65`. No line is spread, as AutoCAD 2021 spreads none: a
 line of a justified paragraph is one TEXT, its words a space apart, set left, centre or right as the attachment says,
-and a line of a distributed one is one TEXT in the middle between its start and the right edge. A tracked run is one TEXT of its words. A line of spaces alone is no TEXT.
+and a line of a distributed one is one TEXT in the middle between its start and the right edge. A tracked run is one TEXT of its words. A line of spaces alone is no TEXT. A half of a stack with nothing in it, as
+in the subscript `\S^ sub;`, is an empty TEXT where the half would stand, as AutoCAD 2021 writes it. One thing differs
+from AutoCAD 2021: under an empty upper half in a TrueType font it measures the width of the line with the letters of its
+txt.shx (`a \S^sub; b` 2 high is 1.56 wider there), so a centred or right-aligned line with a subscript can stand aside
+of AutoCAD's by half of that or all of it; here the subscript is measured in its own font.
+
+An MTEXT in columns explodes first into an MTEXT a column, as AutoCAD 2021 does: each with its column's words, as wide
+as the column, as high as the column is set, and at the column's left, middle or right as the attachment says (two
+columns 30 wide and 10 apart, attached top left at (0, 0), stand at (0, 0) and (40, 0)). A column that starts inside a
+paragraph has no first line indent (`\pxi3,l2,r1;` is `\pxl2,r1;` in its piece). A second EXPLODE breaks each into its
+TEXTs. Dynamic columns whose words fill one column only break into TEXTs at once, and no column's piece is annotative,
+both as in AutoCAD. The columns are cut where the picture breaks them; AutoCAD cuts some columns of indented paragraphs
+elsewhere.
 
 A dynamic block's custom grips are those AutoCAD 2021 shows, where the INSERT's values put them
 ([`DxfBlockReference.GetDynamicGrips`](xref:GeometryHelper.Dxf.DxfBlockReference.GetDynamicGrips)), each a `CadGrip` of a

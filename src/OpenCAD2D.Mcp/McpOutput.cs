@@ -40,19 +40,52 @@ namespace OpenCAD2D.Mcp
         private static string[] Needs(string feature, bool style) =>
             style ? new[] { feature, "plotStyle" } : new[] { feature };
 
+        /// <summary>
+        /// Does a work on a drawing file that a cancelled request stops, as AUDIT of a file is stopped: under a meter of its
+        /// own, which asks the request as it goes. A file the work writes is put in place whole or not at all.
+        /// </summary>
+        /// <exception cref="OperationCanceledException">Thrown when the request was cancelled before the work was done.</exception>
+        public static T Heard<T>(CancellationToken stop, string label, Func<T> job)
+        {
+            if (!stop.CanBeCanceled)
+            {
+                return job();
+            }
+
+            stop.ThrowIfCancellationRequested();
+            CadProgress.StopAsked = () => stop.IsCancellationRequested;
+
+            try
+            {
+                using (new CadProgress().Start(label, null, true).MakeCurrent())
+                {
+                    return job();
+                }
+            }
+            catch (Exception) when (stop.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(stop);
+            }
+            finally
+            {
+                CadProgress.StopAsked = null;
+            }
+        }
+
         /// <summary>Plots a layout to a one-page PDF; the folder of the file is made once the plot is asked for, and not by a request the plot refuses.</summary>
         public static CadRemotePlottedPage Plot(
             IDrawingBackend drawing,
             string full,
             bool overwrite,
-            CadRemotePlotRequest request
+            CadRemotePlotRequest request,
+            CancellationToken stop = default
         )
         {
             if (
                 drawing is RemoteBackend app
                 && app.TryInApp(
                     Needs(RemoteOps.PlotPdf, request.PlotStyle != null),
-                    d => d.PlotPdf(full, overwrite, request),
+                    d => d.Application.Watched(() => d.PlotPdf(full, overwrite, request), null, stop),
                     out CadRemotePlotResult done
                 )
             )
@@ -61,7 +94,9 @@ namespace OpenCAD2D.Mcp
             }
 
             CadDocument document = McpKit.Snapshot(drawing);
-            return WithOutputFolder(full, () => PageOf(request.Layout, CadOutputJobs.PlotPdf(full, document, request)));
+            return WithOutputFolder(full, () =>
+                Heard(stop, "Plotting", () => PageOf(request.Layout, CadOutputJobs.PlotPdf(full, document, request)))
+            );
         }
 
         /// <summary>
@@ -73,7 +108,8 @@ namespace OpenCAD2D.Mcp
             string full,
             bool overwrite,
             IReadOnlyList<CadRemotePlotRequest> sheets,
-            string defaultPlotStyle = null
+            string defaultPlotStyle = null,
+            CancellationToken stop = default
         )
         {
             if (
@@ -83,7 +119,12 @@ namespace OpenCAD2D.Mcp
                         RemoteOps.PublishPdf,
                         defaultPlotStyle != null || sheets.Any(sheet => sheet.PlotStyle != null)
                     ),
-                    d => d.PublishPdfWithDefaultStyle(full, overwrite, sheets, defaultPlotStyle),
+                    d =>
+                        d.Application.Watched(
+                            () => d.PublishPdfWithDefaultStyle(full, overwrite, sheets, defaultPlotStyle),
+                            null,
+                            stop
+                        ),
                     out CadRemotePlotResult done
                 )
             )
@@ -92,18 +133,31 @@ namespace OpenCAD2D.Mcp
             }
 
             CadDocument document = McpKit.Snapshot(drawing);
-            IReadOnlyList<CadPlotPage> pages = CadOutputJobs.PublishPdf(full, document, sheets);
+            IReadOnlyList<CadPlotPage> pages = Heard(stop, "Publishing", () =>
+                CadOutputJobs.PublishPdf(full, document, sheets)
+            );
             return pages.Select((page, index) => PageOf(sheets[index].Layout, page)).ToList();
         }
 
         /// <summary>Draws a layout to an SVG file; the folder of the file is there. Where no part is asked for, a drawing file draws the view <c>zoom_window</c> or <c>zoom_object</c> set.</summary>
-        public static void Svg(IDrawingBackend drawing, string full, bool overwrite, RenderRequest request)
+        public static void Svg(
+            IDrawingBackend drawing,
+            string full,
+            bool overwrite,
+            RenderRequest request,
+            CancellationToken stop = default
+        )
         {
             if (
                 drawing is RemoteBackend app
                 && app.TryInApp(
                     Needs(RemoteOps.ExportSvg, request.PlotPreview || request.PlotStyle != null),
-                    d => d.ExportSvg(full, overwrite, RenderOptions.Remote(request)),
+                    d =>
+                        d.Application.Watched(
+                            () => d.ExportSvg(full, overwrite, RenderOptions.Remote(request)),
+                            null,
+                            stop
+                        ),
                     out CadRemoteFileResult _
                 )
             )
@@ -113,11 +167,11 @@ namespace OpenCAD2D.Mcp
 
             CadDocument document = McpKit.Snapshot(drawing);
             request.Box = request.Box ?? (McpKit.IsApp(drawing) ? null : McpViews.Get(document, request.Layout));
-            WithOutputFolder(full, () =>
-            {
-                CadOutputJobs.WriteSvg(full, document, RenderOptions.Remote(request));
-                return 0;
-            });
+            WithOutputFolder(full, () => Heard(stop, "Writing SVG", () =>
+                {
+                    CadOutputJobs.WriteSvg(full, document, RenderOptions.Remote(request));
+                    return 0;
+                }));
         }
 
         /// <summary>

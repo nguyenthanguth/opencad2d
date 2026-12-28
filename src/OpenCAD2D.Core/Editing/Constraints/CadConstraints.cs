@@ -1011,7 +1011,8 @@ namespace OpenCAD2D
             CadDocument document,
             IReadOnlyList<CadEditRecord> planned,
             IReadOnlyList<CadEditRecord> made,
-            List<string> notices
+            List<string> notices,
+            ref int removed
         )
         {
             var followed = new List<CadEditRecord>();
@@ -1026,6 +1027,11 @@ namespace OpenCAD2D
 
             // Those of the edited the edit may have given another shape, and not only moved, turned or scaled.
             var reshaped = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // Those cut or run on, and those moved, turned, scaled or mirrored as a whole.
+            var cut = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var whole = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var scaled = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (IReadOnlyList<CadEditRecord> records in new[] { planned, made })
             {
@@ -1047,6 +1053,20 @@ namespace OpenCAD2D
                                 if (record.Kind == CadEditRecordKind.Reshaped)
                                 {
                                     reshaped.Add(record.Handle);
+
+                                    if (Cuts(record.Property))
+                                    {
+                                        cut.Add(record.Handle);
+                                    }
+                                }
+                                else
+                                {
+                                    whole.Add(record.Handle);
+
+                                    if (record.Property == "Scale")
+                                    {
+                                        scaled.Add(record.Handle);
+                                    }
                                 }
                             }
 
@@ -1099,7 +1119,18 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    FollowSpace(document, space, edited, erased, followed, notices, null, reshaped);
+                    removed += FollowSpace(
+                        document,
+                        space,
+                        edited,
+                        erased,
+                        followed,
+                        notices,
+                        null,
+                        reshaped,
+                        cut,
+                        scaled
+                    );
                 }
             }
 
@@ -1178,7 +1209,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static void FollowSpace(
+        private static int FollowSpace(
             CadDocument document,
             CadSpace space,
             ISet<string> edited,
@@ -1186,7 +1217,9 @@ namespace OpenCAD2D
             List<CadEditRecord> followed,
             List<string> notices,
             IReadOnlyDictionary<string, DxfEntity> own = null,
-            ISet<string> reshaped = null
+            ISet<string> reshaped = null,
+            ISet<string> cut = null,
+            ISet<string> scaled = null
         )
         {
             Work work = Open(document, space, true, own);
@@ -1200,12 +1233,12 @@ namespace OpenCAD2D
             if (work.Set.BlockParameters)
             {
                 FollowBlock(work, edited, erased, followed);
-                return;
+                return 0;
             }
 
             if (work.Set.Refusal != null || work.Set.IsEmpty)
             {
-                return;
+                return 0;
             }
 
             // An object the presenter does not work out, which the edit did not reshape, was one already (a polyline with arcs
@@ -1217,11 +1250,12 @@ namespace OpenCAD2D
                 && work.Set.Handles().Any(h => !reshaped.Contains(h) && work.Entity(h) != null && !work.Take(h))
             )
             {
-                return;
+                return 0;
             }
 
             // AutoCAD 2021 takes every constraint off a polyline a constrained arc segment of which the edit straightened.
             bool taken = false;
+            int dropped = 0;
 
             foreach (string handle in edited.Where(work.Set.Straightened.Contains))
             {
@@ -1247,13 +1281,24 @@ namespace OpenCAD2D
                     );
                 }
 
-                return;
+                return dropped;
             }
 
-            // An object erased takes its constraints with it, and the dimensions of the dimensional ones.
+            // An object erased takes its constraints with it, and the dimensions of the dimensional ones; the command line
+            // says how many went, as AutoCAD 2021's does.
+            int held = work.Set.Geometric.Count + work.Set.Dimensional.Count;
+
             foreach (string handle in erased)
             {
                 taken |= RemoveOn(work, handle, followed);
+            }
+
+            dropped = held - work.Set.Geometric.Count - work.Set.Dimensional.Count;
+
+            if (cut != null)
+            {
+                dropped += DropCut(work, cut, followed);
+                taken |= dropped > 0;
             }
 
             var mine = new HashSet<string>(work.Set.Handles(), StringComparer.OrdinalIgnoreCase);
@@ -1269,7 +1314,7 @@ namespace OpenCAD2D
 
             if (editedMine.Count == 0 && !taken)
             {
-                return;
+                return dropped;
             }
 
             foreach (string handle in work.Set.Handles())
@@ -1294,12 +1339,18 @@ namespace OpenCAD2D
                     CadDynamicBlockMaker.DropGraph(space.Block);
                 }
 
-                return;
+                return dropped;
             }
 
             // The solve starts with the fixed objects the edit took off what is fixed where they were; the records are told from
             // the shapes the edit left, so that putting them back is written too.
             Dictionary<string, CadShape> asEdited = PutFixedBack(work, editedMine);
+
+            if (scaled != null)
+            {
+                RestoreSizes(work, scaled, editedMine, asEdited);
+            }
+
             CadSolveResult result;
 
             try
@@ -1325,6 +1376,8 @@ namespace OpenCAD2D
             }
 
             Commit(work, result, edited);
+
+            return dropped;
         }
 
         // How far, in millimetres, an edited object may come from what GCFIX holds and still be on it: the rounding of an edit.
@@ -1808,10 +1861,19 @@ namespace OpenCAD2D
                     {
                         result = Solve(work, pinned, null, pinnedVars, keep: CadKeep.Shapes, edited: part);
 
+                        // A figure too large to be solved with the rounding that keeps a smaller one from moving what was
+                        // placed (see CadConstraintSolver.Sparse.cs) may find an answer that does; it is none, as a smaller
+                        // figure finds none.
+                        bool carriedOff = result.Succeeded && result.Exact && MovesPlaced(work, result, pinnedVars);
+
                         // Where what was edited must give way to what is held, the heaviest weights may leave no answer.
-                        if (!result.Succeeded && givesWay)
+                        if (givesWay && (carriedOff || !result.Succeeded))
                         {
                             result = SolveMildly(work, pinned, pinnedVars);
+                        }
+                        else if (carriedOff)
+                        {
+                            result = null;
                         }
                     }
                 }
@@ -1836,6 +1898,12 @@ namespace OpenCAD2D
 
             return result;
         }
+
+        private static bool MovesPlaced(Work work, CadSolveResult result, Dictionary<string, HashSet<int>> placed) =>
+            placed.Any(of =>
+                result.Values.TryGetValue(of.Key, out double[] values)
+                && of.Value.Any(i => CadConstraintShapes.Differs(work.Shapes[of.Key].Values[i], values[i]))
+            );
 
         // Whether an object was moved bodily: every point its constraints held by the same step, no radius or bulge changed.
         private static bool TryTranslation(CadShape shape, Dictionary<int, double> cached, out double dx, out double dy)

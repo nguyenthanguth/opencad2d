@@ -824,10 +824,11 @@ namespace OpenCAD2D
                     return CadHelix.Ends(helix).Count > 0 ? new DxfEntity[] { helix.Spline } : null;
                 }
 
-                // An MTEXT breaks into its TEXTs where the picture draws them; one in no drawing as the library breaks it.
+                // An MTEXT breaks into its TEXTs where the picture draws them, one in columns into an MTEXT a column first;
+                // one in no drawing as the library breaks it.
                 // An associative array breaks into the source objects of each item, not into the INSERTs of its block.
                 IReadOnlyList<DxfEntity> pieces = ExplodedArray(c, entity)
-                    ?? (entity is DxfMText words ? CadMTextEdit.Explode(words, styles) : null)
+                    ?? (entity is DxfMText words ? ExplodedMText(words, styles) : null)
                     ?? (entity is DxfMLeader mleader ? ExplodedMLeader(c.Document, mleader) : null)
                     ?? (entity is DxfLeader leader ? CadAnnotativeLeaders.Shown(leader).Explode() : null)
                     ?? CadDefinitionWords.Explode(c.Document, entity);
@@ -869,6 +870,12 @@ namespace OpenCAD2D
                 return null;
             }
         }
+
+        /// <summary>An MTEXT in columns into an MTEXT a column, another into its TEXTs and lines.</summary>
+        private static IReadOnlyList<DxfEntity> ExplodedMText(DxfMText words, IDictionary<string, string> styles) =>
+            words.ColumnType != DxfColumnType.NoColumns && words.ColumnWidth > 0.0
+                ? CadMTextEdit.SplitColumns(words) ?? CadMTextEdit.Explode(words, styles)
+                : CadMTextEdit.Explode(words, styles);
 
         /// <summary>Whether an object is held as ACIS data: a 3DSOLID, a REGION, a BODY or a surface.</summary>
         private static bool IsSolidModel(DxfEntity entity) =>
@@ -1173,6 +1180,7 @@ namespace OpenCAD2D
 
                 var explodedDimensions = new List<DxfDimension>();
                 var constrained = new List<KeyValuePair<CadSpace, CadConstraints.Exploding>>();
+                var noted = new List<KeyValuePair<DxfLeader, DxfEntity>>();
 
                 // The pieces take the place of what they were exploded from; one order for each space, written once.
                 bool takes = CadDrawPlaces.Inherits(c.Session);
@@ -1197,6 +1205,11 @@ namespace OpenCAD2D
                     )
                     {
                         tied.Add(pairs);
+                    }
+
+                    if (entity is DxfBlockReference holder)
+                    {
+                        noted.AddRange(CadLeaderNotes.PairExploded(holder, pieces, added));
                     }
 
                     CadConstraints.Exploding held = entity is DxfBlockReference reference
@@ -1257,6 +1270,7 @@ namespace OpenCAD2D
                 }
 
                 RedrawExplodedDimensions(s.Database, explodedDimensions);
+                CadLeaderNotes.TieExploded(noted);
                 // Reference by reference: two of one block have their pieces apart.
                 untied.AddRange(tied.SelectMany(one => CadDimAssociation.TieExploded(s, one)).ToList());
             });

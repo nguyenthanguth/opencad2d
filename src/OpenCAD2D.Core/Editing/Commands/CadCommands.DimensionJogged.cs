@@ -683,9 +683,32 @@ namespace OpenCAD2D
             {
                 var reads = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
                 var above = new GeoVector2(-reads.Y, reads.X);
+                double way = style.Dimtad == 4 ? -1.0 : 1.0;
+
+                // DIMTAD 2 stands them over a line that slopes up as it reads and under one that slopes down or lies level.
+                if (style.Dimtad == 2)
+                {
+                    way = u.X * u.Y > 1E-9 || Math.Abs(u.X) <= 1E-9 ? 1.0 : -1.0;
+                    // Counted from over the line as the words read.
+                    way *= u.X * reads.X + u.Y * reads.Y < 0.0 ? -1.0 : 1.0;
+                }
+
                 // A basic box (DIMGAP below nought) stands the words a gap further off, as those of an angle.
-                double lift = gap + height / 2.0 + (style.Dimgap < 0.0 ? gap : 0.0);
-                wordsAt = at + above * ((style.Dimtad == 4 ? -1.0 : 1.0) * lift);
+                double lift = gap + height / 2.0;
+
+                // Level words off a slanting line under DIMTAD 2 and 3 clear it by their whole box, as it reaches across it.
+                if (level && (style.Dimtad == 2 || style.Dimtad == 3))
+                {
+                    lift = (width / 2.0 + gap) * Math.Abs(u.Y) + (height / 2.0 + gap) * Math.Abs(u.X);
+                }
+
+                wordsAt = at + above * (way * (lift + (style.Dimgap < 0.0 ? gap : 0.0)));
+            }
+
+            // Words put by hand over or under the line are recorded by the point of the line they stand by.
+            if (free && !loose && (wordsAt - at).Length > 1E-9)
+            {
+                RecordWordsBy((DxfMText)text, at);
             }
 
             lines.AddRange(run);
