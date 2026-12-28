@@ -4,14 +4,17 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-**FIXED.** A plot to a file, EXPORTPDF, PUBLISH, PNGOUT, JPGOUT and BMPOUT stop at Esc while a page or a picture is being
-drawn, and a plot, publish or SVG export a program asks of the app stops when it cancels or goes away (Remote, and MCP
-attached to the app): nothing is written, and a file of the name stays as it was.
+**FIXED.** A plot to a file, EXPORTPDF, PUBLISH, PNGOUT, JPGOUT, BMPOUT, SVGOUT, WMFOUT and PSOUT stop at Esc while a
+page, a picture or a file is being made, and a plot, publish, SVG export or picture a program asks of the app stops when it
+cancels or goes away (Remote, and MCP attached to the app): nothing is written, and a file of the name stays as it was. A
+program whose plot the user stopped by Esc is told it was cancelled.
 
-**FIXED.** LIST, Properties and STRETCH take a leader of a DWG with no hook line, and one of a DXF with no group 75, as
-having none, as AutoCAD 2021 does; an elbow as long as the arrow is no longer taken for a hook.
+**CHANGED.** LIST, Properties and STRETCH take a leader of a DWG with no hook line, and one of a DXF with no group 75, as
+having none, as AutoCAD 2021 does; an elbow as long as the arrow is no longer taken for a hook. A DWG saved by 5.1.0 or
+before holds the hook of a LEADER as a vertex of its own, which AutoCAD 2021 reads so too: such a leader looks as it did,
+and when its note moves, that vertex stays where it is. DXF files are as before.
 
-**FIXED.** A copy of a leader with its note (COPY, ARRAY) and a note put in a group make the leader fit the note again, as
+**FIXED.** A copy of a leader with its note (COPY, ARRAY, a path array) and a note put or added to a group make the leader fit the note again, as
 AutoCAD 2021 does; `entmod` of a note in a block definition moves its leader there; the leader of each scale of an
 annotative TOLERANCE or block note is made from where the note stands at that scale.
 

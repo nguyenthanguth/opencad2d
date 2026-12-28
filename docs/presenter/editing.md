@@ -895,7 +895,8 @@ hook line stands where the last segment is more than 15 degrees off the directio
 where it is put until its note is next changed. A leader whose note is erased or exploded, or left behind by a copy, points
 to none and loses its hook line; so does one whose note CHSPACE takes to another space, whether the leader goes too or not.
 A level last segment that is no hook line, as through (0, 0), (8, 20) and (20, 20) in a DWG, is a vertex like any other and
-stays; LIST says `Hook Line: Off` of such a leader, and of one of a DXF that gives no group 75. A copy of a pair, by COPY,
+stays; LIST says `Hook Line: Off` of such a leader, and of one of a DXF that gives no group 75. A DWG saved by 5.1.0 or
+before holds the hook line of a leader as such a vertex. A copy of a pair, by COPY,
 ARRAY, a mirroring or a rotation that keeps the source, is made again from the copy of its note, so that a leader that did
 not fit its note fits it there; so is the leader of a note put in a group by GROUP. The words are then taken as wide as the
 leader last found them, whatever the fonts at hand measure. `entmod` of a note inside a block definition moves the leaders

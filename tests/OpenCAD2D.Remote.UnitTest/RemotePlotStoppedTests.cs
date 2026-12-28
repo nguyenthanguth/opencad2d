@@ -111,7 +111,11 @@ namespace OpenCAD2D.Remote.UnitTest
                 string path = Path.Combine(folder, "kept.pdf");
                 File.WriteAllBytes(path, Before);
 
-                Assert.ThrowsAny<Exception>(() => drawing.PlotPdf(path, true, new CadRemotePlotRequest()));
+                // Told as the program is told of any Esc, not as a request the app could not do.
+                CadRemoteException stopped = Assert.Throws<CadRemoteException>(() =>
+                    drawing.PlotPdf(path, true, new CadRemotePlotRequest())
+                );
+                Assert.True(stopped.IsCancelled, stopped.Message);
 
                 Assert.Equal(Before, File.ReadAllBytes(path));
                 Assert.Equal(new[] { path }, Directory.GetFiles(folder));

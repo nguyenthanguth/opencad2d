@@ -676,6 +676,7 @@ namespace OpenCAD2D
                     if (add)
                     {
                         target.Append(entities);
+                        CadLeaderNotes.FollowKept(s, entities);
                     }
                     else
                     {

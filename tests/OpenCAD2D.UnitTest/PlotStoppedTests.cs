@@ -11,14 +11,24 @@ namespace OpenCAD2D.UnitTest
     /// A plot, an export or a picture stopped writes nothing: a file that was there before stays whole, byte for byte, and no
     /// half-written one is left beside it.
     /// </summary>
+    [Collection(ViewerSpeedCollection.Name)] // CadRender sets the canvas's measure, which other tests read as none.
     public sealed class PlotStoppedTests : IDisposable
     {
+        private readonly Func<string, bool, bool, string, double> _measure = CadTrueTypeFonts.MeasureWidth;
+        private readonly Func<string, bool, bool, int, string> _fallback = CadTrueTypeFonts.FallbackFamily;
+        private readonly Func<string, bool, bool, double> _em = CadTextInk.CanvasEm;
         private readonly string _folder = Path.Combine(Path.GetTempPath(), "c47p-" + Guid.NewGuid().ToString("N"));
         private readonly byte[] _before = { 1, 2, 3, 4 };
 
         public PlotStoppedTests() => Directory.CreateDirectory(_folder);
 
-        public void Dispose() => Directory.Delete(_folder, true);
+        public void Dispose()
+        {
+            CadTrueTypeFonts.MeasureWidth = _measure;
+            CadTrueTypeFonts.FallbackFamily = _fallback;
+            CadTextInk.CanvasEm = _em;
+            Directory.Delete(_folder, true);
+        }
 
         private static CadDocument Drawing()
         {
@@ -103,6 +113,44 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(3, asked);
             Assert.Equal(_before, File.ReadAllBytes(path));
             Assert.Equal(new[] { path }, Directory.GetFiles(_folder));
+        }
+
+        // The files of the vector commands, made on the command line: Esc leaves the command with *Cancel* and no file.
+        [Theory]
+        [InlineData("SVGOUT", "svg")]
+        [InlineData("WMFOUT", "wmf")]
+        [InlineData("PSOUT", "eps")]
+        public void EscWhileAVectorFileIsMade_LeavesTheCommandAndWritesNothing(string command, string extension)
+        {
+            CadCommandSession session = EditingDrawings.Session(Drawing());
+            int now = 0;
+            session.Progress.Clock = () => now += 100;
+            session.Progress.CancelPoll = () => true;
+            string path = Path.Combine(_folder, "kept." + extension);
+            string[] all = session.Document.ModelSpace.Block.OfType<DxfLine>().Select(l => l.Handle).ToArray();
+
+            switch (command)
+            {
+                case "SVGOUT":
+                    EditingDrawings.Run(session, command, path, all, EditingDrawings.Enter);
+                    break;
+                case "WMFOUT":
+                    EditingDrawings.Run(session, command, path, all, EditingDrawings.Enter);
+                    break;
+                default:
+                    EditingDrawings.Run(session, command, path);
+
+                    for (int i = 0; i < 8 && session.IsRunning; i++)
+                    {
+                        EditingDrawings.Run(session, EditingDrawings.Enter);
+                    }
+
+                    break;
+            }
+
+            Assert.False(session.IsRunning);
+            Assert.Contains("*Cancel*", session.History);
+            Assert.Empty(Directory.GetFiles(_folder));
         }
 
         [Theory]

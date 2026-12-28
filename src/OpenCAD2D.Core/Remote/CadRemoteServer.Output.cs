@@ -314,7 +314,14 @@ namespace OpenCAD2D
         {
             using (_host.SessionOf(document).Progress.Start(label, null, true).MakeCurrent())
             {
-                return job();
+                try
+                {
+                    return job();
+                }
+                catch (OperationCanceledException)
+                {
+                    throw new Refusal("The work was stopped in the app: nothing was written.", true);
+                }
             }
         }
 

@@ -205,6 +205,55 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        // AutoCAD 2021 on a DXF whose note another program moved by (7, 3), the leader and its width left as they were:
+        // every copy of the pair ended at (27, 23) with its hook from (24.5, 23), and so did a leader put in a group that is
+        // there (C47 review).
+        [Theory]
+        [InlineData("ARRAYPATH")]
+        [InlineData("COPYTOLAYER")]
+        [InlineData("GROUPADD")]
+        public void APairWhoseNoteAnotherProgramMoved_IsMadeToFitByWhatElseCopiesOrGroupsIt(string how)
+        {
+            CadCommandSession session = Words();
+            DxfMText note = Note(session.Document);
+            DxfLeader leader = Leaders(session.Document).Single();
+            note.Location += new GeoVector3(7, 3, 0);
+            string[] both = { note.Handle, leader.Handle };
+
+            switch (how)
+            {
+                case "ARRAYPATH":
+                    Run(session, "LINE", P(0, -600), P(0, -100), Enter);
+                    string path = session.Document.ModelSpace.Block.OfType<DxfLine>().Single().Handle;
+                    Run(session, "ARRAYASSOCIATIVITY", "0");
+                    Run(session, "ARRAYPATH", both, Enter, P(0, -550), Enter);
+                    break;
+                case "COPYTOLAYER":
+                    Run(session, "-LAYER", "N", "L2", Enter);
+                    Run(session, "COPYTOLAYER", both, Enter, "L2", Enter);
+                    break;
+                default:
+                    Run(session, "LINE", P(0, -500), P(10, -500), Enter);
+                    string line = session.Document.ModelSpace.Block.OfType<DxfLine>().Single().Handle;
+                    Run(session, "-GROUP", "C", "G2", "", new[] { line }, Enter);
+                    Run(session, "-GROUP", "A", "G2", both, Enter);
+                    break;
+            }
+
+            DxfLeader made = Leaders(session.Document).Last();
+            GeoPoint3 first = made.VertexAt(0);
+            Assert.Equal(
+                "(24.5, 23) (27, 23)",
+                string.Join(
+                    " ",
+                    Enumerable
+                        .Range(1, made.NumVertices - 1)
+                        .Select(made.VertexAt)
+                        .Select(v => FormattableString.Invariant($"({v.X - first.X:0.###}, {v.Y - first.Y:0.###})"))
+                )
+            );
+        }
+
         [Theory]
         [InlineData("GROUP")]
         [InlineData("XDATA")]

@@ -105,5 +105,26 @@ namespace OpenCAD2D.Mcp.UnitTest
                 Assert.Single(Directory.GetFiles(folder, "*.pdf*"));
             }
         }
+
+        [Fact]
+        public void AnAttachedPictureCancelled_IsStoppedInTheApp()
+        {
+            string folder = TestFolder.Make("attach-png-cancel");
+            string path = Damaged(folder);
+
+            using (TestApp app = TestApp.Start())
+            using (var session = new McpSession(new McpOptions { Attach = true, RemoteFolder = app.Folder }))
+            {
+                session.Start();
+                var tools = new DrawingTools(session);
+                tools.OpenDrawing(path, true);
+                using var cancel = new CancellationTokenSource(200);
+
+                Assert.ThrowsAny<OperationCanceledException>(() =>
+                    tools.RenderPng(new[] { 0.0, 0, 300000, 300000 }, width: 8000, cancel: cancel.Token)
+                );
+                Assert.False(session.Run("info", false, drawing => drawing.IsModified));
+            }
+        }
     }
 }
