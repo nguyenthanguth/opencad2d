@@ -139,6 +139,46 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
+        // The corners and points of an option typed set nothing.
+        [InlineData("SELECT|W|-1,-1|11,6|", "(99.0 99.0 0.0)")]
+        [InlineData("SELECT|C|11,6|-1,-1|", "(99.0 99.0 0.0)")]
+        [InlineData("SELECT|BOX|11,6|-1,-1|", "(99.0 99.0 0.0)")]
+        [InlineData("SELECT|F|5,-1|5,6||", "(99.0 99.0 0.0)")]
+        [InlineData("SELECT|WP|-1,-1|11,-1|11,6||", "(99.0 99.0 0.0)")]
+        [InlineData("SELECT|CP|-1,-1|11,-1|11,6||", "(99.0 99.0 0.0)")]
+        [InlineData("(command \"_.SELECT\" \"_W\" \"-1,-1\" \"11,6\" \"\")", "(99.0 99.0 0.0)")]
+        // Multiple's points do, the last of them.
+        [InlineData("SELECT|M|5,0|5,5||", "(5.0 5.0 0.0)")]
+        // A pick a command asks for one object at, not a routine's entsel.
+        [InlineData("LENGTHEN|5,5", "(5.0 5.0 0.0)")]
+        [InlineData("BREAK|5,0", "(5.0 0.0 0.0)")]
+        [InlineData("(entsel)|5,5", "(99.0 99.0 0.0)")]
+        [InlineData("(nentsel)|5,5", "(99.0 99.0 0.0)")]
+        public void LastpointOfTheOtherPicks(string inputs, string at)
+        {
+            CadCommandSession session = Drawn();
+            Value(session, "(setvar \"LASTPOINT\" '(99.0 99.0 0.0))");
+
+            Written(session, inputs);
+            session.Escape();
+            session.Escape();
+
+            Assert.Equal(at, Value(session, "(getvar \"LASTPOINT\")"));
+        }
+
+        [Fact]
+        public void TakingOutWhatIsNotInTheSet_IsAStepOfUndo()
+        {
+            CadCommandSession session = Drawn();
+            Run(session, "ERASE");
+
+            Written(session, "5,0|R|5,5");
+
+            Assert.Equal(string.Empty, Said(session, "U|U"));
+            Assert.Equal("All selections have been undone.", Said(session, "U"));
+        }
+
+        [Theory]
         [InlineData("(command \"_.SELECT\" (ssget \"_X\") \"\")", "6 6")]
         [InlineData("(command \"_.SELECT\" (entlast) \"\")", "6")]
         [InlineData("(command \"_.SELECT\" \"_ALL\" \"\")", "0 0")]

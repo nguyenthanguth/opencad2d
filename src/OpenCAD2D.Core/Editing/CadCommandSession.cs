@@ -1295,6 +1295,13 @@ namespace OpenCAD2D
                 WritePick();
                 _trackPoints.Clear();
                 _multiple.Add(point);
+
+                // Each of its points is LASTPOINT, the last one staying, unless a routine's ssget asks (AutoCAD 2021, c52).
+                if (!ProgramSelects)
+                {
+                    SetLastPoint(new GeoPoint3(point.X, point.Y, CadCommands.DrawingElevation(this)));
+                }
+
                 Changed();
                 return true;
             }
@@ -1315,8 +1322,13 @@ namespace OpenCAD2D
                     // A pick is a point given, whatever it hits: a window's corners are offered at the next point prompt.
                     RememberPoint(point);
 
-                    // And LASTPOINT, unless a routine's ssget asks (AutoCAD 2021, c52).
-                    if (Prompt.Kind == CadPromptKind.Selection && !ProgramSelects)
+                    // And LASTPOINT, at a command's selection or its pick of one object, not at a routine's ssget or entsel
+                    // (AutoCAD 2021, c52). The corners of a window or polygon an option asks set nothing.
+                    if (
+                        Prompt.Kind == CadPromptKind.Selection
+                            ? !ProgramSelects
+                            : !ReferenceEquals(Prompt, _lispAskPrompt)
+                    )
                     {
                         SetLastPoint(new GeoPoint3(point.X, point.Y, CadCommands.DrawingElevation(this)));
                     }
@@ -3080,8 +3092,13 @@ namespace OpenCAD2D
             List<string> replaced = _pickAdd0Replaced;
             _pickAdd0Replaced = null;
 
-            // A pick of duplicates alone is a step of Undo too, one that changes nothing (AutoCAD 2021, c52).
-            if (changed.Count > 0 || (replaced != null && replaced.Count > 0) || (!remove && duplicates > 0))
+            // A pick of duplicates alone is a step of Undo too, one that changes nothing, and so is taking out what is not in
+            // the set (AutoCAD 2021, c52).
+            if (
+                changed.Count > 0
+                || (replaced != null && replaced.Count > 0)
+                || (remove ? handles.Count > 0 : duplicates > 0)
+            )
             {
                 _steps.Add(
                     new KeyValuePair<List<string>, List<string>>(

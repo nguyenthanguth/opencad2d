@@ -33,6 +33,21 @@ namespace OpenCAD2D.UnitTest
 
         public void Dispose() => Directory.Delete(_folder, true);
 
+        [Fact]
+        public void ANamedTableBesideTheDrawing_GivesItsStylesToTheList()
+        {
+            CadPlotStyleSheet sheet = CadPlotStyleSheet.NewNamed();
+            sheet.AddStyle("Beside");
+            sheet.Save(Path.Combine(_drawing, "site.stb"));
+            var database = new GeometryHelper.Dxf.DxfDatabase("AC1027");
+            database.SetHeader("$PSTYLEMODE", new GeometryHelper.Dxf.DxfTypedValue(290, "0"));
+            CadDocument document = CadDocument.From(database, "named.dxf");
+            document.SaveAs(Path.Combine(_drawing, "named.dxf"));
+            document.PlotStyleFolder = Path.Combine(_folder, "styles");
+
+            Assert.Contains("Beside", CadCurrentPlotStyle.Names(document, "site.stb"));
+        }
+
         private CadDocument Saved()
         {
             CadDocument document = PlotTests.Plan();

@@ -793,7 +793,8 @@ until the command ends, whatever the user types going to it, and Esc gives `nil`
 no arguments is a no-op returning `nil`. A transparent command in the arguments (`"'_.ZOOM"`) runs inside the command. With
 CMDECHO on, the value follows the last line the command wrote (`Specify radius of circle or [Diameter]: 5 nil`) where `command`
 starts a Command prompt for it. Run while a `(command)` of the same routine waits, the command runs inside it, the same
-command too (LINE inside LINE); one its arguments leave unfinished is cancelled, and the waiting one goes on.
+command too (LINE inside LINE); one its arguments leave unfinished waits for the user as at the top, and the waiting one
+goes on once it ends, by its last answer or by Esc.
 
 A first argument that names no command, an empty one or a number is `; error: Unknown (command-s) failure.`, and `nil` and a
 list that is neither a point nor an `(ename pt)` pair are written first as `Application ERROR: Invalid type sent as command

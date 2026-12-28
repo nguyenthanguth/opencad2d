@@ -53,14 +53,45 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         // The command named runs inside the one waiting, which goes on: LINE 0,0 to 3,3 and the other line.
         [InlineData("(command-s \"_.LINE\" \"1,1\" \"2,2\" \"\")", "2")]
-        // An unfinished one is given up.
-        [InlineData("(command-s \"_.CIRCLE\" \"5,5\")", "1")]
         public void CommandSInsideAWaitingCommand(string inner, string objects)
         {
             CadCommandSession session = Drawn();
 
             Run(session, "(progn (command \"_.LINE\" \"0,0\") " + inner + " (command \"3,3\" \"\") (princ))");
 
+            Assert.False(session.IsRunning, session.PromptText);
+            Assert.Equal(objects, Value(session, Count));
+        }
+
+        [Theory]
+        // One its arguments leave unfinished waits for the user, as at the top; the waiting command goes on after it.
+        [InlineData("\"_.CIRCLE\" \"5,5\"", "2", "2")]
+        [InlineData("\"_.CIRCLE\" \"5,5\"", "<Esc>", "1")]
+        // The same command inside itself.
+        [InlineData("\"_.LINE\" \"0,8\"", "1,8|", "2")]
+        public void CommandSInsideAWaitingCommand_LeftUnfinished(string inner, string typed, string objects)
+        {
+            CadCommandSession session = Drawn();
+            Run(
+                session,
+                "(progn (command \"_.LINE\" \"0,0\") (command-s " + inner + ") (command \"3,3\" \"\") (princ))"
+            );
+
+            Assert.True(session.IsRunning);
+
+            foreach (string input in typed.Split('|'))
+            {
+                if (input == "<Esc>")
+                {
+                    session.Escape();
+                }
+                else
+                {
+                    Run(session, input.Length == 0 ? Enter : (object)input);
+                }
+            }
+
+            WaitingRoutines.EndAll();
             Assert.False(session.IsRunning, session.PromptText);
             Assert.Equal(objects, Value(session, Count));
         }
@@ -145,6 +176,44 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("T", Value(session, "(= (cdr (assoc 331 (reverse r))) (entlast))"));
             // entmod takes the list back as it gave it.
             Assert.Equal("T", Value(session, "(if (entmod r) T)"));
+        }
+
+        [Fact]
+        public void EntgetOfABlockRecordAFileHoldsTheReferencesOf_ListsTheDrawingsOwnOnce()
+        {
+            // A file AutoCAD saved holds {BLKREFS in the record: it is what the drawing had then.
+            CadCommandSession session = Drawn();
+            Value(session, "(command \"_.LINE\" \"0,0\" \"10,0\" \"\")");
+            Value(session, "(command \"_.-BLOCK\" \"BB\" \"0,0\" (entlast) \"\")");
+            Value(session, "(command \"_.-INSERT\" \"BB\" \"0,0\" \"1\" \"1\" \"0\")");
+            string insert = Value(session, "(cdr (assoc 5 (entget (entlast))))").Trim('"');
+            string path = Path.Combine(Path.GetTempPath(), "c52-" + Guid.NewGuid().ToString("N") + ".dxf");
+
+            try
+            {
+                session.Document.SaveAs(path);
+                string[] lines = File.ReadAllLines(path);
+                int record = Array.FindIndex(lines, l => l == "BB");
+                int layout = Array.FindIndex(lines, record, l => l.Trim() == "340") + 2;
+                File.WriteAllLines(
+                    path,
+                    lines
+                        .Take(layout)
+                        .Concat(new[] { "102", "{BLKREFS", "331", insert, "102", "}" })
+                        .Concat(lines.Skip(layout))
+                );
+                session = Session(CadDocument.From(CadDrawingFile.Open(path), path));
+                Value(session, "(setq r (entget (cdr (assoc 330 (entget (tblobjname \"BLOCK\" \"BB\"))))))");
+
+                Assert.Equal(
+                    "(-1 0 330 5 100 100 2 360 340 102 331 102 70 280 281)",
+                    Value(session, "(mapcar 'car r)")
+                );
+            }
+            finally
+            {
+                File.Delete(path);
+            }
         }
     }
 }

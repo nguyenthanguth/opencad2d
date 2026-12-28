@@ -700,13 +700,6 @@ namespace OpenCAD2D
                 return false;
             }
 
-            // Inside a waiting command, one left unfinished is given up and the waiting one goes on (AutoCAD 2021, c52).
-            if (started is Suspended)
-            {
-                CancelLispCommand();
-                return false;
-            }
-
             if (!CommandEchoOn)
             {
                 Write(Prompt.Text);

@@ -866,6 +866,15 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            // A record read from a file AutoCAD saved holds the list the drawing had then: the drawing's own takes its place.
+            int held = pairs.FindIndex(p => p.Key == 102 && p.Value is "{BLKREFS");
+
+            if (held >= 0)
+            {
+                int end = pairs.FindIndex(held + 1, p => p.Key == 102 && p.Value is "}");
+                pairs.RemoveRange(held, (end < 0 ? pairs.Count : end + 1) - held);
+            }
+
             if (!state.References.TryGetValue(name, out List<string> found))
             {
                 return;

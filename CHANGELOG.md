@@ -7,8 +7,10 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 **CHANGED.** Selection as AutoCAD 2021: U at `Remove objects:` goes back to `Select objects:`, and a pick of objects taken
 already is a step of U; with PICKADD 0 `(ssget ":E")` gathers its picks and a Multiple that takes nothing says
 `1 selected, 0 found, 0 total`; SCALETEXT, JUSTIFYTEXT and DIMDISASSOCIATE say `0 found` for a line; `M` then `AU` draws
-a window; a point given at a command's `Select objects:` is LASTPOINT. `ssnamex` gives method 6 for objects handed over
-as a set or a name or selected before `ssget`, 9 for a group by `G`, and the segment of a polyline, where it gave 0.
+a window; a point picked at a command's `Select objects:` or at its pick of one object is LASTPOINT, not the corners of a
+window typed as an option, nor `entsel`'s. Taking out an object that is not in the set is a step of U. `ssnamex` gives
+method 6 for objects handed over as a set or a name or selected before `ssget`, 9 for a group by `G`, and the segment of
+a polyline, where it gave 0.
 
 **CHANGED.** `command` gives each argument to the command before it evaluates the next, as AutoCAD 2021:
 `(command "_.LINE" "1,1" "2,2" (car 1))` leaves LINE waiting with one segment, where nothing was drawn.
