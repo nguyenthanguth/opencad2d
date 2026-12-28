@@ -1054,7 +1054,7 @@ namespace OpenCAD2D
         private static int CommandsActive(CadCommandSession session) =>
             (session.ActiveCommand != null ? 1 : 0)
             | (session.HasTransparentCommand ? 2 : 0)
-            | (session.IsScriptRunning ? 4 : 0);
+            | (session.IsScriptRunning || session.IsScriptPending ? 4 : 0);
 
         /// <summary>The view VIEWCTR and VIEWSIZE read from: the canvas's work view, or the session's headless console view.</summary>
         private static CadView ActiveView(CadCommandSession session) => session.WorkView ?? session.CommandView;

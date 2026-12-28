@@ -197,7 +197,8 @@ namespace OpenCAD2D.SheetSets
         {
             try
             {
-                return File.Exists(path) || Directory.Exists(path);
+                return CadShareProbe.Shared.Answers(path, CadShareProbe.CommandWait)
+                    && (File.Exists(path) || Directory.Exists(path));
             }
             catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is IOException)
             {

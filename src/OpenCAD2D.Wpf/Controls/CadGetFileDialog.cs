@@ -87,6 +87,13 @@ namespace OpenCAD2D.Wpf
 
             try
             {
+                // On a share that does not answer the dialog starts in its own folder, the name alone offered.
+                if (!CadShareProbe.Shared.Answers(given))
+                {
+                    name = (request.Flags & 16) != 0 ? string.Empty : Path.GetFileName(given);
+                    return;
+                }
+
                 if ((request.Flags & 16) != 0 || Directory.Exists(given))
                 {
                     folder = Directory.Exists(given) ? given : string.Empty;

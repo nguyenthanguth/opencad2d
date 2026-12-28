@@ -1171,6 +1171,8 @@ namespace OpenCAD2D
             }
 
             var untied = new List<string>();
+            using CadProgressMeter meter = c.LongWork("Exploding");
+            meter.SetLimit(parts.Count);
             CadEditResult applied = c.Apply(planned, s =>
             {
                 var tied = new List<List<KeyValuePair<DxfEntity, DxfEntity>>>();
@@ -1188,6 +1190,9 @@ namespace OpenCAD2D
 
                 foreach (KeyValuePair<string, IReadOnlyList<DxfEntity>> pair in parts)
                 {
+                    meter.ThrowIfCancelled();
+                    meter.MeterProgress();
+
                     if (s.IsHandled(pair.Key))
                     {
                         continue;
@@ -1293,6 +1298,10 @@ namespace OpenCAD2D
                     c.Write("Hatch boundary associativity removed.");
                 }
             }
+            else
+            {
+                meter.Token.ThrowIfCancellationRequested();
+            }
 
             return applied;
         }
@@ -1391,8 +1400,14 @@ namespace OpenCAD2D
                         Func<string, bool> held = c.Document.RefEditLockTest();
                         var kept = new List<string>(found.Count);
 
+                        // Each object is exploded already here, to see that it can be: Esc stops that too.
+                        using CadProgressMeter meter = c.LongWork("Exploding");
+                        meter.SetLimit(found.Count);
+
                         foreach (string handle in found)
                         {
+                            meter.ThrowIfCancelled();
+                            meter.MeterProgress();
                             DxfEntity entity = c.Document.FindEntity(handle);
 
                             if (entity == null)
@@ -1538,9 +1553,13 @@ namespace OpenCAD2D
             int nonUniform = 0;
             int widePolylines = 0;
             int disassociatedHatches = 0;
+            using CadProgressMeter work = c.LongWork("Exploding");
+            work.SetLimit(chosen.Count);
 
             foreach (string handle in chosen)
             {
+                work.ThrowIfCancelled();
+                work.MeterProgress();
                 DxfEntity entity = c.Document.FindEntity(handle);
 
                 if (entity == null)
@@ -1701,48 +1720,55 @@ namespace OpenCAD2D
             );
             int invalid = 0;
 
-            foreach (string handle in c.Selected)
+            using (CadProgressMeter meter = c.LongWork("Exploding"))
             {
-                DxfEntity entity = c.Document.FindEntity(handle);
+                meter.SetLimit(c.Selected.Count);
 
-                if (entity == null)
+                foreach (string handle in c.Selected)
                 {
-                    continue;
-                }
+                    meter.ThrowIfCancelled();
+                    meter.MeterProgress();
+                    DxfEntity entity = c.Document.FindEntity(handle);
 
-                if (
-                    entity is DxfMInsertBlock
-                    || IsExternalReference(entity)
-                    || entity is DxfTolerance
-                    || c.Document.Owners.GetEditRule(entity) != CadEditRule.Free
-                )
-                {
-                    invalid++;
-                    continue;
-                }
+                    if (entity == null)
+                    {
+                        continue;
+                    }
 
-                // AutoCAD 2021 counts all non-MINSERT block references as valid during selection and checks
-                // 280=0 (non-explodable) and EXPLMODE=0 after the option prompt.
-                if (entity is DxfBlockReference)
-                {
+                    if (
+                        entity is DxfMInsertBlock
+                        || IsExternalReference(entity)
+                        || entity is DxfTolerance
+                        || c.Document.Owners.GetEditRule(entity) != CadEditRule.Free
+                    )
+                    {
+                        invalid++;
+                        continue;
+                    }
+
+                    // AutoCAD 2021 counts all non-MINSERT block references as valid during selection and checks
+                    // 280=0 (non-explodable) and EXPLMODE=0 after the option prompt.
+                    if (entity is DxfBlockReference)
+                    {
+                        valid.Add(handle);
+                        continue;
+                    }
+
+                    var localStyles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    IReadOnlyList<DxfEntity> preview = TryExplodePieces(c, entity, localStyles);
+
+                    if (preview == null)
+                    {
+                        invalid++;
+                        continue;
+                    }
+
+                    cached[handle] = new KeyValuePair<IReadOnlyList<DxfEntity>, Dictionary<string, string>>(
+                        preview,
+                        localStyles
+                    );
                     valid.Add(handle);
-                    continue;
                 }
-
-                var localStyles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                IReadOnlyList<DxfEntity> preview = TryExplodePieces(c, entity, localStyles);
-
-                if (preview == null)
-                {
-                    invalid++;
-                    continue;
-                }
-
-                cached[handle] = new KeyValuePair<IReadOnlyList<DxfEntity>, Dictionary<string, string>>(
-                    preview,
-                    localStyles
-                );
-                valid.Add(handle);
             }
 
             int total = valid.Count + invalid;
@@ -1922,8 +1948,13 @@ namespace OpenCAD2D
                 }
             }
 
+            using CadProgressMeter work = c.LongWork("Exploding");
+            work.SetLimit(handles.Count);
+
             foreach (string handle in handles)
             {
+                work.ThrowIfCancelled();
+                work.MeterProgress();
                 DxfEntity entity = c.Document.FindEntity(handle);
 
                 if (entity == null)

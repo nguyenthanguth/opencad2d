@@ -84,7 +84,7 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                if (Directory.Exists(ExampleFolder))
+                if (CadShareProbe.Shared.Answers(ExampleFolder) && Directory.Exists(ExampleFolder))
                 {
                     found.AddRange(
                         Directory
@@ -160,6 +160,10 @@ namespace OpenCAD2D.Wpf
                 _exampleProblem = _browsedExample
                     ? "Browse to the sheet set data file to use as an example."
                     : "There is no example sheet set in " + ExampleFolder + ". Browse to one.";
+            }
+            else if (!CadShareProbe.Shared.Answers(path))
+            {
+                _exampleProblem = CadShareProbe.Shared.NotAnswered(path);
             }
             else if (!File.Exists(path))
             {
@@ -299,7 +303,7 @@ namespace OpenCAD2D.Wpf
         {
             try
             {
-                return File.Exists(Path.Combine(folder, name + ".dst"));
+                return CadShareProbe.Shared.Answers(folder) && File.Exists(Path.Combine(folder, name + ".dst"));
             }
             catch (Exception ex) when (IsProblem(ex))
             {
@@ -342,6 +346,11 @@ namespace OpenCAD2D.Wpf
             catch (Exception ex) when (IsProblem(ex))
             {
                 return "\"" + folder + "\" is not the path of a folder.";
+            }
+
+            if (!CadShareProbe.Shared.Answers(full))
+            {
+                return CadShareProbe.Shared.NotAnswered(full);
             }
 
             if (File.Exists(full))

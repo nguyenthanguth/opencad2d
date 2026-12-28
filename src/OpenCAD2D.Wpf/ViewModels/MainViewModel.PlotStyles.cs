@@ -20,7 +20,8 @@ namespace OpenCAD2D.Wpf
             {
                 string folder = CadPlotStyleFolder.Resolve(_settings.PlotStyleFolder, SettingsPath);
 
-                if (_plotStyleFoldersMade.Add(folder))
+                // A folder on a share that does not answer is made the next time it is asked for.
+                if (CadShareProbe.Shared.Answers(folder) && _plotStyleFoldersMade.Add(folder))
                 {
                     CadPlotStyleFolder.EnsureBuiltIns(folder);
                 }

@@ -565,8 +565,11 @@ namespace OpenCAD2D
             var flat = new List<string>();
             var polylines = new Dictionary<string, DxfPolyline>(StringComparer.OrdinalIgnoreCase);
 
+            using CadProgressMeter meter = c.LongWork("Converting to polylines");
+
             foreach (string handle in handles)
             {
+                meter.ThrowIfCancelled();
                 var curve = (DxfCurve)c.Document.FindEntity(handle);
                 DxfPolyline polyline = curve is DxfSpline spline
                     ? SplineAsPolyline(c, spline, precision, true) as DxfPolyline
@@ -584,24 +587,33 @@ namespace OpenCAD2D
                 return made;
             }
 
-            c.Apply(flat.Select(h => new CadEditRecord(CadEditRecordKind.Erased, h)).ToList(), s =>
-            {
-                foreach (string handle in flat)
+            CadEditResult applied = c.Apply(
+                flat.Select(h => new CadEditRecord(CadEditRecordKind.Erased, h)).ToList(),
+                s =>
                 {
-                    var curve = (DxfCurve)s.Document.FindEntity(handle);
-                    DxfPolyline polyline = polylines[handle];
-                    polyline.SetPropertiesFrom(curve);
-                    CadSpace space = s.Document.FindSpace(handle);
-                    DxfEntity converted = s.Append(space, OfPlineType(c, polyline));
-                    made.Add(converted.Handle);
+                    foreach (string handle in flat)
+                    {
+                        meter.ThrowIfCancelled();
+                        var curve = (DxfCurve)s.Document.FindEntity(handle);
+                        DxfPolyline polyline = polylines[handle];
+                        polyline.SetPropertiesFrom(curve);
+                        CadSpace space = s.Document.FindSpace(handle);
+                        DxfEntity converted = s.Append(space, OfPlineType(c, polyline));
+                        made.Add(converted.Handle);
 
-                    // AutoCAD 2021 gives the polyline the line's place at every DRAWORDERCTL.
-                    var places = new CadDrawPlaces(space, true, once: true);
-                    places.Above(curve, new[] { converted });
-                    places.Finish(s);
-                    curve.Erase();
+                        // AutoCAD 2021 gives the polyline the line's place at every DRAWORDERCTL.
+                        var places = new CadDrawPlaces(space, true, once: true);
+                        places.Above(curve, new[] { converted });
+                        places.Finish(s);
+                        curve.Erase();
+                    }
                 }
-            });
+            );
+
+            if (!applied.Succeeded)
+            {
+                meter.Token.ThrowIfCancellationRequested();
+            }
 
             return made;
         }
@@ -747,6 +759,7 @@ namespace OpenCAD2D
             Action<CadEditScope, DxfCurve> change
         )
         {
+            using CadProgressMeter meter = c.LongWork("Editing polylines");
             c.OpenUndoStep();
             CadGroupMark mark = c.Document.MarkGroup();
             var spaces = handles.Select(h => c.Document.FindSpace(h)?.Name).ToList();
@@ -759,6 +772,7 @@ namespace OpenCAD2D
                 {
                     for (int i = 0; i < handles.Count; i++)
                     {
+                        meter.ThrowIfCancelled();
                         DxfEntity before = s.Document.FindEntity(handles[i]);
                         change(s, (DxfCurve)before);
 
@@ -778,6 +792,11 @@ namespace OpenCAD2D
                 },
                 deferNotices: deferNotices
             );
+
+            if (!result.Succeeded)
+            {
+                meter.Token.ThrowIfCancellationRequested();
+            }
 
             if (result.Succeeded)
             {
@@ -1110,6 +1129,9 @@ namespace OpenCAD2D
             var gone = new List<string>();
             var changed = new List<PeditChain>();
 
+            // Each look for what joins goes over every chain: Esc is asked about before each.
+            using CadProgressMeter meter = c.LongWork("Joining polylines");
+
             foreach (PeditChain seed in chains)
             {
                 if (seed.Gone)
@@ -1121,6 +1143,7 @@ namespace OpenCAD2D
 
                 while (true)
                 {
+                    meter.ThrowIfCancelled();
                     PeditChain best = null;
                     bool bestAtEnd = false,
                         bestFromStart = false;
@@ -1215,6 +1238,7 @@ namespace OpenCAD2D
             {
                 foreach (PeditChain chain in changed)
                 {
+                    meter.ThrowIfCancelled();
                     PeditWrite(
                         (DxfCurve)s.Document.FindEntity(chain.Handle),
                         chain.Points,
@@ -1233,6 +1257,10 @@ namespace OpenCAD2D
             {
                 marks.Add(mark);
                 c.Write(added.ToString(CultureInfo.InvariantCulture) + " segments added to polyline");
+            }
+            else
+            {
+                meter.Token.ThrowIfCancellationRequested();
             }
         }
 

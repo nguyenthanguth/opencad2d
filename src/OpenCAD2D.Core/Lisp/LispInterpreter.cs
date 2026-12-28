@@ -541,6 +541,12 @@ namespace OpenCAD2D.Lisp
 
                 if (builtin.OneByOne != null)
                 {
+                    // command is run by its own name alone: (setq f command) (f) is refused (AutoCAD 2021, c56).
+                    if (!(head is LispSymbol own && own.Name == builtin.Name))
+                    {
+                        throw new LispException("cannot apply special form: " + builtin.Name);
+                    }
+
                     return CallOneByOne(builtin, call.Cdr);
                 }
 

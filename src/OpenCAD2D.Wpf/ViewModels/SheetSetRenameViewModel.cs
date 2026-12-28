@@ -217,6 +217,11 @@ namespace OpenCAD2D.Wpf
                 }
 
                 string target = DwgName(name);
+                if (_currentDrawing != null && !CadShareProbe.Shared.Answers(_folderPath))
+                {
+                    return CadShareProbe.Shared.NotAnswered(_folderPath);
+                }
+
                 if (
                     _currentDrawing != null
                     && !CadSheetSetDrawings.Same(Path.Combine(_folderPath, target), _currentDrawing)

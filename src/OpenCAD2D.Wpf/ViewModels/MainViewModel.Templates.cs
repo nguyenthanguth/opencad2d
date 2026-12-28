@@ -143,6 +143,14 @@ namespace OpenCAD2D.Wpf
         /// <returns>The document; null where the template could not be read.</returns>
         public CadDocument NewDrawingFrom(string template)
         {
+            string silent = CadShareProbe.Shared.Silence(template);
+
+            if (silent != null)
+            {
+                Say("Cannot read the template " + template + ": " + silent);
+                return null;
+            }
+
             CadDocument document = ReadUntitledDocument(template, NextDrawingName, out Exception failure);
 
             if (document == null)
@@ -217,7 +225,17 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            string file = CadTemplate.Find(named, _settings.EffectiveTemplateFolder);
+            string folder = _settings.EffectiveTemplateFolder;
+            string silent = CadShareProbe.Shared.Silence(CadPlotStyleFolder.IsFullPath(named) ? named : folder);
+
+            if (silent != null)
+            {
+                missing =
+                    "The default template " + named + " for QNEW is not read; the built-in template is used. " + silent;
+                return null;
+            }
+
+            string file = CadTemplate.Find(named, folder);
 
             if (file == null)
             {
@@ -284,6 +302,14 @@ namespace OpenCAD2D.Wpf
             }
 
             string folder = _settings.EffectiveTemplateFolder;
+            string silent = CadShareProbe.Shared.Silence(CadPlotStyleFolder.IsFullPath(typed) ? typed : folder);
+
+            if (silent != null)
+            {
+                c.Write(silent);
+                yield break;
+            }
+
             string file = CadTemplate.Find(typed, folder);
 
             if (file == null)

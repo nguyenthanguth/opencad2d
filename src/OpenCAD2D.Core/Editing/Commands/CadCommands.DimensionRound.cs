@@ -1955,7 +1955,8 @@ namespace OpenCAD2D
             bool arcLength = false,
             double over = 0.0,
             double? twoLines = null,
-            bool nearerThanMeasured = false
+            bool nearerThanMeasured = false,
+            GeoPoint2? turnsAbout = null
         )
         {
             wordsFirst = false;
@@ -2132,7 +2133,9 @@ namespace OpenCAD2D
             // on); 0.147 for text 0.18 high. Without the symbol they need none.
             double bothExtra = 0.0;
 
-            if (arcLength && !turned.HasValue && before > 0.0)
+            // Only words on the arc want it: an arc length of 19.63 with its words under it (DIMTAD 4) keeps them and both
+            // arrowheads between its extension lines, as AutoCAD 2021 draws it.
+            if (arcLength && onInside && !turned.HasValue && before > 0.0)
             {
                 double alongChord = levelInside ? LevelAlongChord(from + sweep / 2.0, width + before + 2.0 * gap) : 1.0;
                 bothExtra = 0.85 * height * alongChord * Math.Max(0.0, 1.0 - sweep / (Math.PI / 2.0));
@@ -2329,14 +2332,20 @@ namespace OpenCAD2D
                 // Put by hand with the arc moving with them: the arc runs through their point, and they stand on it there as
                 // in the middle of the arc, above it as they read for DIMTAD 1, on it for 0 with the arc broken about them.
                 double theta = Math.Atan2(placed.Value.Y - vertex.Y, placed.Value.X - vertex.X);
-                double tangent = Readable(theta + Math.PI / 2.0);
+                // An arc length's words turn about the centre of the arc measured, wherever its dimension's arc has its own.
+                GeoPoint2 about = turnsAbout ?? vertex;
+                double aside = Math.Atan2(placed.Value.Y - about.Y, placed.Value.X - about.X);
+                double tangent = Readable(aside + Math.PI / 2.0);
                 var up = new GeoVector2(-Math.Sin(tangent), Math.Cos(tangent));
                 // An arc length's words under DIMTAD 2 stand off its arc on the side away from the arc measured: outward where
                 // the dimension's arc is the further out, inward where it is nearer the centre. An angle's go by the points measured.
                 double upSide =
                     tad == 4 ? -1.0
-                    : tad == 2 && arcLength ? Sign(Dot(up, Heading(theta)) * (nearerThanMeasured ? -1.0 : 1.0))
-                    : tad == 2 ? Sign(Dot(up, away))
+                    : tad == 2 && arcLength ? Sign(Dot(up, Heading(aside)) * (nearerThanMeasured ? -1.0 : 1.0))
+                    : tad == 2
+                        ? Sign(
+                            Dot(up, Heading(theta)) * (!twoLines.HasValue && radius < near[0] - NearZero ? -1.0 : 1.0)
+                        )
                     : 1.0;
 
                 if (levelInside)
@@ -2399,6 +2408,16 @@ namespace OpenCAD2D
                 at = placed.Value;
                 double toward = Math.Atan2(at.Y - vertex.Y, at.X - vertex.X);
                 textAngle = Readable(toward + Math.PI / 2.0);
+
+                // Free words (DIMTMOVE 2) stand level where DIMTIH keeps them so, outside the arc too, as AutoCAD 2021 writes
+                // them after DIMTEDIT; else they turn about the vertex, an arc length's about the centre of the arc measured.
+                if (style.Dimtmove == 2 && !turned.HasValue)
+                {
+                    GeoPoint2 about = turnsAbout ?? vertex;
+                    textAngle = style.Dimtih
+                        ? 0.0
+                        : Readable(Math.Atan2(at.Y - about.Y, at.X - about.X) + Math.PI / 2.0);
+                }
 
                 if (style.Dimtmove == 1)
                 {
@@ -2564,10 +2583,12 @@ namespace OpenCAD2D
                 GeoVector2 beside = BesideExtension(
                     readable,
                     (Heading(to) - Heading(from)) * radius,
-                    // Under DIMTAD 2 from the vertex for an angle of two lines, from its points for one of three.
-                    twoLines.HasValue
-                        ? ray
-                        : unit,
+                        // Under DIMTAD 2 from the vertex for an angle of two lines, and for one of three by the point on the first
+                        // ray round the sweep, over either line: with that point 40 out and the arc at 30, away from it.
+                        twoLines.HasValue
+                            ? ray
+                        : radius < near[0] - NearZero ? -ray
+                        : ray,
                     tad,
                     false
                 );
@@ -2692,15 +2713,11 @@ namespace OpenCAD2D
                 var up = new GeoVector2(-Math.Sin(tangent), Math.Cos(tangent));
                 double upSide =
                     tad == 4 ? -1.0
-                    // For an angle's words by a ray, the side of the arc away from the point measured on that ray.
+                    // For an angle's words by either ray, the side of the arc away from the point measured on the first ray round
+                    // the sweep: a 3-point angle with that point 40 out and its arc at 30 stands them inside under DIMJUST 1 and 2.
                     : tad == 2 && !arcLength && side > 0.0 && (style.Dimjust == 1 || style.Dimjust == 2)
                         ? Sign(
-                            Dot(up, Heading(theta))
-                                * (
-                                    !twoLines.HasValue && radius < near[style.Dimjust == 1 ? 1 : 0] - NearZero
-                                        ? -1.0
-                                        : 1.0
-                                )
+                            Dot(up, Heading(theta)) * (!twoLines.HasValue && radius < near[0] - NearZero ? -1.0 : 1.0)
                         )
                     : tad == 2 ? Sign(Dot(up, away))
                     : 1.0;

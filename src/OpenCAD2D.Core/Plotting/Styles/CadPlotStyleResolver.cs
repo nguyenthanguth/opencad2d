@@ -146,10 +146,14 @@ namespace OpenCAD2D
             }
 
             string name = (styleSheet ?? string.Empty).Trim();
+            string warning = CadPlotStyleFolder.Silent(document, name);
             CadPlotStyleSheet sheet = name.Length == 0 ? null : CadPlotStyleFolder.LoadFor(document, name);
             CadPlotStyleTable legacy = CadPlotStyles.LegacyTable(name);
-            return new CadPlotStyleResolver(document, sheet, legacy);
+            return new CadPlotStyleResolver(document, sheet, legacy) { Warning = warning };
         }
+
+        /// <summary>Gets what to say where the table's server has not answered and another or none is used; null otherwise.</summary>
+        internal string Warning { get; private set; }
 
         /// <summary>Gets the table the plot reads; null where there is none, or it was not found and the colours go through the three legacy tables' rules.</summary>
         public CadPlotStyleSheet Sheet => _sheet;

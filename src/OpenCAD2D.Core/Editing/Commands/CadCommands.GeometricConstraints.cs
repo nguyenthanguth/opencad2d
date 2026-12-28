@@ -395,15 +395,8 @@ namespace OpenCAD2D
                 return false;
             }
 
-            // A segment and the arc segment beside it are taken where they touch already, as AutoCAD 2021 takes a rounded
-            // corner; where they do not, which way AutoCAD moves them is not worked out here.
+            // A segment and the arc segment beside it that touch already, a rounded corner, are taken as they stand.
             bool? beside = constraint.Kind == CadGeoKind.Tangent ? TangentBeside(work, constraint.Refs) : null;
-
-            if (beside == false)
-            {
-                c.Write(OverConstrains);
-                return false;
-            }
 
             string anchor = anchorOverride ?? (constraint.Refs.Count > 0 ? constraint.Refs[0].Handle : null);
 
@@ -523,10 +516,14 @@ namespace OpenCAD2D
                 return false;
             }
 
-            // Where the two touch already, the distance of the centre from the line is as large as it can be, which the
+            // Where two neighbours touch, or are moved to touch, the distance of the centre from the line is as large as it can be, which the
             // count of independent equations takes for a repeat: AutoCAD 2021 takes it.
+            // Two of equal radii brought to touch lie on each other, which the count takes for a repeat too: AutoCAD 2021 lays
+            // one circle of 20 on another.
             bool overConstrained =
-                beside != true
+                beside == null
+                && !LieOnEachOther(work, constraint)
+                && !(carried != null && SharedVertex(work, constraint.Refs) >= 0)
                 && (
                     allowPartialRank
                         ? result.Rank <= before.Rank
@@ -895,6 +892,11 @@ namespace OpenCAD2D
                 return null;
             }
 
+            if (constraint.Refs.Any(r => work.Shapes[r.Handle].Kind == CadShapeKind.Polyline))
+            {
+                return CarriedSegment(work, constraint);
+            }
+
             bool Fixed(CadRef r) =>
                 work.Set.Geometric.Any(g =>
                     g.Kind == CadGeoKind.Fix
@@ -985,13 +987,16 @@ namespace OpenCAD2D
                 dy = step * outY;
             }
             else if (
-                work.Set.Geometric.Any(g => g != constraint && g.Refs.Any(r => r.SameObject(mover)))
+                (
+                    moving.Kind == CadShapeKind.Arc
+                    || work.Set.Geometric.Any(g => g != constraint && g.Refs.Any(r => r.SameObject(mover)))
+                )
                 && (moving.Kind == CadShapeKind.Circle || moving.Kind == CadShapeKind.Arc)
                 && (held.Kind == CadShapeKind.Circle || held.Kind == CadShapeKind.Arc)
             )
             {
-                // A circle that touches others already is moved straight towards the one picked, or away from it. Without
-                // others the solver goes that way of itself.
+                // An arc, or a circle that touches others already, is moved straight towards the one picked, or away from it.
+                // A circle without others the solver takes that way of itself; an arc it would open or close instead.
                 double ox = moving.Values[0] - held.Values[0];
                 double oy = moving.Values[1] - held.Values[1];
                 double apart = Math.Sqrt(ox * ox + oy * oy);
@@ -1026,6 +1031,359 @@ namespace OpenCAD2D
             }
 
             return new KeyValuePair<string, CadShape>(mover.Handle, moving.WithValues(values));
+        }
+
+        // Whether a tangency brings the centres of two arcs or circles of one radius together, one then lying on the other.
+        private static bool LieOnEachOther(CadConstraints.Work work, CadGeoConstraint constraint)
+        {
+            if (constraint.Kind != CadGeoKind.Tangent || constraint.Side >= 0 || constraint.Refs.Count != 2)
+            {
+                return false;
+            }
+
+            CadShape a = work.Shapes[constraint.Refs[0].Handle].RoundOf(constraint.Refs[0]);
+            CadShape b = work.Shapes[constraint.Refs[1].Handle].RoundOf(constraint.Refs[1]);
+            return (a.Kind == CadShapeKind.Circle || a.Kind == CadShapeKind.Arc)
+                && (b.Kind == CadShapeKind.Circle || b.Kind == CadShapeKind.Arc)
+                && Math.Abs(a.Values[2] - b.Values[2]) <= 1E-9 * (a.Values[2] + b.Values[2])
+                && Math.Abs(a.Values[0] - b.Values[0]) + Math.Abs(a.Values[1] - b.Values[1]) > 1E-9 * a.Values[2];
+        }
+
+        // The vertex two segments of one polyline share; -1 where they are no neighbours, or meet at both their ends.
+        private static int SharedVertex(CadConstraints.Work work, IReadOnlyList<CadRef> refs)
+        {
+            if (refs.Count != 2 || !SameHandle(refs[0].Handle, refs[1].Handle))
+            {
+                return -1;
+            }
+
+            CadShape shape = work.Shapes[refs[0].Handle];
+
+            if (shape.Kind != CadShapeKind.Polyline)
+            {
+                return -1;
+            }
+
+            int a = refs[0].Segment;
+            int b = refs[1].Segment;
+            bool after = (a + 1) % shape.Vertices == b;
+            bool before = (b + 1) % shape.Vertices == a;
+            return after == before ? -1 : (after ? b : a);
+        }
+
+        // CarriedToTouch where a segment of a polyline is one of the two, as AutoCAD 2021 (60 cases). The second goes as it
+        // is, its two vertices alike: a line along its normal, an arc or a circle along the line of centres. Of neighbours the
+        // first keeps its line, or its centre, radius and far end, and the vertex they share goes to where they touch: a line
+        // from (140, 30) to (170, 30) after an arc of radius 31.25 about (108.75, 30) goes up to y = 61.25, the vertex to
+        // (108.75, 61.25). One that a constraint ties is left to the solver.
+        private static KeyValuePair<string, CadShape>? CarriedSegment(
+            CadConstraints.Work work,
+            CadGeoConstraint constraint
+        )
+        {
+            const double Near = 1E-9;
+
+            bool FixedWhole(CadRef r) =>
+                work.Set.Geometric.Any(g => g.Kind == CadGeoKind.Fix && !g.Refs[0].IsPoint && g.Refs[0].SameObject(r));
+
+            int place = !FixedWhole(constraint.Refs[1]) ? 1 : 0;
+            CadRef mover = constraint.Refs[place];
+            CadRef still = constraint.Refs[1 - place];
+            CadShape moving = work.Shapes[mover.Handle];
+            CadShape held = work.Shapes[still.Handle];
+
+            bool Taken(CadShape s) =>
+                s.Kind == CadShapeKind.Line
+                || s.Kind == CadShapeKind.Circle
+                || s.Kind == CadShapeKind.Arc
+                || s.Kind == CadShapeKind.Polyline;
+
+            if (mover.SameObject(still) || FixedWhole(mover) || !Taken(moving) || !Taken(held))
+            {
+                return null;
+            }
+
+            CadShape a = moving.RoundOf(mover);
+            CadShape b = held.RoundOf(still);
+            bool aRound = a.Kind == CadShapeKind.Circle || a.Kind == CadShapeKind.Arc;
+            bool bRound = b.Kind == CadShapeKind.Circle || b.Kind == CadShapeKind.Arc;
+            int shared = SharedVertex(work, constraint.Refs);
+            GeoPoint2 corner =
+                shared < 0 ? default : new GeoPoint2(moving.Values[2 * shared], moving.Values[2 * shared + 1]);
+
+            // A fix of a point at an end of a segment, by whichever object the point was picked.
+            bool PinnedAt(GeoPoint2 p) =>
+                work.Set.Geometric.Any(g =>
+                    IsPointFix(g)
+                    && CadConstraintShapes.PointOf(work.Shapes[g.Refs[0].Handle], g.Refs[0]) is GeoPoint2 at
+                    && at.DistanceTo(p) <= Near
+                );
+
+            // What a segment may carry and go: level, upright and a radius stay as they are.
+            bool Tied(CadRef r) =>
+                work.Set.Geometric.Any(g =>
+                    g != constraint
+                    && g.Kind != CadGeoKind.Horizontal
+                    && g.Kind != CadGeoKind.Vertical
+                    && g.Kind != CadGeoKind.Fix
+                    && g.Refs.Any(x => x.SameObject(r))
+                    && !(g.Kind == CadGeoKind.Tangent && g.Refs.All(x => IsRound(work, x)))
+                )
+                || work.Set.Dimensional.Any(d =>
+                    d.Kind != CadDimKind.Radius && d.Kind != CadDimKind.Diameter && d.Refs.Any(x => x.SameObject(r))
+                );
+
+            bool Ends(CadShape s, CadRef r, out GeoPoint2 from, out GeoPoint2 to)
+            {
+                from = to = default;
+
+                if (
+                    CadConstraintShapes.PointOf(s, r.Of(CadPart.Start)) is not GeoPoint2 p
+                    || CadConstraintShapes.PointOf(s, r.Of(CadPart.End)) is not GeoPoint2 q
+                )
+                {
+                    return false;
+                }
+
+                from = p;
+                to = q;
+                return true;
+            }
+
+            if (!(aRound || bRound) || Tied(mover) || (shared >= 0 && (Tied(still) || PinnedAt(corner))))
+            {
+                return null;
+            }
+
+            double dx = 0.0;
+            double dy = 0.0;
+            GeoPoint2 meet = corner;
+            GeoPoint2? pivot = null;
+
+            if (moving.Kind != CadShapeKind.Circle && Ends(moving, mover, out GeoPoint2 m0, out GeoPoint2 m1))
+            {
+                if (PinnedAt(m0) || PinnedAt(m1))
+                {
+                    // A line after an arc, its far end fixed, turns about that end; any other fixed one the solver moves.
+                    if (shared < 0 || aRound || !bRound)
+                    {
+                        return null;
+                    }
+
+                    pivot = m0.DistanceTo(corner) > m1.DistanceTo(corner) ? m0 : m1;
+                }
+            }
+
+            if (pivot is GeoPoint2 about)
+            {
+                double ox = about.X - b.Values[0];
+                double oy = about.Y - b.Values[1];
+                double apart = Math.Sqrt(ox * ox + oy * oy);
+
+                if (!(apart > b.Values[2] + Near))
+                {
+                    return null;
+                }
+
+                // Of the two lines from the point that touch the circle, the one whose touching point is nearer.
+                double toward = Math.Atan2(oy, ox);
+                double open = Math.Acos(b.Values[2] / apart);
+
+                GeoPoint2 At(double angle) =>
+                    new GeoPoint2(
+                        b.Values[0] + b.Values[2] * Math.Cos(angle),
+                        b.Values[1] + b.Values[2] * Math.Sin(angle)
+                    );
+
+                meet =
+                    At(toward + open).DistanceTo(corner) <= At(toward - open).DistanceTo(corner)
+                        ? At(toward + open)
+                        : At(toward - open);
+                GeoPoint2 from = mover.Segment == shared ? meet : about;
+                GeoPoint2 to = mover.Segment == shared ? about : meet;
+                constraint.Side =
+                    (to.X - from.X) * (b.Values[1] - from.Y) - (to.Y - from.Y) * (b.Values[0] - from.X) >= 0.0 ? 1 : -1;
+            }
+            else if (aRound && bRound)
+            {
+                double ox = a.Values[0] - b.Values[0];
+                double oy = a.Values[1] - b.Values[1];
+                double apart = Math.Sqrt(ox * ox + oy * oy);
+
+                if (!(apart > Near))
+                {
+                    return null;
+                }
+
+                double outside = a.Values[2] + b.Values[2];
+                double inside = Math.Abs(a.Values[2] - b.Values[2]);
+
+                // Where the two ways are as long, AutoCAD 2021 takes the one inside.
+                bool within = Math.Abs(apart - inside) <= Math.Abs(apart - outside) + Near * apart;
+                double wanted = within ? inside : outside;
+                constraint.Side =
+                    !within ? 1
+                    : (constraint.Refs[0] == mover ? a : b).Values[2] >= (constraint.Refs[0] == mover ? b : a).Values[2]
+                        ? -1
+                    : -2;
+                dx = ox * (wanted / apart - 1.0);
+                dy = oy * (wanted / apart - 1.0);
+
+                if (shared >= 0)
+                {
+                    // Of equal radii the two circles come to lie on each other, every point of them a touching point: the vertex
+                    // goes with the second arc.
+                    double way = !within || b.Values[2] >= a.Values[2] ? 1.0 : -1.0;
+                    meet =
+                        within && inside <= Near * outside
+                            ? new GeoPoint2(corner.X + dx, corner.Y + dy)
+                            : new GeoPoint2(
+                                b.Values[0] + way * b.Values[2] * ox / apart,
+                                b.Values[1] + way * b.Values[2] * oy / apart
+                            );
+                }
+            }
+            else
+            {
+                CadShape round = aRound ? a : b;
+
+                if (!Ends(aRound ? held : moving, aRound ? still : mover, out GeoPoint2 p, out GeoPoint2 q))
+                {
+                    return null;
+                }
+
+                double length = p.DistanceTo(q);
+
+                if (!(length > Near))
+                {
+                    return null;
+                }
+
+                double nx = -(q.Y - p.Y) / length;
+                double ny = (q.X - p.X) / length;
+                double cx = round.Values[0];
+                double cy = round.Values[1];
+                double radius = round.Values[2];
+                double across = nx * (cx - p.X) + ny * (cy - p.Y);
+
+                if (shared >= 0 && aRound)
+                {
+                    // The line stays: the arc touches it at the vertex they share, on the side its centre is nearer to.
+                    double side = nx * (cx - corner.X) + ny * (cy - corner.Y) >= -Near ? 1.0 : -1.0;
+                    constraint.Side = side > 0.0 ? 1 : -1;
+                    dx = corner.X + side * radius * nx - cx;
+                    dy = corner.Y + side * radius * ny - cy;
+                }
+                else
+                {
+                    double side =
+                        shared >= 0 ? (across > Near ? 1.0 : -1.0)
+                        : constraint.Side >= 0 ? 1.0
+                        : -1.0;
+                    constraint.Side = side > 0.0 ? 1 : -1;
+                    double step = (across - side * radius) * (aRound ? -1.0 : 1.0);
+                    dx = step * nx;
+                    dy = step * ny;
+
+                    if (shared >= 0)
+                    {
+                        meet = new GeoPoint2(cx - side * radius * nx, cy - side * radius * ny);
+                    }
+                }
+            }
+
+            double[] values = (double[])moving.Values.Clone();
+
+            if (moving.Kind == CadShapeKind.Polyline)
+            {
+                foreach (int vertex in new[] { mover.Segment, (mover.Segment + 1) % moving.Vertices })
+                {
+                    values[2 * vertex] += dx;
+                    values[2 * vertex + 1] += dy;
+                }
+            }
+            else
+            {
+                for (int i = 0; i < values.Length; i++)
+                {
+                    int axis = CadConstraintSolver.Axis(moving, i);
+
+                    if (axis >= 0)
+                    {
+                        values[i] += axis == 0 ? dx : dy;
+                    }
+                }
+            }
+
+            if (shared >= 0)
+            {
+                values[2 * shared] = meet.X;
+                values[2 * shared + 1] = meet.Y;
+
+                // Each arc of the two about its own centre, from its far end to the new vertex, turning the way it did.
+                if (
+                    !Bend(values, moving, mover.Segment, aRound, a, dx, dy)
+                    || !Bend(values, moving, still.Segment, bRound, b, 0.0, 0.0)
+                )
+                {
+                    return null;
+                }
+
+                if (!aRound)
+                {
+                    int far = mover.Segment == shared ? (shared + 1) % moving.Vertices : mover.Segment;
+                    var end = new GeoPoint2(values[2 * far], values[2 * far + 1]);
+                    GeoPoint2 from = mover.Segment == shared ? meet : end;
+                    GeoPoint2 to = mover.Segment == shared ? end : meet;
+                    constraint.Side =
+                        (to.X - from.X) * (b.Values[1] - from.Y) - (to.Y - from.Y) * (b.Values[0] - from.X) >= 0.0
+                            ? 1
+                            : -1;
+                }
+            }
+
+            return CadConstraintShapes.Differ(moving.Values, values)
+                ? new KeyValuePair<string, CadShape>(mover.Handle, moving.WithValues(values))
+                : null;
+        }
+
+        // The bulge of an arc segment whose ends have moved on its circle, the centre gone by (dx, dy); false where the arc
+        // would be gone, its ends met.
+        private static bool Bend(
+            double[] values,
+            CadShape shape,
+            int segment,
+            bool arc,
+            CadShape round,
+            double dx,
+            double dy
+        )
+        {
+            if (!arc)
+            {
+                return true;
+            }
+
+            int end = (segment + 1) % shape.Vertices;
+            int bulge = 2 * shape.Vertices + segment;
+            double cx = round.Values[0] + dx;
+            double cy = round.Values[1] + dy;
+            double way = Math.Sign(shape.Values[bulge]);
+            double turned =
+                way
+                * (
+                    Math.Atan2(values[2 * end + 1] - cy, values[2 * end] - cx)
+                    - Math.Atan2(values[2 * segment + 1] - cy, values[2 * segment] - cx)
+                );
+            turned -= 2.0 * Math.PI * Math.Floor(turned / (2.0 * Math.PI));
+
+            if (turned < 1E-9 || turned > 2.0 * Math.PI - 1E-9)
+            {
+                return false;
+            }
+
+            values[bulge] = way * Math.Tan(turned / 4.0);
+            return true;
         }
 
         /// <summary>What AutoCAD writes where a constraint is there already on the same objects or points.</summary>
@@ -1576,7 +1934,10 @@ namespace OpenCAD2D
 
                 if (!fits(work, second))
                 {
-                    c.Write("Invalid selection for " + name + ". " + rule);
+                    // After a straight first object GCTANGENT asks for a curve, as AutoCAD 2021 writes.
+                    string wanted =
+                        kind == CadGeoKind.Tangent && IsLine(work, first) ? "Select a circle, arc or ellipse." : rule;
+                    c.Write("Invalid selection for " + name + ". " + wanted);
                     continue;
                 }
 
@@ -1634,7 +1995,7 @@ namespace OpenCAD2D
                 CadGeoKind.Tangent,
                 "Tangent",
                 (w, r) => IsLine(w, r) || IsCenterable(w, r),
-                "Select a line, circle or arc.",
+                "Select a line, polyline segment, circle, arc or ellipse.",
                 (w, a, b) => IsLine(w, a) && IsLine(w, b) ? "Select a circle, arc or ellipse." : null
             );
 

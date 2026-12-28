@@ -795,6 +795,16 @@ namespace OpenCAD2D
         {
             replace.Value = true;
 
+            // A file on a share that does not answer is neither looked for nor written.
+            string silent = CadShareProbe.Shared.Silence(file);
+
+            if (silent != null)
+            {
+                c.Write("Cannot save " + file + ": " + silent);
+                replace.Value = false;
+                yield break;
+            }
+
             if (
                 !File.Exists(CadSettingsFile.LongIfNeeded(file))
                 || (expertSkips && ExpertAtLeast(c, 2))

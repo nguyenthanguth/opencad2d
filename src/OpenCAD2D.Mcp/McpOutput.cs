@@ -340,7 +340,8 @@ namespace OpenCAD2D.Mcp
                 CadLayouts.ScaleText(page.Scale),
                 page.Area.IsEmpty || page.IsBlank
                     ? null
-                    : new[] { page.Area.MinX, page.Area.MinY, page.Area.MaxX, page.Area.MaxY }
+                    : new[] { page.Area.MinX, page.Area.MinY, page.Area.MaxX, page.Area.MaxY },
+                page.Warning
             );
     }
 }

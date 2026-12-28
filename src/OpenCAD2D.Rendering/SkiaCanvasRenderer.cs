@@ -587,6 +587,7 @@ namespace OpenCAD2D.Wpf
             double perMillimetre = lineweightScale > 0.0 ? lineweightScale : sheetToCanvas.Scale;
             CadPlotStyleResolver resolver = CadPlotStyleResolver.Create(document, settings);
             resolver.Viewport = CadViewportLayerEditor.SheetViewport(space)?.Handle;
+            page.Warning = resolver.Warning;
             _plot = new PlotRules(
                 resolver,
                 settings.PlotLineweights

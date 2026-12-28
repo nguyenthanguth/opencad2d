@@ -46,7 +46,12 @@ namespace OpenCAD2D
 
             /// <summary>Whether what was read still stands: the file written at the same time, or, for a table that was no file (a built-in one, or none found), still no file at <paramref name="path"/>.</summary>
             internal bool IsCurrent(string path) =>
-                _path != null ? File.GetLastWriteTimeUtc(_path) == _stamp : path == null || !File.Exists(path);
+                _path != null
+                    ? !CadShareProbe.Shared.Answers(_path, CadShareProbe.CommandWait)
+                        || File.GetLastWriteTimeUtc(_path) == _stamp
+                    : path == null
+                        || !CadShareProbe.Shared.Answers(path, CadShareProbe.CommandWait)
+                        || !File.Exists(path);
         }
 
         /// <summary>What CPLOTSTYLE reads: ByColor in a drawing plotted by colour, else ByLayer, ByBlock or the name of the style the header points to.</summary>
@@ -138,7 +143,8 @@ namespace OpenCAD2D
                     return held.Styles;
                 }
 
-                bool exists = path != null && File.Exists(path);
+                bool exists =
+                    path != null && CadShareProbe.Shared.Answers(path, CadShareProbe.CommandWait) && File.Exists(path);
                 DateTime stamp = exists ? File.GetLastWriteTimeUtc(path) : default(DateTime);
                 CadPlotStyleSheet sheet = CadPlotStyleFolder.Load(folder, table);
                 IReadOnlyList<string> styles =

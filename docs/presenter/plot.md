@@ -195,7 +195,8 @@ name of the folder with or without its extension, and `?` lists those of the dra
 `.stb` may be of either kind, as AutoCAD 2021 takes it. A full path is taken too, with either slash and with or without
 the extension, and the layout keeps it as typed: the plot reads the file at that path, or, where there is none, the table
 of the folder that has the file's name. A table beside the drawing's file is taken as one of the folder is, by its name or
-by a path to nowhere with its name; a table of the folder of the same name comes first. A path to a file that is not there,
+by a path to nowhere with its name; a table of the folder of the same name comes first. `?` and the Plot dialog list it
+after the folder's, as AutoCAD 2021's `?` does. A path to a file that is not there,
 with a name neither has, says `not found.`, and so does a path in quotes or a relative one.
 
 The **Plot Style Table Editor** has three tabs. General: the file, its kind, the number of styles, its location, the

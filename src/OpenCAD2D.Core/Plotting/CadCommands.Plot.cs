@@ -1101,11 +1101,20 @@ namespace OpenCAD2D
             );
             settings.PlotWithPlotStyles = c.Input.IsNone ? settings.PlotWithPlotStyles : c.Input.Is("Yes");
 
+            string silent = CadShareProbe.Shared.Silence(c.Document.PlotStyleFolder);
+
+            if (silent != null)
+            {
+                c.Write(silent);
+            }
+
             while (true)
             {
-                // The tables of the document's folder of the kind its plot styles are: .ctb by colour, .stb by name.
-                IReadOnlyList<string> names = CadPlotStyleFolder.Names(
-                    c.Document.PlotStyleFolder,
+                // The tables of the document's folder of the kind its plot styles are: .ctb by colour, .stb by name, then
+                // those beside the drawing.
+                IReadOnlyList<string> names = StyleTablesListed(
+                    CadPlotStyleFolder.Names(c.Document.PlotStyleFolder, !c.Document.Database.PlotStyleMode),
+                    c.Document.DrawingFolder,
                     !c.Document.Database.PlotStyleMode
                 );
                 yield return CadPrompt
@@ -1163,6 +1172,32 @@ namespace OpenCAD2D
             settings.PlotLineweights = c.Input.IsNone ? settings.PlotLineweights : c.Input.Is("Yes");
         }
 
+        /// <summary>
+        /// The tables a list of plot style tables shows: those of the plot style folder, then those beside the drawing's file
+        /// that the folder has none of the name of (AutoCAD 2021, c56: <c>-PLOT</c>'s <c>?</c> writes <c>c56side.ctb</c>
+        /// after the folder's tables).
+        /// </summary>
+        /// <param name="folder">The names of the plot style folder.</param>
+        /// <param name="drawingFolder">The folder of the drawing's file; null for a drawing with none.</param>
+        /// <param name="named">True for named tables (.stb), false for colour-dependent ones (.ctb).</param>
+        internal static IReadOnlyList<string> StyleTablesListed(
+            IReadOnlyList<string> folder,
+            string drawingFolder,
+            bool named
+        )
+        {
+            // Names(null) would give the built-in tables.
+            if (string.IsNullOrEmpty(drawingFolder))
+            {
+                return folder;
+            }
+
+            var names = new List<string>(folder);
+            var listed = new HashSet<string>(folder, StringComparer.OrdinalIgnoreCase);
+            names.AddRange(CadPlotStyleFolder.Names(drawingFolder, named).Where(n => !listed.Contains(n)));
+            return names;
+        }
+
         // The table a typed name means; null for none. AutoCAD 2021: a name that ends in neither .ctb nor .stb takes the
         // extension of the drawing's kind, and one that does may be of either kind. A table of the folder is known by its
         // file's name, letters of either case the same, and kept as the folder spells it. A full path is kept as typed, and
@@ -1206,7 +1241,9 @@ namespace OpenCAD2D
                 return found;
             }
 
-            return found != null || File.Exists(file) ? file : null;
+            return found != null || (CadShareProbe.Shared.Answers(file, CadShareProbe.CommandWait) && File.Exists(file))
+                ? file
+                : null;
         }
 
         private static CadSpace SpaceNamed(CadDocument document, string name)

@@ -1245,8 +1245,53 @@ namespace OpenCAD2D
             }
 
             // Words along the line stay at the point given, past the rim too, until none of them is left over the line: on a
-            // radius of 24.55 words put 29.22 out stay, on one of 27.5 words put 33.89 out come back to 19.3.
-            return distance - half > radius ? center + unit * Math.Max(0.0, radius - room) : at;
+            // radius of 24.55 words put 29.22 out stay, on one of 27.5 words put 33.89 out come back to 19.3. Words on the line
+            // (DIMTAD 0) come back a gap further from the arrowhead than those off it.
+            double online = data.Dimtad == 0 ? Math.Abs(data.Dimgap) * scale : 0.0;
+
+            if (distance - half > radius)
+            {
+                return center + unit * Math.Max(0.0, radius - room - online);
+            }
+
+            return PastJog(jogged, data, radius, unit, at);
+        }
+
+        /// <summary>
+        /// Where words of a jogged radius put wholly short of the jog's end on the radius stand: as far past it as they stand
+        /// from the arrowhead, as AutoCAD 2021 puts them after DIMTEDIT and a grip of the words. "R40" on a radius of 40 with
+        /// its jog ending 21 out, put 16.5 out, stands 27.1 out under DIMTAD 1. Other points are returned as they are.
+        /// </summary>
+        private static GeoPoint2 PastJog(
+            DxfRadialDimensionLarge jogged,
+            DxfDimStyleTableRecord data,
+            double radius,
+            GeoVector2 unit,
+            GeoPoint2 at
+        )
+        {
+            GeoPoint2 center = P2(jogged.Center);
+            double scale = data.Dimscale > 0.0 ? data.Dimscale : 1.0;
+            double half = RoundWordsWidth(jogged, radius) / 2.0;
+            double room = (data.Dimasz + Math.Abs(data.Dimgap)) * scale + half;
+            double online = data.Dimtad == 0 ? Math.Abs(data.Dimgap) * scale : 0.0;
+            double distance = (at - center).Length;
+            CadCommands.JogFrame(
+                center,
+                radius,
+                unit,
+                P2(jogged.OverrideCenter),
+                P2(jogged.JogPoint),
+                data.Dimjogang,
+                out _,
+                out GeoPoint2 back,
+                out _
+            );
+            double end = (back.X - center.X) * unit.X + (back.Y - center.Y) * unit.Y;
+            double landing = end + room + online;
+            return end < radius && distance + half + Math.Abs(data.Dimgap) * scale < end && landing < radius
+                ? center + unit * landing
+                : at;
         }
 
         /// <summary>
@@ -1437,7 +1482,8 @@ namespace OpenCAD2D
             double from = Math.Atan2(first.Y - vertex.Y, first.X - vertex.X);
             double to = Math.Atan2(second.Y - vertex.Y, second.X - vertex.X);
             double around = Math.Atan2(at.Y - vertex.Y, at.X - vertex.X);
-            bool nearFirst = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, to);
+            // Words on the bisector are not nearer the first ray: the arc point goes a third of the way.
+            bool nearFirst = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, to) - 1E-9;
             double angle = from + CadGrips.Sweep(from, to) * (nearFirst ? 2.0 / 3.0 : 1.0 / 3.0);
             double distance = through ? (at - vertex).Length : radius;
             return new GeoPoint3(vertex.X + Math.Cos(angle) * distance, vertex.Y + Math.Sin(angle) * distance, arc.Z);
@@ -1449,7 +1495,7 @@ namespace OpenCAD2D
         /// 28.75 out and is a 36, where moved to 40 out it is a 164 standing there. The words a fit holds back from the rim
         /// (11.25 out for 15) or pushes out stand where they are held, their group 11 the point of the line they stand by.
         /// </summary>
-        private static void SettleRadial(DxfDimension dimension, GeoPoint2 at)
+        internal static void SettleRadial(DxfDimension dimension, GeoPoint2 at, bool keepPoint = false)
         {
             DxfDimStyleTableRecord data = ShownStyle(dimension);
 
@@ -1508,7 +1554,7 @@ namespace OpenCAD2D
             {
                 dimension.UsingDefaultTextPosition = true;
             }
-            else if (RecordedPoint(picture) is GeoPoint3 recorded)
+            else if (!keepPoint && RecordedPoint(picture) is GeoPoint3 recorded)
             {
                 dimension.TextPosition = recorded;
             }
