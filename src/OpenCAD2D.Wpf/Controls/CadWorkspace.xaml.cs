@@ -1039,7 +1039,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            _model.CommandText += text;
+            // A text a field refused is selected: what is typed takes its place.
+            _model.CommandText = _model.IsTypedRefused ? text : _model.CommandText + text;
 
             if (_model.IsCommandLineShown)
             {
@@ -1148,7 +1149,9 @@ namespace OpenCAD2D.Wpf
             // space at a prompt for text).
             if (_model.CommandText.Length > 0 && e.Key == Key.Back)
             {
-                _model.CommandText = _model.CommandText.Substring(0, _model.CommandText.Length - 1);
+                _model.CommandText = _model.IsTypedRefused
+                    ? string.Empty
+                    : _model.CommandText.Substring(0, _model.CommandText.Length - 1);
                 e.Handled = true;
             }
             else if (_model.CommandText.Length > 0 && e.Key == Key.Space && _model.PromptTakesSpaces)
@@ -2706,7 +2709,11 @@ namespace OpenCAD2D.Wpf
         {
             _model.SubmitCommand();
 
-            if (_model.CommandText.Length > 0)
+            if (_model.IsTypedRefused)
+            {
+                CommandBox.SelectAll();
+            }
+            else if (_model.CommandText.Length > 0)
             {
                 CommandBox.CaretIndex = CommandBox.Text.Length;
             }

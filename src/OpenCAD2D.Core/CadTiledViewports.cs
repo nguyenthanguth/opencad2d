@@ -332,8 +332,8 @@ namespace OpenCAD2D
         /// Four: Right and Four: Left of the whole drawing area, made as AutoCAD 2021's ribbon makes them (its macro
         /// <c>(ai_tiledvp 4 "_R")</c>): SIngle, 2 and 2 again, the current tile picked and the two beside it joined, 3 Horizontal on
         /// the half left, then the tile in the middle current. The Viewports dialog's Four: Right and Four: Left are not these
-        /// (<see cref="SplitAs(string, bool)"/>), AutoCAD's dialog not having been probed. The large tile is three quarters wide, the three others a quarter
-        /// each, a third high; the numbers the tiles get are those AutoCAD gives, whichever tile was current before. One undo step.
+        /// (<see cref="SplitAs(string, bool)"/>): the dialog's tiles lie as these do, its current one the top of the three. The
+        /// large tile is three quarters wide, the three others a quarter each, a third high; the numbers the tiles get are those AutoCAD gives, whichever tile was current before. One undo step.
         /// </summary>
         internal string FourWithLargeTile(bool largeOnLeft)
         {
@@ -1285,16 +1285,17 @@ namespace OpenCAD2D
                             return null;
                     }
                 default:
-                    // Four: Right and Four: Left of the dialog: the big half current, the other half in three, top first.
+                    // Four: Right and Four: Left of the dialog, as AutoCAD 2021's: a tile three quarters wide, three a quarter
+                    // wide and a third high on the side named, the top one of them current.
                     if (a == "RIGHT" || a == "LEFT")
                     {
-                        double x0 = a == "RIGHT" ? 0.0 : 0.5;
-                        double big = a == "RIGHT" ? 0.5 : 0.0;
+                        double x0 = a == "RIGHT" ? 0.75 : 0.0;
+                        double big = a == "RIGHT" ? 0.0 : 0.25;
                         return Rows(
-                            new[] { big, 0.0, big + 0.5, 1.0 },
-                            new[] { x0, 2 * Third, x0 + 0.5, 1.0 },
-                            new[] { x0, Third, x0 + 0.5, 2 * Third },
-                            new[] { x0, 0.0, x0 + 0.5, Third }
+                            new[] { x0, 2 * Third, x0 + 0.25, 1.0 },
+                            new[] { big, 0.0, big + 0.75, 1.0 },
+                            new[] { x0, 0.0, x0 + 0.25, Third },
+                            new[] { x0, Third, x0 + 0.25, 2 * Third }
                         );
                     }
 

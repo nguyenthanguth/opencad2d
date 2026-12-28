@@ -810,6 +810,9 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
+                // Changed, the text is no longer the one a field refused.
+                _refusedText = null;
+
                 // With the AutoComplete list open it follows what is typed at once; emptied, it closes.
                 if (_commandText.Length == 0)
                 {
@@ -2843,6 +2846,8 @@ namespace OpenCAD2D.Wpf
         {
             _bandAt = bandEnd;
             var cursor = new GeoPoint2(x, y);
+            _cursorAt = cursor;
+            DropRefused(cursor);
             GeoPoint2 shown = Ucs.ToUcs(cursor);
             DxfDatabase database = _current?.Document.Database;
 

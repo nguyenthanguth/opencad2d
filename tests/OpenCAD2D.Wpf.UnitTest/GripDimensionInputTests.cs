@@ -91,12 +91,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.False(model.IsDynamicInputFields);
                 Assert.False(model.IsDynamicInputLength);
                 Assert.False(model.IsDynamicInputAngle);
-                Assert.Equal(new[] { "Length 150.00", "Length change 50.00" }, Shown(model));
+                Assert.Equal(new[] { "Length change 50.00", "Length 150.00" }, Shown(model));
 
                 // To (100, 100): 141.42 long, which is 41.42 longer.
                 Cursor(model, 100, 100);
 
-                Assert.Equal(new[] { "Length 141.42", "Length change 41.42" }, Shown(model));
+                Assert.Equal(new[] { "Length change 41.42", "Length 141.42" }, Shown(model));
             }
         }
 
@@ -109,15 +109,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Stretch(model, h.Line, 1);
                 Cursor(model, 100, 100);
 
-                // 1, the start: the first two.
+                // 1, the start: the change in length, where a number goes first, and the length (W1).
                 Assert.Equal(2, model.GripDimensionFields.Count);
 
                 model.Session.Remembered["dyndivis"] = 0;
-                Assert.Equal(new[] { "Length 141.42" }, Shown(model));
+                Assert.Equal(new[] { "Length change 41.42" }, Shown(model));
 
                 model.Session.Remembered["dyndivis"] = 2;
                 Assert.Equal(
-                    new[] { "Length 141.42", "Length change 41.42", "Angle 45.0°", "Angle change 45.0°" },
+                    new[] { "Length 141.42", "Angle 45.0°", "Angle change 45.0°", "Length change 41.42" },
                     Shown(model)
                 );
             }
@@ -137,7 +137,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(new[] { "Angle 45.0°" }, Shown(model));
 
                 model.Session.Remembered["dyndigrip"] = 8 + 2;
-                Assert.Equal(new[] { "Length change 41.42", "Angle change 45.0°" }, Shown(model));
+                Assert.Equal(new[] { "Angle change 45.0°", "Length change 41.42" }, Shown(model));
 
                 // 0 names none, and 16 (an arc's radius) none a line has: the length and the angle from the grip, as before.
                 foreach (int bits in new[] { 0, 16 })
@@ -166,7 +166,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Stretch(model, h.Line, 1);
                 Cursor(model, 100, 100);
 
-                Assert.Equal(new[] { "Length change 41.42", "Angle 45.0°" }, Shown(model));
+                Assert.Equal(new[] { "Angle 45.0°", "Length change 41.42" }, Shown(model));
             }
         }
 
@@ -178,13 +178,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                 MainViewModel model = Drawing(folder, out Handles h);
                 Stretch(model, h.Line, 1);
                 Cursor(model, 150, 0);
+                // AutoCAD 2021 (W1): with two shown they are the field Tab has reached and the next one.
+                Assert.Equal(new[] { "Length change 50.00", "Length 150.00" }, Shown(model));
                 Assert.Equal(new[] { true, false }, model.GripDimensionFields.Select(f => f.IsActive).ToArray());
 
                 Assert.True(model.TabDynamicInput());
-                Assert.Equal(new[] { false, true }, model.GripDimensionFields.Select(f => f.IsActive).ToArray());
+                Assert.Equal(new[] { "Length 150.00", "Angle 0.0°" }, Shown(model));
+                Assert.Equal(new[] { true, false }, model.GripDimensionFields.Select(f => f.IsActive).ToArray());
 
                 Assert.True(model.TabDynamicInput());
-                Assert.Equal(new[] { true, false }, model.GripDimensionFields.Select(f => f.IsActive).ToArray());
+                Assert.Equal(new[] { "Angle 0.0°", "Angle change 0.0°" }, Shown(model));
 
                 // All four fields: Tab runs through them and back to the first.
                 model.Session.Remembered["dyndivis"] = 2;
@@ -196,7 +199,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.True(model.TabDynamicInput());
                 }
 
-                Assert.Equal(new[] { "Length", "Length change", "Angle", "Angle change", "Length" }, seen);
+                Assert.Equal(new[] { "Angle", "Angle change", "Length change", "Length", "Angle" }, seen);
             }
         }
 
@@ -221,11 +224,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(
                     new[]
                     {
-                        "Length 141.42",
                         "Length change 41.42",
+                        "Length 141.42",
                         "Angle 45.0°",
                         "Angle change 45.0°",
-                        "Length 141.42",
+                        "Length change 41.42",
                     },
                     seen
                 );
@@ -240,13 +243,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                 MainViewModel model = Drawing(folder, out Handles h);
                 Stretch(model, h.Line, 1);
                 Cursor(model, 50, 50);
+                model.Session.Remembered["dyndivis"] = 2;
 
+                // Tab from the change in length, where a number goes first, to the length.
+                Assert.True(model.TabDynamicInput());
                 model.CommandText = "200";
 
                 DynamicInputDimensionViewModel length = model.GripDimensionFields[0];
                 Assert.Equal("200", length.Text);
                 Assert.True(length.IsLocked);
-                Assert.Equal("Length change 100.00", Shown(model)[1]);
+                Assert.Equal("Length change 100.00", Shown(model)[3]);
 
                 GeoPoint2 held = model.HoldDynamicInput(new GeoPoint2(50, 50)).Value;
                 Assert.Equal(200.0 / Math.Sqrt(2.0), held.X, 6);
@@ -272,14 +278,14 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Stretch(model, h.Line, 1);
                 Cursor(model, 400, -300);
 
-                // 150 locked as the length, the change in length passed over, 90 typed as the angle.
+                // Tab to the length, 150 locked there, 90 typed as the angle, which Tab reaches next.
+                Assert.True(model.TabDynamicInput());
                 model.CommandText = "150";
                 Assert.True(model.TabDynamicInput());
                 Assert.True(model.GripDimensionFields[0].IsLocked);
                 Assert.Equal("150", model.GripDimensionFields[0].Text);
-                Assert.True(model.TabDynamicInput());
                 model.CommandText = "90";
-                Assert.Equal("Angle 90°", Shown(model)[2]);
+                Assert.Equal("Angle 90°", Shown(model)[1]);
 
                 model.SubmitCommand();
 
@@ -298,8 +304,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                 MainViewModel model = Drawing(folder, out Handles h);
                 Stretch(model, h.Line, 1);
                 Cursor(model, 160, 0);
-                Assert.True(model.TabDynamicInput());
-
                 model.CommandText = "-30";
                 model.SubmitCommand();
 
@@ -355,19 +359,32 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (var folder = new TestFolder())
             {
                 MainViewModel model = Drawing(folder, out Handles h);
+                model.Session.Remembered["dyndivis"] = 2;
                 Stretch(model, h.Open, 1);
 
                 // The vertex (100, 100) taken to (120, 100): 120 from (0, 100), and 53.85 from (100, 150).
                 Cursor(model, 120, 100);
 
-                Assert.Equal(new[] { "Length (before) 120.00", "Length (after) 53.85" }, Shown(model));
+                // AutoCAD 2021 (W1): each segment's length, change in angle and change in length; no angle of its own.
+                Assert.Equal(
+                    new[]
+                    {
+                        "Length (before) 120.00",
+                        "Angle change (before) 0.0°",
+                        "Length change (before) 20.00",
+                        "Length (after) 53.85",
+                        "Angle change (after) 21.8°",
+                        "Length change (after) 3.85",
+                    },
+                    Shown(model)
+                );
 
                 // The first vertex (0, 100) taken to (0, 130): one segment, from (100, 100), 104.40 long.
                 model.Escape();
                 Stretch(model, h.Open, 0);
                 Cursor(model, 0, 130);
 
-                Assert.Equal(new[] { "Length 104.40", "Length change 4.40" }, Shown(model));
+                Assert.Equal(new[] { "Length 104.40", "Angle change -16.7°", "Length change 4.40" }, Shown(model));
 
                 // A number typed for the segment of an end holds that end the length from the vertex next to it.
                 model.CommandText = "50";
@@ -390,6 +407,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 // 100 for the segment from (0, 100) and 50 for the one to (100, 150): (100, 100) and (60, 180) are both.
                 model.CommandText = "100";
+                Assert.True(model.TabDynamicInput());
+                Assert.True(model.TabDynamicInput());
                 Assert.True(model.TabDynamicInput());
                 model.CommandText = "50";
                 model.SubmitCommand();
@@ -434,7 +453,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Stretch(model, h.Circle, 1);
                 Cursor(model, 330, 0);
 
-                Assert.Equal(new[] { "Radius 30.00" }, Shown(model));
+                Assert.Equal(new[] { "Radius 30.00", "Radius change 10.00" }, Shown(model));
 
                 model.CommandText = "45";
                 model.SubmitCommand();
@@ -547,17 +566,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                 MainViewModel model = Drawing(folder, out Handles h);
                 Stretch(model, h.Line, 1);
                 Cursor(model, 160, 0);
-                Assert.True(model.TabDynamicInput());
 
                 // The line is 100 long: -150 would make it -50.
                 model.CommandText = "-150";
-                Assert.False(model.GripDimensionFields[1].IsLocked);
+                Assert.False(model.GripDimensionFields[0].IsLocked);
                 Assert.True(model.TabDynamicInput());
 
                 Assert.Equal("-150", model.CommandText);
                 Assert.Equal("Value must be positive and nonzero.", model.Session.History.Last());
-                Assert.True(model.GripDimensionFields[1].IsActive);
-                Assert.False(model.GripDimensionFields[1].IsLocked);
+                Assert.True(model.GripDimensionFields[0].IsActive);
+                Assert.False(model.GripDimensionFields[0].IsLocked);
                 Assert.False(model.HoldDynamicInput(new GeoPoint2(160, 0)).HasValue);
 
                 model.SubmitCommand();
@@ -576,7 +594,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                 MainViewModel model = Drawing(folder, out Handles h);
                 Stretch(model, h.Line, 1);
                 Cursor(model, 160, 0);
-                Assert.True(model.TabDynamicInput());
 
                 // The line is 100 long: -150 would make it -50. Enter says so and leaves the text in the field.
                 model.CommandText = "-150";
@@ -585,8 +602,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(model.IsCommandRunning);
                 Assert.Equal("Value must be positive and nonzero.", model.Session.History.Last());
                 Assert.Equal("-150", model.CommandText);
-                Assert.True(model.GripDimensionFields[1].IsActive);
-                Assert.Equal("-150", model.GripDimensionFields[1].Text);
+                Assert.True(model.GripDimensionFields[0].IsActive);
+                Assert.Equal("-150", model.GripDimensionFields[0].Text);
 
                 // Corrected, it is taken: 100 and 20 more is 120.
                 model.CommandText = "20";
@@ -602,7 +619,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 MainViewModel model = Drawing(folder, out Handles h);
                 Stretch(model, h.Open, 1);
                 Cursor(model, 110, 95);
+                model.Session.Remembered["dyndivis"] = 2;
                 model.CommandText = "10";
+                Assert.True(model.TabDynamicInput());
+                Assert.True(model.TabDynamicInput());
                 Assert.True(model.TabDynamicInput());
                 model.CommandText = "10";
                 model.SubmitCommand();
@@ -611,8 +631,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal("*Invalid*", model.Session.History.Last());
                 Assert.Equal("10", model.CommandText);
                 Assert.True(model.GripDimensionFields[0].IsLocked);
-                Assert.True(model.GripDimensionFields[1].IsActive);
-                Assert.Equal("10", model.GripDimensionFields[1].Text);
+                Assert.True(model.GripDimensionFields[3].IsActive);
+                Assert.Equal("10", model.GripDimensionFields[3].Text);
             }
         }
 
@@ -621,30 +641,34 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             using (var folder = new TestFolder())
             {
-                // A vertex of (0, 100)-(100, 100)-(100, 150): the lengths and the angles of the two segments, four fields.
+                // A vertex of (0, 100)-(100, 100)-(100, 150): the lengths and the changes in angle of the two segments, four fields.
                 MainViewModel model = Drawing(folder, out Handles h);
                 model.Session.Remembered["dyndivis"] = 2;
-                model.Session.Remembered["dyndigrip"] = 5;
+                model.Session.Remembered["dyndigrip"] = 9;
                 Stretch(model, h.Open, 1);
                 Cursor(model, 110, 95);
 
+                // The fields go: length and change in angle before the vertex, then after it.
                 model.CommandText = "100";
+                Assert.True(model.TabDynamicInput());
                 Assert.True(model.TabDynamicInput());
                 model.CommandText = "60";
                 Assert.True(model.TabDynamicInput());
+                Assert.True(model.TabDynamicInput());
+                Assert.True(model.TabDynamicInput());
                 Assert.True(model.GripDimensionFields[0].IsLocked);
-                Assert.True(model.GripDimensionFields[1].IsLocked);
+                Assert.True(model.GripDimensionFields[2].IsLocked);
 
-                // 0 typed for the angle of the segment before: it holds, so the oldest lock, the length 100, lets go.
+                // 0 typed for the change in angle of the segment before: it holds, so the oldest lock, the length 100, lets go.
                 model.CommandText = "0";
                 Assert.False(model.GripDimensionFields[0].IsLocked);
-                Assert.True(model.GripDimensionFields[1].IsLocked);
                 Assert.True(model.GripDimensionFields[2].IsLocked);
+                Assert.True(model.GripDimensionFields[1].IsLocked);
                 Assert.True(model.TabDynamicInput());
 
                 Assert.False(model.GripDimensionFields[0].IsLocked);
-                Assert.True(model.GripDimensionFields[1].IsLocked);
                 Assert.True(model.GripDimensionFields[2].IsLocked);
+                Assert.True(model.GripDimensionFields[1].IsLocked);
                 double along = 100.0 + Math.Sqrt(1100.0);
                 Assert.Equal(along.ToString("0.00"), model.GripDimensionFields[0].Text);
                 GeoPoint2 held = model.HoldDynamicInput(new GeoPoint2(110, 95)).Value;
@@ -670,19 +694,22 @@ namespace OpenCAD2D.Wpf.UnitTest
                 // nothing, so the two lengths hold the grip and both stay shown locked, the angle not.
                 MainViewModel model = Drawing(folder, out Handles h);
                 model.Session.Remembered["dyndivis"] = 2;
-                model.Session.Remembered["dyndigrip"] = 5;
+                model.Session.Remembered["dyndigrip"] = 9;
                 Stretch(model, h.Open, 1);
                 Cursor(model, 110, 95);
                 model.CommandText = "100";
                 Assert.True(model.TabDynamicInput());
+                Assert.True(model.TabDynamicInput());
                 model.CommandText = "60";
+                Assert.True(model.TabDynamicInput());
+                Assert.True(model.TabDynamicInput());
                 Assert.True(model.TabDynamicInput());
 
                 model.CommandText = "90";
 
                 Assert.True(model.GripDimensionFields[0].IsLocked);
-                Assert.True(model.GripDimensionFields[1].IsLocked);
-                Assert.False(model.GripDimensionFields[2].IsLocked);
+                Assert.True(model.GripDimensionFields[2].IsLocked);
+                Assert.False(model.GripDimensionFields[1].IsLocked);
                 Assert.Equal("100", model.GripDimensionFields[0].Text);
                 GeoPoint2 held = model.HoldDynamicInput(new GeoPoint2(110, 95)).Value;
                 Assert.Equal(100.0, (held - new GeoPoint2(0, 100)).Length, 6);
@@ -691,7 +718,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void AnEnterRefusedInTheCommandBox_LeavesTheCaretAtTheEndOfTheTextKept()
+        public void AnEnterRefusedInTheCommandBox_LeavesTheTextKeptSelected()
         {
             OnSta(() =>
             {
@@ -703,11 +730,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                     {
                         Stretch(model, h.Line, 1);
                         Cursor(model, 160, 0);
-                        Assert.True(model.TabDynamicInput());
                         TextBox box = workspace.CommandBox;
                         Keyboard.Focus(box);
 
-                        // -150 would leave the line 100 long no length: refused, the text kept, the caret after it.
+                        // -150 would leave the line 100 long no length: refused, the text kept and selected, as AutoCAD 2021 leaves it (W1).
                         model.CommandText = "-150";
                         box.CaretIndex = box.Text.Length;
                         box.RaiseEvent(
@@ -720,7 +746,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         Assert.True(model.IsCommandRunning);
                         Assert.Equal("-150", model.CommandText);
                         Assert.Equal("-150", box.Text);
-                        Assert.Equal(4, box.CaretIndex);
+                        Assert.Equal("-150", box.SelectedText);
                         workspace.DrawingCanvas.Dispose();
                     }
                 }
@@ -736,18 +762,25 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Stretch(model, h.Line, 1);
                 Cursor(model, 160, 0);
 
+                // AutoCAD 2021 (W1): a change typed while the length is locked is added to it, 150 and 60 more, and both
+                // fields of the length show the lock.
+                model.Session.Remembered["dyndivis"] = 2;
+                Assert.True(model.TabDynamicInput());
                 model.CommandText = "150";
+                Assert.True(model.TabDynamicInput());
+                Assert.True(model.TabDynamicInput());
                 Assert.True(model.TabDynamicInput());
                 model.CommandText = "60";
                 Assert.True(model.TabDynamicInput());
 
-                Assert.False(model.GripDimensionFields[0].IsLocked);
-                Assert.True(model.GripDimensionFields[1].IsLocked);
+                Assert.True(model.GripDimensionFields[0].IsLocked);
+                Assert.True(model.GripDimensionFields[3].IsLocked);
+                Assert.Equal("110", model.GripDimensionFields[3].Text);
 
                 model.Enter();
 
                 Assert.False(model.IsCommandRunning);
-                Assert.Equal(160.0, LineOf(model, h.Line).EndPoint.X, 6);
+                Assert.Equal(210.0, LineOf(model, h.Line).EndPoint.X, 6);
             }
         }
 
@@ -761,12 +794,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Cursor(model, 110, 95);
 
                 // 100 locked for the segment before the vertex; then 0 typed for the one after it, which holds nothing.
+                model.Session.Remembered["dyndivis"] = 2;
                 model.CommandText = "100";
+                Assert.True(model.TabDynamicInput());
+                Assert.True(model.TabDynamicInput());
                 Assert.True(model.TabDynamicInput());
                 model.CommandText = "0";
 
                 Assert.True(model.GripDimensionFields[0].IsLocked);
-                Assert.False(model.GripDimensionFields[1].IsLocked);
+                Assert.False(model.GripDimensionFields[3].IsLocked);
                 GeoPoint2 held = model.HoldDynamicInput(new GeoPoint2(110, 95)).Value;
                 Assert.Equal(100.0, (held - new GeoPoint2(0, 100)).Length, 6);
             }
@@ -781,6 +817,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Stretch(model, h.Open, 1);
                 Cursor(model, 110, 95);
                 model.CommandText = "10";
+                Assert.True(model.TabDynamicInput());
+                Assert.True(model.TabDynamicInput());
                 Assert.True(model.TabDynamicInput());
                 model.CommandText = "10";
                 model.SubmitCommand();
@@ -877,7 +915,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 Assert.Same(rows, model.GripDimensionFields);
                 Assert.Same(length, model.GripDimensionFields[0]);
-                Assert.Equal("141.42", length.Text);
+                Assert.Equal("41.42", length.Text);
                 Assert.Equal(new[] { "Text" }, changed.ToArray());
 
                 // A different set of fields is a new list.

@@ -642,7 +642,8 @@ namespace OpenCAD2D
         /// <summary>
         /// The points the acquired points give: on an extension, a parallel or a tracking line within the aperture of the
         /// cursor (<paramref name="tracked"/>), and where two of these lines cross within it (<paramref name="near"/>), the
-        /// polar lines from the base point among them while POLAR is on.
+        /// polar lines from the base point among them while POLAR is on. Where ortho holds the cursor, AutoCAD 2021 gives the
+        /// crossing of an extension with the axis ortho takes towards the point acquired, and nothing for a parallel.
         /// </summary>
         private void AddTracking(
             GeoPoint2 cursor,
@@ -660,6 +661,8 @@ namespace OpenCAD2D
             var paths = new List<TrackPath>();
             // ORTHO taken on by a held key puts POLAR aside, as ORTHO switched on does.
             bool polar = Polar && !(FlipsOrtho && !Ortho) && PolarAngle > 0.0 && !double.IsInfinity(PolarAngle);
+            // With POLAR on as well AutoCAD 2021 ignores ortho.
+            bool ortho = HoldsOrtho && !polar && basePoint.HasValue;
             double increment = polar ? PolarAngle : Math.PI / 2.0;
             int lines = TrackingLineCount(increment);
 
@@ -680,7 +683,7 @@ namespace OpenCAD2D
                 if (acquired.Direction.HasValue)
                 {
                     // A line acquired for Parallel: the endless line through the base point along it, as two rays.
-                    if (basePoint.HasValue && Has(CadSnapModes.Parallel))
+                    if (basePoint.HasValue && Has(CadSnapModes.Parallel) && !ortho)
                     {
                         paths.Add(
                             new TrackPath(
@@ -749,7 +752,7 @@ namespace OpenCAD2D
             // With POLAR on as well AutoCAD 2021 ignores ortho (probe S7), so the lines are those of polar tracking.
             TrackPath orthoAxis = null;
 
-            if (HoldsOrtho && !polar && basePoint.HasValue && Tracking)
+            if (ortho && Tracking)
             {
                 GeoPoint2 from = _ucs.ToUcs(basePoint.Value);
                 GeoVector2 way = OrthoHeld(from, _ucs.ToUcs(cursor)) - from;
@@ -785,6 +788,24 @@ namespace OpenCAD2D
 
                 close.Add(path);
                 reaches.Add(reach);
+
+                if (ortho && path.Kind == CadSnapKind.Extension)
+                {
+                    if (along > Tolerance.EqualPoint && OrthoCrossing(basePoint.Value, path, out GeoPoint2 crossed))
+                    {
+                        tracked.Add(
+                            new Candidate(
+                                CadSnapKind.Extension,
+                                crossed,
+                                path.Handle,
+                                reach,
+                                new[] { new[] { path.From, crossed }, new[] { basePoint.Value, crossed } }
+                            )
+                        );
+                    }
+
+                    continue;
+                }
 
                 // Under ortho a tracking line gives only its crossing with the axis, below.
                 if (
@@ -885,6 +906,42 @@ namespace OpenCAD2D
                     );
                 }
             }
+        }
+
+        /// <summary>
+        /// Where the line of an extension crosses the axis through the base point that ortho takes towards the point the
+        /// extension runs from, behind that point as well; false where the two run alongside.
+        /// </summary>
+        private bool OrthoCrossing(GeoPoint2 basePoint, TrackPath extension, out GeoPoint2 point)
+        {
+            point = extension.From;
+            GeoPoint2 from = _ucs.ToUcs(basePoint);
+            GeoVector2 way = OrthoHeld(from, _ucs.ToUcs(extension.From)) - from;
+
+            if (way.Length <= Tolerance.EqualVector)
+            {
+                return false;
+            }
+
+            GeoVector2 axis = _ucs.ToWorld(new GeoVector2(way.X / way.Length, way.Y / way.Length));
+
+            // The axes of the world come from a turn and back, a hair off them: made exact for the point.
+            if (_ucs.IsWorld && !IsTurned() && !Isoplane.HasValue)
+            {
+                axis = Squared(axis);
+            }
+
+            GeoVector2 along = extension.Direction;
+            double denominator = axis.X * along.Y - axis.Y * along.X;
+
+            if (Math.Abs(denominator) <= Tolerance.EqualVector)
+            {
+                return false;
+            }
+
+            GeoVector2 q = extension.From - basePoint;
+            point = basePoint + axis * ((q.X * along.Y - q.Y * along.X) / denominator);
+            return true;
         }
 
         /// <summary>Where two lines run on from their points meet: false where they are alongside, start at one point, or meet behind either start.</summary>

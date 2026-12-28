@@ -267,20 +267,22 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheDialogsFourRightAndLeft_AreAsTheyWere_TheLargeHalfCurrentAndTheOtherHalfInThree()
+        public void TheDialogsFourRight_HasTheLargeTileOnTheLeft_TheTopOfTheThreeCurrent()
         {
             CadDocument document = Plan();
             Start(document, "-VPORTS", "2", "H");
 
             Assert.Null(document.TiledViewports.SplitAs("Four: Right", true));
 
+            // AutoCAD 2021's dialog (W1): the large tile three quarters wide on the left, the current one the top of the
+            // three on the right.
             Assert.Equal(
                 new[]
                 {
-                    "2 0.5000,0.0000 1.0000,1.0000",
-                    "3 0.0000,0.6667 0.5000,1.0000",
-                    "4 0.0000,0.3333 0.5000,0.6667",
-                    "5 0.0000,0.0000 0.5000,0.3333",
+                    "2 0.7500,0.6667 1.0000,1.0000",
+                    "3 0.0000,0.0000 0.7500,1.0000",
+                    "4 0.7500,0.0000 1.0000,0.3333",
+                    "5 0.7500,0.3333 1.0000,0.6667",
                 },
                 Listed(document)
             );

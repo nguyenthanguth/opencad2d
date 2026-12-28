@@ -1698,8 +1698,10 @@ AutoCAD gives (5, 2, 4, 3 from one viewport). The first prompt of -VPORTS takes 
 the View tab's list can start them as `-VPORTS 4Right` and `-VPORTS 4Left`, the whole display re-tiled in one undo step, which
 Redo brings back with the middle tile current. Each item of that list runs `-VPORTS SI` first, as the macro does (so Two: Vertical
 from Four: Equal gives two tiles), the two one undo step; typed -VPORTS 2, 3 and 4 split the current viewport, as AutoCAD's
-command does. The Viewports dialog's Four: Right and Four: Left are as they were (the large half current, the other half in
-three), which awaits a check in AutoCAD's own dialog: its code is separate from the macro's. SIngle keeps the
+command does. The Viewports dialog's Four: Right and Four: Left are laid out as the macro's, as AutoCAD 2021's dialog lays them: the large
+tile three quarters wide (Right: on the left), the three others on the side named, the top one of them current. The dialog's
+preview starts at the top left tile of a configuration, which Change view to then sets, whichever tile OK leaves current:
+Three: Right leaves the large tile on the right current and gives the view chosen first to the top left one. SIngle keeps the
 current viewport alone (nothing where it is alone already); Save asks `Enter name for new viewport configuration or [?]:`
 and, for a name in use, `Viewport configuration "A" already exists.  Replace it? <N>`; Restore asks `Enter name of viewport
 configuration to restore or [?]:` and says `Cannot find viewport configuration "NOPE".` before asking again; Delete takes
@@ -6563,7 +6565,8 @@ so with END, an aperture of 1.3 and a line from (0, 0) to (100, 0), 60,1 is (100
 the line `No Endpoint found for specified point.` is written (`Midpoint`, `Center`, `Quadrant`, `Node`, `Insert`, `Perpendicular`,
 `Intersection`, and no name for NEArest, TANgent, GCEnter, APParent, EXTension and PARallel: `No found for specified point.`),
 then the words of the prompt, `Invalid point.` or `Point or option keyword required.`, or `*Invalid selection*` and the options
-at "Select objects:" and at a prompt for one object, and the prompt is asked again, the override spent. The corner of a window
+at "Select objects:" and at a prompt for one object, and the prompt is asked again, the override spent. A click for a point
+on nothing is refused the same way, as AutoCAD 2021's window refuses it. The corner of a window
 and the point of a fence or a polygon are snapped the same way, typed or clicked (a click that starts or ends the implied
 window takes the snap `END` or the menu chose); where nothing is found there the words are `Invalid window specification.`
 (the first corner asked again, the opposite corner of the implied window asked as it was) or `Invalid response.` (the same
