@@ -72,6 +72,11 @@ namespace OpenCAD2D.DatabaseServices
                     throw new Exception(ErrorStatus.NotThatKindOfClass);
                 }
 
+                if (value.IsErased)
+                {
+                    throw new Exception(ErrorStatus.WasErased);
+                }
+
                 Change<DxfEntity>(e => e.Layer = record.Name);
                 Set |= Given.Layer;
             }

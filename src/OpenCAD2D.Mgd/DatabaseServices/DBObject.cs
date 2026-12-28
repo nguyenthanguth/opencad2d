@@ -33,7 +33,7 @@ namespace OpenCAD2D.DatabaseServices
         public ObjectId ObjectId => Home == null ? ObjectId.Null : new ObjectId(Home, Number);
 
         /// <summary>Gets <see cref="ObjectId"/>.</summary>
-        public ObjectId Id => ObjectId;
+        public virtual ObjectId Id => ObjectId;
 
         /// <summary>Gets the handle of the object, 0 while it is in no drawing.</summary>
         public Handle Handle => new Handle((long)Number);
@@ -42,7 +42,7 @@ namespace OpenCAD2D.DatabaseServices
         public Database Database => Home;
 
         /// <summary>Gets the id of what holds the object: the block of an entity, the table of a record.</summary>
-        public ObjectId OwnerId => Home == null ? ObjectId.Null : Home.IdOfHandle(Dxf.OwnerHandle);
+        public virtual ObjectId OwnerId => Home == null ? ObjectId.Null : Home.IdOfHandle(Dxf.OwnerHandle);
 
         /// <summary>Gets whether the object is erased, or no longer in the drawing.</summary>
         public bool IsErased => Home != null && Home.IsErased(Number);
@@ -126,6 +126,13 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             RequireWrite();
+
+            // U or an abort took the object away: there is nothing of the drawing left to erase or bring back.
+            if (Home.IsGone(Number))
+            {
+                throw new Exception(ErrorStatus.WasErased);
+            }
+
             Home.OnOwner(() => Home.Erase(Dxf, erasing));
         }
 
@@ -184,6 +191,8 @@ namespace OpenCAD2D.DatabaseServices
                 throw new NullReferenceException("The object is closed.");
             }
 
+            Home?.RefuseIfOver();
+
             if (!IsWriteEnabled)
             {
                 throw new Exception(ErrorStatus.NotOpenForWrite);
@@ -196,19 +205,22 @@ namespace OpenCAD2D.DatabaseServices
             where T : DxfDBObject
         {
             RequireWrite();
-            T dxf = (T)Dxf;
 
             if (Home == null)
             {
-                Refusals.Run(() => write(dxf));
+                T made = (T)Dxf;
+                Refusals.Run(() => write(made));
                 return;
             }
 
-            if (dxf.IsErased)
+            DxfDBObject found = Home.Find(Number, out bool gone) ?? throw new Exception(ErrorStatus.NotInDatabase);
+
+            if (gone || found.IsErased)
             {
                 throw new Exception(ErrorStatus.WasErased);
             }
 
+            T dxf = (T)found;
             Home.OnOwner(() =>
             {
                 Home.Changing(dxf);

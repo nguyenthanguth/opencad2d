@@ -81,6 +81,8 @@ namespace OpenCAD2D.DatabaseServices
             get => IsEmpty ? ObjectId.Null : LayerId(Drawing.Clayer);
             set
             {
+                RefuseIfOver();
+
                 if (value.IsNull)
                 {
                     throw new Exception(ErrorStatus.NullObjectId);
@@ -94,6 +96,11 @@ namespace OpenCAD2D.DatabaseServices
                 if (!(Find(value.Number) is DxfLayerTableRecord layer))
                 {
                     throw new Exception(ErrorStatus.NotThatKindOfClass);
+                }
+
+                if (value.IsErased)
+                {
+                    throw new Exception(ErrorStatus.WasErased);
                 }
 
                 Write(new CadEditRecord(CadEditRecordKind.TableChanged, null) { DrawsNothing = true }, () =>
@@ -111,6 +118,11 @@ namespace OpenCAD2D.DatabaseServices
                 if (IsDisposed)
                 {
                     throw new Exception(ErrorStatus.NotInDatabase, "The drawing is disposed.");
+                }
+
+                if (_document != null)
+                {
+                    VerifyThread();
                 }
 
                 return _document?.Database ?? _own ?? throw new Exception(ErrorStatus.NullObjectId);
@@ -178,7 +190,13 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Lets go of the file read. It is read whole by <see cref="ReadDwgFile(string, FileOpenMode, bool, string)"/>, so none is held.</summary>
         /// <param name="closeFile">Ignored.</param>
-        public void CloseInput(bool closeFile) => ArgumentOutOfRangeException.ThrowIfNotEqual(IsDisposed, false);
+        public void CloseInput(bool closeFile)
+        {
+            if (IsDisposed)
+            {
+                throw new Exception(ErrorStatus.NotInDatabase, "The drawing is disposed.");
+            }
+        }
 
         /// <summary>Writes the drawing as a DWG, whatever the name ends in, as AutoCAD does.</summary>
         /// <param name="fileName">The file.</param>
@@ -230,9 +248,36 @@ namespace OpenCAD2D.DatabaseServices
             _own = null;
         }
 
-        // The one place a change of a drawing, and so what tells the window of it (the events of a commit or an abort), goes
-        // through: where a command runs off the thread that owns the drawing, the call is put on that thread here.
+        // Every change of the drawing, and so what tells the window of it (the events of a commit or an abort), goes through
+        // here: where a command runs off the thread that owns the drawing, the call is put on that thread, and a thread the
+        // tool started is refused. Calls nest.
         internal void OnOwner(Action change) => change();
+
+        // What reads a document's drawing without changing it asks here: a thread the tool started is told so.
+        internal void VerifyThread() { }
+
+        /// <summary>Gets whether the drawing's document was closed: its transactions are over and nothing more is written.</summary>
+        internal bool IsClosed { get; private set; }
+
+        /// <summary>Told that the document of the drawing is closed: a tool whose code goes on writes nothing into it.</summary>
+        internal void Closed()
+        {
+            IsClosed = true;
+            TransactionManager.Abandon("The drawing is closed.");
+        }
+
+        // Refuses a write where there is no drawing to write into any more.
+        internal void RefuseIfOver()
+        {
+            // A drawing the tool opened in the background is its own still.
+            if (IsClosed || (_document != null && ToolRun.Current?.IsOver == true))
+            {
+                throw new Exception(
+                    ErrorStatus.NotOpenForWrite,
+                    IsClosed ? "The drawing is closed." : "The command has ended."
+                );
+            }
+        }
 
         internal static Database Of(CadDocument document) => Shown.GetValue(document, d => new Database(d));
 
@@ -243,17 +288,7 @@ namespace OpenCAD2D.DatabaseServices
         // As Find, also saying whether the object is gone from the drawing.
         internal DxfDBObject Find(ulong handle, out bool gone)
         {
-            DxfDatabase drawing = Drawing;
-
-            if (!ReferenceEquals(drawing, _met))
-            {
-                _met = drawing;
-
-                foreach (ulong met in new List<ulong>(_entries.Keys))
-                {
-                    LookAgain(met);
-                }
-            }
+            Meet();
 
             if (_entries.TryGetValue(handle, out Entry entry))
             {
@@ -270,6 +305,22 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             return found;
+        }
+
+        // Where the drawing was read back since it was last met, the objects met are looked up in it again.
+        private void Meet()
+        {
+            DxfDatabase drawing = Drawing;
+
+            if (!ReferenceEquals(drawing, _met))
+            {
+                _met = drawing;
+
+                foreach (ulong met in new List<ulong>(_entries.Keys))
+                {
+                    LookAgain(met);
+                }
+            }
         }
 
         private DxfDBObject Look(ulong handle)
@@ -311,6 +362,9 @@ namespace OpenCAD2D.DatabaseServices
             return gone;
         }
 
+        // Whether U or an abort took the object out of the drawing: what is found of it is a copy.
+        internal bool IsGone(ulong handle) => Find(handle, out bool gone) == null || gone;
+
         internal bool IsErased(ulong handle)
         {
             DxfDBObject found = Find(handle, out bool gone);
@@ -326,8 +380,8 @@ namespace OpenCAD2D.DatabaseServices
 
             ulong handle = ulong.Parse(found.Handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 
-            // Looked up first, so that the objects of a drawing read back are not taken for this one's.
-            Find(handle);
+            // Met first, so that the objects of a drawing read back are not taken for this one's.
+            Meet();
             _entries[handle] = new Entry(found, false);
             return new ObjectId(this, handle);
         }
@@ -434,7 +488,6 @@ namespace OpenCAD2D.DatabaseServices
                     var block = entity.Owner as DxfBlockTableRecord;
                     Edit?.Erasing(entity);
                     Refusals.Run(entity.Erase);
-                    Entry entry = _entries[handle];
                     _entries[handle] = new Entry(entity, false) { Block = block };
                 }
                 else

@@ -24,6 +24,19 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Makes a step of what a transaction left open outside any command has written, where a command starts: the group it
+        /// opened would otherwise keep U refused and take in what the command and everything after it make. The transaction
+        /// stays open, and an abort of it takes back only what it writes after that.
+        /// </summary>
+        internal void KeepLeftOpen()
+        {
+            if (OpenEdit != null && OpenEdit.GroupDepth == 1 && _groupDepth == 1)
+            {
+                OpenEdit.Flush(quietly: true);
+            }
+        }
+
+        /// <summary>
         /// Why an entity may not be changed where it is: the edit gate, the working set of a reference edited in place, or an
         /// owner that takes the edits of its entities itself, which an open edit cannot hand over. Null where it may.
         /// </summary>
@@ -103,6 +116,9 @@ namespace OpenCAD2D
             /// <summary>Gets whether something was written, and its group is open.</summary>
             internal bool Started => GroupDepth > 0;
 
+            /// <summary>Gets whether the drawing holds changes of the edit that no step has yet.</summary>
+            internal bool Wrote => Started && _planned.Count + _scope.Records.Count > 0;
+
             internal CadOpenLevel Push()
             {
                 var level = new CadOpenLevel(this) { Planned = _planned.Count, Made = _scope?.Records.Count ?? 0 };
@@ -116,6 +132,12 @@ namespace OpenCAD2D
                 if (_levels.Count == 0)
                 {
                     return;
+                }
+
+                // Nothing more is written where an edit failed and the group was taken back: it would be in no undo step.
+                if (_document._groupFailed)
+                {
+                    throw new InvalidOperationException(GroupFailedWords);
                 }
 
                 if (!Started)
@@ -140,6 +162,9 @@ namespace OpenCAD2D
                     level.Mark ??= mark ??= _document.MarkGroup(packLater: true);
                 }
             }
+
+            /// <summary>Told that the drawing was read back from a savepoint: the entities the edit appended are taken again from it.</summary>
+            internal void Reread() => _scope?.Reread(_document.FindKept);
 
             /// <summary>Notes an entity of the drawing that is about to be changed.</summary>
             internal void Changing(DxfEntity entity)
@@ -322,6 +347,7 @@ namespace OpenCAD2D
 
                     if (!_document._groupFailed)
                     {
+                        ForgetBeside(level);
                         _document.Restore(level.Mark.State, level.Mark.Kept);
                     }
 
@@ -358,6 +384,27 @@ namespace OpenCAD2D
                 }
 
                 Close();
+            }
+
+            // What edits made beside this one (ApplyEdit) did to an entity this edit appended, and has not told of yet, is not
+            // told when a level is taken back: the listeners learn of the entity at the commit or not at all, and "unerased" or
+            // "modified" would name one they were never told is there.
+            private void ForgetBeside(CadOpenLevel level)
+            {
+                var born = new HashSet<string>(
+                    _scope.Records.Where(r => r.Kind == CadEditRecordKind.Added && !r.Unerases).Select(r => r.Handle),
+                    StringComparer.OrdinalIgnoreCase
+                );
+
+                for (int i = _document._groupRecords.Count - 1; born.Count > 0 && i >= level.Mark.Kept; i--)
+                {
+                    string handle = _document._groupRecords[i].Handle;
+
+                    if (handle != null && born.Contains(handle))
+                    {
+                        _document._groupRecords.RemoveAt(i);
+                    }
+                }
             }
 
             /// <summary>
@@ -437,6 +484,12 @@ namespace OpenCAD2D
                     throw new InvalidOperationException(failed.Message, failed);
                 }
 
+                // What an edit made beside this one (ApplyEdit) erased has been told of already: the listeners are not told after
+                // that of its having been appended or changed, or they would take it for one that is there.
+                var erasedBeside = new HashSet<string>(
+                    _document._groupRecords.Where(r => r.Kind == CadEditRecordKind.Erased).Select(r => r.Handle),
+                    StringComparer.OrdinalIgnoreCase
+                );
                 _document._groupRecords.AddRange(records);
                 _document.EndGroup();
 
@@ -456,7 +509,13 @@ namespace OpenCAD2D
                     );
                 }
 
-                _document.Announce(CadChangeKind.Edit, _name, records);
+                _document.Announce(
+                    CadChangeKind.Edit,
+                    _name,
+                    erasedBeside.Count == 0
+                        ? records
+                        : records.FindAll(r => r.Handle == null || r.Unerases || !erasedBeside.Contains(r.Handle))
+                );
 
                 foreach (string notice in notices)
                 {
@@ -472,7 +531,7 @@ namespace OpenCAD2D
                     return false;
                 }
 
-                bool written = _planned.Count + _scope.Records.Count > 0;
+                bool written = Wrote;
                 _together.Dispose();
                 End();
                 return written;

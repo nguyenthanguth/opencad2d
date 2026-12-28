@@ -56,16 +56,16 @@ namespace OpenCAD2D.DatabaseServices
         public static bool operator !=(ObjectId a, ObjectId b) => !a.Equals(b);
 
         /// <summary>Whether an id comes before another by handle.</summary>
-        /// <param name="a">An id.</param>
-        /// <param name="b">Another.</param>
+        /// <param name="value1">An id.</param>
+        /// <param name="value2">Another.</param>
         /// <returns>True where it does.</returns>
-        public static bool operator <(ObjectId a, ObjectId b) => a.CompareTo(b) < 0;
+        public static bool operator <(ObjectId value1, ObjectId value2) => value1.CompareTo(value2) < 0;
 
         /// <summary>Whether an id comes after another by handle.</summary>
-        /// <param name="a">An id.</param>
-        /// <param name="b">Another.</param>
+        /// <param name="value1">An id.</param>
+        /// <param name="value2">Another.</param>
         /// <returns>True where it does.</returns>
-        public static bool operator >(ObjectId a, ObjectId b) => a.CompareTo(b) > 0;
+        public static bool operator >(ObjectId value1, ObjectId value2) => value1.CompareTo(value2) > 0;
 
         /// <summary>
         /// Opens the object without a transaction, as AutoCAD's <c>Open</c>: <see cref="DBObject.Close"/> keeps what was

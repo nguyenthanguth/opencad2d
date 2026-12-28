@@ -58,7 +58,7 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Walks the ids of the records.</summary>
         /// <returns>The walker.</returns>
-        public SymbolTableEnumerator GetEnumerator()
+        public virtual SymbolTableEnumerator GetEnumerator()
         {
             DxfSymbolTable table = Records;
             return new SymbolTableEnumerator(
@@ -84,10 +84,10 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Walks to the next.</summary>
         /// <returns>False past the last.</returns>
-        public bool MoveNext() => ++_at < _ids.Length;
+        public virtual bool MoveNext() => ++_at < _ids.Length;
 
         /// <summary>Goes back before the first.</summary>
-        public void Reset() => _at = -1;
+        public virtual void Reset() => _at = -1;
 
         /// <summary>Lets go of nothing: there for <c>using</c>, as AutoCAD's.</summary>
         public void Dispose() => GC.SuppressFinalize(this);
@@ -183,6 +183,11 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             RequireWrite();
+
+            if (IsErased)
+            {
+                throw new Exception(ErrorStatus.WasErased);
+            }
 
             if (entity.Home != null)
             {

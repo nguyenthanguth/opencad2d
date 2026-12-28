@@ -8,7 +8,7 @@ using Exception = OpenCAD2D.Runtime.Exception;
 namespace OpenCAD2D.DatabaseServices
 {
     /// <summary>The transactions of one drawing, as AutoCAD's <c>TransactionManager</c>.</summary>
-    public sealed class TransactionManager
+    public class TransactionManager
     {
         private readonly Database _database;
         private readonly List<Transaction> _stack = new List<Transaction>();
@@ -20,21 +20,21 @@ namespace OpenCAD2D.DatabaseServices
         internal TransactionManager(Database database) => _database = database;
 
         /// <summary>Gets the innermost transaction, an <see cref="OpenCloseTransaction"/> not counted; null with none.</summary>
-        public Transaction TopTransaction => _stack.LastOrDefault(t => !(t is OpenCloseTransaction));
+        public virtual Transaction TopTransaction => _stack.LastOrDefault(t => !(t is OpenCloseTransaction));
 
         /// <summary>Gets how many transactions are open, the <see cref="OpenCloseTransaction"/>s not counted.</summary>
-        public int NumberOfActiveTransactions => _stack.Count(t => !(t is OpenCloseTransaction));
+        public virtual int NumberOfActiveTransactions => _stack.Count(t => !(t is OpenCloseTransaction));
 
         /// <summary>Gets how many objects the transactions hold open.</summary>
-        public int NumberOfOpenedObjects => _held.Count;
+        public virtual int NumberOfOpenedObjects => _held.Count;
 
         /// <summary>Starts a transaction, inside the one open where there is one.</summary>
         /// <returns>The transaction, to <see cref="Transaction.Commit"/> and dispose.</returns>
-        public Transaction StartTransaction() => Start(new Transaction(this));
+        public virtual Transaction StartTransaction() => Start(new Transaction(this));
 
         /// <summary>Starts an <see cref="OpenCloseTransaction"/>.</summary>
         /// <returns>The transaction.</returns>
-        public OpenCloseTransaction StartOpenCloseTransaction()
+        public virtual OpenCloseTransaction StartOpenCloseTransaction()
         {
             var transaction = new OpenCloseTransaction(this);
             Start(transaction);
@@ -45,14 +45,14 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="id">The object.</param>
         /// <param name="mode">What it is opened for.</param>
         /// <returns>The object.</returns>
-        public DBObject GetObject(ObjectId id, OpenMode mode) => GetObject(id, mode, false, false);
+        public virtual DBObject GetObject(ObjectId id, OpenMode mode) => GetObject(id, mode, false, false);
 
         /// <summary>Gets an object through the innermost transaction.</summary>
         /// <param name="id">The object.</param>
         /// <param name="mode">What it is opened for.</param>
         /// <param name="openErased">Whether an erased object is opened.</param>
         /// <returns>The object.</returns>
-        public DBObject GetObject(ObjectId id, OpenMode mode, bool openErased) =>
+        public virtual DBObject GetObject(ObjectId id, OpenMode mode, bool openErased) =>
             GetObject(id, mode, openErased, false);
 
         /// <summary>Gets an object through the innermost transaction.</summary>
@@ -61,7 +61,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="openErased">Whether an erased object is opened.</param>
         /// <param name="forceOpenOnLockedLayer">Whether an entity of a locked layer is opened for write.</param>
         /// <returns>The object.</returns>
-        public DBObject GetObject(ObjectId id, OpenMode mode, bool openErased, bool forceOpenOnLockedLayer) =>
+        public virtual DBObject GetObject(ObjectId id, OpenMode mode, bool openErased, bool forceOpenOnLockedLayer) =>
             (TopTransaction ?? throw new Exception(ErrorStatus.NoActiveTransactions)).GetObject(
                 id,
                 mode,
@@ -72,7 +72,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Tells the innermost transaction of an object just appended to the drawing.</summary>
         /// <param name="obj">The object.</param>
         /// <param name="add">True to tell it; false does nothing.</param>
-        public void AddNewlyCreatedDBObject(DBObject obj, bool add) =>
+        public virtual void AddNewlyCreatedDBObject(DBObject obj, bool add) =>
             (TopTransaction ?? throw new Exception(ErrorStatus.NotInDatabase)).AddNewlyCreatedDBObject(obj, add);
 
         internal DBObject Held(ulong handle) => _held.GetValueOrDefault(handle);
@@ -98,9 +98,17 @@ namespace OpenCAD2D.DatabaseServices
         internal bool IsInnermost(Transaction transaction) =>
             _stack.Count > 0 && ReferenceEquals(_stack[_stack.Count - 1], transaction);
 
+        // Whether no Transaction was started inside the one given: an OpenCloseTransaction left open there does not hold up
+        // its commit or abort, as in AutoCAD 2021.
+        internal bool MayEnd(Transaction transaction) =>
+            ReferenceEquals(
+                _stack.LastOrDefault(t => ReferenceEquals(t, transaction) || !(t is OpenCloseTransaction)),
+                transaction
+            );
+
         internal Transaction Innermost => _stack[_stack.Count - 1];
 
-        internal void Pop() => _stack.RemoveAt(_stack.Count - 1);
+        internal void Remove(Transaction transaction) => _stack.Remove(transaction);
 
         // An object just appended: held by the innermost transaction, else open until it is closed.
         internal void Appended(DBObject wrapper)
@@ -265,6 +273,21 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        // The drawing is gone under what is open: every transaction is over, nothing kept and nothing taken back.
+        internal void Abandon(string why)
+        {
+            while (_stack.Count > 0)
+            {
+                Innermost.Abandon(why);
+            }
+
+            foreach (DBObject wrapper in _byThemselves.ToArray())
+            {
+                wrapper.Level = null;
+                Close(wrapper, false);
+            }
+        }
+
         // The drawing is disposed: what is open ends.
         internal void End()
         {
@@ -293,6 +316,8 @@ namespace OpenCAD2D.DatabaseServices
             }
 
             _stack.Add(transaction);
+            transaction.Run = ToolRun.Current;
+            transaction.Run?.Started(transaction);
             return transaction;
         }
     }
@@ -311,13 +336,18 @@ namespace OpenCAD2D.DatabaseServices
         private readonly HashSet<DBObject> _written = new HashSet<DBObject>(ReferenceEqualityComparer.Instance);
         private bool _done;
 
+        // Why the transaction is over, where its command or its drawing ended it and not the tool; null otherwise.
+        private string _over;
+
         internal Transaction(TransactionManager manager) => _manager = manager;
 
+        internal ToolRun Run { get; set; }
+
         /// <summary>Gets the manager the transaction is of.</summary>
-        public TransactionManager TransactionManager => _manager;
+        public virtual TransactionManager TransactionManager => _manager;
 
         /// <summary>Gets how many objects the transaction holds open.</summary>
-        public int NumberOfOpenedObjects => _opened.Count;
+        public virtual int NumberOfOpenedObjects => _opened.Count;
 
         internal CadDocument.CadOpenLevel Level { get; set; }
 
@@ -325,14 +355,14 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="id">The object.</param>
         /// <param name="mode">What it is opened for.</param>
         /// <returns>The object.</returns>
-        public DBObject GetObject(ObjectId id, OpenMode mode) => GetObject(id, mode, false, false);
+        public virtual DBObject GetObject(ObjectId id, OpenMode mode) => GetObject(id, mode, false, false);
 
         /// <summary>Gets an object, open until the transaction ends.</summary>
         /// <param name="id">The object.</param>
         /// <param name="mode">What it is opened for.</param>
         /// <param name="openErased">Whether an erased object is opened.</param>
         /// <returns>The object.</returns>
-        public DBObject GetObject(ObjectId id, OpenMode mode, bool openErased) =>
+        public virtual DBObject GetObject(ObjectId id, OpenMode mode, bool openErased) =>
             GetObject(id, mode, openErased, false);
 
         /// <summary>Gets an object, open until the transaction ends.</summary>
@@ -341,7 +371,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="openErased">Whether an erased object is opened.</param>
         /// <param name="forceOpenOnLockedLayer">Whether an entity of a locked layer is opened for write.</param>
         /// <returns>The object.</returns>
-        public DBObject GetObject(ObjectId id, OpenMode mode, bool openErased, bool forceOpenOnLockedLayer)
+        public virtual DBObject GetObject(ObjectId id, OpenMode mode, bool openErased, bool forceOpenOnLockedLayer)
         {
             RequireActive();
             DxfDBObject found = _manager.Check(id, mode, openErased, forceOpenOnLockedLayer);
@@ -363,7 +393,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Tells the transaction of an object just appended to the drawing.</summary>
         /// <param name="obj">The object.</param>
         /// <param name="add">True to tell it; false does nothing.</param>
-        public void AddNewlyCreatedDBObject(DBObject obj, bool add)
+        public virtual void AddNewlyCreatedDBObject(DBObject obj, bool add)
         {
             ArgumentNullException.ThrowIfNull(obj);
             RequireActive();
@@ -388,14 +418,14 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         /// <summary>Keeps what was changed and closes the objects.</summary>
-        public void Commit()
+        public virtual void Commit()
         {
             RequireInnermost();
             Finish(true);
         }
 
         /// <summary>Takes back what was changed and closes the objects.</summary>
-        public void Abort()
+        public virtual void Abort()
         {
             RequireInnermost();
             Finish(false);
@@ -427,8 +457,31 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        // Aborted for the tool, which is told why where it goes on with the transaction.
+        internal void Stop(string why)
+        {
+            if (!_done)
+            {
+                _over = why;
+                Dispose();
+            }
+        }
+
+        // Over with nothing written: the drawing is gone.
+        internal void Abandon(string why)
+        {
+            _over = why;
+            Level = null;
+            Finish(false);
+        }
+
         private void RequireActive()
         {
+            if (_over != null)
+            {
+                throw new Exception(ErrorStatus.NotOpenForWrite, _over);
+            }
+
             if (_done)
             {
                 throw new InvalidOperationException("The transaction has ended.");
@@ -439,7 +492,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             RequireActive();
 
-            if (!_manager.IsInnermost(this))
+            if (!_manager.MayEnd(this))
             {
                 throw new InvalidOperationException("A transaction started inside this one is still open.");
             }
@@ -448,8 +501,9 @@ namespace OpenCAD2D.DatabaseServices
         private void Finish(bool keep)
         {
             _done = true;
+            Run?.Finished(this);
             Transaction[] below = _manager.Below(this).ToArray();
-            _manager.Pop();
+            _manager.Remove(this);
 
             try
             {
@@ -457,7 +511,8 @@ namespace OpenCAD2D.DatabaseServices
             }
             finally
             {
-                Transaction parent = below.Length == 0 ? null : below[below.Length - 1];
+                // The objects of an OpenCloseTransaction are closed with it; those of a Transaction go to the one around it.
+                Transaction parent = this is OpenCloseTransaction || below.Length == 0 ? null : below[below.Length - 1];
 
                 foreach (DBObject wrapper in _opened)
                 {
@@ -482,7 +537,7 @@ namespace OpenCAD2D.DatabaseServices
     /// A transaction whose objects are its own to close, as AutoCAD's <c>OpenCloseTransaction</c>: not counted by the manager
     /// and not its <see cref="TransactionManager.TopTransaction"/>.
     /// </summary>
-    public sealed class OpenCloseTransaction : Transaction
+    public class OpenCloseTransaction : Transaction
     {
         internal OpenCloseTransaction(TransactionManager manager)
             : base(manager) { }

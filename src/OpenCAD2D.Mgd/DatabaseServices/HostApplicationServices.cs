@@ -3,8 +3,11 @@ using System;
 namespace OpenCAD2D.DatabaseServices
 {
     /// <summary>What the program that runs a tool gives it, as AutoCAD's <c>HostApplicationServices</c>.</summary>
-    public static class HostApplicationServices
+    public abstract class HostApplicationServices
     {
+        /// <summary>Makes the services of a program, as AutoCAD's constructor; none is asked anything yet.</summary>
+        protected HostApplicationServices() { }
+
         private static Database _working;
 
         /// <summary>

@@ -22,7 +22,7 @@ namespace OpenCAD2D.DatabaseServices
     }
 
     /// <summary>A straight line, as AutoCAD's <c>Line</c>: from (0, 0, 0) to (30, 40, 0) is 50 long.</summary>
-    public sealed class Line : Curve
+    public class Line : Curve
     {
         /// <summary>Makes a line of no length at the origin, in no drawing.</summary>
         public Line()
@@ -38,14 +38,14 @@ namespace OpenCAD2D.DatabaseServices
             : base(database, handle) { }
 
         /// <summary>Gets or sets the start.</summary>
-        public Point3d StartPoint
+        public virtual Point3d StartPoint
         {
             get => From(((DxfLine)Dxf).StartPoint);
             set => Change<DxfLine>(line => line.StartPoint = To(value));
         }
 
         /// <summary>Gets or sets the end.</summary>
-        public Point3d EndPoint
+        public virtual Point3d EndPoint
         {
             get => From(((DxfLine)Dxf).EndPoint);
             set => Change<DxfLine>(line => line.EndPoint = To(value));
@@ -56,7 +56,7 @@ namespace OpenCAD2D.DatabaseServices
     }
 
     /// <summary>A circle, as AutoCAD's <c>Circle</c>.</summary>
-    public sealed class Circle : Curve
+    public class Circle : Curve
     {
         /// <summary>Makes a circle of radius 0 at the origin, in no drawing.</summary>
         public Circle()

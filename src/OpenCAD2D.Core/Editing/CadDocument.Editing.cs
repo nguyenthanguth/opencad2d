@@ -302,6 +302,7 @@ namespace OpenCAD2D
             _modifiedSinceSave
             || HasModifiedSteps()
             || HasDrawingRecord(_groupRecords)
+            || OpenEdit?.Wrote == true
             || (_ucs != null && _ucs.IsModified);
 
         /// <summary>Whether any step between the saved position and the current position modified the drawing (skipping in-memory-only variable steps).</summary>
@@ -1086,6 +1087,8 @@ namespace OpenCAD2D
                 _groupRecords.RemoveRange(kept, _groupRecords.Count - kept);
             }
 
+            // What an open edit appended before the savepoint is an object of the drawing just read, no longer the one it was.
+            OpenEdit?.Reread();
             AnnounceRollback(_groupName, dropped);
         }
 
@@ -1284,8 +1287,9 @@ namespace OpenCAD2D
         internal void EndCommandGroup(string name)
         {
             ThrowIfInObjectHandler(nameof(EndGroup));
-            OpenEdit?.Flush(quietly: true);
 
+            // EndGroup takes in what a transaction begun inside the command left open. One open since before the command's step
+            // stays as it is, so that an abort of it still takes back what the command did.
             if (!EndGroup(false))
             {
                 CommitEmptyStep(name);
@@ -1827,6 +1831,9 @@ namespace OpenCAD2D
             }
 
             ThrowIfDryRun();
+
+            // What a transaction left open has written is saved with the rest, and its own group does not stay to be closed.
+            OpenEdit?.Flush(quietly: true);
 
             if (_groupDepth == 0)
             {
@@ -5371,6 +5378,21 @@ namespace OpenCAD2D
             };
             _records.Add(record);
             _added[record] = entity;
+        }
+
+        /// <summary>
+        /// Takes the entities of the records that added one again from the drawing, after it was read back: what follows the
+        /// edit and the index of handles would otherwise be given an entity of the drawing thrown away.
+        /// </summary>
+        internal void Reread(Func<string, DxfEntity> now)
+        {
+            foreach (CadEditRecord record in _records)
+            {
+                if (_added.ContainsKey(record) && now(record.Handle) is DxfEntity read)
+                {
+                    _added[record] = read;
+                }
+            }
         }
 
         /// <summary>Forgets the records after the first <paramref name="kept"/>, what they added taken back.</summary>

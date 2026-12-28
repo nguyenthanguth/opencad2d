@@ -50,6 +50,22 @@ namespace OpenCAD2D.Mgd.UnitTest
             return bytes.ToArray();
         }
 
+        // The same without $HANDSEED: a handle given and taken back is not given again, as after U.
+        protected string StateButTheSeed()
+        {
+            string[] lines = System.Text.Encoding.Latin1.GetString(State()).Split('\n');
+
+            for (int i = 0; i + 2 < lines.Length; i++)
+            {
+                if (lines[i].Trim() == "$HANDSEED")
+                {
+                    lines[i + 2] = string.Empty;
+                }
+            }
+
+            return string.Join("\n", lines);
+        }
+
         protected static BlockTableRecord Space(Transaction tr, Database db, OpenMode mode)
         {
             var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
