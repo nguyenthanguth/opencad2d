@@ -25,6 +25,7 @@
         <Project Path="tests/OpenCAD2D.Wpf.UnitTest/OpenCAD2D.Wpf.UnitTest.csproj" />
     </Folder>
     <Folder Name="/tools/">
+        <Project Path="tools/OpenCAD2D.MgdNames/OpenCAD2D.MgdNames.csproj" />
         <Project Path="tools/OpenCAD2D.PyStubs/OpenCAD2D.PyStubs.csproj" />
     </Folder>
 </Solution>

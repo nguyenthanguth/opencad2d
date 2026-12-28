@@ -1,0 +1,6 @@
+# enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
+# holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
+holder	Rule	class
+enum	Rule.TriggerCondition	int	Flags	What makes a rule of the ribbon look again.
+v	Selection	1
+v	SystemVariable	2

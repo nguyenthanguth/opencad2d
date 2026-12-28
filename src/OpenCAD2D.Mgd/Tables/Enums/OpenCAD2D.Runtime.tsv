@@ -1,0 +1,492 @@
+# enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
+# holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
+holder	Variable	class
+enum	AngularUnitFormat	int	-	How an angle is written.
+v	Current	-1
+v	Degrees	0
+v	DegreesMinutesSeconds	1
+v	Grads	2
+v	Radians	3
+v	Surveyor	4
+enum	CommandFlags	int	Flags	How a command runs.
+v	Modal	0	A command of its own, not run inside another
+v	Transparent	1	May run with an apostrophe at another command's prompt
+v	UsePickSet	2	Takes the objects selected before it was started
+v	Redraw	4	Redraws the selection and the grips
+v	NoPerspective	8	Not run in a perspective view
+v	NoMultiple	16	Not repeated by MULTIPLE
+v	NoTileMode	32	Not run in the Model tab
+v	NoPaperSpace	64	Not run in paper space
+v	NoOem	256	Not in an OEM version
+v	Undefined	512	Run only by its full name
+v	InProgress	1024	Reserved by the program
+v	Defun	2048	An AutoLISP function
+v	NoNewStack	65536	Keeps the command's context
+v	NoInternalLock	131072	The program does not lock the drawing for it
+v	DocReadLock	524288	Locks the drawing for reading
+v	DocExclusiveLock	1048576	Locks the drawing for itself alone
+v	Session	2097152	Runs in the application's context, not the drawing's
+v	Interruptible	4194304	May be interrupted by another command
+v	NoHistory	8388608	Not remembered as the last command
+v	NoUndoMarker	16777216	Writes no undo marker
+v	NoBlockEditor	33554432	Not run in the block editor
+v	NoActionRecording	67108864	Not recorded by the action recorder
+v	ActionMacro	134217728	An action macro
+v	NoInferConstraint	1073741824	Infers no constraints
+v	TempShowDynDimension	-2147483648	Shows the dynamic dimensions while it runs
+enum	DistanceUnitFormat	int	-	How a length is written.
+v	Current	-1
+v	Scientific	1
+v	Decimal	2
+v	Engineering	3
+v	Architectural	4
+v	Fractional	5
+enum	ErrorStatus	int	-	What a call answers, or why it was refused, as Exception carries it.
+v	OK	0	The call did what it was asked
+v	NotImplementedYet	1
+v	NotApplicable	2
+v	InvalidInput	3
+v	AmbiguousInput	4
+v	AmbiguousOutput	5
+v	OutOfMemory	6
+v	BufferTooSmall	7
+v	InvalidOpenState	8
+v	EntityInInactiveLayout	9
+v	HandleExists	10
+v	NullHandle	11
+v	BrokenHandle	12	A handle refers to nothing usable
+v	UnknownHandle	13
+v	HandleInUse	14
+v	NullObjectPointer	15
+v	NullObjectId	16
+v	NullBlockName	17
+v	ContainerNotEmpty	18
+v	NullEntityPointer	20
+v	IllegalEntityType	21
+v	KeyNotFound	22
+v	DuplicateKey	23
+v	InvalidIndex	24
+v	DuplicateIndex	25
+v	AlreadyInDB	26	The object is already in a drawing
+v	OutOfDisk	27
+v	DeletedEntry	28
+v	NegativeValueNotAllowed	29
+v	InvalidExtents	30
+v	InvalidAdsName	31	Not a valid entity or selection set name of AutoLISP
+v	InvalidSymbolTableName	32
+v	InvalidKey	33
+v	WrongObjectType	34
+v	WrongDatabase	35
+v	ObjectToBeDeleted	36
+v	InvalidDwgVersion	37
+v	AnonymousEntry	38
+v	IllegalReplacement	39
+v	EndOfObject	40
+v	EndOfFile	41
+v	IsReading	42
+v	IsWriting	43
+v	NotOpenForRead	44
+v	NotOpenForWrite	45
+v	NotThatKindOfClass	46
+v	InvalidBlockName	47
+v	MissingDxfField	48
+v	DuplicateDxfField	49
+v	InvalidDxfCode	50	Not a group code that may be used here
+v	InvalidResultBuffer	51
+v	BadDxfSequence	52	The groups of the DXF file are in a wrong order
+v	FilerError	53
+v	VertexAfterFace	54
+v	InvalidFaceVertexIndex	55
+v	InvalidMeshVertexIndex	56
+v	OtherObjectsBusy	57
+v	MustFirstAddBlockToDB	58	The block has to be added to the drawing first
+v	CannotNestBlockDefinitions	59
+v	DwgRecoveredOK	60	The DWG file was recovered
+v	DwgNotRecoverable	61
+v	DxfPartiallyRead	62
+v	DxfReadAborted	63
+v	DxbPartiallyRead	64	The DXB file was read in part
+v	DwgCrcDoesNotMatch	65
+v	DwgSentinelDoesNotMatch	66	A marker inside the DWG file is wrong: the file is damaged
+v	DwgObjectImproperlyRead	67
+v	NoInputFiler	68	Nothing to read from
+v	DwgNeedsAFullSave	69	The DWG file needs a full save
+v	DxbReadAborted	70	Reading the DXB file was given up
+v	FileLockedByAutoCAD	71	The file is locked by AutoCAD
+v	FileAccessErr	72
+v	FileSystemErr	73
+v	FileInternalErr	74
+v	FileTooManyOpen	75
+v	FileNotFound	76
+v	DwkLockFileFound	77	Another user's lock file is beside the drawing
+v	WasErased	80
+v	PermanentlyErased	81
+v	WasOpenForRead	82
+v	WasOpenForWrite	83
+v	WasOpenForUndo	84
+v	WasNotifying	85	The object is telling its reactors and cannot be opened
+v	WasOpenForNotify	86
+v	OnLockedLayer	87
+v	MustOpenThruOwner	88	The object is opened through the object that owns it
+v	SubentitiesStillOpen	89	Parts of the object are still open
+v	AtMaxReaders	90
+v	IsWriteProtected	91
+v	IsXRefObject	92	The object belongs to a referenced file
+v	NotAnEntity	93
+v	HadMultipleReaders	94
+v	DuplicateRecordName	95
+v	XRefDependent	96	The object comes from a referenced file
+v	SelfReference	97	The object would refer to itself
+v	MissingSymbolTable	98
+v	MissingSymbolTableRecord	99
+v	WasNotOpenForWrite	100
+v	CloseWasNotifying	101	The object was telling its reactors and cannot be closed
+v	CloseModifyAborted	102	The changes were dropped when the object was closed
+v	ClosePartialFailure	103
+v	CloseFailObjectDamaged	104
+v	CannotBeErasedByCaller	105
+v	CannotBeResurrected	106
+v	WasNotErased	107
+v	InsertAfter	110	The object goes after the one named
+v	FixedAllErrors	120
+v	LeftErrorsUnfixed	122
+v	UnrecoverableErrors	123
+v	NoDatabase	124
+v	ExternalDataSizeExceeded	125
+v	RegisteredApplicationIdNotFound	126
+v	RepeatEntity	127	An entity comes twice
+v	RecordNotInTable	128
+v	IteratorDone	129	The iterator is past its end
+v	NullIterator	130
+v	NotInBlock	131
+v	OwnerNotInDatabase	132
+v	OwnerNotOpenForRead	133
+v	OwnerNotOpenForWrite	134
+v	ExplodeBeforeTransform	135	The object has to be exploded before it can be transformed like this
+v	CannotScaleNonUniformly	136
+v	NotInDatabase	137
+v	NotCurrentDatabase	138
+v	IsAnEntity	139
+v	CannotChangeActiveViewport	140
+v	NotInPaperspace	141
+v	CommandWasInProgress	142
+v	GeneralModelingFailure	150
+v	OutOfRange	151
+v	NonCoplanarGeometry	152
+v	DegenerateGeometry	153
+v	InvalidAxis	154
+v	PointNotOnEntity	155
+v	SingularPoint	156
+v	InvalidOffset	157
+v	NonPlanarEntity	158
+v	CannotExplodeEntity	159
+v	StringTooLong	160
+v	InvalidSymTableFlag	161
+v	UndefinedLineType	162
+v	InvalidTextStyle	163
+v	TooFewLineTypeElements	164
+v	TooManyLineTypeElements	165
+v	ExcessiveItemCount	166
+v	IgnoredLinetypeRedefinition	167
+v	BadUcs	168	Not a usable coordinate system
+v	BadPaperspaceView	169
+v	SomeInputDataLeftUnread	170
+v	NoInternalSpace	171
+v	InvalidDimStyle	172
+v	InvalidLayer	173
+v	UserBreak	180
+v	DwgNeedsRecovery	190
+v	DeleteEntity	191
+v	InvalidFix	192	A repair could not be made
+v	FiniteStateMachineError	193	An internal state is inconsistent
+v	BadLayerName	200
+v	LayerGroupCodeMissing	201
+v	BadColorIndex	202
+v	BadLinetypeName	203
+v	BadLinetypeScale	204
+v	BadVisibilityValue	205
+v	ProperClassSeparatorExpected	206
+v	BadLineWeightValue	207
+v	BadColor	208
+v	PagerError	210
+v	OutOfPagerMemory	211
+v	PagerWriteError	212
+v	WasNotForwarding	213	The object was not passing calls on
+v	InvalidIdMap	220	Not a usable map of copied ids
+v	InvalidOwnerObject	221
+v	OwnerNotSet	222	The object has no owner yet
+v	WrongSubentityType	230
+v	TooManyVertices	231
+v	TooFewVertices	232
+v	NoActiveTransactions	250
+v	NotTopTransaction	251
+v	TransactionOpenWhileCommandEnded	252
+v	InProcessOfCommitting	253	The transaction is committing
+v	NotNewlyCreated	254
+v	LongTransReferenceError	255
+v	NoWorkSet	256
+v	AlreadyInGroup	260
+v	NotInGroup	261
+v	InvalidInterfaceId	290
+v	InvalidNormal	291
+v	InvalidStyle	292
+v	CannotRestoreFromAcisFile	300
+v	MakeMeProxy	301	The object asks to be kept as a proxy
+v	NlsFileNotAvailable	302	A language file is missing
+v	NotAllowedForThisProxy	303
+v	NotSupportedInDwgApi	310	Not available through this interface
+v	PolyWidthLost	311	The widths of the polyline could not be kept
+v	NullExtents	312
+v	BadDwgHeader	314	The header of the DWG file is damaged
+v	LockViolation	320
+v	LockConflict	321
+v	DatabaseObjectsOpen	322
+v	LockChangeInProgress	323
+v	Vetoed	325	A reactor refused the operation
+v	NoDocument	330
+v	NotFromThisDocument	331
+v	LispActive	332
+v	TargetDocNotQuiescent	333
+v	DocumentSwitchDisabled	334
+v	InvalidContext	335
+v	CreateFailed	337
+v	CreateInvalidName	338
+v	SetFailed	340
+v	DelDoesNotExist	342	The layout to delete does not exist
+v	DelIsModelSpace	343	The model space layout cannot be deleted
+v	DelLastLayout	344	The last layout cannot be deleted
+v	DelUnableToSetCurrent	345	No other layout could be made current to delete this one
+v	DelUnableToFind	346	The layout to delete was not found
+v	RenameDoesNotExist	348	The layout to rename does not exist
+v	RenameIsModelSpace	349	The model space layout cannot be renamed
+v	RenameInvalidLayoutName	350	The new layout name is not allowed
+v	RenameLayoutAlreadyExists	351	A layout of the new name is there
+v	RenameInvalidName	352	The new name is not allowed
+v	CopyDoesNotExist	354	The layout to copy does not exist
+v	CopyIsModelSpace	355	The model space layout cannot be copied
+v	CopyFailed	356	The layout could not be copied
+v	CopyInvalidName	357	The copy's layout name is not allowed
+v	CopyNameExists	358	A layout of the copy's name is there
+v	ProfileDoesNotExist	359
+v	InvalidFileExtension	360
+v	InvalidProfileName	361
+v	FileExists	362
+v	ProfileIsInUse	363
+v	CantOpenFile	364	The file cannot be opened
+v	NoFileName	365
+v	RegistryAccessError	366
+v	RegistryCreateError	367
+v	BadDxfFile	368
+v	UnknownDxfFileFormat	369
+v	MissingDxfSection	370
+v	InvalidDxfSectionName	371
+v	NotDxfHeaderGroupCode	372	Not a group code of the DXF header
+v	UndefinedDxfGroupCode	373	A group code that does not exist
+v	NotInitializedYet	374
+v	InvalidDxf2dPoint	375	Not a valid 2D point of a DXF file
+v	InvalidDxf3dPoint	376	Not a valid 3D point of a DXF file
+v	BadlyNestedAppData	378	The application data groups are not nested properly
+v	IncompleteBlockDefinition	379
+v	IncompleteComplexObject	380
+v	BlockDefInEntitySection	381
+v	NoBlockBegin	382
+v	DuplicateLayerName	383
+v	BadPlotStyleName	384
+v	DuplicateBlockName	385
+v	BadPlotStyleType	386
+v	BadPlotStyleNameHandle	387
+v	UndefineShapeName	388	A shape name that is not defined
+v	DuplicateBlockDefinition	389
+v	MissingBlockName	390
+v	BinaryDataSizeExceeded	391
+v	ObjectIsReferenced	392
+v	NoThumbnailBitmap	393
+v	GuidNoAddress	394	The GUID has no address
+v	MustBe0to2	395	The number must be from 0 to 2
+v	MustBe0to3	396	The number must be from 0 to 3
+v	MustBe0to4	397	The number must be from 0 to 4
+v	MustBe0to5	398	The number must be from 0 to 5
+v	MustBe0to8	399	The number must be from 0 to 8
+v	MustBe1to8	400	The number must be from 1 to 8
+v	MustBe1to15	401	The number must be from 1 to 15
+v	MustBePositive	402
+v	MustBeNonNegative	403
+v	MustBeNonZero	404
+v	MustBe1to6	405	The number must be from 1 to 6
+v	NoPlotStyleTranslationTable	406
+v	PlotStyleInColorDependentMode	407
+v	MaxLayouts	408	The drawing has as many layouts as it may
+v	NoClassId	409	The class has no identifier
+v	UndoOperationNotAvailable	410
+v	UndoNoGroupBegin	411	An undo group is ended that was never begun
+v	HatchTooDense	420
+v	OpenFileCancelled	430
+v	NotHandled	431	The call was not handled
+v	MakeMeProxyAndResurrect	432	The object asks to be kept as a proxy and read again later
+v	FileSharingViolation	433
+v	UnsupportedFileFormat	434
+v	ObsoleteFileFormat	435
+v	FileMissingSections	436
+v	RepeatedDwgRead	437
+v	WrongCellType	440
+v	CannotChangeColumnType	441
+v	RowsMustMatchColumns	442
+v	DwgShareDemandLoad	500	The DWG file is open for demand loading by another
+v	DwgShareReadAccess	501
+v	DwgShareWriteAccess	502
+v	LoadFailed	503
+v	DeviceNotFound	504
+v	NoCurrentConfig	505
+v	NullPtr	506	A null reference was given
+v	NoLayout	507
+v	IncompatiblePlotSettings	508
+v	NonePlotDevice	509	The plot device is None
+v	NoMatchingMedia	510
+v	InvalidView	511
+v	InvalidWindowArea	512
+v	InvalidPlotArea	513
+v	CustomSizeNotPossible	514
+v	PageCancelled	515
+v	PlotCancelled	516
+v	InvalidEngineState	517
+v	PlotAlreadyStarted	518
+v	NoErrorHandler	519
+v	InvalidPlotInfo	520
+v	NumberOfCopiesNotSupported	521
+v	LayoutNotCurrent	522
+v	GraphicsNotGenerated	523
+v	CannotPlotToFile	524
+v	MustPlotToFile	525
+v	NotMultiPageCapable	526
+v	BackgroundPlotInProgress	527
+v	SubSelectionSetEmpty	550
+v	NoIntersections	551
+v	EmbeddedIntersections	552	A boundary crosses itself
+v	InvalidObjectId	600
+v	InvalidXrefObjectId	601
+v	NoViewAssociation	602
+v	NoLabelBlock	603
+v	UnableToSetViewAssociation	604
+v	UnableToGetViewAssociation	605
+v	UnableToSetLabelBlock	606
+v	UnableToGetLabelBlock	607
+v	UnableToRemoveAssociation	608
+v	UnableToSyncModelView	609
+v	DataLinkAdapterNotFound	650
+v	DataLinkInvalidAdapterId	651
+v	DataLinkNotFound	652
+v	DataLinkBadConnectionString	653
+v	DataLinkNotUpdatedYet	654
+v	DataLinkSourceNotFound	655
+v	DataLinkConnectionFailed	656
+v	DataLinkSourceIsWriteProtected	658
+v	DataLinkOtherError	660
+v	SecInitializationFailure	1001
+v	SecErrorReadingFile	1002
+v	SecErrorWritingFile	1003
+v	SecInvalidDigitalId	1101
+v	SecErrorGeneratingTimestamp	1102
+v	SecErrorComputingSignature	1103
+v	SecErrorWritingSignature	1104
+v	SecErrorEncryptingData	1201
+v	SecErrorCipherNotSupported	1202
+v	SecErrorDecryptingData	1203
+v	InternetBase	20000
+v	InternetOK	20000	The internet operation succeeded
+v	InternetInCache	20001
+v	InternetFileNotFound	20002
+v	InternetBadPath	20003
+v	InternetTooManyOpenFiles	20004
+v	InternetFileAccessDenied	20005
+v	InternetInvalidFileHandle	20006
+v	InternetDirectoryFull	20007
+v	InternetHardwareError	20008
+v	InternetSharingViolation	20009
+v	InternetDiskFull	20010
+v	InternetFileGenericError	20011
+v	InternetValidUrl	20012
+v	InternetNotAnUrl	20013
+v	InternetNoWinInternet	20014
+v	InternetOldWinInternet	20015
+v	InternetNoInternetSupport	20016
+v	InternetNotImplemented	20017
+v	InternetProtocolNotSupported	20018
+v	InternetCreateInternetSessionFailed	20019	No internet session could be created
+v	InternetInternetSessionConnectFailed	20020	The internet session could not connect
+v	InternetInternetSessionOpenFailed	20021	The internet session could not be opened
+v	InternetInvalidAccessType	20022
+v	InternetFileOpenFailed	20023
+v	InternetHttpOpenRequestFailed	20024
+v	InternetUserCancelledTransfer	20025
+v	InternetHttpBadRequest	20026
+v	InternetHttpAccessDenied	20027
+v	InternetHttpPaymentRequired	20028
+v	InternetHttpRequestForbidden	20029
+v	InternetHttpObjectNotFound	20030
+v	InternetHttpBadMethod	20031
+v	InternetHttpNoAcceptableResponse	20032
+v	InternetHttpProxyAuthorizationRequired	20033
+v	InternetHttpTimedOut	20034
+v	InternetHttpConflict	20035
+v	InternetHttpResourceGone	20036
+v	InternetHttpLengthRequired	20037
+v	InternetHttpPreconditionFailure	20038
+v	InternetHttpRequestTooLarge	20039
+v	InternetHttpUriTooLong	20040
+v	InternetHttpUnsupportedMedia	20041
+v	InternetHttpServerError	20042
+v	InternetHttpNotSupported	20043
+v	InternetHttpBadGateway	20044
+v	InternetHttpServiceUnavailable	20045
+v	InternetHttpGatewayTimeout	20046
+v	InternetHttpVersionNotSupported	20047
+v	InternetInternetError	20048	An internal error of the internet operation
+v	InternetGenericException	20049
+v	InternetUnknownError	20050
+v	AlreadyActive	20051
+v	AlreadyInactive	20052
+enum	ExtractionType	int	-	What of an object is extracted.
+v	OutLine	0
+v	AllLine	1
+enum	LispDataType	int	-	The type of a value passed to or from AutoLISP.
+v	None	5000	No value
+v	Double	5001
+v	Point2d	5002
+v	Int16	5003
+v	Angle	5004
+v	Text	5005	A string
+v	ObjectId	5006
+v	SelectionSet	5007
+v	Orientation	5008	An angle measured from the current zero direction
+v	Point3d	5009
+v	Int32	5010
+v	Void	5014	Nothing is printed back
+v	ListBegin	5016	The start of a list
+v	ListEnd	5017	The end of a list
+v	DottedPair	5018	The dot of a dotted pair
+v	Nil	5019	The symbol nil
+v	T_atom	5021	The symbol T
+enum	ProfileCurveType	int	-	The kind of one curve of a profile.
+v	LineSeg	0
+v	Arc	1
+enum	Variable.SecondaryTypeInfo	int	-	What a system variable's number or text stands for.
+v	None	0
+v	Boolean	1
+v	SymbolName	2
+v	Area	3
+v	Distance	4
+v	Angle	5
+v	UnitlessReal	6
+v	Last	6
+enum	Variable.StorageType	int	-	Where a system variable is kept.
+v	PerSession	0
+v	PerUser	1
+v	PerProfile	2
+v	PerDatabase	3
+v	PerViewport	4
+enum	Variable.TypeFlagsInfo	int	-	How a system variable behaves.
+v	None	0
+v	SpacesAllowed	1
+v	DotMeansEmpty	2
+v	NoUndo	4
+v	Chatty	8

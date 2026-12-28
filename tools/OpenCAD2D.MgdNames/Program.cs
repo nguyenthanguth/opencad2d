@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+
+namespace OpenCAD2D.MgdNames
+{
+    internal static class Program
+    {
+        private const string Usage =
+            "OpenCAD2D.MgdNames generate <src/OpenCAD2D.Mgd>\n"
+            + "OpenCAD2D.MgdNames api <OpenCAD2D.Mgd.dll> <PublicApi.txt>\n"
+            + "OpenCAD2D.MgdNames compare <catalog.json> <OpenCAD2D.Mgd.dll> <DIFFERENCES.md> <report.txt>";
+
+        private static int Main(string[] args)
+        {
+            switch (args.Length > 0 ? args[0] : null)
+            {
+                case "generate" when args.Length == 2:
+                    Generate(args[1]);
+                    return 0;
+                case "api" when args.Length == 3:
+                    File.WriteAllText(args[2], Surface.Write(Shapes(args[1])));
+                    return 0;
+                case "compare" when args.Length == 5:
+                    var catalogue = JsonSerializer.Deserialize<List<CatalogueType>>(File.ReadAllText(args[1]));
+                    var answer = Comparison.Of(catalogue, Shapes(args[2]), Differences.Read(File.ReadLines(args[3])));
+                    File.WriteAllText(args[4], answer.Report());
+                    Console.WriteLine(answer.Report().Split("\n\n")[0]);
+                    Console.WriteLine(answer.Faults.Count + " faults, the whole answer in " + args[4]);
+                    return answer.Faults.Count == 0 ? 0 : 1;
+                default:
+                    Console.Error.WriteLine(Usage);
+                    return 2;
+            }
+        }
+
+        private static void Generate(string library)
+        {
+            string folder = Path.Combine(library, "Generated");
+            Directory.CreateDirectory(folder);
+            SortedDictionary<string, string> files = Generator.Generate(library);
+
+            foreach (string old in Directory.GetFiles(folder, "*.g.cs"))
+            {
+                if (!files.ContainsKey(Path.GetFileName(old)))
+                {
+                    File.Delete(old);
+                }
+            }
+
+            foreach ((string name, string text) in files)
+            {
+                File.WriteAllText(Path.Combine(folder, name), text);
+            }
+
+            Console.WriteLine(files.Count + " files in " + folder);
+        }
+
+        // The exported types of a library, read without running any of it.
+        private static List<TypeShape> Shapes(string library)
+        {
+            string runtime = RuntimeEnvironment.GetRuntimeDirectory();
+            string desktop = runtime.Replace("Microsoft.NETCore.App", "Microsoft.WindowsDesktop.App");
+            IEnumerable<string> paths = Directory
+                .GetFiles(Path.GetDirectoryName(Path.GetFullPath(library)), "*.dll")
+                .Concat(Directory.GetFiles(runtime, "*.dll"))
+                .Concat(Directory.Exists(desktop) ? Directory.GetFiles(desktop, "*.dll") : Array.Empty<string>())
+                .GroupBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First());
+
+            using var context = new MetadataLoadContext(new PathAssemblyResolver(paths));
+            return context
+                .LoadFromAssemblyPath(Path.GetFullPath(library))
+                .GetExportedTypes()
+                .Select(Surface.Describe)
+                .ToList();
+        }
+    }
+}

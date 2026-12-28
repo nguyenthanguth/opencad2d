@@ -1,0 +1,3384 @@
+public enum OpenCAD2D.ApplicationServices.DocumentLockMode : int
+    None = 0
+    AutoWrite = 1
+    NotLocked = 2
+    Write = 4
+    ProtectedAutoWrite = 20
+    Read = 32
+    ExclusiveWrite = 64
+public enum OpenCAD2D.ApplicationServices.DocumentSaveFormat : int
+    Unknown = -1
+    R12Dxf = 1
+    R13Dwg = 4
+    R13Dxf = 5
+    R14Dwg = 8
+    R14Dxf = 9
+    R2000Dwg = 12
+    R2000Dxf = 13
+    R2000Template = 14
+    R2000Standard = 15
+    R2000Xml = 16
+    R2004Dwg = 24
+    R2004Dxf = 25
+    R2004Template = 26
+    R2004Standard = 27
+    R2007Dwg = 36
+    R2007Dxf = 37
+    R2007Template = 38
+    R2007Standard = 39
+    R2010Dwg = 48
+    R2010Dxf = 49
+    R2010Template = 50
+    R2010Standard = 51
+    R2013Dwg = 60
+    R2013Dxf = 61
+    R2013Template = 62
+    R2013Standard = 63
+    R2018Dwg = 64
+    R2018Dxf = 65
+    R2018Template = 66
+    R2018Standard = 67
+    Native = 64
+public class OpenCAD2D.ApplicationServices.InplaceTextEditor
+public enum OpenCAD2D.ApplicationServices.InplaceTextEditor.TextUndoType : int
+    UndoTyping = 1
+    UndoBoldOn = 2
+    UndoBoldOff = 3
+    UndoItalicOn = 4
+    UndoItalicOff = 5
+    UndoUnderlineOn = 6
+    UndoUnderlineOff = 7
+    UndoOverlineOn = 8
+    UndoOverlineOff = 9
+    UndoFont = 10
+    UndoHeight = 11
+    UndoColor = 12
+    UndoObliqueAngle = 13
+    UndoWidthScale = 14
+    UndoTrackingFactor = 15
+    UndoLanguage = 16
+    UndoBackspace = 17
+    UndoDelete = 18
+    UndoPaste = 19
+    UndoCut = 20
+    UndoStack = 21
+    UndoUnstack = 22
+    UndoStackProperties = 23
+    UndoFieldInsert = 24
+    UndoFieldConvert = 25
+    UndoFieldUpdate = 26
+    UndoSymbolInsert = 27
+    UndoAutoField = 28
+    UndoAutoStack = 29
+    UndoAutoSymbol = 30
+    UndoAutoDTextEscape = 31
+    UndoAutoMifOrCif = 32
+    UndoAutoDimension = 33
+    UndoAutoDimBreak = 34
+    UndoAutoSpell = 35
+    UndoStyle = 36
+    UndoAttachment = 37
+    UndoChangeCase = 38
+    UndoImportText = 39
+    UndoCombineParagraphs = 40
+    UndoRemoveCharFormatting = 41
+    UndoRemoveParaFormatting = 42
+    UndoRemoveAllFormatting = 43
+    UndoReplaceAll = 44
+    UndoReplace = 45
+    UndoParagraphAttributes = 46
+    UndoSetDefinedWidth = 47
+    UndoSetDefinedHeight = 48
+    UndoCharAttributes = 49
+    UndoWipeout = 50
+    UndoDimensionInsert = 51
+    UndoDimBreakInsert = 52
+    UndoCustomConvert = 53
+    UndoDeleteAndMoveSelection = 54
+    UndoParagraphNumbering = 55
+    UndoCursorAttributes = 56
+    UndoColumns = 57
+    UndoAnnoState = 58
+    UndoDimensionTweak = 59
+    UndoDimensionSymbol = 60
+    UndoDimensionTemplate = 61
+public class OpenCAD2D.ApplicationServices.InplaceTextEditorSettings
+[Flags]
+public enum OpenCAD2D.ApplicationServices.InplaceTextEditorSettings.EditFlags : int
+    ForceOpaqueBackground = 1
+    SelectAll = 2
+    CursorAtEnd = 4
+public enum OpenCAD2D.ApplicationServices.InplaceTextEditorSettings.EntityType : int
+    Default = 0
+    TableCell = 1
+    MultiAttribute = 2
+public enum OpenCAD2D.Colors.ColorMethod : int
+    None = 200
+    ByLayer = 192
+    ByBlock = 193
+    ByColor = 194
+    ByAci = 195
+    ByPen = 196
+    Foreground = 197
+    LayerOff = 198
+    LayerFrozen = 199
+public enum OpenCAD2D.Colors.TransparencyMethod : int
+    ByLayer = 0
+    ByBlock = 1
+    ByAlpha = 2
+    ErrorValue = 3
+public enum OpenCAD2D.DatabaseServices.AngleConstraint : int
+    DegreesAny = 0
+    Degrees015 = 1
+    Degrees030 = 2
+    Degrees045 = 3
+    Degrees060 = 4
+    Degrees090 = 6
+    DegreesHorz = 12
+public class OpenCAD2D.DatabaseServices.AngularConstraint
+public enum OpenCAD2D.DatabaseServices.AngularConstraint.AngularSectorType : int
+    ParallelAntiClockwise = 0
+    AntiParallelClockwise = 1
+    ParallelClockwise = 2
+    AntiParallelAntiClockwise = 3
+public enum OpenCAD2D.DatabaseServices.AnnotationType : int
+    MText = 0
+    FeatureControlFrame = 1
+    BlockRef = 2
+    NoAnnotation = 3
+public enum OpenCAD2D.DatabaseServices.AnnotativeStates : int
+    True = 0
+    False = 1
+    NotApplicable = 2
+[Flags]
+public enum OpenCAD2D.DatabaseServices.ApplicationLoadReasons : int
+    OnProxyDetection = 1
+    OnAutoCADStartup = 2
+    OnCommandInvocation = 4
+    OnLoadRequest = 8
+    LoadDisabled = 16
+    TransparentlyLoadable = 32
+public class OpenCAD2D.DatabaseServices.Assoc2dConstraintGroup
+public enum OpenCAD2D.DatabaseServices.Assoc2dConstraintGroup.SolutionStatusType : int
+    WellDefined = 0
+    UnderConstrained = 1
+    OverConstrained = 2
+    Inconsistent = 3
+    NotEvaluated = 4
+    NotAvailable = 5
+    RejectedByClient = 6
+public class OpenCAD2D.DatabaseServices.AssocArrayPathParameters
+public enum OpenCAD2D.DatabaseServices.AssocArrayPathParameters.MethodType : int
+    Divide = 0
+    Measure = 1
+public class OpenCAD2D.DatabaseServices.AssocArrayPolarParameters
+public enum OpenCAD2D.DatabaseServices.AssocArrayPolarParameters.ArcDirection : int
+    Clockwise = 0
+    CounterClockwise = 1
+public enum OpenCAD2D.DatabaseServices.AssocConstraintType : int
+    NoneAssocConstraintType = 0
+    DistanceAssocConstraintType = 1
+    HorizontalDistanceAssocConstraintType = 2
+    VerticalDistanceAssocConstraintType = 3
+    Angle0AssocConstraintType = 4
+    Angle1AssocConstraintType = 5
+    Angle2AssocConstraintType = 6
+    Angle3AssocConstraintType = 7
+    RadiusAssocConstraintType = 8
+    DiameterAssocConstraintType = 9
+public enum OpenCAD2D.DatabaseServices.AssocDraggingState : int
+    NotDraggingAssocDraggingState = 0
+    FirstSampleAssocDraggingState = 1
+    IntermediateSampleAssocDraggingState = 2
+    LastSampleAssocDraggingState = 3
+public enum OpenCAD2D.DatabaseServices.AssocEvaluationMode : int
+    ModifyObjectsAssocEvaluationMode = 0
+    ModifyActionAssocEvaluationMode = 1
+public enum OpenCAD2D.DatabaseServices.AssocEvaluationPriority : int
+    CannotBeEvaluatedAssocEvaluationPriority = -1000
+    CannotDermineAssocEvaluationPriority = 0
+    CanBeEvaluatedAssocEvaluationPriority = 1000
+public enum OpenCAD2D.DatabaseServices.AssocStatus : int
+    IsUpToDateAssocStatus = 0
+    ChangedDirectlyAssocStatus = 1
+    ChangedTransitivelyAssocStatus = 2
+    ChangedNoDifferenceAssocStatus = 3
+    FailedToEvaluateAssocStatus = 4
+    ErasedAssocStatus = 5
+    SuppressedAssocStatus = 6
+public enum OpenCAD2D.DatabaseServices.AssocTransformationType : int
+    NotSpecified = 0
+    Stretch = 1
+    Rotate = 2
+    Move = 3
+public enum OpenCAD2D.DatabaseServices.AttachmentPoint : int
+    TopLeft = 1
+    TopCenter = 2
+    TopRight = 3
+    MiddleLeft = 4
+    MiddleCenter = 5
+    MiddleRight = 6
+    BottomLeft = 7
+    BottomCenter = 8
+    BottomRight = 9
+    BaseLeft = 10
+    BaseCenter = 11
+    BaseRight = 12
+    BaseAlign = 13
+    BottomAlign = 14
+    MiddleAlign = 15
+    TopAlign = 16
+    BaseFit = 17
+    BottomFit = 18
+    MiddleFit = 19
+    TopFit = 20
+    BaseMid = 21
+    BottomMid = 22
+    MiddleMid = 23
+    TopMid = 24
+public enum OpenCAD2D.DatabaseServices.AuditPass : int
+    Pass1 = 1
+    Pass2 = 2
+public enum OpenCAD2D.DatabaseServices.BlockConnectionType : int
+    ConnectExtents = 0
+    ConnectBase = 1
+public class OpenCAD2D.DatabaseServices.BlockPropertiesTable
+public enum OpenCAD2D.DatabaseServices.BlockPropertiesTable.AuditErrorType : int
+    Empty = 0
+    NoMatchingRow = 1
+    InvalidCell = 2
+    NotInValueSet = 3
+    NonConstAttDef = 4
+    InvalidUnmatchedValue = 5
+    DuplicateRows = 6
+    ExprExternRef = 7
+    CellEvalError = 8
+public enum OpenCAD2D.DatabaseServices.BlockScaling : int
+    Any = 0
+    Uniform = 1
+public enum OpenCAD2D.DatabaseServices.BooleanOperationType : int
+    BoolUnite = 0
+    BoolIntersect = 1
+    BoolSubtract = 2
+public enum OpenCAD2D.DatabaseServices.CellAlignment : int
+    TopLeft = 1
+    TopCenter = 2
+    TopRight = 3
+    MiddleLeft = 4
+    MiddleCenter = 5
+    MiddleRight = 6
+    BottomLeft = 7
+    BottomCenter = 8
+    BottomRight = 9
+[Flags]
+public enum OpenCAD2D.DatabaseServices.CellClass : int
+    None = 0
+    Label = 1
+    Data = 2
+public enum OpenCAD2D.DatabaseServices.CellContentLayout : int
+    Flow = 1
+    StackedHorizontal = 2
+    StackedVertical = 4
+[Flags]
+public enum OpenCAD2D.DatabaseServices.CellContentTypes : int
+    Unknown = 0
+    Value = 1
+    Field = 2
+    Block = 4
+[Flags]
+public enum OpenCAD2D.DatabaseServices.CellEdgeMasks : int
+    TopMask = 1
+    RightMask = 2
+    BottomMask = 4
+    LeftMask = 8
+[Flags]
+public enum OpenCAD2D.DatabaseServices.CellMargins : int
+    Top = 1
+    Left = 2
+    Bottom = 4
+    Right = 8
+public enum OpenCAD2D.DatabaseServices.CellOption : int
+    None = 0
+    InheritCellFormat = 1
+[Flags]
+public enum OpenCAD2D.DatabaseServices.CellProperties : int
+    Invalid = 0
+    DataType = 1
+    DataFormat = 2
+    Rotation = 4
+    Scale = 8
+    Alignment = 16
+    ContentColor = 32
+    TextStyle = 64
+    TextHeight = 128
+    AutoScale = 256
+    BackgroundColor = 512
+    MarginLeft = 1024
+    MarginTop = 2048
+    MarginRight = 4096
+    MarginBottom = 8192
+    MarginHorzSpacing = 131072
+    MarginVertSpacing = 262144
+    ContentLayout = 16384
+    MergeAll = 32768
+    FlowDirBtoT = 65536
+[Flags]
+public enum OpenCAD2D.DatabaseServices.CellStates : int
+    None = 0
+    ContentLocked = 1
+    ContentReadOnly = 2
+    Linked = 4
+    ContentModifiedAfterUpdate = 8
+    FormatLocked = 16
+    FormatReadOnly = 32
+    FormatModifiedAfterUpdate = 64
+public enum OpenCAD2D.DatabaseServices.CellType : int
+    Unknown = 0
+    Integer = 1
+    Double = 2
+    CharPtr = 3
+    Point = 4
+    ObjectId = 5
+    HardOwnerId = 6
+    SoftOwnerId = 7
+    HardPtrId = 8
+    SoftPtrId = 9
+    Bool = 10
+    Vector = 11
+public enum OpenCAD2D.DatabaseServices.ClipBoundaryType : int
+    Invalid = 0
+    Rectangle = 1
+    Poly = 2
+public enum OpenCAD2D.DatabaseServices.CollisionType : int
+    None = 0
+    Solid = 1
+public enum OpenCAD2D.DatabaseServices.ColumnType : int
+    NoColumns = 0
+    StaticColumns = 1
+    DynamicColumns = 2
+public class OpenCAD2D.DatabaseServices.CompoundObjectId
+public enum OpenCAD2D.DatabaseServices.CompoundObjectId.StatusType : int
+    Valid = 0
+    WasLoadedNowUnloaded = 1
+    CouldNotResolveNonTerminal = 2
+    CouldNotResolveTerminal = 3
+    CouldNotResolveTooEarly = 4
+    IncompatibleIdType = 1000
+public enum OpenCAD2D.DatabaseServices.ConstrainType : int
+    TurnHeight = 0
+    Turns = 1
+    Height = 2
+public enum OpenCAD2D.DatabaseServices.ContentType : int
+    NoneContent = 0
+    BlockContent = 1
+    MTextContent = 2
+    ToleranceContent = 3
+public enum OpenCAD2D.DatabaseServices.DataLinkGetSourceContext : int
+    Unknown = 0
+    Etransmit = 1
+    XrefManager = 2
+    OrignalPath = 256
+    FileWatcher = 3
+    Other = 4
+public enum OpenCAD2D.DatabaseServices.DataLinkOption : int
+    None = 0
+    Anonymous = 1
+    PersistCache = 2
+public enum OpenCAD2D.DatabaseServices.DataType : int
+    Unknown = 0
+    Long = 1
+    Double = 2
+    String = 4
+    Date = 8
+    Point = 16
+    Point3d = 32
+    ObjectId = 64
+    Buffer = 128
+    Resbuf = 256
+    General = 512
+public enum OpenCAD2D.DatabaseServices.DeepCloneType : int
+    Copy = 0
+    Explode = 1
+    Block = 2
+    XrefBind = 3
+    SymbolTableMerge = 4
+    Insert = 6
+    Wblock = 7
+    Objects = 8
+    XrefInsert = 9
+    InsertCopy = 10
+    WblockObjects = 11
+public enum OpenCAD2D.DatabaseServices.DetailSymbolBoundaryType : int
+    CircularBoundary = 0
+    RectangularBoundary = 1
+    CustomBoundary = 2
+public enum OpenCAD2D.DatabaseServices.DetailSymbolOverriddenProperty : int
+    ModelEdge = 1
+    IdentifierPosition = 2
+public enum OpenCAD2D.DatabaseServices.DetailViewIdentifierPlacement : int
+    OutsideBoundary = 0
+    OutsideBoundaryWithLeader = 1
+    OnBoundary = 2
+    OnBoundaryWithLeader = 3
+public enum OpenCAD2D.DatabaseServices.DimArrowFlag : int
+    FirstArrow = 0
+    SecondArrow = 1
+public enum OpenCAD2D.DatabaseServices.DimensionCenterMarkType : int
+    Mark = 0
+    Line = 1
+    None = 2
+public class OpenCAD2D.DatabaseServices.DistanceConstraint
+public enum OpenCAD2D.DatabaseServices.DistanceConstraint.DistanceDirectionType : int
+    NotDirected = 0
+    FixedDirection = 1
+    PerpendicularToLine = 2
+    ParallelToLine = 3
+public enum OpenCAD2D.DatabaseServices.DragStatus : int
+    DragStart = 0
+    DragEnd = 1
+    DragAbort = 2
+public enum OpenCAD2D.DatabaseServices.DrawLeaderOrderType : int
+    DrawLeaderHeadFirst = 0
+    DrawLeaderTailFirst = 1
+public enum OpenCAD2D.DatabaseServices.DrawMLeaderOrderType : int
+    DrawContentFirst = 0
+    DrawLeaderFirst = 1
+public enum OpenCAD2D.DatabaseServices.DuplicateRecordCloning : int
+    NotApplicable = 0
+    Ignore = 1
+    Replace = 2
+    RefMangleName = 3
+    MangleName = 4
+    UnmangleName = 5
+public enum OpenCAD2D.DatabaseServices.DwgVersion : int
+    MC0To0 = 0
+    AC1To2 = 1
+    AC1To40 = 2
+    AC1To50 = 3
+    AC2To20 = 4
+    AC2To10 = 5
+    AC2To21 = 6
+    AC2To22 = 7
+    AC1001 = 8
+    AC1002 = 9
+    AC1003 = 10
+    AC1004 = 11
+    AC1005 = 12
+    AC1006 = 13
+    AC1007 = 14
+    AC1008 = 15
+    AC1009 = 16
+    AC1010 = 17
+    AC1011 = 18
+    AC1012 = 19
+    AC1013 = 20
+    AC1014 = 21
+    AC1500 = 22
+    AC1015 = 23
+    AC1800a = 24
+    AC1800 = 25
+    AC2100a = 26
+    AC1021 = 27
+    AC2400a = 28
+    AC1024 = 29
+    AC2700a = 30
+    AC1027 = 31
+    AC3200a = 32
+    AC1032 = 33
+    Current = 33
+    Newest = 33
+    Unknown = 254
+    Max = 255
+public enum OpenCAD2D.DatabaseServices.DxfCode : int
+    Invalid = -9999
+    XDictionary = -6
+    PReactors = -5
+    Operator = -4
+    XDataStart = -3
+    HeaderId = -2
+    FirstEntityId = -2
+    End = -1
+    Start = 0
+    Text = 1
+    XRefPath = 1
+    ShapeName = 2
+    BlockName = 2
+    AttributeTag = 2
+    SymbolTableName = 2
+    MlineStyleName = 2
+    SymbolTableRecordName = 2
+    AttributePrompt = 3
+    DimStyleName = 3
+    LinetypeProse = 3
+    TextFontFile = 3
+    Description = 3
+    DimPostString = 3
+    TextBigFontFile = 4
+    DimensionAlternativePrefixSuffix = 4
+    CLShapeName = 4
+    SymbolTableRecordComments = 4
+    Handle = 5
+    DimensionBlock = 5
+    DimBlk1 = 6
+    LinetypeName = 6
+    DimBlk2 = 7
+    TextStyleName = 7
+    LayerName = 8
+    CLShapeText = 9
+    XCoordinate = 10
+    YCoordinate = 20
+    ZCoordinate = 30
+    Elevation = 38
+    Thickness = 39
+    Real = 40
+    ViewportHeight = 40
+    TxtSize = 40
+    TxtStyleXScale = 41
+    ViewWidth = 41
+    ViewportAspect = 41
+    TxtStylePSize = 42
+    ViewLensLength = 42
+    ViewFrontClip = 43
+    ViewBackClip = 44
+    ShapeXOffset = 44
+    ShapeYOffset = 45
+    ViewHeight = 45
+    ShapeScale = 46
+    PixelScale = 47
+    LinetypeScale = 48
+    DashLength = 49
+    MlineOffset = 49
+    LinetypeElement = 49
+    Angle = 50
+    ViewportSnapAngle = 50
+    ViewportTwist = 51
+    Visibility = 60
+    LayerLinetype = 61
+    Color = 62
+    HasSubentities = 66
+    ViewportVisibility = 67
+    ViewportActive = 68
+    ViewportNumber = 69
+    Int16 = 70
+    ViewMode = 71
+    CircleSides = 72
+    ViewportZoom = 73
+    ViewportIcon = 74
+    ViewportSnap = 75
+    ViewportGrid = 76
+    ViewportSnapStyle = 77
+    ViewportSnapPair = 78
+    RegAppFlags = 71
+    TxtStyleFlags = 71
+    LinetypeAlign = 72
+    LinetypePdc = 73
+    Int32 = 90
+    Subclass = 100
+    EmbeddedObjectStart = 101
+    ControlString = 102
+    DimVarHandle = 105
+    UcsOrg = 110
+    UcsOrientationX = 111
+    UcsOrientationY = 112
+    XReal = 140
+    ViewBrightness = 141
+    ViewContrast = 142
+    Int64 = 160
+    XInt16 = 170
+    NormalX = 210
+    NormalY = 220
+    NormalZ = 230
+    XXInt16 = 270
+    Int8 = 280
+    RenderMode = 281
+    Bool = 290
+    XTextString = 300
+    BinaryChunk = 310
+    ArbitraryHandle = 320
+    SoftPointerId = 330
+    HardPointerId = 340
+    SoftOwnershipId = 350
+    HardOwnershipId = 360
+    LineWeight = 370
+    PlotStyleNameType = 380
+    PlotStyleNameId = 390
+    ExtendedInt16 = 400
+    LayoutName = 410
+    ColorRgb = 420
+    ColorName = 430
+    Alpha = 440
+    GradientObjType = 450
+    GradientPatType = 451
+    GradientTintType = 452
+    GradientColCount = 453
+    GradientAngle = 460
+    GradientShift = 461
+    GradientTintVal = 462
+    GradientColVal = 463
+    GradientName = 470
+    Comment = 999
+    ExtendedDataAsciiString = 1000
+    ExtendedDataRegAppName = 1001
+    ExtendedDataControlString = 1002
+    ExtendedDataLayerName = 1003
+    ExtendedDataBinaryChunk = 1004
+    ExtendedDataHandle = 1005
+    ExtendedDataXCoordinate = 1010
+    ExtendedDataYCoordinate = 1020
+    ExtendedDataZCoordinate = 1030
+    ExtendedDataWorldXCoordinate = 1011
+    ExtendedDataWorldYCoordinate = 1021
+    ExtendedDataWorldZCoordinate = 1031
+    ExtendedDataWorldXDisp = 1012
+    ExtendedDataWorldYDisp = 1022
+    ExtendedDataWorldZDisp = 1032
+    ExtendedDataWorldXDir = 1013
+    ExtendedDataWorldYDir = 1023
+    ExtendedDataWorldZDir = 1033
+    ExtendedDataReal = 1040
+    ExtendedDataDist = 1041
+    ExtendedDataScale = 1042
+    ExtendedDataInteger16 = 1070
+    ExtendedDataInteger32 = 1071
+public enum OpenCAD2D.DatabaseServices.DynamicBlockReferencePropertyUnitsType : int
+    NoUnits = 0
+    Angular = 1
+    Distance = 2
+    Area = 3
+public enum OpenCAD2D.DatabaseServices.EndCap : int
+    None = 0
+    Round = 1
+    Angle = 2
+    Square = 3
+[Flags]
+public enum OpenCAD2D.DatabaseServices.EraseFlags : int
+    ZeroLengthCurve = 1
+    EmptyText = 2
+    AllEmptyObj = -1
+[Flags]
+public enum OpenCAD2D.DatabaseServices.FieldCodeFlags : int
+    FieldCode = 1
+    EvaluatedText = 2
+    EvaluatedChildren = 4
+    ObjectReference = 8
+    AddMarkers = 16
+    EscapeBackslash = 32
+    StripOptions = 64
+    PreserveFields = 128
+    TextField = 256
+public enum OpenCAD2D.DatabaseServices.FieldEvaluationContext : int
+    Open = 1
+    Save = 2
+    Plot = 4
+    Etransmit = 8
+    Regen = 16
+    Demand = 32
+    Preview = 64
+[Flags]
+public enum OpenCAD2D.DatabaseServices.FieldEvaluationOptions : int
+    Disable = 0
+    OnOpen = 1
+    OnSave = 2
+    OnPlot = 4
+    OnEtransmit = 8
+    OnRegen = 16
+    OnDemand = 32
+    Automatic = 63
+public enum OpenCAD2D.DatabaseServices.FieldEvaluationStatus : int
+    NotYetEvaluated = 1
+    Success = 2
+    EvaluatorNotFound = 4
+    SyntaxError = 8
+    InvalidCode = 16
+    InvalidContext = 32
+    OtherError = 64
+[Flags]
+public enum OpenCAD2D.DatabaseServices.FieldFilingOptions : int
+    SkipFilingResult = 1
+[Flags]
+public enum OpenCAD2D.DatabaseServices.FieldState : int
+    Initialized = 1
+    Compiled = 2
+    Modified = 4
+    Evaluated = 8
+    HasCache = 16
+    HasFormattedString = 32
+public enum OpenCAD2D.DatabaseServices.FileOpenMode : int
+    OpenForReadAndReadShare = 1
+    OpenForReadAndWriteNoShare = 2
+    OpenForReadAndAllShare = 3
+    OpenTryForReadShare = 4
+public enum OpenCAD2D.DatabaseServices.FilerType : int
+    FileFiler = 0
+    CopyFiler = 1
+    UndoFiler = 2
+    BagFiler = 3
+    IdTranslateFiler = 4
+    PageFiler = 5
+    DeepCloneFiler = 6
+    IdFiler = 7
+    PurgeFiler = 8
+    WblockCloneFiler = 9
+public enum OpenCAD2D.DatabaseServices.FilletTrimMode : int
+    TrimNone = 0
+    TrimStart = 1
+    TrimSecond = 2
+    TrimBoth = 3
+public enum OpenCAD2D.DatabaseServices.FindFileHint : int
+    Default = 0
+    FontFile = 1
+    CompiledShapeFile = 2
+    TrueTypeFontFile = 3
+    EmbeddedImageFile = 4
+    XRefDrawing = 5
+    PatternFile = 6
+    ArxApplication = 7
+    FontMapFile = 8
+    UnderlayFile = 9
+public enum OpenCAD2D.DatabaseServices.FlowDirection : int
+    NotSet = 0
+    LeftToRight = 1
+    RightToLeft = 2
+    TopToBottom = 3
+    BottomToTop = 4
+    ByStyle = 5
+public enum OpenCAD2D.DatabaseServices.FormatOption : int
+    FormatOptionNone = 0
+    ForEditing = 1
+    ForExpression = 2
+    UseMaximumPrecision = 4
+    IgnoreMtextFormat = 8
+public enum OpenCAD2D.DatabaseServices.FrameSetting : int
+    ImageFrameInvalid = -1
+    ImageFrameOff = 0
+    ImageFrameAbove = 1
+    ImageFrameBelow = 2
+    ImageFrameOnNoPlot = 3
+public class OpenCAD2D.DatabaseServices.GeometricalConstraint
+public enum OpenCAD2D.DatabaseServices.GeometricalConstraint.ConstraintType : int
+    Horizontal = 0
+    Vertical = 1
+    Parallel = 2
+    Perpendicular = 3
+    Normal = 4
+    Collinear = 5
+    Coincident = 6
+    Concentric = 7
+    Tangent = 8
+    EqualRadius = 9
+    EqualLength = 10
+    Symmetric = 11
+    Smooth = 12
+    Fix = 13
+[Flags]
+public enum OpenCAD2D.DatabaseServices.GetGripPointsFlags : int
+    GripPointsOnly = 1
+    CyclableGripsOnly = 2
+    DynamicDimensionMode = 4
+public enum OpenCAD2D.DatabaseServices.GradientPatternType : int
+    PreDefinedGradient = 0
+    UserDefinedGradient = 1
+public enum OpenCAD2D.DatabaseServices.GraphicsMetafileType : int
+    NoMetafile = 0
+    BoundingBox = 1
+    FullGraphics = 2
+public enum OpenCAD2D.DatabaseServices.GridLineStyle : int
+    Single = 1
+    Double = 2
+[Flags]
+public enum OpenCAD2D.DatabaseServices.GridLineType : int
+    InvalidGridLine = 0
+    HorizontalTop = 1
+    HorizontalInside = 2
+    HorizontalBottom = 4
+    VerticalLeft = 8
+    VerticalInside = 16
+    VerticalRight = 32
+    HorizontalGridLines = 7
+    VerticalGridLines = 56
+    OuterGridLines = 45
+    InnerGridLines = 18
+    AllGridLines = 63
+[Flags]
+public enum OpenCAD2D.DatabaseServices.GridProperties : int
+    Invalid = 0
+    LineStyle = 1
+    LineWeight = 2
+    Linetype = 4
+    Color = 8
+    Visibility = 16
+    DoubleLineSpacing = 32
+public class OpenCAD2D.DatabaseServices.GripData
+public enum OpenCAD2D.DatabaseServices.GripData.Context : int
+    SharedGrip = 1
+    MultiHotGrip = 2
+public enum OpenCAD2D.DatabaseServices.GripData.DrawType : int
+    WarmGrip = 0
+    HoverGrip = 1
+    HotGrip = 2
+    DragImageGrip = 3
+public enum OpenCAD2D.DatabaseServices.GripData.ReturnValue : int
+    Ok = 0
+    Failure = 1
+    NoRedrawGrip = 2
+    GripHotToWarm = 3
+    GetNewGripPoints = 4
+public enum OpenCAD2D.DatabaseServices.GripData.Status : int
+    GripStart = 0
+    GripEnd = 1
+    GripAbort = 2
+    Stretch = 3
+    Move = 4
+    Rotate = 5
+    Scale = 6
+    Mirror = 7
+    DimFocusChanged = 8
+    PopUpMenu = 9
+public class OpenCAD2D.DatabaseServices.GripMode
+public enum OpenCAD2D.DatabaseServices.GripMode.ActionType : int
+    DragOn = 0
+    Immediate = 1
+    Command = 2
+public enum OpenCAD2D.DatabaseServices.GripMode.CursorType : int
+    CursorNone = 0
+    CursorCrosshairPlus = 1
+    CursorCrosshairMinus = 2
+    CursorCrosshairCurve = 3
+    CursorCrosshairLine = 4
+    CursorCrosshairAngle = 5
+public enum OpenCAD2D.DatabaseServices.GripMode.ModeIdentifier : int
+    None = 0
+    Move = 1
+    CustomStart = 100
+public enum OpenCAD2D.DatabaseServices.GripStatus : int
+    GripsDone = 0
+    GripsToBeDeleted = 1
+    DimDataToBeDeleted = 2
+public enum OpenCAD2D.DatabaseServices.GsMarkType : int
+    None = 0
+    ArrowMark = 1
+    LeaderLineMark = 5001
+    DoglegMark = 10001
+    BlockMark = 15004
+    MTextMark = 15001
+    MTextUnderLineMark = 15002
+    ToleranceMark = 15003
+public enum OpenCAD2D.DatabaseServices.HatchEdgeType : int
+    Line = 1
+    CircularArc = 2
+    EllipticalArc = 3
+    Spline = 4
+[Flags]
+public enum OpenCAD2D.DatabaseServices.HatchLoopTypes : int
+    Default = 0
+    External = 1
+    Polyline = 2
+    Derived = 4
+    Textbox = 8
+    Outermost = 16
+    NotClosed = 32
+    SelfIntersecting = 64
+    TextIsland = 128
+    Duplicate = 256
+public enum OpenCAD2D.DatabaseServices.HatchObjectType : int
+    HatchObject = 0
+    GradientObject = 1
+public enum OpenCAD2D.DatabaseServices.HatchPatternType : int
+    UserDefined = 0
+    PreDefined = 1
+    CustomDefined = 2
+public enum OpenCAD2D.DatabaseServices.HatchStyle : int
+    Normal = 0
+    Outer = 1
+    Ignore = 2
+[Flags]
+public enum OpenCAD2D.DatabaseServices.ImageDisplayOptions : int
+    Show = 1
+    ShowUnaligned = 2
+    Clip = 4
+    Transparent = 8
+public enum OpenCAD2D.DatabaseServices.ImageQuality : int
+    Invalid = -1
+    Draft = 0
+    High = 1
+public enum OpenCAD2D.DatabaseServices.ImplicitPointType : int
+    StartImplicit = 0
+    EndImplicit = 1
+    MidImplicit = 2
+    CenterImplicit = 3
+    DefineImplicit = 4
+[Flags]
+public enum OpenCAD2D.DatabaseServices.IndexCreation : int
+    NoIndex = 0
+    IndexByLayer = 1
+    IndexSpatially = 2
+public enum OpenCAD2D.DatabaseServices.Intersect : int
+    OnBothOperands = 0
+    ExtendThis = 1
+    ExtendArgument = 2
+    ExtendBoth = 3
+public enum OpenCAD2D.DatabaseServices.JoinStyle : int
+    StyleNone = 0
+    StyleRound = 1
+    StyleAngle = 2
+    StyleFlat = 3
+[Flags]
+public enum OpenCAD2D.DatabaseServices.LayerEvaluation : int
+    NoNewLayerEvaluation = 0
+    EvalNewXrefLayers = 1
+    EvalAllNewLayers = 2
+[Flags]
+public enum OpenCAD2D.DatabaseServices.LayerStateMasks : int
+    None = 0
+    On = 1
+    Frozen = 2
+    Locked = 4
+    Plot = 8
+    NewViewport = 16
+    Color = 32
+    LineType = 64
+    LineWeight = 128
+    PlotStyle = 256
+    CurrentViewport = 512
+    Transparency = 1024
+    LastRestored = 65536
+public enum OpenCAD2D.DatabaseServices.LeaderDirectionType : int
+    UnknownLeader = 0
+    LeftLeader = 1
+    RightLeader = 2
+    TopLeader = 3
+    BottomLeader = 4
+public enum OpenCAD2D.DatabaseServices.LeaderType : int
+    InVisibleLeader = 0
+    StraightLeader = 1
+    SplineLeader = 2
+public enum OpenCAD2D.DatabaseServices.LineSpacingStyle : int
+    AtLeast = 1
+    Exactly = 2
+public enum OpenCAD2D.DatabaseServices.LineWeight : int
+    LineWeight000 = 0
+    LineWeight005 = 5
+    LineWeight009 = 9
+    LineWeight013 = 13
+    LineWeight015 = 15
+    LineWeight018 = 18
+    LineWeight020 = 20
+    LineWeight025 = 25
+    LineWeight030 = 30
+    LineWeight035 = 35
+    LineWeight040 = 40
+    LineWeight050 = 50
+    LineWeight053 = 53
+    LineWeight060 = 60
+    LineWeight070 = 70
+    LineWeight080 = 80
+    LineWeight090 = 90
+    LineWeight100 = 100
+    LineWeight106 = 106
+    LineWeight120 = 120
+    LineWeight140 = 140
+    LineWeight158 = 158
+    LineWeight200 = 200
+    LineWeight211 = 211
+    ByLayer = -1
+    ByBlock = -2
+    ByLineWeightDefault = -3
+    ByDIPs = -4
+public enum OpenCAD2D.DatabaseServices.LongTransactionType : int
+    SameDb = 0
+    XRefDb = 1
+    UnrelatedDb = 2
+public enum OpenCAD2D.DatabaseServices.LoopDirection : int
+    Exterior = 0
+    Interior = 1
+    Annotation = 2
+public enum OpenCAD2D.DatabaseServices.MTextFragmentCallbackStatus : int
+    Terminate = 0
+    Continue = 1
+public enum OpenCAD2D.DatabaseServices.MaintenanceReleaseVersion : int
+    Release0 = 0
+    Release1 = 1
+    Release2 = 2
+    Release3 = 3
+    Release4 = 4
+    Release5 = 5
+    Release6 = 6
+    Release7 = 7
+    Release8 = 8
+    Release9 = 9
+    Release10 = 10
+    Release11 = 11
+    Release12 = 12
+    Release13 = 13
+    Release14 = 14
+    Release15 = 15
+    Release16 = 16
+    Release17 = 17
+    Release18 = 18
+    Release19 = 19
+    Release20 = 20
+    Release21 = 21
+    Release22 = 22
+    Release23 = 23
+    Release24 = 24
+    Release25 = 25
+    Release26 = 26
+    Release27 = 27
+    Release28 = 28
+    Release29 = 29
+    Release30 = 30
+    Release31 = 31
+    Release32 = 32
+    Release33 = 33
+    Release34 = 34
+    Release35 = 35
+    Release36 = 36
+    Release37 = 37
+    Release38 = 38
+    Release39 = 39
+    Release40 = 40
+    Release41 = 41
+    Release42 = 42
+    Release43 = 43
+    Release44 = 44
+    Release45 = 45
+    Release46 = 46
+    Release47 = 47
+    Release48 = 48
+    Release49 = 49
+    Release50 = 50
+    Release51 = 51
+    Release52 = 52
+    Release53 = 53
+    Release54 = 54
+    Release55 = 55
+    Release56 = 56
+    Release57 = 57
+    Release58 = 58
+    Release59 = 59
+    Release60 = 60
+    Release61 = 61
+    Release62 = 62
+    Release63 = 63
+    Release64 = 64
+    Release65 = 65
+    Release66 = 66
+    Release67 = 67
+    Release68 = 68
+    Release69 = 69
+    Release70 = 70
+    Release71 = 71
+    Release72 = 72
+    Release73 = 73
+    Release74 = 74
+    Release75 = 75
+    Release76 = 76
+    Release77 = 77
+    Release78 = 78
+    Release79 = 79
+    Release80 = 80
+    Release81 = 81
+    Release82 = 82
+    Release83 = 83
+    Release84 = 84
+    Release85 = 85
+    Release86 = 86
+    Release87 = 87
+    Release88 = 88
+    Release89 = 89
+    Release90 = 90
+    Release91 = 91
+    Release92 = 92
+    Release93 = 93
+    Release94 = 94
+    Release95 = 95
+    Release96 = 96
+    Release97 = 97
+    Release98 = 98
+    Release99 = 99
+    Release100 = 100
+    Release101 = 101
+    Release102 = 102
+    Release103 = 103
+    Release104 = 104
+    Release105 = 105
+    Release106 = 106
+    Release107 = 107
+    Release108 = 108
+    Release109 = 109
+    Release110 = 110
+    Release111 = 111
+    Release112 = 112
+    Release113 = 113
+    Release114 = 114
+    Release115 = 115
+    Release116 = 116
+    Release117 = 117
+    Release118 = 118
+    Release119 = 119
+    Release120 = 120
+    Release121 = 121
+    Release122 = 122
+    Release123 = 123
+    Release124 = 124
+    Release125 = 125
+    Release126 = 126
+    Release127 = 127
+    Release128 = 128
+    Release129 = 129
+    Release130 = 130
+    Release131 = 131
+    Release132 = 132
+    Release133 = 133
+    Release134 = 134
+    Release135 = 135
+    Release136 = 136
+    Release137 = 137
+    Release138 = 138
+    Release139 = 139
+    Release140 = 140
+    Release141 = 141
+    Release142 = 142
+    Release143 = 143
+    Release144 = 144
+    Release145 = 145
+    Release146 = 146
+    Release147 = 147
+    Release148 = 148
+    Release149 = 149
+    Release150 = 150
+    Release151 = 151
+    Release152 = 152
+    Release153 = 153
+    Release154 = 154
+    Release155 = 155
+    Release156 = 156
+    Release157 = 157
+    Release158 = 158
+    Release159 = 159
+    Release160 = 160
+    ReleaseNewest = 174
+    ReleaseCurrent = 174
+    ReleaseUnknown = 2147483646
+    ReleaseMax = 2147483647
+    Release2010Newest = 226
+    Release2010Max = 255
+    ReleaseExtendedNewest = 1
+    ReleaseExtendedCurrent = 224
+    ReleaseCheckExtended = 125
+public enum OpenCAD2D.DatabaseServices.MeasurementValue : int
+    English = 0
+    Metric = 1
+public enum OpenCAD2D.DatabaseServices.MergeCellStyleOption : int
+    None = 0
+    CopyDuplicates = 1
+    OverwriteDuplicates = 2
+    ConvertDuplicatesToOverrrides = 4
+    IgnoreNewStyles = 8
+public enum OpenCAD2D.DatabaseServices.MlineJustification : int
+    Top = 0
+    Zero = 1
+    Bottom = 2
+[Flags]
+public enum OpenCAD2D.DatabaseServices.MoveGripPointsFlags : int
+    Osnapped = 1
+    Polar = 2
+    ObjectTrack = 4
+    ZDir = 8
+    Keyboard = 16
+public enum OpenCAD2D.DatabaseServices.MoveType : int
+    MoveAllPoints = 0
+    MoveAllExceptArrowHeaderPoints = 1
+    MoveContentAndDoglegPoints = 2
+public abstract class OpenCAD2D.DatabaseServices.MultiModesGripPE
+public enum OpenCAD2D.DatabaseServices.MultiModesGripPE.GripType : int
+    Primary = 0
+    Secondary = 1
+[Flags]
+public enum OpenCAD2D.DatabaseServices.NewLayerNotification : int
+    NoNewLayerNotification = 0
+    NotifyOnPlot = 1
+    NotifyOnOpen = 2
+    NotifyOnXrefAttachAndReload = 4
+    NotifyOnLayerStateRestore = 8
+    NotifyOnSave = 16
+    NotifyOnInsert = 32
+[Flags]
+public enum OpenCAD2D.DatabaseServices.ObjectSnapModes : int
+    ModeEnd = 1
+    ModeMid = 2
+    ModeCenter = 3
+    ModeNode = 4
+    ModeQuad = 5
+    ModeIns = 7
+    ModePerpendicular = 8
+    ModeTangent = 9
+    ModeNear = 10
+public class OpenCAD2D.DatabaseServices.Ole2Frame
+public enum OpenCAD2D.DatabaseServices.Ole2Frame.ItemType : int
+    Link = 1
+    Embedded = 2
+    Static = 3
+public enum OpenCAD2D.DatabaseServices.OpenMode : int
+    ForRead = 0
+    ForWrite = 1
+    ForNotify = 2
+public enum OpenCAD2D.DatabaseServices.OrthographicView : int
+    NonOrthoView = 0
+    TopView = 1
+    BottomView = 2
+    FrontView = 3
+    BackView = 4
+    LeftView = 5
+    RightView = 6
+public enum OpenCAD2D.DatabaseServices.PaperOrientationStates : int
+    True = 0
+    False = 1
+    NotApplicable = 2
+public enum OpenCAD2D.DatabaseServices.ParseOption : int
+    ParseOptionNone = 0
+    SetDefaultFormat = 1
+    PreserveMtextFormat = 2
+[Flags]
+public enum OpenCAD2D.DatabaseServices.PasswordOptions : int
+    Default = 0
+    UpperCase = 1
+    IsExternalReference = 2
+public enum OpenCAD2D.DatabaseServices.PathOption : int
+    NoPath = 1
+    RelativePath = 2
+    AbsolutePath = 3
+    PathAndFile = 4
+public enum OpenCAD2D.DatabaseServices.Planarity : int
+    NonPlanar = 0
+    Planar = 1
+    Linear = 2
+public enum OpenCAD2D.DatabaseServices.PlotPaperUnit : int
+    Inches = 0
+    Millimeters = 1
+    Pixels = 2
+public enum OpenCAD2D.DatabaseServices.PlotRotation : int
+    Degrees000 = 0
+    Degrees090 = 1
+    Degrees180 = 2
+    Degrees270 = 3
+public enum OpenCAD2D.DatabaseServices.PlotSettingsShadePlotType : int
+    AsDisplayed = 0
+    Wireframe = 1
+    Hidden = 2
+    Rendered = 3
+    VisualStyle = 4
+    RenderPreset = 5
+public enum OpenCAD2D.DatabaseServices.PlotStyleNameType : int
+    PlotStyleNameByLayer = 0
+    PlotStyleNameByBlock = 1
+    PlotStyleNameIsDictionaryDefault = 2
+    PlotStyleNameById = 3
+public enum OpenCAD2D.DatabaseServices.PlotType : int
+    Display = 0
+    Extents = 1
+    Limits = 2
+    View = 3
+    Window = 4
+    Layout = 5
+public enum OpenCAD2D.DatabaseServices.Poly2dType : int
+    SimplePoly = 0
+    FitCurvePoly = 1
+    QuadSplinePoly = 2
+    CubicSplinePoly = 3
+public enum OpenCAD2D.DatabaseServices.Poly3dType : int
+    SimplePoly = 0
+    QuadSplinePoly = 1
+    CubicSplinePoly = 2
+public enum OpenCAD2D.DatabaseServices.PolyMeshType : int
+    SimpleMesh = 0
+    QuadSurfaceMesh = 5
+    CubicSurfaceMesh = 6
+    BezierSurfaceMesh = 8
+public class OpenCAD2D.DatabaseServices.RadiusDiameterConstraint
+public enum OpenCAD2D.DatabaseServices.RadiusDiameterConstraint.RadDiaConstrType : int
+    CircleRadius = 0
+    CircleDiameter = 1
+    MinorRadius = 2
+    MajorRadius = 3
+public enum OpenCAD2D.DatabaseServices.ReservedStringEnumType : int
+    ByLayer = 0
+    ByBlock = 1
+    None = 2
+    Continuous = 3
+    Standard = 4
+    Normal = 5
+    DefPoints = 6
+    Default = 7
+    Missing = 8
+    ByColor = 9
+    Model = 10
+    Global = 11
+    VS2DWireframe = 12
+    VS3DWireframe = 13
+    VS3DHidden = 14
+    VSRealistic = 15
+    VSConceptual = 16
+    Title = 17
+    Header = 18
+    Data = 19
+    VSShadesOfGray = 20
+    VSSketchy = 21
+    VSXRay = 22
+    VSShadedWithEdges = 23
+    VSShaded = 24
+public enum OpenCAD2D.DatabaseServices.RigidSetTypeInfo : int
+    NotRigidSet = 0
+    ScalableRigidSet = 1
+    NonScalableRigidSet = 2
+public enum OpenCAD2D.DatabaseServices.RotationAngle : int
+    Degrees000 = 0
+    Degrees090 = 1
+    Degrees180 = 2
+    Degrees270 = 3
+    DegreesUnknown = -1
+public enum OpenCAD2D.DatabaseServices.RowType : int
+    UnknownRow = 0
+    DataRow = 1
+    TitleRow = 2
+    HeaderRow = 4
+public enum OpenCAD2D.DatabaseServices.SaveType : int
+    NoSave = 0
+    Save12 = 1
+    Save13 = 2
+    Save14 = 3
+    Save2000 = 4
+    Save2004 = 5
+    Save2007 = 6
+    Save2010 = 7
+    Save2013 = 8
+    Save2018 = 9
+public enum OpenCAD2D.DatabaseServices.ScaleEstimationMethod : int
+    ScaleEstMethodUnity = 1
+    ScaleEstMethodUserDefined = 2
+    ScaleEstMethodReferencePoint = 3
+    ScaleEstMethodPrismoidal = 4
+public enum OpenCAD2D.DatabaseServices.SectionViewArrowDirection : int
+    TowardsCuttingPlane = 0
+    AwayFromCuttingPlane = 1
+public enum OpenCAD2D.DatabaseServices.SectionViewIdentifierPosition : int
+    EndCuttingPlane = 0
+    AboveDirectionArrowLine = 1
+    AboveDirectionArrowSymbol = 2
+    StartDirectionArrow = 3
+    EndDirectionArrow = 4
+[Flags]
+public enum OpenCAD2D.DatabaseServices.SecurityActions : int
+    EncryptData = 1
+    EncryptProperties = 2
+    SignData = 16
+    AddTimeStamp = 32
+public enum OpenCAD2D.DatabaseServices.SecurityAlgorithm : int
+    RC4 = 26625
+public enum OpenCAD2D.DatabaseServices.SegmentType : int
+    Line = 0
+    Arc = 1
+    Coincident = 2
+    Point = 3
+    Empty = 4
+public enum OpenCAD2D.DatabaseServices.SelectType : int
+    Window = 1
+    Crossing = 2
+public enum OpenCAD2D.DatabaseServices.ShadePlotResLevel : int
+    Draft = 0
+    Preview = 1
+    Normal = 2
+    Presentation = 3
+    Maximum = 4
+    Custom = 5
+public enum OpenCAD2D.DatabaseServices.ShadePlotType : int
+    AsDisplayed = 0
+    Wireframe = 1
+    Hidden = 2
+    Rendered = 3
+    VisualStyle = 4
+    RenderPreset = 5
+public enum OpenCAD2D.DatabaseServices.SourceType : int
+    SourceNotDefined = 0
+    InventorSource = 1
+    FusionSource = 2
+    ModelSpaceSource = 3
+public enum OpenCAD2D.DatabaseServices.SplineType : int
+    FitPoints = 0
+    ControlPoints = 1
+public enum OpenCAD2D.DatabaseServices.StandardScaleType : int
+    ScaleToFit = 0
+    CustomScale = 1
+    Scale1To1 = 2
+    Scale1To2 = 3
+    Scale1To4 = 4
+    Scale1To5 = 5
+    Scale1To8 = 6
+    Scale1To10 = 7
+    Scale1To16 = 8
+    Scale1To20 = 9
+    Scale1To30 = 10
+    Scale1To40 = 11
+    Scale1To50 = 12
+    Scale1To100 = 13
+    Scale2To1 = 14
+    Scale4To1 = 15
+    Scale8To1 = 16
+    Scale10To1 = 17
+    Scale100To1 = 18
+    Scale1To128inAnd1ft = 19
+    Scale1To64inchAnd1ft = 20
+    Scale1To32inchAnd1ft = 21
+    Scale1To16inchAnd1ft = 22
+    Scale3To32inchAnd1ft = 23
+    Scale1To8inchAnd1ft = 24
+    Scale3To16inchAnd1ft = 25
+    Scale1To4inchAnd1ft = 26
+    Scale3To8inchAnd1ft = 27
+    Scale1To2inchAnd1ft = 28
+    Scale3To4inchAnd1ft = 29
+    Scale1inAnd1ft = 30
+    Scale3inAnd1ft = 32
+    Scale6inAnd1ft = 33
+    Scale1ftAnd1ft = 34
+public enum OpenCAD2D.DatabaseServices.StdScaleType : int
+    ScaleToFit = 0
+    StdScale1To128InchIs1ft = 1
+    StdScale1To64InchIs1ft = 2
+    StdScale1To32InchIs1ft = 3
+    StdScale1To16InchIs1ft = 4
+    StdScale3To32InchIs1ft = 5
+    StdScale1To8InchIs1ft = 6
+    StdScale3To16InchIs1ft = 7
+    StdScale1To4InchIs1ft = 8
+    StdScale3To8InchIs1ft = 9
+    StdScale1To2InchIs1ft = 10
+    StdScale3To4InchIs1ft = 11
+    StdScale1InchIs1ft = 12
+    StdScale3InchIs1ft = 13
+    StdScale6InchIs1ft = 14
+    StdScale1ftIs1ft = 15
+    StdScale1To1 = 16
+    StdScale1To2 = 17
+    StdScale1To4 = 18
+    StdScale1To5 = 19
+    StdScale1To8 = 20
+    StdScale1To10 = 21
+    StdScale1To16 = 22
+    StdScale1To20 = 23
+    StdScale1To30 = 24
+    StdScale1To40 = 25
+    StdScale1To50 = 26
+    StdScale1To100 = 27
+    StdScale2To1 = 28
+    StdScale4To1 = 29
+    StdScale8To1 = 30
+    StdScale10To1 = 31
+    StdScale100To1 = 32
+    StdScale1000To1 = 33
+public enum OpenCAD2D.DatabaseServices.SubentityType : int
+    Null = 0
+    Face = 1
+    Edge = 2
+    Vertex = 3
+    MlineCache = 4
+    Class = 5
+public enum OpenCAD2D.DatabaseServices.TableBreakFlowDirection : int
+    Right = 1
+    DownOrUp = 2
+    Left = 4
+[Flags]
+public enum OpenCAD2D.DatabaseServices.TableBreakOptions : int
+    None = 0
+    EnableBreaking = 1
+    RepeatTopLabels = 2
+    RepeatBottomLabels = 4
+    AllowManualPositions = 8
+    AllowManualHeights = 16
+public enum OpenCAD2D.DatabaseServices.TableCellType : int
+    UnknownCell = 0
+    TextCell = 1
+    BlockCell = 2
+    MultipleContentCell = 3
+[Flags]
+public enum OpenCAD2D.DatabaseServices.TableCopyOptions : int
+    None = 0
+    ExpandOrContractTable = 1
+    SkipContent = 2
+    SkipValue = 4
+    SkipField = 8
+    SkipFormula = 16
+    SkipBlock = 32
+    SkipDataLink = 64
+    SkipLabelCell = 128
+    SkipDataCell = 256
+    SkipFormat = 512
+    SkipCellStyle = 1024
+    ConvertFormatToOverrides = 2048
+    SkipCellState = 4096
+    SkipContentFormat = 8192
+    SkipDissimilarContentFormat = 16384
+    SkipGeometry = 32768
+    SkipMerges = 65536
+    FillTarget = 131072
+    OverwriteReadOnlyContent = 262144
+    OverwriteReadOnlyFormat = 524288
+    OverwriteContentModifiedAfterUpdate = 1048576
+    OverwriteFormatModifiedAfterUpdate = 2097152
+    OnlyContentModifiedAfterUpdate = 4194304
+    OnlyFormatModifiedAfterUpdate = 8388608
+    TableCopyRowHeight = 16777216
+    TableCopyColumnWidth = 33554432
+public enum OpenCAD2D.DatabaseServices.TableEnumeratorOption : int
+    None = 0
+    IterateSelection = 1
+    IterateRows = 2
+    IterateColumns = 4
+    SkipReadOnlyContent = 16
+    SkipReadOnlyFormat = 32
+    SkipMerged = 64
+[Flags]
+public enum OpenCAD2D.DatabaseServices.TableFillOptions : int
+    None = 0
+    Row = 1
+    Reverse = 2
+    GenerateSeries = 4
+    CopyContent = 8
+    CopyFormat = 16
+    OverwriteReadOnlyContent = 32
+    OverwriteReadOnlyFormat = 64
+public enum OpenCAD2D.DatabaseServices.TableHitTestType : int
+    None = 0
+    Cell = 1
+[Flags]
+public enum OpenCAD2D.DatabaseServices.TableStyleFlags : int
+    HorizontalInsideLineFirst = 1
+    HorizontalInsideLineSecond = 2
+    HorizontalInsideLineThird = 4
+    TableStyleModified = 8
+public enum OpenCAD2D.DatabaseServices.TableStyleOverride : int
+    TitleSuppressed = 1
+    HeaderSuppressed = 2
+    FlowDirection = 3
+    HorizontalCellMargin = 4
+    VerticalCellMargin = 5
+    TitleRowColor = 6
+    HeaderRowColor = 7
+    DataRowColor = 8
+    TitleRowFillNone = 9
+    HeaderRowFillNone = 10
+    DataRowFillNone = 11
+    TitleRowFillColor = 12
+    HeaderRowFillColor = 13
+    DataRowFillColor = 14
+    TitleRowAlignment = 15
+    HeaderRowAlignment = 16
+    DataRowAlignment = 17
+    TitleRowTextStyle = 18
+    HeaderRowTextStyle = 19
+    DataRowTextStyle = 20
+    TitleRowTextHeight = 21
+    HeaderRowTextHeight = 22
+    DataRowTextHeight = 23
+    TitleRowDataType = 24
+    HeaderRowDataType = 25
+    DataRowDataType = 26
+    TitleHorizontalTopColor = 40
+    TitleHorizontalInsideColor = 41
+    TitleHorizontalBottomColor = 42
+    TitleVerticalLeftColor = 43
+    TitleVerticalInsideColor = 44
+    TitleVerticalRightColor = 45
+    HeaderHorizontalTopColor = 46
+    HeaderHorizontalInsideColor = 47
+    HeaderHorizontalBottomColor = 48
+    HeaderVerticalLeftColor = 49
+    HeaderVerticalInsideColor = 50
+    HeaderVerticalRightColor = 51
+    DataHorizontalTopColor = 52
+    DataHorizontalInsideColor = 53
+    DataHorizontalBottomColor = 54
+    DataVerticalLeftColor = 55
+    DataVerticalInsideColor = 56
+    DataVerticalRightColor = 57
+    TitleHorizontalTopLineWeight = 70
+    TitleHorizontalInsideLineWeight = 71
+    TitleHorizontalBottomLineWeight = 72
+    TitleVerticalLeftLineWeight = 73
+    TitleVerticalInsideLineWeight = 74
+    TitleVerticalRightLineWeight = 75
+    HeaderHorizontalTopLineWeight = 76
+    HeaderHorizontalInsideLineWeight = 77
+    HeaderHorizontalBottomLineWeight = 78
+    HeaderVerticalLeftLineWeight = 79
+    HeaderVerticalInsideLineWeight = 80
+    HeaderVerticalRightLineWeight = 81
+    DataHorizontalTopLineWeight = 82
+    DataHorizontalInsideLineWeight = 83
+    DataHorizontalBottomLineWeight = 84
+    DataVerticalLeftLineWeight = 85
+    DataVerticalInsideLineWeight = 86
+    DataVerticalRightLineWeight = 87
+    TitleHorizontalTopVisibility = 100
+    TitleHorizontalInsideVisibility = 101
+    TitleHorizontalBottomVisibility = 102
+    TitleVerticalLeftVisibility = 103
+    TitleVerticalInsideVisibility = 104
+    TitleVerticalRightVisibility = 105
+    HeaderHorizontalTopVisibility = 106
+    HeaderHorizontalInsideVisibility = 107
+    HeaderHorizontalBottomVisibility = 108
+    HeaderVerticalLeftVisibility = 109
+    HeaderVerticalInsideVisibility = 110
+    HeaderVerticalRightVisibility = 111
+    DataHorizontalTopVisibility = 112
+    DataHorizontalInsideVisibility = 113
+    DataHorizontalBottomVisibility = 114
+    DataVerticalLeftVisibility = 115
+    DataVerticalInsideVisibility = 116
+    DataVerticalRightVisibility = 117
+    CellAlignment = 130
+    CellBackgroundFillNone = 131
+    CellBackgroundColor = 132
+    CellContentColor = 133
+    CellTextStyle = 134
+    CellTextHeight = 135
+    CellTopGridColor = 136
+    CellRightGridColor = 137
+    CellBottomGridColor = 138
+    CellLeftGridColor = 139
+    CellTopGridLineWeight = 140
+    CellRightGridLineWeight = 141
+    CellBottomGridLineWeight = 142
+    CellLeftGridLineWeight = 143
+    CellTopVisibility = 144
+    CellRightVisibility = 145
+    CellBottomVisibility = 146
+    CellLeftVisibility = 147
+    CellDataType = 148
+public enum OpenCAD2D.DatabaseServices.TextAlignment : int
+    LeftAlignment = 0
+    CenterAlignment = 1
+    RightAlignment = 2
+public enum OpenCAD2D.DatabaseServices.TextAlignmentType : int
+    LeftAlignment = 0
+    CenterAlignment = 1
+    RightAlignment = 2
+public enum OpenCAD2D.DatabaseServices.TextAngleType : int
+    InsertAngle = 0
+    HorizontalAngle = 1
+    AlwaysRightReadingAngle = 2
+public enum OpenCAD2D.DatabaseServices.TextAttachmentDirection : int
+    AttachmentHorizontal = 0
+    AttachmentVertical = 1
+public enum OpenCAD2D.DatabaseServices.TextAttachmentType : int
+    AttachmentTopOfTop = 0
+    AttachmentMiddleOfTop = 1
+    AttachmentMiddle = 2
+    AttachmentMiddleOfBottom = 3
+    AttachmentBottomOfBottom = 4
+    AttachmentBottomLine = 5
+    AttachmentBottomOfTopLine = 6
+    AttachmentBottomOfTop = 7
+    AttachmentAllLine = 8
+    AttachmentCenter = 9
+    AttachmentLinedCenter = 10
+public class OpenCAD2D.DatabaseServices.TextEditor
+public enum OpenCAD2D.DatabaseServices.TextEditor.ExitStatus : int
+    ExitQuit = 0
+    ExitSave = 1
+[Flags]
+public enum OpenCAD2D.DatabaseServices.TextEditor.TextFindFlags : int
+    MatchCase = 1
+    WholeWord = 2
+    HalfFullForm = 4
+    IgnoreAccent = 8
+    UseWildcards = 16
+public class OpenCAD2D.DatabaseServices.TextEditorParagraph
+public enum OpenCAD2D.DatabaseServices.TextEditorParagraph.AlignmentType : int
+    AlignmentDefault = 0
+    AlignmentLeft = 1
+    AlignmentCenter = 2
+    AlignmentRight = 3
+    AlignmentJustify = 4
+    AlignmentDistribute = 5
+public enum OpenCAD2D.DatabaseServices.TextEditorParagraph.LineSpacingStyle : int
+    LineSpacingDefault = 0
+    LineSpacingExactly = 1
+    LineSpacingAtLeast = 2
+    LineSpacingMultiple = 3
+public enum OpenCAD2D.DatabaseServices.TextEditorParagraph.NumberingType : int
+    Off = 0
+    Bullet = 1
+    Number = 2
+    LetterLower = 3
+    LetterUpper = 4
+    NumberWide = 5
+    LetterLowerWide = 6
+    LetterUpperWide = 7
+public struct OpenCAD2D.DatabaseServices.TextEditorParagraphTab
+public enum OpenCAD2D.DatabaseServices.TextEditorParagraphTab.ParagraphTabType : int
+    LeftTab = 0
+    CenterTab = 1
+    RightTab = 2
+    DecimalTab = 3
+public class OpenCAD2D.DatabaseServices.TextEditorSelectionbase
+public enum OpenCAD2D.DatabaseServices.TextEditorSelectionbase.FlowAlign : int
+    FlowTop = 2
+    FlowBase = 0
+    FlowCenter = 1
+public enum OpenCAD2D.DatabaseServices.TextEditorSelectionbase.InsertTextType : int
+    UnicodeMTextFormat = 0
+    MTextFormat = 1
+    RichTextFormat = 2
+    UnicodeDTextFormat = 3
+    DTextFormat = 4
+    UnicodeTextFormat = 5
+    MultibyteTextFormat = 6
+public struct OpenCAD2D.DatabaseServices.TextEditorStack
+public enum OpenCAD2D.DatabaseServices.TextEditorStack.StackType : int
+    HorizontalStack = 0
+    DiagonalStack = 1
+    ToleranceStack = 2
+    DecimalStack = 3
+public enum OpenCAD2D.DatabaseServices.TextHorizontalMode : int
+    TextLeft = 0
+    TextCenter = 1
+    TextRight = 2
+    TextAlign = 3
+    TextMid = 4
+    TextFit = 5
+public enum OpenCAD2D.DatabaseServices.TextVerticalMode : int
+    TextBase = 0
+    TextBottom = 1
+    TextVerticalMid = 2
+    TextTop = 3
+public enum OpenCAD2D.DatabaseServices.TimeZone : int
+    InternationalDateLine = -12000
+    MidwayIsland = -11000
+    Hawaii = -10000
+    Alaska = -9000
+    Pacific = -8000
+    Mountain = -7000
+    Arizona = -7001
+    Mazatlan = -7002
+    Central = -6000
+    CentralAmerica = -6001
+    MexicoCity = -6002
+    Saskatchewan = -6003
+    Eastern = -5000
+    Indiana = -5001
+    Bogota = -5002
+    AtlanticCanada = -4000
+    Caracas = -4001
+    Santiago = -4002
+    Newfoundland = -3300
+    Brasilia = -3000
+    BuenosAires = -3001
+    Greenland = -3002
+    MidAtlantic = -2000
+    Azores = -1000
+    CapeVerde = -1001
+    UTC = 0
+    GMT = 1
+    Monrovia = 2
+    Berlin = 1000
+    Paris = 1001
+    Prague = 1002
+    Sarajevo = 1003
+    WestCentralAfrica = 1004
+    Athens = 2000
+    EasternEurope = 2001
+    Cairo = 2002
+    Harare = 2003
+    Helsinki = 2004
+    Jerusalem = 2005
+    Moscow = 3000
+    Riyadh = 3001
+    Baghdad = 3002
+    EastAfrica = 3003
+    Tehran = 3300
+    AbuDhabi = 4000
+    Caucasus = 4001
+    Kabul = 4300
+    Ekaterinburg = 5000
+    Islamabad = 5001
+    Kolkata = 5300
+    Kathmandu = 5450
+    Almaty = 6000
+    Dhaka = 6001
+    SriLanka = 6002
+    Rangoon = 6300
+    Bangkok = 7000
+    Krasnoyarsk = 7001
+    Beijing = 8000
+    Singapore = 8001
+    Taipei = 8002
+    Irkutsk = 8003
+    Perth = 8004
+    Tokyo = 9000
+    Seoul = 9001
+    Yakutsk = 9002
+    Adelaide = 9300
+    Darwin = 9301
+    Sydney = 10000
+    Guam = 10001
+    Brisbane = 10002
+    Hobart = 10003
+    Vladivostock = 10004
+    Magadan = 11000
+    Wellington = 12000
+    Fiji = 12001
+    Tonga = 13000
+public enum OpenCAD2D.DatabaseServices.TypeOfCoordinates : int
+    CoordinateTypeUnknown = 0
+    CoordinateTypeLocal = 1
+    CoordinateTypeGrid = 2
+    CoordinateTypeGeographic = 3
+[Flags]
+public enum OpenCAD2D.DatabaseServices.UnderlayLayerState : int
+    On = 1
+    Off = 0
+public enum OpenCAD2D.DatabaseServices.Unit : int
+    None = 0
+    Millimeter = 1
+    Centimeter = 2
+    Meter = 3
+    Kilometer = 4
+    Inch = 5
+    Foot = 6
+    Yard = 7
+    Mile = 8
+    Microinches = 9
+    Mils = 10
+    Angstroms = 11
+    Nanometers = 12
+    Microns = 13
+    Decimeters = 14
+    Dekameters = 15
+    Hectometers = 16
+    GigaMeters = 17
+    Astronomical = 18
+    LightYears = 19
+    Parsecs = 20
+public enum OpenCAD2D.DatabaseServices.UnitType : int
+    Unitless = 0
+    Distance = 1
+    Angle = 2
+    Area = 4
+    Volume = 8
+    Currency = 16
+    Percentage = 32
+    AngleNotTransformed = 65536
+public enum OpenCAD2D.DatabaseServices.UnitsValue : int
+    Undefined = 0
+    Inches = 1
+    Feet = 2
+    Miles = 3
+    Millimeters = 4
+    Centimeters = 5
+    Meters = 6
+    Kilometers = 7
+    MicroInches = 8
+    Mils = 9
+    Yards = 10
+    Angstroms = 11
+    Nanometers = 12
+    Microns = 13
+    Decimeters = 14
+    Dekameters = 15
+    Hectometers = 16
+    Gigameters = 17
+    Astronomical = 18
+    LightYears = 19
+    Parsecs = 20
+    USSurveyFeet = 21
+    USSurveyInch = 22
+    USSurveyYard = 23
+    USSurveyMile = 24
+public enum OpenCAD2D.DatabaseServices.UpdateAction : int
+    None = 0
+    Ignore = 1
+    UpdateRequired = 2
+public enum OpenCAD2D.DatabaseServices.UpdateDirection : int
+    SourceToData = 1
+    DataToSource = 2
+[Flags]
+public enum OpenCAD2D.DatabaseServices.UpdateOption : int
+    None = 0
+    SkipFormat = 131072
+    UpdateRowHeight = 262144
+    UpdateColumnWidth = 524288
+    AllowSourceUpdate = 1048576
+    ForceFullSourceUpdate = 2097152
+    OverwriteContentModifiedAfterUpdate = 4194304
+    OverwriteFormatModifiedAfterUpdate = 8388608
+    ForPreview = 16777216
+    IncludeXrefs = 33554432
+public enum OpenCAD2D.DatabaseServices.Vertex2dType : int
+    SimpleVertex = 0
+    SplineControlVertex = 1
+    SplineFitVertex = 2
+    CurveFitVertex = 3
+public enum OpenCAD2D.DatabaseServices.Vertex3dType : int
+    SimpleVertex = 0
+    ControlVertex = 1
+    FitVertex = 2
+public enum OpenCAD2D.DatabaseServices.ViewStyleType : int
+    FromBase = 0
+    WireframeVisibleEdges = 1
+    WireframeHiddenEdges = 2
+    ShadedVisibleEdges = 3
+    ShadedHiddenEdges = 4
+public enum OpenCAD2D.DatabaseServices.Visibility : int
+    Invisible = 1
+    Visible = 0
+public enum OpenCAD2D.DatabaseServices.XrefNotificationStatus : int
+    None = 0
+    ResolvedMatch = 1
+    ResolvedElsewhere = 2
+    ResolvedWithUpdate = 3
+    ResolvedUpdateAvailable = 4
+public enum OpenCAD2D.DatabaseServices.XrefOperation : int
+    XrefAttachOperation = 0
+    XrefBindOperation = 1
+    XrefDetachOperation = 2
+    XrefOverlayOperation = 3
+    XrefPathOperation = 4
+    XrefReloadOperation = 5
+    XrefResolveOperation = 6
+    XrefUnloadOperation = 7
+    XrefXBindOperation = 1
+public enum OpenCAD2D.DatabaseServices.XrefStatus : int
+    NotAnXref = 0
+    Resolved = 1
+    Unloaded = 2
+    Unreferenced = 3
+    FileNotFound = 4
+    Unresolved = 5
+public enum OpenCAD2D.EditorInput.AddedKeywords : int
+    LastAllPrevious = 1
+    PickImplied = 2
+    All = 4
+    WindowCrossingBoxWPolygonCPolygon = 8
+    Multiple = 16
+    CrossingCPolygon = 32
+    Fence = 64
+    Last = 128
+    Previous = 256
+    WindowWPolygon = 512
+    Group = 1024
+public enum OpenCAD2D.EditorInput.CursorType : int
+    NoSpecialCursor = -1
+    Crosshair = 0
+    RectangularCursor = 1
+    RubberBand = 2
+    NotRotated = 3
+    TargetBox = 4
+    RotatedCrosshair = 5
+    CrosshairNoRotate = 6
+    Invisible = 7
+    EntitySelect = 8
+    Parallelogram = 9
+    EntitySelectNoPerspective = 10
+    PickfirstOrGrips = 11
+public enum OpenCAD2D.EditorInput.DragCursor : int
+    Normal = 0
+    None = 1
+    Selection = 2
+public enum OpenCAD2D.EditorInput.LivePreviewContextType : int
+    EndPreview = 0
+    UpdatePreview = 1
+[Flags]
+public enum OpenCAD2D.EditorInput.ObjectSnapMasks : int
+    End = 1
+    Middle = 2
+    Center = 4
+    Node = 8
+    Quadrant = 16
+    Intersection = 32
+    Insertion = 64
+    Perpendicular = 128
+    Tangent = 256
+    Near = 512
+    Quick = 1024
+    ApparentIntersection = 2048
+    Immediate = 65536
+    AllowTangent = 131072
+    DisablePerpendicular = 262144
+    RelativeCartesian = 524288
+    RelativePolar = 1048576
+    NoneOverride = 2097152
+public enum OpenCAD2D.EditorInput.PickPointKind : int
+    InfiniteLine = 0
+    Ray = 1
+    LineSegment = 2
+[Flags]
+public enum OpenCAD2D.EditorInput.PointHistoryBits : int
+    Tablet = 1
+    NotDigitizer = 2
+    LastPoint = 4
+    Gripped = 8
+    CartSnapped = 16
+    Ortho = 32
+    CyclingPoint = 64
+    ObjectSnapped = 128
+    PolarAngle = 256
+    Aligned = 1024
+    AppFiltered = 2048
+    ForcedPick = 4096
+    PickMask = 57344
+    DidNotPick = 0
+    UsedPickBox = 8192
+    UsedObjectSnapBox = 16384
+    PickAborted = 32768
+    XPending = 65536
+    YPending = 131072
+    ZPending = 262144
+    CoordinatePending = 458752
+    FromKeyboard = 524288
+    NotInteractive = 1048576
+public enum OpenCAD2D.EditorInput.PromptStatus : int
+    Cancel = -5002
+    None = 5000
+    Error = -5001
+    Keyword = -5005
+    OK = 5100
+    Modeless = 5027
+    Other = 5028
+public enum OpenCAD2D.EditorInput.SamplerStatus : int
+    OK = 0
+    NoChange = 1
+    Cancel = 2
+[Flags]
+public enum OpenCAD2D.EditorInput.SelectionFlags : int
+    Normal = 0
+    PickPoints = 1
+    Duplicates = 2
+    NestedEntities = 4
+    SubEntities = 8
+    SinglePick = 16
+    PickfirstSet = 32
+    PreviousSet = 64
+    SubSelection = 128
+    Undo = 256
+    FailedPickAuto = 512
+public enum OpenCAD2D.EditorInput.SelectionMethod : int
+    Unavailable = -1
+    NonGraphical = 0
+    PickPoint = 1
+    Window = 2
+    Crossing = 3
+    Fence = 4
+    SubEntity = 5
+public enum OpenCAD2D.EditorInput.SelectionMode : int
+    Window = 1
+    Crossing = 2
+    Box = 3
+    Last = 4
+    Entity = 5
+    All = 6
+    FencePolyline = 7
+    CrossingPolygon = 8
+    WindowPolygon = 9
+    Pick = 10
+    Every = 11
+    Extents = 12
+    Group = 13
+    Previous = 14
+    Multiple = 15
+public enum OpenCAD2D.EditorInput.SubtractedKeywords : int
+    LastAllGroupPrevious = 1
+    PickImplied = 2
+    All = 4
+    BoxAuto = 8
+    Multiple = 16
+    CrossingCPolygon = 32
+    Fence = 64
+    Last = 128
+    Previous = 256
+    WindowWPolygon = 512
+    Group = 1024
+    AddRemove = 2048
+[Flags]
+public enum OpenCAD2D.EditorInput.UserInputControls : int
+    GovernedByOrthoMode = 1
+    NullResponseAccepted = 2
+    DoNotEchoCancelForCtrlC = 4
+    DoNotUpdateLastPoint = 8
+    NoDwgLimitsChecking = 16
+    NoZeroResponseAccepted = 32
+    NoNegativeResponseAccepted = 64
+    Accept3dCoordinates = 128
+    AcceptMouseUpAsPoint = 256
+    AnyBlankTerminatesInput = 512
+    InitialBlankTerminatesInput = 1024
+    AcceptOtherInputString = 2048
+    GovernedByUCSDetect = 4096
+    NoZDirectionOrtho = 8192
+    UseBasePointElevation = 32768
+public enum OpenCAD2D.Geometry.ClipCondition : int
+    Invalid = 0
+    AllSegmentsInside = 1
+    SegmentsIntersect = 2
+    AllSegmentsOutsideZeroWinds = 3
+    AllSegmentsOutsideOddWinds = 4
+    AllSegmentsOutsideEvenWinds = 5
+public enum OpenCAD2D.Geometry.ClipError : int
+    OK = 0
+    InvalidClipBoundary = 1
+    NotInitialized = 2
+public enum OpenCAD2D.Geometry.ErrorCondition : int
+    OK = 0
+    This = 1
+    Arg1 = 2
+    Arg2 = 3
+    PerpendicularArg1Arg2 = 4
+    EqualArg1Arg2 = 5
+    EqualArg1Arg3 = 6
+    EqualArg2Arg3 = 7
+    LinearlyDependentArg1Arg2Arg3 = 8
+    Arg1TooBig = 9
+    Arg1OnThis = 10
+    Arg1InsideThis = 11
+public enum OpenCAD2D.Geometry.ExternalEntityKind : int
+    AcisEntity = 0
+    ExternalEntityUndefined = 1
+public enum OpenCAD2D.Geometry.KnotParameterizationEnum : int
+    Chord = 0
+    SqrtChord = 1
+    Uniform = 2
+    CustomParameterization = 15
+    NotDefinedParameterization = 16
+public enum OpenCAD2D.Geometry.OffsetCurveExtensionType : int
+    Fillet = 0
+    Chamfer = 1
+    Extend = 2
+public enum OpenCAD2D.GraphicsInterface.ArcType : int
+    ArcSimple = 0
+    ArcSector = 1
+    ArcChord = 2
+public enum OpenCAD2D.GraphicsInterface.AttenuationType : int
+    None = 0
+    InverseLinear = 1
+    InverseSquare = 2
+public enum OpenCAD2D.GraphicsInterface.AutoTransform : int
+    InheritAutoTransform = 0
+    None = 1
+    TransformObject = 2
+    Model = 4
+public enum OpenCAD2D.GraphicsInterface.DeviationType : int
+    MaxDevForCircle = 0
+    MaxDevForCurve = 1
+    MaxDevForBoundary = 2
+    MaxDevForIsoline = 3
+    MaxDevForFacet = 4
+[Flags]
+public enum OpenCAD2D.GraphicsInterface.DrawFlags : int
+    None = 0
+    DrawBackfaces = 1
+    DrawNoLineWeight = 32
+    DrawFillTextBoundaryStart = 256
+    DrawFillTextBoundaryEnd = 512
+[Flags]
+public enum OpenCAD2D.GraphicsInterface.DrawableAttributes : int
+    None = 0
+    IsAnEntity = 1
+    UsesNesting = 2
+    IsCompoundObject = 4
+    ViewIndependentViewportDraw = 8
+    IsInvisible = 16
+    HasAttributes = 32
+    RegenTypeDependentGeometry = 64
+    IsDimension = 133
+    RegenDraw = 256
+    StandardDisplaySingleLOD = 512
+    ShadedDisplaySingleLOD = 1024
+    ViewDependentViewportDraw = 2048
+    BlockDependentViewportDraw = 4096
+    IsExternalReference = 8192
+    NotPlottable = 16384
+public abstract class OpenCAD2D.GraphicsInterface.DrawableTraits
+[Flags]
+public enum OpenCAD2D.GraphicsInterface.DrawableTraits.HighlightProperty : int
+    VertexRolloverHighlightSize = 0
+public enum OpenCAD2D.GraphicsInterface.DrawableType : int
+    Geometry = 0
+    DistantLight = 1
+    PointLight = 2
+    SpotLight = 3
+    AmbientLight = 4
+    SolidBackground = 5
+    GradientBackground = 6
+    ImageBackground = 7
+    GroundPlaneBackground = 8
+    SkyBackground = 11
+    Viewport = 9
+    WebLight = 10
+    ImageBasedLightingBackground = 12
+public enum OpenCAD2D.GraphicsInterface.ExteriorDaylightMode : int
+    DaylightOff = 0
+    DaylightOn = 1
+    DaylightAuto = 2
+public enum OpenCAD2D.GraphicsInterface.FillType : int
+    FillAlways = 1
+    FillNever = 2
+public enum OpenCAD2D.GraphicsInterface.FinalGatherMode : int
+    FinalGatherNone = 0
+    FinalGatherCast = 1
+    FinalGatherReceive = 2
+    FinalGatherCastAndReceive = 3
+public enum OpenCAD2D.GraphicsInterface.GlobalIlluminationMode : int
+    GlobalIlluminationNone = 0
+    GlobalIlluminationCast = 1
+    GlobalIlluminationReceive = 2
+    GlobalIlluminationCastAndReceive = 3
+[Flags]
+public enum OpenCAD2D.GraphicsInterface.GradientType : int
+    Linear = 0
+    Cylinder = 1
+    InvCylinder = 2
+    Spherical = 3
+    Hemispherical = 4
+    Curved = 5
+    InvSpherical = 6
+    InvHemispherical = 7
+    InvCurved = 8
+[Flags]
+public enum OpenCAD2D.GraphicsInterface.HighlightStyle : int
+    None = 0
+    Custom = 1
+    DashedAndThicken = 2
+    Dim = 3
+    ThickDim = 4
+    Glow = 5
+public enum OpenCAD2D.GraphicsInterface.IlluminationModel : int
+    BlinnShader = 0
+    MetalShader = 1
+public enum OpenCAD2D.GraphicsInterface.ImageOrg : int
+    Bitonal = 0
+    Palette = 1
+    Gray = 2
+    RGBA = 3
+    BGRA = 4
+    ARGB = 5
+    ABGR = 6
+    BGR = 7
+    RGB = 8
+public enum OpenCAD2D.GraphicsInterface.ImageSource : int
+    FromDwg = 0
+    FromOleObject = 1
+    FromRender = 2
+public enum OpenCAD2D.GraphicsInterface.Linetype : int
+    Solid = 0
+    Dashed = 1
+    Dotted = 2
+    DashDot = 3
+    ShortDash = 4
+    MediumDash = 5
+    LongDash = 6
+    ShortDashX2 = 7
+    MediumDashX2 = 8
+    LongDashX2 = 9
+    MediumLongDash = 10
+    MediumDashShortDashShortDash = 11
+    LongDashShortDash = 12
+    LongDashDotDot = 13
+    LongDashDot = 14
+    MediumDashDotShortDashDot = 15
+    SparseDot = 16
+    ISODash = 17
+    ISODashSpace = 18
+    ISOLongDashDot = 19
+    ISOLongDashDoubleDot = 20
+    ISOLongDashTripleDot = 21
+    ISODot = 22
+    ISOLongDashShortDash = 23
+    ISOLongDashDoubleShortDash = 24
+    ISODashDot = 25
+    ISODoubleDashDot = 26
+    ISODashDoubleDot = 27
+    ISODoubleDashDoubleDot = 28
+    ISODashTripleDot = 29
+    ISODoubleDashTripleDot = 30
+    LineTypeNone = 31
+    Solid6PixelsBlank6Pixels = 32
+public enum OpenCAD2D.GraphicsInterface.LuminanceMode : int
+    SelfIllumination = 0
+    Luminance = 1
+public enum OpenCAD2D.GraphicsInterface.MapFilter : int
+    Default = 0
+    None = 1
+public enum OpenCAD2D.GraphicsInterface.Method : int
+    Inherit = 0
+    Override = 1
+public enum OpenCAD2D.GraphicsInterface.Mode : int
+    Realistic = 0
+    Advanced = 1
+public enum OpenCAD2D.GraphicsInterface.NormalMapMethod : int
+    TangentSpaceNormalMap = 0
+public enum OpenCAD2D.GraphicsInterface.OrientationBehavior : int
+    World = 0
+    Screen = 1
+    ZAxis = 2
+public enum OpenCAD2D.GraphicsInterface.OrientationType : int
+    CounterClockwise = -1
+    NoOrientation = 0
+    Clockwise = 1
+public enum OpenCAD2D.GraphicsInterface.PositionBehavior : int
+    World = 0
+    Viewport = 1
+    Screen = 2
+    ScreenLocalOrigin = 3
+    WorldWithScreenOffset = 4
+public enum OpenCAD2D.GraphicsInterface.Projection : int
+    InheritProjection = 0
+    Planar = 1
+    Box = 2
+    Cylinder = 3
+    Sphere = 4
+public enum OpenCAD2D.GraphicsInterface.RapidRTFilterType : int
+    Box = 0
+    Triangle = 1
+    Gaussian = 2
+    Lanczos = 3
+    Mitchell = 4
+public enum OpenCAD2D.GraphicsInterface.RapidRTQuitCondition : int
+    ERenderLevel = 0
+    ERenderTime = 1
+public enum OpenCAD2D.GraphicsInterface.RegenType : int
+    Invalid = 0
+    StandardDisplay = 2
+    HideOrShadeCommand = 3
+    [Obsolete] RenderCommand = 4
+    ShadedDisplay = 4
+    ForExplode = 5
+    SaveWorldDrawForProxy = 6
+public enum OpenCAD2D.GraphicsInterface.ScaleBehavior : int
+    World = 0
+    Viewport = 1
+    Screen = 2
+    ViewportLocalOrigin = 3
+    ScreenLocalOrigin = 4
+[Flags]
+public enum OpenCAD2D.GraphicsInterface.SelectionFlags : int
+    None = 0
+    SelectionIgnore = 1
+public enum OpenCAD2D.GraphicsInterface.Source : int
+    File = 1
+    Scene = 0
+    Procedural = 2
+public enum OpenCAD2D.GraphicsInterface.Tiling : int
+    InheritTiling = 0
+    Tile = 1
+    Crop = 2
+    Clamp = 3
+    Mirror = 4
+public enum OpenCAD2D.GraphicsInterface.TransientDrawingMode : int
+    Main = 0
+    Sprite = 1
+    DirectShortTerm = 2
+    Highlight = 3
+    DirectTopmost = 4
+    Contrast = 5
+    Count = 6
+public enum OpenCAD2D.GraphicsInterface.TransparencyMode : int
+    TransparencyOff = 0
+    Transparency1Bit = 1
+    Transparency8Bit = 2
+[Flags]
+public enum OpenCAD2D.GraphicsInterface.VSDisplayStyles : int
+    None = 0
+    BackgroundsFlag = 1
+    LightingFlag = 2
+    MaterialsFlag = 4
+    TexturesFlag = 8
+public enum OpenCAD2D.GraphicsInterface.VariantType : int
+    Undefined = 0
+    Boolean = 1
+    Int = 2
+    Double = 3
+    Color = 4
+    String = 5
+    Table = 6
+public enum OpenCAD2D.GraphicsInterface.WebFileType : int
+    TypeC = 1
+    TypeB = 2
+    TypeA = 3
+public enum OpenCAD2D.GraphicsInterface.WebSymmetry : int
+    NoSymmetry = 0
+    SingleSymmetry = 1
+    DoubleSymmetry = 2
+    AxialSymmetry = 3
+public class OpenCAD2D.LayerManager.LayerFilter
+public enum OpenCAD2D.LayerManager.LayerFilter.DialogResult : int
+    OK = 0
+    Cancel = 1
+    UseDefault = 2
+public enum OpenCAD2D.PlottingServices.AppPlotStatus : int
+    DwfFilePlotted = -3
+    PlottingMessage = -2
+    NoPlotYet = -1
+    PlotStart = 0
+    ViewPlotLog = 1
+    PlotSuccessful = 2
+    PlotHadErrors = 3
+    PlotHadSystemError = 4
+[Flags]
+public enum OpenCAD2D.PlottingServices.CustomSizeResults : int
+    Possible = 0
+    MustCreatePC3 = 1
+    RotationRequired = 2
+    PC3DirReadOnly = 4
+    PmpDirReadOnly = 8
+    PmpDirMissing = 16
+    UnknownErrPmpDir = 32
+    PC3FileReadOnly = 64
+    SizeTooBig = 128
+    Exception = 256
+    UnknownErrPC3File = 512
+    UnknownErrPmpFile = 1024
+    PmpFileReadOnly = 2048
+    WidthAndHeightMustBePositive = 4096
+    DeviceLoadFailed = 8192
+public enum OpenCAD2D.PlottingServices.DeviceType : int
+    SystemPrinter = 0
+    PC3File = 1
+    OneOffConfig = 2
+    Uninitialized = -1
+public enum OpenCAD2D.PlottingServices.MatchingPolicy : int
+    MatchDisabled = 1
+    MatchEnabled = 2
+    MatchEnabledCustom = 3
+    MatchEnabledTemporaryCustom = 4
+[Flags]
+public enum OpenCAD2D.PlottingServices.MergeStatus : int
+    NoChanges = 0
+    PlotConfigurationName = 1
+    PlotPaperMargins = 2
+    PlotPaperSize = 4
+    CanonicalMediaName = 8
+    PlotOrigin = 16
+    PlotPaperUnits = 32
+    PlotViewportBorders = 64
+    PlotPlotStyles = 128
+    ShowPlotStyles = 256
+    PlotRotation = 512
+    PlotCentered = 1024
+    PlotHidden = 2048
+    ShadePlot = 4096
+    ShadePlotResLevel = 8192
+    ShadePlotCustomDpi = 16384
+    PlotType = 32768
+    PlotWindowArea = 65536
+    PlotViewName = 131072
+    Scale = 262144
+    CurrentStyleSheet = 524288
+    ScaleLineWeights = 1048576
+    PrintLineWeights = 2097152
+    DrawViewportsFirst = 4194304
+    PlotTransparency = 8388608
+public enum OpenCAD2D.PlottingServices.PlotCancelStatus : int
+    Continue = 0
+    CanceledByCaller = 1
+    CanceledByCancelAllButton = 2
+public enum OpenCAD2D.PlottingServices.PlotMessageIndex : int
+    DialogTitle = 0
+    SheetName = 1
+    SheetNameToolTip = 2
+    Status = 3
+    SheetProgressCaption = 4
+    SheetSetProgressCaption = 5
+    MessageCanceling = 6
+    MessageCancelingCurrent = 7
+    CancelSheetButtonMessage = 8
+    CancelJobButtonMessage = 9
+    MessageCount = 10
+public enum OpenCAD2D.PlottingServices.PlotToFileCapability : int
+    NoPlotToFile = 0
+    PlotToFileAllowed = 1
+    MustPlotToFile = 2
+public enum OpenCAD2D.PlottingServices.PlotType : int
+    Plot = 0
+    Preview = 1
+    BackgroundPackaging = 2
+    BackgroundPlot = 3
+public enum OpenCAD2D.PlottingServices.PreviewEndPlotStatus : int
+    Normal = 0
+    Plot = 1
+    Cancel = 2
+    Next = 3
+    Previous = 4
+[Flags]
+public enum OpenCAD2D.PlottingServices.PreviewEngineFlags : int
+    Plot = 1
+    NextSheet = 2
+    PreviousSheet = 4
+public enum OpenCAD2D.PlottingServices.ProcessPlotState : int
+    NotPlotting = 0
+    ForegroundPlotting = 1
+    BackgroundPlotting = 2
+public enum OpenCAD2D.PlottingServices.RefreshCode : int
+    All = 0
+    RefreshDevicesList = 1
+    RefreshStyleList = 2
+    RefreshSystemDevicesList = 3
+    RefreshPC3DevicesList = 4
+public enum OpenCAD2D.PlottingServices.SheetCancelStatus : int
+    Continue = 0
+    CanceledByCancelButton = 1
+    CanceledByCancelAllButton = 2
+    CanceledByCaller = 3
+public enum OpenCAD2D.PlottingServices.SheetType : int
+    SingleDwf = 0
+    MultiDwf = 1
+    OriginalDevice = 2
+    SingleDwfx = 3
+    MultiDwfx = 4
+    SinglePdf = 5
+    MultiPdf = 6
+public enum OpenCAD2D.PlottingServices.StdConfiguration : int
+    NoneDevice = 0
+    DefaultWindowsSysPrinter = 1
+    Dwf6ePlot = 2
+    DwfEplotOptForPlotting = 3
+    DwfEplotOptForViewing = 4
+    PublishToWebDwf = 5
+    PublishToWebJpg = 6
+    PublishToWebPng = 7
+    DWFxePlot = 8
+    PublishToWebDWFx = 9
+public class OpenCAD2D.Ribbon.Rule
+[Flags]
+public enum OpenCAD2D.Ribbon.Rule.TriggerCondition : int
+    Selection = 1
+    SystemVariable = 2
+public enum OpenCAD2D.Runtime.AngularUnitFormat : int
+    Current = -1
+    Degrees = 0
+    DegreesMinutesSeconds = 1
+    Grads = 2
+    Radians = 3
+    Surveyor = 4
+[Flags]
+public enum OpenCAD2D.Runtime.CommandFlags : int
+    Modal = 0
+    Transparent = 1
+    UsePickSet = 2
+    Redraw = 4
+    NoPerspective = 8
+    NoMultiple = 16
+    NoTileMode = 32
+    NoPaperSpace = 64
+    NoOem = 256
+    Undefined = 512
+    InProgress = 1024
+    Defun = 2048
+    NoNewStack = 65536
+    NoInternalLock = 131072
+    DocReadLock = 524288
+    DocExclusiveLock = 1048576
+    Session = 2097152
+    Interruptible = 4194304
+    NoHistory = 8388608
+    NoUndoMarker = 16777216
+    NoBlockEditor = 33554432
+    NoActionRecording = 67108864
+    ActionMacro = 134217728
+    NoInferConstraint = 1073741824
+    TempShowDynDimension = -2147483648
+public enum OpenCAD2D.Runtime.DistanceUnitFormat : int
+    Current = -1
+    Scientific = 1
+    Decimal = 2
+    Engineering = 3
+    Architectural = 4
+    Fractional = 5
+public enum OpenCAD2D.Runtime.ErrorStatus : int
+    OK = 0
+    NotImplementedYet = 1
+    NotApplicable = 2
+    InvalidInput = 3
+    AmbiguousInput = 4
+    AmbiguousOutput = 5
+    OutOfMemory = 6
+    BufferTooSmall = 7
+    InvalidOpenState = 8
+    EntityInInactiveLayout = 9
+    HandleExists = 10
+    NullHandle = 11
+    BrokenHandle = 12
+    UnknownHandle = 13
+    HandleInUse = 14
+    NullObjectPointer = 15
+    NullObjectId = 16
+    NullBlockName = 17
+    ContainerNotEmpty = 18
+    NullEntityPointer = 20
+    IllegalEntityType = 21
+    KeyNotFound = 22
+    DuplicateKey = 23
+    InvalidIndex = 24
+    DuplicateIndex = 25
+    AlreadyInDB = 26
+    OutOfDisk = 27
+    DeletedEntry = 28
+    NegativeValueNotAllowed = 29
+    InvalidExtents = 30
+    InvalidAdsName = 31
+    InvalidSymbolTableName = 32
+    InvalidKey = 33
+    WrongObjectType = 34
+    WrongDatabase = 35
+    ObjectToBeDeleted = 36
+    InvalidDwgVersion = 37
+    AnonymousEntry = 38
+    IllegalReplacement = 39
+    EndOfObject = 40
+    EndOfFile = 41
+    IsReading = 42
+    IsWriting = 43
+    NotOpenForRead = 44
+    NotOpenForWrite = 45
+    NotThatKindOfClass = 46
+    InvalidBlockName = 47
+    MissingDxfField = 48
+    DuplicateDxfField = 49
+    InvalidDxfCode = 50
+    InvalidResultBuffer = 51
+    BadDxfSequence = 52
+    FilerError = 53
+    VertexAfterFace = 54
+    InvalidFaceVertexIndex = 55
+    InvalidMeshVertexIndex = 56
+    OtherObjectsBusy = 57
+    MustFirstAddBlockToDB = 58
+    CannotNestBlockDefinitions = 59
+    DwgRecoveredOK = 60
+    DwgNotRecoverable = 61
+    DxfPartiallyRead = 62
+    DxfReadAborted = 63
+    DxbPartiallyRead = 64
+    DwgCrcDoesNotMatch = 65
+    DwgSentinelDoesNotMatch = 66
+    DwgObjectImproperlyRead = 67
+    NoInputFiler = 68
+    DwgNeedsAFullSave = 69
+    DxbReadAborted = 70
+    FileLockedByAutoCAD = 71
+    FileAccessErr = 72
+    FileSystemErr = 73
+    FileInternalErr = 74
+    FileTooManyOpen = 75
+    FileNotFound = 76
+    DwkLockFileFound = 77
+    WasErased = 80
+    PermanentlyErased = 81
+    WasOpenForRead = 82
+    WasOpenForWrite = 83
+    WasOpenForUndo = 84
+    WasNotifying = 85
+    WasOpenForNotify = 86
+    OnLockedLayer = 87
+    MustOpenThruOwner = 88
+    SubentitiesStillOpen = 89
+    AtMaxReaders = 90
+    IsWriteProtected = 91
+    IsXRefObject = 92
+    NotAnEntity = 93
+    HadMultipleReaders = 94
+    DuplicateRecordName = 95
+    XRefDependent = 96
+    SelfReference = 97
+    MissingSymbolTable = 98
+    MissingSymbolTableRecord = 99
+    WasNotOpenForWrite = 100
+    CloseWasNotifying = 101
+    CloseModifyAborted = 102
+    ClosePartialFailure = 103
+    CloseFailObjectDamaged = 104
+    CannotBeErasedByCaller = 105
+    CannotBeResurrected = 106
+    WasNotErased = 107
+    InsertAfter = 110
+    FixedAllErrors = 120
+    LeftErrorsUnfixed = 122
+    UnrecoverableErrors = 123
+    NoDatabase = 124
+    ExternalDataSizeExceeded = 125
+    RegisteredApplicationIdNotFound = 126
+    RepeatEntity = 127
+    RecordNotInTable = 128
+    IteratorDone = 129
+    NullIterator = 130
+    NotInBlock = 131
+    OwnerNotInDatabase = 132
+    OwnerNotOpenForRead = 133
+    OwnerNotOpenForWrite = 134
+    ExplodeBeforeTransform = 135
+    CannotScaleNonUniformly = 136
+    NotInDatabase = 137
+    NotCurrentDatabase = 138
+    IsAnEntity = 139
+    CannotChangeActiveViewport = 140
+    NotInPaperspace = 141
+    CommandWasInProgress = 142
+    GeneralModelingFailure = 150
+    OutOfRange = 151
+    NonCoplanarGeometry = 152
+    DegenerateGeometry = 153
+    InvalidAxis = 154
+    PointNotOnEntity = 155
+    SingularPoint = 156
+    InvalidOffset = 157
+    NonPlanarEntity = 158
+    CannotExplodeEntity = 159
+    StringTooLong = 160
+    InvalidSymTableFlag = 161
+    UndefinedLineType = 162
+    InvalidTextStyle = 163
+    TooFewLineTypeElements = 164
+    TooManyLineTypeElements = 165
+    ExcessiveItemCount = 166
+    IgnoredLinetypeRedefinition = 167
+    BadUcs = 168
+    BadPaperspaceView = 169
+    SomeInputDataLeftUnread = 170
+    NoInternalSpace = 171
+    InvalidDimStyle = 172
+    InvalidLayer = 173
+    UserBreak = 180
+    DwgNeedsRecovery = 190
+    DeleteEntity = 191
+    InvalidFix = 192
+    FiniteStateMachineError = 193
+    BadLayerName = 200
+    LayerGroupCodeMissing = 201
+    BadColorIndex = 202
+    BadLinetypeName = 203
+    BadLinetypeScale = 204
+    BadVisibilityValue = 205
+    ProperClassSeparatorExpected = 206
+    BadLineWeightValue = 207
+    BadColor = 208
+    PagerError = 210
+    OutOfPagerMemory = 211
+    PagerWriteError = 212
+    WasNotForwarding = 213
+    InvalidIdMap = 220
+    InvalidOwnerObject = 221
+    OwnerNotSet = 222
+    WrongSubentityType = 230
+    TooManyVertices = 231
+    TooFewVertices = 232
+    NoActiveTransactions = 250
+    NotTopTransaction = 251
+    TransactionOpenWhileCommandEnded = 252
+    InProcessOfCommitting = 253
+    NotNewlyCreated = 254
+    LongTransReferenceError = 255
+    NoWorkSet = 256
+    AlreadyInGroup = 260
+    NotInGroup = 261
+    InvalidInterfaceId = 290
+    InvalidNormal = 291
+    InvalidStyle = 292
+    CannotRestoreFromAcisFile = 300
+    MakeMeProxy = 301
+    NlsFileNotAvailable = 302
+    NotAllowedForThisProxy = 303
+    NotSupportedInDwgApi = 310
+    PolyWidthLost = 311
+    NullExtents = 312
+    BadDwgHeader = 314
+    LockViolation = 320
+    LockConflict = 321
+    DatabaseObjectsOpen = 322
+    LockChangeInProgress = 323
+    Vetoed = 325
+    NoDocument = 330
+    NotFromThisDocument = 331
+    LispActive = 332
+    TargetDocNotQuiescent = 333
+    DocumentSwitchDisabled = 334
+    InvalidContext = 335
+    CreateFailed = 337
+    CreateInvalidName = 338
+    SetFailed = 340
+    DelDoesNotExist = 342
+    DelIsModelSpace = 343
+    DelLastLayout = 344
+    DelUnableToSetCurrent = 345
+    DelUnableToFind = 346
+    RenameDoesNotExist = 348
+    RenameIsModelSpace = 349
+    RenameInvalidLayoutName = 350
+    RenameLayoutAlreadyExists = 351
+    RenameInvalidName = 352
+    CopyDoesNotExist = 354
+    CopyIsModelSpace = 355
+    CopyFailed = 356
+    CopyInvalidName = 357
+    CopyNameExists = 358
+    ProfileDoesNotExist = 359
+    InvalidFileExtension = 360
+    InvalidProfileName = 361
+    FileExists = 362
+    ProfileIsInUse = 363
+    CantOpenFile = 364
+    NoFileName = 365
+    RegistryAccessError = 366
+    RegistryCreateError = 367
+    BadDxfFile = 368
+    UnknownDxfFileFormat = 369
+    MissingDxfSection = 370
+    InvalidDxfSectionName = 371
+    NotDxfHeaderGroupCode = 372
+    UndefinedDxfGroupCode = 373
+    NotInitializedYet = 374
+    InvalidDxf2dPoint = 375
+    InvalidDxf3dPoint = 376
+    BadlyNestedAppData = 378
+    IncompleteBlockDefinition = 379
+    IncompleteComplexObject = 380
+    BlockDefInEntitySection = 381
+    NoBlockBegin = 382
+    DuplicateLayerName = 383
+    BadPlotStyleName = 384
+    DuplicateBlockName = 385
+    BadPlotStyleType = 386
+    BadPlotStyleNameHandle = 387
+    UndefineShapeName = 388
+    DuplicateBlockDefinition = 389
+    MissingBlockName = 390
+    BinaryDataSizeExceeded = 391
+    ObjectIsReferenced = 392
+    NoThumbnailBitmap = 393
+    GuidNoAddress = 394
+    MustBe0to2 = 395
+    MustBe0to3 = 396
+    MustBe0to4 = 397
+    MustBe0to5 = 398
+    MustBe0to8 = 399
+    MustBe1to8 = 400
+    MustBe1to15 = 401
+    MustBePositive = 402
+    MustBeNonNegative = 403
+    MustBeNonZero = 404
+    MustBe1to6 = 405
+    NoPlotStyleTranslationTable = 406
+    PlotStyleInColorDependentMode = 407
+    MaxLayouts = 408
+    NoClassId = 409
+    UndoOperationNotAvailable = 410
+    UndoNoGroupBegin = 411
+    HatchTooDense = 420
+    OpenFileCancelled = 430
+    NotHandled = 431
+    MakeMeProxyAndResurrect = 432
+    FileSharingViolation = 433
+    UnsupportedFileFormat = 434
+    ObsoleteFileFormat = 435
+    FileMissingSections = 436
+    RepeatedDwgRead = 437
+    WrongCellType = 440
+    CannotChangeColumnType = 441
+    RowsMustMatchColumns = 442
+    DwgShareDemandLoad = 500
+    DwgShareReadAccess = 501
+    DwgShareWriteAccess = 502
+    LoadFailed = 503
+    DeviceNotFound = 504
+    NoCurrentConfig = 505
+    NullPtr = 506
+    NoLayout = 507
+    IncompatiblePlotSettings = 508
+    NonePlotDevice = 509
+    NoMatchingMedia = 510
+    InvalidView = 511
+    InvalidWindowArea = 512
+    InvalidPlotArea = 513
+    CustomSizeNotPossible = 514
+    PageCancelled = 515
+    PlotCancelled = 516
+    InvalidEngineState = 517
+    PlotAlreadyStarted = 518
+    NoErrorHandler = 519
+    InvalidPlotInfo = 520
+    NumberOfCopiesNotSupported = 521
+    LayoutNotCurrent = 522
+    GraphicsNotGenerated = 523
+    CannotPlotToFile = 524
+    MustPlotToFile = 525
+    NotMultiPageCapable = 526
+    BackgroundPlotInProgress = 527
+    SubSelectionSetEmpty = 550
+    NoIntersections = 551
+    EmbeddedIntersections = 552
+    InvalidObjectId = 600
+    InvalidXrefObjectId = 601
+    NoViewAssociation = 602
+    NoLabelBlock = 603
+    UnableToSetViewAssociation = 604
+    UnableToGetViewAssociation = 605
+    UnableToSetLabelBlock = 606
+    UnableToGetLabelBlock = 607
+    UnableToRemoveAssociation = 608
+    UnableToSyncModelView = 609
+    DataLinkAdapterNotFound = 650
+    DataLinkInvalidAdapterId = 651
+    DataLinkNotFound = 652
+    DataLinkBadConnectionString = 653
+    DataLinkNotUpdatedYet = 654
+    DataLinkSourceNotFound = 655
+    DataLinkConnectionFailed = 656
+    DataLinkSourceIsWriteProtected = 658
+    DataLinkOtherError = 660
+    SecInitializationFailure = 1001
+    SecErrorReadingFile = 1002
+    SecErrorWritingFile = 1003
+    SecInvalidDigitalId = 1101
+    SecErrorGeneratingTimestamp = 1102
+    SecErrorComputingSignature = 1103
+    SecErrorWritingSignature = 1104
+    SecErrorEncryptingData = 1201
+    SecErrorCipherNotSupported = 1202
+    SecErrorDecryptingData = 1203
+    InternetBase = 20000
+    InternetOK = 20000
+    InternetInCache = 20001
+    InternetFileNotFound = 20002
+    InternetBadPath = 20003
+    InternetTooManyOpenFiles = 20004
+    InternetFileAccessDenied = 20005
+    InternetInvalidFileHandle = 20006
+    InternetDirectoryFull = 20007
+    InternetHardwareError = 20008
+    InternetSharingViolation = 20009
+    InternetDiskFull = 20010
+    InternetFileGenericError = 20011
+    InternetValidUrl = 20012
+    InternetNotAnUrl = 20013
+    InternetNoWinInternet = 20014
+    InternetOldWinInternet = 20015
+    InternetNoInternetSupport = 20016
+    InternetNotImplemented = 20017
+    InternetProtocolNotSupported = 20018
+    InternetCreateInternetSessionFailed = 20019
+    InternetInternetSessionConnectFailed = 20020
+    InternetInternetSessionOpenFailed = 20021
+    InternetInvalidAccessType = 20022
+    InternetFileOpenFailed = 20023
+    InternetHttpOpenRequestFailed = 20024
+    InternetUserCancelledTransfer = 20025
+    InternetHttpBadRequest = 20026
+    InternetHttpAccessDenied = 20027
+    InternetHttpPaymentRequired = 20028
+    InternetHttpRequestForbidden = 20029
+    InternetHttpObjectNotFound = 20030
+    InternetHttpBadMethod = 20031
+    InternetHttpNoAcceptableResponse = 20032
+    InternetHttpProxyAuthorizationRequired = 20033
+    InternetHttpTimedOut = 20034
+    InternetHttpConflict = 20035
+    InternetHttpResourceGone = 20036
+    InternetHttpLengthRequired = 20037
+    InternetHttpPreconditionFailure = 20038
+    InternetHttpRequestTooLarge = 20039
+    InternetHttpUriTooLong = 20040
+    InternetHttpUnsupportedMedia = 20041
+    InternetHttpServerError = 20042
+    InternetHttpNotSupported = 20043
+    InternetHttpBadGateway = 20044
+    InternetHttpServiceUnavailable = 20045
+    InternetHttpGatewayTimeout = 20046
+    InternetHttpVersionNotSupported = 20047
+    InternetInternetError = 20048
+    InternetGenericException = 20049
+    InternetUnknownError = 20050
+    AlreadyActive = 20051
+    AlreadyInactive = 20052
+public class OpenCAD2D.Runtime.Exception : System.Exception, System.Runtime.Serialization.ISerializable
+    public OpenCAD2D.Runtime.ErrorStatus ErrorStatus { get; }
+    public Exception(OpenCAD2D.Runtime.ErrorStatus es)
+    public Exception(OpenCAD2D.Runtime.ErrorStatus es, string message)
+public enum OpenCAD2D.Runtime.ExtractionType : int
+    OutLine = 0
+    AllLine = 1
+public enum OpenCAD2D.Runtime.LispDataType : int
+    None = 5000
+    Double = 5001
+    Point2d = 5002
+    Int16 = 5003
+    Angle = 5004
+    Text = 5005
+    ObjectId = 5006
+    SelectionSet = 5007
+    Orientation = 5008
+    Point3d = 5009
+    Int32 = 5010
+    Void = 5014
+    ListBegin = 5016
+    ListEnd = 5017
+    DottedPair = 5018
+    Nil = 5019
+    T_atom = 5021
+public enum OpenCAD2D.Runtime.ProfileCurveType : int
+    LineSeg = 0
+    Arc = 1
+public class OpenCAD2D.Runtime.Variable
+public enum OpenCAD2D.Runtime.Variable.SecondaryTypeInfo : int
+    None = 0
+    Boolean = 1
+    SymbolName = 2
+    Area = 3
+    Distance = 4
+    Angle = 5
+    UnitlessReal = 6
+    Last = 6
+public enum OpenCAD2D.Runtime.Variable.StorageType : int
+    PerSession = 0
+    PerUser = 1
+    PerProfile = 2
+    PerDatabase = 3
+    PerViewport = 4
+public enum OpenCAD2D.Runtime.Variable.TypeFlagsInfo : int
+    None = 0
+    SpacesAllowed = 1
+    DotMeansEmpty = 2
+    NoUndo = 4
+    Chatty = 8
+public enum OpenCAD2D.StatusBar.BubbleWindowClosedReason : int
+    NotCreated = 0
+    NoIcons = 1
+    NoNotifications = 2
+    Close = 3
+    TimeOut = 4
+    HyperlinkClick = 5
+    DocumentDeactivated = 6
+public enum OpenCAD2D.StatusBar.BubbleWindowIconType : int
+    None = 0
+    Information = 1
+    Critical = 2
+    Warning = 3
+public enum OpenCAD2D.StatusBar.SelectionMode : int
+    Single = 0
+    Multiple = 1
+public enum OpenCAD2D.UI.CommandHandlerOption : int
+    CallCanExecuteOnlyForItemsInVisibleContainer = 0
+    CallCanExecuteForAllItems = 1
+    NeverCallCanExecute = 2
+public enum OpenCAD2D.UI.DocumentGroupBy : int
+    Ordered = 0
+    Date = 1
+    Size = 2
+    Type = 3
+    Platform = 4
+[Flags]
+public enum OpenCAD2D.UI.DocumentGroupByItems : int
+    None = 0
+    Ordered = 1
+    Date = 2
+    Size = 4
+    Type = 8
+    Platform = 16
+    All = 15
+[Flags]
+public enum OpenCAD2D.UI.DocumentItemToolTipAttributes : int
+    None = 0
+    DateModified = 1
+    VersionInfo = 2
+    LastSavedBy = 4
+    CurrentlyOpenBy = 8
+    All = 15
+public enum OpenCAD2D.UI.DocumentListType : int
+    RecentDocuments = 0
+    OpenDocuments = 1
+public enum OpenCAD2D.UI.DocumentView : int
+    Icons = 0
+    Small = 1
+    Medium = 2
+    Large = 3
+public enum OpenCAD2D.UI.GalleryDisplayMode : int
+    Window = 0
+    ComboBox = 1
+    LargeButton = 2
+    StandardButton = 3
+public enum OpenCAD2D.UI.ImageSize : int
+    Standard = 0
+    Large = 1
+public enum OpenCAD2D.UI.KeyTipLevel : int
+    InFlux = -1
+    Tab = 0
+    PanelBar = 1
+    Panel = 2
+    QuickAccessToolBarOverflow = 3
+    ApplicationMenu = 4
+    ApplicationMenuPopup = 5
+    TabListOverflow = 6
+public enum OpenCAD2D.UI.ProgressBarState : int
+    None = 0
+    Normal = 1
+    Error = 2
+    Paused = 3
+public enum OpenCAD2D.UI.RibbonFoldPanelResizeStyle : int
+    None = 0
+    NoResize = 1
+public enum OpenCAD2D.UI.RibbonFoldPanelSize : int
+    Small = 0
+    Medium = 1
+    Large = 2
+public enum OpenCAD2D.UI.RibbonImageSize : int
+    Standard = 0
+    Large = 1
+[Flags]
+public enum OpenCAD2D.UI.RibbonItemHostControls : int
+    None = 0
+    Ribbon = 1
+    ToolBar = 2
+    StatusBar = 4
+    All = 7
+[Flags]
+public enum OpenCAD2D.UI.RibbonItemResizeStyles : int
+    NoResize = 0
+    ChangeSize = 1
+    HideText = 2
+    ResizeWidth = 4
+    ResizeHeight = 8
+    Collapse = 16
+public enum OpenCAD2D.UI.RibbonItemSize : int
+    Standard = 0
+    Large = 1
+public abstract class OpenCAD2D.UI.RibbonListButton
+public enum OpenCAD2D.UI.RibbonListButton.RibbonListButtonSynchronizeOption : int
+    Image = 1
+    Text = 2
+    All = 3
+[Flags]
+public enum OpenCAD2D.UI.RibbonResizeStyles : int
+    None = 0
+    NeverResizeItemWidth = 2
+    NeverHideText = 4
+    NeverChangeImageSize = 8
+    NeverCollapsePanel = 16
+    NeverTrimTitle = 32
+    NeverCollapseItem = 64
+public enum OpenCAD2D.UI.RibbonRowPanelResizeStyle : int
+    None = 0
+    NeverHideText = 1
+    NeverWrap = 2
+    NeverShrink = 3
+    NoResize = 4
+public enum OpenCAD2D.UI.RibbonSeparatorStyle : int
+    Line = 0
+    Spacer = 1
+    Invisible = 2
+    [Obsolete] None = 0
+public enum OpenCAD2D.UI.RibbonSplitButtonListStyle : int
+    Icon = 0
+    List = 1
+    Descriptive = 2
+[Flags]
+public enum OpenCAD2D.UI.RibbonSupportedSubPanelStyle : int
+    None = 0
+    RibbonRowPanel = 1
+    RibbonFoldPanel = 2
+    RibbonFlowPanel = 4
+public enum OpenCAD2D.UI.RibbonTextBoxImageLocation : int
+    Left = 0
+    InsideLeft = 1
+    InsideRight = 2
+[Flags]
+public enum OpenCAD2D.UI.TaskDialogCommonButtons : int
+    None = 0
+    Ok = 1
+    Yes = 2
+    No = 4
+    Cancel = 8
+    Retry = 16
+    Close = 32
+public enum OpenCAD2D.UI.TaskDialogIcon : int
+    None = 0
+    Warning = 65535
+    Error = 65534
+    Information = 65533
+    Shield = 65532
+public enum OpenCAD2D.UI.TaskDialogNotification : int
+    Created = 0
+    Navigated = 1
+    ButtonClicked = 2
+    HyperlinkClicked = 3
+    Timer = 4
+    Destroyed = 5
+    RadioButtonClicked = 6
+    DialogConstructed = 7
+    VerificationClicked = 8
+    Help = 9
+    ExpandoButtonClicked = 10
+    ExtraCheckBoxClicked = 11
+public enum OpenCAD2D.UI.TaskDialogResult : int
+    None = 0
+    Ok = 1
+    Cancel = 2
+    Abort = 3
+    Retry = 4
+    Ignore = 5
+    Yes = 6
+    No = 7
+    Close = 8
+[Flags]
+public enum OpenCAD2D.UI.ToolBars.QuickAccessStandardCommands : uint
+    New = 1
+    Open = 2
+    Save = 4
+    Undo = 8
+    Redo = 16
+    All = 31
+    None = 0
+public enum OpenCAD2D.UI.ToolBars.QuickAccessToolBarBorders : uint
+    NoBorder = 0
+    QATBorderAero = 1
+public enum OpenCAD2D.UI.ToolBars.QuickAccessToolBarLocation : int
+    AboveRibbon = 0
+    BelowRibbon = 1
+public enum OpenCAD2D.UI.ToolBars.ResizeStyle : int
+    ResizeEqually = 0
+    ResizeByPriority = 1
+public sealed class OpenCAD2D.Windows.ColorDialog
+[Flags]
+public enum OpenCAD2D.Windows.ColorDialog.ColorTabs : int
+    ACITab = 1
+    TrueColorTab = 2
+    ColorBookTab = 4
+public enum OpenCAD2D.Windows.DefaultPane : int
+    ModeMacro = 0
+    CursorCoordinates = 1
+    Snap = 2
+    Grid = 3
+    Ortho = 4
+    Polar = 5
+    ObjectTrack = 6
+    LineWeight = 7
+    PaperModel = 8
+    Paper = 9
+    Model = 10
+    ObjectSnap = 11
+    Float = 12
+    Table = 13
+    Spacer = 14
+    ViewportMaximizePrevious = 15
+    ViewportMaximize = 16
+    ViewportMaximizeNext = 17
+    DynamicInput = 18
+    DynamicUcs = 19
+    LayoutModelIcons = 20
+    ModelIcon = 21
+    LayoutIcon = 22
+    LayoutMoreIcon = 23
+    All = 24
+[Flags]
+public enum OpenCAD2D.Windows.DockSides : int
+    Left = 4096
+    Top = 8192
+    Right = 16384
+    Bottom = 32768
+    None = 0
+public enum OpenCAD2D.Windows.IconType : int
+    None = 0
+    Information = 1
+    Critical = 2
+    Warning = 3
+public sealed class OpenCAD2D.Windows.OpenFileDialog
+[Flags]
+public enum OpenCAD2D.Windows.OpenFileDialog.OpenFileDialogFlags : int
+    AllowAnyExtension = 4
+    SearchPath = 8
+    DefaultIsFolder = 16
+    DoNotTransferRemoteFiles = 64
+    NoUrls = 128
+    ForceDefaultFolder = 256
+    NoFtpSites = 512
+    NoShellExtensions = 1024
+    AllowFoldersOnly = 2048
+    AllowMultiple = 4096
+[Flags]
+public enum OpenCAD2D.Windows.PaletteSetStyles : int
+    ShowAutoHideButton = 2
+    ShowPropertiesMenu = 4
+    ShowCloseButton = 8
+    NameEditable = 16
+    Snappable = 32
+    ShowTabForSingle = 64
+    UsePaletteNameAsTitleForSingle = 128
+    SingleRowDock = 512
+    Notify = 1024
+    SingleRowNoVertResize = 2048
+    SingleColDock = 4096
+    NoTitleBar = 32768
+    PauseAutoRollupForChildModalDialog = 65536
+public enum OpenCAD2D.Windows.PaletteSetTitleBarLocation : int
+    Left = 0
+    Right = 1
+[Flags]
+public enum OpenCAD2D.Windows.PaneStyles : int
+    NoBorders = 1
+    PopOut = 2
+    Stretch = 4
+    Normal = 8
+    Command = 16
+    PopUp = 32
+public sealed class OpenCAD2D.Windows.SaveFileDialog
+[Flags]
+public enum OpenCAD2D.Windows.SaveFileDialog.SaveFileDialogFlags : int
+    AllowAnyExtension = 4
+    DefaultIsFolder = 16
+    DoNotWarnIfFileExist = 32
+    DoNotTransferRemoteFiles = 64
+    NoUrls = 128
+    ForceDefaultFolder = 256
+    NoFtpSites = 512
+    NoShellExtensions = 1024
+public enum OpenCAD2D.Windows.StateEventIndex : int
+    Hide = 0
+    Show = 1
+    ThemeChange = 4
+public enum OpenCAD2D.Windows.ToolPalette.ContextMenuMode : int
+    ContextNone = -1
+    ContextMenuPaletteTool = 0
+    ContextMenuEditorImage = 1
+    ContextMenuPaletteBackground = 2
+    ContextMenuPaletteSetTab = 3
+    ContextMenuPaletteSetCaption = 4
+    ContextMenuPaletteSetOptionButton = 5
+public enum OpenCAD2D.Windows.ToolPalette.ExecutionContext : int
+    LeftButtonClicked = 0
+    DroppedInDrawing = 1
+public enum OpenCAD2D.Windows.ToolPalette.ReturnStatus : int
+    ContextMenuShow = 0
+    ContextMenuHide = 1
+    ExecutionCanceled = 2
+    ExecutionCancelRejected = 3
+    ContextMenuUpdatePalette = 4
+public enum OpenCAD2D.Windows.ToolPalette.TPOperationFlag : int
+    Pick = 1
+    Drag = 2
+    ContextMenu = 4
+[Flags]
+public enum OpenCAD2D.Windows.ToolPalette.ToolEditFlags : int
+    EditDefault = 0
+    EditCustom = 1
+    EditNone = 2
+    EditMultiple = 4
+public enum OpenCAD2D.Windows.TrayItemBubbleWindowCloseReason : int
+    FailedToCreate = 0
+    NoIcons = 1
+    NoNotifications = 2
+    ClosedByUser = 3
+    TimedOut = 4
+    HyperlinkClicked = 5
+    DocumentDeactivated = 7
+public class OpenCAD2D.Windows.Window
+public enum OpenCAD2D.Windows.Window.State : int
+    Normal = 0
+    Minimized = 1
+    Maximized = 2

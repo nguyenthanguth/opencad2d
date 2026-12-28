@@ -1,0 +1,28 @@
+# enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
+# holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
+enum	ContextMenuMode	int	-	Where a tool palette's menu was opened.
+v	ContextNone	-1
+v	ContextMenuPaletteTool	0
+v	ContextMenuEditorImage	1
+v	ContextMenuPaletteBackground	2
+v	ContextMenuPaletteSetTab	3
+v	ContextMenuPaletteSetCaption	4
+v	ContextMenuPaletteSetOptionButton	5
+enum	ExecutionContext	int	-	How a tool was run.
+v	LeftButtonClicked	0
+v	DroppedInDrawing	1
+enum	ReturnStatus	int	-	What a tool asks of the palette after it ran.
+v	ContextMenuShow	0
+v	ContextMenuHide	1
+v	ExecutionCanceled	2
+v	ExecutionCancelRejected	3
+v	ContextMenuUpdatePalette	4
+enum	TPOperationFlag	int	-	What was being done with a tool.
+v	Pick	1
+v	Drag	2
+v	ContextMenu	4
+enum	ToolEditFlags	int	Flags	Which parts of a tool may be edited.
+v	EditDefault	0
+v	EditCustom	1
+v	EditNone	2
+v	EditMultiple	4

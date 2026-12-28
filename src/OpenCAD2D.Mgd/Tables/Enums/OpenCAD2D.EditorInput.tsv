@@ -1,0 +1,159 @@
+# enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
+# holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
+enum	AddedKeywords	int	-	Keywords of the selection prompt that are added to the usual ones.
+v	LastAllPrevious	1	Last, All and Previous
+v	PickImplied	2
+v	All	4
+v	WindowCrossingBoxWPolygonCPolygon	8	Window, Crossing, Box, WPolygon and CPolygon
+v	Multiple	16
+v	CrossingCPolygon	32	Crossing and CPolygon
+v	Fence	64
+v	Last	128
+v	Previous	256
+v	WindowWPolygon	512	Window and WPolygon
+v	Group	1024
+enum	CursorType	int	-	The shape of the cursor while a prompt waits.
+v	NoSpecialCursor	-1
+v	Crosshair	0
+v	RectangularCursor	1
+v	RubberBand	2
+v	NotRotated	3
+v	TargetBox	4
+v	RotatedCrosshair	5
+v	CrosshairNoRotate	6
+v	Invisible	7
+v	EntitySelect	8
+v	Parallelogram	9
+v	EntitySelectNoPerspective	10
+v	PickfirstOrGrips	11
+enum	DragCursor	int	-	The cursor shown while objects are dragged.
+v	Normal	0
+v	None	1
+v	Selection	2
+enum	LivePreviewContextType	int	-	Whether a live preview starts or ends.
+v	EndPreview	0
+v	UpdatePreview	1
+enum	ObjectSnapMasks	int	Flags	The object snaps in force at a point.
+v	End	1
+v	Middle	2
+v	Center	4
+v	Node	8
+v	Quadrant	16
+v	Intersection	32
+v	Insertion	64
+v	Perpendicular	128
+v	Tangent	256
+v	Near	512
+v	Quick	1024	The first one found
+v	ApparentIntersection	2048
+v	Immediate	65536
+v	AllowTangent	131072
+v	DisablePerpendicular	262144
+v	RelativeCartesian	524288
+v	RelativePolar	1048576
+v	NoneOverride	2097152	Snaps switched off for this point
+enum	PickPointKind	int	-	The kind of line a picked point was found on.
+v	InfiniteLine	0
+v	Ray	1
+v	LineSegment	2
+enum	PointHistoryBits	int	Flags	How a picked point came about.
+v	Tablet	1
+v	NotDigitizer	2
+v	LastPoint	4
+v	Gripped	8
+v	CartSnapped	16
+v	Ortho	32
+v	CyclingPoint	64
+v	ObjectSnapped	128
+v	PolarAngle	256
+v	Aligned	1024
+v	AppFiltered	2048
+v	ForcedPick	4096
+v	PickMask	57344
+v	DidNotPick	0
+v	UsedPickBox	8192
+v	UsedObjectSnapBox	16384
+v	PickAborted	32768
+v	XPending	65536
+v	YPending	131072
+v	ZPending	262144
+v	CoordinatePending	458752
+v	FromKeyboard	524288
+v	NotInteractive	1048576
+enum	PromptStatus	int	-	How a question to the user was answered.
+v	Cancel	-5002	Esc
+v	None	5000	Enter with nothing, where the question takes it
+v	Error	-5001	The question failed
+v	Keyword	-5005	A keyword, or any text where the question takes it
+v	OK	5100	A value was given
+v	Modeless	5027	A modeless window took the question
+v	Other	5028	Another answer
+enum	SamplerStatus	int	-	What a jig's sampler found.
+v	OK	0
+v	NoChange	1
+v	Cancel	2
+enum	SelectionFlags	int	Flags	What a selection prompt allows.
+v	Normal	0
+v	PickPoints	1
+v	Duplicates	2
+v	NestedEntities	4
+v	SubEntities	8
+v	SinglePick	16
+v	PickfirstSet	32
+v	PreviousSet	64
+v	SubSelection	128
+v	Undo	256
+v	FailedPickAuto	512
+enum	SelectionMethod	int	-	How an object was picked.
+v	Unavailable	-1
+v	NonGraphical	0
+v	PickPoint	1
+v	Window	2
+v	Crossing	3
+v	Fence	4
+v	SubEntity	5
+enum	SelectionMode	int	-	The way of selecting that was typed or used.
+v	Window	1
+v	Crossing	2
+v	Box	3
+v	Last	4
+v	Entity	5
+v	All	6
+v	FencePolyline	7
+v	CrossingPolygon	8
+v	WindowPolygon	9
+v	Pick	10
+v	Every	11
+v	Extents	12
+v	Group	13
+v	Previous	14
+v	Multiple	15
+enum	SubtractedKeywords	int	-	Keywords of the selection prompt that are taken away.
+v	LastAllGroupPrevious	1	Last, All, Group and Previous
+v	PickImplied	2
+v	All	4
+v	BoxAuto	8	Box and Auto
+v	Multiple	16
+v	CrossingCPolygon	32	Crossing and CPolygon
+v	Fence	64
+v	Last	128
+v	Previous	256
+v	WindowWPolygon	512	Window and WPolygon
+v	Group	1024
+v	AddRemove	2048	Add and Remove
+enum	UserInputControls	int	Flags	What input a jig's question accepts.
+v	GovernedByOrthoMode	1
+v	NullResponseAccepted	2
+v	DoNotEchoCancelForCtrlC	4
+v	DoNotUpdateLastPoint	8
+v	NoDwgLimitsChecking	16
+v	NoZeroResponseAccepted	32
+v	NoNegativeResponseAccepted	64
+v	Accept3dCoordinates	128	Accepts 3D coordinates
+v	AcceptMouseUpAsPoint	256
+v	AnyBlankTerminatesInput	512
+v	InitialBlankTerminatesInput	1024
+v	AcceptOtherInputString	2048
+v	GovernedByUCSDetect	4096
+v	NoZDirectionOrtho	8192
+v	UseBasePointElevation	32768

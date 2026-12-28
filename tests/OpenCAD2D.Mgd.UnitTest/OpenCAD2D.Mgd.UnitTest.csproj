@@ -23,5 +23,11 @@
         <Reference Include="GeometryHelper" HintPath="$(GeometryHelperLib)GeometryHelper.dll" />
         <ProjectReference Include="..\..\src\OpenCAD2D.Core\OpenCAD2D.Core.csproj" />
         <ProjectReference Include="..\..\src\OpenCAD2D.Mgd\OpenCAD2D.Mgd.csproj" />
+        <ProjectReference Include="..\..\tools\OpenCAD2D.MgdNames\OpenCAD2D.MgdNames.csproj" />
+    </ItemGroup>
+
+    <!-- As in the library: the wrappers wait for M02's DBObject. -->
+    <ItemGroup Condition="!Exists('..\..\src\OpenCAD2D.Mgd\DatabaseServices\DBObject.cs')">
+        <Compile Remove="WrapperTests.cs" />
     </ItemGroup>
 </Project>

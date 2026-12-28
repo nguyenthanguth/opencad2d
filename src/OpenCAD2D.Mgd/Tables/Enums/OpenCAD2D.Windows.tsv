@@ -1,0 +1,107 @@
+# enum: name, underlying type, Flags or -, what it is.  v: value, number, words where the name does not say it.
+# holder: a type that is made only to hold nested enums; delete its line when the type itself is written.
+holder	ColorDialog	sealed class
+holder	OpenFileDialog	sealed class
+holder	SaveFileDialog	sealed class
+holder	Window	class
+enum	ColorDialog.ColorTabs	int	Flags	The tabs the color dialog shows.
+v	ACITab	1
+v	TrueColorTab	2
+v	ColorBookTab	4
+enum	DefaultPane	int	-	The panes of the status bar.
+v	ModeMacro	0
+v	CursorCoordinates	1
+v	Snap	2
+v	Grid	3
+v	Ortho	4
+v	Polar	5
+v	ObjectTrack	6
+v	LineWeight	7
+v	PaperModel	8
+v	Paper	9
+v	Model	10
+v	ObjectSnap	11
+v	Float	12
+v	Table	13
+v	Spacer	14
+v	ViewportMaximizePrevious	15
+v	ViewportMaximize	16
+v	ViewportMaximizeNext	17
+v	DynamicInput	18
+v	DynamicUcs	19
+v	LayoutModelIcons	20
+v	ModelIcon	21
+v	LayoutIcon	22
+v	LayoutMoreIcon	23
+v	All	24
+enum	DockSides	int	Flags	The sides of the window a palette may dock to.
+v	Left	4096
+v	Top	8192
+v	Right	16384
+v	Bottom	32768
+v	None	0
+enum	IconType	int	-	The icon of a notice.
+v	None	0
+v	Information	1
+v	Critical	2
+v	Warning	3
+enum	OpenFileDialog.OpenFileDialogFlags	int	Flags	How the open file dialog behaves.
+v	AllowAnyExtension	4
+v	SearchPath	8
+v	DefaultIsFolder	16
+v	DoNotTransferRemoteFiles	64
+v	NoUrls	128
+v	ForceDefaultFolder	256
+v	NoFtpSites	512
+v	NoShellExtensions	1024
+v	AllowFoldersOnly	2048
+v	AllowMultiple	4096
+enum	PaletteSetStyles	int	Flags	How a palette set looks and behaves.
+v	ShowAutoHideButton	2
+v	ShowPropertiesMenu	4
+v	ShowCloseButton	8
+v	NameEditable	16
+v	Snappable	32
+v	ShowTabForSingle	64
+v	UsePaletteNameAsTitleForSingle	128
+v	SingleRowDock	512
+v	Notify	1024
+v	SingleRowNoVertResize	2048
+v	SingleColDock	4096
+v	NoTitleBar	32768
+v	PauseAutoRollupForChildModalDialog	65536
+enum	PaletteSetTitleBarLocation	int	-	The side a palette set's title bar is on.
+v	Left	0
+v	Right	1
+enum	PaneStyles	int	Flags	How a status bar pane looks.
+v	NoBorders	1
+v	PopOut	2
+v	Stretch	4
+v	Normal	8
+v	Command	16
+v	PopUp	32
+enum	SaveFileDialog.SaveFileDialogFlags	int	Flags	How the save file dialog behaves.
+v	AllowAnyExtension	4
+v	DefaultIsFolder	16
+v	DoNotWarnIfFileExist	32
+v	DoNotTransferRemoteFiles	64
+v	NoUrls	128
+v	ForceDefaultFolder	256
+v	NoFtpSites	512
+v	NoShellExtensions	1024
+enum	StateEventIndex	int	-	What happened to a palette set.
+v	Hide	0
+v	Show	1
+v	ThemeChange	4
+enum	TrayItemBubbleWindowCloseReason	int	-	Why a notice by a tray icon closed.
+v	FailedToCreate	0
+v	NoIcons	1
+v	NoNotifications	2
+v	ClosedByUser	3
+v	TimedOut	4
+v	HyperlinkClicked	5
+v	DocumentDeactivated	7
+enum	Window.State	int	-	Whether a window is minimized or maximized.
+v	Normal	0
+v	Minimized	1
+v	Maximized	2
