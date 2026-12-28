@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -54,7 +55,81 @@ namespace OpenCAD2D
         private readonly Dictionary<int, Known> _known = new Dictionary<int, Known>();
         private int _lastId;
 
+        // A work a client watches, by the name it gave its request: how far its meters are, and whether it asked it to stop.
+        private sealed class Watched
+        {
+            private volatile bool _stop;
+            private volatile bool _heard;
+            private volatile int _percent = -1;
+
+            /// <summary>Gets whether the work was told to stop, so that it stopped or is stopping.</summary>
+            public bool Stopped => _heard;
+
+            public int Percent => _percent;
+
+            public void Stop() => _stop = true;
+
+            /// <summary>Whether to stop, asked by the work itself.</summary>
+            public bool Asked()
+            {
+                bool stop = _stop;
+                _heard |= stop;
+                return stop;
+            }
+
+            public void Tell(int percent) => _percent = percent;
+        }
+
+        // The works watched now, which another connection of the same client asks of while they go on.
+        private readonly ConcurrentDictionary<string, Watched> _watched = new ConcurrentDictionary<string, Watched>(
+            StringComparer.Ordinal
+        );
+
+        // Answered with no lock and no dispatch, while the window's thread does the work asked about.
+        private JsonObject Work(JsonObject request)
+        {
+            var answer = new JsonObject();
+
+            if (request.GetString("work") is string name && _watched.TryGetValue(name, out Watched work))
+            {
+                if (request.GetBool("stop"))
+                {
+                    work.Stop();
+                }
+
+                answer.Set("percent", (long)work.Percent);
+            }
+
+            return answer;
+        }
+
+        // A request that names a work is watched while it is done, and its answer says where it was stopped.
         private JsonObject Answer(Connection connection, JsonObject request, string token)
+        {
+            string name = request.GetString("op") == RemoteOps.Work ? null : request.GetString("work");
+
+            if (string.IsNullOrEmpty(name))
+            {
+                return AnswerRequest(connection, request, token);
+            }
+
+            var work = new Watched();
+            _watched[name] = work;
+            connection.Work = work;
+
+            try
+            {
+                JsonObject answer = AnswerRequest(connection, request, token);
+                return work.Stopped ? answer.Set("stopped", true) : answer;
+            }
+            finally
+            {
+                connection.Work = null;
+                _watched.TryRemove(name, out _);
+            }
+        }
+
+        private JsonObject AnswerRequest(Connection connection, JsonObject request, string token)
         {
             long id = request.GetLong("id");
             string op = request.GetString("op");
@@ -74,6 +149,10 @@ namespace OpenCAD2D
                     // The settings of a tool are read and set without the dispatcher: a snap's finder or a command may ask while
                     // the window's thread waits for it, or is busy.
                     answer = ToolSettingRequest(op, request, token);
+                }
+                else if (op == RemoteOps.Work)
+                {
+                    answer = Work(request);
                 }
                 else if (op == RemoteOps.Events)
                 {
@@ -124,11 +203,16 @@ namespace OpenCAD2D
                         {
                             throw new Refusal("OpenCAD2D is shutting down.");
                         }
+
+                        RefuseWhereCancelled(connection);
                     }
 
                     try
                     {
                         RefuseWhileDialogIsUp();
+                        // The turn may be had with no look in the wait above: the question about a dialog waits on the
+                        // window's thread for the work before.
+                        RefuseWhereCancelled(connection);
                         _working = connection;
                         answer =
                             op == RemoteOps.Command ? RunCommand(request, changes)
@@ -252,6 +336,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>The refusal of a request made while a dialog modal to the whole app is up.</summary>
+        // A request cancelled while it waited for another program's work is not done.
+        private static void RefuseWhereCancelled(Connection connection)
+        {
+            if (connection.Work?.Asked() == true)
+            {
+                throw new Refusal("The request was cancelled.", true);
+            }
+        }
+
         private const string DialogBusy = "OpenCAD2D is busy: a dialog is open in the app. Close it and try again.";
 
         /// <summary>Refuses the request where a dialog modal to the whole app is up, when the host can say so (<see cref="ICadRemoteDialogs"/>).</summary>
@@ -280,6 +373,12 @@ namespace OpenCAD2D
             Connection client = _working;
             _dispatcher.Invoke(() =>
             {
+                // A request done while a dialog of another's work is up is done inside that work, on its thread: what was
+                // set for that one is put back after.
+                bool serving = IsServing;
+                Func<bool> stop = CadProgress.StopAsked;
+                Action<int> told = CadProgress.Told;
+
                 try
                 {
                     ran = true;
@@ -288,10 +387,12 @@ namespace OpenCAD2D
                     _events.Sync();
                     IsServing = true;
 
-                    // A long work done for a client that goes away stops.
+                    // A long work done for a client that goes away, or that asks it to, stops.
                     if (client != null)
                     {
-                        CadProgress.StopAsked = () => CadRemotePipe.IsGone(client.Pipe);
+                        Watched watched = client.Work;
+                        CadProgress.StopAsked = () => CadRemotePipe.IsGone(client.Pipe) || watched?.Asked() == true;
+                        CadProgress.Told = watched == null ? (Action<int>)null : watched.Tell;
                     }
 
                     result = work();
@@ -303,8 +404,9 @@ namespace OpenCAD2D
                 }
                 finally
                 {
-                    IsServing = false;
-                    CadProgress.StopAsked = null;
+                    IsServing = serving;
+                    CadProgress.StopAsked = stop;
+                    CadProgress.Told = told;
                 }
             });
 

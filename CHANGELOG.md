@@ -23,6 +23,49 @@ prompt are steps written `'.REDRAW`, `'.ZOOM` and `'.-PAN`.
 
 **CHANGED.** BCLOSE with Discard that keeps other changes no longer reads the entities of the spaces: in a drawing with
 200,000 lines, the block is put back in a tenth of a second where that took over half a second.
+**FIXED.** A pick, a click and `ssget` in a drawing with groups walked every group each time. The groups an object is in are
+now kept until the drawing changes: in a drawing of 1,000 groups 500 `(ssget pt)` take 19 ms, were 726, and 2,000 clicks
+3 ms, were 3.6 s.
+
+**CHANGED.** `ssnamex` gives the corners of a window or crossing as AutoCAD 2021 does, half a pixel of the view outside those
+given and cut to the view; the places a program's fence crosses each object, exact on circles and arcs; and every point of a
+program's `ssget` in the world under a UCS.
+
+**FIXED.** `entmake` and `entmakex` of an INSERT dropped the columns, rows and spacings (70, 71, 44, 45): they make a
+MINSERT, as AutoCAD 2021, but that a count of 0, which AutoCAD keeps and its AUDIT then reports, is written 1. `entmod` no
+longer gives a plain INSERT a column count, which made a file AutoCAD does not open.
+
+**FIXED.** A polyline of model space in a tilted plane, with an arc, had no END nor MID at its inner vertices and segments.
+
+**FIXED.** A second Remote program asking while a dialog of the first one's work was up left that work going on after the
+first one went away. A work Esc stopped closed the undo group a typed form had left open. ETRANSMIT cancelled in its window,
+or stopped, made an undo step and forgot the REDO.
+
+**NEW.** The MCP server attached to an app tells the app's progress of `audit` and of a recovery, and a cancelled request
+stops them in the app; one cancelled while it waits for another program's work is not done once that work ends.
+
+**FIXED.** In a DXF with no TABLES section, as some programs write one of version 2018 with its entities alone, the
+pictures of the blocks and the previews of the pages went on showing the drawing as it was before an edit.
+
+**FIXED.** A MINSERT of very many columns and rows hung the app: 32,767 by 32,767 are a billion cells. It is drawn up to
+2,000,000 pieces (1,000 columns by 1,000 rows of a block of two lines), then its far corners alone, so that ZOOM Extents
+still reaches them.
+**FIXED.** Grips of arc length dimensions whose ends stand at different distances from the centre left the arc point off
+AutoCAD's, and read the length on the first end where the arc runs from the second (36.13 x 293.67 degrees read as 4.76 x
+293.67). Under DIMJUST 3 and 4 an arc length's words now stand over an extension line, as an angle's.
+
+**CHANGED.** As AutoCAD 2021, a drag of a radius's or a diameter's chord point grip brings words put by hand a tenth of
+their way nearer the centre (STRETCH of a chord point too; level words outside the circle keep their distance), and the
+words are recorded where they are drawn; a jogged radius keeps its jog along the radius under the chord point and words
+grips, and its words' grip dragged outside the circle changes nothing. A dimension's grip clicked and let go without
+moving changes nothing.
+
+**FIXED.** Two grips of a radius or a diameter hot moved its points one after the other; they move it whole, as AutoCAD
+2021. Words of a jogged radius put under DIMTMOVE 2 broke its line however far off they stood; they break it where their
+box and the gap reach it.
+
+**CHANGED.** DIMROTATED is a command of its own that asks the angle of the dimension line first, as AutoCAD 2021, where it
+was another name of DIMLINEAR.
 
 **FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
 of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,

@@ -674,7 +674,8 @@ namespace OpenCAD2D.UnitTest
             // and the Block Editor's BLOOKUPTABLE, BCONSTRUCTION, BATTORDER, BGRIPSET and BCYCLEORDER, and BTABLE.
             // BCPARAMETER and -BCPARAMETER, and the later Express Tools, TCASE and -TCASE to LAYOUTMERGE and -LAYOUTMERGE (30), and SUPERHATCH, and SPACETRANS and COPYHIST, and ORTHO, SNAP and ELEV, and ABOUT, and LAYOUTWIZARD.
             // STANDARDS, -STANDARDS, CHECKSTANDARDS and -CHECKSTANDARDS.
-            Assert.Equal(499, registry.Commands.Count);
+            // DIMROTATED, which AutoCAD 2021 asks the angle of first: a command of its own, no more a name of DIMLINEAR.
+            Assert.Equal(500, registry.Commands.Count);
             Assert.NotNull(registry.Find("SETVAR"));
             Assert.Null(registry.Find("PDMODE"));
             Assert.True(registry.FindVariable("PDMODE").IsInDrawing);

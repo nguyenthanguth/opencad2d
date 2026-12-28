@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using GeometryHelper;
 
 namespace OpenCAD2D.Remote
@@ -200,6 +201,86 @@ namespace OpenCAD2D.Remote
             }
 
             return words.AsReadOnly();
+        }
+
+        /// <summary>
+        /// Does a call watched by a second connection, for an app that does it (the feature <c>work</c>): the percent the
+        /// app's meters show is told to <paramref name="progress"/> from 0 to 1, and a cancel of <paramref name="stop"/> stops
+        /// the work in the app as Esc does. An app of an older version does the call as it is.
+        /// </summary>
+        /// <exception cref="OperationCanceledException">Thrown where the app stopped the work.</exception>
+        internal T Watched<T>(Func<T> call, IProgress<double> progress, CancellationToken stop)
+        {
+            if (!Features.Contains(RemoteOps.Work) || (progress == null && !stop.CanBeCanceled))
+            {
+                return call();
+            }
+
+            string work = Guid.NewGuid().ToString("N");
+
+            using (var done = new ManualResetEventSlim())
+            {
+                var watcher = new Thread(() => Watch(work, done, progress, stop)) { IsBackground = true };
+                watcher.Start();
+                RemoteConnection.Work = work;
+                RemoteConnection.Stopped = false;
+
+                try
+                {
+                    T result = call();
+                    return RemoteConnection.Stopped ? throw new OperationCanceledException(stop) : result;
+                }
+                catch (CadRemoteException) when (RemoteConnection.Stopped)
+                {
+                    throw new OperationCanceledException(stop);
+                }
+                finally
+                {
+                    RemoteConnection.Work = null;
+                    done.Set();
+                    watcher.Join();
+                }
+            }
+        }
+
+        // Asks of a work every tenth of a second, over a pipe of its own, until it is done. A call over before that opens none.
+        private void Watch(string work, ManualResetEventSlim done, IProgress<double> progress, CancellationToken stop)
+        {
+            using (
+                var connection = new RemoteConnection(Running.Instance)
+                {
+                    Unannounced = true,
+                    ConnectTimeout = 2000,
+                    ReadTimeout = 2000,
+                }
+            )
+            {
+                while (!done.Wait(100))
+                {
+                    try
+                    {
+                        long percent = connection
+                            .Request(
+                                new JsonObject()
+                                    .Set("op", RemoteOps.Work)
+                                    .Set("work", work)
+                                    .Set("stop", stop.IsCancellationRequested)
+                            )
+                            .GetLong("percent", -1);
+
+                        if (percent >= 0)
+                        {
+                            progress?.Report(percent / 100.0);
+                        }
+                    }
+                    catch (CadRemoteException ex)
+                    {
+                        // The call itself goes on, and says what became of the app.
+                        GeometryHelperLog.Debug("Remote: a work was not watched: " + ex.Message);
+                        return;
+                    }
+                }
+            }
         }
 
         /// <summary>Gets the drawings the app has open.</summary>

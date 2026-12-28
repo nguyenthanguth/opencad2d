@@ -1063,10 +1063,12 @@ a window's corners from the top left round, a polygon's points from the last bac
 `-1` and `-2` in the order of the entities listed and written the other way round, `(-2 ...) (-1 ...)`; asked for one entity,
 its window is `-1`. A line picked and another taken by a crossing give
 `((1 <name> 0 (0 (5.0 5.0 0.0))) (3 <name> 0 -1) (-1 ...))`. Points of an interactive selection are world points, as
-AutoCAD's; those of a program's `ssget` are as the routine gave them, where AutoCAD 2021 gives world points under a UCS.
-Where the presenter differs from AutoCAD 2021's console besides: its corners are those given, where the console's are a
-hundredth wider by its own view; a fence through a circle gives each place once, where the console gives some twice; and a
-program's `(ssget "F" ...)` has no crossing points. `(ssnamex nil)` is `bad argument type: lselsetp nil`.
+AutoCAD's, those of a program's `ssget` too: under a UCS turned 90 degrees the pick `(ssget '(0 -5))` lists `(5.0 0.0 0.0)`.
+A window's and a crossing's corners are half a pixel of the view outside those given, and cut to the view where the box
+reaches past its edge, as AutoCAD 2021 lists them: in a view 120 high on a screen 534 pixels high the window from (-2, -5)
+to (12, 7) has its corners 0.1124 further out; a polygon's points are as given. The corners say what was listed, not what
+is taken: a window takes what lies inside the corners given, off the view too. A fence through a circle gives each place
+once, where AutoCAD 2021's console gives some twice. `(ssnamex nil)` is `bad argument type: lselsetp nil`.
 
 ## Entities and tables
 
@@ -1195,6 +1197,12 @@ stays there with its attribute at (20, 20)); and a layer named in `8` that is no
 one undo step, `(entupd ins)` of the reference gives its name and keeps the change, and a list of the wrong kind, or a change of
 the group `0`, is `nil`. This is what a routine needs that picks an attribute with `nentsel` and edits its text.
 `(entupd e)` gives the name and redraws; `SEQEND` (of a `POLYLINE` or `INSERT`), erased entities, table records and `OBJECTS` items return `nil`.
+
+An INSERT given columns (`70`) or rows (`71`) other than 0 is a MINSERT, as in AutoCAD 2021, for `entmake` and
+`entmakex`: `(70 . 3)` alone makes one of 3 columns and 1 row. A count of 0 is written as 1, where AutoCAD 2021 keeps the 0
+and its AUDIT then reports it; a negative count is kept and draws as 1. The spacings
+`44` and `45` go with them; without a count they are dropped. `entmod` changes all four of a MINSERT, keeps those a list
+leaves out, and leaves it a MINSERT at counts of 1. It gives a plain INSERT none of them, where AutoCAD 2021 stops.
 
 `(entmake list)` gives the list, or `nil` for a type the presenter cannot make or a required group that is missing:
 `(entmake '((0 . "LINE") (10 0.0 0.0)))` is `nil`, a LINE with no end. The defaults are AutoCAD's (a TEXT is made with

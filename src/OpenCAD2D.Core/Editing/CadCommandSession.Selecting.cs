@@ -822,7 +822,14 @@ namespace OpenCAD2D
                 {
                     var windowBox = new SelectionBox(window.Value, crossing);
                     DisplayBox corners = window.Value;
-                    var boxed = CadSelectionHow.Box(corners.MinX, corners.MinY, corners.MaxX, corners.MaxY, crossing);
+                    var boxed = CadSelectionHow.Box(
+                        corners.MinX,
+                        corners.MinY,
+                        corners.MaxX,
+                        corners.MaxY,
+                        crossing,
+                        CornerView
+                    );
                     how = _ => boxed;
                     _windows.AddRange(grouped.Select(h => new KeyValuePair<string, SelectionBox>(h, windowBox)));
 

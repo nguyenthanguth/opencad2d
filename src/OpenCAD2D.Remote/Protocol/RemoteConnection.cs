@@ -101,6 +101,20 @@ namespace OpenCAD2D.Remote
             _token = token;
         }
 
+        /// <summary>The name of the work the requests of the calling thread are, so that it is watched; null for none.</summary>
+        [ThreadStatic]
+        internal static string Work;
+
+        /// <summary>Set where an answer to a request of <see cref="Work"/> on the calling thread says the app stopped it.</summary>
+        [ThreadStatic]
+        internal static bool Stopped;
+
+        /// <summary>
+        /// Gets or sets whether the pipe is opened with no hello, which the app answers only once no request of another
+        /// connection is being done: the connection that asks of a work going on sends only what needs no such turn.
+        /// </summary>
+        internal bool Unannounced { get; set; }
+
         /// <summary>Sends a request and reads its answer, the app's refusal thrown as a <see cref="CadRemoteException"/>.</summary>
         public JsonObject Request(JsonObject request)
         {
@@ -127,6 +141,11 @@ namespace OpenCAD2D.Remote
                     request.Set("run", runId);
                 }
 
+                if (Work != null && !Unannounced)
+                {
+                    request.Set("work", Work);
+                }
+
                 try
                 {
                     JsonObject answer = Ask(request) ?? throw new IOException("The app closed the channel.");
@@ -134,6 +153,11 @@ namespace OpenCAD2D.Remote
                     if (answer.GetLong("id") != _nextId)
                     {
                         throw new IOException("The app answered another request.");
+                    }
+
+                    if (Work != null && answer.GetBool("stopped"))
+                    {
+                        Stopped = true;
                     }
 
                     if (!answer.GetBool("ok"))
@@ -244,6 +268,11 @@ namespace OpenCAD2D.Remote
                 }
 
                 _stream = stream;
+            }
+
+            if (Unannounced)
+            {
+                return;
             }
 
             JsonObject hello;

@@ -338,7 +338,14 @@ namespace OpenCAD2D.Mcp
 
             if (Options.Attach)
             {
-                _chosen = OnApp(app => app.Open(full, recover));
+                stop.ThrowIfCancellationRequested();
+                _chosen = OnApp(app => app.Watched(() => app.Open(full, recover), recover ? progress : null, stop));
+
+                if (recover)
+                {
+                    progress?.Report(1.0);
+                }
+
                 CadRemoteRecovery told = recover ? _chosen.Recovery : null;
                 return told == null ? null : new RecoveryResult(told.Found, told.Fixed, told.Messages);
             }

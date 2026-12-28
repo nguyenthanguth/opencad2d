@@ -1570,6 +1570,7 @@ namespace OpenCAD2D
         private void Gather(PickIndex index, GeoPoint2 cursor, double aperture, GeoPoint2? basePoint, Found found)
         {
             _gatherList = index.List;
+            _tiltedArcs = index.TiltedArcs;
             _bulgeHandle = null;
             var box = new DisplayBox(
                 cursor.X - aperture,
@@ -1824,6 +1825,9 @@ namespace OpenCAD2D
 
         private bool Has(CadSnapModes mode) => (_active & mode) != 0;
 
+        // The arcs of a tilted polyline of model space by its handle, of the index gathered from (PickIndex.TiltedArcs).
+        private Func<string, int, DisplaySnapArc[]> _tiltedArcs;
+
         private void AddChain(
             IReadOnlyList<double> xy,
             int count,
@@ -1888,7 +1892,14 @@ namespace OpenCAD2D
 
             // The arcs of a chain that knows them: its other segments are straight, with their ends and middles, and a vertex
             // inside an arc is no end.
-            DisplaySnapArc[] arcs = needAnalytical ? meta?.Arcs : null;
+            DisplaySnapArc[] arcs = !needAnalytical
+                ? null
+                : meta?.Arcs
+                    ?? (
+                        sampled && item is DisplayPolyline2
+                            ? _tiltedArcs?.Invoke(item.Handle, closed && count > 2 ? count : count - 1)
+                            : null
+                    );
             int arcAt = 0;
 
             if (!SnapOnHit && clip == null && !inside && Has(CadSnapModes.Endpoint))

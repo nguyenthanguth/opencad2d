@@ -287,7 +287,6 @@ namespace OpenCAD2D
                     ["DIMRAD"] = "DIMRADIUS",
                     ["DIMSTY"] = "DIMSTYLE",
                     ["DIMHORIZONTAL"] = "DIMLINEAR",
-                    ["DIMROTATED"] = "DIMLINEAR",
                     ["DIMVERTICAL"] = "DIMLINEAR",
                     ["INSERTURL"] = "INSERT",
                     ["DDLMODES"] = "LAYER",

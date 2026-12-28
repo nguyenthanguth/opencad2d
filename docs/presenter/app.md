@@ -354,7 +354,7 @@ canvas (through a viewport, of its frame) wherever the cursor is.
 In Command Aliases and Keys (the button of User Preferences) a Keys cell takes the keys pressed in it, as the shortcut key box of AutoCAD's Customize User
 Interface does: Ctrl+Shift+D pressed shows `Ctrl+Shift+D` in place of the command's keys, Backspace or Delete clears them,
 and Esc gives back those it had when the cell was entered. A key with Ctrl or Alt, or F1 to F24, is taken; a letter alone or
-with Shift alone is typing and is not. Aliases are still typed, parted by commas; the Alias cell is 190 pixels wide and a long list, as the 51 characters of `DIMHORIZONTAL, DIMLIN, DIMROTATED, DIMVERTICAL, DLI`, is drawn over as many lines as it needs, the row growing with it, so that no alias is hidden. **Import acad.pgp…**, left of Reset to
+with Shift alone is typing and is not. Aliases are still typed, parted by commas; the Alias cell is 190 pixels wide and a long list, as the 39 characters of `DIMHORIZONTAL, DIMLIN, DIMVERTICAL, DLI`, is drawn over as many lines as it needs, the row growing with it, so that no alias is hidden. **Import acad.pgp…**, left of Reset to
 AutoCAD defaults, reads the aliases of a `.pgp` file you pick as AutoCAD does (`ALIAS, *COMMAND`, a hyphen kept, `;` starting
 a comment, external commands passed over) and merges them, the file's winning: a file of `ZZ, *ZOOM`, `L, *PLINE`,
 `C, *CIRCLE`, `QQ, *NOSUCHCOMMAND` and one line of nonsense says "acad.pgp: 1 alias added, 1 changed, 1 unchanged; 1 skipped,
