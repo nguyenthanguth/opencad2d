@@ -648,10 +648,21 @@ namespace OpenCAD2D
                     // Read before the edit: a text it erases is no longer found to read.
                     CadTextBorders.HandlesOf(Database);
                     (int, int, int, int) units = CadConstraints.WordUnits(Database);
+                    // The constraints of a polyline are read before it is cut, to go with its segments.
+                    List<(CadConstraints.Work, string)> cut = CadConstraints.BeforeCut(this, planned);
                     using (var heard = new CadReadLoss())
                     {
                         apply(scope);
                         reshaped = heard.Reshaped;
+                    }
+
+                    int removed = 0;
+
+                    if (cut != null)
+                    {
+                        var erasedWith = new List<CadEditRecord>();
+                        removed = CadConstraints.CarryPieces(cut, scope.Records, erasedWith);
+                        erasedWith.ForEach(scope.Record);
                     }
 
                     // A framed text of a drawing older than R2018 changed takes its border polyline out with it.
@@ -662,7 +673,19 @@ namespace OpenCAD2D
                     // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
                     // move is what the other associations then follow, as if the edit had moved it.
                     notices = new List<string>();
-                    List<CadEditRecord> solved = CadConstraints.Follow(this, planned, scope.Records, notices);
+                    List<CadEditRecord> solved = CadConstraints.Follow(
+                        this,
+                        planned,
+                        scope.Records,
+                        notices,
+                        ref removed
+                    );
+
+                    if (removed > 0)
+                    {
+                        notices.Add(removed.ToString(CultureInfo.InvariantCulture) + " constraint(s) removed");
+                    }
+
                     IReadOnlyList<CadEditRecord> seen = scope.Records;
 
                     if (solved.Count > 0)
@@ -2207,6 +2230,7 @@ namespace OpenCAD2D
             PassGivenHandles();
             _ucs?.WriteTo(Database);
             _tiles?.WriteTo(Database);
+            CadConstraints.RepairArms(this);
 
             // The objects ISOLATEOBJECTS hid are hidden for the session only: the copy has them shown, as a save has.
             List<DxfEntity> hidden = ShowIsolated();

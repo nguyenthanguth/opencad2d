@@ -80,6 +80,29 @@ namespace OpenCAD2D.UnitTest
             return (document, lines);
         }
 
+        // How many equations are independent is counted before and after a constraint is added: by rows kept to the numbers
+        // they reach, a chain of 500 takes its GCFIX in a fraction of the time (4.8 s before on .NET 10).
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void AFixOnALongChain_IsAddedAtOnce()
+        {
+            (CadDocument document, List<DxfLine> lines) = Chain(500, false);
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            // The first command of a process costs what no later one does.
+            (CadDocument small, List<DxfLine> few) = Chain(4, false);
+            Run(Session(small), "GCFIX", "Object", new[] { few[0].Handle });
+
+            var watch = Stopwatch.StartNew();
+            Run(session, "GCFIX", "Object", new[] { lines[0].Handle });
+            double first = watch.Elapsed.TotalMilliseconds;
+
+            Assert.Contains(CadConstraints.Open(document, document.ModelSpace).Set.Geometric, g =>
+                g.Kind == CadGeoKind.Fix
+            );
+            Assert.True(first < 2000, "GCFIX in a chain of 500 took " + first.ToString("0") + " ms.");
+        }
+
         [Theory]
         [Trait("Category", "Timing")]
         [InlineData(150, false, 2000)]

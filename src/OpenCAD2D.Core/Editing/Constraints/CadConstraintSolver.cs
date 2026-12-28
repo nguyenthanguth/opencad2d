@@ -3798,15 +3798,22 @@ namespace OpenCAD2D
                 local[figure.Vars[i]] = i;
             }
 
-            var basis = new List<double[]>();
+            // Each row of the basis with the first and the last of its numbers that are not nought: a row whose numbers stand
+            // beside them takes nothing from it, so a chain of 500 lines is counted in a tenth of the time.
+            var basis = new List<(double[] Row, int First, int Last)>();
 
             foreach (Row row in rows)
             {
                 var d = new double[n];
+                int first = n;
+                int last = -1;
 
                 foreach (int v in row.Vars)
                 {
-                    d[local[v]] = Derivative(row, x, v, false);
+                    int at = local[v];
+                    d[at] = Derivative(row, x, v, false);
+                    first = Math.Min(first, at);
+                    last = Math.Max(last, at);
                 }
 
                 double length = Norm(d);
@@ -3816,36 +3823,44 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                for (int k = 0; k < n; k++)
+                for (int k = first; k <= last; k++)
                 {
                     d[k] /= length;
                 }
 
-                foreach (double[] b in basis)
+                foreach ((double[] other, int from, int to) in basis)
                 {
                     double dot = 0.0;
 
-                    for (int k = 0; k < n; k++)
+                    for (int k = Math.Max(first, from); k <= Math.Min(last, to); k++)
                     {
-                        dot += d[k] * b[k];
+                        dot += d[k] * other[k];
                     }
 
-                    for (int k = 0; k < n; k++)
+                    if (dot == 0.0)
                     {
-                        d[k] -= dot * b[k];
+                        continue;
                     }
+
+                    for (int k = from; k <= to; k++)
+                    {
+                        d[k] -= dot * other[k];
+                    }
+
+                    first = Math.Min(first, from);
+                    last = Math.Max(last, to);
                 }
 
                 double left = Norm(d);
 
                 if (left > 1E-3)
                 {
-                    for (int k = 0; k < n; k++)
+                    for (int k = first; k <= last; k++)
                     {
                         d[k] /= left;
                     }
 
-                    basis.Add(d);
+                    basis.Add((d, first, last));
                 }
             }
 
