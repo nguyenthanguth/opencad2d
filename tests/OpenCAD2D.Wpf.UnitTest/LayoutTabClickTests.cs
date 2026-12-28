@@ -20,6 +20,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// The layout tabs clicked as the mouse clicks them: the Button takes the mouse as it is pressed and raises its Click
     /// only where it still holds it at the release. A test that calls the view model, or raises the Click, passes over that.
     /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class LayoutTabClickTests
     {
         private const int VirtualLeftButton = 0x01;
