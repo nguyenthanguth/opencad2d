@@ -447,6 +447,7 @@ def test_a_sheet_plots_to_a_pdf_of_one_page_with_the_words_of_its_title_block(tm
     assert isinstance(info, PlotInfo)
     assert info.path == str(tmp_path / "plate.pdf") and info.sheet == (420.0, 297.0) and info.scale == "1:1"
     assert info.area is not None and info.area.max_x > info.area.min_x
+    assert info.warning is None  # nothing to say of a plot whose table is there
     data = (tmp_path / "plate.pdf").read_bytes()
     assert data.startswith(b"%PDF-") and data.count(b"/Type /Page\n") + data.count(b"/Type/Page") >= 1
     words = words_of(tmp_path / "plate.pdf")

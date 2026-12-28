@@ -1101,6 +1101,13 @@ namespace OpenCAD2D
             );
             settings.PlotWithPlotStyles = c.Input.IsNone ? settings.PlotWithPlotStyles : c.Input.Is("Yes");
 
+            string silent = CadShareProbe.Shared.Silence(c.Document.PlotStyleFolder);
+
+            if (silent != null)
+            {
+                c.Write(silent);
+            }
+
             while (true)
             {
                 // The tables of the document's folder of the kind its plot styles are: .ctb by colour, .stb by name.
@@ -1206,7 +1213,9 @@ namespace OpenCAD2D
                 return found;
             }
 
-            return found != null || File.Exists(file) ? file : null;
+            return found != null || (CadShareProbe.Shared.Answers(file, CadShareProbe.CommandWait) && File.Exists(file))
+                ? file
+                : null;
         }
 
         private static CadSpace SpaceNamed(CadDocument document, string name)

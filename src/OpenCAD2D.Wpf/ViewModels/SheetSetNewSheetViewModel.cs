@@ -189,6 +189,11 @@ namespace OpenCAD2D.Wpf
             }
 
             string withExtension = name.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) ? name : name + ".dwg";
+            if (!CadShareProbe.Shared.Answers(FolderPath))
+            {
+                return CadShareProbe.Shared.NotAnswered(FolderPath);
+            }
+
             return System.IO.File.Exists(Path.Combine(FolderPath, withExtension))
                 ? withExtension
                     + " already exists in this folder. Choose another file name, or Import Layout as Sheet to use that drawing."
@@ -448,7 +453,11 @@ namespace OpenCAD2D.Wpf
                 try
                 {
                     string path = System.IO.Path.GetFullPath(text);
-                    if (!System.IO.File.Exists(path))
+                    if (!CadShareProbe.Shared.Answers(path))
+                    {
+                        _loadError = CadShareProbe.Shared.NotAnswered(path);
+                    }
+                    else if (!System.IO.File.Exists(path))
                     {
                         _loadError = "The file " + path + " is not there.";
                     }

@@ -59,6 +59,12 @@ namespace OpenCAD2D
                     ? "Plot style tables (built in):"
                     : "Plot style tables in " + folder + ":"
             );
+            string silent = CadShareProbe.Shared.Silence(folder);
+
+            if (silent != null)
+            {
+                c.Write(silent);
+            }
 
             foreach (bool named in new[] { false, true })
             {
@@ -667,7 +673,7 @@ namespace OpenCAD2D
 
                 foreach (string candidate in candidates)
                 {
-                    if (File.Exists(candidate))
+                    if (CadShareProbe.Shared.Answers(candidate, CadShareProbe.CommandWait) && File.Exists(candidate))
                     {
                         resolvedPath = Path.GetFullPath(candidate);
                         sheet = CadPlotStyleSheet.Load(resolvedPath);

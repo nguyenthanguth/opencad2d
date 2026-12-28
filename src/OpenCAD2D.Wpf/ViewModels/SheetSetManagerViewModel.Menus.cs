@@ -35,7 +35,7 @@ namespace OpenCAD2D.Wpf
                     return new CadMenuItemViewModel(
                         ShortPath(full),
                         () => OpenSet(full),
-                        isEnabled: System.IO.File.Exists(full),
+                        isEnabled: CadShareProbe.Shared.Answers(full) && System.IO.File.Exists(full),
                         toolTip: full
                     );
                 })

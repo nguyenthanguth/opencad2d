@@ -60,7 +60,12 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                size = document.HasFile && File.Exists(document.FileName) ? new FileInfo(document.FileName).Length : -1;
+                size =
+                    document.HasFile
+                    && CadShareProbe.Shared.Answers(document.FileName)
+                    && File.Exists(document.FileName)
+                        ? new FileInfo(document.FileName).Length
+                        : -1;
             }
             catch (Exception ex)
                 when (ex is IOException
@@ -304,7 +309,7 @@ namespace OpenCAD2D.Wpf
                 string found = reference == null ? Document?.FileName : reference.FoundAt;
                 DateTime? date = reference?.Date;
 
-                if (reference == null && found != null && File.Exists(found))
+                if (reference == null && found != null && CadShareProbe.Shared.Answers(found) && File.Exists(found))
                 {
                     date = File.GetLastWriteTime(found);
                 }
@@ -321,7 +326,11 @@ namespace OpenCAD2D.Wpf
                     )
                 );
                 details.Add(new ReferenceDetailViewModel("Saved Path", reference?.SavedPath ?? string.Empty, true));
-                details.Add(new ReferenceDetailViewModel("Found At", found ?? string.Empty, true));
+
+                // A reference not found on a share that does not answer may well be there.
+                string silent =
+                    found == null && reference != null ? CadShareProbe.Shared.Silence(reference.SavedPath) : null;
+                details.Add(new ReferenceDetailViewModel("Found At", found ?? silent ?? string.Empty, true));
 
                 if (reference != null)
                 {

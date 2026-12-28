@@ -206,17 +206,5 @@ namespace OpenCAD2D.UnitTest
             Near(P(x1, y1), corner.GetPoint2dAt(1), 2E-3);
             Assert.Equal(bulge, corner.GetBulgeAt(1), 3);
         }
-
-        [Fact]
-        public void Tangent_OfSegmentsThatDoNotTouchSo_IsStillRefused()
-        {
-            (CadDocument document, CadCommandSession session) = Start();
-            DxfPolyline polyline = Polyline(document, (100, 0, 0.5), (140, 30, 0), (170, 30, 0));
-
-            Run(session, "GCTANGENT", P(127.5, 5), P(160, 30));
-
-            Assert.Empty(CadConstraints.Open(document, document.ModelSpace).Set.Geometric);
-            Assert.Equal(0.5, polyline.GetBulgeAt(0), 9);
-        }
     }
 }

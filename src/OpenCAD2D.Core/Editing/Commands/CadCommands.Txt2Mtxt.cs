@@ -67,11 +67,18 @@ namespace OpenCAD2D
             bool erase = c.Remembered("txt2mtxt.erase", 1.0) != 0.0;
             double width = Math.Max(0.0, c.Remembered("txt2mtxt.width", 0.0));
             var parts = new List<TextPart>();
+            var pictures = new TextPictures();
+
+            // Esc stops it from here on: nothing is written before the one edit, which takes itself back.
+            using CadProgressMeter meter = c.LongWork("Combining text");
+            meter.SetLimit(texts.Count);
 
             foreach (string handle in texts)
             {
+                meter.ThrowIfCancelled();
+                meter.MeterProgress();
                 DxfEntity entity = c.Document.FindEntity(handle);
-                TextFrame frame = FrameOf(c, entity);
+                TextFrame frame = FrameOf(c, entity, pictures);
                 parts.Add(
                     new TextPart
                     {
@@ -117,7 +124,13 @@ namespace OpenCAD2D
             bool hasFields = ordered.Any(p => CadFields.Has(p.Entity));
             string words = string.Join(
                 paragraphs ? "\\P" : " ",
-                ordered.Select(p => ContentsOf(p.Entity, paragraphs, hasFields)).Where(w => w.Length > 0)
+                ordered
+                    .Select(p =>
+                    {
+                        meter.ThrowIfCancelled();
+                        return ContentsOf(p.Entity, paragraphs, hasFields);
+                    })
+                    .Where(w => w.Length > 0)
             );
             var planned = new List<CadEditRecord>();
 
@@ -136,6 +149,8 @@ namespace OpenCAD2D
                 {
                     foreach (TextPart part in ordered)
                     {
+                        meter.ThrowIfCancelled();
+
                         if (!s.IsHandled(part.Handle))
                         {
                             s.Document.FindEntity(part.Handle).Erase();
@@ -176,6 +191,11 @@ namespace OpenCAD2D
                     CadFields.Set(combined, words, FieldContext(c.Session, CadFieldContexts.Demand));
                 }
             });
+
+            if (!result.Succeeded)
+            {
+                meter.Token.ThrowIfCancellationRequested();
+            }
 
             c.Write(
                 result.Succeeded

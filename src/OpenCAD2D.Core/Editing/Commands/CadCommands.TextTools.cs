@@ -157,8 +157,39 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The pictures of the TEXT of the spaces by their handle, gathered once: for a command that measures many texts with
+        /// nothing changed in between, which looked through the whole display once for each.
+        /// </summary>
+        private sealed class TextPictures
+        {
+            private readonly Dictionary<CadSpace, Dictionary<string, DisplayText2>> _spaces =
+                new Dictionary<CadSpace, Dictionary<string, DisplayText2>>();
+
+            public DisplayText2 Of(CadDocument document, CadSpace space, string handle)
+            {
+                if (!_spaces.TryGetValue(space, out Dictionary<string, DisplayText2> texts))
+                {
+                    texts = new Dictionary<string, DisplayText2>(StringComparer.OrdinalIgnoreCase);
+
+                    foreach (DisplayItem2 item in document.GetDisplay(space).Items)
+                    {
+                        // The first picture of a handle, as the look through the display takes.
+                        if (item is DisplayText2 text && item.Handle != null && !texts.ContainsKey(item.Handle))
+                        {
+                            texts.Add(item.Handle, text);
+                        }
+                    }
+
+                    _spaces.Add(space, texts);
+                }
+
+                return texts.TryGetValue(handle, out DisplayText2 found) ? found : null;
+            }
+        }
+
         /// <summary>The picture of a TEXT in the display of its space; null where it is drawn nowhere.</summary>
-        private static DisplayText2 TextItem(CadDocument document, string handle)
+        private static DisplayText2 TextItem(CadDocument document, string handle, TextPictures pictures = null)
         {
             if (document == null)
             {
@@ -170,6 +201,11 @@ namespace OpenCAD2D
             if (space == null)
             {
                 return null;
+            }
+
+            if (pictures != null)
+            {
+                return pictures.Of(document, space, handle);
             }
 
             foreach (DisplayItem2 item in document.GetDisplay(space).Items)
@@ -184,10 +220,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>The box of a TEXT as the display draws it, of an MTEXT as it is laid out; null for a text drawn nowhere.</summary>
-        private static TextFrame FrameOf(CadCommandContext c, DxfEntity entity) => FrameOf(c.Document, entity);
+        private static TextFrame FrameOf(CadCommandContext c, DxfEntity entity, TextPictures pictures = null) =>
+            FrameOf(c.Document, entity, pictures);
 
         /// <summary>The box of a TEXT as the display draws it, of an MTEXT as it is laid out; null for a text drawn nowhere.</summary>
-        private static TextFrame FrameOf(CadDocument document, DxfEntity entity)
+        private static TextFrame FrameOf(CadDocument document, DxfEntity entity, TextPictures pictures = null)
         {
             if (document == null || entity == null)
             {
@@ -222,7 +259,7 @@ namespace OpenCAD2D
                 };
             }
 
-            DisplayText2 item = TextItem(document, entity.Handle);
+            DisplayText2 item = TextItem(document, entity.Handle, pictures);
 
             if (item == null)
             {

@@ -220,11 +220,18 @@ namespace OpenCAD2D.Wpf
                 {
                     if (book != null)
                     {
-                        CadPdfWriter.WritePages(file, document, book.Pages);
+                        SayWarnings((CadCommandSession)sender, CadPdfWriter.WritePages(file, document, book.Pages));
                     }
                     else
                     {
-                        PlotDialogViewModel.Write(file, document, job.Space, job.Settings, job.Display);
+                        CadPlotPage page = PlotDialogViewModel.Write(
+                            file,
+                            document,
+                            job.Space,
+                            job.Settings,
+                            job.Display
+                        );
+                        SayWarnings((CadCommandSession)sender, new[] { page });
                     }
                 }
             }
@@ -304,6 +311,15 @@ namespace OpenCAD2D.Wpf
         private static CadProgressMeter StartPlotting(CadCommandSession session, string file) =>
             session.Progress.Start("Plotting " + System.IO.Path.GetFileName(file), null, true).MakeCurrent();
 
+        // What the pages of a plot have to say, each thing once: a plot style table whose server did not answer.
+        private static void SayWarnings(CadCommandSession session, IEnumerable<CadPlotPage> pages)
+        {
+            foreach (string warning in pages.Select(p => p?.Warning).Where(w => w != null).Distinct())
+            {
+                session.Write(warning);
+            }
+        }
+
         /// <summary>A plot written, its file named on the command line, or why it was not.</summary>
         private void Plotted(object sender, Func<CadPlotPage> plot, string path)
         {
@@ -311,12 +327,15 @@ namespace OpenCAD2D.Wpf
 
             try
             {
+                CadPlotPage page;
+
                 using (StartPlotting(session, path))
                 {
-                    plot();
+                    page = plot();
                 }
 
                 session.Write("Plot written to " + path + ".");
+                SayWarnings(session, new[] { page });
             }
             catch (OperationCanceledException)
             {
