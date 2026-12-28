@@ -910,6 +910,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>The options the space shown is drawn with: <see cref="Options"/>, or for a layout where the drawer chose the colour round the paper or turned the paper off, a copy with that.</summary>
         private CanvasOptions RenderOptions => Options.ForSpace(Space);
 
+        /// <summary>Whether the object under the cursor glows, as SELECTIONEFFECT says; what a box dragged would take does not.</summary>
+        internal bool RolloverGlow { get; set; } = true;
+
         /// <summary>Gets or sets how much a notch of the wheel zooms: 1.2 by default, as AutoCAD's ZOOMFACTOR (Options › OpenCAD2D).</summary>
         public double WheelZoomFactor { get; set; } = 1.2;
 
@@ -7344,6 +7347,10 @@ namespace OpenCAD2D.Wpf
         )
         {
             DxfViewport through = Through;
+
+            // The glow of the rollover is as wide on any monitor; a box or lasso dragged previews without it.
+            Options.RolloverGlow = RolloverGlow && !_boxing && _lasso == null;
+            Options.RolloverScale = (float)VisualTreeHelper.GetDpi(this).DpiScaleX;
 
             if (through == null)
             {

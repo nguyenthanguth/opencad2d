@@ -67,6 +67,21 @@ box and the gap reach it.
 **CHANGED.** DIMROTATED is a command of its own that asks the angle of the dimension line first, as AutoCAD 2021, where it
 was another name of DIMLINEAR.
 
+**CHANGED.** What the cursor is on is drawn as AutoCAD 2021 draws it: its own width, its colour lifted a quarter towards
+white, and a glow about 3 pixels wide round it, grey on a dark background and dark on a light one, for lines, words,
+hatches, blocks and thick lineweights alike. SELECTIONEFFECT 0 keeps the earlier look, 2 pixels wide halfway to the
+selection colour.
+
+**FIXED.** The first pick or preview of HATCH and BOUNDARY among 2,000 splines that all cross took 11 to 16 s; it takes
+about 0.2 s. Among 20,000 short crossing lines it took 1.4 s and takes 0.25 s. A point in a narrow neck of open space can
+still take 4 to 5 s, and Esc stops it.
+
+**FIXED.** EXPLODE of an MTEXT spreads no line, as AutoCAD 2021: a justified line is one TEXT set as the attachment says
+and a distributed line one TEXT in the middle, where each was broken into words or letters. A tracked run,
+`{\T1.6;a m}`, is one TEXT `a m`, where it was a TEXT a letter. A line of spaces alone is no TEXT.
+
+**FIXED.** MTEXT paragraph codes after one with an `x` are read in heights of the text, as AutoCAD 2021 reads them: at a
+height of 2, `\pl6;` after `\pxl2;` is an indent of 12, where it was 6.
 **FIXED.** QUA of a circle or an arc in a turned or mirrored block reference gave the world's quadrants (1.8 off on a radius
 of 6); it now takes the block's own axes, and follows the UCS where the reference is not turned, as AutoCAD 2021. A circle,
 arc or polyline arc that a tilted or unevenly scaled reference shows as an ellipse has CEN; an ellipse in an unevenly scaled

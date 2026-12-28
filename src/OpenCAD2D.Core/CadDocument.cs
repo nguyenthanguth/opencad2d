@@ -551,6 +551,9 @@ namespace OpenCAD2D
         /// <summary>The layout of an MTEXT's words as the display draws them, in the document's fonts.</summary>
         internal CadMTextLayout LayoutOf(DxfMText text) => _builder.LayoutOf(text);
 
+        /// <summary>The layout EXPLODE makes its TEXTs of where the drawn one spreads a line, never kept.</summary>
+        internal CadMTextLayout ExplodingLayoutOf(DxfMText text) => _builder.LayoutOf(text, null, false, true);
+
         /// <summary>
         /// The layout an MTEXT was last laid out with, kept from one drawing of it to the next, REGEN too, and taken again only
         /// where its inputs and faces are the same (<see cref="DisplayBuilder.KeptLayout"/>). Those of the MTEXTs laid out since

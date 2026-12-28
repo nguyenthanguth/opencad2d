@@ -23,6 +23,8 @@ namespace OpenCAD2D
             private List<CurveSource> _curvesTraced;
             private List<Cycle> _curveCycles;
             private List<(DxfEntity Entity, string Source)> _fullTexts;
+            private WayGrid _way;
+            private WayGrid _fineWay;
 
             private Scene(
                 CadDocument document,
@@ -139,6 +141,15 @@ namespace OpenCAD2D
 
             /// <summary>The area round a point, its outer loop and its islands; null where none is, as <see cref="CadBoundaryFinder.Find(CadDocument, CadSpace, GeoPoint2, Tolerance, DisplayBox?, IReadOnlyCollection{string}, double)"/>.</summary>
             internal IReadOnlyList<CadBoundaryLoop> Find(GeoPoint2 point) => CadBoundaryFinder.Find(this, point);
+
+            /// <summary>Whether the faces of the whole scene are traced already, so that the next point only looks them up.</summary>
+            internal bool Traced => _full != null;
+
+            /// <summary>The cells the scene's objects reach, made once.</summary>
+            internal WayGrid Way => _way ?? (_way = new WayGrid(this, WayCells));
+
+            /// <summary>The same in cells a quarter as wide, made once where it is needed.</summary>
+            internal WayGrid FineWay => _fineWay ?? (_fineWay = new WayGrid(this, FineWayCells));
 
             /// <summary>The faces of the plain edges alone, traced once.</summary>
             internal List<Cycle> PlainCycles()

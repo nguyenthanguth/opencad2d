@@ -243,7 +243,7 @@ namespace OpenCAD2D
             ["DRAGP2"] =
                 "Fast-drag input sampling rate, 0 to 32767, 10 by default as AutoCAD 2021. OpenCAD2D keeps the value for a routine and draws its drag as it does.",
             ["SELECTIONEFFECT"] =
-                "The effect of selected objects, 0 or 1, 1 by default as AutoCAD 2021's window. OpenCAD2D keeps the value for a routine and draws its own selection.",
+                "1 draws what the cursor is on with a glow, 0 without it, 1 by default as AutoCAD 2021; selected objects are drawn as they were.",
             ["SELECTIONAREA"] =
                 "1 fills the window and crossing selection areas, 0 leaves them unfilled. 1 by default, as AutoCAD 2021; the canvas fills them as it did.",
             ["SELECTIONAREAOPACITY"] =

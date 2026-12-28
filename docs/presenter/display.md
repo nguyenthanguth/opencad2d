@@ -584,7 +584,8 @@ AutoCAD 2021 was found to follow on 155 MTEXTs of 536 lines:
   first-line indent, its rest at the left indent. No line starts left of the box (`\pxi-3,l2;` puts the first line at 0,
   not left of it), and a right indent below 0 is 0. An MTEXT of width 0 takes no indents. A right justified or centred
   line that the indents start past the right edge ends where it starts: 20 wide and 2 high, `\pxi6,l3,r3,qr;` ends its
-  word at 18. In a `\p` code, `i`, `l` and `r` indent the first line, the left and the right; `ql`, `qc`, `qr`,
+  word at 18. A value after `x` is a number of text heights, one without is a distance, and after one code with an `x` the
+  later codes of the MTEXT are in heights too, as AutoCAD 2021 reads them. In a `\p` code, `i`, `l` and `r` indent the first line, the left and the right; `ql`, `qc`, `qr`,
   `qj` and `qd` align left, centre, right, justified and distributed; `t` sets tab stops (left, centre, right, decimal;
   with none a stop every 4 heights; an MTEXT of width 0 takes none of them, as AutoCAD 2021); `b` and `a` give space before and after the paragraph, and `sm`, `se` and `sa` a
   line spacing of the paragraph's own (a multiple, exactly, at least), which the MTEXT's own factor (44) and style (73) do
