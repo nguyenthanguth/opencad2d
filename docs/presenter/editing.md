@@ -895,7 +895,13 @@ hook line stands where the last segment is more than 15 degrees off the directio
 where it is put until its note is next changed. A leader whose note is erased or exploded, or left behind by a copy, points
 to none and loses its hook line; so does one whose note CHSPACE takes to another space, whether the leader goes too or not.
 A level last segment that is no hook line, as through (0, 0), (8, 20) and (20, 20) in a DWG, is a vertex like any other and
-stays. `setpropertyvalue` takes `DimensionStyle` for a LEADER and a TOLERANCE.
+stays; LIST says `Hook Line: Off` of such a leader, and of one of a DXF that gives no group 75. A DWG saved by 5.1.0 or
+before holds the hook line of a leader as such a vertex. A copy of a pair, by COPY,
+ARRAY, a mirroring or a rotation that keeps the source, is made again from the copy of its note, so that a leader that did
+not fit its note fits it there; so is the leader of a note put in a group by GROUP. The words are then taken as wide as the
+leader last found them, whatever the fonts at hand measure. `entmod` of a note inside a block definition moves the leaders
+of that block. Of an annotative TOLERANCE or block, the leader of each scale is made from where the note stands at that
+scale. `setpropertyvalue` takes `DimensionStyle` for a LEADER and a TOLERANCE.
 
 In OFFSET Multiple each offset is of the object picked, as many distances from it as picks have gone to that side: a circle of
 100 offset by 10 outside, outside, inside and outside gives 110, 120, 90 and 130, and a spline that comes apart is offset at
@@ -924,6 +930,8 @@ reference point of the last selected object (center for circle/arc/ellipse, star
 insertion point for text/mtext/block/point) unless `Base` is specified. In `-OVERKILL`, `Optimize polylines = Yes` still merges
 consecutive collinear segments within a polyline even when both `Combine partial overlap` and `Combine end-to-end` are `No`,
 while suppressing the overlap count line as AutoCAD 2021 does.
+Two MINSERTs that differ in their spacing alone are both kept, where AutoCAD 2021 deletes the one made first: they draw
+different things.
 
 In the window MLEDIT shows the Multiline Edit Tools dialog (`-MLEDIT` always prompts on the command line): the twelve
 tools as pictures in AutoCAD's rows of four (Closed Cross, Closed Tee, Corner Joint, Cut Single; Open Cross, Open Tee,

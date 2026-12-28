@@ -72,6 +72,8 @@ namespace OpenCAD2D.Wpf
                 out CadPlotPage page,
                 out IReadOnlyList<string> stamped
             );
+            // A plot stopped writes nothing: a file of the name stays as it was.
+            CadProgressMeter.Current?.ThrowIfCancelled();
             CadSettingsFile.ReplacingBytes(path, pdf);
             LogStamp(settings.PlotStamp, stamped, path);
             GeometryHelperLog.Info(
@@ -272,6 +274,8 @@ namespace OpenCAD2D.Wpf
                 out IReadOnlyList<CadPlotPage> laid,
                 out var stamped
             );
+            // A plot stopped writes nothing: a file of the name stays as it was.
+            CadProgressMeter.Current?.ThrowIfCancelled();
             CadSettingsFile.ReplacingBytes(path, pdf);
 
             for (int i = 0; i < pages.Count; i++)
@@ -441,6 +445,7 @@ namespace OpenCAD2D.Wpf
                     for (int i = 0; i < jobs.Count; i++)
                     {
                         beforePage?.Invoke(i);
+                        CadProgressMeter.Current?.ThrowIfCancelled();
                         CadDocument document = documents[i];
                         CadPlotPage page = laid[i];
                         CadPlotSettings settings = jobs[i].Settings;
@@ -481,7 +486,7 @@ namespace OpenCAD2D.Wpf
                             if (pdf == null)
                             {
                                 pdf = SKDocument.CreatePdf(memory, metadata);
-                                renderer = new SkiaCanvasRenderer();
+                                renderer = new SkiaCanvasRenderer { Stop = CadProgressMeter.Current };
                             }
 
                             SKCanvas canvas = pdf.BeginPage(roundedWidth, roundedHeight);

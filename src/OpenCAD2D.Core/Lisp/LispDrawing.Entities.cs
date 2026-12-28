@@ -2755,6 +2755,12 @@ namespace OpenCAD2D.Lisp
                         }
                     }
 
+                    // A note of a block definition takes its leader with it, which no edit of a space follows.
+                    if (inBlock && target is DxfEntity note && !string.IsNullOrEmpty(blockName))
+                    {
+                        CadLeaderNotes.FollowInBlock(s.Database.BlockTable[blockName], note);
+                    }
+
                     if (targetSpace != null)
                     {
                         // As AutoCAD 2021 does, the entity keeps its handle, and what is tied to it keeps its tie.

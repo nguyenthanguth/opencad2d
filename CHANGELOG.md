@@ -17,6 +17,25 @@ its `Database` does not see them.
 Layer manager, the ribbon, SETVAR, LAYMCUR and LISP, and objects are drawn on it, as in AutoCAD 2021. A name typed at
 -LAYER Set or Make and CHPROP is refused, as there. The Linetype Manager makes such a linetype current too, and Remote,
 Python and the MCP tools give it and such a text style to objects.
+**FIXED.** A plot to a file, EXPORTPDF, PUBLISH, PNGOUT, JPGOUT, BMPOUT, SVGOUT, WMFOUT and PSOUT stop at Esc while a
+page, a picture or a file is being made, and a plot, publish, SVG export or picture a program asks of the app stops when it
+cancels or goes away (Remote, and MCP attached to the app): nothing is written, and a file of the name stays as it was. A
+program whose plot the user stopped by Esc is told it was cancelled.
+
+**CHANGED.** LIST, Properties and STRETCH take a leader of a DWG with no hook line, and one of a DXF with no group 75, as
+having none, as AutoCAD 2021 does; an elbow as long as the arrow is no longer taken for a hook. A DWG saved by 5.1.0 or
+before holds the hook of a LEADER as a vertex of its own, which AutoCAD 2021 reads so too: such a leader looks as it did,
+and when its note moves, that vertex stays where it is. DXF files are as before.
+
+**FIXED.** A copy of a leader with its note (COPY, ARRAY, a path array) and a note put or added to a group make the leader fit the note again, as
+AutoCAD 2021 does; `entmod` of a note in a block definition moves its leader there; the leader of each scale of an
+annotative TOLERANCE or block note is made from where the note stands at that scale.
+
+**FIXED.** A constraint parameter of a dynamic block takes its value set as AutoCAD 2021 does: the steps count from the
+block's own distance, above the maximum the greatest step within it is taken (262.012, not 265.312), nought is taken but for
+a radius and a diameter, and a value below nought leaves the parameter as it was. A linear, XY or polar value a hair above
+the maximum goes to the greatest step within it too.
+
 **FIXED.** A LEADER follows its note: its MTEXT, TOLERANCE or block moved, turned, scaled, mirrored or edited takes the end
 and the hook line with it, at every annotation scale and in the same undo step, as AutoCAD 2021 does; the arrow stays. A
 leader whose note is erased, exploded or left behind by a copy loses its hook line as well. A leader made to a block now

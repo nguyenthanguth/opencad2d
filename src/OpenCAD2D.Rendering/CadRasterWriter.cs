@@ -46,9 +46,13 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentException("The image names no file.", nameof(job));
             }
 
-            using (SKBitmap picture = Draw(document, job.Space, job.View, options, job.Handles))
+            CadProgressMeter stop = CadProgressMeter.Current;
+
+            using (SKBitmap picture = Draw(document, job.Space, job.View, options, job.Handles, stop))
             {
-                CadSettingsFile.ReplacingBytes(CadRender.LongPath(job.FileName), Encode(picture, job.Format));
+                byte[] encoded = Encode(picture, job.Format);
+                stop?.ThrowIfCancelled();
+                CadSettingsFile.ReplacingBytes(CadRender.LongPath(job.FileName), encoded);
             }
         }
 
@@ -145,7 +149,7 @@ namespace OpenCAD2D.Wpf
             using (var picture = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul)))
             {
                 using (SKSurface surface = SKSurface.Create(picture.Info, picture.GetPixels(), picture.RowBytes))
-                using (var renderer = new SkiaCanvasRenderer())
+                using (var renderer = new SkiaCanvasRenderer { Stop = CadProgressMeter.Current })
                 {
                     if (surface == null)
                     {
@@ -185,10 +189,9 @@ namespace OpenCAD2D.Wpf
                     surface.Canvas.Flush();
                 }
 
-                CadSettingsFile.ReplacingBytes(
-                    CadRender.LongPath(path),
-                    Encode(picture, jpeg ? CadImageFormat.Jpeg : CadImageFormat.Png)
-                );
+                byte[] encoded = Encode(picture, jpeg ? CadImageFormat.Jpeg : CadImageFormat.Png);
+                CadProgressMeter.Current?.ThrowIfCancelled();
+                CadSettingsFile.ReplacingBytes(CadRender.LongPath(path), encoded);
             }
 
             CadPdfWriter.LogStamp(settings.PlotStamp, stamped, path);
@@ -216,9 +219,12 @@ namespace OpenCAD2D.Wpf
             CadSpace space,
             CadView view,
             CanvasOptions options,
-            IReadOnlyCollection<string> handles
+            IReadOnlyCollection<string> handles,
+            CadProgressMeter stop = null
         ) => RenderBitmap(view.Width, view.Height, (canvas, _, renderer) =>
             {
+                renderer.Stop = stop;
+
                 if (handles == null)
                 {
                     renderer.RenderScene(canvas, document, space, view, options);

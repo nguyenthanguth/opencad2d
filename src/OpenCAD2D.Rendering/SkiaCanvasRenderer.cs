@@ -395,6 +395,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>The rules of the plot being drawn; null on the screen.</summary>
         private PlotRules _plot;
 
+        /// <summary>
+        /// The meter of the file being written, asked as the items are drawn, so that a plot or a picture stops part way; null
+        /// for the canvas, which a long work repaints.
+        /// </summary>
+        internal CadProgressMeter Stop;
+
         /// <summary>The pixels of the output a unit of the canvas is, in a plot; see <see cref="RenderPlot"/>.</summary>
         private double _plotPixelsPerUnit = 1.0;
 
@@ -3201,6 +3207,7 @@ namespace OpenCAD2D.Wpf
             DisplayList2 words = null
         )
         {
+            Stop?.ThrowIfCancelled();
             double zoom = m.Scale;
 
             if (!(zoom > 0.0) || double.IsInfinity(zoom))
@@ -3303,8 +3310,15 @@ namespace OpenCAD2D.Wpf
                     int w = 0;
                     int wordCount = words?.Count ?? 0;
 
+                    int drawn = 0;
+
                     while (a < shownCount || b < moreCount || w < wordCount)
                     {
+                        if (Stop != null && (++drawn & 255) == 0)
+                        {
+                            Stop.ThrowIfCancelled();
+                        }
+
                         // A word comes right after the item it belongs to: before the first item past that one.
                         bool isWord =
                             w < wordCount

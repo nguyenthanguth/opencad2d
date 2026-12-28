@@ -37,7 +37,9 @@ namespace OpenCAD2D
         {
             CadRemoteRenderRequest render = RenderOf(document, request);
             ICadRemoteOutput output = OutputOf();
-            CadRemotePicture picture = Output(document, () => output.RenderPng(document, render));
+            CadRemotePicture picture = Output(document, () =>
+                Stoppable(document, "Drawing a picture", () => output.RenderPng(document, render))
+            );
 
             if (picture.Png.Length > MostReplyBytes)
             {
@@ -73,11 +75,11 @@ namespace OpenCAD2D
             ICadRemoteOutput output = OutputOf();
 
             string full = OutputTarget(document, request, ".svg");
-            long bytes = WithOutputFolder(full, () => Output(document, () =>
-                {
-                    output.WriteSvg(document, full, render);
-                    return new FileInfo(full).Length;
-                }));
+            long bytes = WithOutputFolder(full, () => Output(document, () => Stoppable(document, "Writing SVG", () =>
+                    {
+                        output.WriteSvg(document, full, render);
+                        return new FileInfo(full).Length;
+                    })));
             return new JsonObject().Set("path", full).Set("bytes", bytes);
         }
 
@@ -92,7 +94,11 @@ namespace OpenCAD2D
             ICadRemoteOutput output = OutputOf();
             string full = OutputTarget(document, request, ".pdf");
             (CadPlotPage page, long bytes) = WithOutputFolder(full, () =>
-                Output(document, () => (output.PlotPdf(document, full, plot), new FileInfo(full).Length))
+                Output(document, () =>
+                    Stoppable(document, "Plotting", () =>
+                        (output.PlotPdf(document, full, plot), new FileInfo(full).Length)
+                    )
+                )
             );
             return PlottedAnswer(full, bytes, new[] { plot }, new[] { page });
         }
@@ -132,7 +138,11 @@ namespace OpenCAD2D
             // The folder is made once every sheet is planned, and any empty folders created are removed if writing fails.
             string full = OutputTarget(document, request, ".pdf");
             (IReadOnlyList<CadPlotPage> pages, long bytes) = WithOutputFolder(full, () =>
-                Output(document, () => (output.PublishPdf(document, full, sheets), new FileInfo(full).Length))
+                Output(document, () =>
+                    Stoppable(document, "Publishing", () =>
+                        (output.PublishPdf(document, full, sheets), new FileInfo(full).Length)
+                    )
+                )
             );
             return PlottedAnswer(full, bytes, sheets, pages);
         }
@@ -299,6 +309,22 @@ namespace OpenCAD2D
         /// them. The words a job refuses with (a layout the drawing has not, a sheet the plotter does not list, nothing to plot) go to
         /// the client as they are; the parameter name the framework adds after a line break does not.
         /// </summary>
+        // Under a meter of the app's status bar, which Esc stops, and a client that goes away or cancels: nothing is written then.
+        private T Stoppable<T>(CadDocument document, string label, Func<T> job)
+        {
+            using (_host.SessionOf(document).Progress.Start(label, null, true).MakeCurrent())
+            {
+                try
+                {
+                    return job();
+                }
+                catch (OperationCanceledException)
+                {
+                    throw new Refusal("The work was stopped in the app: nothing was written.", true);
+                }
+            }
+        }
+
         private static T Output<T>(CadDocument document, Func<T> job)
         {
             try
