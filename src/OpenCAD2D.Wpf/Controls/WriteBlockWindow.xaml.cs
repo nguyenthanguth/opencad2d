@@ -74,7 +74,9 @@ namespace OpenCAD2D.Wpf
         private void OnOk(object sender, RoutedEventArgs e)
         {
             if (
-                File.Exists(Model.FileName)
+                // A file on a server that does not answer is not looked for here: WBLOCK says so and writes nothing.
+                CadShareProbe.Shared.Answers(Model.FileName)
+                && File.Exists(Model.FileName)
                 && MessageBox.Show(
                     this,
                     CadQuestionTexts.FileExists(Model.FileName),

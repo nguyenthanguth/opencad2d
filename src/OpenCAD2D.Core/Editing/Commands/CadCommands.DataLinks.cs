@@ -553,7 +553,7 @@ namespace OpenCAD2D
 
                 string path = ExtractPath(c.Document, c.Input.Text.Trim().Trim('"'), ".dxe");
 
-                if (!File.Exists(path))
+                if (!FileThere(c, path))
                 {
                     c.Write("\"" + Path.GetFileName(path) + "\": Can't find file.");
                     continue;

@@ -398,6 +398,13 @@ namespace OpenCAD2D
 
             path = Resolve(file, drawingFolder);
 
+            string silent = CadShareProbe.Shared.Silence(path);
+
+            if (silent != null)
+            {
+                throw new CadDataSourceException(silent);
+            }
+
             if (path == null || !File.Exists(path))
             {
                 throw new CadDataSourceException("The file \"" + file + "\" cannot be found.");

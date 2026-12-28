@@ -357,7 +357,7 @@ namespace OpenCAD2D
                 return known;
             }
 
-            if (!File.Exists(full))
+            if (!CadShareProbe.Shared.FileExists(full))
             {
                 status = CadPublishSheet.DrawingNotFound;
                 problem = status;
@@ -1142,7 +1142,7 @@ namespace OpenCAD2D
 
             if (document == null)
             {
-                sheet.Status = File.Exists(sheet.DrawingFile)
+                sheet.Status = CadShareProbe.Shared.FileExists(sheet.DrawingFile)
                     ? CadPublishSheet.DrawingFailedToLoad
                     : CadPublishSheet.DrawingNotFound;
                 return;

@@ -48,6 +48,12 @@ namespace OpenCAD2D
             _once = once;
         }
 
+        /// <summary>
+        /// Gets or sets whether new objects also keep the places of their originals among themselves, where those were not
+        /// drawn in the order the new ones were made: the order is then written even with nothing else over them.
+        /// </summary>
+        internal bool AmongThemselves { get; set; }
+
         /// <summary>Whether DRAWORDERCTL has its 2, draw order inheritance, which it has as it comes.</summary>
         internal static bool Inherits(CadCommandSession session) =>
             !session.Remembered.TryGetValue(Variable, out double value) || ((int)value & 2) != 0;
@@ -144,6 +150,22 @@ namespace OpenCAD2D
                 // over it, so the order is written.
                 below |= past && !entity.Value.IsErased;
                 Put(entity);
+            }
+
+            // A drawing order goes by the handles where no table gives another, as they are made.
+            if (!below && AmongThemselves)
+            {
+                ulong last = 0;
+
+                foreach (DxfEntity entity in ordered)
+                {
+                    if (moved.Contains(entity.Handle))
+                    {
+                        ulong number = ulong.Parse(entity.Handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                        below |= number < last;
+                        last = number;
+                    }
+                }
             }
 
             // Few stretches of new objects are moved into place one by one, many written with the whole order.

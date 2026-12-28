@@ -609,6 +609,19 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // Whether moving the named layouts before another, null for the end, would leave the tabs in the order they are in.
+        internal bool KeepsTabOrder(IReadOnlyList<string> names, string before)
+        {
+            List<string> order = SpaceTabs.Where(t => !t.IsModel).Select(t => t.Name).ToList();
+            List<string> kept = order.Where(n => !names.Contains(n)).ToList();
+
+            // Before one of those moved is before the first staying one after it.
+            int from = before == null ? -1 : order.IndexOf(before);
+            string next = from < 0 ? null : order.Skip(from).FirstOrDefault(kept.Contains);
+            kept.InsertRange(next == null ? kept.Count : kept.IndexOf(next), order.Where(names.Contains));
+            return kept.SequenceEqual(order);
+        }
+
         /// <summary>Returns the layout names targeted by an action on <paramref name="tab"/>: the chosen set if the tab is chosen, else just the tab.</summary>
         internal IReadOnlyList<string> TargetLayoutNames(SpaceTabViewModel tab)
         {

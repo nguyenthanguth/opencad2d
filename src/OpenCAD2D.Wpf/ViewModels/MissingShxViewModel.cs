@@ -493,7 +493,7 @@ namespace OpenCAD2D.Wpf
             {
                 try
                 {
-                    if (!Directory.Exists(folder))
+                    if (!CadShareProbe.Shared.Answers(folder) || !Directory.Exists(folder))
                     {
                         continue;
                     }

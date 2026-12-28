@@ -768,6 +768,18 @@ class App:
         return [self._drawing(document) for document in self._app.Documents]
 
     @property
+    def last_warning(self) -> str | None:
+        """What the app had to say beside the result of the last request: that the server of a share has not answered, so
+        that a template, a font or a reference on it was left out; None where there is nothing to say.
+
+        Example:
+            drawing = app.open("site.dwg")        # its references lie on a share that is gone
+            app.last_warning                      # 'The server //plans/drawings has not answered yet.'
+        """
+        warning = self._app.LastWarning
+        return None if warning is None else str(warning)
+
+    @property
     def documents(self) -> Documents:
         """The drawings the app has open, in its order.
 

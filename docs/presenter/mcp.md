@@ -374,6 +374,10 @@ error as well.
   The default, `canvas`, costs nothing; smaller thresholds or `full` make a drawing of very many small texts slower to draw. The
   app's own canvas is not changed.
 
+Where the server of a share did not answer while a tool ran, so that a template, a font or a reference on it was left
+out, the tool's answer says so as `warning`: `"The server \\plans\drawings has not answered yet."`; an answer that is
+no JSON object takes it as a second text, `Warning: ...`.
+
 ## Debugging with MCP
 
 The server also helps find what is wrong in a drawing you are working in. Start it attached and read-only, so that nothing it

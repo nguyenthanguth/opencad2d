@@ -1490,10 +1490,9 @@ namespace OpenCAD2D
 
             try
             {
-                time =
-                    file != null && System.IO.File.Exists(file)
-                        ? System.IO.File.GetLastWriteTimeUtc(file)
-                        : DateTime.UtcNow;
+                time = CadShareProbe.Shared.FileExists(file)
+                    ? System.IO.File.GetLastWriteTimeUtc(file)
+                    : DateTime.UtcNow;
             }
             catch (Exception exception)
                 when (exception is IOException

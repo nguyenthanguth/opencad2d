@@ -990,6 +990,8 @@ namespace OpenCAD2D
 
             if (lines == null)
             {
+                // A server that does not answer is why, where it is one.
+                Unanswered(c, resolved);
                 c.Write("\"" + SafeLeafName(withExt) + "\": Can't find file.");
                 yield break;
             }
@@ -1015,6 +1017,7 @@ namespace OpenCAD2D
                     resolved = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(document.FileName)), resolved);
                 }
 
+                CadShareProbe.Shared.Demand(resolved);
                 return File.ReadAllLines(resolved);
             }
             catch (Exception exception)

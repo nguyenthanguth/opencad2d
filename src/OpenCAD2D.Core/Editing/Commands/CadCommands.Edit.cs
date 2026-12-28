@@ -2350,22 +2350,27 @@ namespace OpenCAD2D
             }
 
             var planned = new List<CadEditRecord>(targets.Count);
+            // Esc stops it at any object: the one edit takes itself back.
+            using CadProgressMeter meter = c.LongWork("Matching properties");
 
             foreach (string handle in targets)
             {
+                meter.ThrowIfCancelled();
                 planned.Add(
                     new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Match properties", null, source)
                 );
             }
 
             CadMatchProperties which = c.Session.MatchProperties;
-            c.Apply(planned, s =>
+            CadEditResult result = c.Apply(planned, s =>
             {
                 DxfEntity from = s.Document.FindEntity(source);
                 var shares = new CadPictureShares(s.Database);
 
                 foreach (string handle in targets)
                 {
+                    meter.ThrowIfCancelled();
+
                     if (s.IsHandled(handle))
                     {
                         continue;
@@ -2381,6 +2386,11 @@ namespace OpenCAD2D
                     RefitOrRealignIfDriven(s.Document, target, before);
                 }
             });
+
+            if (!result.Succeeded)
+            {
+                meter.Token.ThrowIfCancellationRequested();
+            }
         }
 
         private static IEnumerable<CadPrompt> Layer(CadCommandContext c)

@@ -591,6 +591,13 @@ namespace OpenCAD2D
                 flat.Select(h => new CadEditRecord(CadEditRecordKind.Erased, h)).ToList(),
                 s =>
                 {
+                    // The places are given once for all the lines of a space: one at a time, each reorders the whole
+                    // drawing, and 20,000 lines take the square of that. One line alone is moved above its place while it
+                    // is still there, which the display follows without being made again.
+                    bool one = flat.Count == 1;
+                    var places = new Dictionary<DxfBlockTableRecord, CadDrawPlaces>();
+                    var order = new List<CadDrawPlaces>();
+
                     foreach (string handle in flat)
                     {
                         meter.ThrowIfCancelled();
@@ -602,10 +609,27 @@ namespace OpenCAD2D
                         made.Add(converted.Handle);
 
                         // AutoCAD 2021 gives the polyline the line's place at every DRAWORDERCTL.
-                        var places = new CadDrawPlaces(space, true, once: true);
-                        places.Above(curve, new[] { converted });
-                        places.Finish(s);
+                        if (!places.TryGetValue(space.Block, out CadDrawPlaces taken))
+                        {
+                            taken = new CadDrawPlaces(space, true, once: one) { AmongThemselves = true };
+                            places.Add(space.Block, taken);
+                            order.Add(taken);
+                        }
+
+                        taken.Above(curve, new[] { converted });
+
+                        if (one)
+                        {
+                            taken.Finish(s);
+                        }
+
                         curve.Erase();
+                    }
+
+                    foreach (CadDrawPlaces taken in order)
+                    {
+                        meter.ThrowIfCancelled();
+                        taken.Finish(s);
                     }
                 }
             );
@@ -1129,11 +1153,34 @@ namespace OpenCAD2D
             var gone = new List<string>();
             var changed = new List<PeditChain>();
 
-            // Each look for what joins goes over every chain: Esc is asked about before each.
+            // Esc is asked about before each look for what joins.
             using CadProgressMeter meter = c.LongWork("Joining polylines");
 
-            foreach (PeditChain seed in chains)
+            // Whatever the join type, what joins has an end within twice the fuzz of an end of the seed: a segment added is
+            // no longer than the fuzz, and ends run on meet within the fuzz of both. Only the chains with an end that near are
+            // looked at, in their own order; an end left behind where a chain grew costs a look that finds nothing.
+            double reach = Math.Max(1E-3, 2.001 * (fuzz + slack));
+            var ends = new CadPointCells(reach);
+            var near = new List<int>();
+
+            void KeepEnds(int at)
             {
+                List<PeditPoint> points = chains[at].Points;
+                ends.Add(new GeoPoint3(points[0].At.X, points[0].At.Y, 0.0), at);
+                ends.Add(new GeoPoint3(points[points.Count - 1].At.X, points[points.Count - 1].At.Y, 0.0), at);
+            }
+
+            for (int i = 0; i < chains.Count; i++)
+            {
+                KeepEnds(i);
+            }
+
+            var reshaped = new HashSet<PeditChain>();
+
+            for (int s = 0; s < chains.Count; s++)
+            {
+                PeditChain seed = chains[s];
+
                 if (seed.Gone)
                 {
                     continue;
@@ -1149,8 +1196,24 @@ namespace OpenCAD2D
                         bestFromStart = false;
                     double bestGap = double.MaxValue;
 
-                    foreach (PeditChain other in chains)
+                    near.Clear();
+                    GeoPoint2 head = seed.Points[0].At;
+                    GeoPoint2 tail = seed.Points[seed.Points.Count - 1].At;
+                    ends.Near(new GeoPoint3(head.X, head.Y, 0.0), near);
+                    ends.Near(new GeoPoint3(tail.X, tail.Y, 0.0), near);
+                    near.Sort();
+                    int looked = -1;
+
+                    foreach (int at in near)
                     {
+                        if (at == looked)
+                        {
+                            continue;
+                        }
+
+                        looked = at;
+                        PeditChain other = chains[at];
+
                         if (
                             other == seed
                             || other.Gone
@@ -1203,8 +1266,9 @@ namespace OpenCAD2D
                     added += segments;
                     best.Gone = true;
                     gone.Add(best.Handle);
+                    KeepEnds(s);
 
-                    if (!changed.Contains(seed))
+                    if (reshaped.Add(seed))
                     {
                         changed.Add(seed);
                     }
@@ -1212,13 +1276,14 @@ namespace OpenCAD2D
 
                 // Ends brought together close the polyline, as AutoCAD's join closes one.
                 if (
-                    changed.Contains(seed)
+                    reshaped.Contains(seed)
                     && seed.Points.Count > 2
                     && (seed.Points[0].At - seed.Points[seed.Points.Count - 1].At).Length <= slack
                 )
                 {
                     seed.Points.RemoveAt(seed.Points.Count - 1);
                     seed.Closed = true;
+                    KeepEnds(s);
                 }
             }
 

@@ -117,6 +117,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            CadShareProbe.Shared.Demand(path);
             return new CadDesignCenterDrawing(
                 System.IO.Path.GetFullPath(path),
                 System.IO.Path.GetFileName(path),

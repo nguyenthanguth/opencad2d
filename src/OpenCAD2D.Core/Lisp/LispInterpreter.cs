@@ -1263,7 +1263,7 @@ namespace OpenCAD2D.Lisp
                 {
                     string resolved = Resolve(withExtension);
 
-                    if (!File.Exists(resolved))
+                    if (!Answered(resolved) || !File.Exists(resolved))
                     {
                         return null;
                     }
@@ -1280,6 +1280,7 @@ namespace OpenCAD2D.Lisp
                 }
 
                 bool hasFolder = name.IndexOfAny(Separators) >= 0;
+                string silent = null;
 
                 foreach (string folder in LoadFolders())
                 {
@@ -1290,7 +1291,18 @@ namespace OpenCAD2D.Lisp
 
                     string candidate = Path.Combine(folder, withExtension);
 
-                    if (!File.Exists(candidate))
+                    // Said once, whatever the number of folders on the server.
+                    if (silent == null)
+                    {
+                        silent = CadShareProbe.Shared.Silence(candidate);
+
+                        if (silent != null)
+                        {
+                            Write("\n" + silent);
+                        }
+                    }
+
+                    if (!CadShareProbe.Shared.Answers(candidate) || !File.Exists(candidate))
                     {
                         continue;
                     }

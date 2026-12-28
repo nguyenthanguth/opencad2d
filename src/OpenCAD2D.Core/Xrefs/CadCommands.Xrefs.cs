@@ -2485,7 +2485,7 @@ namespace OpenCAD2D
 
                 string path = FileOf(c, typed, ".png");
 
-                if (!File.Exists(path))
+                if (!FileThere(c, path))
                 {
                     c.Write("Image not found.");
                     continue;

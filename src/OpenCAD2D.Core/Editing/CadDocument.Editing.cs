@@ -663,6 +663,9 @@ namespace OpenCAD2D
                         reshaped = heard.Reshaped;
                     }
 
+                    // A long command's Esc is heard between the passes that follow its edit too; the edit is taken back.
+                    CadProgressMeter meter = CadProgressMeter.Current;
+                    meter?.ThrowIfCancelled();
                     int removed = 0;
 
                     if (cut != null)
@@ -676,6 +679,7 @@ namespace OpenCAD2D
                     CadTextBorders.Follow(this, planned, scope);
 
                     CadTableEditor.GiveOwnPictures(this, scope);
+                    meter?.ThrowIfCancelled();
 
                     // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
                     // move is what the other associations then follow, as if the edit had moved it.
@@ -702,6 +706,8 @@ namespace OpenCAD2D
                         seen = both;
                     }
 
+                    meter?.ThrowIfCancelled();
+
                     // The associative dimensions tied to what the edit changed follow it, in the same step.
                     List<CadEditRecord> followed = CadDimAssociation.Follow(this, planned, seen, notices);
                     followed.AddRange(solved);
@@ -711,6 +717,8 @@ namespace OpenCAD2D
                     {
                         followed.AddRange(CadConstraints.Restate(this));
                     }
+
+                    meter?.ThrowIfCancelled();
 
                     // A center mark or center line follows the circle or the lines it is drawn from.
                     followed.AddRange(CadCenterMarks.Follow(this, planned, seen));
@@ -732,12 +740,14 @@ namespace OpenCAD2D
                         CadHatchAssociation.Follow(this, planned, seen, notices, insertBefore, closedPolylinesBefore)
                     );
 
+                    meter?.ThrowIfCancelled();
                     records = new List<CadEditRecord>(planned.Count + scope.Records.Count + followed.Count);
                     records.AddRange(planned);
                     records.AddRange(scope.Records);
                     records.AddRange(followed);
                     KeepHandlesLocked(records, scope);
                     CadTextBorders.Note(this, records, scope);
+                    meter?.ThrowIfCancelled();
                     EndLayerCapture(layersBefore);
                     _entityCount = null;
 

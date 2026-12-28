@@ -120,14 +120,24 @@ namespace OpenCAD2D
 
             CadEditResult applied = c.Apply(planned, s =>
             {
-                foreach (KeyValuePair<string, Action<DxfEntity>> move in moves)
-                {
-                    meter.ThrowIfCancelled();
+                // Each text is worked out again from the picture measured above: the display is not looked through anew.
+                _heldPictures = pictures;
 
-                    if (!s.IsHandled(move.Key))
+                try
+                {
+                    foreach (KeyValuePair<string, Action<DxfEntity>> move in moves)
                     {
-                        move.Value(s.Document.FindEntity(move.Key));
+                        meter.ThrowIfCancelled();
+
+                        if (!s.IsHandled(move.Key))
+                        {
+                            move.Value(s.Document.FindEntity(move.Key));
+                        }
                     }
+                }
+                finally
+                {
+                    _heldPictures = null;
                 }
             });
 

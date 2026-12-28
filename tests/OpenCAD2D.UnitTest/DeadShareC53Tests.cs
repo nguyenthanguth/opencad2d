@@ -14,6 +14,8 @@ namespace OpenCAD2D.UnitTest
     /// The commands that read a file on a share that is gone: they wait a moment and say so, not the 20 seconds Windows takes
     /// to give up. The share is a folder of the test that the probe is told to take for a server, never a real one.
     /// </summary>
+    // The probe is one for the whole process: the classes that stand in for its servers run one at a time.
+    [Collection("Share probe")]
     public sealed class DeadShareC53Tests : IDisposable
     {
         private readonly string _folder = Path.Combine(Path.GetTempPath(), "c53-" + Guid.NewGuid().ToString("N"));

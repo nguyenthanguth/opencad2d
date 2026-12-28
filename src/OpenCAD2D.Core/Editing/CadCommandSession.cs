@@ -3237,8 +3237,20 @@ namespace OpenCAD2D
             if (!remove)
             {
                 LockedAmongFound = onLocked?.Count;
-                Prompt?.AfterFound?.Invoke(deferredFilter ?? handles);
-                LockedAmongFound = null;
+                try
+                {
+                    Prompt?.AfterFound?.Invoke(deferredFilter ?? handles);
+                }
+                catch (OperationCanceledException exception)
+                {
+                    // Work done as objects are found, as MATCHPROP's, heard Esc: the command ends here.
+                    Fail(exception);
+                    return true;
+                }
+                finally
+                {
+                    LockedAmongFound = null;
+                }
             }
 
             if (

@@ -289,6 +289,13 @@ namespace OpenCAD2D.Remote
         internal RemoteConnection Connection => _connection;
 
         /// <summary>
+        /// Gets what the app had to say beside the result of the last request: that the server of a share has not answered, so
+        /// that a template, a linetype file, a hatch pattern, a font or a reference on it was left out, as
+        /// "The server \\plans\drawings has not answered yet."; null where there is nothing to say.
+        /// </summary>
+        public string LastWarning => _connection.Warning;
+
+        /// <summary>
         /// Lists the apps that are running, the one activated last first: each with its process id, its window's title and the
         /// drawings it has open. An app that has gone leaves no trace; an app busy with a long command is listed with no
         /// drawings.

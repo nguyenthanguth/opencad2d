@@ -355,12 +355,11 @@ namespace OpenCAD2D
                         List<DxfEntity> found = joinHandles.Select(h => s.Document.FindEntity(h)).ToList();
                         IReadOnlyList<int> taken = curve.JoinEntities(found);
                         joined = taken.Count;
-                        var alive = new List<DxfCurve>();
                         var joinedAll = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                         foreach (int i in taken)
                         {
-                            Gone(s, (DxfCurve)found[i], alive, joinedAll);
+                            Gone(s, (DxfCurve)found[i], joinedAll);
                         }
                     });
 

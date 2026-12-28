@@ -545,8 +545,18 @@ asked on a thread of its own: a menu or a dialog waits half a second for it, a c
 what lies on it then counts as absent, said as "The server \\\\plans\\drawings has not answered yet." This goes for QNEW's
 and NEW's template, -LINETYPE Load, plot style tables, GETFILED's starting folder, files dropped on APPLOAD, external
 references, sheet sets and their drawings, the list of a drawing's folder, typed SAVE, SAVEAS and QSAVE, opening a
-drawing, a drawing dropped on the window and the folders of hatch patterns. While the server is silent no second
-question is sent; a server that answers, however late, is asked again after 10 seconds.
+drawing, a drawing dropped on the window and the folders of hatch patterns. It goes too for a font and a font folder
+(a font not found while its server was silent is looked for again the next time), and for a file typed at -INSERT,
+-IMAGE Attach, PDFIMPORT, RECOVER, PSETUPIN, LAYOUT Template, WMFIN, INSERTOBJ, -MLSTYLE Load and a startup LISP
+file. While the server is silent no second question is sent, however many references lie on it: 50 are waited for once;
+a server that answers, however late, is asked again after 10 seconds. AutoLISP is answered the same way: `findfile`,
+`load`, `open` and the `vl-file-` functions give nil for what lies on a silent server, as for a file that is not there,
+and the command line says why. So do the commands that take a file's name, DIMEX, DIMIM, WMFIN, SCRIPT, -WBLOCK and
+Write Block, ATTEXT, OPENSHEETSET, data links, standards and layer states among them.
+
+A program driving the app is told of it: the answer of a request during which a server was found silent has `warning`,
+as `"The server \\\\plans\\drawings has not answered yet."`, which `CadApplication.LastWarning` and `app.last_warning`
+of Python give, and a tool of the MCP server writes as `warning` of its answer.
 
 A plot whose plot style table is not read for this says so and what it uses instead (another table of the name, the
 built-in one, the one beside the drawing, or none): on the command line, in the Plot dialog, in PUBLISH's report and as
@@ -625,6 +635,9 @@ greys the bar, and the panel goes when the work has ended, after half a second a
 | Work | Esc leaves |
 |---|---|
 | OVERKILL, PURGE, DATAEXTRACTION | the drawing as before; no edit |
+| CHPROP, CHANGE, MATCHPROP and the other edits of a property of many objects, FIND's Find and Replace All | the drawing as before; no edit |
+| COPYCLIP, CUTCLIP, COPYBASE | nothing put on the Clipboard, nothing cut; CUTCLIP stopped while it erases keeps the copy on the Clipboard and cuts nothing |
+| WBLOCK, -WBLOCK and EXPORT to a block | no file written, the drawing as before; the copy of 100,000 objects itself takes 1.5 to 2.5 s before Esc is heard |
 | EXPLODE, XPLODE, BURST, JOIN, JUSTIFYTEXT, PEDIT, TXT2MTXT | the drawing as before; no edit |
 | HATCH, -HATCH, BOUNDARY and SUPERHATCH, while the boundary of a picked point is traced | nothing made |
 | REGEN | the drawing drawn as before |

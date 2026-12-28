@@ -662,6 +662,7 @@ namespace OpenCAD2D
             {
                 // A name with characters no path takes (<> mm) is refused as a file not found, not thrown.
                 path = CadLayerStates.LasPath(c.Document, typed);
+                CadShareProbe.Shared.Demand(path);
                 text = File.ReadAllText(path);
             }
             catch (Exception exception)

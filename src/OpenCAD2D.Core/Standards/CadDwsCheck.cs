@@ -129,6 +129,12 @@ namespace OpenCAD2D
         // share is asked on another thread and given 200 ms; a later call takes its answer, and asks again after half a minute.
         private static bool Exists(string path, bool wait)
         {
+            // A command waits for a server that answers, but not for one that does not.
+            if (wait && !CadShareProbe.Shared.Answers(path, CadShareProbe.CommandWait))
+            {
+                return false;
+            }
+
             if (wait || !IsOnNetwork(path))
             {
                 return File.Exists(path);

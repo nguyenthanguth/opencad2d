@@ -185,7 +185,7 @@ namespace OpenCAD2D
             string customFile = c.Session.SpellDictionaryPath;
             IReadOnlyList<string> chosen = null;
 
-            if (customFile != null && File.Exists(customFile))
+            if (customFile != null && FileThere(c, customFile))
             {
                 try
                 {
@@ -460,6 +460,8 @@ namespace OpenCAD2D
         {
             try
             {
+                // A dictionary on a server that does not answer is not waited for: the word is not added, and said why.
+                CadShareProbe.Shared.Demand(path);
                 string folder = Path.GetDirectoryName(path);
 
                 if (!string.IsNullOrEmpty(folder))

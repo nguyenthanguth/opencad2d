@@ -203,7 +203,7 @@ namespace OpenCAD2D.Wpf
                 return current;
             }
 
-            if (!File.Exists(path))
+            if (!CadShareProbe.Shared.FileExists(path))
             {
                 throw new FileNotFoundException(
                     "The sheet set " + path + " of the sheet list table is not there.",

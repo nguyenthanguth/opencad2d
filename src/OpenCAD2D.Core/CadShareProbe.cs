@@ -27,6 +27,9 @@ namespace OpenCAD2D
         /// <summary>The probe of commands, menus and dialogs, which asks a server again 10 seconds after it answered.</summary>
         internal static readonly CadShareProbe Shared = new CadShareProbe(TimeSpan.FromSeconds(10));
 
+        // Where what was found silent is noted for whoever answers a program's request, along the flow of that request.
+        private static readonly AsyncLocal<ICollection<string>> Listener = new AsyncLocal<ICollection<string>>();
+
         private readonly Dictionary<string, Asked> _servers = new Dictionary<string, Asked>(
             StringComparer.OrdinalIgnoreCase
         );
@@ -38,6 +41,15 @@ namespace OpenCAD2D
         {
             _keep = keep;
         }
+
+        /// <summary>
+        /// Notes in a list, each sentence once, every server found silent from here until what is returned is disposed of,
+        /// as "The server \\plans\drawings has not answered yet.": what a template, a font or a reference that was left
+        /// out has to say to the program that asked.
+        /// </summary>
+        /// <param name="heard">The list the sentences are added to.</param>
+        /// <returns>What ends the listening, the list listened with before heard again.</returns>
+        internal static IDisposable Listen(ICollection<string> heard) => new Listening(heard);
 
         /// <summary>Gives the server a path lies on, null for a local one; a test names a slow one of its own.</summary>
         internal Func<string, string> ServerOf { get; set; } = NetworkRootOf;
@@ -73,7 +85,7 @@ namespace OpenCAD2D
                 if (asked != null && !asked.Answer.IsCompleted)
                 {
                     asking = asked.Answer;
-                    wait = first - asked.Waited.ElapsedMilliseconds;
+                    wait = Math.Min(first, asked.Most) - asked.Waited.ElapsedMilliseconds;
                 }
                 else
                 {
@@ -95,7 +107,11 @@ namespace OpenCAD2D
                     }
 
                     Func<string, bool> reach = Reach;
-                    var made = new Asked { Waited = Stopwatch.StartNew() };
+
+                    // Where the question before went unanswered, none of the callers of this one waits longer than a menu does.
+                    bool silent =
+                        asked != null && !(asked.Answer.Status == TaskStatus.RanToCompletion && asked.Answer.Result);
+                    var made = new Asked { Waited = Stopwatch.StartNew(), Most = silent ? WindowWait : int.MaxValue };
                     made.Answer = asking = Task.Factory.StartNew(
                         () =>
                         {
@@ -118,11 +134,37 @@ namespace OpenCAD2D
             try
             {
                 // Answered at all: where the answer is that there is nothing, the caller's own look finds that at once.
-                return asking.Wait((int)Math.Max(0L, wait));
+                if (asking.Wait((int)Math.Max(0L, wait)))
+                {
+                    return true;
+                }
             }
             catch (AggregateException)
             {
-                return false;
+                // A look that failed is no answer.
+            }
+
+            Note(path);
+            return false;
+        }
+
+        private void Note(string path)
+        {
+            ICollection<string> heard = Listener.Value;
+
+            if (heard == null)
+            {
+                return;
+            }
+
+            string sentence = NotAnswered(path);
+
+            lock (heard)
+            {
+                if (!heard.Contains(sentence))
+                {
+                    heard.Add(sentence);
+                }
             }
         }
 
@@ -143,6 +185,27 @@ namespace OpenCAD2D
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Gets whether a file is there, its server asked first: false while the server does not answer, and at once for a
+        /// local path, which is only looked for.
+        /// </summary>
+        /// <param name="path">The file; false for null.</param>
+        /// <returns>Whether it is there.</returns>
+        internal bool FileExists(string path) => Answers(path, CommandWait) && File.Exists(path);
+
+        /// <summary>Refuses, as a file that cannot be read, a path whose server does not answer.</summary>
+        /// <param name="path">The path.</param>
+        /// <exception cref="IOException">Thrown while the server does not answer, saying so.</exception>
+        internal void Demand(string path)
+        {
+            string silent = Silence(path);
+
+            if (silent != null)
+            {
+                throw new IOException(silent);
+            }
         }
 
         /// <summary>Gets what to say of a path on a server that has not answered.</summary>
@@ -173,12 +236,23 @@ namespace OpenCAD2D
             }
         }
 
+        private sealed class Listening : IDisposable
+        {
+            private readonly ICollection<string> _before = Listener.Value;
+
+            public Listening(ICollection<string> heard) => Listener.Value = heard;
+
+            public void Dispose() => Listener.Value = _before;
+        }
+
         // Since and Took are written by the asking thread before the answer is complete, and read only after it is.
         private sealed class Asked
         {
             public Task<bool> Answer { get; set; }
 
             public Stopwatch Waited { get; set; }
+
+            public int Most { get; set; }
 
             public Stopwatch Since { get; set; }
 

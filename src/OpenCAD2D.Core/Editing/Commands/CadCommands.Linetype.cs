@@ -138,6 +138,12 @@ namespace OpenCAD2D
                 }
 
                 file = resolved;
+
+                if (Unanswered(c, file))
+                {
+                    yield break;
+                }
+
                 bool exists = File.Exists(file);
                 bool overwrite = false;
 

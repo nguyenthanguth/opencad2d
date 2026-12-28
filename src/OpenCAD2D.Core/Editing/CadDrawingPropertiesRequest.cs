@@ -204,7 +204,7 @@ namespace OpenCAD2D
 
             try
             {
-                if (name.Length > 0 && File.Exists(name))
+                if (name.Length > 0 && CadShareProbe.Shared.FileExists(name))
                 {
                     var file = new FileInfo(name);
                     rows.Add(new KeyValuePair<string, string>("Location", file.DirectoryName ?? string.Empty));
