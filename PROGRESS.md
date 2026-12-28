@@ -277,6 +277,11 @@ solution built 0/0 and the suites it touches ran again, all green: unit 6,276, v
     - [x] (from int151) drawings and scripts: UNDO of LASTANGLE as AutoCAD (int159, C12). (int157 C7 did: PASTECLIP at an ELEVATION; int155 C6: SAVEALL ends no waiting command; a sheet set that saves a modified open drawing stays, AutoCAD's help says nothing of it)
     - [ ] (open, from int151) snaps and selection: tracking under a one-shot snap (F1-08), window or crossing by direction or winding (F1-04); both need AutoCAD's window.
     - [x] (from int151) Express Tools left out (done, int157 C9)
+    - [x] (int165, 2026-12-28) C36: BOUNDARY and HATCH cut splines that cross themselves, members of regions in LISP and fields. C38: quadrants, ends and
+          middles in turned and uneven blocks, a stopped work leaves the undo alone, Remote and MCP stop AUDIT and RECOVER, ssget takes groups. C39: a kept
+          preview list, folders of a dead share, tests with threads of their own, the Remote server closes what it lets go. F3INT165: Unit
+          32,494 of 32,495 (hidden fonts 32,491, none red), Wpf 6,814 of 6,816, Python 1,926 twice, Mcp 1,181, Remote 611, Plugins 189 + 142, PyStubs 77,
+          Viewer 74 twice; timing 323 of 325 under load: 250 edits level with int163 in 9 pairs, the other green alone.
     - [x] (int164, 2026-12-28) C33: constraints on arc segments, MOVE and STRETCH of networks. C34: the undo group a LISP form leaves open, BCLOSE Discard,
           StyleName, MIRROR's preview readable. C35: the Block Editor asks as AutoCAD (grips of BPARAMETER, BACTION ends at the objects), bands on every
           piece of a broken table, grips of linear parameters measured from the middle. C37: own names with `|`, annotative LEADERs, STRETCH of a leader's
