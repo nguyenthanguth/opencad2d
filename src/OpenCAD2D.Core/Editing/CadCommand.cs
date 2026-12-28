@@ -54,6 +54,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether what the command changed stays where it fails, as AutoCAD keeps what a tool committed.</summary>
         internal bool KeepsWorkWhenItFails { get; set; }
 
+        // The command that only asks the question of a tool's own window: it starts no step of what a transaction holds.
+        internal bool AsksOnly { get; set; }
+
         /// <inheritdoc/>
         public override string ToString() => Name;
     }

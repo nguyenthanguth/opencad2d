@@ -92,6 +92,31 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Gets the session of a drawing in which a tool's code runs now; null where none does.</summary>
+        /// <param name="document">The drawing.</param>
+        internal static CadCommandSession RunningIn(CadDocument document)
+        {
+            lock (RunningNow)
+            {
+                for (int i = RunningNow.Count - 1; i >= 0; i--)
+                {
+                    if (ReferenceEquals(RunningNow[i].Document, document))
+                    {
+                        return RunningNow[i];
+                    }
+                }
+
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets what is told, on the thread of the drawing, that the command is ended under the code, which goes on:
+        /// a click on a layout tab, a program's cancel, the drawing closing. Not told where the code is handed Cancel to make
+        /// way for another command.
+        /// </summary>
+        internal Action Ended { get; set; }
+
         /// <summary>Gets whether a question of the session waits in this thread's loop.</summary>
         /// <param name="session">The session.</param>
         internal static bool WaitsInLoop(CadCommandSession session) => _looping?.Contains(session) == true;
@@ -139,7 +164,10 @@ namespace OpenCAD2D
 
             CadInput answer = CadInput.Escaped;
             ICadCodeWait wait = loop.BeginWait();
-            var carrier = new CadCommand("ASK", c => Carry(prompt.ReturningOnEscape(), wait, c, got => answer = got));
+            var carrier = new CadCommand("ASK", c => Carry(prompt.ReturningOnEscape(), wait, c, got => answer = got))
+            {
+                AsksOnly = true,
+            };
             session.StartAsking(carrier);
             Loop(session, wait);
             return answer;
@@ -377,6 +405,7 @@ namespace OpenCAD2D
                 {
                     _ending = true;
                     _answer = CadInput.Escaped;
+                    Ended?.Invoke();
                     _wait?.End();
                 }
             }
@@ -490,6 +519,12 @@ namespace OpenCAD2D
             _ending = true;
             _ask = null;
             _answer = CadInput.Escaped;
+
+            // The code's thread stands at its question: what it holds open is taken back before it goes on.
+            if (!Session.IsEndingForNext)
+            {
+                Ended?.Invoke();
+            }
 
             if (!Pump(AbandonMilliseconds) || _abandoned)
             {

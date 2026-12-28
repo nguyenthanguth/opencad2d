@@ -71,7 +71,7 @@ namespace OpenCAD2D.Hosting
                             Method = method,
                             UsesSelection = (attribute.Flags & CommandFlags.UsePickSet) != 0,
                             IsTransparent = (attribute.Flags & CommandFlags.Transparent) != 0,
-                            Body = context => CadCodeRun.Body(context, () => Invoke(method, objects, context)),
+                            Body = context => CadCodeRun.Body(context, () => Run(method, objects, context)),
                         }
                     );
                 }
@@ -127,6 +127,19 @@ namespace OpenCAD2D.Hosting
                     + string.Join(", ", theirs)
                     + "): refer to OpenCAD2D.Mgd.dll instead, change the namespaces from Autodesk.AutoCAD to OpenCAD2D, "
                     + "and build it for .NET 8 (net8.0-windows).";
+
+        // Where the tool throws, what its transactions hold open is aborted before the command's step ends; where the command
+        // is ended under the code, the run is told so.
+        private static void Run(
+            MethodInfo method,
+            ConditionalWeakTable<CadDocument, object> objects,
+            CadCommandContext context
+        ) =>
+            DatabaseServices.ToolRun.Run(run =>
+            {
+                CadCodeRun.Current.Ended = run.End;
+                Invoke(method, objects, context);
+            });
 
         private static void Invoke(
             MethodInfo method,

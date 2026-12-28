@@ -310,7 +310,7 @@ namespace OpenCAD2D.DatabaseServices
                 {
                     // Inside a command its step is opened now, so that an edit made before the transaction first writes is
                     // one of it.
-                    HostApplicationServices.SessionOf?.Invoke(document)?.OpenUndoStep();
+                    HostApplicationServices.SessionFor(document)?.OpenUndoStep();
                     transaction.Level = document.OpenForEdit("Transaction");
                 });
             }

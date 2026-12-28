@@ -31,7 +31,7 @@ a member is named for itself; a pipe in a cell is written `\|`.
 | `Runtime.CommandMethodAttribute` | `GROUP.NAME` typed; `CommandFlags` other than `Transparent` and `UsePickSet` are taken and change nothing; `LocalizedNameId`, the shortcut menu and the help are kept and not used; the interface `ICommandLineCallable` | M19 |
 | `ApplicationServices.Core.Application`, `ApplicationServices.Application` | every member but `DocumentManager` and `ShowAlertDialog` (system variables, windows, events, `Version`) | M18 |
 | `ApplicationServices.DocumentCollection` | every member but `MdiActiveDocument`; `ICollection` | M18 |
-| `ApplicationServices.Document` | every member but `Name`, `Editor` and `LockDocument()`; its base `DisposableWrapper`; `Database` and `TransactionManager` | M02, M18 |
+| `ApplicationServices.Document` | every member but `Name`, `Editor` and `LockDocument()`; its base `DisposableWrapper` | M18 |
 | `ApplicationServices.DocumentLock` | `Dispose(bool)`; nothing is locked | M18 |
 | `EditorInput.Editor` | every member but `Document`, `WriteMessage`, `GetPoint`, `GetString`, `GetInteger`, `GetDouble` and `GetKeywords` (`GetCorner`, `GetDistance`, `GetAngle`, selection, `Command`, `StartUserInteraction`); its base `MarshalByRefObject` | M16, M17 |
 | `EditorInput.PromptOptions`, `EditorInput.PromptCornerOptions.DoIt`, `EditorInput.PromptPointOptions.DoIt`, `EditorInput.PromptStringOptions.DoIt`, `EditorInput.PromptIntegerOptions.DoIt`, `EditorInput.PromptDoubleOptions.DoIt`, `EditorInput.PromptDoubleOptions.GetDefaultValueString`, `EditorInput.PromptKeywordOptions.DoIt` | `FormatPrompt`, `GetDefaultValueString`, `DoIt` | M16 |
@@ -45,6 +45,7 @@ a member is named for itself; a pipe in a cell is written `\|`.
 | `Runtime.RXClass` | every member but `Name` and `DxfName`; its base `RXObject` | M07 |
 | `Geometry.Point3d`, `Geometry.Point2d` | every member but the constructors from numbers, `X`, `Y`, `Z`, `Origin`, equality and `ToString` | M05 |
 | `Geometry.Vector3d` | every member but the constructor from numbers, `X`, `Y`, `Z` and equality | M05 |
+| `ApplicationServices.TransactionManager` | what AutoCAD's has beyond the database's (`QueueForGraphicsFlush`, `FlushGraphics`, `EnableGraphicsFlush`) | M18 |
 
 ## Differs
 

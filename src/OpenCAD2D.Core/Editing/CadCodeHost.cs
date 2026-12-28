@@ -20,6 +20,12 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the session a command of this thread loads a plugin in; null where none does.</summary>
         [field: ThreadStatic]
         internal static CadCommandSession Loading { get; set; }
+
+        /// <summary>
+        /// Gets or sets what is told of a drawing the app has let go, so that a tool that still holds it writes nothing more.
+        /// One for the process, set by the library of the tools.
+        /// </summary>
+        internal static Action<CadDocument> DocumentClosed { get; set; }
     }
 
     /// <summary>A message loop that can be run inside a call, as WPF's dispatcher runs a frame.</summary>

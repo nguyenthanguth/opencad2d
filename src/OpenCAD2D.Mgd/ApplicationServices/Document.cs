@@ -20,6 +20,12 @@ namespace OpenCAD2D.ApplicationServices
         /// <summary>Gets the command line of the drawing: its questions and its messages.</summary>
         public Editor Editor { get; }
 
+        /// <summary>Gets the drawing itself: its tables and entities.</summary>
+        public DatabaseServices.Database Database => DatabaseServices.Database.Of(Session.Document);
+
+        /// <summary>Gets the transactions of the drawing, the same stack as <see cref="Database"/>'s.</summary>
+        public TransactionManager TransactionManager => (TransactionManager)Database.TransactionManager;
+
         /// <summary>
         /// Locks the drawing for a change made outside a command, until the value returned is disposed of. OpenCAD2D runs a
         /// tool on one thread at a time, so there is nothing to wait for.

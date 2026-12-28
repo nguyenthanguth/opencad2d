@@ -98,7 +98,7 @@ namespace OpenCAD2D
                         case MacroKind.Cancel:
                             if (!EndCodeForNext())
                             {
-                                EscapeAll();
+                                EndForNext();
                             }
 
                             break;

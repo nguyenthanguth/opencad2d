@@ -582,7 +582,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            EscapeAll();
+            EndForNext();
 
             string raw = (typed ?? string.Empty).Trim();
             Write("Command: " + raw);
@@ -1186,6 +1186,9 @@ namespace OpenCAD2D
             }
 
             ReleaseLispHold();
+            // The window ends the commands of a drawing as it does for a closing one on a click on a layout tab too: what that
+            // set for a tool's code is over once another command starts.
+            _endingCode = false;
             Document.EnsureReferenceStyles();
             _stepBeforeCommand = Document.LastStep;
             _previousBeforeCommand = _previous;
@@ -1212,7 +1215,11 @@ namespace OpenCAD2D
         {
             try
             {
-                Document.KeepLeftOpen();
+                if (!command.AsksOnly)
+                {
+                    Document.KeepLeftOpen();
+                }
+
                 _body = command.Body(_context).GetEnumerator();
             }
             catch (Exception exception)

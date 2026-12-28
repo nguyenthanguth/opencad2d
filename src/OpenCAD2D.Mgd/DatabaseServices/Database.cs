@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
+using OpenCAD2D.ApplicationServices;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
 
@@ -38,7 +39,7 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="noDocument">True where the drawing belongs to no document; it makes no difference here.</param>
         public Database(bool buildDefaultDrawing, bool noDocument)
         {
-            TransactionManager = new TransactionManager(this);
+            TransactionManager = new ApplicationServices.TransactionManager(this);
 
             if (buildDefaultDrawing)
             {
@@ -52,7 +53,7 @@ namespace OpenCAD2D.DatabaseServices
 
         private Database(CadDocument document)
         {
-            TransactionManager = new TransactionManager(this);
+            TransactionManager = new ApplicationServices.TransactionManager(this);
             _document = document;
             _read = true;
         }
@@ -141,7 +142,7 @@ namespace OpenCAD2D.DatabaseServices
 
                 if (edit != null && !edit.Started)
                 {
-                    HostApplicationServices.SessionOf?.Invoke(_document)?.OpenUndoStep();
+                    HostApplicationServices.SessionFor(_document)?.OpenUndoStep();
                 }
 
                 return edit;
@@ -251,10 +252,33 @@ namespace OpenCAD2D.DatabaseServices
         // Every change of the drawing, and so what tells the window of it (the events of a commit or an abort), goes through
         // here: where a command runs off the thread that owns the drawing, the call is put on that thread, and a thread the
         // tool started is refused. Calls nest.
-        internal void OnOwner(Action change) => change();
+        internal void OnOwner(Action change)
+        {
+            if (ShownDocument is Document shown)
+            {
+                shown.OnOwner(change);
+            }
+            else
+            {
+                change();
+            }
+        }
 
         // What reads a document's drawing without changing it asks here: a thread the tool started is told so.
-        internal void VerifyThread() { }
+        internal void VerifyThread()
+        {
+            // The thread of a command is the drawing's own or takes turns with it: nothing to look up on every read.
+            if (CadCodeRun.Current == null)
+            {
+                ShownDocument?.VerifyThread();
+            }
+        }
+
+        // The document of a drawing the app shows, as a tool reaches it; null for a drawing opened in the background.
+        private Document ShownDocument =>
+            _document != null && HostApplicationServices.SessionFor(_document) is CadCommandSession session
+                ? Application.DocumentManager.Of(session)
+                : null;
 
         /// <summary>Gets whether the drawing's document was closed: its transactions are over and nothing more is written.</summary>
         internal bool IsClosed { get; private set; }
@@ -280,6 +304,15 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         internal static Database Of(CadDocument document) => Shown.GetValue(document, d => new Database(d));
+
+        // Told of a document the app let go: a tool that still holds its drawing writes nothing into it.
+        internal static void LetGo(CadDocument document)
+        {
+            if (Shown.TryGetValue(document, out Database database))
+            {
+                database.Closed();
+            }
+        }
 
         // The object of a handle, erased ones among them; null where the drawing never had one. An object gone from a
         // drawing read back (U, an abort) is kept as a copy of what it was.

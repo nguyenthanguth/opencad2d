@@ -492,6 +492,7 @@ namespace OpenCAD2D.Wpf
             file.Session.RaiseClosing();
             PluginDocuments.RaiseToBeDestroyed(document);
             file.Session.CloseLispFiles();
+            CadCodeHost.DocumentClosed?.Invoke(document);
             DetachPlugins(file.Session.Registry);
 
             foreach (CadWorkspaceExtension extension in _extensions)

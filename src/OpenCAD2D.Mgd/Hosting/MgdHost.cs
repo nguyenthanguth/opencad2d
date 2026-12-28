@@ -9,6 +9,10 @@ namespace OpenCAD2D.Hosting
     internal static class MgdHost
     {
         /// <summary>Teaches the plugin loader to read a tool's commands and its <see cref="Runtime.IExtensionApplication"/>.</summary>
-        internal static void Register() => CadCommandReader.Add(new MgdCommandReader());
+        internal static void Register()
+        {
+            CadCommandReader.Add(new MgdCommandReader());
+            CadCodeHost.DocumentClosed = DatabaseServices.Database.LetGo;
+        }
     }
 }

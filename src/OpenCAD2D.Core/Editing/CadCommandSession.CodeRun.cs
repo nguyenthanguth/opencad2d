@@ -27,6 +27,27 @@ namespace OpenCAD2D
         /// <summary>Gets whether this thread may use the command line for a tool's code.</summary>
         internal bool IsOwnerThread => Environment.CurrentManagedThreadId == _ownerThread;
 
+        /// <summary>
+        /// Gets whether the commands are being ended for another that is to start: a tool's code is then told Cancel and goes
+        /// on, as in AutoCAD, and is not ended under its own feet.
+        /// </summary>
+        internal bool IsEndingForNext { get; private set; }
+
+        private void EndForNext()
+        {
+            bool was = IsEndingForNext;
+            IsEndingForNext = true;
+
+            try
+            {
+                EscapeAll();
+            }
+            finally
+            {
+                IsEndingForNext = was;
+            }
+        }
+
         // Keeps what a program feeds while the code is at work; false where the prompt takes it, or nobody keeps it.
         private bool KeptForCode(Action feed)
         {

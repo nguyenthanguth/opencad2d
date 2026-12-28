@@ -4,9 +4,11 @@ public abstract class OpenCAD2D.ApplicationServices.Core.Application
     public static OpenCAD2D.ApplicationServices.DocumentCollection DocumentManager { get; }
     public static void ShowAlertDialog(string message)
 public sealed class OpenCAD2D.ApplicationServices.Document
+    public OpenCAD2D.DatabaseServices.Database Database { get; }
     public OpenCAD2D.EditorInput.Editor Editor { get; }
     public OpenCAD2D.ApplicationServices.DocumentLock LockDocument()
     public string Name { get; }
+    public OpenCAD2D.ApplicationServices.TransactionManager TransactionManager { get; }
 public sealed class OpenCAD2D.ApplicationServices.DocumentCollection : System.MarshalByRefObject
     public OpenCAD2D.ApplicationServices.Document MdiActiveDocument { get; }
 public sealed class OpenCAD2D.ApplicationServices.DocumentLock : System.IDisposable
@@ -125,6 +127,9 @@ public enum OpenCAD2D.ApplicationServices.InplaceTextEditorSettings.EntityType :
     Default = 0
     TableCell = 1
     MultiAttribute = 2
+public sealed class OpenCAD2D.ApplicationServices.TransactionManager : OpenCAD2D.DatabaseServices.TransactionManager
+    public OpenCAD2D.DatabaseServices.Transaction StartTransaction()
+    public virtual OpenCAD2D.DatabaseServices.Transaction TopTransaction { get; }
 public enum OpenCAD2D.Colors.ColorMethod : int
     None = 200
     ByLayer = 192

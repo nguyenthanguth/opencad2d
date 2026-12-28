@@ -18,13 +18,12 @@ namespace OpenCAD2D.ApplicationServices
         {
             get
             {
-                CadCommandSession session = CadCodeRun.Current?.Session
-                    ?? CadCodeHost.Loading
-                    ?? CadCodeHost.ActiveSession?.Invoke()
-                    // A thread the tool started: given the drawing, so that using it says what is wrong.
-                    ?? CadCodeRun.Running;
-                return session == null ? null : _documents.GetValue(session, s => new Document(s));
+                // A thread the tool started is given the drawing too, so that using it says what is wrong.
+                CadCommandSession session = DatabaseServices.HostApplicationServices.Here();
+                return session == null ? null : Of(session);
             }
         }
+
+        internal Document Of(CadCommandSession session) => _documents.GetValue(session, s => new Document(s));
     }
 }
