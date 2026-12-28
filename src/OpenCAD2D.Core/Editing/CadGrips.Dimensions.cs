@@ -267,6 +267,12 @@ namespace OpenCAD2D
                         GeoPoint2 chord = P2(radial.ChordPoint);
                         GeoPoint2 moved = center + Unit(to - center, chord - center) * (chord - center).Length;
                         TurnWords(dimension, center, chord, moved, grip ? GripReach : 1.0);
+
+                        if (grip)
+                        {
+                            CadCommands.ReturnWordsToDefault(dimension, center, (chord - center).Length);
+                        }
+
                         radial.ChordPoint = At(moved, radial.ChordPoint);
                     }
                     else if (gripIndex == 1)
@@ -311,6 +317,12 @@ namespace OpenCAD2D
                         GeoPoint2 moved = middle + Unit(to - middle, dragged - middle) * (dragged - middle).Length;
                         GeoPoint2 across = middle - (moved - middle);
                         TurnWords(dimension, middle, dragged, moved, grip ? GripReach : 1.0);
+
+                        if (grip)
+                        {
+                            CadCommands.ReturnWordsToDefault(dimension, middle, (dragged - middle).Length);
+                        }
+
                         diametric.ChordPoint = At(gripIndex == 0 ? moved : across, diametric.ChordPoint);
                         diametric.FarChordPoint = At(gripIndex == 0 ? across : moved, diametric.FarChordPoint);
                     }
@@ -536,8 +548,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Turns words the user placed about a centre by the turn from one point to another, as a chord point goes round, their
-        /// distance from the centre times <paramref name="reach"/>. Level words outside the circle keep their distance: AutoCAD
-        /// 2021 runs its landing on from the point a tenth in, which leaves level words 45.39 out at 45.77.
+        /// distance from the centre times <paramref name="reach"/>. Level words outside the circle that are recorded where they
+        /// stand (DIMTMOVE 0) keep their distance: AutoCAD 2021 runs its landing on from the point a tenth in, which leaves
+        /// level words 45.39 out at 45.77.
         /// </summary>
         internal static void TurnWords(
             DxfDimension dimension,
@@ -556,6 +569,7 @@ namespace OpenCAD2D
                 reach != 1.0
                 && (P2(dimension.TextPosition) - center).Length > (from - center).Length
                 && dimension.GetDimstyleData().Dimtoh
+                && dimension.Dimtmove == 0
             )
             {
                 reach = 1.0;
