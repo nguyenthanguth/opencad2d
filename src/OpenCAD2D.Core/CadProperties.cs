@@ -2761,7 +2761,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The names of the drawing's text styles, in the order of the table.</summary>
+        /// <summary>The names of the drawing's text styles a text can be given from a list, those of no external reference, in the order of the table.</summary>
         private static IReadOnlyList<string> TextStyles(DxfDatabase database)
         {
             var names = new List<string>();
@@ -2773,7 +2773,7 @@ namespace OpenCAD2D
                 )
             )
             {
-                if (!string.IsNullOrEmpty(style.Name) && !style.IsShapeFile)
+                if (!string.IsNullOrEmpty(style.Name) && !style.IsShapeFile && !style.IsDependent)
                 {
                     names.Add(style.Name);
                 }

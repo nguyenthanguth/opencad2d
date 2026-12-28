@@ -458,7 +458,7 @@ namespace OpenCAD2D
             {
                 foreach (DxfTextStyleTableRecord record in _document.Database.TextStyleTable)
                 {
-                    if (record.IsShapeFile || string.IsNullOrEmpty(record.Name))
+                    if (record.IsShapeFile || record.IsDependent || string.IsNullOrEmpty(record.Name))
                     {
                         continue;
                     }
@@ -480,7 +480,7 @@ namespace OpenCAD2D
                 {
                     StyleEntryOf(_standard.DimStyles, record.Name, out CadStandard.StyleEntry entry);
 
-                    if (entry?.Font == null)
+                    if (entry?.Font == null || record.IsDependent)
                     {
                         continue;
                     }

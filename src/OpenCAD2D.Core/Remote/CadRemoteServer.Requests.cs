@@ -770,6 +770,7 @@ namespace OpenCAD2D
             }
 
             known.Name = document.Title;
+            document.EnsureReferenceStyles();
             return document;
         }
 

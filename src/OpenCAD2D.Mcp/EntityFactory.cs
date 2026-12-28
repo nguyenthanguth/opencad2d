@@ -130,7 +130,7 @@ namespace OpenCAD2D.Mcp
 
             if (style != null)
             {
-                made.TextStyleName = DrawingTools.RecordName(style, "text style");
+                made.TextStyleName = DrawingTools.UsedName(style, "text style");
             }
 
             return made;
@@ -155,7 +155,7 @@ namespace OpenCAD2D.Mcp
 
             if (style != null)
             {
-                made.TextStyleName = DrawingTools.RecordName(style, "text style");
+                made.TextStyleName = DrawingTools.UsedName(style, "text style");
             }
 
             return made;

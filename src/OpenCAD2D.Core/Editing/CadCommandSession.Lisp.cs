@@ -236,6 +236,7 @@ namespace OpenCAD2D
                 () =>
                 {
                     RaiseLispStarts("(load \"" + path.Replace("\\", "\\\\") + "\")");
+                    Document.EnsureReferenceStyles();
                     return Lisp.Load(path);
                 },
                 done =>
@@ -404,6 +405,7 @@ namespace OpenCAD2D
             _lispAnswers = false;
             _lispPrefix = null;
             RaiseLispStarts("(C:" + name.ToUpperInvariant() + ")");
+            Document.EnsureReferenceStyles();
             LispContinue(Lisp.RunCommand(name), done =>
             {
                 if (_routineCommands == 0)
@@ -454,6 +456,7 @@ namespace OpenCAD2D
             _lispAnswers = atPrompt;
             _lispTyped = atPrompt;
             RaiseLispStarts(source);
+            Document.EnsureReferenceStyles();
             LispResult result = Lisp.Run(source[0] == '!' ? source.Substring(1) : source);
             _lispTyped = false;
 

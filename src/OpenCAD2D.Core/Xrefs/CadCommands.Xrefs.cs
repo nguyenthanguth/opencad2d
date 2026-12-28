@@ -1313,7 +1313,12 @@ namespace OpenCAD2D
                 changed = false;
                 referenced = cached.Database;
             }
-            else if (!wasLoaded && xrefs.TryGetLoaded(found, out CadXrefContent fresh) && fresh.Database != null)
+            else if (
+                !wasLoaded
+                && xrefs.TryGetLoaded(found, out CadXrefContent fresh)
+                && fresh.Database != null
+                && !fresh.HasChanged
+            )
             {
                 // Just read once by GetReferences() above; no need to parse a second time.
                 changed = true;

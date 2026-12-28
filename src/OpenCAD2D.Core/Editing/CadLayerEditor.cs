@@ -59,9 +59,7 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            // Nor one of the drawing's own with a |, which AutoCAD 2021 takes: the library makes none current, and an edit it
-            // refused would take the whole command back.
-            if (layer.IsDependent || CadCommands.IsOfReference(layer.Name))
+            if (layer.IsDependent)
             {
                 return Refuse("Cannot set CLAYER to that value.");
             }
