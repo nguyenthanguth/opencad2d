@@ -2807,8 +2807,14 @@ namespace OpenCAD2D
                 source = picked[0];
                 sourceEntity = c.Document.FindEntity(source);
 
-                while (!Joinable(sourceEntity))
+                // AutoCAD 2021 refuses a line of no length as the source, saying why, and asks again.
+                while (!Joinable(sourceEntity) || sourceEntity is DxfLine && !CanTakeOthers((DxfCurve)sourceEntity))
                 {
+                    if (sourceEntity is DxfLine speck && !CanTakeOthers(speck))
+                    {
+                        c.Write("Source line has zero length.");
+                    }
+
                     yield return CadPrompt.ForEntity(
                         "Line, open polyline, arc, elliptical arc, or open spline expected.  Select a supported object"
                     );
@@ -3122,7 +3128,7 @@ namespace OpenCAD2D
                                 last.Substring(0, last.IndexOf(' ')) + " objects converted to 1 polyline";
                         }
                     }
-                    else
+                    else if (CanTakeOthers(seed))
                     {
                         DxfCurve made =
                             seed is DxfHelix wound ? wound.Spline
@@ -3465,12 +3471,13 @@ namespace OpenCAD2D
         {
             CadProgressMeter.Current?.ThrowIfCancelled();
 
-            if (!alive.Others(at, kind))
+            DxfCurve seed = alive[at];
+
+            if (!CanTakeOthers(seed) || !alive.Others(at, kind))
             {
                 return;
             }
 
-            DxfCurve seed = alive[at];
             List<int> near = alive.Candidates(at, kind);
             var others = near.Select(i => (DxfEntity)alive[i]).ToList();
             IReadOnlyList<int> taken = seed.JoinEntities(others);
@@ -3542,7 +3549,7 @@ namespace OpenCAD2D
             {
                 CadProgressMeter.Current?.ThrowIfCancelled();
 
-                if (!clones.Others(seed, kind))
+                if (!CanTakeOthers(clones[seed]) || !clones.Others(seed, kind))
                 {
                     return;
                 }
@@ -3630,7 +3637,7 @@ namespace OpenCAD2D
                 {
                     DryJoin(at, null);
                 }
-                else
+                else if (CanTakeOthers(seed))
                 {
                     DxfCurve made =
                         seed is DxfHelix wound ? wound.Spline
@@ -3707,6 +3714,29 @@ namespace OpenCAD2D
             s.Record(new CadEditRecord(CadEditRecordKind.Erased, entity.Handle));
             Lisp.LispDrawing.NoteErased(s.Document, s.Document.WorkingSpace.Block, new[] { (DxfEntity)entity });
             entity.Erase();
+        }
+
+        /// <summary>
+        /// Whether others can be joined into a curve: not a line of no length, which has no direction for them to run along,
+        /// nor an arc or an elliptical arc of no radius, which has no curve. Such an object is no source; another may still
+        /// take it, as a line one lying on it.
+        /// </summary>
+        private static bool CanTakeOthers(DxfCurve curve)
+        {
+            double none = Tolerance.Default.EqualPoint;
+
+            switch (curve)
+            {
+                case DxfLine line:
+                    return line.StartPoint.DistanceTo(line.EndPoint) > none;
+                case DxfArc arc:
+                    return arc.Radius > none;
+                case DxfEllipse ellipse:
+                    double major = ellipse.MajorAxis.Length;
+                    return major > none && major * ellipse.RadiusRatio > none;
+                default:
+                    return true;
+            }
         }
 
         private static string KindWord(DxfCurve curve)

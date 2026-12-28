@@ -10,8 +10,23 @@ is as before.
 
 **FIXED.** Esc is heard during CHPROP, CHANGE, MATCHPROP and the other property edits of many objects, FIND's Find and
 Replace All, COPYCLIP, CUTCLIP and WBLOCK, which leave the drawing as it was and write nothing; of 100,000 objects they
-ran up to 3.7 s without looking. The library's copy of the objects (1.5 to 2.5 s of WBLOCK and COPYCLIP) is still not
-stopped.
+ran up to 3.7 s without looking.
+
+**NEW.** COPYCLIP, CUTCLIP, COPYBASE, WBLOCK, INSERT of a drawing file, -XREF Bind and REFEDIT of an external reference
+show their progress and are stopped by Esc while the objects are checked, before anything is written. A copy of objects
+under 2D constraints, and one reference's bind, are answered once they have ended.
+
+**FIXED.** A closed spline with no corner at its seam got one, or came open, where a grip, STRETCH or SPLINEDIT moved the
+seam or a point beside it: it stays smooth, as AutoCAD 2021. A periodic spline has the grips of one period and stays
+periodic.
+
+**FIXED.** JOIN ended with `*Error*` where a line of no length or an arc of no radius was among the objects: it joins the
+rest, and a line of no length picked as the source is refused with `Source line has zero length.`
+
+**FIXED.** A step of undo in a drawing of 200,000 objects cost a walk of every record: twenty edits of one object each
+take 6 ms, 27 before (.NET Framework 4.8; 7 and 33 on .NET 8).
+
+**FIXED.** Python type checkers reported three unknown types in `opencad2d` with numpy 2.6.
 
 **FIXED.** A layout tab being dragged is let go by Esc, as a drawing's tab is; a tab let go just off its own place, the
 order unchanged, shows its layout as a click does.
