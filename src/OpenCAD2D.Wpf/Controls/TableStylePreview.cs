@@ -16,9 +16,13 @@ namespace OpenCAD2D.Wpf
     /// text height of 4.5 in a frame that shows 2.5 pixels to a millimetre is 11 pixels), or, given a cell style, one row of it in
     /// three columns. Given a <see cref="TableStylePreviewViewModel"/> it also lights what the field being edited or hovered sets
     /// (the rest faded), draws the callout of a margin or a height with a magnifier for a small one, and answers the pointer: a row
-    /// of the table picks its cell style, a part of the cell style preview goes to the field that sets it.
+    /// of the table picks its cell style, a part of the cell style preview goes to the field that sets it. The words of the lit
+    /// part and its value stand under the frame, in the dialog (<see cref="TableStylePreviewViewModel.TableLine"/>), not on the
+    /// drawing. The table is moved and zoomed as the sample of a dimension style: a drag of the left or the wheel button moves it,
+    /// the wheel zooms about the pointer from a quarter of Fit to 40 times it, a double click shows it whole, and with the
+    /// keyboard focus the arrows move it, + and - zoom and Home shows it whole; some of it always stays in the frame.
     /// </summary>
-    public sealed class TableStylePreview : FrameworkElement
+    public sealed class TableStylePreview : FrameworkElement, IStylePreviewSurface
     {
         /// <summary>The settings drawn.</summary>
         public static readonly DependencyProperty SettingsProperty = DependencyProperty.Register(
@@ -67,9 +71,34 @@ namespace OpenCAD2D.Wpf
         private static readonly Typeface Face = new Typeface("Segoe UI");
         private static readonly Color Ink = Color.FromRgb(0x1A, 0x1A, 0x1A);
 
+        /// <summary>How deep into the frame, in device-independent pixels, the table must reach after a move or a zoom.</summary>
+        private const double KeepInSight = 24.0;
+
+        private readonly StylePreviewGestures _hand;
         private Point _pointer;
         private bool _pointerIn;
         private TableStylePreviewViewModel _subscribed;
+
+        // What the user moved and zoomed to: the zoom in times Fit and how far the table stands off the middle.
+        private double _zoom = 1.0;
+        private Vector _offset;
+
+        /// <summary>Makes a preview.</summary>
+        public TableStylePreview()
+        {
+            ClipToBounds = true;
+            _hand = new StylePreviewGestures(this, this);
+        }
+
+        /// <summary>Gets or sets where the pointer of a mouse event is, instead of asking the event: for a test with no window.</summary>
+        internal Func<MouseEventArgs, Point> Pointer
+        {
+            get => _hand.Pointer;
+            set => _hand.Pointer = value;
+        }
+
+        /// <summary>Gets how many times Fit the table is drawn at: 1 while nobody zoomed it.</summary>
+        internal double Zoom => _zoom;
 
         /// <summary>Gets or sets the settings drawn.</summary>
         public CadTableStyleSettings Settings
@@ -154,8 +183,139 @@ namespace OpenCAD2D.Wpf
                 (width - 2.0 * Pad) / Math.Max(layout.Width, 1E-9),
                 (height - 2.0 * Pad) / Math.Max(layout.Height, 1E-9)
             );
+            scale *= _zoom;
             origin = new Point((width - layout.Width * scale) / 2.0, (height - layout.Height * scale) / 2.0);
+            origin += _offset;
+
+            // A window made smaller or a table made narrower would leave it out of sight.
+            origin += InSight(new Rect(origin.X, origin.Y, layout.Width * scale, layout.Height * scale));
             return true;
+        }
+
+        // How far a table must be moved for some of it to reach into the frame.
+        private Vector InSight(Rect table)
+        {
+            double inX = Math.Min(KeepInSight, ActualWidth / 4.0);
+            double inY = Math.Min(KeepInSight, ActualHeight / 4.0);
+            double x =
+                table.Right < inX ? inX - table.Right
+                : table.Left > ActualWidth - inX ? ActualWidth - inX - table.Left
+                : 0.0;
+            double y =
+                table.Bottom < inY ? inY - table.Bottom
+                : table.Top > ActualHeight - inY ? ActualHeight - inY - table.Top
+                : 0.0;
+            return new Vector(x, y);
+        }
+
+        /// <summary>Shows the whole table again.</summary>
+        internal void Fit()
+        {
+            _zoom = 1.0;
+            _offset = default;
+            InvalidateVisual();
+        }
+
+        /// <summary>Zooms about a point of the frame by a factor, as a notch of the wheel does.</summary>
+        internal void ZoomAtDip(Point dip, double factor)
+        {
+            if (!Frame(out _, out _, out Point origin))
+            {
+                return;
+            }
+
+            double next = Math.Max(Math.Min(0.25, _zoom), Math.Min(Math.Max(40.0, _zoom), _zoom * factor));
+            Point moved = dip - (dip - origin) * (next / _zoom);
+            _zoom = next;
+            MoveTo(moved);
+        }
+
+        // Puts the top left of the table at a point, or as near it as leaves some of the table in the frame.
+        private void MoveTo(Point topLeft)
+        {
+            _offset = default;
+
+            if (Frame(out _, out _, out Point centred))
+            {
+                _offset = topLeft - centred;
+
+                if (Frame(out _, out _, out Point kept))
+                {
+                    _offset = kept - centred;
+                }
+            }
+
+            InvalidateVisual();
+        }
+
+        /// <inheritdoc/>
+        protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+        {
+            base.OnMouseLeftButtonDown(e);
+            _hand.LeftDown(e);
+        }
+
+        bool IStylePreviewSurface.CanMove => Frame(out _, out _, out _);
+
+        StylePreviewPlace IStylePreviewSurface.Place
+        {
+            get => new StylePreviewPlace(_offset.X, _offset.Y, _zoom, _zoom != 1.0 || _offset != default);
+            set
+            {
+                _offset = new Vector(value.X, value.Y);
+                _zoom = value.Scale;
+            }
+        }
+
+        void IStylePreviewSurface.Redraw() => InvalidateVisual();
+
+        void IStylePreviewSurface.MoveBy(Vector by)
+        {
+            if (Frame(out _, out _, out Point origin))
+            {
+                MoveTo(origin + by);
+            }
+        }
+
+        void IStylePreviewSurface.ZoomAtDip(Point at, double factor) => ZoomAtDip(at, factor);
+
+        void IStylePreviewSurface.Fit() => Fit();
+
+        void IStylePreviewSurface.PointAt(Point at)
+        {
+            if (Model == null)
+            {
+                return;
+            }
+
+            _pointer = at;
+            _pointerIn = true;
+            TableTarget target = HitTest(_pointer);
+            Model.PointerAt(target);
+            Cursor = target.Part != TablePart.None ? Cursors.Hand : Cursors.Arrow;
+
+            if (target.Part != TablePart.None)
+            {
+                InvalidateVisual();
+            }
+        }
+
+        void IStylePreviewSurface.PointerGone()
+        {
+            _pointerIn = false;
+            Model?.PointerAt(default);
+            InvalidateVisual();
+        }
+
+        // A click on a row or on no part takes the keyboard focus, for the keys; a click on a part goes to its field, which takes it.
+        void IStylePreviewSurface.Clicked()
+        {
+            if (Model == null || Model.Hover.Part == TablePart.None || Model.Hover.Part == TablePart.Cells)
+            {
+                Focus();
+            }
+
+            Model?.Click();
         }
 
         private static Rect Dip(Rect mm, double scale, Point origin) =>
@@ -289,20 +449,7 @@ namespace OpenCAD2D.Wpf
             }
 
             var within = new Rect(0.0, 0.0, ActualWidth, ActualHeight);
-            DrawMeasures(dc, model, layout, scale, origin, within, dip);
-
-            if (CellStyle == null && model.Chip.Length > 0)
-            {
-                Rect box = StylePreviewOverlay.ChipBox(model.Chip, default, dip, within, out _);
-                StylePreviewOverlay.Chip(
-                    dc,
-                    model.Chip,
-                    new Point(8.0 + box.Width / 2.0, ActualHeight - 8.0 - box.Height / 2.0),
-                    StylePreviewGround.White,
-                    dip,
-                    within
-                );
-            }
+            DrawMeasures(dc, model, layout, scale, origin, dip);
 
             if (model.Hover.Part != TablePart.None && _pointerIn)
             {
@@ -319,8 +466,9 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Draws the callout of the distance the active field sets in place, as a line with a tick at each end, and its label in a chip
-        /// below the table (above it where there is no room); for a small distance in a frame with room for it, also the magnifier.
+        /// Draws the callout of the distance the active field sets in place, as a line with a tick at each end; for a small
+        /// distance in a frame with room for it, also the magnifier, which goes once the table is zoomed to twice Fit, and while
+        /// the table is moved.
         /// </summary>
         private void DrawMeasures(
             DrawingContext dc,
@@ -328,7 +476,6 @@ namespace OpenCAD2D.Wpf
             TablePreviewLayout layout,
             double scale,
             Point origin,
-            Rect within,
             double dip
         )
         {
@@ -339,22 +486,13 @@ namespace OpenCAD2D.Wpf
                 Point a = Dip(measure.From, scale, origin);
                 Point b = Dip(measure.To, scale, origin);
                 DrawMeasure(dc, a, b);
-                Rect labelSize = StylePreviewOverlay.ChipBox(measure.Label, default, dip, within, out _);
-                double y = table.Bottom + 6.0 + labelSize.Height / 2.0;
-
-                if (y + labelSize.Height / 2.0 > ActualHeight - 2.0)
-                {
-                    y = table.Top - 6.0 - labelSize.Height / 2.0;
-                }
-
-                var at = new Point((a.X + b.X) / 2.0, y);
-                Rect chip = StylePreviewOverlay.ChipBox(measure.Label, at, dip, within, out _);
-                StylePreviewOverlay.Chip(dc, measure.Label, at, StylePreviewGround.White, dip, within);
 
                 if (
                     (b - a).Length >= SmallCallout
                     || ActualHeight < MagnifierMinimumHeight
                     || measure.Key == "TextHeight"
+                    || _zoom >= 2.0 * (1.0 - 1E-9)
+                    || _hand.IsMoving
                 )
                 {
                     continue;
@@ -363,7 +501,9 @@ namespace OpenCAD2D.Wpf
                 double zoom = (b - a).Length < 6.0 ? 8.0 : 4.0;
                 var middle = new Point((a.X + b.X) / 2.0, (a.Y + b.Y) / 2.0);
                 Size inset = StylePreviewOverlay.InsetSize;
-                Rect frame = FreeCorner(table, chip, inset, middle);
+                var callout = new Rect(a, b);
+                callout.Inflate(StylePreviewOverlay.TickLength, StylePreviewOverlay.TickLength);
+                Rect frame = FreeCorner(table, callout, inset, middle);
                 InsetFrame = frame;
                 var centre = new Point(frame.X + inset.Width / 2.0, frame.Y + inset.Height / 2.0);
 
@@ -412,8 +552,8 @@ namespace OpenCAD2D.Wpf
             dc.DrawLine(pen, b - tick, b + tick);
         }
 
-        /// <summary>The corner of the frame the inset goes in: the one where the table and the label draw least under it, the one farthest from the callout where two draw as little.</summary>
-        private Rect FreeCorner(Rect table, Rect label, Size size, Point callout)
+        /// <summary>The corner of the frame the inset goes in: the one where the table and the measure draw least under it, the one farthest from the callout where two draw as little.</summary>
+        private Rect FreeCorner(Rect table, Rect measured, Size size, Point callout)
         {
             const double Gap = 8.0;
             double width = Math.Min(size.Width, ActualWidth - 2.0 * Gap);
@@ -432,7 +572,7 @@ namespace OpenCAD2D.Wpf
                         width,
                         height
                     );
-                    double cost = Overlap(table, frame) + 10.0 * Overlap(label, frame);
+                    double cost = Overlap(table, frame) + 10.0 * Overlap(measured, frame);
                     double far = (new Point(frame.X + width / 2.0, frame.Y + height / 2.0) - callout).Length;
 
                     if (cost < bestCost - 1E-6 || (cost <= bestCost + 1E-6 && far > bestFar))
@@ -667,43 +807,6 @@ namespace OpenCAD2D.Wpf
             var brush = new SolidColorBrush(colour);
             brush.Freeze();
             return brush;
-        }
-
-        /// <inheritdoc/>
-        protected override void OnMouseMove(MouseEventArgs e)
-        {
-            base.OnMouseMove(e);
-
-            if (Model == null)
-            {
-                return;
-            }
-
-            _pointer = e.GetPosition(this);
-            _pointerIn = true;
-            TableTarget target = HitTest(_pointer);
-            Model.PointerAt(target);
-            Cursor = target.Part != TablePart.None ? Cursors.Hand : Cursors.Arrow;
-
-            if (target.Part != TablePart.None)
-            {
-                InvalidateVisual();
-            }
-        }
-
-        /// <inheritdoc/>
-        protected override void OnMouseLeave(MouseEventArgs e)
-        {
-            base.OnMouseLeave(e);
-            _pointerIn = false;
-            Model?.PointerAt(default);
-        }
-
-        /// <inheritdoc/>
-        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
-        {
-            base.OnMouseLeftButtonUp(e);
-            Model?.Click();
         }
     }
 }

@@ -196,6 +196,7 @@
                             <TextBlock Style="{StaticResource StyleLabel}" Text="Preview, to scale" Margin="0,0,0,4" />
                         </StackPanel>
                         <Border
+                            DockPanel.Dock="Top"
                             Height="240"
                             VerticalAlignment="Top"
                             BorderBrush="{StaticResource GhBorder}"
@@ -209,6 +210,15 @@
                                 Model="{Binding Preview}"
                             />
                         </Border>
+                        <TextBlock
+                            x:Name="TableLine"
+                            VerticalAlignment="Top"
+                            Height="18"
+                            Margin="0,4,0,0"
+                            TextTrimming="CharacterEllipsis"
+                            Text="{Binding Preview.TableLine, Mode=OneWay}"
+                            ToolTip="{Binding Preview.TableLine, Mode=OneWay}"
+                        />
                     </DockPanel>
 
                     <!-- Right: the cell style chosen, its tabs, and its preview. -->
@@ -644,6 +654,15 @@
                             </StackPanel>
                         </StackPanel>
 
+                        <TextBlock
+                            x:Name="CellLine"
+                            DockPanel.Dock="Bottom"
+                            Height="18"
+                            Margin="0,4,0,0"
+                            TextTrimming="CharacterEllipsis"
+                            Text="{Binding Preview.CellLine, Mode=OneWay}"
+                            ToolTip="{Binding Preview.CellLine, Mode=OneWay}"
+                        />
                         <Border
                             DockPanel.Dock="Bottom"
                             Height="120"

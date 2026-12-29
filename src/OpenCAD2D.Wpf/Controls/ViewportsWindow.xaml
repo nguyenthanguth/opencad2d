@@ -23,7 +23,10 @@
         </ResourceDictionary>
     </Window.Resources>
 
-    <!-- Design ViewportsDialog and ViewportsNamed: two tabs over one preview; OK applies, Cancel leaves the tiles alone. -->
+    <!--
+    Design ViewportsDialog and ViewportsNamed: two tabs over one preview; OK applies, Cancel leaves the tiles alone. In a layout,
+    as AutoCAD's, one page: no tabs, Current name for New name, Viewport Spacing for Apply to.
+    -->
     <Border
         x:Name="Root"
         Background="{StaticResource GhPanel}"
@@ -84,7 +87,11 @@
                 </DockPanel>
             </Border>
 
-            <Border DockPanel.Dock="Top" Padding="16,10,16,0">
+            <Border
+                DockPanel.Dock="Top"
+                Padding="16,10,16,0"
+                Visibility="{Binding IsLayout, Converter={StaticResource Hidden}}"
+            >
                 <StackPanel Orientation="Horizontal">
                     <RadioButton
                         Style="{StaticResource GhChip}"
@@ -117,11 +124,24 @@
                         VerticalAlignment="Top"
                         Margin="0,4,8,0"
                     />
-                    <TextBlock
-                        TextWrapping="Wrap"
-                        Foreground="{StaticResource GhTextMuted}"
-                        Text="OK splits the display (or the current viewport) into the configuration picked; click a tile of the preview and Change view to gives it a named view. Visual Style lists the drawing's styles; each is drawn as 2D Wireframe. A new name saves the result, as -VPORTS Save. Named Viewports restores, renames or deletes a configuration saved. One undo step."
-                    />
+                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource GhTextMuted}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter
+                                    Property="Text"
+                                    Value="OK splits the display (or the current viewport) into the configuration picked; click a tile of the preview and Change view to gives it a named view. Visual Style lists the drawing's styles; each is drawn as 2D Wireframe. A new name saves the result, as -VPORTS Save. Named Viewports restores, renames or deletes a configuration saved. One undo step."
+                                />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsLayout}" Value="True">
+                                        <Setter
+                                            Property="Text"
+                                            Value="OK asks where the viewports go on the paper: two corners, or Fit. Click a tile of the preview and Change view to gives it a named view. Visual Style lists the drawing's styles; each is drawn as 2D Wireframe. One undo step."
+                                        />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </DockPanel>
             </Border>
 
@@ -141,8 +161,24 @@
                 <DockPanel
                     Grid.ColumnSpan="3"
                     Margin="0,0,0,8"
-                    Visibility="{Binding IsNamedTab, Converter={StaticResource Hidden}}"
+                    Visibility="{Binding IsLayout, Converter={StaticResource Shown}}"
                 >
+                    <TextBlock Text="Current name:" Width="90" Foreground="{StaticResource GhTextMuted}" />
+                    <TextBlock x:Name="CurrentName" Text="{Binding CurrentName, Mode=OneWay}" />
+                </DockPanel>
+                <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,8">
+                    <DockPanel.Style>
+                        <Style TargetType="DockPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsNamedTab}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsLayout}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DockPanel.Style>
                     <TextBlock
                         Text="New name:"
                         Width="70"
@@ -190,7 +226,21 @@
                         <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel>
+                    <StackPanel Visibility="{Binding IsLayout, Converter={StaticResource Shown}}">
+                        <TextBlock
+                            Text="Viewport Spacing:"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,0,0,4"
+                        />
+                        <TextBox
+                            Style="{StaticResource StyleBox}"
+                            Padding="6,3"
+                            AutomationProperties.Name="Viewport Spacing"
+                            IsEnabled="{Binding HasSpacing}"
+                            Text="{Binding Spacing, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding IsLayout, Converter={StaticResource Hidden}}">
                         <TextBlock Text="Apply to:" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,4" />
                         <ComboBox
                             Style="{StaticResource GhComboBox}"

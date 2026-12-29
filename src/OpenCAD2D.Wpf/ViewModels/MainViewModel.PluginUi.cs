@@ -498,7 +498,15 @@ namespace OpenCAD2D.Wpf
         private List<CadMenuItemViewModel> PluginRowItems(FileRowViewModel row)
         {
             var made = new List<CadMenuItemViewModel>();
-            IReadOnlyList<string> paths = SelectedFileRows.Select(r => r.Path).ToList();
+            // The row under the cursor is among the rows selected. A file tab's row is in no selection while the list is closed,
+            // or where others are selected: the tab's own path is then all there is.
+            List<string> paths = SelectedFileRows.Select(r => r.Path).ToList();
+
+            if (!paths.Any(path => Same(path, row.Path)))
+            {
+                paths = new List<string> { row.Path };
+            }
+
             CadDocument document = Known(row.Path)?.Document;
 
             foreach (PluginSource entry in PluginSources())
