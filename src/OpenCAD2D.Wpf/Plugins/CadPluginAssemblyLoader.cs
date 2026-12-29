@@ -240,7 +240,14 @@ namespace OpenCAD2D.Wpf.Plugins
             if (AssemblyLoadContext.GetLoadContext(assemblies[0]) is PluginContext context)
             {
                 Release(context);
+                context.IsUnloaded = true;
                 context.Unload();
+
+                // Also those of plugins unloaded before, which a lookup made before they were collected took in again.
+                WpfAssemblyNames.Forget(assembly =>
+                    assembly.IsCollectible
+                    && AssemblyLoadContext.GetLoadContext(assembly) is PluginContext { IsUnloaded: true }
+                );
             }
         }
 
@@ -318,6 +325,8 @@ namespace OpenCAD2D.Wpf.Plugins
             }
 
             /// <summary>Whether the presenter has an assembly of the name, or can load one: then the plugin is given the presenter's.</summary>
+            internal bool IsUnloaded { get; set; }
+
             internal static bool IsShared(AssemblyName name)
             {
                 if (Array.Exists(Own, n => string.Equals(n, name.Name, StringComparison.OrdinalIgnoreCase)))

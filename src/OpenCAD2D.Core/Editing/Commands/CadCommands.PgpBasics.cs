@@ -464,7 +464,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The length of a curve, nought where it cannot be measured.</summary>
-        private static double CurveLength(DxfCurve curve)
+        internal static double CurveLength(DxfCurve curve)
         {
             try
             {

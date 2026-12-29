@@ -491,6 +491,9 @@ namespace OpenCAD2D
             return items;
         }
 
+        /// <summary>A copy of the parameters, its curve the same one.</summary>
+        internal CadAssocArray Copy() => (CadAssocArray)MemberwiseClone();
+
         /// <summary>The point of the path where the items begin.</summary>
         internal GeoPoint3 FirstPoint() => Path.GetPointAtDist(FromEnd ? PathLength : 0.0);
     }

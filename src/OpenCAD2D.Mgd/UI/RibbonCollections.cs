@@ -263,6 +263,9 @@ namespace OpenCAD2D.UI
         // The title of the app's panel whose list this is, which takes no item; null for a tool's.
         internal string App { get; set; }
 
+        // The list button or menu item whose list this is, which says what it takes; null for a panel's.
+        internal object Holder { get; set; }
+
         /// <inheritdoc/>
         protected override void InsertItem(int index, RibbonItem item)
         {
@@ -271,22 +274,89 @@ namespace OpenCAD2D.UI
                 throw AppParts.Refusal("The " + App + " panel");
             }
 
+            Take(item);
             Own(item);
             base.InsertItem(index, item);
+            Join(item);
         }
 
         /// <inheritdoc/>
         protected override void SetItem(int index, RibbonItem item)
         {
+            Take(item);
             Own(item);
+            RibbonItem old = this[index];
             base.SetItem(index, item);
+            Leave(old);
+            Join(item);
+        }
+
+        /// <inheritdoc/>
+        protected override void RemoveItem(int index)
+        {
+            RibbonItem old = this[index];
+            base.RemoveItem(index);
+            Leave(old);
+        }
+
+        /// <inheritdoc/>
+        protected override void ClearItems()
+        {
+            RibbonItem[] old = this.ToArray();
+            base.ClearItems();
+
+            foreach (RibbonItem item in old)
+            {
+                Leave(item);
+            }
         }
 
         /// <inheritdoc/>
         protected override void OnCollectionChanged(NotifyCollectionChangedEventArgs e)
         {
             base.OnCollectionChanged(e);
+            (Holder as RibbonListButton)?.ListChanged(e);
+            (Holder as RibbonMenuItem)?.ListChanged();
             ToolRibbon.Changed();
+        }
+
+        // A list button and a menu take their own kinds of item only, and no null; no list takes what it is under.
+        private void Take(RibbonItem item)
+        {
+            if (Holder is RibbonListButton list && !list.Takes(item))
+            {
+                throw new InvalidOperationException(list.Refusal);
+            }
+
+            if (Holder is RibbonMenuItem && !RibbonMenuItem.Takes(item))
+            {
+                throw new InvalidOperationException(
+                    "Attempting to add invalid object in RibbonMenuItem.Items collection. Valid objects are RibbonMenuItem and RibbonSeparator."
+                );
+            }
+
+            RibbonItemTree.Refuse(Holder as RibbonItem, item);
+        }
+
+        private void Join(RibbonItem item)
+        {
+            if (Holder is RibbonRadioButtonGroup group && item is RibbonToggleButton toggle)
+            {
+                toggle.Group = group;
+            }
+        }
+
+        private void Leave(RibbonItem item)
+        {
+            if (
+                item is RibbonToggleButton toggle
+                && toggle.Group != null
+                && toggle.Group == Holder
+                && !Contains(toggle)
+            )
+            {
+                toggle.Group = null;
+            }
         }
 
         private static void Own(RibbonItem item)
