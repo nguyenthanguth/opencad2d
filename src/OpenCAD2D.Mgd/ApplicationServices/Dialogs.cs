@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms.Integration;
 using System.Windows.Interop;
+using GeometryHelper;
 using OpenCAD2D.DatabaseServices;
 using Forms = System.Windows.Forms;
 using Wpf = System.Windows;
@@ -37,6 +40,9 @@ namespace OpenCAD2D.ApplicationServices
 
         internal static Action<Wpf.Window> ShowModelessWindow { get; set; } = window => window.Show();
 
+        // Windows Forms keeps the handler of each thread apart: a thread of the tool that showed the first dialog guards
+        // its own only.
+        [ThreadStatic]
         private static bool _guarded;
 
         private sealed class Owner : Forms.IWin32Window
@@ -44,6 +50,42 @@ namespace OpenCAD2D.ApplicationServices
             internal Owner(IntPtr handle) => Handle = handle;
 
             public IntPtr Handle { get; }
+        }
+
+        // The dialogs left open whose places are kept: a window destroyed with the app's is told nothing. Held weakly, so that
+        // none holds a plugin's assemblies.
+        private static readonly List<WeakReference<object>> Left = new List<WeakReference<object>>();
+
+        private static void Leave(object dialog)
+        {
+            Forget(dialog);
+            Left.Add(new WeakReference<object>(dialog));
+        }
+
+        private static void Forget(object dialog) =>
+            Left.RemoveAll(r => !r.TryGetTarget(out object held) || ReferenceEquals(held, dialog));
+
+        // As the app ends, before its window goes.
+        internal static void KeepLeft()
+        {
+            foreach (WeakReference<object> reference in Left.ToArray())
+            {
+                if (!reference.TryGetTarget(out object dialog))
+                {
+                    continue;
+                }
+
+                if (dialog is Forms.Form form && !form.IsDisposed)
+                {
+                    Keep(form);
+                }
+                else if (dialog is Wpf.Window window)
+                {
+                    Keep(window);
+                }
+            }
+
+            Left.Clear();
         }
 
         internal static IntPtr HandleOf(Wpf.Window window) =>
@@ -61,16 +103,24 @@ namespace OpenCAD2D.ApplicationServices
                 );
             }
 
-            // On a thread of its own the command's code cannot own a window of the app, which waits for it.
-            CadCodeRun run = CadCodeRun.Current;
-
-            if (run != null && !run.IsInLoop)
+            if (owner == IntPtr.Zero)
             {
-                return IntPtr.Zero;
+                // On a thread of its own the command's code cannot own a window of the app, which waits for it.
+                CadCodeRun run = CadCodeRun.Current;
+                owner = run != null && !run.IsInLoop ? IntPtr.Zero : CadCodeHost.MainWindow;
             }
 
-            return owner != IntPtr.Zero ? owner : CadCodeHost.MainWindow;
+            // A window of another thread is no owner: the dialog would not open before that thread had time for it, and a thread
+            // that waits for this one never has (the app's window, from a thread the tool started).
+            uint thread = owner == IntPtr.Zero ? 0 : GetWindowThreadProcessId(owner, IntPtr.Zero);
+            return thread != 0 && thread != GetCurrentThreadId() ? IntPtr.Zero : owner;
         }
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr process);
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
 
         // A handler of a form that throws would open Windows Forms' own box, which offers to quit the app.
         private static void Guard()
@@ -102,15 +152,18 @@ namespace OpenCAD2D.ApplicationServices
 
             try
             {
-                return ShowForm(form, owner == IntPtr.Zero ? null : new Owner(owner));
-            }
-            finally
-            {
+                Forms.DialogResult result = ShowForm(form, owner == IntPtr.Zero ? null : new Owner(owner));
+
+                // One that failed to open has no place to keep.
                 if (persist)
                 {
                     Keep(form);
                 }
 
+                return result;
+            }
+            finally
+            {
                 Core.Application.Modal(false);
             }
         }
@@ -128,10 +181,19 @@ namespace OpenCAD2D.ApplicationServices
             if (persist)
             {
                 Place(form);
-                form.FormClosing += (s, e) => Keep(form);
+                form.FormClosing += (s, e) =>
+                {
+                    Keep(form);
+                    Forget(form);
+                };
             }
 
             ShowModelessForm(form, owner == IntPtr.Zero ? null : new Owner(owner));
+
+            if (persist)
+            {
+                Leave(form);
+            }
         }
 
         internal static bool? Modal(IntPtr owner, Wpf.Window window, bool persist)
@@ -174,11 +236,20 @@ namespace OpenCAD2D.ApplicationServices
             if (persist)
             {
                 Place(window);
-                window.Closing += (s, e) => Keep(window);
+                window.Closing += (s, e) =>
+                {
+                    Keep(window);
+                    Forget(window);
+                };
             }
 
             Own(owner, window);
             ShowModelessWindow(window);
+
+            if (persist)
+            {
+                Leave(window);
+            }
         }
 
         private static void Own(IntPtr owner, Wpf.Window window)
@@ -216,15 +287,25 @@ namespace OpenCAD2D.ApplicationServices
             return numbers[2] > 0 && numbers[3] > 0 ? numbers : null;
         }
 
-        private static void Keep(object dialog, double x, double y, double width, double height) =>
-            ToolSettings.Write(
-                new[] { "Dialogs" },
-                KeyOf(dialog),
-                string.Join(
-                    ",",
-                    new[] { x, y, width, height }.Select(n => n.ToString("0.##", CultureInfo.InvariantCulture))
-                )
-            );
+        private static void Keep(object dialog, double x, double y, double width, double height)
+        {
+            try
+            {
+                ToolSettings.Write(
+                    new[] { "Dialogs" },
+                    KeyOf(dialog),
+                    string.Join(
+                        ",",
+                        new[] { x, y, width, height }.Select(n => n.ToString("0.##", CultureInfo.InvariantCulture))
+                    )
+                );
+            }
+            catch (Runtime.Exception refused)
+            {
+                // A place that cannot be kept is no reason to fail a dialog.
+                GeometryHelperLog.Warn("OpenCAD2D.Mgd: the place of a dialog was not kept.", refused);
+            }
+        }
 
         private static void Place(Forms.Form form)
         {

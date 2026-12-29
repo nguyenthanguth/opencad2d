@@ -108,10 +108,17 @@ namespace OpenCAD2D.ApplicationServices
                 remove => LeaveModalHandlers.Remove(value);
             }
 
-            internal static void Quitting(bool starts) =>
+            internal static void Quitting(bool starts)
+            {
+                if (starts)
+                {
+                    Dialogs.KeepLeft();
+                }
+
                 (starts ? QuitWillStartHandlers : QuitAbortedHandlers).Invoke(h =>
                     ((EventHandler)h)(null, EventArgs.Empty)
                 );
+            }
 
             internal static void Modal(bool enters) =>
                 (enters ? EnterModalHandlers : LeaveModalHandlers).Invoke(h =>

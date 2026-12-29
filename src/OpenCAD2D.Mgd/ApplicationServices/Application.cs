@@ -119,7 +119,10 @@ namespace OpenCAD2D.ApplicationServices
             /// <summary>Gets the app's main window.</summary>
             public static Windows.Window MainWindow => new Windows.Window(CadCodeHost.MainWindow);
 
-            /// <summary>Closes the app, as QUIT does: its questions about drawings not saved are asked, once the command has ended.</summary>
+            /// <summary>
+            /// Closes the app, as QUIT does: its questions about drawings not saved are asked, once the command has ended and no
+            /// dialog is open.
+            /// </summary>
             /// <exception cref="Runtime.Exception">Thrown eNotApplicable where there is no window.</exception>
             public static void Quit()
             {

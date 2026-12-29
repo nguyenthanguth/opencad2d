@@ -72,12 +72,24 @@ namespace OpenCAD2D.ApplicationServices
                 }
             }
 
-            private static void Told(CadCommandSession session, string name, bool changing)
+            private static void Told(CadCommandSession session, string name, bool changing, object was)
             {
+                // Those of a plugin that ended were taken away without telling: nothing is watched for nobody.
+                if (VariableChanging.IsEmpty && VariableChanged.IsEmpty)
+                {
+                    CadCodeHost.VariableTold = null;
+                    return;
+                }
+
                 if (changing)
                 {
                     var args = new SystemVariableChangingEventArgs(name);
-                    VariableChanging.Invoke(h => ((SystemVariableChangingEventHandler)h)(null, args));
+
+                    // As AutoCAD 2021, a handler reads the value the variable had, though OpenCAD2D may have written it already.
+                    using (SystemVariables.Had(session, name, was))
+                    {
+                        VariableChanging.Invoke(h => ((SystemVariableChangingEventHandler)h)(null, args));
+                    }
                 }
                 else
                 {

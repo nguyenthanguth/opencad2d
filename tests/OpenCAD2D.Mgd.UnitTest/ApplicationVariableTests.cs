@@ -269,5 +269,206 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Equal((short)3, Application.GetSystemVariable("USERI3"));
             Assert.Contains(Session.History, line => line.Contains("error in event handler: boom"));
         }
+
+        // A command as a tool's: its changes are one step of undo.
+        private void Run(Action code) =>
+            Session.Start(new CadCommand("TOOL", context => CadCodeRun.Body(context, code)));
+
+        [Theory]
+        [InlineData("USERI2", "SETVAR|USERI2|5", "0>5")]
+        [InlineData("USERI2", "USERI2|6", "0>6")]
+        [InlineData("LTSCALE", "LTSCALE|2.5", "1>2.5")]
+        [InlineData("USERR1", "(setvar \"USERR1\" 4.5)", "0>4.5")]
+        [InlineData("CLAYER", "(setvar \"CLAYER\" \"A\")", "0>A")]
+        [InlineData("CLAYER", "-LAYER|S|A|", "0>A")]
+        [InlineData("CLAYER", "CLAYER|A", "0>A")]
+        [InlineData("CECOLOR", "SETVAR|CECOLOR|3", "BYLAYER>3")]
+        [InlineData("ORTHOMODE", "ORTHOMODE|1", "0>1")]
+        [InlineData("FILLETRAD", "FILLET|R|7|", "0>7")]
+        public void While_a_variable_is_changing_its_old_value_is_read(string name, string typed, string expected)
+        {
+            Session.Start("-LAYER");
+
+            foreach (string word in new[] { "N", "A", string.Empty })
+            {
+                Session.Feed(word);
+            }
+
+            var told = new List<string>();
+            SystemVariableChangingEventHandler changing = (s, e) =>
+            {
+                if (e.Name == name)
+                {
+                    told.Add(Convert.ToString(Application.GetSystemVariable(name), CultureInfo.InvariantCulture));
+                }
+            };
+            SystemVariableChangedEventHandler changed = (s, e) =>
+            {
+                if (e.Name == name)
+                {
+                    told.Add(Convert.ToString(Application.GetSystemVariable(name), CultureInfo.InvariantCulture));
+                }
+            };
+            Application.SystemVariableChanging += changing;
+            Application.SystemVariableChanged += changed;
+
+            try
+            {
+                string[] words = typed.Split('|');
+
+                if (words.Length == 1)
+                {
+                    Session.Feed(words[0]);
+                }
+                else
+                {
+                    Session.Start(words[0]);
+
+                    foreach (string word in words.Skip(1))
+                    {
+                        Session.Feed(word);
+                    }
+                }
+
+                Session.Escape();
+            }
+            finally
+            {
+                Application.SystemVariableChanging -= changing;
+                Application.SystemVariableChanged -= changed;
+            }
+
+            Assert.Equal(expected, string.Join(">", told));
+        }
+
+        [Fact]
+        public void A_tool_that_sets_the_variable_that_is_changing_reads_what_it_set()
+        {
+            foreach (string word in new[] { "-LAYER", "N", "A,B", string.Empty })
+            {
+                Session.Feed(word);
+            }
+
+            var told = new List<object>();
+            SystemVariableChangingEventHandler changing = null;
+            changing = (s, e) =>
+            {
+                Application.SystemVariableChanging -= changing;
+                told.Add(Application.GetSystemVariable("CLAYER"));
+                Application.SetSystemVariable("CLAYER", "B");
+                told.Add(Application.GetSystemVariable("CLAYER"));
+            };
+            Application.SystemVariableChanging += changing;
+
+            Session.Feed("(setvar \"CLAYER\" \"A\")");
+
+            Assert.Equal(new object[] { "0", "B" }, told);
+        }
+
+        [Fact]
+        public void Nothing_is_watched_once_no_plugin_listens()
+        {
+            Application.SystemVariableChanged += (s, e) => { };
+            EventList.Forget(new[] { typeof(ApplicationVariableTests).Assembly });
+
+            Session.Feed("(setvar \"USERI1\" 3)");
+
+            Assert.Null(CadCodeHost.VariableTold);
+        }
+
+        [Fact]
+        public void The_variables_tools_set_most_are_set_in_a_command_and_one_U_takes_them_back()
+        {
+            var values = new (string Name, object Value)[]
+            {
+                ("CLAYER", "A"),
+                ("CECOLOR", "3"),
+                ("CELTYPE", "Continuous"),
+                ("CELWEIGHT", (short)25),
+                ("CELTSCALE", 2.0),
+                ("LTSCALE", 3.0),
+                ("PSLTSCALE", (short)0),
+                ("OSMODE", (short)5),
+                ("ORTHOMODE", (short)1),
+                ("SNAPMODE", (short)1),
+                ("GRIDMODE", (short)1),
+                ("CMDECHO", (short)0),
+                ("BLIPMODE", (short)1),
+                ("FILEDIA", (short)0),
+                ("CMDDIA", (short)0),
+                ("ATTREQ", (short)0),
+                ("ATTDIA", (short)1),
+                ("TEXTSTYLE", "Standard"),
+                ("TEXTSIZE", 7.0),
+                ("DIMSCALE", 20.0),
+                ("DIMTXT", 3.5),
+                ("DIMASZ", 4.0),
+                ("LUNITS", (short)4),
+                ("LUPREC", (short)1),
+                ("AUNITS", (short)1),
+                ("AUPREC", (short)2),
+                ("ANGBASE", 1.5),
+                ("ANGDIR", (short)1),
+                ("PDMODE", (short)34),
+                ("PDSIZE", 2.0),
+                ("PICKFIRST", (short)0),
+                ("PICKADD", (short)0),
+                ("FILLMODE", (short)0),
+                ("MIRRTEXT", (short)1),
+                ("PLINEWID", 0.5),
+                ("FILLETRAD", 2.0),
+                ("CHAMFERA", 3.0),
+                ("HPNAME", "ANSI31"),
+                ("HPSCALE", 2.0),
+                ("HPANG", 0.0),
+                ("INSUNITS", (short)6),
+                ("MEASUREMENT", (short)0),
+                ("UCSICON", (short)1),
+                ("THICKNESS", 4.0),
+                ("ELEVATION", 5.0),
+                ("USERI1", (short)9),
+                ("INSBASE", new Point3d(1, 2, 0)),
+            };
+            Session.Start("-LAYER");
+
+            foreach (string word in new[] { "N", "A", string.Empty })
+            {
+                Session.Feed(word);
+            }
+
+            var wrong = new List<string>();
+            object[] before = values.Select(v => Application.GetSystemVariable(v.Name)).ToArray();
+
+            Run(() =>
+            {
+                foreach ((string name, object value) in values)
+                {
+                    try
+                    {
+                        Application.SetSystemVariable(name, value);
+
+                        if (!value.Equals(Application.GetSystemVariable(name)))
+                        {
+                            wrong.Add(name + " set " + value + " reads " + Application.GetSystemVariable(name));
+                        }
+                    }
+                    catch (Runtime.Exception refused)
+                    {
+                        wrong.Add(name + " refused " + refused.Message);
+                    }
+                }
+            });
+            Session.Start("U");
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (!before[i].Equals(Application.GetSystemVariable(values[i].Name)))
+                {
+                    wrong.Add(values[i].Name + " after U " + Application.GetSystemVariable(values[i].Name));
+                }
+            }
+
+            Assert.Empty(wrong);
+        }
     }
 }

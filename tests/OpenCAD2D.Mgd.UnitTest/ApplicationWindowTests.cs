@@ -88,6 +88,125 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Equal(new[] { "created b.dxf", "activated b.dxf", "going b.dxf", "activated a.dxf" }, told);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_handler_that_closes_the_drawing_itself_as_it_is_asked_about(bool app)
+        {
+            MainViewModel model = null;
+            DocumentBeginCloseEventHandler closes = (s, e) => ((Document)s).CloseAndDiscard();
+
+            WindowTests.InWindow(
+                () =>
+                {
+                    model = Model();
+                    model.Open(Drawing("d.dxf"));
+                },
+                () =>
+                {
+                    model.Open(Drawing("e.dxf"));
+                    Application.DocumentManager.MdiActiveDocument.BeginDocumentClose += closes;
+                    Assert.True(app ? model.ConfirmExit() : model.CloseDocument());
+                    Assert.Equal(app ? 0 : 1, model.PluginDocuments.Count(d => d.FileName != null));
+                }
+            );
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(3)]
+        public void The_app_ends_with_changed_drawings_unless_a_handler_refuses_and_one_that_throws_refuses_nothing(
+            int changed
+        )
+        {
+            MainViewModel model = null;
+            int asked = 0;
+            var told = new List<string>();
+            DocumentBeginCloseEventHandler throws = (s, e) => throw new InvalidOperationException("close boom");
+            DocumentBeginCloseEventHandler veto = (s, e) => e.Veto();
+
+            WindowTests.InWindow(
+                () =>
+                {
+                    model = Model();
+                    model.AskSaveChanges = _ => CadSaveChoice.DontSave;
+                    model.AskSaveAll = _ =>
+                    {
+                        asked++;
+                        return CadSaveChoice.DontSave;
+                    };
+
+                    for (int i = 0; i < 3; i++)
+                    {
+                        model.Open(Drawing("g" + i + ".dxf"));
+                    }
+                },
+                () =>
+                {
+                    List<Document> drawings = Application
+                        .DocumentManager.Cast<Document>()
+                        .Where(d => d.Name.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) && File.Exists(d.Name))
+                        .ToList();
+                    Assert.Equal(3, drawings.Count);
+
+                    foreach (Document drawing in drawings.Take(changed))
+                    {
+                        model
+                            .PluginDocuments.SessionFor(model.PluginDocuments.First(d => d.FileName == drawing.Name))
+                            .Feed("(setvar \"LTSCALE\" 2.0)");
+                    }
+
+                    drawings[1].BeginDocumentClose += throws;
+                    drawings[2].BeginDocumentClose += veto;
+                    EventHandler quits = (s, e) => told.Add("quits");
+                    EventHandler stays = (s, e) => told.Add("stays");
+                    Application.QuitWillStart += quits;
+                    Application.QuitAborted += stays;
+                    Assert.False(model.ConfirmExit());
+                    Assert.Equal(0, asked);
+                    drawings[2].BeginDocumentClose -= veto;
+                    Assert.True(model.ConfirmExit());
+                    Application.QuitWillStart -= quits;
+                    Application.QuitAborted -= stays;
+                }
+            );
+
+            Assert.Equal(changed == 0 ? 0 : 1, asked);
+            Assert.Equal(new[] { "stays", "quits" }, told);
+        }
+
+        [Fact]
+        public void Quit_waits_until_no_command_runs()
+        {
+            MainViewModel model = null;
+            int closed = 0;
+
+            WindowTests.InWindow(
+                () =>
+                {
+                    model = Model();
+                    model.Open(Drawing("f.dxf"));
+                    model.Session.Start("LINE");
+                    CadAppHost.QuitLater(
+                        System.Windows.Threading.Dispatcher.CurrentDispatcher,
+                        () => model.Session.IsRunning,
+                        () => closed++
+                    );
+                },
+                () => System.Threading.Thread.Sleep(150),
+                () => { },
+                () =>
+                {
+                    Assert.Equal(0, closed);
+                    model.Session.Escape();
+                },
+                () => System.Threading.Thread.Sleep(150),
+                () => System.Threading.Thread.Sleep(150),
+                () => Assert.Equal(1, closed)
+            );
+        }
+
         [Fact]
         public void A_command_from_outside_waits_for_what_the_code_awaits()
         {

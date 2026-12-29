@@ -27,6 +27,38 @@ namespace OpenCAD2D.ApplicationServices
             "HYPERLINKOPTIONS",
         };
 
+        // The value a variable had, which is read in its place while the handlers of its Changing event run.
+        [ThreadStatic]
+        private static Earlier _had;
+
+        private sealed class Earlier : IDisposable
+        {
+            private readonly Earlier _outer;
+
+            internal Earlier(CadCommandSession session, string name, object value)
+            {
+                _outer = _had;
+                Session = session;
+                Name = name;
+                Value = value;
+            }
+
+            internal CadCommandSession Session { get; }
+
+            internal string Name { get; }
+
+            // Null once a handler has set the variable itself.
+            internal object Value { get; set; }
+
+            public void Dispose() => _had = _outer;
+        }
+
+        internal static IDisposable Had(CadCommandSession session, string name, object value) =>
+            _had = new Earlier(session, name, value);
+
+        private static bool IsEarlier(CadCommandSession session, string name) =>
+            _had?.Value != null && ReferenceEquals(_had.Session, session) && _had.Name == name;
+
         internal static object Get(string name)
         {
             if (name == null)
@@ -40,7 +72,13 @@ namespace OpenCAD2D.ApplicationServices
                 .OnOwner(() =>
                 {
                     CadSystemVariable variable = Find(session, name);
-                    return variable == null ? null : Value(session, variable);
+                    if (variable == null)
+                    {
+                        return null;
+                    }
+
+                    object value = IsEarlier(session, variable.Name) ? _had.Value : variable.ValueForLisp(session);
+                    return Typed(variable.Name, value);
                 });
         }
 
@@ -68,7 +106,12 @@ namespace OpenCAD2D.ApplicationServices
                         throw Refused();
                     }
 
-                    object taken = Taken(Value(session, variable), value);
+                    object taken = Taken(Typed(variable.Name, variable.ValueForLisp(session)), value);
+
+                    if (IsEarlier(session, variable.Name))
+                    {
+                        _had.Value = null;
+                    }
 
                     try
                     {
@@ -96,13 +139,12 @@ namespace OpenCAD2D.ApplicationServices
             return variable == null || NotAutoCads.Contains(variable.Name) ? null : variable;
         }
 
-        private static object Value(CadCommandSession session, CadSystemVariable variable)
+        // What AutoLISP's getvar gives, in the type of AutoCAD's .NET.
+        private static object Typed(string name, object value)
         {
-            object value = variable.ValueForLisp(session);
-
             switch (value)
             {
-                case int whole when !Long.Contains(variable.Name):
+                case int whole when !Long.Contains(name):
                     return unchecked((short)whole);
                 case double[] point when point.Length == 2:
                     return new Point2d(point[0], point[1]);

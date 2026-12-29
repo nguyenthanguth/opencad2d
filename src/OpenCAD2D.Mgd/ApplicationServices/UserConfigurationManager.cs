@@ -49,6 +49,7 @@ namespace OpenCAD2D.ApplicationServices
         /// <summary>Keeps a value, as its text; an array of texts as it is.</summary>
         /// <param name="name">The name.</param>
         /// <param name="value">The value.</param>
+        /// <exception cref="Runtime.Exception">Thrown eFileAccessErr where the file of the settings cannot be written.</exception>
         void WriteProperty(string name, object value);
 
         /// <summary>Lets go of the section.</summary>
@@ -97,15 +98,28 @@ namespace OpenCAD2D.ApplicationServices
             var named = (ConfigurationSectionNameAttribute)
                 Attribute.GetCustomAttribute(type, typeof(ConfigurationSectionNameAttribute));
             var section = new ConfigurationSection(new[] { "DialogSections", named?.Name ?? type.Name });
-            ToolSettings.Make(section.Path);
+            MakeIfItCan(section.Path);
             return section;
         }
 
         private static IConfigurationSection Open(string root)
         {
             var section = new ConfigurationSection(new[] { root });
-            ToolSettings.Make(section.Path);
+            MakeIfItCan(section.Path);
             return section;
+        }
+
+        // A section opens in a file that cannot be written, to be read; a write to it says why it fails.
+        private static void MakeIfItCan(string[] path)
+        {
+            try
+            {
+                ToolSettings.Make(path);
+            }
+            catch (Runtime.Exception refused) when (refused.ErrorStatus == ErrorStatus.FileAccessErr)
+            {
+                GeometryHelper.GeometryHelperLog.Warn("OpenCAD2D.Mgd: a section of settings was not made.", refused);
+            }
         }
 
         private sealed class ConfigurationSection : IConfigurationSection

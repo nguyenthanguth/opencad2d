@@ -128,6 +128,12 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            // The tool closed it itself as it was asked.
+            if (file.Document == null)
+            {
+                return true;
+            }
+
             KnownFile shown = _current;
 
             if (file == _current)
@@ -378,11 +384,14 @@ namespace OpenCAD2D.Wpf
 
             foreach (KnownFile file in open)
             {
-                if (CadCodeHost.DocumentClosing?.Invoke(file.Document) == false)
+                if (file.Document != null && CadCodeHost.DocumentClosing?.Invoke(file.Document) == false)
                 {
                     return false;
                 }
             }
+
+            // Those a tool closed itself as it was asked have nothing left to save or let go.
+            open.RemoveAll(f => f.Document == null);
 
             KnownFile shown = _current;
 

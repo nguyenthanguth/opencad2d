@@ -119,7 +119,8 @@ the name of its colour book (there are no colour books to choose from). `Applica
 windows (where a program drives the app, or there is no window, it says so), reads and sets the system variables in the
 types AutoCAD 2021 gives (`LUPREC` a `short`, `MATCHMODE` an `int`), and raises its events; `DocumentCollection` opens,
 makes, shows and closes drawings, `Document` has the command, LISP and close events, and a tool keeps its settings in
-`%AppData%\OpenCAD2D\ToolSettings.json`. More is to come; the files of
+`%AppData%\OpenCAD2D\ToolSettings.json`. In `SystemVariableChanging` the tool reads the value the variable had, and
+`Application.Quit` waits until the command has ended. More is to come; the files of
 `src/OpenCAD2D.Mgd/Differences` list what is not there.
 **FIXED.** Arc length dimensions whose ends stand at different distances from the centre (after STRETCH or a grip) turn
 their words with the bisector of the ends, and count the third and two thirds of their arc point by where the extension

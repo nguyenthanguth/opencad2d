@@ -141,6 +141,7 @@ namespace OpenCAD2D.ApplicationServices
                 return;
             }
 
+            RefuseFromItsCommandLine(doc);
             doc.Database.SaveAs(Path.GetFullPath(fileName), DwgVersion.Current);
             doc.CloseAndDiscard();
         }
@@ -161,6 +162,18 @@ namespace OpenCAD2D.ApplicationServices
             }
         }
 
+        // What the command line does goes on after its handlers return: the drawing is not closed under it.
+        private static void RefuseFromItsCommandLine(Document doc)
+        {
+            if (doc.IsTelling)
+            {
+                throw new Runtime.Exception(
+                    ErrorStatus.InvalidContext,
+                    "A handler of a command or of AutoLISP cannot close the drawing it runs in."
+                );
+            }
+        }
+
         private static void Close(Document doc, Action<CadDocuments, CadDocument> close)
         {
             if (doc == null)
@@ -168,6 +181,7 @@ namespace OpenCAD2D.ApplicationServices
                 throw new ArgumentNullException(nameof(doc));
             }
 
+            RefuseFromItsCommandLine(doc);
             CadDocuments documents = doc.Session.Documents;
             Refusable(() =>
             {

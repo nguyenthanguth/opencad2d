@@ -207,7 +207,9 @@ namespace OpenCAD2D.ApplicationServices
         /// <param name="callback">The code.</param>
         /// <param name="data">What it is given.</param>
         /// <returns>What is awaited.</returns>
-        /// <exception cref="Runtime.Exception">Thrown eInvalidContext inside a command, eNoDocument with no drawing open.</exception>
+        /// <exception cref="Runtime.Exception">
+        /// Thrown eInvalidContext inside a command or a handler of its events or of AutoLISP's, eNoDocument with no drawing open.
+        /// </exception>
         public ExecutionResult ExecuteInCommandContextAsync(Func<object, Task> callback, object data)
         {
             if (callback == null)
@@ -218,7 +220,7 @@ namespace OpenCAD2D.ApplicationServices
             CadCommandSession session = HostApplicationServices.Here()
                 ?? throw new Runtime.Exception(ErrorStatus.NoDocument);
 
-            if (CadCodeRun.Current != null || session.IsRunning)
+            if (CadCodeRun.Current != null || session.IsRunning || session.IsLispWaiting || Of(session).IsTelling)
             {
                 throw new Runtime.Exception(
                     ErrorStatus.InvalidContext,
@@ -228,13 +230,22 @@ namespace OpenCAD2D.ApplicationServices
 
             var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var command = new CadCommand("EXECUTEINCOMMANDCONTEXT", context =>
-                CadCodeRun.Body(context, () => ToolRun.Run(() => Start(callback, data, done)))
+                CadCodeRun.Body(context, () => ToolRun.Run(() => Start(session, callback, data, done)))
             );
             session.Start(command);
             return new ExecutionResult(done.Task);
         }
 
-        private static void Start(Func<object, Task> callback, object data, TaskCompletionSource<bool> done)
+        // What the code throws is kept for who awaits, and said: most who call do not.
+        private static void Say(CadCommandSession session, Exception exception) =>
+            session.WriteCode("\n; error: " + exception.Message + "\n");
+
+        private static void Start(
+            CadCommandSession session,
+            Func<object, Task> callback,
+            object data,
+            TaskCompletionSource<bool> done
+        )
         {
             Task task;
 
@@ -244,6 +255,7 @@ namespace OpenCAD2D.ApplicationServices
             }
             catch (Exception exception)
             {
+                Say(session, exception);
                 done.SetException(exception);
                 return;
             }
@@ -256,6 +268,11 @@ namespace OpenCAD2D.ApplicationServices
                 ICadCodeWait wait = loop.BeginWait();
                 task.ContinueWith(_ => loop.Post(wait.End), TaskScheduler.Default);
                 wait.Wait();
+            }
+
+            if (task.IsFaulted)
+            {
+                Say(session, task.Exception.InnerException);
             }
 
             task.ContinueWith(

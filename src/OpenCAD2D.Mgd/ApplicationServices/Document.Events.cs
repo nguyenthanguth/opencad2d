@@ -22,6 +22,26 @@ namespace OpenCAD2D.ApplicationServices
         // While CommandWillStart runs no command is in progress yet, as in AutoCAD 2021.
         private int _starting;
 
+        // How many events of the command line are being told: a command started from one would take the place of the command
+        // that is starting.
+        private int _telling;
+
+        internal bool IsTelling => _telling > 0;
+
+        private void Tell(EventList list, Action<Delegate> call)
+        {
+            _telling++;
+
+            try
+            {
+                list.Invoke(call);
+            }
+            finally
+            {
+                _telling--;
+            }
+        }
+
         // The command line's own events are heard from the first handler a tool adds: a drawing nobody listens to costs nothing.
         private void Hook()
         {
@@ -48,15 +68,15 @@ namespace OpenCAD2D.ApplicationServices
             Session.CommandCancelled += (s, e) => Command(_commandCancelled, e.GlobalCommandName);
             Session.CommandFailed += (s, e) => Command(_commandFailed, e.GlobalCommandName);
             Session.UnknownCommand += (s, e) =>
-                _unknownCommand.Invoke(h =>
+                Tell(_unknownCommand, h =>
                     ((UnknownCommandEventHandler)h)(this, new UnknownCommandEventArgs(e.GlobalCommandName))
                 );
             Session.LispWillStart += (s, e) =>
-                _lispWillStart.Invoke(h =>
+                Tell(_lispWillStart, h =>
                     ((LispWillStartEventHandler)h)(this, new LispWillStartEventArgs(e.FirstLine))
                 );
-            Session.LispEnded += (s, e) => _lispEnded.Invoke(h => ((EventHandler)h)(this, EventArgs.Empty));
-            Session.LispCancelled += (s, e) => _lispCancelled.Invoke(h => ((EventHandler)h)(this, EventArgs.Empty));
+            Session.LispEnded += (s, e) => Tell(_lispEnded, h => ((EventHandler)h)(this, EventArgs.Empty));
+            Session.LispCancelled += (s, e) => Tell(_lispCancelled, h => ((EventHandler)h)(this, EventArgs.Empty));
             // The objects a command chooses for itself are no selection of the user's.
             Session.Document.Selection.Changed += (s, e) =>
             {
@@ -80,7 +100,7 @@ namespace OpenCAD2D.ApplicationServices
                 name = "SETVAR";
             }
 
-            list.Invoke(h => ((CommandEventHandler)h)(this, new CommandEventArgs(name)));
+            Tell(list, h => ((CommandEventHandler)h)(this, new CommandEventArgs(name)));
         }
 
         private void Add(EventList list, Delegate handler)

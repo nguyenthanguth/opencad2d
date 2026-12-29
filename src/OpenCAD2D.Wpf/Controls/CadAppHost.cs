@@ -364,7 +364,25 @@ namespace OpenCAD2D.Wpf
                 CadCodeHost.ActiveSession = () => model.Session;
                 CadCodeHost.Documents = () => model.PluginDocuments;
                 CadCodeHost.MainWindow = new WindowInteropHelper(window).EnsureHandle();
-                CadCodeHost.Quit = () => ui.BeginInvoke(DispatcherPriority.Background, new Action(window.Close));
+                bool quitting = false;
+                CadCodeHost.Quit = () =>
+                {
+                    if (quitting)
+                    {
+                        return;
+                    }
+
+                    quitting = true;
+                    QuitLater(
+                        ui,
+                        () => model.Session?.IsRunning == true || model.Session?.IsLispWaiting == true,
+                        () =>
+                        {
+                            quitting = false;
+                            window.Close();
+                        }
+                    );
+                };
                 CadCodeHost.RecentFiles = () => model.Settings.RecentFiles.Select(f => f.Path).ToList();
 
                 // The command plugins: those of the Plugins folder beside the app and of the startup list loaded now, each result a line of the command line.
@@ -482,6 +500,33 @@ namespace OpenCAD2D.Wpf
                 model?.FlushSettings();
             }
         }
+
+        /// <summary>
+        /// Closes the app for a tool that asks it (Application.Quit), once its command has ended and no dialog is up: looked at
+        /// every tenth of a second, as a command waits for its answers in a loop that runs what is posted.
+        /// </summary>
+        /// <param name="ui">The window's dispatcher.</param>
+        /// <param name="busy">Whether a command or an expression of AutoLISP runs.</param>
+        /// <param name="close">Closes the window.</param>
+        internal static void QuitLater(Dispatcher ui, Func<bool> busy, Action close) =>
+            ui.BeginInvoke(
+                new Action(() =>
+                {
+                    var timer = new DispatcherTimer(DispatcherPriority.Background, ui)
+                    {
+                        Interval = TimeSpan.FromMilliseconds(100),
+                    };
+                    timer.Tick += (s, e) =>
+                    {
+                        if (!busy() && !ComponentDispatcher.IsThreadModal)
+                        {
+                            timer.Stop();
+                            close();
+                        }
+                    };
+                    timer.Start();
+                })
+            );
 
         /// <summary>
         /// What the launch channel does with the path a later start hands over: on the window's thread, brings the window to

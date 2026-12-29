@@ -56,9 +56,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets or sets what is told before (true) and after (false) a system variable of any drawing changes, with its name. A
-        /// session watches its variables while this is set.
+        /// session watches its variables while this is set. Before a change it is also given the value the variable had, as
+        /// AutoLISP's getvar gives it, where the variable is written already when it is told (SETVAR, a name typed, a command,
+        /// a text); null where the variable still has its value.
         /// </summary>
-        internal static Action<CadCommandSession, string, bool> VariableTold { get; set; }
+        internal static Action<CadCommandSession, string, bool, object> VariableTold { get; set; }
 
         /// <summary>Gets or sets what is told of a plugin that ends, with its assemblies, so that nothing holds their handlers.</summary>
         internal static Action<IReadOnlyList<Assembly>> PluginEnded { get; set; }

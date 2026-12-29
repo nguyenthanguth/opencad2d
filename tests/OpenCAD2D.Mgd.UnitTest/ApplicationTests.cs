@@ -136,6 +136,55 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.Contains(Session.History, line => line.Contains("error in event handler: boom"));
         }
 
+        [Theory]
+        [InlineData("LINE|0,0|5,5|")]
+        [InlineData("(command \"_.LINE\" \"0,0\" \"5,5\" \"\")")]
+        public void A_handler_of_a_command_starts_no_command_and_the_command_goes_on(string typed)
+        {
+            var told = new List<string>();
+            Document doc = Doc;
+            CommandEventHandler starts = (s, e) =>
+            {
+                var refused = Assert.Throws<Runtime.Exception>(() =>
+                    Application.DocumentManager.ExecuteInCommandContextAsync(_ => Task.CompletedTask, null)
+                );
+                told.Add(e.GlobalCommandName + " " + refused.ErrorStatus);
+                Application.SetSystemVariable("USERI1", (short)1);
+            };
+            doc.CommandWillStart += starts;
+            doc.CommandEnded += starts;
+
+            foreach (string word in typed.Split('|'))
+            {
+                Session.Feed(word);
+            }
+
+            Assert.Equal(new[] { "LINE InvalidContext", "LINE InvalidContext" }, told);
+            Assert.Single(Entities());
+        }
+
+        [Fact]
+        public void A_handler_of_a_drawings_command_line_does_not_close_that_drawing()
+        {
+            DocumentCollection manager = Application.DocumentManager;
+            Document first = Doc;
+            Document other = manager.Add(string.Empty);
+            manager.MdiActiveDocument = first;
+            var told = new List<string>();
+            first.LispWillStart += (s, e) =>
+            {
+                var refused = Assert.Throws<Runtime.Exception>(first.CloseAndDiscard);
+                told.Add(refused.ErrorStatus.ToString());
+                other.CloseAndDiscard();
+                told.Add("other closed");
+            };
+
+            Session.Feed("(car '(1))");
+
+            Assert.Equal(new[] { "InvalidContext", "other closed" }, told);
+            Assert.Single(manager.Cast<Document>());
+        }
+
         [Fact]
         public void A_handler_that_takes_others_away_as_it_runs_lets_them_run_once_more()
         {
@@ -311,6 +360,25 @@ namespace OpenCAD2D.Mgd.UnitTest
             {
                 File.Delete(file);
             }
+        }
+
+        [Fact]
+        public void What_code_run_from_outside_throws_is_said_and_it_waits_for_no_line_of_AutoLISP()
+        {
+            DocumentCollection.ExecutionResult result = Application.DocumentManager.ExecuteInCommandContextAsync(
+                _ => throw new InvalidOperationException("outside boom"),
+                null
+            );
+
+            Assert.Throws<InvalidOperationException>(result.GetResult);
+            Assert.Contains(Session.History, line => line.Contains("; error: outside boom"));
+
+            Session.Feed("(getpoint)");
+            var refused = Assert.Throws<Runtime.Exception>(() =>
+                Application.DocumentManager.ExecuteInCommandContextAsync(_ => Task.CompletedTask, null)
+            );
+            Assert.Equal(ErrorStatus.InvalidContext, refused.ErrorStatus);
+            Session.Escape();
         }
 
         [Fact]

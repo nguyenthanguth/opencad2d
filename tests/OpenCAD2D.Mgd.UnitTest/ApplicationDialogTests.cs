@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading;
 using OpenCAD2D.ApplicationServices;
 using OpenCAD2D.DatabaseServices;
+using OpenCAD2D.Hosting;
 using Xunit;
 using Application = OpenCAD2D.ApplicationServices.Application;
 using ErrorStatus = OpenCAD2D.Runtime.ErrorStatus;
@@ -51,6 +54,8 @@ namespace OpenCAD2D.Mgd.UnitTest
             base.Dispose();
         }
 
+        private string SettingsFile => Path.Combine(_folder, "ToolSettings.json");
+
         private static Forms.Form NewForm(string title) =>
             new()
             {
@@ -82,6 +87,17 @@ namespace OpenCAD2D.Mgd.UnitTest
                 return true;
             });
             Assert.Equal(Forms.DialogResult.OK, Application.ShowModalDialog(form));
+
+            // A tool's command a program runs, on a thread of its own: the program is told in words.
+            Session.Registry.Add(
+                new CadCommand("ASKS", context => CadCodeRun.Body(context, () => Application.ShowModalDialog(form)))
+            );
+            Session.FeedForProgram(() =>
+            {
+                Session.Start("ASKS");
+                return true;
+            });
+            Assert.Contains(Session.History, line => line.Contains("needs the window of OpenCAD2D"));
 
             Assert.StartsWith("modal b owner 1234", Assert.Single(_shown));
         }
@@ -189,6 +205,158 @@ namespace OpenCAD2D.Mgd.UnitTest
 
             Assert.False(global.Contains("x"));
             Assert.Equal("{ not json", File.ReadAllText(Path.Combine(_folder, "ToolSettings.json.bad")));
+        }
+
+        [Fact]
+        public void A_dialog_that_fails_as_it_opens_keeps_no_place_and_still_leaves_modal()
+        {
+            CadCodeHost.MainWindow = new IntPtr(1234);
+            var told = new List<string>();
+            EventHandler leave = (s, e) => told.Add("leave");
+            ApplicationServices.Core.Application.LeaveModal += leave;
+            Dialogs.ShowForm = (form, owner) => throw new InvalidOperationException("boom");
+
+            try
+            {
+                using Forms.Form form = NewForm("e");
+                var thrown = Assert.Throws<InvalidOperationException>(() => Application.ShowModalDialog(form));
+                Assert.Equal("boom", thrown.Message);
+            }
+            finally
+            {
+                ApplicationServices.Core.Application.LeaveModal -= leave;
+            }
+
+            Assert.Equal(new[] { "leave" }, told);
+            Assert.False(File.Exists(SettingsFile));
+        }
+
+        [Fact]
+        public void A_window_of_another_thread_owns_no_dialog()
+        {
+            using var made = new ManualResetEventSlim();
+            using var done = new ManualResetEventSlim();
+            IntPtr handle = IntPtr.Zero;
+            var other = new Thread(() =>
+            {
+                // A handle alone: nothing is shown.
+                using var window = new Forms.Form();
+                handle = window.Handle;
+                made.Set();
+                done.Wait();
+            });
+            other.SetApartmentState(ApartmentState.STA);
+            other.Start();
+            made.Wait();
+
+            try
+            {
+                CadCodeHost.MainWindow = handle;
+                using Forms.Form form = NewForm("f");
+                Application.ShowModalDialog(form);
+                Application.ShowModelessDialog(form);
+            }
+            finally
+            {
+                done.Set();
+                other.Join();
+            }
+
+            Assert.StartsWith("modal f owner  at", _shown[0]);
+            Assert.Equal("modeless f owner ", _shown[1]);
+        }
+
+        [Fact]
+        public void A_dialog_of_a_command_on_its_own_thread_keeps_the_owner_the_tool_gives()
+        {
+            CadCodeHost.MainWindow = new IntPtr(1234);
+            using Forms.Form form = NewForm("g");
+
+            Session.Start(new CadCommand("TOOL", context => CadCodeRun.Body(context, () =>
+                    {
+                        Application.ShowModalDialog(new IntPtr(77), form);
+                        Application.ShowModalDialog(form);
+                    })));
+
+            Assert.StartsWith("modal g owner 77 at", _shown[0]);
+            Assert.StartsWith("modal g owner  at", _shown[1]);
+        }
+
+        [Fact]
+        public void The_place_of_a_modeless_dialog_still_open_is_kept_as_the_app_ends()
+        {
+            MgdHost.Register();
+            CadCodeHost.MainWindow = new IntPtr(1234);
+            using Forms.Form form = NewForm("h");
+            form.Location = new System.Drawing.Point(61, 72);
+            Application.ShowModelessDialog(form);
+
+            CadCodeHost.Quitting(true);
+
+            Assert.Contains("61,72,300,200", File.ReadAllText(SettingsFile));
+        }
+
+        [Theory]
+        [InlineData("{\"Sections\":null}")]
+        [InlineData("{\"Sections\":{\"Global\":null}}")]
+        [InlineData("{\"Sections\":{\"Global\":{\"Values\":{\"x\":5}}}}")]
+        [InlineData("{\"Sections\":{\"Global\":{\"Values\":null,\"Sections\":null}}}")]
+        public void Settings_of_another_shape_are_read_as_none(string json)
+        {
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(SettingsFile, json);
+
+            using IConfigurationSection global =
+                ApplicationServices.Core.Application.UserConfigurationManager.OpenGlobalSection();
+
+            Assert.Equal("none", global.ReadProperty("x", "none"));
+            global.WriteProperty("y", 1);
+            Assert.Equal(1, global.ReadProperty("y", 0));
+            Assert.Equal(json, File.ReadAllText(SettingsFile + ".bad"));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Settings_that_cannot_be_written_lose_nothing_and_stop_no_dialog(bool readOnly)
+        {
+            CadCodeHost.MainWindow = new IntPtr(1234);
+            UserConfigurationManager manager = ApplicationServices.Core.Application.UserConfigurationManager;
+            manager.OpenGlobalSection().WriteProperty("kept", "yes");
+            byte[] before = File.ReadAllBytes(SettingsFile);
+            var told = new List<string>();
+            EventHandler leave = (s, e) => told.Add("leave");
+            ApplicationServices.Core.Application.LeaveModal += leave;
+            FileStream held = null;
+
+            if (readOnly)
+            {
+                File.SetAttributes(SettingsFile, FileAttributes.ReadOnly);
+            }
+            else
+            {
+                held = new FileStream(SettingsFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            }
+
+            try
+            {
+                using Forms.Form form = NewForm("i");
+                Assert.Equal(Forms.DialogResult.OK, Application.ShowModalDialog(form));
+                Assert.Equal(new[] { "leave" }, told);
+                IConfigurationSection global = manager.OpenGlobalSection();
+                Assert.Equal(readOnly ? "yes" : "none", global.ReadProperty("kept", "none"));
+                var refused = Assert.Throws<Runtime.Exception>(() => global.WriteProperty("more", 1));
+                Assert.Equal(ErrorStatus.FileAccessErr, refused.ErrorStatus);
+            }
+            finally
+            {
+                ApplicationServices.Core.Application.LeaveModal -= leave;
+                held?.Dispose();
+                File.SetAttributes(SettingsFile, FileAttributes.Normal);
+            }
+
+            Assert.Equal(before, File.ReadAllBytes(SettingsFile));
+            Assert.Equal(new[] { "ToolSettings.json" }, Directory.GetFiles(_folder).Select(Path.GetFileName));
         }
 
         [Fact]
