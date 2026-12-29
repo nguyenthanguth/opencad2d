@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using OpenCAD2D.DatabaseServices;
 using OpenCAD2D.EditorInput;
 using OpenCAD2D.Runtime;
 
@@ -89,7 +90,9 @@ namespace OpenCAD2D.ApplicationServices
         public DocumentLockMode LockMode(bool bIncludeMyLocks) =>
             !bIncludeMyLocks ? DocumentLockMode.NotLocked
             : _locks.Count > 0 ? _locks[_locks.Count - 1].Mode
-            : Session.IsRunning ? DocumentLockMode.Write
+            : Session.IsRunning
+                ? CadCodeRun.Current?.Session == Session && ToolRun.Current?.Lock is DocumentLockMode mode ? mode
+                    : DocumentLockMode.Write
             : DocumentLockMode.NotLocked;
 
         private DocumentLock Lock(DocumentLockMode mode)

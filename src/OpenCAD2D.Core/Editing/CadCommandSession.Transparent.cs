@@ -156,11 +156,12 @@ namespace OpenCAD2D
 
             // The _ and . that menus and routines put in front of the name (<c>'_.ZOOM</c>) are taken off, as for any typed name.
             string named = StripPrefixes(typed.Substring(1), out bool forceBuiltIn);
-            CadCommand command = Registry.Find(named);
+            CadCommand command = CommandNamed(named, forceBuiltIn);
 
-            if (command != null && !forceBuiltIn && IsUndefined(command.Name))
+            if (command == null && Registry.FindByName(named) == null)
             {
-                command = null;
+                CadCommand byAlias = Registry.Find(named);
+                command = byAlias != null && (forceBuiltIn || !Hides(byAlias)) ? byAlias : null;
             }
 
             // A variable's name is a transparent command of its own: it asks its new value, in SETVAR's words.

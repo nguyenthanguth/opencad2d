@@ -25,7 +25,15 @@ namespace OpenCAD2D.DatabaseServices
         private void Variable(Action write)
         {
             RefuseIfOver();
-            Setting(() => Refusals.Run(write));
+
+            if (_document == null)
+            {
+                Setting(() => Refusals.Run(write));
+                return;
+            }
+
+            // What a tool writes to the drawing itself is what getvar reads from then on.
+            _document.KeptReals.Writing(_document, () => Setting(() => Refusals.Run(write)));
         }
 
         private ObjectId Id(DxfDBObject found) => IsEmpty ? ObjectId.Null : IdOf(found);

@@ -564,20 +564,20 @@ namespace OpenCAD2D
 
             if (records.Count > 0)
             {
-                c.Apply(records, s =>
-                {
-                    s.Database.Lunits = request.LengthUnits;
-                    s.Database.Luprec = request.LengthPrecision;
-                    s.Database.Aunits = request.AngleUnits;
-                    s.Database.Auprec = request.AnglePrecision;
-                    s.Database.Angbase = request.BaseAngle;
-                    s.Database.Angdir = request.Clockwise;
-
-                    if (s.Database.Insunits != request.InsertionUnits)
+                c.Document.KeptReals.Writing(c.Document, () => c.Apply(records, s =>
                     {
-                        SetInsunits(s.Database, request.InsertionUnits);
-                    }
-                });
+                        s.Database.Lunits = request.LengthUnits;
+                        s.Database.Luprec = request.LengthPrecision;
+                        s.Database.Aunits = request.AngleUnits;
+                        s.Database.Auprec = request.AnglePrecision;
+                        s.Database.Angbase = request.BaseAngle;
+                        s.Database.Angdir = request.Clockwise;
+
+                        if (s.Database.Insunits != request.InsertionUnits)
+                        {
+                            SetInsunits(s.Database, request.InsertionUnits);
+                        }
+                    }));
             }
         }
 
@@ -764,15 +764,15 @@ namespace OpenCAD2D
 
             if (records.Count > 0)
             {
-                c.Apply(records, s =>
-                {
-                    s.Database.Lunits = lunits;
-                    s.Database.Luprec = luprec;
-                    s.Database.Aunits = aunits;
-                    s.Database.Auprec = auprec;
-                    s.Database.Angbase = angbase;
-                    s.Database.Angdir = angdir;
-                });
+                c.Document.KeptReals.Writing(c.Document, () => c.Apply(records, s =>
+                    {
+                        s.Database.Lunits = lunits;
+                        s.Database.Luprec = luprec;
+                        s.Database.Aunits = aunits;
+                        s.Database.Auprec = auprec;
+                        s.Database.Angbase = angbase;
+                        s.Database.Angdir = angdir;
+                    }));
             }
         }
 
@@ -895,6 +895,7 @@ namespace OpenCAD2D
 
             if (color.Equals(old))
             {
+                c.Session.IsVariableGiven = true;
                 return null;
             }
 
@@ -1100,7 +1101,7 @@ namespace OpenCAD2D
             }
 
             string stripped = CadCommandSession.StripPrefixes(typed, out _);
-            CadCommand command = c.Session.Registry.FindByName(stripped);
+            CadCommand command = c.Session.Registry.FindByName(stripped) ?? c.Session.Registry.FindGrouped(stripped);
             CadSystemVariable variable = command == null ? c.Session.Registry.FindVariableByName(stripped) : null;
 
             if (command == null && variable == null)

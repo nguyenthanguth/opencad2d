@@ -319,7 +319,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheSetvarCommand_RaisesBothEventsOnceTheValueIsWrittenAndNothingForTheSameValue()
+        public void TheSetvarCommand_RaisesBothEventsOnceTheValueIsWritten_ForTheSameValueToo()
         {
             CadCommandSession session = Session(Blank());
             var seen = new List<string>();
@@ -340,6 +340,8 @@ namespace OpenCAD2D.UnitTest
                     "Changing:LTSCALE=2",
                     "CommandEnded:SETVAR",
                     "CommandWillStart:SETVAR",
+                    // AutoCAD 2021 (C63): SETVAR to the value the variable has raises both events.
+                    "Changing:LTSCALE=2",
                     "CommandEnded:SETVAR",
                 },
                 seen
