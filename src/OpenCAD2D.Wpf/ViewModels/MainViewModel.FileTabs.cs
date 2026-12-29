@@ -82,7 +82,7 @@ namespace OpenCAD2D.Wpf
         /// <param name="tab">The tab.</param>
         public void ActivateTab(FileTabViewModel tab)
         {
-            if (tab == null)
+            if (tab == null || PluginDocuments.IsActivationLocked)
             {
                 return;
             }

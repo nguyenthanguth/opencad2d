@@ -115,7 +115,12 @@ AutoCAD's words (`eInvalidInput`), `RXObject` and `RXClass` with the class dicti
 classes has their commands alone; a LISP function is not called yet), and `Converter`, which writes 15.5 in architectural
 units as `1'-3 1/2"`. `Colors` has `Color`, `EntityColor`, `Transparency`, their lists and `ColorConverter`; entities,
 layers and `Database.Cecolor` and `Cetransparency` take them as AutoCAD 2021 does, and a colour read from a drawing keeps
-the name of its colour book (there are no colour books to choose from). More is to come; the files of
+the name of its colour book (there are no colour books to choose from). `Application` shows a tool's forms and WPF
+windows (where a program drives the app, or there is no window, it says so), reads and sets the system variables in the
+types AutoCAD 2021 gives (`LUPREC` a `short`, `MATCHMODE` an `int`), and raises its events; `DocumentCollection` opens,
+makes, shows and closes drawings, `Document` has the command, LISP and close events, and a tool keeps its settings in
+`%AppData%\OpenCAD2D\ToolSettings.json`. In `SystemVariableChanging` the tool reads the value the variable had, and
+`Application.Quit` waits until the command has ended. More is to come; the files of
 `src/OpenCAD2D.Mgd/Differences` list what is not there.
 **FIXED.** Arc length dimensions whose ends stand at different distances from the centre (after STRETCH or a grip) turn
 their words with the bisector of the ends, and count the third and two thirds of their arc point by where the extension

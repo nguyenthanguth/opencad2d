@@ -1370,11 +1370,12 @@ namespace OpenCAD2D
                 while (true)
                 {
                     string was = GetEditText(c.Session, GetValue(c.Session));
+                    object had = CadCodeHost.VariableTold == null ? null : ValueForLisp(c.Session);
                     bool more = asking.MoveNext();
 
                     if (!string.Equals(GetEditText(c.Session, GetValue(c.Session)), was, StringComparison.Ordinal))
                     {
-                        c.Session.RaiseSysVarChanging(Name);
+                        c.Session.RaiseSysVarChanging(Name, had);
                         c.Session.RaiseSysVarChanged(Name);
                     }
 

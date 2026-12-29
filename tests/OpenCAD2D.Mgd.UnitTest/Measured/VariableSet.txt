@@ -1,0 +1,118 @@
+set a LTSCALE Double 2.5 = String ok
+now LTSCALE = Double 2.5
+set a LTSCALE Int32 3 = String ok
+now LTSCALE = Double 3
+set a LTSCALE Int16 4 = String ok
+now LTSCALE = Double 4
+set a LTSCALE Int64 5 !Exception:InvalidInput
+now LTSCALE = Double 4
+set a LTSCALE Single 6 !ArgumentException Value does not fall within the expected range.
+now LTSCALE = Double 4
+set a LTSCALE String 7 !Exception:InvalidInput
+now LTSCALE = Double 4
+set a LTSCALE Double -1 !Exception:InvalidInput
+now LTSCALE = Double 4
+set a LTSCALE Double 0 !Exception:InvalidInput
+now LTSCALE = Double 4
+set a LTSCALE null !ArgumentNullException Value cannot be null.
+now LTSCALE = Double 4
+set a LTSCALE Boolean True !Exception:InvalidInput
+now LTSCALE = Double 4
+set a LTSCALE Decimal 2.5 !ArgumentException Value does not fall within the expected range.
+now LTSCALE = Double 4
+set b LUPREC Int16 3 = String ok
+now LUPREC = Int16 3
+set b LUPREC Int32 5 = String ok
+now LUPREC = Int16 5
+set b LUPREC Double 2 = String ok
+now LUPREC = Int16 2
+set b LUPREC Double 2.5 !Exception:InvalidInput
+now LUPREC = Int16 2
+set b LUPREC Int64 6 !Exception:InvalidInput
+now LUPREC = Int16 2
+set b LUPREC String 4 !Exception:InvalidInput
+now LUPREC = Int16 2
+set b LUPREC Int16 9 !Exception:InvalidInput
+now LUPREC = Int16 2
+set b LUPREC Int16 -1 !Exception:InvalidInput
+now LUPREC = Int16 2
+set b LUPREC Boolean True !Exception:InvalidInput
+now LUPREC = Int16 2
+set b LUPREC Byte 2 !ArgumentException Value does not fall within the expected range.
+now LUPREC = Int16 2
+set b USERI1 Int16 7 = String ok
+now USERI1 = Int16 7
+set b USERI1 Int32 8 = String ok
+now USERI1 = Int16 8
+set b USERI1 Int32 70000 = String ok
+now USERI1 = Int16 4464
+set b USERI1 Int32 -32769 = String ok
+now USERI1 = Int16 32767
+set c CLAYER String 0 = String ok
+now CLAYER = String 0
+set c CLAYER String NoSuch !Exception:InvalidInput
+now CLAYER = String 0
+set c CLAYER Int32 0 !Exception:InvalidInput
+now CLAYER = String 0
+set c CECOLOR String 1 = String ok
+now CECOLOR = String 1
+set c CECOLOR String red = String ok
+now CECOLOR = String 1
+set c CECOLOR String bogus !Exception:InvalidInput
+now CECOLOR = String 1
+set c CECOLOR Int32 1 !Exception:InvalidInput
+now CECOLOR = String 1
+set c USERS1 String hello = String ok
+now USERS1 = String hello
+set c USERS1 String  = String ok
+now USERS1 = String
+set c USERS1 null !ArgumentNullException Value cannot be null.
+now USERS1 = String
+set c USERS1 Int32 5 !Exception:InvalidInput
+now USERS1 = String
+set c TEXTSTYLE String NoSuch !Exception:InvalidInput
+now TEXTSTYLE = String Standard
+set c CELTYPE String continuous = String ok
+now CELTYPE = String Continuous
+set d INSBASE Point3d (1,2,3) = String ok
+now INSBASE = Point3d (1,2,3)
+set d INSBASE Point2d (4,5) = String ok
+now INSBASE = Point3d (4,5,0)
+set d INSBASE Double[] System.Double[] !ArgumentException Value does not fall within the expected range.
+now INSBASE = Point3d (4,5,0)
+set d INSBASE String 1,2 !Exception:InvalidInput
+now INSBASE = Point3d (4,5,0)
+set d INSBASE Double 5 !Exception:InvalidInput
+now INSBASE = Point3d (4,5,0)
+set d LIMMIN Point2d (1,2) = String ok
+now LIMMIN = Point2d (1,2)
+set d LIMMIN Point3d (3,4,5) !Exception:InvalidInput
+now LIMMIN = Point2d (1,2)
+set d LIMMIN Double[] System.Double[] !ArgumentException Value does not fall within the expected range.
+now LIMMIN = Point2d (1,2)
+set e ACADVER String x !Exception:InvalidInput
+now ACADVER = String 24.0
+set e DWGNAME String x !Exception:InvalidInput
+now DWGNAME = String acad.dxf
+set e EXTMIN Point3d (0,0,0) !Exception:InvalidInput
+now EXTMIN = Point3d (1E+20,1E+20,1E+20)
+set e NOSUCHVAR Int32 1 !Exception:InvalidInput
+now NOSUCHVAR !Exception:InvalidInput
+set e  Int32 1 !Exception:InvalidInput
+now  !Exception:InvalidInput
+set e  Int32 1 !ArgumentNullException Value cannot be null.
+now  !Exception:InvalidInput
+set f userr1 Double 9.5 = String ok
+now userr1 = Double 9.5
+set f USERR1 Double NaN = String ok
+now USERR1 = Double NaN
+set f ANGBASE Double 1.5 = String ok
+now ANGBASE = Double 1.5
+set f TILEMODE Int16 1 = String ok
+now TILEMODE = Int16 1
+set f TEXTSIZE Double -1 = String ok
+now TEXTSIZE = Double 1
+set f DIMSCALE Double -1 !Exception:InvalidInput
+now DIMSCALE = Double 1
+set f PDMODE Int16 999 !Exception:InvalidInput
+now PDMODE = Int16 0

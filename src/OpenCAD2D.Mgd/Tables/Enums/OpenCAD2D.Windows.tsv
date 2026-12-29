@@ -3,7 +3,6 @@
 holder	ColorDialog	sealed class
 holder	OpenFileDialog	sealed class
 holder	SaveFileDialog	sealed class
-holder	Window	class
 enum	ColorDialog.ColorTabs	int	Flags	The tabs the color dialog shows.
 v	ACITab	1
 v	TrueColorTab	2

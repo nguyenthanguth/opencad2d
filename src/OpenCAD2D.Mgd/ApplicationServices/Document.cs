@@ -1,12 +1,21 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using OpenCAD2D.EditorInput;
+using OpenCAD2D.Runtime;
 
 namespace OpenCAD2D.ApplicationServices
 {
     /// <summary>One drawing open in the app.</summary>
-    public sealed partial class Document
+    public sealed partial class Document : DisposableWrapper
     {
+        // The locks a tool holds, the last one innermost.
+        private readonly List<DocumentLock> _locks = new List<DocumentLock>();
+
+        private Hashtable _userData;
+
         internal Document(CadCommandSession session)
+            : base(false)
         {
             Session = session;
             Editor = new Editor(this);
@@ -14,7 +23,9 @@ namespace OpenCAD2D.ApplicationServices
 
         internal CadCommandSession Session { get; }
 
-        /// <summary>Gets the full path of the drawing's file, or the name of a drawing with none, as Drawing1.dwg.</summary>
+        /// <summary>
+        /// Gets the full path of the drawing's file, or the name of a drawing with none, as Drawing1.dwg.
+        /// </summary>
         public string Name => Session.Document.FileName ?? "Drawing1.dwg";
 
         /// <summary>Gets the command line of the drawing: its questions and its messages.</summary>
@@ -26,12 +37,67 @@ namespace OpenCAD2D.ApplicationServices
         /// <summary>Gets the transactions of the drawing, the same stack as <see cref="Database"/>'s.</summary>
         public TransactionManager TransactionManager => (TransactionManager)Database.TransactionManager;
 
+        /// <summary>Gets the drawing itself, as <see cref="Database"/>.</summary>
+        /// <returns>The database.</returns>
+        public DatabaseServices.Database TryGetDatabase() => Database;
+
+        /// <summary>Gets what tools keep with the drawing while it is open, each under a key of its own.</summary>
+        public Hashtable UserData => _userData ?? (_userData = new Hashtable());
+
+        /// <summary>Gets whether the drawing has a file of its own.</summary>
+        public bool IsNamedDrawing => Session.Document.HasFile;
+
+        /// <summary>Gets whether the drawing is open read-only.</summary>
+        public bool IsReadOnly => Session.Document.IsReadOnly;
+
+        /// <summary>Gets whether the drawing is the one shown.</summary>
+        public bool IsActive => ReferenceEquals(Session.Documents?.Active, Session.Document);
+
+        /// <summary>Gets the name of the command running in the drawing; empty where none does.</summary>
+        public string CommandInProgress => _starting > 0 ? string.Empty : Session.Current?.Name ?? string.Empty;
+
+        /// <summary>Gets the drawing's window: its title is the drawing's name.</summary>
+        public Windows.Window Window => new Windows.DrawingWindow(this);
+
         /// <summary>
         /// Locks the drawing for a change made outside a command, until the value returned is disposed of. OpenCAD2D runs a
         /// tool on one thread at a time, so there is nothing to wait for.
         /// </summary>
         /// <returns>The lock.</returns>
-        public DocumentLock LockDocument() => new DocumentLock();
+        public DocumentLock LockDocument() => Lock(DocumentLockMode.Write);
+
+        /// <summary>Locks the drawing in a mode, as <see cref="LockDocument()"/> does.</summary>
+        /// <param name="lockMode">The mode <see cref="LockMode()"/> then says.</param>
+        /// <param name="globalCommandName">The command's name; not used.</param>
+        /// <param name="localCommandName">The command's local name; not used.</param>
+        /// <param name="promptIfFails">Not used: a lock never fails.</param>
+        /// <returns>The lock.</returns>
+        public DocumentLock LockDocument(
+            DocumentLockMode lockMode,
+            string globalCommandName,
+            string localCommandName,
+            bool promptIfFails
+        ) => Lock(lockMode);
+
+        /// <summary>Gets how the drawing is locked: by the innermost lock, else by the command running, else not.</summary>
+        /// <returns>The mode.</returns>
+        public DocumentLockMode LockMode() => LockMode(true);
+
+        /// <summary>Gets how the drawing is locked, with or without what the tool and its command hold.</summary>
+        /// <param name="bIncludeMyLocks">False leaves out the tool's: nothing else locks a drawing.</param>
+        /// <returns>The mode.</returns>
+        public DocumentLockMode LockMode(bool bIncludeMyLocks) =>
+            !bIncludeMyLocks ? DocumentLockMode.NotLocked
+            : _locks.Count > 0 ? _locks[_locks.Count - 1].Mode
+            : Session.IsRunning ? DocumentLockMode.Write
+            : DocumentLockMode.NotLocked;
+
+        private DocumentLock Lock(DocumentLockMode mode)
+        {
+            var held = new DocumentLock(_locks, mode);
+            _locks.Add(held);
+            return held;
+        }
 
         // What changes the drawing or the command line is done on the thread of the drawing (CadCodeRun.OnOwner).
         internal T OnOwner<T>(Func<T> work)

@@ -572,6 +572,14 @@ public sealed class OpenCAD2D.Runtime.LispFunctionAttribute : System.Attribute, 
 public enum OpenCAD2D.Runtime.ProfileCurveType : int
     LineSeg = 0
     Arc = 1
+public class OpenCAD2D.Runtime.ProgressMeter : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
+    protected virtual void Dispose(bool A_0)
+    public virtual void MeterProgress()
+    public ProgressMeter()
+    public virtual void SetLimit(int max)
+    public virtual void Start()
+    public virtual void Start(string displayString)
+    public virtual void Stop()
 public sealed class OpenCAD2D.Runtime.RXClass : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
     public string AppName { get; }
     public System.Version ClassVersion { get; }

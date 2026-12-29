@@ -1323,6 +1323,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            if (PluginDocuments.IsActivationLocked)
+            {
+                return;
+            }
+
             if (_files.TryGetValue(row.Path, out KnownFile known) && known.Document != null)
             {
                 Show(known);
