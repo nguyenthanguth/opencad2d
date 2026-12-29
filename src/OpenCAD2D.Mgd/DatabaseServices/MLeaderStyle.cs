@@ -339,26 +339,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             ArgumentNullException.ThrowIfNull(db);
 
-            // A drawing read from a file may have no dictionary of styles yet, which AutoCAD makes as it reads.
-            if (db.MLeaderStyleDictionaryId.IsNull)
-            {
-                using Transaction first = db.TransactionManager.StartOpenCloseTransaction();
-                var named = (DBDictionary)first.GetObject(db.NamedObjectsDictionaryId, OpenMode.ForWrite);
-                named.SetAt("ACAD_MLEADERSTYLE", new DBDictionary());
-                first.Commit();
-            }
-
-            using Transaction tr = db.TransactionManager.StartOpenCloseTransaction();
-            var styles = (DBDictionary)tr.GetObject(db.MLeaderStyleDictionaryId, OpenMode.ForWrite);
-
-            if (styles.Contains(styleName))
-            {
-                throw new Exception(ErrorStatus.DuplicateKey);
-            }
-
-            ObjectId id = styles.SetAt(styleName, this);
-            tr.Commit();
-            return id;
+            return db.PostStyle(() => db.MLeaderStyleDictionaryId, "ACAD_MLEADERSTYLE", this, styleName);
         }
 
         private static Scale3d Scaled(GeoVector3 scale) => new(scale.X, scale.Y, scale.Z);

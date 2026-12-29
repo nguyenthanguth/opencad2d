@@ -327,13 +327,18 @@ namespace OpenCAD2D
         /// <param name="reason">One of <see cref="CadFieldContexts"/>: why the fields are worked out.</param>
         /// <param name="variable">What a system variable holds as text, for the command line's session; null for none.</param>
         /// <param name="undo">Optional list receiving callbacks to restore each cell changed by this call to its prior value and format.</param>
+        /// <param name="tool">
+        /// True for a formula a tool wrote, worked out as AutoCAD 2021 works one out: one over a cell that holds 20.0 is a real
+        /// number, shown in the drawing's linear units (<c>21.0000</c>) where the cell has no format of its own.
+        /// </param>
         /// <returns>How many cells were changed.</returns>
         internal static int UpdateFields(
             CadDocument document,
             DxfTable table,
             int reason = CadFieldContexts.Demand,
             Func<string, string> variable = null,
-            IList<Action> undo = null
+            IList<Action> undo = null,
+            bool tool = false
         )
         {
             IReadOnlyList<DxfCellRange> cells = table.GetFieldCells();
@@ -358,7 +363,7 @@ namespace OpenCAD2D
                     int key = cell.TopRow * columns + cell.LeftColumn;
                     object result = circular.Contains(key)
                         ? CadTableFormula.Error
-                        : WorkOut(document, table, cell.TopRow, cell.LeftColumn, reason, variable);
+                        : WorkOut(document, table, cell.TopRow, cell.LeftColumn, reason, variable, tool);
 
                     if (result == null)
                     {
@@ -367,7 +372,8 @@ namespace OpenCAD2D
 
                     object now = table.GetValue(cell.TopRow, cell.LeftColumn, 0);
 
-                    if (!SameResult(now, result))
+                    // A tool's 21.0000 over 20.0 is not the 21 that an earlier source left.
+                    if (!SameResult(now, result) || tool && result is double != now is double && result is not string)
                     {
                         DxfDataType kind = table.DataType(cell.TopRow, cell.LeftColumn);
                         DxfUnitType unit = table.UnitType(cell.TopRow, cell.LeftColumn);
@@ -403,6 +409,15 @@ namespace OpenCAD2D
 
                         changed.Add(key);
                         again = true;
+                    }
+
+                    // A real number of a tool's formula with no format shows in the drawing's linear units, as AutoCAD 2021
+                    // gives it (%lu6). Asked whether or not the value changed: opening a drawing in the background may
+                    // have worked the formula out already.
+                    if (tool && result is double && string.IsNullOrEmpty(table.Format(cell.TopRow, cell.LeftColumn)))
+                    {
+                        table.SetFormat(cell.TopRow, cell.LeftColumn, "%lu6");
+                        changed.Add(key);
                     }
                 }
 
@@ -593,7 +608,8 @@ namespace OpenCAD2D
             int row,
             int column,
             int reason,
-            Func<string, string> variable
+            Func<string, string> variable,
+            bool tool
         )
         {
             string formula = table.GetFormula(row, column, 0);
@@ -608,7 +624,8 @@ namespace OpenCAD2D
                     table.NumRows,
                     table.NumColumns,
                     out double value,
-                    out bool whole
+                    out bool whole,
+                    tool ? (r, c) => IsRealNumber(table, r, c) : null
                 );
 
                 if (!ok)
@@ -655,6 +672,15 @@ namespace OpenCAD2D
                 return null;
             }
         }
+
+        // Whether a cell's number is a real one: a double, or words with a point or an exponent, such as "20.0".
+        private static bool IsRealNumber(DxfTable table, int row, int column) =>
+            table.GetValue(row, column, 0) switch
+            {
+                double => true,
+                string text => text.IndexOfAny(new[] { '.', 'e', 'E' }) >= 0,
+                _ => false,
+            };
 
         /// <summary>The number a cell holds: its value as a number, or its words where they read as one; null for a cell of words or of none, or a cell outside the table.</summary>
         private static double? NumberOf(DxfTable table, int row, int column)

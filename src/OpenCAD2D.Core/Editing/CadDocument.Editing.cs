@@ -378,7 +378,7 @@ namespace OpenCAD2D
                     record.Kind == CadEditRecordKind.SettingChanged ? 4
                     : record.AddsLayer ? 1
                     // A layer told to be as it is already (ON of one that is on) is no change.
-                    : record.OldValue == record.NewValue ? 0
+                    : record.ChangesNothing ? 0
                     : ChangesColorOrSight(record) ? 3
                     : 1;
             }
@@ -429,7 +429,7 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>Whether a list of records holds any record that modifies the drawing (anything other than an in-memory-only variable change).</summary>
+        /// <summary>Whether a list of records holds any record that modifies the drawing (anything other than an in-memory-only variable change or a layer told to be as it is).</summary>
         private static bool HasDrawingRecord(IReadOnlyList<CadEditRecord> records)
         {
             if (records == null)
@@ -439,7 +439,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < records.Count; i++)
             {
-                if (!records[i].InMemory || records[i].MarksModified)
+                if ((!records[i].InMemory || records[i].MarksModified) && !records[i].ChangesNothing)
                 {
                     return true;
                 }
@@ -570,6 +570,8 @@ namespace OpenCAD2D
             {
                 try
                 {
+                    // Nothing is solved in a preview, and the constraints of what it moves are not looked at.
+                    using IDisposable nodes = Database.KeepConstraintNodes();
                     apply(new CadEditScope(this, null));
                     return CadEditResult.Done(planned ?? Array.Empty<CadEditRecord>());
                 }
@@ -749,6 +751,9 @@ namespace OpenCAD2D
                     // The pictures the edit fills, of blocks made in code, are kept unplaced until something reads them: 100
                     // lines added one by one to a block are placed once. Ended with the try, before a failed edit is taken back.
                     using IDisposable together = Database.PlaceTogether();
+                    // The presenter solves the constraints itself, from where their nodes stood before the edit: TransformBy of the
+                    // library is not to take them along.
+                    using IDisposable nodes = Database.KeepConstraintNodes();
                     Dictionary<string, CadHatchAssociation.BlockBefore> insertBefore =
                         CadHatchAssociation.CaptureBlocks(this, planned);
                     HashSet<string> closedPolylinesBefore = CadHatchAssociation.CaptureClosedPolylines(this, planned);

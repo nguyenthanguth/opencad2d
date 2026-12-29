@@ -258,6 +258,7 @@ namespace OpenCAD2D
             var carrier = new CadCommand("ASK", c => Carry(prompt.ReturningOnEscape(), wait, c, got => answer = got))
             {
                 AsksOnly = true,
+                AsksForCode = true,
             };
             session.StartAsking(carrier);
             Loop(session, wait);

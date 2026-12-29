@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -245,6 +247,41 @@ namespace OpenCAD2D
             {
                 startFactor = 2.0 / 3.0;
                 endFactor = 2.0 / 3.0;
+            }
+        }
+
+        /// <summary>
+        /// Whether an object has left the world's XY plane: a point of it off the plane, or a circle, an arc, an ellipse, a
+        /// polyline or a text tilted. A line from (0, 0, 5) to (10, 0, 5) has; one turned about itself has not.
+        /// </summary>
+        internal static bool IsOffPlane(DxfEntity entity)
+        {
+            bool Off(double z) => Math.Abs(z) > Tolerance.Default.EqualPoint;
+            bool Tilted(GeoVector3 normal) =>
+                Math.Abs(normal.X) > Tolerance.Default.EqualVector
+                || Math.Abs(normal.Y) > Tolerance.Default.EqualVector;
+
+            switch (entity)
+            {
+                case DxfLine line:
+                    return Off(line.StartPoint.Z) || Off(line.EndPoint.Z);
+                case DxfCircle circle:
+                    return Tilted(circle.Normal) || Off(circle.Center.Z);
+                case DxfArc arc:
+                    return Tilted(arc.Normal) || Off(arc.Center.Z);
+                case DxfEllipse ellipse:
+                    return Tilted(ellipse.Normal) || Off(ellipse.Center.Z) || Off(ellipse.MajorAxis.Z);
+                case DxfPolyline polyline:
+                    return Tilted(polyline.Normal) || Off(polyline.Elevation);
+                case DxfDBText text:
+                    return Tilted(text.Normal) || Off(text.Position.Z);
+                case DxfMText mtext:
+                    return Tilted(mtext.Normal) || Off(mtext.Location.Z);
+                case DxfSpline spline:
+                    return !spline.IsNull
+                        && Enumerable.Range(0, spline.NumControlPoints).Any(i => Off(spline.GetControlPointAt(i).Z));
+                default:
+                    return false;
             }
         }
 

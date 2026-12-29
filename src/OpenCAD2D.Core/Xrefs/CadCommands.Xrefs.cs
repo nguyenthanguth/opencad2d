@@ -650,9 +650,11 @@ namespace OpenCAD2D
         /// -XREF Bind: each external reference bound as AutoCAD 2021 binds it, by BINDTYPE: 0 Bind, its records renamed after it
         /// (<c>grid$0$WALL</c>), 1 Insert, merged by name, each block the drawing has already said "Duplicate Block "BLK"
         /// ignored."; the references its drawing places bound with it, each under its own name; all in one undo step (see
-        /// <see cref="DxfDatabase.BindXref"/>). Nothing is bound where one is unloaded ("Cannot bind unloaded xref(s).  Reload
-        /// them first:"), or its file or that of a reference it places is not found ("xref "N" is currently not found. Reload or
-        /// detach before binding."); a reference of a reference "is nested and cannot be bound".
+        /// <see cref="DxfDatabase.BindXref(DxfBlockTableRecord, DxfDatabase, bool, IProgress{double}, System.Threading.CancellationToken)"/>).
+        /// Esc stops it while a reference is copied and checked, and the meter moves within one. Nothing is bound where one is
+        /// unloaded ("Cannot bind unloaded xref(s).  Reload them first:"), or its file or that of a reference it places is not
+        /// found ("xref "N" is currently not found. Reload or detach before binding."); a reference of a reference "is nested
+        /// and cannot be bound".
         /// </summary>
         private static void BindXrefs(CadCommandContext c, List<DxfBlockTableRecord> blocks, string names)
         {
@@ -789,7 +791,7 @@ namespace OpenCAD2D
             }
 
             var leftOut = new List<string>();
-            // Esc stops it between two references and after the last, and the edit is taken back; one bind cannot be stopped.
+            // Esc stops it between two references, within one before it writes, and after the last; the edit is taken back.
             using CadProgressMeter meter = c.LongWork("Binding xrefs", "xrefs");
             CadEditResult result = c.Apply(
                 new[]
@@ -804,6 +806,7 @@ namespace OpenCAD2D
                     // The write may run more than once: what is said is that of the last run.
                     leftOut.Clear();
                     meter.SetLimit(plan.Count);
+                    int done = 0;
 
                     foreach (KeyValuePair<string, DxfDatabase> step in plan)
                     {
@@ -813,10 +816,17 @@ namespace OpenCAD2D
                         // A reference two of them place is bound once.
                         if (table.Has(step.Key) && table[step.Key].IsFromExternalReference)
                         {
-                            s.Database.BindXref(table[step.Key], step.Value, insert);
+                            s.Database.BindXref(
+                                table[step.Key],
+                                step.Value,
+                                insert,
+                                meter.Part(done / (double)plan.Count, (done + 1) / (double)plan.Count),
+                                meter.Token
+                            );
                             leftOut.AddRange(s.Database.CopyWarnings);
                         }
 
+                        done++;
                         meter.MeterProgress();
                     }
                 }

@@ -4,6 +4,76 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Dynamic input shows the length and the angle, not X and Y, at a point that a tool of OpenCAD2D.Mgd, a plugin, a
+jig, AutoLISP's `getpoint` or a program's pick asks from a base point, as AutoCAD 2021 shows a second point; the other
+corner of `getcorner` and `GetCorner` keeps X and Y. The kind of the question goes before its words ("Corner of the
+wall" asked by `GetPoint` or `getpoint` is a point, with a line to the cursor and no rectangle), and a command that a tool
+runs and pauses (`Editor.Command` with `PauseToken`) shows the fields it shows when typed.
+
+**FIXED.** A jig's preview of a new entity in a drawing of named plot styles no longer leaves the current plot style
+(CPLOTSTYLE) on the entity.
+
+**NEW.** VPORTS in a layout shows the Viewports dialog, as AutoCAD 2021's: one page with Current name, the eleven standard
+viewports, Viewport Spacing and Change view to, then `Specify first corner or [Fit] <Fit>:`. It asked the prompts of MVIEW,
+which -VPORTS still does, and VPORTS with no window or run by a script, AutoLISP or a program. A named view picked keeps its
+target and twist in its viewport.
+
+**NEW.** The previews of the table style dialogs are moved and zoomed as those of the dimension style: drag, wheel, double
+click, arrows, + and - and Home.
+
+**CHANGED.** The previews of the table style dialogs write no chips on the table: the words of the field, as `Horizontal margin
+= 1.5`, stand in a line under each frame.
+
+**CHANGED.** A field of a grip's dynamic input that refuses what was typed is framed in red, 2 pixels, with the text selected,
+until the cursor moves or the next character comes, as AutoCAD 2021's.
+
+**FIXED.** The magnifier of the dimension and multileader style previews cut what it showed, as the "32" of the text height at
+4 times: it now takes the largest of 2, 3, 4 and 8 at which that is wholly inside it, and 2 for words too long for that, as
+"32 [1,260]" with alternate units.
+
+**FIXED.** A plugin's menu on a file tab was told no selected path while the Drawings list was closed: it is told the tab's own.
+
+**FIXED.** A layer command that changes nothing, as ON of a layer that is on, no longer marks the drawing as modified (DBMOD
+already read 0, as AutoCAD 2021). Plot of a plotted layer now reads 1, as AutoCAD. A layer of an external reference told to
+be as it is keeps no mark of an override, as AutoCAD 2021 keeps none.
+
+**NEW.** OpenCAD2D.Mgd has tables as AutoCAD's: `Table`, its cells, rows, columns and borders, `TableStyle`, formulas and fields,
+breaks, the way the rows run, and data links. A table not yet appended takes blocks in its cells. Formulas follow rows and
+columns put in or taken out, and one over decimal numbers shows `21.0000`, as AutoCAD 2021. 2,000 rows by 8 columns are filled
+and drawn in 2.6 s.
+
+**CHANGED.** `Sum`, `Average` and `Count` in the formulas of tables pass over cells of words, as AutoCAD 2021; they gave
+`#####`.
+
+**CHANGED.** The core library is GeometryHelper 9b5cb010. A union of regions leaves a face that meets no other with its
+own edges, as AutoCAD 2021: two boxes of eight lines united apart are two faces of eight lines, where they were of four.
+500 regions united one by one by a tool take under 1 s where they took 21 s, and a table is no longer read whole at the
+first read after a write. `IntersectWith` asked to extend, from AutoLISP and from tools,
+carries a ray back past its base point and an open polyline on by its end segments; `ActualWidth` and `ActualHeight` of an
+MTEXT in a TrueType font with `\H` or a stack are measured; a text that names no style follows a renamed Standard; a
+drawing with a constrained spline, block, xline or ray saves as AutoCAD 2021 reads it; a DXF or DWG with a fit spline over
+square roots or uniform parameters keeps its curve. A DWG keeps a table cell's own margins where the cell has an
+alignment or a fill of its own, and a leader whose note is erased loses the size of the note and its hook line, as in
+AutoCAD 2021.
+
+**CHANGED.** In a drawing a tool reads beside the one shown, `TransformBy` of an object under 2D constraints takes the
+points of its constraints along, as AutoCAD 2021; in the drawing shown they stay until the constraints are solved, as
+before.
+
+**FIXED.** An object under 2D constraints moved out of their plane, as by MOVE to z = 5, loses them as one erased does,
+with the dimension of a dimensional one, as AutoCAD 2021; MOVE and `vla-move` kept them, unmet.
+
+**FIXED.** The seam of a closed spline whose end knot spans differ, a point beside it moved by its grip, STRETCH or
+SPLINEDIT, stands where AutoCAD 2021 puts it: with a last span twice the first, the second point moved to (3, 6) and the
+last but one at (-6, 0), at (0, 4); it stood at (-3, 2).
+
+**FIXED.** TRIM of a line with Edge Extend and a fitted or spline-fit polyline as the cutting edge cuts where AutoCAD 2021
+does: every segment runs on, and so for TRIM of a dimension. A lightweight polyline whose end vertex is given twice
+carries nothing on at that end.
+
+**CHANGED.** COPYCLIP, CUTCLIP, WBLOCK and REFEDIT of objects under 2D constraints show their percent and hear Esc within
+the copy, and -XREF Bind within each reference.
+
 **NEW.** A tool of OpenCAD2D.Mgd shows palettes as one of AutoCAD does: `PaletteSet` with Windows Forms controls (`Add`) and
 WPF elements (`AddVisual`), `Palette`, `Visible`, `Size`, `MinimumSize`, `Location`, `Dock`, `DockEnabled`, `KeepFocus`,
 `Activate` and its events. A set is one of the app's own palettes: it floats or docks left or right under its title, its
@@ -25,6 +95,7 @@ launcher and slide-out. A change of a property is drawn at once; a click gives t
 and what it throws is written on the command line. A tool's tabs stand after the plugins' tabs, look as the app's own and go
 when the tool is unloaded. The app's own tabs are listed too, under AutoCAD's ids (`ID_TabHome`, `ID_TabInsert` and the
 rest): a tool may add a panel to one, which stands after the app's panels and folds first; what the app made is read only. Split buttons, combo boxes, galleries, contextual tabs and toolbars are not there yet.
+
 **NEW.** Jigs in `OpenCAD2D.Mgd.dll`: `Editor.Drag` with `EntityJig`, `DrawJig` or a selection and a `DragCallback`,
 `JigPrompts` and its options, with the prompts, refusals and statuses of AutoCAD 2021 (points in world coordinates, a
 distance with no base point measured from the last point, Enter refused unless `NullResponseAccepted`). In a window the
@@ -44,6 +115,7 @@ before) and the search box answers in 0.2 s (4 s before).
 Tools with Units (UNITS), Text Style (STYLE), Shortcuts and Security; the buttons Appearance, Canvas, Text and fonts, Folders
 and Save and export are gone (their names still open their tab). OPTIONS with no tab opens the tab shown last, kept in the
 settings file as AutoCAD 2021 keeps its own (`options.lastTab`); it opened Files.
+
 **CHANGED.** With Window selection method on Both (PICKDRAG 2), a press on empty space begins as click and click and becomes a
 press and drag only after the button has been held, as in AutoCAD 2021: let go within half a second, the box waits for its
 second click however far the pointer went; held for half a second it drags past 30 pixels, for a second past 5. It drew a lasso
@@ -56,6 +128,7 @@ you moved or zoomed to, also when the sample grows by more than a fifth.
 **CHANGED.** The preview of the dimension and multileader style windows writes nothing on the drawing: the field and its value,
 as `Text height  DIMTXT = 2.5`, stand in one line under the frame. The magnifier covers no lit part (it stands under the line in
 the Modify Multileader Style window) and goes once the preview is zoomed to twice Fit.
+
 **NEW.** `.bundle` folders, as AutoCAD's autoloader reads them: the `.dll` and `.lsp` parts that `PackageContents.xml`
 gives for Windows and AutoCAD R24.0 load at start from an `ApplicationPlugins` folder beside the app, in
 `%ProgramData%\OpenCAD2D` or in `%AppData%\OpenCAD2D`, a `LoadOnCommandInvocation` part at the first start of its command.
@@ -69,6 +142,7 @@ copy does, is compiled against it.
 **FIXED.** A plugin's libraries under `runtimes\win*` are found, ahead of the stub of the same name beside it, and a
 native file beside a `.dll` loaded by itself is found. A call of a tool's `[LispFunction]` with numbers and words costs 8
 microseconds instead of 12.
+
 **FIXED.** An object marked annotative whose context data holds no annotation scale is not shown, as AutoCAD 2021 shows
 none: a HATCH, TEXT, MTEXT, leader, multileader, tolerance, attribute definition or dimension, in a space or in a block,
 whatever ANNOALLVISIBLE and CANNOSCALE say. Such objects were drawn, plotted, picked and counted in the extents; they are
@@ -93,6 +167,7 @@ turned into one turn, `CENTEREXE` and `CENTERLTSCALE` 1/3 read 0.333333 at once,
 
 **FIXED.** `SETVAR` or a variable's name typed with the value it has raises `SystemVariableChanging`,
 `SystemVariableChanged` and the reactors of AutoLISP, as AutoCAD 2021.
+
 **FIXED.** The definition points of dimensions, and every other point on the layer Defpoints, are drawn as dots whatever
 PDMODE and PDSIZE are, as AutoCAD 2021 draws them; they showed the mark of the point style. Such a point is picked at the
 dot alone and adds only its place to ZOOM Extents.
@@ -206,6 +281,7 @@ of DIMEX, DIMIM, WMFIN, SCRIPT, -WBLOCK and Write Block, ATTEXT, OPENSHEETSET, d
 
 **NEW.** `CadApplication.LastWarning`, `app.last_warning` of Python and `warning` of an MCP tool's answer say that a
 template, a font, a linetype file, a hatch pattern or a reference was left out because its server has not answered.
+
 **FIXED.** A constrained elliptical arc is saved with its start and end, as AutoCAD 2021 writes it, so that AutoCAD's AUDIT
 finds no error in the DWG; so is a constrained `TEXT` or `MTEXT`, with its point and the line of its words. A spline, a
 middle point and a fixed point are written as AutoCAD writes them too, and AutoCAD's own fix of a spline's end and its
@@ -232,6 +308,7 @@ name (`'car`), quote the lambda or write `(function (lambda ...))`. A name given
 is refused as before.
 
 **FIXED.** A get function asked after a command has ended is written after the `Command:` prompt on its line.
+
 **CHANGED.** The fields of a grip stretched follow AutoCAD 2021's: Tab goes through the length, the angle, the change in
 angle and the change in length (a line starts at the change in length), a polyline vertex has no angle field of its own, a
 circle's quadrant has "Radius change" beside "Radius", and DYNDIVIS 1 shows the field Tab has reached and the next one.
@@ -251,6 +328,7 @@ cursor's point; it is refused with "No Endpoint found for specified point." and 
 it on the side named), and its preview starts at the top left tile.
 
 **FIXED.** -PLOT's "?" listed only the plot style tables of the drawing's kind; it lists the .stb and the .ctb ones.
+
 **CHANGED.** `(ssget "X")` and `(ssget "A")` give the objects of paper space first, then those of model space, each newest
 first, as AutoCAD 2021.
 
@@ -270,6 +348,7 @@ makes, shows and closes drawings, `Document` has the command, LISP and close eve
 `%AppData%\OpenCAD2D\ToolSettings.json`. In `SystemVariableChanging` the tool reads the value the variable had, and
 `Application.Quit` waits until the command has ended. More is to come; the files of
 `src/OpenCAD2D.Mgd/Differences` list what is not there.
+
 **NEW.** A tool's `[LispFunction]` is called from AutoLISP, takes and returns values as in AutoCAD 2021 (a whole number
 returned keeps 16 bits: 100000 is -31072), may ask the user, run commands with `Editor.Command` and call other
 functions. `Application.Invoke` calls it, `c:` commands and what `vl-acad-defun` now offers (one that fails writes its
@@ -277,6 +356,7 @@ error and gives Void, and the tool goes on), and `Document.GetLispSymbol` and `S
 `CommandFlags` `Session`, `DocExclusiveLock`, `DocReadLock`, `NoTileMode`, `NoPaperSpace`, `NoBlockEditor`,
 `NoUndoMarker`, `NoMultiple`, `NoHistory`, `Undefined`, `Redraw` and `Defun` work, `GROUP.NAME` is typed, of two tools'
 commands of one name the later runs, and a tool's command of a name of the app runs as `GROUP.NAME` or after UNDEFINE.
+
 **FIXED.** Arc length dimensions whose ends stand at different distances from the centre (after STRETCH or a grip) turn
 their words with the bisector of the ends, and count the third and two thirds of their arc point by where the extension
 lines meet the dimension's arc, as AutoCAD 2021.

@@ -2581,8 +2581,14 @@ namespace OpenCAD2D
         /// <summary>A viewport to create on the current layout: its paper frame and optional explicit model view.</summary>
         private readonly struct MViewSpec
         {
-            public MViewSpec(DisplayBox frame, GeoPoint2? viewCenter = null, double? viewHeight = null)
+            public MViewSpec(
+                DisplayBox frame,
+                GeoPoint2? viewCenter = null,
+                double? viewHeight = null,
+                DxfViewTableRecord turned = null
+            )
             {
+                Turned = turned;
                 Frame = frame;
                 ViewCenter = viewCenter;
                 ViewHeight = viewHeight;
@@ -2593,6 +2599,9 @@ namespace OpenCAD2D
             public GeoPoint2? ViewCenter { get; }
 
             public double? ViewHeight { get; }
+
+            // The named view whose target and twist the viewport takes, as AutoCAD gives them to one it restores a view in.
+            public DxfViewTableRecord Turned { get; }
         }
 
         /// <summary>
@@ -3815,6 +3824,13 @@ namespace OpenCAD2D
                     viewport.ViewCenter = viewCenter;
                     viewport.ViewHeight = viewHeight;
                     viewport.On = true;
+
+                    if (spec.Turned != null)
+                    {
+                        viewport.ViewTarget = spec.Turned.Target;
+                        viewport.TwistAngle = spec.Turned.ViewTwist;
+                    }
+
                     s.Document.Ucs.CopyModelIconTo(viewport);
 
                     if (border != null)

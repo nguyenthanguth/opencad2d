@@ -812,7 +812,7 @@ namespace OpenCAD2D
         private void StartLispWait(Action<LispResult> finished)
         {
             var carrier = new LispCarrier();
-            var command = new CadCommand("LISP", c => LispWait(c, finished, carrier));
+            var command = new CadCommand("LISP", c => LispWait(c, finished, carrier)) { AsksForCode = true };
             _lispCommand = command;
             _lispCarrier = carrier;
 
@@ -1058,10 +1058,7 @@ namespace OpenCAD2D
                         built = built.CheckingLimits();
                     }
 
-                    if (ask.Kind == LispAskKind.Corner)
-                    {
-                        built = built.AsCorner();
-                    }
+                    built = ask.Kind == LispAskKind.Corner ? built.AsCorner() : built.AsPoint();
 
                     if (dashedBand)
                     {

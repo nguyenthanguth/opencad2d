@@ -110,7 +110,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Gets a copy of what the command run asks now, for the tool's command to ask in its place.</summary>
-        internal CadPrompt CodeCommandPrompt() => Prompt.Copy();
+        internal CadPrompt CodeCommandPrompt() => Prompt.Copy().For(Current);
 
         /// <summary>Puts the command run aside, its prompt kept, and gives the tool's command back.</summary>
         /// <returns>What <see cref="ResumeCodeCommand"/> takes.</returns>

@@ -425,6 +425,188 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.True(line.Transparency.IsByLayer, line.Transparency.ToString());
         }
 
+        // In a drawing of named plot styles a new entity is shown in the current one (CPLOTSTYLE) and keeps none of it.
+        [Theory]
+        [InlineData("Normal")]
+        [InlineData("ByBlock")]
+        public void TheCurrentPlotStyle_IsShownAndTakenOffAgain(string current)
+        {
+            Document.Database.SetHeader("$PSTYLEMODE", new DxfTypedValue(290, "0"));
+            CadCurrentPlotStyle.Write(Document.Database, current);
+            Line line = null;
+            Start(ed =>
+            {
+                line = NewLine();
+                _result = ed.Drag(new Follow(line));
+            });
+
+            Assert.Single(Under(3, 4));
+            Session.Escape();
+            Ended();
+
+            // Appended when the current plot style is ByLayer, which gives nothing.
+            CadCurrentPlotStyle.Write(Document.Database, "ByLayer");
+
+            using (Transaction tr = Db.TransactionManager.StartTransaction())
+            {
+                Drawings.Append(Db, line);
+                tr.Commit();
+            }
+
+            string[] saved = System.Text.Encoding.Latin1.GetString(State()).Split('\n');
+            int at = Array.FindIndex(saved, l => l.Trim() == "AcDbLine");
+            Assert.True(at > 0);
+            string[] codes = saved
+                .Take(at)
+                .Reverse()
+                .TakeWhile(l => l.Trim() != "LINE")
+                .Select(l => l.Trim())
+                .ToArray();
+            Assert.DoesNotContain("380", codes);
+            Assert.DoesNotContain("390", codes);
+        }
+
+        // A preview gives a new entity the drawing's current values and takes them all off again: every property reads as
+        // before, and appended with the current values back at their own it is saved as one never shown.
+        [Theory]
+        [InlineData("nothing")]
+        [InlineData("layer")]
+        [InlineData("color")]
+        [InlineData("rgb")]
+        [InlineData("linetype")]
+        [InlineData("weight")]
+        [InlineData("transparency")]
+        [InlineData("scale")]
+        public void APreview_LeavesEveryPropertyOfANewEntity(string given)
+        {
+            DxfDatabase drawing = Document.Database;
+            drawing.SetHeader("$PSTYLEMODE", new DxfTypedValue(290, "0"));
+            drawing.LayerTable.Add(new DxfLayerTableRecord { Name = "OWN" });
+            drawing.LayerTable.Add(new DxfLayerTableRecord { Name = "CURRENT" });
+            Line never = null;
+            Line shown = null;
+
+            Line Made()
+            {
+                Line line = NewLine();
+
+                switch (given)
+                {
+                    case "layer":
+                        line.Layer = "OWN";
+                        break;
+                    case "color":
+                        line.ColorIndex = 3;
+                        break;
+                    case "rgb":
+                        line.Color = Color.FromRgb(1, 2, 3);
+                        break;
+                    case "linetype":
+                        line.Linetype = "ByBlock";
+                        break;
+                    case "weight":
+                        line.LineWeight = LineWeight.LineWeight050;
+                        break;
+                    case "transparency":
+                        line.Transparency = new Transparency((byte)100);
+                        break;
+                    case "scale":
+                        line.LinetypeScale = 3.0;
+                        break;
+                }
+
+                return line;
+            }
+
+            string Values(Line line) =>
+                string.Join(
+                    "; ",
+                    new object[]
+                    {
+                        line.Layer,
+                        line.Color,
+                        line.ColorIndex,
+                        line.Linetype,
+                        line.LineWeight,
+                        line.Transparency,
+                        line.LinetypeScale,
+                        line.Thickness,
+                        line.Visible,
+                        line.PlotStyleName,
+                        line.Material,
+                    }
+                );
+
+            drawing.Clayer = "CURRENT";
+            drawing.CurrentColor = DxfColor.FromRgb(9, 8, 7);
+            drawing.Celtype = "Continuous";
+            drawing.Celweight = DxfLineWeight.LineWeight100;
+            drawing.SetHeader("$CELTSCALE", new DxfTypedValue(40, "7"));
+            drawing.Cetransparency = new DxfTransparency((byte)50);
+            drawing.Thickness = 4.0;
+            CadCurrentPlotStyle.Write(drawing, "Normal");
+
+            string before = null;
+            string after = null;
+            Start(ed =>
+            {
+                never = Made();
+                shown = Made();
+                before = Values(shown);
+                _result = ed.Drag(new Follow(shown));
+            });
+            Assert.Single(Under(3, 4));
+            Session.Escape();
+            Ended();
+            after = Values(shown);
+            Assert.Equal(before, after);
+
+            drawing.Clayer = "0";
+            drawing.CurrentColor = DxfColor.ByLayer;
+            drawing.Celtype = "ByLayer";
+            drawing.Celweight = DxfLineWeight.ByLayer;
+            drawing.SetHeader("$CELTSCALE", new DxfTypedValue(40, "1"));
+            drawing.Cetransparency = DxfTransparency.ByLayer;
+            drawing.Thickness = 0.0;
+            CadCurrentPlotStyle.Write(drawing, "ByLayer");
+
+            // The end the drag moved is put back; the two are then one but for their handles.
+            shown.EndPoint = never.EndPoint;
+
+            using (Transaction tr = Db.TransactionManager.StartTransaction())
+            {
+                Drawings.Append(Db, never);
+                Drawings.Append(Db, shown);
+                tr.Commit();
+            }
+
+            string[] saved = System.Text.Encoding.Latin1.GetString(State()).Split('\n');
+            var records = new List<string>();
+
+            for (int i = 0; i < saved.Length; i++)
+            {
+                if (saved[i].Trim() != "LINE")
+                {
+                    continue;
+                }
+
+                var record = new List<string>();
+
+                for (int j = i + 1; j + 1 < saved.Length && saved[j].Trim() != "0"; j += 2)
+                {
+                    if (saved[j].Trim() != "5")
+                    {
+                        record.Add(saved[j].Trim() + "=" + saved[j + 1].Trim());
+                    }
+                }
+
+                records.Add(string.Join(" ", record));
+            }
+
+            Assert.Equal(2, records.Count);
+            Assert.True(records[0] == records[1], records[0] + " | " + records[1]);
+        }
+
         [Fact]
         public void ANewEntityOnALayerThatIsOff_IsNotShown()
         {

@@ -75,8 +75,8 @@ namespace OpenCAD2D.Wpf
 
     /// <summary>
     /// What the previews of the Modify Table Style dialog show of the field being edited or hovered, and what they are asked: the
-    /// parts of the rows it sets (lit, the rest faded), the callout of the margin or the height it sets, the chip for a field with
-    /// no part to light, and the part under the pointer with the fields that set it. It holds no picture and knows no window; both
+    /// parts of the rows it sets (lit, the rest faded), the callout of the margin or the height it sets, the words under each preview
+    /// that say it, and the part under the pointer with the fields that set it. It holds no picture and knows no window; both
     /// previews of the dialog draw what it holds.
     /// </summary>
     public sealed class TableStylePreviewViewModel : ObservableObject
@@ -128,6 +128,36 @@ namespace OpenCAD2D.Wpf
                 }
             }
         }
+
+        /// <summary>
+        /// Gets the line under the preview of the whole table: the callout of the field as <c>Horizontal margin = 1.5</c>, else its
+        /// chip as <c>Table direction = Down ↓</c> or <c>Fill color  Suppressed</c>; empty for none.
+        /// </summary>
+        public string TableLine
+        {
+            get
+            {
+                string chip = Chip;
+
+                if (chip.Length == 0)
+                {
+                    return MeasureWords(null);
+                }
+
+                return chip == "Suppressed" ? LabelOf(_activeKey) + "  " + chip : chip;
+            }
+        }
+
+        /// <summary>Gets the line under the preview of the cell style: the callout of the field as <c>Text height = 4.5</c>; empty for none.</summary>
+        public string CellLine => MeasureWords(_owner.CellStyle);
+
+        private string MeasureWords(string cellStyle) =>
+            _activeKey == null
+                ? string.Empty
+                : string.Join(
+                    " · ",
+                    Measures(TablePreviewLayout.Of(_owner.Settings, cellStyle)).Select(m => m.Label).Distinct()
+                );
 
         /// <summary>Gets what the tooltip under the pointer says: <c>Header · cell style</c> for a row, or the part and the fields that set it as <c>Words · Alignment, Text height</c>; empty where nothing is hovered.</summary>
         public string HoverText
@@ -348,6 +378,8 @@ namespace OpenCAD2D.Wpf
             _lit = null;
             _ghost = false;
             Raise(nameof(Chip));
+            Raise(nameof(TableLine));
+            Raise(nameof(CellLine));
             Raise(nameof(HoverText));
             Raise(nameof(HasLit));
         }

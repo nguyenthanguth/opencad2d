@@ -26,6 +26,13 @@ namespace OpenCAD2D
 
         private static Func<string, bool, bool, string, double> _measureWidth;
 
+        // What lists a font folder's files, the full path of each: put aside by the tests, which hide some of them so as to
+        // see a drawing as a machine without them shows it.
+        internal static Func<string, IEnumerable<string>> Listing = Directory.GetFiles;
+
+        // Whether the canvases are to take a family Windows has as not there; null but in the tests that hide fonts.
+        internal static Func<string, bool> Unlisted;
+
         /// <summary>
         /// Gets or sets how wide the canvas draws letters of a TrueType font one unit high at their own width: given the family
         /// (null for the canvas's own font), whether bold, whether italic and the letters, the width from the start of the first
@@ -402,7 +409,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    found = Directory.GetFiles(folder);
+                    found = Listing(folder).ToArray();
                 }
                 catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
                 {
