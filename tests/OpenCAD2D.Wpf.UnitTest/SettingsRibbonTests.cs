@@ -124,14 +124,14 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void NarrowedToolsGoesSmall_ThenOneButton_ThenOptionsGoesToThreeRowsWithItsLabels()
+        public void NarrowedToolsThenOptionsGoSmall_ThenToolsThenOptionsBecomeOneButton()
         {
             foreach (
                 var (width, options, tools) in new[]
                 {
                     (1600.0, RibbonPanelSize.Full, RibbonPanelSize.Full),
                     (700.0, RibbonPanelSize.Full, RibbonPanelSize.Medium),
-                    (620.0, RibbonPanelSize.Full, RibbonPanelSize.Collapsed),
+                    (620.0, RibbonPanelSize.Medium, RibbonPanelSize.Medium),
                     (500.0, RibbonPanelSize.Medium, RibbonPanelSize.Collapsed),
                     (200.0, RibbonPanelSize.Collapsed, RibbonPanelSize.Collapsed),
                 }
@@ -159,6 +159,47 @@ namespace OpenCAD2D.Wpf.UnitTest
                         }
                     }
                 );
+            }
+        }
+
+        // The design's picture of a narrow window: in one 700 pixels wide both panels are small buttons with their labels.
+        [Fact]
+        public void InAWindow700Wide_BothPanelsAreSmallButtons()
+        {
+            OnSettingsTab(
+                (model, workspace, buttons) =>
+                {
+                    Layout(workspace, 700);
+                    Pump(workspace);
+                    Assert.Equal(
+                        new[] { RibbonPanelSize.Medium, RibbonPanelSize.Medium },
+                        Panels(workspace).Select(p => p.Size).ToArray()
+                    );
+                }
+            );
+        }
+
+        // As AutoCAD 2021, which keeps ActiveTab of the Options dialog in the profile.
+        [Fact]
+        public void TheTabOfOptionsShownLast_IsTheOneShownInTheNextRun_FilesInANewProfile()
+        {
+            using (var folder = new TestFolder())
+            {
+                string path = System.IO.Path.Combine(folder.FullPath, "settings.json");
+
+                MainViewModel Run()
+                {
+                    var model = new MainViewModel { SettingsPath = path };
+                    CadAppHost.AttachSettingsPersistence(model);
+                    model.ApplySettings(GlobalSettings.Load(path));
+                    return model;
+                }
+
+                MainViewModel first = Run();
+                Assert.Equal("Files", first.CreateGlobalSettings().SelectedTab.Name);
+                first.CreateGlobalSettings().SelectTab("Selection");
+
+                Assert.Equal("Selection", Run().CreateGlobalSettings().SelectedTab.Name);
             }
         }
 

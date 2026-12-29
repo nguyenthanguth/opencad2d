@@ -114,8 +114,21 @@ namespace OpenCAD2D.Wpf
             remove => _settingsRequested -= value;
         }
 
-        /// <summary>The tab of Options shown last in this run; null before the first.</summary>
-        internal string LastOptionsTab { get; set; }
+        /// <summary>
+        /// The tab of Options shown last, kept in the settings file as AutoCAD 2021 keeps its own in the profile; empty before
+        /// the first.
+        /// </summary>
+        internal string LastOptionsTab
+        {
+            get => _settings.OptionsTab;
+            set
+            {
+                if (!string.Equals(value, _settings.OptionsTab, StringComparison.Ordinal))
+                {
+                    PersistSettings(settings => settings.OptionsTab = value);
+                }
+            }
+        }
 
         /// <summary>Gets the settings in use; change them through <see cref="ApplySettings"/>, which takes a copy.</summary>
         public GlobalSettings Settings => _settings;

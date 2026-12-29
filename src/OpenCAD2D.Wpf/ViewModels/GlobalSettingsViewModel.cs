@@ -1496,7 +1496,7 @@ namespace OpenCAD2D.Wpf
                 string.Equals(c.Name, category, StringComparison.OrdinalIgnoreCase)
             ) ?? Categories[0];
 
-            // With no name, the tab shown last; Files the first time.
+            // With no name, the tab shown last, in this run or one before; Files the first time.
             if (!SelectTab(category) && !SelectTab(_model.LastOptionsTab))
             {
                 SelectedTab = Tabs[0];

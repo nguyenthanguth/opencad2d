@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -100,6 +101,177 @@ namespace OpenCAD2D.Wpf.UnitTest
             // Closed by the user, it is kept closed for the next run: what the window saves.
             again.IsFileListShown = false;
             Assert.False(again.Settings.DrawingsShown);
+        }
+
+        // Settings files as 5.1.0 and 6.0.0 wrote them (window.drawings true for whoever never touched it), one that had the list
+        // hidden, one docked right, one of a newer version, a damaged one and none: closed once, then as the user leaves it.
+        [Theory]
+        [InlineData(null)]
+        [InlineData(
+            "{ \"window\": { \"ribbon\": true, \"properties\": true, \"drawings\": true, \"commandLine\": true } }"
+        )]
+        [InlineData("{ \"window\": { \"drawings\": false } }")]
+        [InlineData("{ \"panels\": { \"fileListOnRight\": true }, \"window\": { \"drawings\": true } }")]
+        [InlineData("{ \"window\": { \"drawings\": true, \"later\": 1 }, \"later\": { \"a\": 2 } }")]
+        [InlineData("{ damaged")]
+        public void OverFiveStarts_TheListIsClosedOnce_ThenAsTheUserLeftIt(string old)
+        {
+            string path = Path.Combine(_folder.FullPath, "settings.json");
+
+            if (old != null)
+            {
+                File.WriteAllText(path, old);
+            }
+
+            MainViewModel Start()
+            {
+                var model = new MainViewModel { SettingsPath = path };
+                CadAppHost.AttachSettingsPersistence(model);
+                model.ApplySettings(GlobalSettings.Load(path));
+                return model;
+            }
+
+            MainViewModel run = Start();
+            Assert.False(run.IsFileListShown);
+            run.IsFileListShown = true;
+
+            run = Start();
+            Assert.True(run.IsFileListShown);
+            run.IsFileListShown = false;
+
+            run = Start();
+            Assert.False(run.IsFileListShown);
+            run.IsFileListShown = true;
+
+            Assert.True(Start().IsFileListShown);
+            Assert.True(Start().IsFileListShown);
+
+            // What 6.0.0 reads of the file it shares, and what a newer version wrote, is left as it was.
+            string kept = File.ReadAllText(path);
+            Assert.Equal(old?.Contains("\"drawings\"") == true, kept.Contains("\"drawings\""));
+            Assert.Equal(old?.Contains("later") == true, kept.Contains("later"));
+        }
+
+        [Fact]
+        public void ASecondWindow_ThatNeverTouchedTheList_DoesNotCloseItInTheFile()
+        {
+            string path = Path.Combine(_folder.FullPath, "settings.json");
+
+            MainViewModel Start()
+            {
+                var model = new MainViewModel { SettingsPath = path };
+                CadAppHost.AttachSettingsPersistence(model);
+                model.ApplySettings(GlobalSettings.Load(path));
+                return model;
+            }
+
+            Start().IsRibbonShown = false;
+            MainViewModel one = Start();
+            MainViewModel two = Start();
+            one.IsFileListShown = true;
+            two.IsPropertiesPanelShown = false;
+
+            Assert.True(Start().IsFileListShown);
+        }
+
+        [Fact]
+        public void ShownAfterFiftyChanges_TheRowsAreAsTheyStand_AndAHundredTimesLeavesNoRowBehind()
+        {
+            var model = new MainViewModel();
+            model.DrawingsShowOpenOnly = false;
+            string[] paths = Enumerable
+                .Range(0, 10)
+                .Select(i => _folder.Write("d" + i + ".dxf", TestFiles.Room(out _, out _)))
+                .ToArray();
+
+            // Fifty changes with the list closed: ten opened, each drawn in, five closed, and files made and deleted.
+            foreach (string path in paths)
+            {
+                Assert.True(model.Open(path));
+                model.Execute("LINE");
+                model.Execute("0,0");
+                model.Execute("10,10");
+                model.Execute("");
+                Assert.True(model.Document.IsModified);
+                model.Execute("QSAVE");
+            }
+
+            foreach (string path in paths.Take(5))
+            {
+                model.ActivateTab(model.FileTabs.Single(t => t.Path == path));
+                Assert.True(model.CloseDocument(model.Document));
+            }
+
+            for (int i = 0; i < 5; i++)
+            {
+                File.Delete(paths[i]);
+                _folder.Write("n" + i + ".dxf", TestFiles.Room(out _, out _));
+            }
+
+            model.ShowFolder(_folder.FullPath);
+            Assert.Empty(model.FileRows);
+            model.IsFileListShown = true;
+
+            string[] expected = Enumerable
+                .Range(5, 5)
+                .Select(i => "d" + i + ".dxf")
+                .Concat(Enumerable.Range(0, 5).Select(i => "n" + i + ".dxf"))
+                .ToArray();
+            Assert.Equal(expected, Files(model));
+            Assert.Equal(5, model.FileRows.Count(r => r.IsOpen));
+
+            WeakReference[] gone = CloseAndOpen(model, 100);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            Assert.Equal(0, gone.Count(r => r.IsAlive));
+            Assert.Equal(expected, Files(model));
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference[] CloseAndOpen(MainViewModel model, int times)
+        {
+            var rows = new WeakReference[times];
+
+            for (int i = 0; i < times; i++)
+            {
+                rows[i] = new WeakReference(model.FileRows[1]);
+                model.IsFileListShown = false;
+                model.IsFileListShown = true;
+            }
+
+            return rows;
+        }
+
+        [Fact]
+        public void AListOfThreeHundredFiles_MakesOnlyTheRowsInView_AndScrolls()
+        {
+            for (int i = 0; i < 300; i++)
+            {
+                _folder.WriteText("f" + i.ToString("000") + ".dxf", "0\nEOF\n");
+            }
+
+            OnTab(
+                m => m.ViewTab,
+                1600,
+                (model, workspace, strip) =>
+                {
+                    model.DrawingsShowOpenOnly = false;
+                    model.ShowFolder(_folder.FullPath);
+                    model.IsFileListShown = true;
+                    Pump(workspace);
+                    var list = (ItemsControl)workspace.FindName("FileList");
+                    Assert.True(list.Items.Count > 300);
+                    Assert.InRange(Descendants(list).OfType<FrameworkElement>().Count(e => e.Name == "Row"), 5, 60);
+
+                    ScrollViewer scroll = Descendants(list).OfType<ScrollViewer>().First();
+                    Assert.True(scroll.ScrollableHeight > 1000);
+                    scroll.ScrollToEnd();
+                    Pump(workspace);
+                    workspace.UpdateLayout();
+                    Assert.Contains(Descendants(list).OfType<TextBlock>(), t => t.Text == "f299.dxf");
+                }
+            );
         }
 
         [Fact]
