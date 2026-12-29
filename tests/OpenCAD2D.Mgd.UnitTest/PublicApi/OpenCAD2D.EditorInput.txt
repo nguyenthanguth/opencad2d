@@ -30,6 +30,7 @@ public enum OpenCAD2D.EditorInput.DragCursor : int
     Selection = 2
 public sealed class OpenCAD2D.EditorInput.Editor
     public OpenCAD2D.ApplicationServices.Document Document { get; }
+    public OpenCAD2D.DatabaseServices.ViewTableRecord GetCurrentView()
     public OpenCAD2D.EditorInput.PromptDoubleResult GetDouble(OpenCAD2D.EditorInput.PromptDoubleOptions options)
     public OpenCAD2D.EditorInput.PromptDoubleResult GetDouble(string message)
     public OpenCAD2D.EditorInput.PromptIntegerResult GetInteger(OpenCAD2D.EditorInput.PromptIntegerOptions options)
@@ -40,6 +41,7 @@ public sealed class OpenCAD2D.EditorInput.Editor
     public OpenCAD2D.EditorInput.PromptPointResult GetPoint(string message)
     public OpenCAD2D.EditorInput.PromptResult GetString(OpenCAD2D.EditorInput.PromptStringOptions options)
     public OpenCAD2D.EditorInput.PromptResult GetString(string message)
+    public void SetCurrentView(OpenCAD2D.DatabaseServices.ViewTableRecord value)
     public void WriteMessage(string message)
     public void WriteMessage(string message, params object[] parameter)
 public sealed class OpenCAD2D.EditorInput.Keyword

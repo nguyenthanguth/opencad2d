@@ -282,6 +282,8 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.InvalidKey);
             }
 
+            // AutoCAD 2021 gives an entry named * alone a name *A and a number.
+            name = name == "*" ? "*A" : name;
             bool anonymous = name[0] == '*' && name.Length > 1;
 
             if (name.IndexOfAny(Refused, anonymous ? 1 : 0) >= 0)

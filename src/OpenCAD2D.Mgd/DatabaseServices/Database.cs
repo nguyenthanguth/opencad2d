@@ -569,7 +569,12 @@ namespace OpenCAD2D.DatabaseServices
 
             // Met first, so that the objects of a drawing read back are not taken for this one's.
             Meet();
-            _entries[handle] = new Entry(found, false);
+
+            if (!_entries.TryGetValue(handle, out Entry met) || !ReferenceEquals(met.Object, found) || met.Gone)
+            {
+                _entries[handle] = new Entry(found, false);
+            }
+
             return new ObjectId(this, handle);
         }
 
@@ -744,6 +749,12 @@ namespace OpenCAD2D.DatabaseServices
                     try
                     {
                         target.Erase();
+
+                        if (target is DxfSymbolTableRecord record)
+                        {
+                            // Met before, so that its id stays what it was.
+                            (_erasedRecords ??= new List<DxfSymbolTableRecord>()).Add(record);
+                        }
                     }
                     catch (System.Exception refused)
                         when (refused is InvalidOperationException || refused is NotSupportedException)
@@ -823,13 +834,18 @@ namespace OpenCAD2D.DatabaseServices
             };
             Write(change, () => Refusals.Run(() => table.Add(made)));
             Adopt(record, made);
+
+            if (record is AbstractViewTableRecord view)
+            {
+                Write(new CadEditRecord(CadEditRecordKind.TableChanged, null), () => Refusals.Run(view.Added));
+            }
         }
 
         internal void CheckRename(DxfSymbolTableRecord record, string name)
         {
-            DxfSymbolTable table = record is DxfLayerTableRecord ? Drawing.LayerTable : Drawing.BlockTable;
+            DxfSymbolTable table = TableOf(record);
 
-            if (record is DxfLayerTableRecord { Name: "0" })
+            if (record is DxfLayerTableRecord { Name: "0" } && name != "0")
             {
                 throw new Exception(ErrorStatus.InvalidInput, "Layer 0 keeps its name.");
             }
@@ -838,7 +854,38 @@ namespace OpenCAD2D.DatabaseServices
             {
                 throw new Exception(ErrorStatus.DuplicateRecordName);
             }
+
+            if (record is DxfLinetypeTableRecord { Name: var old } && IsKeptLinetype(old))
+            {
+                throw new Exception(ErrorStatus.DuplicateRecordName);
+            }
         }
+
+        private static bool IsKeptLinetype(string name) =>
+            string.Equals(name, "ByLayer", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "ByBlock", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Continuous", StringComparison.OrdinalIgnoreCase);
+
+        private DxfSymbolTable TableOf(DxfSymbolTableRecord record) =>
+            record switch
+            {
+                DxfLayerTableRecord => Drawing.LayerTable,
+                DxfLinetypeTableRecord => Drawing.LinetypeTable,
+                DxfTextStyleTableRecord => Drawing.TextStyleTable,
+                DxfDimStyleTableRecord => Drawing.DimStyleTable,
+                DxfViewTableRecord => Drawing.ViewTable,
+                DxfViewportTableRecord => Drawing.ViewportTable,
+                DxfUcsTableRecord => Drawing.UcsTable,
+                _ => Drawing.BlockTable,
+            };
+
+        // The records of a table erased since the drawing was read, which the library no longer keeps in it.
+        internal IEnumerable<DxfSymbolTableRecord> ErasedRecords(DxfSymbolTable table) =>
+            _erasedRecords == null
+                ? Enumerable.Empty<DxfSymbolTableRecord>()
+                : _erasedRecords.Where(r => r.IsErased && ReferenceEquals(TableOf(r), table));
+
+        private List<DxfSymbolTableRecord> _erasedRecords;
 
         internal void Adopt(DBObject wrapper, DxfDBObject made)
         {
@@ -848,7 +895,7 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         // A change of the drawing's tables, in the open edit where there is one, else a step of its own.
-        private void Write(CadEditRecord record, Action write) => OnOwner(() => WriteHere(record, write));
+        internal void Write(CadEditRecord record, Action write) => OnOwner(() => WriteHere(record, write));
 
         private void WriteHere(CadEditRecord record, Action write)
         {

@@ -602,8 +602,49 @@ namespace OpenCAD2D.DatabaseServices
         /// <param name="filename">The file.</param>
         public void LoadLineTypeFile(string lineTypeName, string filename)
         {
+            if (lineTypeName == null)
+            {
+                throw new Exception(ErrorStatus.NullObjectPointer);
+            }
+
+            if (lineTypeName.Length == 0)
+            {
+                throw new Exception(ErrorStatus.UndefinedLineType);
+            }
+
+            bool wild = lineTypeName.IndexOfAny(new[] { '*', '?' }) >= 0;
+
+            // AutoCAD 2021 loads what a wildcard names that the drawing has not, and says that a name is taken.
+            if (!wild && Drawing.LinetypeTable.Has(lineTypeName))
+            {
+                throw new Exception(ErrorStatus.DuplicateRecordName);
+            }
+
+            ArgumentNullException.ThrowIfNull(filename);
+
+            if (!System.IO.File.Exists(filename))
+            {
+                throw new Exception(ErrorStatus.FileSystemErr);
+            }
+
+            RefuseIfOver();
+            int before = Drawing.LinetypeTable.Cast<DxfLinetypeTableRecord>().Count();
             var change = new CadEditRecord(CadEditRecordKind.TableChanged, null);
-            Write(change, () => Loading(() => Drawing.LoadLineTypeFile(lineTypeName, filename)));
+
+            try
+            {
+                Write(change, () => Loading(() => Drawing.LoadLineTypeFile(lineTypeName, filename)));
+            }
+            catch (Exception refused) when (!wild && refused.ErrorStatus == ErrorStatus.InvalidInput)
+            {
+                throw new Exception(ErrorStatus.UndefinedLineType, refused.Message);
+            }
+
+            // Every linetype the wildcard names is one the drawing has.
+            if (wild && Drawing.LinetypeTable.Cast<DxfLinetypeTableRecord>().Count() == before)
+            {
+                throw new Exception(ErrorStatus.DuplicateRecordName);
+            }
         }
 
         /// <summary>Loads a multiline style of a .mln file.</summary>

@@ -1,11 +1,9 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
-using OpenCAD2D.Colors;
 using OpenCAD2D.Runtime;
 using Exception = OpenCAD2D.Runtime.Exception;
 using Point3d = OpenCAD2D.Geometry.Point3d;
@@ -18,22 +16,89 @@ namespace OpenCAD2D.DatabaseServices
         private protected SymbolTable(Database database, ulong handle)
             : base(database, handle) { }
 
-        private DxfSymbolTable Records => (DxfSymbolTable)Dxf;
+        // Kept for the drawing it was met in: a name is looked up many times over.
+        private DxfSymbolTable Records
+        {
+            get
+            {
+                if (IsDisposed || Home == null || !ReferenceEquals(Home.Drawing, _drawing))
+                {
+                    _records = (DxfSymbolTable)Dxf;
+                    _drawing = Home?.Drawing;
+                }
 
-        /// <summary>Gets the id of the record of a name, letters of either case the same; eKeyNotFound where there is none.</summary>
+                return _records;
+            }
+        }
+
+        private DxfSymbolTable _records;
+        private DxfDatabase _drawing;
+
+        /// <summary>
+        /// Gets the id of the record of a name, letters of either case the same; eKeyNotFound where there is none, and
+        /// eInvalidKey for no name at all.
+        /// </summary>
         /// <param name="key">The name.</param>
         /// <returns>The id.</returns>
-        public ObjectId this[string key] => Has(key) ? IdNamed(key) : throw new Exception(ErrorStatus.KeyNotFound);
+        public ObjectId this[string key]
+        {
+            get
+            {
+                if (key == null)
+                {
+                    throw new Exception(ErrorStatus.InvalidKey);
+                }
 
-        /// <summary>Gets whether the table has a record of a name.</summary>
+                ObjectId found = IdNamed(key);
+
+                if (!found.IsNull)
+                {
+                    return found;
+                }
+
+                // A table that includes the erased gives the erased record of the name where no other has it.
+                DxfSymbolTableRecord erased = _withErased
+                    ? Home.ErasedRecords(Records).FirstOrDefault(r => Same(r.Name, key))
+                    : null;
+                return erased != null ? Home.IdOf(erased) : throw new Exception(ErrorStatus.KeyNotFound);
+            }
+        }
+
+        /// <summary>Gets whether the table has a record of a name; an erased record is not counted.</summary>
         /// <param name="key">The name.</param>
         /// <returns>True where it has.</returns>
-        public bool Has(string key) => !string.IsNullOrEmpty(key) && Holds(key);
+        public bool Has(string key) => key != null && Holds(key);
 
-        /// <summary>Gets whether an id is a record of the table.</summary>
+        /// <summary>Gets whether an id is a record of the table, one erased since the drawing was read included.</summary>
         /// <param name="id">The id.</param>
         /// <returns>True where it is.</returns>
         public bool Has(ObjectId id) => ReferenceEquals(id.Database, Home) && HoldsRecord(id.Number);
+
+        /// <summary>
+        /// Gets the table as one whose walk and names take in the records erased since the drawing was read; those come
+        /// after the others.
+        /// </summary>
+        public SymbolTable IncludingErased
+        {
+            get
+            {
+                SymbolTable other = Another();
+                other._withErased = true;
+                return other;
+            }
+        }
+
+        // This table again, open as this one is.
+        private SymbolTable Another()
+        {
+            var other = (SymbolTable)ObjectClasses.Wrap(Home, Number, Dxf);
+            other.IsReadEnabled = IsReadEnabled;
+            other.IsWriteEnabled = IsWriteEnabled;
+            return other;
+        }
+
+        private protected static bool Same(string a, string b) =>
+            string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Adds a new record to the table, which is open for write.</summary>
         /// <param name="value">The record, its name given.</param>
@@ -54,22 +119,41 @@ namespace OpenCAD2D.DatabaseServices
 
         private protected virtual bool Holds(string name) => Records.Has(name);
 
-        private protected virtual ObjectId IdNamed(string name) => Home.IdOf(Records[name]);
+        private protected virtual ObjectId IdNamed(string name)
+        {
+            DxfSymbolTable records = Records;
+            return records.Has(name) ? Home.IdOf(records[name]) : ObjectId.Null;
+        }
 
         private protected virtual bool HoldsRecord(ulong handle) =>
             Home.Find(handle) is DxfSymbolTableRecord record
-            && !record.IsErased
-            && Records.Has(record.Name)
-            && ReferenceEquals(Records[record.Name], record);
+            && (
+                Home.ErasedRecords(Records).Contains(record)
+                || (Records.Has(record.Name) && ReferenceEquals(Records[record.Name], record))
+            );
 
         private protected virtual void Put(SymbolTableRecord record) => Home.Add(Records, record);
 
-        private protected virtual ObjectId[] Ids() =>
-            Records.Cast<DxfSymbolTableRecord>().Where(r => !r.IsErased).Select(Home.IdOf).ToArray();
+        private protected virtual ObjectId[] Ids()
+        {
+            IEnumerable<DxfSymbolTableRecord> records = Records.Cast<DxfSymbolTableRecord>().Where(r => !r.IsErased);
+
+            if (_withErased)
+            {
+                records = records.Concat(Home.ErasedRecords(Records));
+            }
+
+            return records.Where(Walks).Select(Home.IdOf).ToArray();
+        }
+
+        // Whether the walk gives a record of the table.
+        private protected virtual bool Walks(DxfSymbolTableRecord record) => true;
+
+        private bool _withErased;
 
         /// <summary>Walks the ids of the records.</summary>
         /// <returns>The walker.</returns>
-        public virtual SymbolTableEnumerator GetEnumerator() => new SymbolTableEnumerator(Ids());
+        public virtual SymbolTableEnumerator GetEnumerator() => new SymbolTableEnumerator(Ids);
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
@@ -77,19 +161,50 @@ namespace OpenCAD2D.DatabaseServices
     /// <summary>Walks the records of a table, as AutoCAD's <c>SymbolTableEnumerator</c>.</summary>
     public class SymbolTableEnumerator : IEnumerator, IDisposable
     {
-        private readonly ObjectId[] _ids;
+        private readonly Func<ObjectId[]> _read;
+        private readonly List<ObjectId> _ids = new List<ObjectId>();
+        private HashSet<ObjectId> _met;
         private int _at = -1;
 
-        internal SymbolTableEnumerator(ObjectId[] ids) => _ids = ids;
+        internal SymbolTableEnumerator(Func<ObjectId[]> read)
+        {
+            _read = read;
+            _ids.AddRange(read());
+        }
 
-        /// <summary>Gets the id walked to.</summary>
-        public ObjectId Current => _ids[_at];
+        /// <summary>Gets the id walked to; InvalidOperationException before the first and past the last.</summary>
+        public ObjectId Current =>
+            _at >= 0 && _at < _ids.Count
+                ? _ids[_at]
+                : throw new InvalidOperationException("The walker stands on no record.");
 
         object IEnumerator.Current => Current;
 
-        /// <summary>Walks to the next.</summary>
+        /// <summary>Walks to the next; a record added while walking is walked to, as AutoCAD's walk goes on to it.</summary>
         /// <returns>False past the last.</returns>
-        public virtual bool MoveNext() => ++_at < _ids.Length;
+        public virtual bool MoveNext()
+        {
+            if (_at + 1 >= _ids.Count && _at < _ids.Count)
+            {
+                // Looked for again only at the end: a walk of 5000 layers reads its table twice.
+                _met ??= new HashSet<ObjectId>(_ids);
+
+                foreach (ObjectId id in _read())
+                {
+                    if (_met.Add(id))
+                    {
+                        _ids.Add(id);
+                    }
+                }
+            }
+
+            if (_at < _ids.Count)
+            {
+                _at++;
+            }
+
+            return _at < _ids.Count;
+        }
 
         /// <summary>Goes back before the first.</summary>
         public virtual void Reset() => _at = -1;
@@ -107,21 +222,37 @@ namespace OpenCAD2D.DatabaseServices
         private protected SymbolTableRecord(Database database, ulong handle)
             : base(database, handle) { }
 
-        /// <summary>Gets or sets the name.</summary>
+        /// <summary>
+        /// Gets or sets the name: none of &lt; &gt; / \ " : ; ? * | = , ` in it, a | between other letters excepted, no
+        /// space at either end; eInvalidInput for another, eDuplicateRecordName for one the table has.
+        /// </summary>
         public string Name
         {
             get => Named;
             set
             {
-                ArgumentNullException.ThrowIfNull(value);
-
-                // The characters AutoCAD takes in no name.
-                if (value.IndexOfAny(Refused) >= 0)
+                // AutoCAD 2021 says the name is taken where a record of a drawing is given none at all.
+                if (string.IsNullOrEmpty(value) && Home != null)
                 {
-                    throw new Exception(ErrorStatus.InvalidInput);
+                    throw new Exception(ErrorStatus.DuplicateRecordName);
                 }
 
+                CheckName(value);
                 Named = value;
+            }
+        }
+
+        /// <summary>Gets whether the record comes from another drawing attached to this one.</summary>
+        public bool IsDependent => Dxf is DxfSymbolTableRecord record && record.IsDependent;
+
+        /// <summary>Gets whether a record from another drawing was found there.</summary>
+        public bool IsResolved => Dxf is DxfSymbolTableRecord record && record.IsResolved;
+
+        private protected virtual void CheckName(string name)
+        {
+            if (!SymbolUtilityServices.IsName(name, true))
+            {
+                throw new Exception(ErrorStatus.InvalidInput);
             }
         }
 
@@ -138,11 +269,10 @@ namespace OpenCAD2D.DatabaseServices
                 Change<DxfSymbolTableRecord>(record => record.Name = value);
             }
         }
-
-        private static readonly char[] Refused = { '<', '>', '/', '\\', '"', ':', ';', '?', '|', ',', '=', '`' };
     }
 
     /// <summary>The table of blocks, model space and paper space among them.</summary>
+    [System.Reflection.DefaultMember("Item")]
     public sealed class BlockTable : SymbolTable
     {
         internal BlockTable(Database database, ulong handle)
@@ -166,6 +296,14 @@ namespace OpenCAD2D.DatabaseServices
             : base(database, handle) { }
 
         private DxfBlockTableRecord Block => (DxfBlockTableRecord)Dxf;
+
+        private protected override void CheckName(string name)
+        {
+            if (name == null || name.IndexOfAny("<>/\\\":;?|,=`".ToCharArray()) >= 0)
+            {
+                throw new Exception(ErrorStatus.InvalidInput);
+            }
+        }
 
         /// <summary>Gets or sets the base point, which an insert places at its position.</summary>
         public Point3d Origin
@@ -242,7 +380,7 @@ namespace OpenCAD2D.DatabaseServices
     {
         private readonly SymbolTableEnumerator _walk;
 
-        internal BlockTableRecordEnumerator(ObjectId[] ids) => _walk = new SymbolTableEnumerator(ids);
+        internal BlockTableRecordEnumerator(ObjectId[] ids) => _walk = new SymbolTableEnumerator(() => ids);
 
         /// <summary>Gets the id walked to.</summary>
         public ObjectId Current => _walk.Current;
@@ -258,135 +396,5 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Lets go of nothing: there for <c>using</c>, as AutoCAD's.</summary>
         public void Dispose() => _walk.Dispose();
-    }
-
-    /// <summary>The table of layers.</summary>
-    public sealed class LayerTable : SymbolTable
-    {
-        internal LayerTable(Database database, ulong handle)
-            : base(database, handle) { }
-    }
-
-    /// <summary>A layer.</summary>
-    public class LayerTableRecord : SymbolTableRecord
-    {
-        /// <summary>Makes a layer, in no drawing: <see cref="SymbolTable.Add"/> puts it in one.</summary>
-        public LayerTableRecord()
-            : base(new DxfLayerTableRecord()) { }
-
-        internal LayerTableRecord(Database database, ulong handle)
-            : base(database, handle) { }
-
-        private DxfLayerTableRecord Layer => (DxfLayerTableRecord)Dxf;
-
-        // The application whose data keeps a layer's transparency.
-        private const string Clear = "AcCmTransparency";
-
-        /// <summary>
-        /// Gets or sets the colour of the layer, of an index or red, green and blue of its own; 7 as it is made. By layer and
-        /// by block are taken and change nothing, as in AutoCAD 2021.
-        /// </summary>
-        public Color Color
-        {
-            get => Color.Of(Layer.Color);
-            set
-            {
-                EntityColor given = (value ?? throw new NullReferenceException()).EntityColor;
-
-                if (given.IsByLayer || given.IsByBlock)
-                {
-                    return;
-                }
-
-                // A layer takes a colour of the index or a true colour in a drawing.
-                DxfColor color =
-                    given.IsByColor || (given.IsByAci && given.ColorIndex > 0)
-                        ? value.ToDxf()
-                        : throw new Exception(ErrorStatus.InvalidInput, "A layer of OpenCAD2D holds no such colour.");
-                Change<DxfLayerTableRecord>(layer => layer.Color = color);
-            }
-        }
-
-        /// <summary>Gets <see cref="Color"/> as one number.</summary>
-        public EntityColor EntityColor => Color.EntityColor;
-
-        /// <summary>
-        /// Gets or sets how much the layer's entities by layer let show through them: by layer where the layer says nothing,
-        /// by block or an alpha from 0, clear, to 255, solid.
-        /// </summary>
-        public Transparency Transparency
-        {
-            get
-            {
-                foreach (DxfTypedValue data in Layer.GetXDataForApplication(Clear) ?? Array.Empty<DxfTypedValue>())
-                {
-                    if (
-                        data.TypeCode == 1071
-                        && int.TryParse(data.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number)
-                    )
-                    {
-                        return Transparency.OfNumber(number);
-                    }
-                }
-
-                return new Transparency(TransparencyMethod.ByLayer);
-            }
-            set
-            {
-                // Refused before anything is written.
-                value.ToDxf();
-                var data = new List<DxfTypedValue> { new DxfTypedValue(1001, Clear) };
-
-                if (!value.IsByLayer)
-                {
-                    data.Add(new DxfTypedValue(1071, value.Number.ToString(CultureInfo.InvariantCulture)));
-                }
-
-                Change<DxfLayerTableRecord>(layer => layer.XData = data);
-            }
-        }
-
-        /// <summary>Gets or sets whether the layer is switched off.</summary>
-        public bool IsOff
-        {
-            get => Layer.IsOff;
-            set => Change<DxfLayerTableRecord>(layer => layer.IsOff = value);
-        }
-
-        /// <summary>Gets or sets whether the layer is frozen; the current layer is not (eInvalidLayer).</summary>
-        public bool IsFrozen
-        {
-            get => Layer.IsFrozen;
-            set
-            {
-                if (value && Home != null && ObjectId == Home.Clayer)
-                {
-                    throw new Exception(ErrorStatus.InvalidLayer);
-                }
-
-                Change<DxfLayerTableRecord>(layer => layer.IsFrozen = value);
-            }
-        }
-
-        /// <summary>Gets or sets whether the layer is locked.</summary>
-        public bool IsLocked
-        {
-            get => Layer.IsLocked;
-            set => Change<DxfLayerTableRecord>(layer => layer.IsLocked = value);
-        }
-
-        /// <summary>Gets or sets whether the layer is plotted.</summary>
-        public bool IsPlottable
-        {
-            get => Layer.IsPlottable;
-            set => Change<DxfLayerTableRecord>(layer => layer.IsPlottable = value);
-        }
-
-        /// <summary>Gets or sets the words that describe the layer.</summary>
-        public string Description
-        {
-            get => Layer.Description ?? string.Empty;
-            set => Change<DxfLayerTableRecord>(layer => layer.Description = value ?? string.Empty);
-        }
     }
 }
