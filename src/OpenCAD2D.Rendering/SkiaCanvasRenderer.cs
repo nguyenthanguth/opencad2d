@@ -608,7 +608,7 @@ namespace OpenCAD2D.Wpf
             DisplayList2 display =
                 settings.EffectivePlotTransparency || plotOrderDiffers
                     ? document.GetPlotDisplay(space, settings.EffectivePlotTransparency, plotModels, Stop)
-                    : document.GetDisplayUnder(space, Stop);
+                    : document.GetShownDisplayUnder(space, Stop);
             canvas.Save();
 
             try
@@ -936,8 +936,8 @@ namespace OpenCAD2D.Wpf
 
             if (fadedViewports != null)
             {
-                spaceList = document.GetDisplay(space);
-                PickIndex spaceIndex = document.GetPickIndex(space);
+                spaceList = document.GetShownDisplay(space);
+                PickIndex spaceIndex = document.GetShownIndex(space);
                 viewportPads = new float[fadedViewports.Count];
 
                 for (int i = 0; i < fadedViewports.Count; i++)
@@ -1202,8 +1202,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            DisplayList2 spaceList = document.GetDisplay(layout);
-            PickIndex index = document.GetPickIndex(layout);
+            DisplayList2 spaceList = document.GetShownDisplay(layout);
+            PickIndex index = document.GetShownIndex(layout);
             DisplayViewport2 vp = null;
 
             if (!string.IsNullOrEmpty(through.Handle))
@@ -1869,10 +1869,10 @@ namespace OpenCAD2D.Wpf
             out List<int> after
         )
         {
-            spaceList = document.GetDisplay(space);
+            spaceList = document.GetShownDisplay(space);
             before = new List<int>();
             after = new List<int>();
-            PickIndex index = document.GetPickIndex(space);
+            PickIndex index = document.GetShownIndex(space);
             var vpBoxes = new DisplayBox[fadedViewports.Count];
             DisplayBox unionBox = DisplayBox.Empty;
             var vpHandles = new List<string>(fadedViewports.Count);
@@ -2207,7 +2207,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            DisplayList2 list = document.GetDisplay(space);
+            DisplayList2 list = document.GetShownDisplay(space);
 
             if (list == null || !list.AnnotativeSeen)
             {
@@ -2352,7 +2352,7 @@ namespace OpenCAD2D.Wpf
                 return new List<DisplayItem2>();
             }
 
-            DisplayList2 list = document.GetDisplay(space);
+            DisplayList2 list = document.GetShownDisplay(space);
             IReadOnlyList<DisplayItem2> all = list.Items;
             int total = all.Count;
 
@@ -2365,7 +2365,7 @@ namespace OpenCAD2D.Wpf
             // allocating per-handle arrays or sorting every index.
             if (PickIndex.LookUpByHandle(handles.Count, total))
             {
-                List<int> places = document.GetPickIndex(space).IndicesOfHandles(handles);
+                List<int> places = document.GetShownIndex(space).IndicesOfHandles(handles);
                 var small = new List<DisplayItem2>(places.Count);
 
                 for (int k = 0; k < places.Count; k++)
@@ -2388,7 +2388,7 @@ namespace OpenCAD2D.Wpf
                 && bounds.Width > 0.0
                 && bounds.Height > 0.0
                 && visible.Width * visible.Height * 16.0 < bounds.Width * bounds.Height;
-            IReadOnlyList<int> shown = zoomedIn ? document.GetPickIndex(space).IndicesIn(visible) : null;
+            IReadOnlyList<int> shown = zoomedIn ? document.GetShownIndex(space).IndicesIn(visible) : null;
             var items = new List<DisplayItem2>(
                 shown != null ? shown.Count
                 : visible.Contains(bounds) ? Math.Min(total, handles.Count)
@@ -3012,7 +3012,7 @@ namespace OpenCAD2D.Wpf
                 document.ForgetPreviewDisplay();
             }
 
-            DisplayList2 list = ownList ? document.GetPreviewDisplay(space) : document.GetDisplay(space);
+            DisplayList2 list = ownList ? document.GetPreviewDisplay(space) : document.GetShownDisplay(space);
             Affine2 m = view.DrawingToScreen;
 
             if (!space.IsModel && options.IdOf == null)
@@ -3617,7 +3617,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                index = document.GetPickIndex(space);
+                index = document.GetShownIndex(space);
             }
 
             return ReferenceEquals(index.List, list) ? index : null;

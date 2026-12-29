@@ -475,6 +475,12 @@ namespace OpenCAD2D.DatabaseServices
         // Refuses a write where there is no drawing to write into any more.
         internal void RefuseIfOver()
         {
+            // AutoCAD 2021 lets code that draws write; here the list being made would be taken apart under it.
+            if (Hosting.OverruleDraw.Drawing)
+            {
+                throw new Exception(ErrorStatus.WasNotifying, "The drawing is not written while it is drawn.");
+            }
+
             // A drawing the tool opened in the background is its own still.
             if (IsClosed || (InDocument && ToolRun.Current?.IsOver == true))
             {

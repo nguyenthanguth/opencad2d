@@ -31,7 +31,7 @@ namespace OpenCAD2D.EditorInput
         internal virtual void Apply() { }
 
         // What is shown under the cursor after it.
-        internal abstract void Show(JigPicture picture);
+        internal abstract void Show(ShapePicture picture, ShapeContext context);
     }
 
     /// <summary>A jig of one entity, as AutoCAD's <c>EntityJig</c>: <see cref="Update"/> moves it to what was sampled.</summary>
@@ -50,7 +50,7 @@ namespace OpenCAD2D.EditorInput
 
         internal override void Apply() => Update();
 
-        internal override void Show(JigPicture picture) => picture.Add(Entity);
+        internal override void Show(ShapePicture picture, ShapeContext context) => picture.Add(Entity);
     }
 
     /// <summary>A jig that draws what is dragged itself, as AutoCAD's <c>DrawJig</c>.</summary>
@@ -64,7 +64,8 @@ namespace OpenCAD2D.EditorInput
         /// <returns>True; AutoCAD reads nothing from it that the app uses.</returns>
         protected abstract bool WorldDraw(WorldDraw draw);
 
-        internal override void Show(JigPicture picture) => WorldDraw(new JigWorldDraw(picture));
+        internal override void Show(ShapePicture picture, ShapeContext context) =>
+            WorldDraw(new ShapeWorldDraw(picture, new ShapeTraits(), context));
     }
 
     /// <summary>A question of a jig, as AutoCAD's <c>JigPromptOptions</c>.</summary>

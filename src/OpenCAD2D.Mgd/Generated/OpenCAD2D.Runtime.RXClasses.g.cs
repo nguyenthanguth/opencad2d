@@ -67,6 +67,15 @@ namespace OpenCAD2D.Runtime
                 typeof(DynamicLinker)
             );
             Add(
+                "AcRxOverruleBase",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxObject",
+                null
+            );
+            Add(
                 "AcTransaction",
                 "",
                 "",
@@ -83,6 +92,15 @@ namespace OpenCAD2D.Runtime
                 0,
                 "AcGiDrawable",
                 typeof(DBObject)
+            );
+            Add(
+                "AcRxOverrule",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxOverruleBase",
+                typeof(Overrule)
             );
             Add(
                 "AcDbDataLink",
@@ -281,6 +299,15 @@ namespace OpenCAD2D.Runtime
                 0,
                 "AcDbObject",
                 typeof(Xrecord)
+            );
+            Add(
+                "AcGiDrawableOverrule",
+                "",
+                "",
+                "0.0.0.0",
+                0,
+                "AcRxOverrule",
+                null
             );
             Add(
                 "AcDb3dSolid",

@@ -4,6 +4,15 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** A tool of OpenCAD2D.Mgd draws as one of AutoCAD draws with its graphics system. A `DrawableOverrule`, added with
+`Overrule.AddOverrule` and filtered by ids, extended data, an entry of the extension dictionary or `IsApplicable`, draws
+objects otherwise (a pipe along a polyline, hidden texts, a colour by extended data): on the screen, in layout viewports,
+plots and pictures, at once when it is added or removed and again when an object of it changes. Picking, snaps and extents
+stay the object's own, and with no overrule nothing is slower. `TransientManager` shows entities and drawables of a tool over
+the drawing, never saved, picked or plotted; `WorldDraw` and `ViewportDraw` draw arcs, ellipses, polygons filled,
+polylines with widths, rays, dots, text in a text style, pictures of plain pixels, under transformations and clip rings.
+Unlike AutoCAD, a tool cannot write to the drawing while it draws (eWasNotifying), and Esc stops one that draws without
+end.
 **NEW.** A tool of OpenCAD2D.Mgd makes ribbon tabs, panels and buttons as one of AutoCAD makes them with `Autodesk.Windows`
 (now `OpenCAD2D.UI`): `ComponentManager.Ribbon` and `ItemInitialized`, `RibbonServices.RibbonPaletteSet`, tabs, panels,
 row panels and their breaks, separators, buttons, toggle buttons, check boxes, labels, text boxes, tooltips and the panel's

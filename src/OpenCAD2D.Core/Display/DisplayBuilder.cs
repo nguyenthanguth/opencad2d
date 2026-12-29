@@ -953,7 +953,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>Draws entities as <see cref="BuildLoose(IEnumerable{DxfEntity})"/> does, each moved by a transformation, as the objects of a paste are drawn where the cursor would put them.</summary>
-        internal IReadOnlyList<DisplayItem2> BuildLoose(IEnumerable<DxfEntity> entities, Affine2 under)
+        internal IReadOnlyList<DisplayItem2> BuildLoose(IEnumerable<DxfEntity> entities, Affine2 under) =>
+            Loose(under, (root, list) => DrawEach(entities, root, list));
+
+        // A list of what is in no space, drawn under a transformation with the space's scales.
+        private IReadOnlyList<DisplayItem2> Loose(Affine2 under, Action<Frame, DisplayList2> draw)
         {
             if (_pdmode != 0 && _pdsize <= 0.0)
             {
@@ -991,7 +995,7 @@ namespace OpenCAD2D
                 var list = new DisplayList2 { PointViewHeight = _pointViewHeight, FontFolder = _document?.FontFolder };
                 var root = new Frame(under, _defaultWeight);
 
-                DrawEach(entities, root, list);
+                draw(root, list);
 
                 return list.Items;
             }
@@ -1057,6 +1061,7 @@ namespace OpenCAD2D
                     ? older.OverflowLayerSet(changedLayers)
                     : null;
 
+            _overruleStopped = false;
             var list = new DisplayList2(older)
             {
                 PointViewHeight = _pointViewHeight,
@@ -2930,6 +2935,15 @@ namespace OpenCAD2D
 
             public Affine2 Matrix { get; set; }
 
+            /// <summary>This frame with a transformation in the plane applied before its own, for what an overrule draws.</summary>
+            public Frame Under(Affine2 moved)
+            {
+                var made = (Frame)MemberwiseClone();
+                made.Matrix = moved.Then(Matrix);
+                made.Turn = null;
+                return made;
+            }
+
             /// <summary>How the frame's reference stands, for the quadrants of its circles; read when the first one asks.</summary>
             public FrameTurn? Turn { get; set; }
 
@@ -3868,7 +3882,10 @@ namespace OpenCAD2D
                 shown = true;
             }
 
-            DrawEntity(entity, frame, list, forcedHandle, shown);
+            if (Overrules == null || !DrawOverruled(entity, frame, list, forcedHandle, shown))
+            {
+                DrawEntity(entity, frame, list, forcedHandle, shown);
+            }
 
             if (construction)
             {
@@ -3940,15 +3957,9 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Draws an entity under a frame; <paramref name="shown"/> where its block has found it shown already, so that it is not read again.</summary>
-        private void DrawEntity(DxfEntity entity, Frame frame, DisplayList2 list, string forcedHandle, bool shown)
+        // The layer counts in what the run being drawn read, so that a change of it draws the entity again.
+        private void NoteLayer(LayerSlot slot)
         {
-            if (entity == null || frame.Depth > MaxDepth || CadTextBorders.IsBorder(entity))
-            {
-                return;
-            }
-
-            LayerSlot slot = LayerSlotOf(entity, frame);
             string layerName = slot.Shared;
 
             if (_building != null)
@@ -3990,6 +4001,20 @@ namespace OpenCAD2D
                     }
                 }
             }
+        }
+
+        /// <summary>Draws an entity under a frame; <paramref name="shown"/> where its block has found it shown already, so that it is not read again.</summary>
+        private void DrawEntity(DxfEntity entity, Frame frame, DisplayList2 list, string forcedHandle, bool shown)
+        {
+            if (entity == null || frame.Depth > MaxDepth || CadTextBorders.IsBorder(entity))
+            {
+                return;
+            }
+
+            LayerSlot slot = LayerSlotOf(entity, frame);
+            string layerName = slot.Shared;
+
+            NoteLayer(slot);
 
             // The layer first: an entity's own visibility is read from its groups, near a microsecond each, which an entity on a layer
             // switched off or frozen never needs.

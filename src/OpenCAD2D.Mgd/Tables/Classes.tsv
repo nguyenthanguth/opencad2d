@@ -123,3 +123,6 @@ DxfXrecord	Xrecord	AcDbXrecord	XRECORD	AcDbObject	19.0	ObjectDBX Classes	0
 -	(DynamicLinker)	AcRxDynamicLinker	-	AcRxObject	-	-	0
 -	(RXObject)	AcRxObject	-	-	-	-	0
 -	(OpenCloseTransaction)	AcTransaction	-	AcRxObject	-	-	0
+-	(Overrule)	AcRxOverrule	-	AcRxOverruleBase	-	-	0
+-	-	AcRxOverruleBase	-	AcRxObject	-	-	0
+-	-	AcGiDrawableOverrule	-	AcRxOverrule	-	-	0

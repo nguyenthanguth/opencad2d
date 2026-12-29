@@ -589,8 +589,11 @@ namespace OpenCAD2D.EditorInput
                     _builder = new DisplayBuilder(_database, document).AsOnSheetOf(document);
                 }
 
-                var picture = new JigPicture(_database);
-                _jig.Show(picture);
+                var picture = new ShapePicture(_database);
+                _jig.Show(
+                    picture,
+                    new ShapeContext(picture, DatabaseServices.Database.Of(document), false, false) { IsDragged = true }
+                );
                 _items = picture.Items(_builder);
             }
         }

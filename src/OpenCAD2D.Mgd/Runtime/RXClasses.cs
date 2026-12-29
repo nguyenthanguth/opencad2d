@@ -40,6 +40,10 @@ namespace OpenCAD2D.Runtime
         static RXClasses()
         {
             Declare();
+
+            // Of another namespace than the wrappers, whose names alone the table has.
+            ByType.Add(typeof(GraphicsInterface.Drawable), Named("AcGiDrawable"));
+            ByType.Add(typeof(GraphicsInterface.DrawableOverrule), Named("AcGiDrawableOverrule"));
             AcDbEntity = Named("AcDbEntity");
             AcDbObject = Named("AcDbObject");
             AcDbScale = Named("AcDbScale");

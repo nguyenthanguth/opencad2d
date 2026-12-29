@@ -1584,7 +1584,7 @@ namespace OpenCAD2D.Wpf
                         : string.Empty,
                 }.Select(v => Convert.ToString(v, CultureInfo.InvariantCulture))
             );
-            var key = new SceneKey(document.GetDisplay(space), numbers);
+            var key = new SceneKey(document.GetShownDisplay(space), numbers);
 
             if (_scene != null && _scene.Width == info.Width && _scene.Height == info.Height && key.Same(_sceneKey))
             {
@@ -2266,6 +2266,7 @@ namespace OpenCAD2D.Wpf
                 DrawTags(drawingContext, view, scale);
                 DrawActiveFrame(drawingContext);
                 DrawTemporaryGraphics(drawingContext, work, scale);
+                DrawTransients(drawingContext, work, scale);
                 DrawGrips(drawingContext, work, scale);
                 DrawConstraintBars(drawingContext, work, scale);
                 DrawCells(drawingContext, work, scale);
@@ -3071,6 +3072,8 @@ namespace OpenCAD2D.Wpf
             document.Changed += OnDocumentEdited;
             document.RefEditChanged -= OnDocumentRefEditChanged;
             document.RefEditChanged += OnDocumentRefEditChanged;
+            document.ShownChanged -= OnShownChanged;
+            document.ShownChanged += OnShownChanged;
         }
 
         private void DetachDocument(CadDocument document)
@@ -3084,6 +3087,26 @@ namespace OpenCAD2D.Wpf
             document.ActiveViewportChanged -= OnActiveViewportChanged;
             document.Changed -= OnDocumentEdited;
             document.RefEditChanged -= OnDocumentRefEditChanged;
+            document.ShownChanged -= OnShownChanged;
+        }
+
+        // An overrule added or removed, or a transient, changes what is looked at with no edit of the drawing.
+        private void OnShownChanged(object sender, EventArgs e)
+        {
+            // A tool may show something from the thread its command runs on.
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke(new Action(() => OnShownChanged(sender, e)));
+                return;
+            }
+
+            if (Document != null && Document.Selection.Count > 0)
+            {
+                _markedDirty = true;
+            }
+
+            RequestRender();
+            InvalidateVisual();
         }
 
         private void OnDocumentEdited(object sender, CadDocumentChangedEventArgs e)
@@ -5377,227 +5400,262 @@ namespace OpenCAD2D.Wpf
 
             if (items.Count > 0)
             {
-                int background = Options.ForSpace(WorkSpace).BackgroundOf(WorkSpace);
+                DrawLoose(dc, view, scale, items, grown, preview.Fades, null);
+            }
 
-                // One figure of lines and one of fills for each colour, drawn in the order the colours first come.
-                var colours = new List<int>();
-                var lines = new Dictionary<int, StreamGeometry>();
-                var fills = new Dictionary<int, StreamGeometry>();
-                var contexts = new Dictionary<int, StreamGeometryContext>();
-                var fillContexts = new Dictionary<int, StreamGeometryContext>();
+            return preview.ShowsBand;
+        }
 
-                // The letters of texts, filled by the non-zero rule so that texts laid over one another stay filled; the areas
-                // of fills by the even-odd rule, which their islands need.
-                var letters = new Dictionary<int, StreamGeometry>();
-                var letterContexts = new Dictionary<int, StreamGeometryContext>();
-                var viewports = new List<DisplayViewport2>();
+        /// <summary>What tools show over the drawing (transients), the lowest first; a highlighted one in the colour of the selection.</summary>
+        private void DrawTransients(DrawingContext dc, CadView view, double scale)
+        {
+            IReadOnlyList<CadTransient> shown = Document == null ? null : CadTransients.Shown?.Invoke(Document);
 
-                // The lines with a linetype or a line weight, one figure for each colour and look, drawn after the colour's solid lines.
-                var looks = new PenLook.Table();
-                var looked = new List<FigureKey>();
-                var lookedLines = new Dictionary<FigureKey, StreamGeometry>();
-                var lookedContexts = new Dictionary<FigureKey, StreamGeometryContext>();
+            if (shown == null || WorkSpace == null)
+            {
+                return;
+            }
 
-                foreach (DisplayItem2 item in WithRuns(items))
+            DisplayBox grown = view.VisibleBox.Inflate(4.0 * scale / view.PixelsPerUnit);
+
+            foreach (CadTransient transient in shown)
+            {
+                if (transient.Items.Count > 0)
                 {
-                    int rgb = PreviewColor(item.Style?.Rgb ?? 0xFFFFFF, background);
+                    int? tint = transient.Highlight ? Options.SelectionColor : (int?)null;
+                    DrawLoose(dc, view, scale, transient.Items, grown, false, tint);
+                }
+            }
+        }
 
-                    if (!lines.ContainsKey(rgb))
+        /// <summary>Draws items that are in no display list, as a preview's are: each in its colour, or all in <paramref name="tint"/>; faded where a piece is about to be cut away.</summary>
+        private void DrawLoose(
+            DrawingContext dc,
+            CadView view,
+            double scale,
+            IReadOnlyList<DisplayItem2> items,
+            DisplayBox grown,
+            bool fades,
+            int? tint
+        )
+        {
+            double tolerance = 0.5 * scale / view.PixelsPerUnit;
+            int background = Options.ForSpace(WorkSpace).BackgroundOf(WorkSpace);
+
+            // One figure of lines and one of fills for each colour, drawn in the order the colours first come.
+            var colours = new List<int>();
+            var lines = new Dictionary<int, StreamGeometry>();
+            var fills = new Dictionary<int, StreamGeometry>();
+            var contexts = new Dictionary<int, StreamGeometryContext>();
+            var fillContexts = new Dictionary<int, StreamGeometryContext>();
+
+            // The letters of texts, filled by the non-zero rule so that texts laid over one another stay filled; the areas
+            // of fills by the even-odd rule, which their islands need.
+            var letters = new Dictionary<int, StreamGeometry>();
+            var letterContexts = new Dictionary<int, StreamGeometryContext>();
+            var viewports = new List<DisplayViewport2>();
+
+            // The lines with a linetype or a line weight, one figure for each colour and look, drawn after the colour's solid lines.
+            var looks = new PenLook.Table();
+            var looked = new List<FigureKey>();
+            var lookedLines = new Dictionary<FigureKey, StreamGeometry>();
+            var lookedContexts = new Dictionary<FigureKey, StreamGeometryContext>();
+
+            foreach (DisplayItem2 item in WithRuns(items))
+            {
+                int rgb = tint ?? PreviewColor(item.Style?.Rgb ?? 0xFFFFFF, background);
+
+                if (!lines.ContainsKey(rgb))
+                {
+                    colours.Add(rgb);
+                    lines[rgb] = new StreamGeometry();
+                    contexts[rgb] = lines[rgb].Open();
+                    fills[rgb] = new StreamGeometry { FillRule = FillRule.EvenOdd };
+                    fillContexts[rgb] = fills[rgb].Open();
+                    letters[rgb] = new StreamGeometry { FillRule = FillRule.Nonzero };
+                    letterContexts[rgb] = letters[rgb].Open();
+                }
+
+                StreamGeometryContext context = contexts[rgb];
+                StreamGeometryContext lineContext = context;
+                int look = looks.IdOf(PenLook.StyleOf(item));
+
+                if (look != 0)
+                {
+                    var key = new FigureKey(rgb, look);
+
+                    if (!lookedContexts.TryGetValue(key, out lineContext))
                     {
-                        colours.Add(rgb);
-                        lines[rgb] = new StreamGeometry();
-                        contexts[rgb] = lines[rgb].Open();
-                        fills[rgb] = new StreamGeometry { FillRule = FillRule.EvenOdd };
-                        fillContexts[rgb] = fills[rgb].Open();
-                        letters[rgb] = new StreamGeometry { FillRule = FillRule.Nonzero };
-                        letterContexts[rgb] = letters[rgb].Open();
+                        looked.Add(key);
+                        lookedLines[key] = new StreamGeometry();
+                        lineContext = lookedLines[key].Open();
+                        lookedContexts[key] = lineContext;
                     }
+                }
 
-                    StreamGeometryContext context = contexts[rgb];
-                    StreamGeometryContext lineContext = context;
-                    int look = looks.IdOf(PenLook.StyleOf(item));
+                switch (item)
+                {
+                    case DisplayPolyline2 chain:
+                        double[] xy = CadGhost.PolylineCoordinates(chain);
 
-                    if (look != 0)
-                    {
-                        var key = new FigureKey(rgb, look);
-
-                        if (!lookedContexts.TryGetValue(key, out lineContext))
+                        if (xy != null)
                         {
-                            looked.Add(key);
-                            lookedLines[key] = new StreamGeometry();
-                            lineContext = lookedLines[key].Open();
-                            lookedContexts[key] = lineContext;
+                            Trace(lineContext, view, scale, xy, Affine2.Identity, false);
                         }
-                    }
 
-                    switch (item)
-                    {
-                        case DisplayPolyline2 chain:
-                            double[] xy = CadGhost.PolylineCoordinates(chain);
-
-                            if (xy != null)
+                        break;
+                    case DisplaySegments2 segments:
+                        // Walked: a preview may give a large hatch anew at every move of the cursor, as a paste does.
+                        StreamGeometryContext into = lineContext;
+                        segments.Walk(
+                            (ax, ay, bx, by) =>
                             {
-                                Trace(lineContext, view, scale, xy, Affine2.Identity, false);
+                                Trace(into, view, scale, new[] { ax, ay, bx, by }, Affine2.Identity, false);
+                                return true;
                             }
-
-                            break;
-                        case DisplaySegments2 segments:
-                            // Walked: a preview may give a large hatch anew at every move of the cursor, as a paste does.
-                            StreamGeometryContext into = lineContext;
-                            segments.Walk(
-                                (ax, ay, bx, by) =>
-                                {
-                                    Trace(into, view, scale, new[] { ax, ay, bx, by }, Affine2.Identity, false);
-                                    return true;
-                                }
-                            );
-
-                            break;
-                        case DisplayArc2 arc:
-                            Trace(lineContext, view, scale, arc.Flatten(tolerance), Affine2.Identity, false);
-                            break;
-                        case DisplayRay2 ray:
-                            if (ray.TryClip(grown, out double x0, out double y0, out double x1, out double y1))
-                            {
-                                Trace(lineContext, view, scale, new[] { x0, y0, x1, y1 }, Affine2.Identity, false);
-                            }
-
-                            break;
-                        case DisplayFill2 fill:
-                            foreach (double[] ring in fill.Rings)
-                            {
-                                Trace(fillContexts[rgb], view, scale, ring, Affine2.Identity, true);
-                            }
-
-                            break;
-                        case DisplayText2 text when text.Strokes != null:
-                            foreach (double[] stroke in text.Strokes)
-                            {
-                                Trace(context, view, scale, stroke, Affine2.Identity, false);
-                            }
-
-                            break;
-                        case DisplayText2 text when !text.IsQuick:
-                            // A text in a TrueType font: its letters filled, as the finished text is drawn.
-                            foreach (double[] ring in _renderer.LetterRings(text, Options))
-                            {
-                                Trace(letterContexts[rgb], view, scale, ring, Affine2.Identity, true);
-                            }
-
-                            break;
-                        case DisplayViewport2 viewport:
-                            // A viewport as the edit will leave it: its frame here, and the model it shows once these are drawn.
-                            foreach (double[] ring in CadGhost.FrameRings(viewport, tolerance))
-                            {
-                                Trace(context, view, scale, ring, Affine2.Identity, false);
-                            }
-
-                            viewports.Add(viewport);
-                            break;
-                        default:
-                            // A text of QTEXTMODE 1 or an image: its box, as the ghost of MOVE draws a text.
-                            DisplayBox box = item.Bounds;
-
-                            if (!box.IsEmpty)
-                            {
-                                Trace(
-                                    context,
-                                    view,
-                                    scale,
-                                    new[]
-                                    {
-                                        box.MinX,
-                                        box.MinY,
-                                        box.MaxX,
-                                        box.MinY,
-                                        box.MaxX,
-                                        box.MaxY,
-                                        box.MinX,
-                                        box.MaxY,
-                                        box.MinX,
-                                        box.MinY,
-                                    },
-                                    Affine2.Identity,
-                                    false
-                                );
-                            }
-
-                            break;
-                    }
-                }
-
-                foreach (FigureKey key in looked)
-                {
-                    lookedContexts[key].Close();
-                    lookedLines[key].Freeze();
-                }
-
-                foreach (int rgb in colours)
-                {
-                    contexts[rgb].Close();
-                    fillContexts[rgb].Close();
-                    letterContexts[rgb].Close();
-                    lines[rgb].Freeze();
-                    fills[rgb].Freeze();
-                    letters[rgb].Freeze();
-                    int shade = rgb;
-
-                    if (preview.Fades)
-                    {
-                        // A piece about to be cut away: the object drawn there blanked out, and the piece drawn a third of its colour.
-                        var blank = new SolidColorBrush(
-                            Color.FromRgb((byte)(background >> 16), (byte)(background >> 8), (byte)background)
                         );
-                        blank.Freeze();
-                        var cover = new Pen(blank, 3.0);
-                        cover.Freeze();
-                        dc.DrawGeometry(null, cover, lines[rgb]);
 
-                        foreach (FigureKey key in looked)
+                        break;
+                    case DisplayArc2 arc:
+                        Trace(lineContext, view, scale, arc.Flatten(tolerance), Affine2.Identity, false);
+                        break;
+                    case DisplayRay2 ray:
+                        if (ray.TryClip(grown, out double x0, out double y0, out double x1, out double y1))
                         {
-                            if (key.Rgb == rgb)
-                            {
-                                // A line wider than the cover is blanked out by a pen two units wider than the line.
-                                double wide = looks.Looks[key.Look - 1].Width(Options, scale) + 2.0;
-                                Pen coverLooked = wide > 3.0 ? new Pen(blank, wide) : cover;
-                                coverLooked.Freeze();
-                                dc.DrawGeometry(null, coverLooked, lookedLines[key]);
-                            }
+                            Trace(lineContext, view, scale, new[] { x0, y0, x1, y1 }, Affine2.Identity, false);
                         }
 
-                        shade = Blend(rgb, background, 1.0 / 3.0);
-                    }
+                        break;
+                    case DisplayFill2 fill:
+                        foreach (double[] ring in fill.Rings)
+                        {
+                            Trace(fillContexts[rgb], view, scale, ring, Affine2.Identity, true);
+                        }
 
-                    var brush = new SolidColorBrush(
-                        Color.FromRgb((byte)(shade >> 16), (byte)(shade >> 8), (byte)shade)
+                        break;
+                    case DisplayText2 text when text.Strokes != null:
+                        foreach (double[] stroke in text.Strokes)
+                        {
+                            Trace(context, view, scale, stroke, Affine2.Identity, false);
+                        }
+
+                        break;
+                    case DisplayText2 text when !text.IsQuick:
+                        // A text in a TrueType font: its letters filled, as the finished text is drawn.
+                        foreach (double[] ring in _renderer.LetterRings(text, Options))
+                        {
+                            Trace(letterContexts[rgb], view, scale, ring, Affine2.Identity, true);
+                        }
+
+                        break;
+                    case DisplayViewport2 viewport:
+                        // A viewport as the edit will leave it: its frame here, and the model it shows once these are drawn.
+                        foreach (double[] ring in CadGhost.FrameRings(viewport, tolerance))
+                        {
+                            Trace(context, view, scale, ring, Affine2.Identity, false);
+                        }
+
+                        viewports.Add(viewport);
+                        break;
+                    default:
+                        // A text of QTEXTMODE 1 or an image: its box, as the ghost of MOVE draws a text.
+                        DisplayBox box = item.Bounds;
+
+                        if (!box.IsEmpty)
+                        {
+                            Trace(
+                                context,
+                                view,
+                                scale,
+                                new[]
+                                {
+                                    box.MinX,
+                                    box.MinY,
+                                    box.MaxX,
+                                    box.MinY,
+                                    box.MaxX,
+                                    box.MaxY,
+                                    box.MinX,
+                                    box.MaxY,
+                                    box.MinX,
+                                    box.MinY,
+                                },
+                                Affine2.Identity,
+                                false
+                            );
+                        }
+
+                        break;
+                }
+            }
+
+            foreach (FigureKey key in looked)
+            {
+                lookedContexts[key].Close();
+                lookedLines[key].Freeze();
+            }
+
+            foreach (int rgb in colours)
+            {
+                contexts[rgb].Close();
+                fillContexts[rgb].Close();
+                letterContexts[rgb].Close();
+                lines[rgb].Freeze();
+                fills[rgb].Freeze();
+                letters[rgb].Freeze();
+                int shade = rgb;
+
+                if (fades)
+                {
+                    // A piece about to be cut away: the object drawn there blanked out, and the piece drawn a third of its colour.
+                    var blank = new SolidColorBrush(
+                        Color.FromRgb((byte)(background >> 16), (byte)(background >> 8), (byte)background)
                     );
-                    brush.Freeze();
-                    dc.DrawGeometry(brush, null, fills[rgb]);
-                    dc.DrawGeometry(brush, null, letters[rgb]);
-                    var pen = new Pen(brush, 1.0);
-                    pen.Freeze();
-                    dc.DrawGeometry(null, pen, lines[rgb]);
+                    blank.Freeze();
+                    var cover = new Pen(blank, 3.0);
+                    cover.Freeze();
+                    dc.DrawGeometry(null, cover, lines[rgb]);
 
                     foreach (FigureKey key in looked)
                     {
                         if (key.Rgb == rgb)
                         {
-                            PenLook look = looks.Looks[key.Look - 1];
-                            double width = look.Width(Options, scale);
-                            Pen lookedPen = LookedPen(brush, look, width, width, view.PixelsPerUnit, scale);
-                            lookedPen.Freeze();
-                            dc.DrawGeometry(null, lookedPen, lookedLines[key]);
+                            // A line wider than the cover is blanked out by a pen two units wider than the line.
+                            double wide = looks.Looks[key.Look - 1].Width(Options, scale) + 2.0;
+                            Pen coverLooked = wide > 3.0 ? new Pen(blank, wide) : cover;
+                            coverLooked.Freeze();
+                            dc.DrawGeometry(null, coverLooked, lookedLines[key]);
                         }
                     }
+
+                    shade = Blend(rgb, background, 1.0 / 3.0);
                 }
 
-                foreach (DisplayViewport2 viewport in viewports)
+                var brush = new SolidColorBrush(Color.FromRgb((byte)(shade >> 16), (byte)(shade >> 8), (byte)shade));
+                brush.Freeze();
+                dc.DrawGeometry(brush, null, fills[rgb]);
+                dc.DrawGeometry(brush, null, letters[rgb]);
+                var pen = new Pen(brush, 1.0);
+                pen.Freeze();
+                dc.DrawGeometry(null, pen, lines[rgb]);
+
+                foreach (FigureKey key in looked)
                 {
-                    DrawViewportContent(dc, view, scale, viewport, tolerance);
+                    if (key.Rgb == rgb)
+                    {
+                        PenLook look = looks.Looks[key.Look - 1];
+                        double width = look.Width(Options, scale);
+                        Pen lookedPen = LookedPen(brush, look, width, width, view.PixelsPerUnit, scale);
+                        lookedPen.Freeze();
+                        dc.DrawGeometry(null, lookedPen, lookedLines[key]);
+                    }
                 }
             }
 
-            return preview.ShowsBand;
+            foreach (DisplayViewport2 viewport in viewports)
+            {
+                DrawViewportContent(dc, view, scale, viewport, tolerance);
+            }
         }
 
         /// <summary>The items of a preview, a text of several runs (an MTEXT, as a dimension's words are) by its runs and their lines, each in its own colour, as the canvas draws it; the box of a text shown by its box alone (QTEXTMODE 1) stays one item.</summary>

@@ -27,6 +27,8 @@ namespace OpenCAD2D.Hosting
             {
                 ApplicationServices.EventList.Forget(assemblies);
                 ToolRibbon.Instance.Forget(assemblies);
+                Runtime.Overrule.Forget(assemblies);
+                GraphicsInterface.TransientManager.Forget(assemblies);
             };
 
             if (!_hearing)

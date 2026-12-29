@@ -2661,6 +2661,7 @@ namespace OpenCAD2D
             _displays.Clear();
             _indexes.Clear();
             _stale.Clear();
+            _shown = null;
             _textStylesRead.Clear();
             _linetypesRead.Clear();
             InvalidateHandles();
@@ -2714,6 +2715,7 @@ namespace OpenCAD2D
                 stale.Handles.Add(handle);
             }
 
+            StaleShown(space, new[] { handle }, Array.Empty<string>());
             CadSpace[] touched;
 
             if (space.IsModel && _spaces.Count > 1)
@@ -2729,6 +2731,7 @@ namespace OpenCAD2D
                         _indexes.Remove(other);
                         _displays.Remove(other);
                         _stale.Remove(other);
+                        DropShown(other);
                         spaces.Add(other);
                     }
                 }
@@ -4461,7 +4464,13 @@ namespace OpenCAD2D
                 {
                     _displays.Remove(space);
                     _stale.Remove(space);
+                    DropShown(space);
                     continue;
+                }
+
+                if (_shown != null)
+                {
+                    StaleShown(space, ShownHandles(space, handles, modelChanged), changedLayers);
                 }
 
                 if (_displays.TryGetValue(space, out DisplayList2 list))
@@ -4479,23 +4488,41 @@ namespace OpenCAD2D
 
                     if (!space.IsModel && modelChanged)
                     {
-                        foreach (DxfEntity entity in space.Block)
-                        {
-                            if (
-                                !entity.IsErased
-                                && entity is DxfViewport vp
-                                && vp.Number != 1
-                                && !string.IsNullOrEmpty(vp.Handle)
-                            )
-                            {
-                                stale.Handles.Add(vp.Handle);
-                            }
-                        }
+                        stale.Handles.UnionWith(FloatingViewports(space));
                     }
 
                     stale.Layers.UnionWith(changedLayers);
                 }
             }
+        }
+
+        // The handles of the floating viewports of a layout, which are drawn again when model space changes.
+        private static IEnumerable<string> FloatingViewports(CadSpace space)
+        {
+            foreach (DxfEntity entity in space.Block)
+            {
+                if (
+                    !entity.IsErased
+                    && entity is DxfViewport viewport
+                    && viewport.Number != 1
+                    && !string.IsNullOrEmpty(viewport.Handle)
+                )
+                {
+                    yield return viewport.Handle;
+                }
+            }
+        }
+
+        private static IEnumerable<string> ShownHandles(
+            CadSpace space,
+            Dictionary<CadSpace, List<string>> handles,
+            bool modelChanged
+        )
+        {
+            IEnumerable<string> named = handles.TryGetValue(space, out List<string> own)
+                ? own
+                : Enumerable.Empty<string>();
+            return !space.IsModel && modelChanged ? named.Concat(FloatingViewports(space)) : named;
         }
 
         /// <summary>

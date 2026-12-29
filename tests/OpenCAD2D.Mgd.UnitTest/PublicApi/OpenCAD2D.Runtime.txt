@@ -572,6 +572,17 @@ public sealed class OpenCAD2D.Runtime.LispFunctionAttribute : System.Attribute, 
     public LispFunctionAttribute(string globalName, string localizedNameId, string helpFileName, string helpTopic)
     public LispFunctionAttribute(string globalName, string localizedNameId, string helpTopic)
     public string LocalizedNameId { get; }
+public abstract class OpenCAD2D.Runtime.Overrule : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public static void AddOverrule(OpenCAD2D.Runtime.RXClass targetClass, OpenCAD2D.Runtime.Overrule overrule, bool bAtLast)
+    public static bool HasOverrule(OpenCAD2D.Runtime.RXObject overruledSubject, OpenCAD2D.Runtime.RXClass targetClass)
+    public virtual bool IsApplicable(OpenCAD2D.Runtime.RXObject overruledSubject)
+    public static bool Overruling { get; set; }
+    public static void RemoveOverrule(OpenCAD2D.Runtime.RXClass targetClass, OpenCAD2D.Runtime.Overrule overrule)
+    public abstract void SetCustomFilter()
+    public abstract void SetExtensionDictionaryEntryFilter(string entryName)
+    public abstract void SetIdFilter(OpenCAD2D.DatabaseServices.ObjectId[] ids)
+    public abstract void SetNoFilter()
+    public abstract void SetXDataFilter(string registeredApplicationName)
 public enum OpenCAD2D.Runtime.ProfileCurveType : int
     LineSeg = 0
     Arc = 1

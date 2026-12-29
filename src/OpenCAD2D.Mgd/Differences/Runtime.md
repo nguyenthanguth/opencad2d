@@ -12,7 +12,6 @@
 | `Runtime.SystemObjects.ServiceDictionary`, `Runtime.Factory`, `Runtime.ICondition`, `Runtime.EnvVarExistsConditionAttribute`, `Runtime.FileExistsConditionAttribute`, `Runtime.PerDocumentClassAttribute`, `Runtime.LenientResourceManager`, `Runtime.SynchronizationContext` | not made: none of the converted tools uses them; they are a tool's own services, the conditions of a demand-loaded ARX and helpers of resources and threads | none |
 | `Runtime.SystemObjects.Variables`, `Runtime.Variables`, `Runtime.Variable.RangeInfo`, `Runtime.SystemVariableEnumerator`, `Runtime.VariableChangedEventArgs`, `Runtime.VariableChangedEventHandler`, `Runtime.VariableChangingEventArgs`, `Runtime.VariableChangingEventHandler`, `Runtime.ExceptionFilter`, `Runtime.UnhandledExceptionFilter`, `Runtime.ShowExceptionDialogHandler`, `Runtime.ProgressMeter.DeleteUnmanagedObject` | not made: none of the converted tools makes variables of its own (those AutoLISP's `vlax-ldata` and the drawing's dictionaries keep are read as they are), and an unhandled exception of a command is written on the command line, with no dialog | none |
 | `Runtime.Dictionary` | the protected members of `IDictionary` are not made (they are explicit ones here): no code of a tool can reach them in a sealed class | none |
-| `Runtime.Overrule` | not made | M23, M24 |
 | `Runtime.IMenuItem` | not made: menus | M28 |
 
 ## Differs
