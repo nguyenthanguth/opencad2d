@@ -46,6 +46,7 @@ public delegate OpenCAD2D.EditorInput.DraggingEventHandler
     void Invoke(object sender, OpenCAD2D.EditorInput.DraggingEventArgs e)
 public abstract class OpenCAD2D.EditorInput.DrawJig : OpenCAD2D.EditorInput.Jig
     protected DrawJig()
+    protected virtual void ViewportDraw(OpenCAD2D.GraphicsInterface.ViewportDraw draw)
     protected abstract bool WorldDraw(OpenCAD2D.GraphicsInterface.WorldDraw draw)
 public sealed class OpenCAD2D.EditorInput.Editor
     public OpenCAD2D.DatabaseServices.ObjectId ActiveViewportId { get; }
@@ -60,6 +61,8 @@ public sealed class OpenCAD2D.EditorInput.Editor
     public OpenCAD2D.EditorInput.PromptResult Drag(OpenCAD2D.EditorInput.Jig jig)
     public event OpenCAD2D.EditorInput.DraggingEventHandler Dragging
     public event OpenCAD2D.EditorInput.DraggingEndedEventHandler DraggingEnded
+    public void DrawVector(OpenCAD2D.Geometry.Point3d from, OpenCAD2D.Geometry.Point3d to, int color, bool drawHighlighted)
+    public void DrawVectors(OpenCAD2D.DatabaseServices.ResultBuffer rb, OpenCAD2D.Geometry.Matrix3d transform)
     public event System.EventHandler EnteringQuiescentState
     public OpenCAD2D.EditorInput.PromptDoubleResult GetAngle(OpenCAD2D.EditorInput.PromptAngleOptions options)
     public OpenCAD2D.EditorInput.PromptDoubleResult GetAngle(string message)

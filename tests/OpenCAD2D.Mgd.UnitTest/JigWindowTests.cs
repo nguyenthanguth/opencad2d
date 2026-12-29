@@ -110,6 +110,7 @@ namespace OpenCAD2D.Mgd.UnitTest
                     HostApplicationServices.ActiveDocument = () => _model.Document;
                     HostApplicationServices.SessionOf = d => d == _model.Document ? _model.Session : null;
                     _workspace = new CadWorkspace { DataContext = _model };
+                    WindowHooks.Silence(_model);
                     _model.Snap.IsOn = false;
                     _model.Snap.Ortho = false;
                     _model.Snap.Polar = false;

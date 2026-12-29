@@ -11,10 +11,38 @@ public enum OpenCAD2D.GraphicsInterface.AutoTransform : int
     None = 1
     TransformObject = 2
     Model = 4
+public sealed class OpenCAD2D.GraphicsInterface.ClipBoundary : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
+    public double BackClipZ { get; set; }
+    public ClipBoundary()
+    public bool ClippingBack { get; set; }
+    public bool ClippingFront { get; set; }
+    public bool DrawBoundary { get; set; }
+    public double FrontClipZ { get; set; }
+    public OpenCAD2D.Geometry.Point2dCollection GetAptPoints()
+    public OpenCAD2D.Geometry.Vector3d NormalVector { get; set; }
+    public OpenCAD2D.Geometry.Point3d Point { get; set; }
+    public void SetAptPoints(OpenCAD2D.Geometry.Point2dCollection point)
+    public OpenCAD2D.Geometry.Matrix3d TransformInverseBlockRefXForm { get; set; }
+    public OpenCAD2D.Geometry.Matrix3d TransformToClipSpace { get; set; }
 public abstract class OpenCAD2D.GraphicsInterface.CommonDraw : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public abstract OpenCAD2D.GraphicsInterface.Context Context { get; }
+    public abstract double Deviation(OpenCAD2D.GraphicsInterface.DeviationType deviationType, OpenCAD2D.Geometry.Point3d pointOnCurve)
     public abstract bool IsDragging { get; }
+    public abstract int NumberOfIsolines { get; }
     public abstract OpenCAD2D.GraphicsInterface.Geometry RawGeometry { get; }
+    public abstract bool RegenAbort { get; }
+    public abstract OpenCAD2D.GraphicsInterface.RegenType RegenType { get; }
     public abstract OpenCAD2D.GraphicsInterface.SubEntityTraits SubEntityTraits { get; }
+public abstract class OpenCAD2D.GraphicsInterface.Context : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public virtual OpenCAD2D.DatabaseServices.LineWeight ByBlockLineWeight { get; }
+    protected Context()
+    public abstract OpenCAD2D.DatabaseServices.Database Database { get; }
+    public virtual OpenCAD2D.Colors.EntityColor EffectiveColor { get; }
+    public abstract bool IsBoundaryClipping { get; }
+    public virtual bool IsNesting { get; }
+    public abstract bool IsPlotGeneration { get; }
+    public abstract bool IsPostScriptOut { get; }
+    public virtual bool SupportsTrueTypeText { get; }
 public enum OpenCAD2D.GraphicsInterface.DeviationType : int
     MaxDevForCircle = 0
     MaxDevForCurve = 1
@@ -30,8 +58,18 @@ public enum OpenCAD2D.GraphicsInterface.DrawFlags : int
     DrawFillTextBoundaryEnd = 512
 public abstract class OpenCAD2D.GraphicsInterface.Drawable : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
     public virtual System.Nullable<OpenCAD2D.DatabaseServices.Extents3d> Bounds { get; }
+    protected Drawable(System.IntPtr unmanagedPointer, bool autoDelete)
+    public OpenCAD2D.GraphicsInterface.DrawableType DrawableType { get; }
     public virtual OpenCAD2D.DatabaseServices.ObjectId Id { get; }
     public virtual bool IsPersistent { get; }
+    public int SetAttributes(OpenCAD2D.GraphicsInterface.DrawableTraits traits)
+    protected abstract int SubSetAttributes(OpenCAD2D.GraphicsInterface.DrawableTraits traits)
+    protected abstract void SubViewportDraw(OpenCAD2D.GraphicsInterface.ViewportDraw vd)
+    protected abstract int SubViewportDrawLogicalFlags(OpenCAD2D.GraphicsInterface.ViewportDraw vd)
+    protected abstract bool SubWorldDraw(OpenCAD2D.GraphicsInterface.WorldDraw wd)
+    public void ViewportDraw(OpenCAD2D.GraphicsInterface.ViewportDraw vd)
+    public int ViewportDrawLogicalFlags(OpenCAD2D.GraphicsInterface.ViewportDraw vd)
+    public bool WorldDraw(OpenCAD2D.GraphicsInterface.WorldDraw wd)
 [Flags]
 public enum OpenCAD2D.GraphicsInterface.DrawableAttributes : int
     None = 0
@@ -50,7 +88,20 @@ public enum OpenCAD2D.GraphicsInterface.DrawableAttributes : int
     BlockDependentViewportDraw = 4096
     IsExternalReference = 8192
     NotPlottable = 16384
-public abstract class OpenCAD2D.GraphicsInterface.DrawableTraits
+public abstract class OpenCAD2D.GraphicsInterface.DrawableOverrule : OpenCAD2D.Runtime.Overrule, System.ICloneable, System.IDisposable
+    protected DrawableOverrule()
+    public virtual int SetAttributes(OpenCAD2D.GraphicsInterface.Drawable drawable, OpenCAD2D.GraphicsInterface.DrawableTraits traits)
+    public void SetCustomFilter()
+    public void SetExtensionDictionaryEntryFilter(string entryName)
+    public void SetIdFilter(OpenCAD2D.DatabaseServices.ObjectId[] ids)
+    public void SetNoFilter()
+    public void SetXDataFilter(string registeredApplicationName)
+    public virtual void ViewportDraw(OpenCAD2D.GraphicsInterface.Drawable drawable, OpenCAD2D.GraphicsInterface.ViewportDraw vd)
+    public virtual int ViewportDrawLogicalFlags(OpenCAD2D.GraphicsInterface.Drawable drawable, OpenCAD2D.GraphicsInterface.ViewportDraw vd)
+    public virtual bool WorldDraw(OpenCAD2D.GraphicsInterface.Drawable drawable, OpenCAD2D.GraphicsInterface.WorldDraw wd)
+public abstract class OpenCAD2D.GraphicsInterface.DrawableTraits : OpenCAD2D.GraphicsInterface.SubEntityTraits, System.ICloneable, System.IDisposable
+    protected DrawableTraits()
+    public virtual void SetupForEntity(OpenCAD2D.DatabaseServices.Entity entity)
 [Flags]
 public enum OpenCAD2D.GraphicsInterface.DrawableTraits.HighlightProperty : int
     VertexRolloverHighlightSize = 0
@@ -99,15 +150,26 @@ public abstract class OpenCAD2D.GraphicsInterface.Geometry : OpenCAD2D.Runtime.R
     public abstract bool CircularArc(OpenCAD2D.Geometry.Point3d center, double radius, OpenCAD2D.Geometry.Vector3d normal, OpenCAD2D.Geometry.Vector3d startVector, double sweepAngle, OpenCAD2D.GraphicsInterface.ArcType arcType)
     public abstract bool CircularArc(OpenCAD2D.Geometry.Point3d start, OpenCAD2D.Geometry.Point3d point, OpenCAD2D.Geometry.Point3d endingPoint, OpenCAD2D.GraphicsInterface.ArcType arcType)
     public abstract bool Draw(OpenCAD2D.GraphicsInterface.Drawable value)
+    public abstract bool EllipticalArc(OpenCAD2D.Geometry.Point3d center, OpenCAD2D.Geometry.Vector3d normal, double majorAxisLength, double minorAxisLength, double startDegreeInRads, double endDegreeInRads, double tiltDegreeInRads, OpenCAD2D.GraphicsInterface.ArcType arcType)
+    public abstract bool Image(OpenCAD2D.GraphicsInterface.ImageBGRA32 imageSource, OpenCAD2D.Geometry.Point3d position, OpenCAD2D.Geometry.Vector3d u, OpenCAD2D.Geometry.Vector3d v)
+    public abstract bool Image(OpenCAD2D.GraphicsInterface.ImageBGRA32 imageSource, OpenCAD2D.Geometry.Point3d position, OpenCAD2D.Geometry.Vector3d u, OpenCAD2D.Geometry.Vector3d v, OpenCAD2D.GraphicsInterface.TransparencyMode transparencyMode)
     public abstract OpenCAD2D.Geometry.Matrix3d ModelToWorldTransform { get; }
     public abstract bool Polygon(OpenCAD2D.Geometry.Point3dCollection points)
     public abstract bool Polyline(OpenCAD2D.DatabaseServices.Polyline value, int fromIndex, int segments)
     public abstract bool Polyline(OpenCAD2D.Geometry.Point3dCollection points, OpenCAD2D.Geometry.Vector3d normal, System.IntPtr subEntityMarker)
+    public abstract bool Polypoint(OpenCAD2D.Geometry.Point3dCollection points, OpenCAD2D.Geometry.Vector3dCollection normals, OpenCAD2D.Geometry.IntPtrCollection subentityMarkers)
+    public abstract void PopClipBoundary()
     public abstract bool PopModelTransform()
+    public abstract bool PushClipBoundary(OpenCAD2D.GraphicsInterface.ClipBoundary boundary)
     public abstract bool PushModelTransform(OpenCAD2D.Geometry.Matrix3d matrix)
+    public abstract bool PushModelTransform(OpenCAD2D.Geometry.Vector3d normal)
+    public abstract bool Ray(OpenCAD2D.Geometry.Point3d point1, OpenCAD2D.Geometry.Point3d point2)
+    public abstract bool RowOfDots(int count, OpenCAD2D.Geometry.Point3d start, OpenCAD2D.Geometry.Vector3d step)
     public abstract bool Text(OpenCAD2D.Geometry.Point3d position, OpenCAD2D.Geometry.Vector3d normal, OpenCAD2D.Geometry.Vector3d direction, double height, double width, double oblique, string message)
+    public abstract bool Text(OpenCAD2D.Geometry.Point3d position, OpenCAD2D.Geometry.Vector3d normal, OpenCAD2D.Geometry.Vector3d direction, string message, bool raw, OpenCAD2D.GraphicsInterface.TextStyle textStyle)
     public abstract bool WorldLine(OpenCAD2D.Geometry.Point3d startPoint, OpenCAD2D.Geometry.Point3d endPoint)
     public abstract OpenCAD2D.Geometry.Matrix3d WorldToModelTransform { get; }
+    public abstract bool Xline(OpenCAD2D.Geometry.Point3d point1, OpenCAD2D.Geometry.Point3d point2)
 public enum OpenCAD2D.GraphicsInterface.GlobalIlluminationMode : int
     GlobalIlluminationNone = 0
     GlobalIlluminationCast = 1
@@ -135,6 +197,12 @@ public enum OpenCAD2D.GraphicsInterface.HighlightStyle : int
 public enum OpenCAD2D.GraphicsInterface.IlluminationModel : int
     BlinnShader = 0
     MetalShader = 1
+public class OpenCAD2D.GraphicsInterface.ImageBGRA32 : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
+    public uint Height { get; set; }
+    public System.IntPtr Image { get; set; }
+    public ImageBGRA32()
+    public ImageBGRA32(uint width, uint height, System.IntPtr imageData)
+    public uint Width { get; set; }
 public enum OpenCAD2D.GraphicsInterface.ImageOrg : int
     Bitonal = 0
     Palette = 1
@@ -205,6 +273,15 @@ public enum OpenCAD2D.GraphicsInterface.OrientationType : int
     CounterClockwise = -1
     NoOrientation = 0
     Clockwise = 1
+public struct OpenCAD2D.GraphicsInterface.PixelBGRA32
+    public byte Alpha { get; set; }
+    public byte Blue { get; set; }
+    public byte Green { get; set; }
+    public PixelBGRA32()
+    public PixelBGRA32(byte blue, byte green, byte red, byte alpha)
+    public PixelBGRA32(uint bgra)
+    public byte Red { get; set; }
+    public void init()
 public enum OpenCAD2D.GraphicsInterface.PositionBehavior : int
     World = 0
     Viewport = 1
@@ -250,6 +327,7 @@ public enum OpenCAD2D.GraphicsInterface.Source : int
     Procedural = 2
 public abstract class OpenCAD2D.GraphicsInterface.SubEntityTraits : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
     public abstract short Color { get; set; }
+    public abstract OpenCAD2D.GraphicsInterface.FillType FillType { get; set; }
     public abstract OpenCAD2D.DatabaseServices.ObjectId Layer { get; set; }
     public abstract OpenCAD2D.DatabaseServices.ObjectId LineType { get; set; }
     public abstract double LineTypeScale { get; set; }
@@ -257,6 +335,26 @@ public abstract class OpenCAD2D.GraphicsInterface.SubEntityTraits : OpenCAD2D.Ru
     protected SubEntityTraits()
     public abstract OpenCAD2D.Colors.Transparency Transparency { get; set; }
     public abstract OpenCAD2D.Colors.EntityColor TrueColor { get; set; }
+public sealed class OpenCAD2D.GraphicsInterface.TextStyle : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public bool Backward { get; set; }
+    public string BigFontFileName { get; set; }
+    public OpenCAD2D.DatabaseServices.Extents2d ExtentsBox(string value1, bool includeSpaces, bool raw, OpenCAD2D.GraphicsInterface.WorldDraw context)
+    public string FileName { get; set; }
+    public OpenCAD2D.GraphicsInterface.FontDescriptor Font { get; set; }
+    public void FromTextStyleTableRecord(OpenCAD2D.DatabaseServices.ObjectId AcDbStyleId)
+    public void FromTextStyleTableRecord(string AcDbStyleName)
+    public double ObliquingAngle { get; set; }
+    public bool Overlined { get; set; }
+    public bool Strikethrough { get; set; }
+    public string StyleName { get; set; }
+    public double TextSize { get; set; }
+    public TextStyle()
+    public TextStyle(string fontName, string bigFontName, double textSize, double x, double obliqueAngle, double trackingPercent, bool isBackward, bool isUpsideDown, bool isVertical, bool isOverLined, bool isUnderlined, bool isStrikethrough, string styleName)
+    public double TrackingPercent { get; set; }
+    public bool Underlined { get; set; }
+    public bool UpsideDown { get; set; }
+    public bool Vertical { get; set; }
+    public double XScale { get; set; }
 public enum OpenCAD2D.GraphicsInterface.Tiling : int
     InheritTiling = 0
     Tile = 1
@@ -271,6 +369,17 @@ public enum OpenCAD2D.GraphicsInterface.TransientDrawingMode : int
     DirectTopmost = 4
     Contrast = 5
     Count = 6
+public class OpenCAD2D.GraphicsInterface.TransientManager : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
+    public bool AddChildTransient(OpenCAD2D.GraphicsInterface.Drawable added, OpenCAD2D.GraphicsInterface.Drawable parent)
+    public bool AddTransient(OpenCAD2D.GraphicsInterface.Drawable added, OpenCAD2D.GraphicsInterface.TransientDrawingMode mode, int subDrawingMode, OpenCAD2D.Geometry.IntegerCollection viewportNumbers)
+    public static OpenCAD2D.GraphicsInterface.TransientManager CurrentTransientManager { get; set; }
+    public bool EraseChildTransient(OpenCAD2D.GraphicsInterface.Drawable erased, OpenCAD2D.GraphicsInterface.Drawable parent)
+    public bool EraseTransient(OpenCAD2D.GraphicsInterface.Drawable erased, OpenCAD2D.Geometry.IntegerCollection viewportNumbers)
+    public bool EraseTransients(OpenCAD2D.GraphicsInterface.TransientDrawingMode mode, int subDrawingMode, OpenCAD2D.Geometry.IntegerCollection viewportNumbers)
+    public int GetFreeSubDrawingMode(OpenCAD2D.GraphicsInterface.TransientDrawingMode mode, OpenCAD2D.Geometry.IntegerCollection viewportNumbers, ref int subDrawingMode)
+    protected TransientManager(System.IntPtr unmanagedPointer)
+    public void UpdateChildTransient(OpenCAD2D.GraphicsInterface.Drawable updated, OpenCAD2D.GraphicsInterface.Drawable parent)
+    public void UpdateTransient(OpenCAD2D.GraphicsInterface.Drawable updated, OpenCAD2D.Geometry.IntegerCollection viewportNumbers)
 public enum OpenCAD2D.GraphicsInterface.TransparencyMode : int
     TransparencyOff = 0
     Transparency1Bit = 1
@@ -290,6 +399,37 @@ public enum OpenCAD2D.GraphicsInterface.VariantType : int
     Color = 4
     String = 5
     Table = 6
+public abstract class OpenCAD2D.GraphicsInterface.Viewport : OpenCAD2D.Runtime.RXObject, System.ICloneable, System.IDisposable
+    public abstract int AcadWindowId { get; }
+    public abstract OpenCAD2D.Geometry.Point3d CameraLocation { get; }
+    public abstract OpenCAD2D.Geometry.Point3d CameraTarget { get; }
+    public abstract OpenCAD2D.Geometry.Vector3d CameraUpVector { get; }
+    public abstract OpenCAD2D.DatabaseServices.Extents2d DeviceContextViewportCorners { get; }
+    public abstract OpenCAD2D.Geometry.Point3d DoInversePerspective(OpenCAD2D.Geometry.Point3d value)
+    public abstract OpenCAD2D.Geometry.Point3d DoPerspective(OpenCAD2D.Geometry.Point3d value)
+    public abstract OpenCAD2D.Geometry.Matrix3d EyeToModelTransform { get; }
+    public abstract OpenCAD2D.Geometry.Matrix3d EyeToWorldTransform { get; }
+    public abstract OpenCAD2D.Geometry.Point2d GetNumPixelsInUnitSquare(OpenCAD2D.Geometry.Point3d givenWorldPoint)
+    public abstract bool IsPerspective { get; }
+    public virtual bool LayerVisible(OpenCAD2D.DatabaseServices.ObjectId idLayer)
+    public abstract double LinetypeGenerationCriteria { get; }
+    public abstract double LinetypeScaleMultiplier { get; }
+    public abstract OpenCAD2D.Geometry.Matrix3d ModelToEyeTransform { get; }
+    public virtual OpenCAD2D.Geometry.Vector3d ViewDirection { get; }
+    protected Viewport()
+    public abstract OpenCAD2D.Geometry.Matrix3d WorldToEyeTransform { get; }
+public abstract class OpenCAD2D.GraphicsInterface.ViewportDraw : OpenCAD2D.GraphicsInterface.CommonDraw, System.ICloneable, System.IDisposable
+    public abstract OpenCAD2D.GraphicsInterface.ViewportGeometry Geometry { get; }
+    public abstract int SequenceNumber { get; }
+    public abstract OpenCAD2D.GraphicsInterface.Viewport Viewport { get; }
+    protected ViewportDraw()
+    public abstract OpenCAD2D.DatabaseServices.ObjectId ViewportObjectId { get; }
+public abstract class OpenCAD2D.GraphicsInterface.ViewportGeometry : OpenCAD2D.GraphicsInterface.Geometry, System.ICloneable, System.IDisposable
+    public abstract bool DeviceContextPolygon(OpenCAD2D.Geometry.Point3dCollection points)
+    public abstract bool DeviceContextPolyline(OpenCAD2D.Geometry.Point3dCollection points)
+    public abstract bool PolygonEye(OpenCAD2D.Geometry.Point3dCollection points)
+    public abstract bool PolylineEye(OpenCAD2D.Geometry.Point3dCollection points)
+    protected ViewportGeometry()
 public enum OpenCAD2D.GraphicsInterface.WebFileType : int
     TypeC = 1
     TypeB = 2
@@ -303,4 +443,6 @@ public abstract class OpenCAD2D.GraphicsInterface.WorldDraw : OpenCAD2D.Graphics
     public abstract OpenCAD2D.GraphicsInterface.WorldGeometry Geometry { get; }
     protected WorldDraw()
 public abstract class OpenCAD2D.GraphicsInterface.WorldGeometry : OpenCAD2D.GraphicsInterface.Geometry, System.ICloneable, System.IDisposable
+    public abstract void SetExtents(OpenCAD2D.DatabaseServices.Extents3d extents)
+    public abstract void StartAttributesSegment()
     protected WorldGeometry()
