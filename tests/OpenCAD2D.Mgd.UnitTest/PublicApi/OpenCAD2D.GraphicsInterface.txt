@@ -76,6 +76,19 @@ public enum OpenCAD2D.GraphicsInterface.FinalGatherMode : int
     FinalGatherCast = 1
     FinalGatherReceive = 2
     FinalGatherCastAndReceive = 3
+public struct OpenCAD2D.GraphicsInterface.FontDescriptor
+    public bool Bold { get; }
+    public int CharacterSet { get; }
+    public bool Equals(object obj)
+    public FontDescriptor(string typeFace, bool bold, bool italic, int characters, int pitchAndFamily)
+    public int GetHashCode()
+    public bool Italic { get; }
+    public int PitchAndFamily { get; }
+    public string ToString()
+    public string ToString(System.IFormatProvider provider)
+    public string TypeFace { get; }
+    public static bool op_Equality(OpenCAD2D.GraphicsInterface.FontDescriptor a, OpenCAD2D.GraphicsInterface.FontDescriptor b)
+    public static bool op_Inequality(OpenCAD2D.GraphicsInterface.FontDescriptor a, OpenCAD2D.GraphicsInterface.FontDescriptor b)
 public enum OpenCAD2D.GraphicsInterface.GlobalIlluminationMode : int
     GlobalIlluminationNone = 0
     GlobalIlluminationCast = 1

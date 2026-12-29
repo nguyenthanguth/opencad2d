@@ -399,6 +399,38 @@ namespace OpenCAD2D
             return text.ToString();
         }
 
+        /// <summary>
+        /// The code of a field of the drawing with the codes of its fields in their places, unmarked, and the objects it reads
+        /// by their numbers: what OpenCAD2D.Mgd answers for a field's code.
+        /// </summary>
+        internal static string CodeOf(DxfField field) => Unmarked(field.ToDraft(), 0);
+
+        private static string Unmarked(DxfFieldDraft draft, int depth)
+        {
+            string code = draft.Code;
+
+            for (int i = 0; depth < MaxFieldDepth && i < draft.Children.Count; i++)
+            {
+                code = code.Replace(
+                    "%<\\_FldIdx " + i.ToString(CultureInfo.InvariantCulture) + ">%",
+                    Unmarked(draft.Children[i], depth + 1)
+                );
+            }
+
+            return ExpandCodes(code, draft);
+        }
+
+        /// <summary>What a field of the drawing came to, empty where it was not worked out.</summary>
+        internal static string ValueOf(DxfField field) => field.ShownValue();
+
+        /// <summary>What codes no text holds come to; the codes themselves where they name no field.</summary>
+        internal static string Evaluated(string codes, CadFieldContext context)
+        {
+            DxfFieldDraft draft = Parse(codes);
+            context.Entity = context.Entity ?? new DxfDBText();
+            return draft == null ? codes : Evaluate(draft, context, false);
+        }
+
         internal static string Decimal(string handle) =>
             ulong.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value)
                 ? value.ToString(CultureInfo.InvariantCulture)

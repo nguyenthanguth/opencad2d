@@ -127,7 +127,7 @@ namespace OpenCAD2D.Runtime
                 "25.20.0.0",
                 1152,
                 "AcDbObject",
-                null
+                typeof(Field)
             );
             Add(
                 "AcDbFilter",
@@ -154,7 +154,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(Group)
             );
             Add(
                 "AcDbMLeaderStyle",
@@ -181,7 +181,7 @@ namespace OpenCAD2D.Runtime
                 "22.42.0.0",
                 0,
                 "AcDbObject",
-                null
+                typeof(PlotSettings)
             );
             Add(
                 "AcDbRasterImageDef",
@@ -298,7 +298,7 @@ namespace OpenCAD2D.Runtime
                 "0.0.0.0",
                 0,
                 "AcDbSymbolTableRecord",
-                null
+                typeof(AbstractViewTableRecord)
             );
             Add(
                 "AcDbBlockReference",
@@ -307,7 +307,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(BlockReference)
             );
             Add(
                 "AcDbBlockTable",
@@ -442,7 +442,7 @@ namespace OpenCAD2D.Runtime
                 "22.42.0.0",
                 0,
                 "AcDbPlotSettings",
-                null
+                typeof(Layout)
             );
             Add(
                 "AcDbLinetypeTable",
@@ -451,7 +451,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTable",
-                null
+                typeof(LinetypeTable)
             );
             Add(
                 "AcDbLinetypeTableRecord",
@@ -460,7 +460,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTableRecord",
-                null
+                typeof(LinetypeTableRecord)
             );
             Add(
                 "AcDbMLeader",
@@ -487,7 +487,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(MText)
             );
             Add(
                 "AcDbMline",
@@ -640,7 +640,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTable",
-                null
+                typeof(TextStyleTable)
             );
             Add(
                 "AcDbTextStyleTableRecord",
@@ -649,7 +649,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTableRecord",
-                null
+                typeof(TextStyleTableRecord)
             );
             Add(
                 "AcDbTrace",
@@ -667,7 +667,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTable",
-                null
+                typeof(UcsTable)
             );
             Add(
                 "AcDbUCSTableRecord",
@@ -676,7 +676,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTableRecord",
-                null
+                typeof(UcsTableRecord)
             );
             Add(
                 "AcDbUnderlayReference",
@@ -703,7 +703,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTable",
-                null
+                typeof(ViewTable)
             );
             Add(
                 "AcDbViewport",
@@ -712,7 +712,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbEntity",
-                null
+                typeof(Viewport)
             );
             Add(
                 "AcDbViewportTable",
@@ -721,7 +721,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbSymbolTable",
-                null
+                typeof(ViewportTable)
             );
             Add(
                 "AcDb2LineAngularDimension",
@@ -811,7 +811,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbText",
-                null
+                typeof(AttributeReference)
             );
             Add(
                 "AcDbAttributeDefinition",
@@ -820,7 +820,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbText",
-                null
+                typeof(AttributeDefinition)
             );
             Add(
                 "AcDbCircle",
@@ -901,7 +901,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbBlockReference",
-                null
+                typeof(MInsertBlock)
             );
             Add(
                 "AcDbOrdinateDimension",
@@ -1018,7 +1018,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbAbstractViewTableRecord",
-                null
+                typeof(ViewTableRecord)
             );
             Add(
                 "AcDbViewportTableRecord",
@@ -1027,7 +1027,7 @@ namespace OpenCAD2D.Runtime
                 "19.0.0.0",
                 0,
                 "AcDbAbstractViewTableRecord",
-                null
+                typeof(ViewportTableRecord)
             );
             Add(
                 "AcDbXline",

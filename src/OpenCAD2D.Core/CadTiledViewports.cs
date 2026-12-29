@@ -906,7 +906,7 @@ namespace OpenCAD2D
         }
 
         // The groups of AcDbViewportTableRecord the tiles write, in the order AutoCAD 2021 gives them.
-        private static readonly IReadOnlyList<int> Order = Array.AsReadOnly(
+        internal static readonly IReadOnlyList<int> Order = Array.AsReadOnly(
             new[]
             {
                 100,

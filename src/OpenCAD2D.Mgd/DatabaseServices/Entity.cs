@@ -175,7 +175,12 @@ namespace OpenCAD2D.DatabaseServices
         }
 
         /// <summary>Gets the id of the block the entity is in, as <see cref="DBObject.OwnerId"/>.</summary>
-        public ObjectId BlockId => OwnerId;
+        public ObjectId BlockId =>
+            // An attribute's owner is its block reference; its block is the one the reference stands in.
+            Home != null
+            && Dxf is DxfAttributeReference { Owner: DxfBlockReference reference }
+                ? Home.IdOf(reference.Owner as DxfDBObject)
+                : OwnerId;
 
         // The current values of a drawing given to a new entity about to be appended to it, what was set kept.
         internal void TakeDefaults(Database drawing)
