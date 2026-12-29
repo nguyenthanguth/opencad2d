@@ -614,9 +614,10 @@ of a polyline measures from point k - 1 of the curve, the first corner from its 
 the first vertex stay (a closed one takes the others to the start of the curve). Decurve gives the corners back. A dimension
 AutoCAD tied to a POLYLINE drawn as one (PLINETYPE 0) follows the vertex it names instead: moved, stretched or edited
 vertex by vertex it goes along, and PEDIT Spline keeps only the ties of the first vertex. BREAK, TRIM and JOIN of such a
-polyline with no curve fitted keep the ties of the segments left whole, and of an end of a cut segment whose other
-end's vertex is gone: broken at a point on its second segment, the dimension tied to that segment's end is tied no
-more.
+polyline with no curve fitted keep the ties of the segments left whole, and of an end of a cut segment that is left,
+on whichever piece has it: broken at a point on its second segment, both ends of that segment stay tied; broken from
+that point up to the next vertex, the end taken away is tied no more. A polyline joined on by JOIN or PEDIT Join drops
+every tie of the one it joins; lines and arcs joined on keep them.
 
 A block that inserts itself, directly or through other blocks, is told under `Auditing Blocks`, before ` 2       Blocks audited`, as AutoCAD 2021's console tells it (measured in accoreconsole): `Blocks are self referencing`, then a line `Block "A" references block "B"` for each step of the path walked, and with `Yes` `The reference to block "B" from block "A" will be deleted` (the block the closing INSERT stands in first, then the block it places). Each block of the table is walked along its INSERTs in order. Answering No, a walk stops at the first loop it meets, so each block that reaches a loop gives one error: `A` and `B` inserting each other give 2 (`A, B, A` and `B, A, B`), and `D` inserting `A`, which inserts itself, gives 2 (`A, A` and `D, A, A`). Answering Yes, the INSERT that closes a loop is replaced by a text `Circular block ref "A"` 2.5 high at the origin (its handle, layer, colour, linetype, lineweight and extended data kept, as AutoCAD 2021 leaves them (measured); its attributes and a MINSERT's array go) and the walk goes on, so the same two blocks give `Total errors found 1 fixed 1` and `D` none. An anonymous block is named without its number (`*U` for `*U12`). The replacement is one undo step, `AUDIT`. AutoCAD 2021's console RECOVER leaves the loops as they are, in a DXF and in a DWG (measured in accoreconsole), and prints nothing of them; the presenter's RECOVER is on purpose an open followed by AUDIT Yes, so it fixes them and tells them as AUDIT does. The Remote `audit` request and the MCP `audit` tool count it as `SelfReferencingBlock`.
 
@@ -2163,7 +2164,10 @@ degrees with its arc 30 from the vertex has its arc from the back of one arrowhe
 its first ray, the arc run on and a line along it to the words, or under DIMTMOVE 1 and 2 over the arc, out along the
 middle of its sweep: under 1 past a leader from the arc to two arrowheads beyond it (beyond the farthest point where
 that is further), under 2 their middle there, or where the points lie beyond the arc where the words first fit between
-the extension lines. DIMJUST 1 puts an angle's words next to its second ray, 2 next to its first; 3 puts them over the
+the extension lines, at least two arrowheads past the arc. Level words (DIMTOH) stand over the arc the same way: under
+1 beside a landing at the leader's end, the leader leaning a quarter of the arc's sweep toward that side where the arc
+is no nearer the vertex than the points; under 2 clear of the arc by what their box takes of the middle. DIMJUST 1 puts
+an angle's words next to its second ray, 2 next to its first; 3 puts them over the
 extension line of the first ray, 4 over that of the second, as over a linear dimension's (the chord between the
 arrowhead tips being its line), past the arc by DIMEXE, DIMGAP and half their width, the extension line run on to their
 far end: "90°" over an angle of 90 degrees with its arc 30 out stands at (25.67, 1.90) under DIMTAD 1. Where the arc of

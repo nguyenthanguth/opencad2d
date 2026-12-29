@@ -13,8 +13,16 @@ the words to the radius a tenth of the way to the jog's end; the grip of the cho
 and default words too; words put clear of the line under DIMTAD 0 no longer break it; and DIMJOGGED under DIMTMOVE 1 or
 2 leaves words where they are put.
 
-**FIXED.** BREAK, TRIM and JOIN of a POLYLINE drawn as one (PLINETYPE 0) dropped every dimension tie to it; ties of the
-segments left whole are kept, as AutoCAD 2021.
+**FIXED.** BREAK, TRIM and JOIN of a POLYLINE drawn as one (PLINETYPE 0), and PEDIT Join, dropped every dimension tie
+to it; the ties of the segments left whole, and of an end of a cut segment that is left, are kept, as AutoCAD 2021. A
+polyline joined on drops them all, as there.
+
+**FIXED.** Angle and arc length dimensions under DIMTMOVE 1 or 2 whose words do not fit: level words (DIMTOH) stand over
+the arc, with a leader and a landing under 1, as AutoCAD 2021, not beside the first extension line; turned words under 2
+stand at least two arrowheads past the arc, and an arc length's leader reaches past the ends it measures.
+
+**FIXED.** Angles too narrow for their arrowheads keep their arc under DIMTIX with DIMSD1 or DIMSD2 alone, as AutoCAD
+2021.
 
 ## 6.0.0 (2026-12-29)
 

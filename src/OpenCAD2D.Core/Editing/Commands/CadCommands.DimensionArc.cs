@@ -712,7 +712,8 @@ namespace OpenCAD2D
                 nearerThanMeasured: distance < (radial ? Math.Min(radius, (ends[1] - center).Length) : radius),
                 turnsAbout: center,
                 // Words that follow the arc turn with the bisector, whatever the middle of the drawn arc.
-                wordsLean: radial ? 0.0 : Math.IEEERemainder(start + sweep / 2.0 - (from + turn / 2.0), 2.0 * Math.PI)
+                wordsLean: radial ? 0.0 : Math.IEEERemainder(start + sweep / 2.0 - (from + turn / 2.0), 2.0 * Math.PI),
+                reach: radial ? null : (double?)Math.Max((ends[0] - middle).Length, (ends[1] - middle).Length)
             );
 
             if (picture == null)

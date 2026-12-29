@@ -154,7 +154,7 @@ namespace OpenCAD2D.UnitTest
                 );
 
         [Fact]
-        public void BreakAtAPoint_KeepsTheTiesOfTheSegmentsLeftWhole()
+        public void BreakAtAPoint_KeepsBothEndsOfTheCutSegmentTied()
         {
             (CadCommandSession session, string polyline) = Start();
             string dimension = Tied(session, polyline, 0, 1);
@@ -162,14 +162,75 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "BREAK", new[] { polyline }, "F", P(35, 20), "@");
 
-            // The second segment is cut: its end at (50,10) is tied no more; the first and third are whole.
-            Assert.Equal(1, Ties(session, dimension));
-            Assert.Equal(1, Ties(session, other));
+            // AutoCAD 2021 (accoreconsole, BREAK F (35,20) @): the point at (50,10), the end of the cut segment, goes with
+            // the piece that starts at the break.
+            Assert.Equal(2, Ties(session, dimension));
+            Assert.Equal(2, Ties(session, other));
             Points(session, dimension, 20, 30, 50, 10);
             Move(session, Polyline(session, 0, 0).Handle, 1, 2);
             Points(session, dimension, 21, 32, 50, 10);
             Move(session, Polyline(session, 90, 0).Handle, 0, 5);
-            Points(session, other, 50, 10, 70, 45);
+            Points(session, dimension, 21, 32, 50, 15);
+            Points(session, other, 50, 15, 70, 45);
+            AssertReopens(session.Document);
+        }
+
+        [Fact]
+        public void BreakOfAGapUpToAVertex_UntiesTheEndTakenAway()
+        {
+            (CadCommandSession session, string polyline) = Start();
+            string dimension = Tied(session, polyline, 0, 1);
+
+            Run(session, "BREAK", new[] { polyline }, "F", P(35, 20), P(50, 10));
+
+            // The second segment's end went with the gap: the second piece starts there, but the point is tied no more.
+            Assert.Equal(1, Ties(session, dimension));
+            Move(session, Polyline(session, 90, 0).Handle, 0, 5);
+            Points(session, dimension, 20, 30, 50, 10);
+        }
+
+        [Fact]
+        public void JoinOfAPolylineToThePolyline_DropsEveryTie()
+        {
+            (CadCommandSession session, string polyline) = Start();
+            string dimension = Tied(session, polyline, 0, 1);
+            Run(session, "PLINE", P(90, 0), P(110, 30), Enter);
+            string other = session.Document.ModelSpace.Block.OfType<DxfPolyline2d>().Last(l => !l.IsErased).Handle;
+
+            Run(session, "JOIN", new[] { polyline }, Enter, new[] { other }, Enter);
+
+            Assert.Equal(0, Ties(session, dimension));
+            Move(session, Polyline(session, 0, 0).Handle, 1, 2);
+            Points(session, dimension, 20, 30, 50, 10);
+            AssertReopens(session.Document);
+
+            // U of the move and of the JOIN gives the ties back.
+            Run(session, "U");
+            Run(session, "U");
+            Assert.Equal(2, Ties(session, dimension));
+            Move(session, polyline, 1, 2);
+            Points(session, dimension, 21, 32, 51, 12);
+        }
+
+        [Fact]
+        public void PeditJoinOfALine_KeepsEveryTie()
+        {
+            (CadCommandSession session, string polyline) = Start();
+            string dimension = Tied(session, polyline, 0, 1);
+            Run(session, "LINE", P(90, 0), P(110, 30), Enter);
+            string line = session.Document.ModelSpace.Block.OfType<DxfLine>().Last(l => !l.IsErased).Handle;
+
+            Run(session, "PEDIT", new[] { polyline }, "J", new[] { line }, Enter, Enter);
+
+            Assert.Equal(2, Ties(session, dimension));
+            Move(session, Polyline(session, 0, 0).Handle, 1, 2);
+            Points(session, dimension, 21, 32, 51, 12);
+            Run(session, "U");
+            Run(session, "U");
+            Points(session, dimension, 20, 30, 50, 10);
+            Move(session, polyline, 1, 2);
+            Points(session, dimension, 21, 32, 51, 12);
+            AssertReopens(session.Document);
         }
 
         [Fact]
@@ -186,6 +247,30 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, Ties(session, dimension));
             Move(session, Polyline(session, 90, 0).Handle, 0, 5);
             Points(session, dimension, 50, 15, 70, 45);
+        }
+
+        [Fact]
+        public void TrimOfTheMiddle_UntiesWhatWasTakenOut()
+        {
+            (CadCommandSession session, string polyline) = Start();
+            string first = Tied(session, polyline, 0, 1);
+            string second = Tied(session, polyline, 1, 2);
+            Run(session, "LINE", P(30, -5), P(30, 45), Enter);
+            Run(session, "LINE", P(62, -5), P(62, 45), Enter);
+            string[] edges = session
+                .Document.ModelSpace.Block.OfType<DxfLine>()
+                .Where(l => !l.IsErased)
+                .Select(l => l.Handle)
+                .ToArray();
+
+            Run(session, "TRIM", "O", "S", "T", edges, Enter, P(40, 16.666667), Enter);
+
+            // (20,30) ends a segment left whole and (70,40) one too; (50,10) went with the middle.
+            Assert.Equal(1, Ties(session, first));
+            Assert.Equal(1, Ties(session, second));
+            Move(session, Polyline(session, 90, 0).Handle, 0, 5);
+            Points(session, second, 50, 10, 70, 45);
+            Points(session, first, 20, 30, 50, 10);
         }
 
         [Fact]

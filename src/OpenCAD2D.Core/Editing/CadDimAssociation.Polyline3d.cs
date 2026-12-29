@@ -434,11 +434,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Ties the dimensions to the POLYLINEs drawn as one that BREAK, TRIM or JOIN left, as AutoCAD 2021 does: a point
-        /// stays tied where the segment it named is whole. A point on one end of a segment that was cut stays tied where that
-        /// end is left and the other end is a vertex of no piece (the segment's vertex goes with what is left of it), else it
-        /// is tied no more. The points are left where they are. Of a polyline through (0,0), (20,30), (50,10), ...: broken at
-        /// (35,20), the point at (50,10) is tied no more, since (20,30) still starts the other piece's cut segment; with the
-        /// first two vertices trimmed off to there, it stays.
+        /// stays tied where the segment it named is whole, and a point on one end of a segment that was cut where that end is
+        /// left, on whichever piece has it; else it is tied no more. The points are left where they are. Of a polyline through
+        /// (0,0), (20,30), (50,10), ...: broken at the point (35,20), both (20,30) and (50,10) stay tied, the second to the
+        /// piece that starts at (35,20); broken from (35,20) to (50,10), the point at (50,10) on the second segment is tied no
+        /// more, though the second piece starts there.
         /// </summary>
         internal static void TieHeavyPieces(
             CadDocument document,
@@ -462,8 +462,6 @@ namespace OpenCAD2D
                     }
                 }
             }
-
-            bool IsVertex(GeoPoint3 at) => pieces.Any(p => p.Any(v => Same(p.VertexPosition(v), at)));
 
             foreach (IGrouping<string, BrokenTie> one in ties.GroupBy(t => t.Dimension))
             {
@@ -497,12 +495,12 @@ namespace OpenCAD2D
                         share = found < 0 ? share : 1.0 - share;
                     }
 
-                    if (found < 0 && Same(tie.Point, tie.To) && !IsVertex(tie.From))
+                    if (found < 0 && Same(tie.Point, tie.To))
                     {
                         found = segments.FindIndex(s => Same(s.B, tie.Point));
                     }
 
-                    if (found < 0 && Same(tie.Point, tie.From) && !IsVertex(tie.To))
+                    if (found < 0 && Same(tie.Point, tie.From))
                     {
                         found = segments.FindIndex(s => Same(s.A, tie.Point));
                     }
@@ -529,6 +527,26 @@ namespace OpenCAD2D
 
                 SetAssoc(dimension, made);
             }
+        }
+
+        /// <summary>
+        /// Ties the dimensions again to a POLYLINE drawn as one after JOIN or PEDIT Join gave it what it took: AutoCAD 2021
+        /// keeps the ties through lines and arcs joined on, and drops every one where another polyline was taken.
+        /// </summary>
+        internal static void TieHeavyJoined(
+            CadDocument document,
+            DxfPolyline2d seed,
+            IReadOnlyList<BrokenTie> ties,
+            IEnumerable<DxfEntity> taken
+        )
+        {
+            if (ties.Count == 0)
+            {
+                return;
+            }
+
+            bool polyline = taken.Any(e => e is DxfPolyline || e is DxfPolyline2d);
+            TieHeavyPieces(document, polyline ? Array.Empty<DxfPolyline2d>() : new[] { seed }, ties);
         }
 
         /// <summary>A reference to the segment a vertex of a 3D polyline starts.</summary>

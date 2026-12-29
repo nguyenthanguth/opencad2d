@@ -115,6 +115,95 @@ namespace OpenCAD2D.UnitTest
             return Last<DxfDimension>(session);
         }
 
+        /// <summary>
+        /// Words the fit moves out under DIMTMOVE 1 and 2 stand over the middle of the arc, level ones (DIMTOH) as turned ones:
+        /// an angle between points 40 out, or the arc length of a radius of 30, 10 units high (DIMSCALE 4).
+        /// </summary>
+        [Theory]
+        // arc length, DIMTMOVE, DIMTOH, the sweep's start and length, the location, where the words stand (distance, angle)
+        [InlineData(false, 1, true, 80, 20, 30, 93, 68.732, 100.389)]
+        [InlineData(false, 1, true, 50, 20, 60, 63, 93.113, 54.655)]
+        [InlineData(false, 2, true, 0, 25, 30, 15, 53.747, 12.5)]
+        [InlineData(false, 2, false, 80, 20, 30, 93, 50.0, 90.0)]
+        [InlineData(true, 1, true, 0, 25, 45, 15, 85.079, 13.772)]
+        [InlineData(true, 1, false, 80, 20, 20, 90, 57.492, 90.0)]
+        [InlineData(true, 2, true, 0, 25, 45, 15, 79.089, 12.5)]
+        [InlineData(false, 1, true, 350, 20, 60, 3, 92.790, 5.782)]
+        public void WordsMovedOutUnderDimtmove_StandOverTheArc(
+            bool arcLength,
+            int tmove,
+            bool level,
+            double start,
+            double sweep,
+            double location,
+            double toward,
+            double distance,
+            double angle
+        )
+        {
+            CadCommandSession session = Probe(tad: 1, tmove: tmove);
+            DxfDimStyleTableRecord style = session.Document.Database.DimStyleTable["Standard"];
+            style.Dimscale = 4.0;
+            style.Dimtoh = level;
+            StandardCurrent(session.Document.Database);
+            GeoPoint2 center = P(0, 0);
+            DxfDimension made;
+
+            if (arcLength)
+            {
+                made = ArcLength(session, center, 30, start, start + sweep, Polar(center, location, toward));
+            }
+            else
+            {
+                Run(
+                    session,
+                    "DIMANGULAR",
+                    Enter,
+                    center,
+                    Polar(center, 40, start),
+                    Polar(center, 40, start + sweep),
+                    Polar(center, location, toward)
+                );
+                made = Last<DxfDimension>(session);
+            }
+
+            GeoPoint2 words = Polar(center, distance, angle);
+            Near(words.X, words.Y, made.TextPosition);
+        }
+
+        /// <summary>
+        /// Under DIMTIX an angle of 8 degrees 10 out, its arrowheads longer than its arc, draws the arc from the first
+        /// arrowhead's back round to the second's with DIMSD1 or DIMSD2 alone too, as with neither.
+        /// </summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void AnArcTooShortForItsArrowheadsUnderDimtix_StaysWithOneHalfSuppressed(bool first)
+        {
+            CadCommandSession session = Probe(tad: 1);
+            DxfDimStyleTableRecord style = session.Document.Database.DimStyleTable["Standard"];
+            style.Dimtix = true;
+            style.Dimsd1 = first;
+            style.Dimsd2 = !first;
+            StandardCurrent(session.Document.Database);
+            GeoPoint2 center = P(0, 0);
+
+            Run(
+                session,
+                "DIMANGULAR",
+                Enter,
+                center,
+                Polar(center, 40, 60),
+                Polar(center, 40, 68),
+                Polar(center, 10, 64.8)
+            );
+
+            DxfArc arc = Assert.Single(Last<DxfDimension>(session).DimBlock.OfType<DxfArc>());
+            double turn = 2.0 * Math.Asin(2.5 / 20.0);
+            Assert.InRange(Math.Abs(arc.StartAngle - (60.0 * Math.PI / 180.0 + turn)), 0.0, 1E-3);
+            Assert.InRange(Math.Abs(arc.EndAngle - (68.0 * Math.PI / 180.0 - turn)), 0.0, 1E-3);
+        }
+
         [Fact]
         public void WordsTheFitMovesAlongTheLineUnderDimtmove1AreRecordedWhereTheyStand()
         {
@@ -293,13 +382,13 @@ namespace OpenCAD2D.UnitTest
         [InlineData(true, 22, 100, true)]
         [InlineData(true, 45, -70, true)]
         [InlineData(false, 45, 80, false)]
-        public void FreeAngleWordsStandLevelUnderDimtih(bool level, double out_, double degrees, bool flat)
+        public void FreeAngleWordsStandLevelUnderDimtih(bool level, double location, double degrees, bool flat)
         {
             CadCommandSession session = Probe(tad: 1, tmove: 2, level: level);
             var o = new GeoPoint2(0.0, 0.0);
             Run(session, "DIMANGULAR", Enter, o, Polar(o, 30, 30), Polar(o, 30, 150), Polar(o, 30, 90));
             DxfDimension angle = Last<DxfDimension>(session);
-            GeoPoint2 to = Polar(o, out_, degrees);
+            GeoPoint2 to = Polar(o, location, degrees);
 
             Run(session, "DIMTEDIT", new[] { angle.Handle }, to);
 

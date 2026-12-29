@@ -3467,9 +3467,9 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (ties != null && ties.Count > 0)
+            if (ties != null)
             {
-                CadDimAssociation.TieHeavyPieces(s.Document, new[] { (DxfPolyline2d)seed }, ties);
+                CadDimAssociation.TieHeavyJoined(s.Document, (DxfPolyline2d)seed, ties, taken.Select(i => others[i]));
             }
 
             joinedAll.Add(seed.Handle);

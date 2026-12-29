@@ -1931,6 +1931,8 @@ namespace OpenCAD2D
         /// below 90 degrees with its two ends at different distances from the centre draws its arc between extension lines that
         /// run along the bisector, and AutoCAD 2021 turns the words with the bisector, not with the drawn arc's middle (ends 22
         /// and 17 from the centre at 131 and 181 degrees: words standing at 154.6 degrees round are turned as at 156.3).
+        /// <paramref name="reach"/> is how far the points measured lie from the vertex where <paramref name="far"/> does not say
+        /// it: an arc length's ends from the centre of its dimension's arc, which below 90 degrees is not the centre of theirs.
         /// </summary>
         /// <remarks>
         /// Words with a text angle are fitted and led out as level ones are, then turned by it. Words put by hand leave the
@@ -1961,7 +1963,8 @@ namespace OpenCAD2D
             double? twoLines = null,
             bool nearerThanMeasured = false,
             GeoPoint2? turnsAbout = null,
-            double wordsLean = 0.0
+            double wordsLean = 0.0,
+            double? reach = null
         )
         {
             wordsFirst = false;
@@ -2798,23 +2801,30 @@ namespace OpenCAD2D
                     }
                 }
             }
-            else if (style.Dimtmove != 0 && !levelOutside)
+            else if (style.Dimtmove != 0 && !turned.HasValue)
             {
-                // Over the arc where DIMTMOVE is 1 or 2, out along the middle of the sweep and turned along the arc there, as
-                // AutoCAD 2021 puts words the fit moved out. Under 1 a leader runs from the arc to two arrowheads past it, or past
-                // the farthest point measured, and on by the words' height for words reading toward the vertex not on the line
-                // (DIMTAD 0); the words stand a gap and half their height beyond. Under 2 the words' middle stands two arrowheads
-                // past the arc, or, where the points lie beyond it, a gap and half their height beyond where their box first
-                // fits between the extension lines, no further than the farthest point: "8%%d" over an angle of 8 degrees at 20,
-                // its points 40 out, at 32.04.
-                // Such words stay in the middle of the arc, and AutoCAD 2021 writes its arc point a third of the way round.
+                // Over the arc where DIMTMOVE is 1 or 2, out along the middle of the sweep, as AutoCAD 2021 puts words the fit
+                // moved out: turned along the arc there, or level where DIMTOH keeps them so. Under 1 a leader runs from the arc
+                // to two arrowheads past it, or past the farthest point measured, and on by the words' height for words reading
+                // toward the vertex not on the line (DIMTAD 0); turned words stand a gap and half their height beyond, level
+                // ones beside a landing. Under 2 the words' middle stands two arrowheads past the arc, or, where the points lie
+                // beyond it, a gap past where their box first fits between the extension lines, no further than the farthest
+                // point: "8%%d" over an angle of 8 degrees at 20, its points 40 out, at 32.04. Level words there stand clear by
+                // what their box, grown by the gap, takes of the middle ray, and at least two gaps past the arc: "25%%d" 10 high
+                // over an arc of 60 through points 40 out stands at 80 whichever way the angle points, one over an arc of 30 at
+                // 53.75 where its middle is at 12.5 degrees. Words over the arc stay in the middle of it, and AutoCAD 2021 writes
+                // its arc point a third of the way round.
                 GeoVector2 outward = Heading(middle);
                 overArc = true;
-                textAngle = Readable(middle + wordsLean + Math.PI / 2.0);
-                bool towardVertex = Dot(new GeoVector2(-Math.Sin(textAngle), Math.Cos(textAngle)), outward) < 0.0;
-                double farthest = 0.0;
+                double along = Readable(middle + wordsLean + Math.PI / 2.0);
+                textAngle = levelOutside ? 0.0 : along;
+                // Level words read upward: toward the vertex below it, not level with it.
+                bool towardVertex = levelOutside
+                    ? outward.Y < -NearZero
+                    : Dot(new GeoVector2(-Math.Sin(along), Math.Cos(along)), outward) < 0.0;
+                double farthest = reach ?? 0.0;
 
-                for (int i = 0; i < 2; i++)
+                for (int i = 0; i < 2 && !reach.HasValue; i++)
                 {
                     farthest = Math.Max(farthest, double.IsInfinity(far[i]) ? near[i] : far[i]);
                 }
@@ -2822,19 +2832,75 @@ namespace OpenCAD2D
                 if (style.Dimtmove == 1)
                 {
                     double knee = Math.Max(radius, farthest) + 2.0 * arrow + (towardVertex && tad != 0 ? height : 0.0);
-                    lines.Add(
-                        new KeyValuePair<GeoPoint2, GeoPoint2>(vertex + outward * radius, vertex + outward * knee)
-                    );
-                    at = vertex + outward * (knee + gap + height / 2.0);
-                }
-                else if (farthest > radius)
-                {
-                    double fits = sweep < Math.PI ? (width / 2.0 + gap) / Math.Tan(sweep / 2.0) : 0.0;
-                    at = vertex + outward * (Math.Min(fits, farthest) + gap + height / 2.0);
+                    GeoPoint2 start = vertex + outward * radius;
+
+                    if (!levelOutside)
+                    {
+                        lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(start, vertex + outward * knee));
+                        at = vertex + outward * (knee + gap + height / 2.0);
+                    }
+                    else
+                    {
+                        // The leader of level words leans from the middle toward the side its landing goes, a quarter of the
+                        // drawn arc's sweep, where the arc is no nearer the vertex than the points measured: an angle of 20
+                        // degrees from 50, its arc 60 out past points 40 out, has its leader at 55 degrees, one with its arc 39
+                        // out straight along 60.
+                        double toward = middle;
+
+                        if (radius >= farthest - NearZero)
+                        {
+                            double quarter = from + sweep / 4.0;
+                            toward = Math.Sin(quarter) * Math.Cos(quarter) >= 0.0 ? quarter : from + sweep * 0.75;
+                        }
+
+                        var x = new GeoVector2(Math.Cos(toward) > NearZero ? 1.0 : -1.0, 0.0);
+                        GeoPoint2 corner = start + Heading(toward) * (knee - radius);
+                        bool on = round.On(false);
+                        double upSide =
+                            tad == 4 ? -1.0
+                            : tad == 2 ? Sign(away.Y)
+                            : 1.0;
+                        // An arc length's symbol is not counted: it stands before the words, over the leader if need be.
+                        lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(start, corner));
+                        lines.Add(
+                            new KeyValuePair<GeoPoint2, GeoPoint2>(corner, corner + x * (on ? arrow : width + gap))
+                        );
+                        at =
+                            corner
+                            + x * ((on ? arrow : 0.0) + gap + width / 2.0)
+                            + new GeoVector2(0.0, 1.0) * (on ? onOffset : upSide * lift);
+                        double around = Math.Atan2(at.Y - vertex.Y, at.X - vertex.X);
+                        wordsFirst = ApartRoundTheCircle(around, from) < ApartRoundTheCircle(around, to) - 1E-9;
+                    }
                 }
                 else
                 {
-                    at = vertex + outward * (radius + 2.0 * arrow);
+                    double across = height / 2.0 + gap;
+                    double beside = width / 2.0 + gap;
+                    double clear = radius + 2.0 * arrow;
+
+                    if (levelOutside)
+                    {
+                        // The box of level words, the arc symbol with them, along the middle ray and across it.
+                        double halfWidth = (width + before) / 2.0 + gap;
+                        double halfHeight = across;
+                        double cos = Math.Abs(Math.Cos(middle));
+                        double sin = Math.Abs(Math.Sin(middle));
+                        across = halfWidth * cos + halfHeight * sin;
+                        beside = halfWidth * sin + halfHeight * cos;
+                    }
+
+                    if (farthest > radius + NearZero)
+                    {
+                        double fits = sweep < Math.PI ? beside / Math.Tan(sweep / 2.0) : 0.0;
+                        clear = Math.Max(clear, Math.Min(fits, farthest) + across);
+                    }
+                    else if (levelOutside)
+                    {
+                        clear = Math.Max(clear, radius + 2.0 * gap + across);
+                    }
+
+                    at = vertex + outward * clear;
                 }
             }
             else
@@ -3090,7 +3156,7 @@ namespace OpenCAD2D
                         arcs.Add(new KeyValuePair<double, double>(breakTo, b));
                     }
                 }
-                else if (!keepFirst || !keepSecond)
+                else if ((!keepFirst || !keepSecond) && b > a - 1E-12)
                 {
                     // Past half a turn, with the words off the arc, AutoCAD 2021 does not split it: with the middle of the angle
                     // above the vertex, or level with it on the left, DIMSD1 leaves it whole and DIMSD2 leaves a piece an
@@ -3145,7 +3211,8 @@ namespace OpenCAD2D
                 else if (Math.Abs(b - a) > 1E-12)
                 {
                     // Under DIMTIX on a narrow angle AutoCAD 2021 draws the arc from the first arrowhead's back to the second's
-                    // even where a > b (e.g. 8 deg at R=20 draws 7.167 to 0.833); only an exact zero-sweep arc is skipped.
+                    // even where a > b (e.g. 8 deg at R=20 draws 7.167 to 0.833), with DIMSD1 or DIMSD2 alone too; only an
+                    // exact zero-sweep arc is skipped.
                     arcs.Add(new KeyValuePair<double, double>(a, b));
                 }
             }
