@@ -570,6 +570,8 @@ namespace OpenCAD2D
             {
                 try
                 {
+                    // Nothing is solved in a preview, and the constraints of what it moves are not looked at.
+                    using IDisposable nodes = Database.KeepConstraintNodes();
                     apply(new CadEditScope(this, null));
                     return CadEditResult.Done(planned ?? Array.Empty<CadEditRecord>());
                 }
@@ -749,6 +751,9 @@ namespace OpenCAD2D
                     // The pictures the edit fills, of blocks made in code, are kept unplaced until something reads them: 100
                     // lines added one by one to a block are placed once. Ended with the try, before a failed edit is taken back.
                     using IDisposable together = Database.PlaceTogether();
+                    // The presenter solves the constraints itself, from where their nodes stood before the edit: TransformBy of the
+                    // library is not to take them along.
+                    using IDisposable nodes = Database.KeepConstraintNodes();
                     Dictionary<string, CadHatchAssociation.BlockBefore> insertBefore =
                         CadHatchAssociation.CaptureBlocks(this, planned);
                     HashSet<string> closedPolylinesBefore = CadHatchAssociation.CaptureClosedPolylines(this, planned);
@@ -757,8 +762,6 @@ namespace OpenCAD2D
                     (int, int, int, int) units = CadConstraints.WordUnits(Database);
                     // The constraints of a polyline are read before it is cut, to go with its segments.
                     List<(CadConstraints.Work, string)> cut = CadConstraints.BeforeCut(this, planned);
-                    CadConstraints.Stood stood = null;
-                    CadConstraints.ReadBefore(this, planned, ref stood);
                     using (var heard = new CadReadLoss())
                     {
                         apply(scope);
@@ -766,10 +769,7 @@ namespace OpenCAD2D
                     }
 
                     notices = new List<string>();
-                    var before = new EditBefore(cut, insertBefore, closedPolylinesBefore, units, layersBefore)
-                    {
-                        Stood = stood,
-                    };
+                    var before = new EditBefore(cut, insertBefore, closedPolylinesBefore, units, layersBefore);
                     records = Settle(planned, scope, before, notices, out clearSelection);
                 }
                 catch (Exception exception)
@@ -863,9 +863,6 @@ namespace OpenCAD2D
             public (int, int, int, int) Units { get; }
 
             public CadLayerSnapshot Layers { get; }
-
-            /// <summary>The constraints as they were read before the edit (<see cref="CadConstraints.ReadBefore"/>).</summary>
-            public CadConstraints.Stood Stood { get; set; }
         }
 
         /// <summary>
@@ -901,14 +898,7 @@ namespace OpenCAD2D
 
             // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
             // move is what the other associations then follow, as if the edit had moved it.
-            List<CadEditRecord> solved = CadConstraints.Follow(
-                this,
-                planned,
-                scope.Records,
-                notices,
-                ref removed,
-                before.Stood
-            );
+            List<CadEditRecord> solved = CadConstraints.Follow(this, planned, scope.Records, notices, ref removed);
 
             if (removed > 0)
             {

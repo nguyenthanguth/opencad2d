@@ -4910,7 +4910,7 @@ namespace OpenCAD2D
 
                 foreach (DxfEntity edge in Near(c, box, handle, WithoutBlocks(c, edges), extendEdges, asEdges: true))
                 {
-                    foreach (GeoPoint3 point in Meet(chord, edge, extendEdges))
+                    foreach (GeoPoint3 point in Meet(chord, edge, extendEdges, allRun: true))
                     {
                         double? d = DistanceOf(chord, point);
 

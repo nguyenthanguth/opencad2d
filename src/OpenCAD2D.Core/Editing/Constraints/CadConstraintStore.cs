@@ -36,23 +36,20 @@ namespace OpenCAD2D
             DxfDatabase database,
             DxfBlockTableRecord space,
             Func<string, DxfEntity> entityOf,
-            bool allowUnsupported = false,
-            IReadOnlyDictionary<string, List<DxfTypedValue>> stood = null
-        ) => Read(database.File, space, entityOf, allowUnsupported, stood);
+            bool allowUnsupported = false
+        ) => Read(database.File, space, entityOf, allowUnsupported);
 
         /// <summary>Reads the constraints of a space.</summary>
         /// <param name="file">The drawing's file.</param>
         /// <param name="space">The block of the space.</param>
         /// <param name="entityOf">The object of a handle; null where there is none.</param>
         /// <param name="allowUnsupported">True while following an edit so objects that became unsupported can have their constraints dropped instead of refusing the space.</param>
-        /// <param name="stood">Records to read a group by instead of its own, by its handle: as it stood before an edit.</param>
         /// <returns>The set; empty, with no network, where the space holds none.</returns>
         internal static CadConstraintSet Read(
             DxfFile file,
             DxfBlockTableRecord space,
             Func<string, DxfEntity> entityOf,
-            bool allowUnsupported = false,
-            IReadOnlyDictionary<string, List<DxfTypedValue>> stood = null
+            bool allowUnsupported = false
         )
         {
             var set = new CadConstraintSet();
@@ -125,17 +122,7 @@ namespace OpenCAD2D
 
             foreach (DxfItem group in groups)
             {
-                ReadGroup(
-                    file,
-                    group,
-                    stood != null && stood.TryGetValue(group.Handle, out List<DxfTypedValue> kept)
-                        ? kept
-                        : group.Groups,
-                    set,
-                    byHandle,
-                    entityOf,
-                    allowUnsupported
-                );
+                ReadGroup(file, group, set, byHandle, entityOf, allowUnsupported);
             }
 
             var measured = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -228,8 +215,10 @@ namespace OpenCAD2D
             private readonly double[] _y = { 0.0, 1.0 };
 
             // The origin and the two axes are the last three points before the nodes of the group.
-            internal WorkPlane(List<double[]> head)
+            internal WorkPlane(List<double[]> head, bool world)
             {
+                World = world;
+
                 if (head.Count >= 3)
                 {
                     _origin = head[head.Count - 3];
@@ -237,6 +226,9 @@ namespace OpenCAD2D
                     _y = head[head.Count - 1];
                 }
             }
+
+            // Whether the group lies in the world's XY plane, the one the presenter works in.
+            internal bool World { get; }
 
             internal double[] Vector(double[] v) => new[] { v[0] * _x[0] + v[1] * _y[0], v[0] * _x[1] + v[1] * _y[1] };
 
@@ -250,7 +242,6 @@ namespace OpenCAD2D
         private static void ReadGroup(
             DxfFile file,
             DxfItem group,
-            IReadOnlyList<DxfTypedValue> records,
             CadConstraintSet set,
             Dictionary<string, CadParameter> variables,
             Func<string, DxfEntity> entityOf,
@@ -262,7 +253,7 @@ namespace OpenCAD2D
                 DxfVersionConverter
                     .ActionForm(
                         group.Type,
-                        records.Select(g => new KeyValuePair<int, string>(g.TypeCode, g.Value)).ToList(),
+                        group.Groups.Select(g => new KeyValuePair<int, string>(g.TypeCode, g.Value)).ToList(),
                         1027
                     )
                     .ConvertAll(g => new DxfTypedValue(g.Key, g.Value)),
@@ -310,7 +301,8 @@ namespace OpenCAD2D
                 at += 2;
             }
 
-            var plane = new WorkPlane(Points(head.GetRange(0, first)));
+            List<DxfTypedValue> before = head.GetRange(0, first);
+            var plane = new WorkPlane(Points(before), LiesInWorld(before));
             var nodes = new List<Raw>();
             var byId = new Dictionary<int, Raw>();
 
@@ -566,6 +558,29 @@ namespace OpenCAD2D
             return points;
         }
 
+        // Whether the plane of a group, its origin and two axes the last three points before its nodes, is the world's XY.
+        private static bool LiesInWorld(List<DxfTypedValue> head)
+        {
+            int found = 0;
+
+            for (int i = head.Count - 1; i >= 0 && found < 3; i--)
+            {
+                if (head[i].TypeCode != 30 && head[i].TypeCode != 31)
+                {
+                    continue;
+                }
+
+                if (!Real(head[i], out double z) || Math.Abs(z) > Tolerance.Default.EqualPoint)
+                {
+                    return false;
+                }
+
+                found++;
+            }
+
+            return true;
+        }
+
         /// <summary>Reads a node of an object: which object (and segment) it is on and the numbers it holds, where it is one the presenter works out.</summary>
         private static bool ReadGeometry(
             DxfFile file,
@@ -631,6 +646,11 @@ namespace OpenCAD2D
             {
                 if (allowUnsupported)
                 {
+                    if (plane.World && CadConstraintShapes.IsOffPlane(entity))
+                    {
+                        set.LeftPlane.Add(handle);
+                    }
+
                     node.Ref = new CadRef(handle, -1, CadPart.Whole);
                     return true;
                 }

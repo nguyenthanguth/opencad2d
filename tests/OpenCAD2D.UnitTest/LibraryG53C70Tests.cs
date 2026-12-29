@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -117,6 +118,37 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void TrimOfADimension_RunsEverySegmentOfAFittedEdgeOn_AsOfALine()
+        {
+            CadDocument document = Drawing();
+            CadCommandSession session = Start(document);
+            Run(
+                session,
+                "PLINE",
+                P(-3, -8),
+                P(13, 12),
+                P(19, 11),
+                P(28, -2),
+                P(39, 4),
+                Enter,
+                "PEDIT",
+                "L",
+                "S",
+                Enter
+            );
+            string edge = document.ModelSpace.Block.Last(e => !e.IsErased).Handle;
+            Run(session, "DIMLINEAR", P(-40, -4), P(70, -4), P(15, -4));
+            string dimension = document.ModelSpace.Block.Last(e => !e.IsErased).Handle;
+
+            Run(session, "TRIM", "O", "S", "T", new[] { edge }, Enter, "E", "E", P(65, -4), Enter);
+
+            // AutoCAD 2021's console: the end segments carried on alone cross the dimension's chord no nearer than x = 0.297.
+            DxfRotatedDimension left = Entity<DxfRotatedDimension>(document, dimension);
+            Near(new GeoPoint3(-40, -4, 0), left.XLine1Point, 1E-5);
+            Near(new GeoPoint3(48.379662, -4, 0), left.XLine2Point, 1E-5);
+        }
+
+        [Fact]
         public void ExtendToAFittedEdge_RunsItsEndSegmentsOnOnly()
         {
             // AutoCAD 2021's console: every segment run on would stop the line at y = 12.81.
@@ -201,39 +233,194 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(8.660254, 5, 0), turned.EndPoint, 1E-4);
         }
 
+        // Every way the app writes into a drawing: the library is not to take the nodes of the constraints along, or the
+        // solve that follows finds nothing moved and the fix holds nothing.
         [Theory]
         [InlineData("MOVE")]
-        [InlineData("LISP")]
+        [InlineData("grip")]
+        [InlineData("LISP vla-move")]
+        [InlineData("LISP vla-transformby")]
+        [InlineData("ApplyEdit")]
+        [InlineData("ApplyEdit on a worker")]
         [InlineData("transaction")]
+        [InlineData("transaction after an inner abort")]
+        [InlineData("transaction written on another thread")]
+        [InlineData("transaction after a command ended around it")]
         public void AHeldCircleMovedByAnyWay_StaysWhereItIsHeld(string way)
         {
             var circle = new DxfCircle(new GeoPoint3(30, 20, 0), new GeoVector3(0, 0, 1), 5);
-            CadDocument document = Drawing(circle);
+            var other = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1, 0, 0));
+            CadDocument document = Drawing(circle, other);
+            string held = circle.Handle;
             Run(Start(document), "GCFIX", P(35, 20));
+            var shift = GeoTransform3.Translation(new GeoVector3(7, 12, 0));
+            string lisp = "(vl-load-com)(setq c (vlax-ename->vla-object (handent \"" + held + "\")))";
 
-            if (way == "MOVE")
-            {
-                Run(Start(document), "MOVE", new[] { circle.Handle }, Enter, "0,0", "7,12");
-            }
-            else if (way == "LISP")
-            {
-                Run(
-                    Start(document),
-                    "(vl-load-com)(vla-move (vlax-ename->vla-object (handent \""
-                        + circle.Handle
-                        + "\")) (vlax-3d-point '(0 0 0)) (vlax-3d-point '(7 12 0)))"
+            void Edit() =>
+                Assert.True(
+                    document
+                        .ApplyEdit("Move", new[] { new CadEditRecord(CadEditRecordKind.Reshaped, held) }, _ =>
+                            document.FindEntity(held).TransformBy(shift)
+                        )
+                        .Succeeded
                 );
-            }
-            else
+
+            void Write()
             {
-                CadDocument.CadOpenLevel level = document.OpenForEdit("Move");
-                DxfEntity open = document.FindEntity(circle.Handle);
+                DxfEntity open = document.FindEntity(held);
                 document.OpenEdit.Changing(open);
-                open.TransformBy(GeoTransform3.Translation(new GeoVector3(7, 12, 0)));
-                level.Commit();
+                open.TransformBy(shift);
             }
 
-            Near(new GeoPoint3(30, 20, 0), Entity<DxfCircle>(document, circle.Handle).Center);
+            void OnAnotherThread(Action work)
+            {
+                Exception failed = null;
+                var thread = new Thread(() =>
+                {
+                    try
+                    {
+                        work();
+                    }
+                    catch (Exception exception)
+                    {
+                        failed = exception;
+                    }
+                });
+                thread.Start();
+                thread.Join();
+                Assert.Null(failed);
+            }
+
+            switch (way)
+            {
+                case "MOVE":
+                    Run(Start(document), "MOVE", new[] { held }, Enter, "0,0", "7,12");
+                    break;
+                case "grip":
+                    Assert.True(CadGrips.Drag(document, held, 0, P(37, 32)).Succeeded);
+                    break;
+                case "LISP vla-move":
+                    Run(Start(document), lisp + "(vla-move c (vlax-3d-point '(0 0 0)) (vlax-3d-point '(7 12 0)))");
+                    break;
+                case "LISP vla-transformby":
+                    Run(
+                        Start(document),
+                        lisp + "(vla-transformby c (vlax-tmatrix '((1 0 0 7) (0 1 0 12) (0 0 1 0) (0 0 0 1))))"
+                    );
+                    break;
+                case "ApplyEdit":
+                    Edit();
+                    break;
+                case "ApplyEdit on a worker":
+                    OnAnotherThread(Edit);
+                    break;
+                default:
+                    CadDocument.CadOpenLevel level = document.OpenForEdit("Move");
+                    document.OpenEdit.Changing(document.FindEntity(other.Handle));
+
+                    if (way == "transaction after an inner abort")
+                    {
+                        // The abort reads the drawing back: another drawing, whose nodes are to be kept as well.
+                        CadDocument.CadOpenLevel inner = document.OpenForEdit("Move");
+                        Write();
+                        inner.Abort();
+                    }
+
+                    if (way == "transaction after a command ended around it")
+                    {
+                        document.OpenEdit.Flush(quietly: false);
+                    }
+
+                    if (way == "transaction written on another thread")
+                    {
+                        OnAnotherThread(Write);
+                    }
+                    else
+                    {
+                        Write();
+                    }
+
+                    level.Commit();
+                    break;
+            }
+
+            Near(new GeoPoint3(30, 20, 0), Entity<DxfCircle>(document, held).Center);
+
+            // Let go with the edit: outside one the library moves the nodes with the object, as AutoCAD 2021's database does.
+            string nodes = Nodes(document);
+            document.FindEntity(held).TransformBy(shift);
+            Assert.NotEqual(nodes, Nodes(document));
+        }
+
+        // AutoCAD 2021's console: MOVE in z of one line of two takes its constraints off, of both takes all, group and
+        // dimension with them, and a move back gives none back.
+        [Theory]
+        [InlineData("MOVE one", 1, 1)]
+        [InlineData("MOVE both", 0, 0)]
+        [InlineData("MOVE both and back", 0, 0)]
+        [InlineData("LISP vla-move", 1, 1)]
+        [InlineData("transaction", 1, 1)]
+        [InlineData("MOVE in the plane", 2, 1)]
+        public void AnObjectTakenOutOfThePlaneOfItsConstraints_LosesThem(string way, int tied, int dimensions)
+        {
+            CadDocument document = Corner(out string line, "GCHORIZONTAL", P(3, 0));
+            Run(Start(document), "DCALIGNED", P(10, 0.3), P(10, 7.7), P(14, 4), Enter);
+            string[] both = document.ModelSpace.Block.OfType<DxfLine>().Select(l => l.Handle).ToArray();
+            // The second line carries the dimensional constraint: where the first alone is moved, that one stays.
+            var up = GeoTransform3.Translation(new GeoVector3(0, 0, 5));
+
+            switch (way)
+            {
+                case "MOVE one":
+                    Run(Start(document), "MOVE", new[] { line }, Enter, "0,0,0", "0,0,5");
+                    break;
+                case "MOVE both":
+                    Run(Start(document), "MOVE", both, Enter, "0,0,0", "0,0,5");
+                    break;
+                case "MOVE both and back":
+                    Run(Start(document), "MOVE", both, Enter, "0,0,0", "0,0,5");
+                    Run(Start(document), "MOVE", both, Enter, "0,0,5", "0,0,0");
+                    break;
+                case "LISP vla-move":
+                    Run(
+                        Start(document),
+                        "(vl-load-com)(vla-move (vlax-ename->vla-object (handent \""
+                            + line
+                            + "\")) (vlax-3d-point '(0 0 0)) (vlax-3d-point '(0 0 5)))"
+                    );
+                    break;
+                case "transaction":
+                    CadDocument.CadOpenLevel level = document.OpenForEdit("Move");
+                    DxfEntity open = document.FindEntity(line);
+                    document.OpenEdit.Changing(open);
+                    open.TransformBy(up);
+                    level.Commit();
+                    break;
+                default:
+                    Run(Start(document), "MOVE", both, Enter, "0,0", "7,12");
+                    break;
+            }
+
+            string text = document.Database.ToText();
+            Assert.Equal(tied, Count(text, "\n  0\nACDBASSOCGEOMDEPENDENCY\n"));
+            Assert.Equal(tied == 2 ? 1 : 0, Count(text, "\nAcPointCoincidenceConstraint\n"));
+            Assert.Equal(dimensions, document.ModelSpace.Block.Count(e => !e.IsErased && e is DxfDimension));
+        }
+
+        private static int Count(string text, string word) =>
+            (text.Length - text.Replace(word, string.Empty).Length) / word.Length;
+
+        // The records of the constraint groups of a drawing, as it is saved.
+        private static string Nodes(CadDocument document)
+        {
+            string text = document.Database.ToText();
+            int from = text.IndexOf(
+                "\nACDBASSOC2DCONSTRAINTGROUP",
+                text.IndexOf("\nOBJECTS"),
+                StringComparison.Ordinal
+            );
+            Assert.True(from > 0);
+            return text.Substring(from, text.IndexOf("\n  0\n", from + 1, StringComparison.Ordinal) - from);
         }
 
         private static DxfDatabase Many()

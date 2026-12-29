@@ -463,8 +463,8 @@ command is typed; the console does not clear it between lines as long as the lin
   30,000 lines answers in under 100 ms once the first has. With `EDGEMODE` 1 the segments of a
   lightweight polyline run on at its first and last (none where the vertex at that end is given twice), those of a 2D or
   3D POLYLINE at every one, and an elliptical arc as the whole ellipse, as AutoCAD 2021 does. A fitted or spline-fit
-  POLYLINE runs on at every segment where TRIM cuts a line, and at its two ends only for EXTEND and for TRIM of an arc or
-  a polyline: through (0, 0), (10, 6), (20, -2), (30, 4) and (40, 12) as a spline fit, it trims a line at x = -25 at
+  POLYLINE runs on at every segment where TRIM cuts a line or a dimension, and at its two ends only for EXTEND and for
+  TRIM of an arc or a polyline: through (0, 0), (10, 6), (20, -2), (30, 4) and (40, 12) as a spline fit, it trims a line at x = -25 at
   y = -39.046, and EXTEND takes one there to y = -12.819. A crossing box picks each object where its sides cross it, clockwise from the
   first corner, and leaves alone an object wholly inside it: a box from 10 to 40 over a line cut at 30 and 60 takes both
   spans left of 60. A crossing box or a fence of EXTEND runs each end of an object on once. A TEXT and an MTEXT cut by the frame round their
@@ -5124,6 +5124,9 @@ presenter does not work out (for instance a layout older than AutoCAD 2018's)
 is read as far as it goes and left untouched: nothing writes the space's constraints again. An object of such a space
 moved alone leaves its constraints unmet: a DWG keeps them, and AutoCAD 2021 drops them when it opens the drawing saved
 as a DXF. The same holds where the command line says the constraints were left as they were.
+
+An object taken out of the XY plane its constraints are in, a line moved to z = 5 by MOVE or a tool, loses them as one
+erased does, with the dimension of a dimensional one, as AutoCAD 2021: moving it back gives none of them back, U does.
 
 ### ARRAYPATH and OVERKILL
 
