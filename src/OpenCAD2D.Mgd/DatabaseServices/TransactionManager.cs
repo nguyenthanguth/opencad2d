@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Runtime;
@@ -245,7 +244,7 @@ namespace OpenCAD2D.DatabaseServices
 
             if (mode == OpenMode.ForWrite)
             {
-                CheckWrite(found, force);
+                CheckWrite(id.Number, found, force);
             }
 
             return found;
@@ -255,12 +254,13 @@ namespace OpenCAD2D.DatabaseServices
             !other.IsDisposed
             && (ReferenceEquals(other.ReferencedBy, _database) || (!_database.IsShown && !other.IsShown));
 
-        private void CheckWrite(DxfDBObject found, bool force, bool given = false)
+        // The number is asked beside the object: one that U has taken out of the drawing no longer says its handle.
+        private void CheckWrite(ulong number, DxfDBObject found, bool force, bool given = false)
         {
             // An object whose events run is not opened for write, nor any while U or REDO is told.
-            if (!given && _database.Refuses && found?.Handle is string hex)
+            if (!given && _database.Refuses)
             {
-                _database.RequireNotNotifying(ulong.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+                _database.RequireNotNotifying(number);
             }
 
             if (!(found is DxfEntity entity) || entity.IsErased)
@@ -432,7 +432,7 @@ namespace OpenCAD2D.DatabaseServices
         {
             // The object a handler of the drawing was given is opened for write by itself, and closed after the handlers.
             bool given = wrapper.IsGiven && !wrapper.OpenedByItself && _database.MayUpgradeGiven(wrapper.Number);
-            CheckWrite(_database.Find(wrapper.Number), force, given);
+            CheckWrite(wrapper.Number, _database.Find(wrapper.Number), force, given);
             wrapper.IsWriteEnabled = true;
 
             if (given)

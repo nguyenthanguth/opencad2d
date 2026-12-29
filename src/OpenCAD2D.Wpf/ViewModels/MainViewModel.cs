@@ -3986,8 +3986,9 @@ namespace OpenCAD2D.Wpf
                 if (!_settingToggle && !_loadingDrafting)
                 {
                     HandleExtraStatusToggle(toggle);
-                    TurnOffOtherOfOrthoAndPolar(toggle);
+                    bool turnedOff = TurnOffOtherOfOrthoAndPolar(toggle);
                     KeepAutosnap(toggle);
+                    TellSwitchedVariables(toggle, turnedOff);
                     SayToggle(toggle);
                 }
             }
@@ -4019,11 +4020,11 @@ namespace OpenCAD2D.Wpf
         /// ORTHO turned on turns POLAR off and POLAR turned on turns ORTHO off, as AutoCAD 2021's Ctrl+O, Ctrl+U, F8, F10 and
         /// ORTHO do (AUTOSNAP 63 to 55 with ORTHOMODE 1); a toggle turned off, or any other, changes nothing.
         /// </summary>
-        private void TurnOffOtherOfOrthoAndPolar(StatusToggleViewModel toggle)
+        private bool TurnOffOtherOfOrthoAndPolar(StatusToggleViewModel toggle)
         {
             if (!toggle.IsOn || (toggle.Name != "ORTHO" && toggle.Name != "POLAR"))
             {
-                return;
+                return false;
             }
 
             StatusToggleViewModel other = FindToggle(toggle.Name == "ORTHO" ? "POLAR" : "ORTHO");
@@ -4031,6 +4032,43 @@ namespace OpenCAD2D.Wpf
             if (other != null && other.IsOn)
             {
                 SetToggle(other, false);
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Tells what listens to the variables of the drawing (a tool's <c>Database.SystemVariableChanged</c>, the reactors of
+        /// AutoLISP) of those a switch of the status bar or its key sets, as AutoCAD 2021 tells ORTHOMODE for F8: once each,
+        /// and both where ORTHO and POLAR turn each other off. A typed variable tells itself.
+        /// </summary>
+        private void TellSwitchedVariables(StatusToggleViewModel toggle, bool turnedOff)
+        {
+            CadCommandSession session = _current?.Session;
+
+            if (session == null || !session.HasSysVarObservers)
+            {
+                return;
+            }
+
+            foreach (
+                string name in toggle.Name switch
+                {
+                    "ORTHO" => turnedOff ? new[] { "ORTHOMODE", "AUTOSNAP" } : new[] { "ORTHOMODE" },
+                    "POLAR" => turnedOff ? new[] { "AUTOSNAP", "ORTHOMODE" } : new[] { "AUTOSNAP" },
+                    "OTRACK" => new[] { "AUTOSNAP" },
+                    "OSNAP" => new[] { "OSMODE" },
+                    "SNAP" => new[] { "SNAPMODE" },
+                    "GRID" => new[] { "GRIDMODE" },
+                    "LWT" => new[] { "LWDISPLAY" },
+                    "DYN" => new[] { "DYNMODE" },
+                    _ => Array.Empty<string>(),
+                }
+            )
+            {
+                session.RaiseSysVarChanging(name);
+                session.RaiseSysVarChanged(name);
             }
         }
 

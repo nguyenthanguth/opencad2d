@@ -604,28 +604,26 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse(refused);
             }
 
-            // A handler told that the objects are about to be written may write others: outside a command that is one step
-            // with this edit, so that one U takes both back.
-            bool joined = ObjectsOpening != null && _groupDepth == 0 && CanUndo;
-
-            if (joined)
-            {
-                BeginGroup(name);
-            }
+            // A handler told that the objects are about to be written may write others: outside a command this edit's step
+            // is then one U with the handler's. Nothing is opened around the edit for it, so that what listens to Changed
+            // finds the drawing as it does with no handler.
+            bool heard = ObjectsOpening != null && _groupDepth == 0;
+            CadUndoStep last = heard ? LastStep : null;
+            TellOpening(CadChangeKind.Edit, planned);
+            _joinsHandler = heard && !ReferenceEquals(last, LastStep);
 
             try
             {
-                TellOpening(CadChangeKind.Edit, planned);
                 return Planned(name, planned, apply);
             }
             finally
             {
-                if (joined && _groupDepth > 0)
-                {
-                    EndGroup();
-                }
+                _joinsHandler = false;
             }
         }
+
+        // Whether the next step made joins the one a handler made before it was written.
+        private bool _joinsHandler;
 
         // What ApplyEdit writes once the edit is let through.
         private CadEditResult Planned(string name, IReadOnlyList<CadEditRecord> planned, Action<CadEditScope> apply)
@@ -2826,6 +2824,9 @@ namespace OpenCAD2D
         /// <summary>Makes the edits one step: the drawing after them kept, the steps undone before forgotten.</summary>
         private void Commit(string name, List<CadEditRecord> records, bool joinsPrevious = false)
         {
+            joinsPrevious |= _joinsHandler;
+            _joinsHandler = false;
+
             // A zoom or a pan of a space's view changes nothing in the drawing, and a setting kept in the drawing, or the view
             // through a viewport, is put back by its own records: such a step shares the state before it, so that no drawing is
             // saved for it, and a real-time zoom or pan straight after another joins that step.

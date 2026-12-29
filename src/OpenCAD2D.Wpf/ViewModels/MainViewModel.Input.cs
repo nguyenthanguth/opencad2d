@@ -695,6 +695,7 @@ namespace OpenCAD2D.Wpf
 
             if (!_settingToggle)
             {
+                TellSwitchedVariables(DynamicInput, false);
                 SayToggle(DynamicInput);
             }
         }

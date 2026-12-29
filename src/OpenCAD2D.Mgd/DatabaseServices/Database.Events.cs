@@ -86,12 +86,15 @@ namespace OpenCAD2D.DatabaseServices
 
         internal void Upgraded(DBObject given) => (_upgraded ??= new List<DBObject>()).Add(given);
 
-        // Closes what the handlers of one object upgraded, so that what they wrote is made and told.
-        private void CloseUpgraded(ulong handle)
+        // Closes what the handlers of one event upgraded, those from the count held before them on, so that what they wrote
+        // is made and told. What was upgraded before them stays: an event raised by a handler's own write, of the same
+        // object, would else close the object under the handler that is writing it.
+        private void CloseUpgraded(int held)
         {
-            foreach (DBObject given in _upgraded?.Where(g => g.Number == handle).ToArray() ?? Array.Empty<DBObject>())
+            while (_upgraded?.Count > held)
             {
-                _upgraded.Remove(given);
+                DBObject given = _upgraded[held];
+                _upgraded.RemoveAt(held);
 
                 if (!given.IsDisposed)
                 {
@@ -184,7 +187,7 @@ namespace OpenCAD2D.DatabaseServices
 
             if (!_listeners.TryGetValue(handle, out ObjectListeners listeners))
             {
-                _listeners[handle] = listeners = new ObjectListeners();
+                _listeners[handle] = listeners = new ObjectListeners(filled => _heardObjects += filled ? 1 : -1);
             }
 
             HearDocument();
@@ -202,7 +205,11 @@ namespace OpenCAD2D.DatabaseServices
             || !_erased.IsEmpty
             || !_unappended.IsEmpty
             || !_reappended.IsEmpty
-            || (_listeners != null && _listeners.Values.Any(l => !l.IsEmpty));
+            || _heardObjects > 0;
+
+        // How many events of single objects have a handler: counted, as a tool may have hung on many and taken them off
+        // again, and every write of the drawing asks.
+        private int _heardObjects;
 
         // Watches a document's drawing from the first handler on. A drawing in the background records no steps and tells nothing.
         private void HearDocument()
@@ -220,14 +227,30 @@ namespace OpenCAD2D.DatabaseServices
             _heard.BeginSave += (s, e) => Told(_beginSave, e.FileName);
             _heard.SaveComplete += (s, e) => Told(_saveComplete, e.FileName);
             _heard.AbortSave += (s, e) => Told(_abortSave);
-            Application.DocumentManager.DocumentToBeDestroyed += (s, e) =>
+            HearClosing();
+        }
+
+        // One handler for every drawing, which finds the drawing by its document: one of each drawing's own would keep
+        // every drawing that was ever listened to after it is closed.
+        private static readonly DocumentCollectionEventHandler Closing = (s, e) =>
+        {
+            if (
+                e.Document != null
+                && Shown.TryGetValue(e.Document.Session.Document, out Database closing)
+                && closing._heard != null
+            )
             {
-                if (ReferenceEquals(e.Document?.Database, this))
-                {
-                    Destroyed();
-                    Told(_disposed);
-                }
-            };
+                closing.Destroyed();
+                closing.Told(closing._disposed);
+            }
+        };
+
+        private static void HearClosing()
+        {
+            // Taken off first, so that it is there once; added each time, which hooks the window's drawings where they
+            // are others than before.
+            Application.DocumentManager.DocumentToBeDestroyed -= Closing;
+            Application.DocumentManager.DocumentToBeDestroyed += Closing;
         }
 
         private void Told(EventList list, string fileName) =>
@@ -291,6 +314,13 @@ namespace OpenCAD2D.DatabaseServices
         // is beginning, so the object is refused them.
         internal void Opening(ulong handle, bool undoing)
         {
+            // What U or REDO takes out of the drawing is no longer found afterwards: it is met now, so that its events
+            // have an object to give, also where no handler was there as it was added.
+            if (undoing)
+            {
+                Find(handle);
+            }
+
             ObjectListeners own = Listeners(handle);
             Snapshot(handle, own);
 
@@ -324,7 +354,8 @@ namespace OpenCAD2D.DatabaseServices
         // Runs the object's own handlers, then the drawing's, with the object refused to both.
         private void Notify(ulong handle, bool undoing, Action objects, Action database)
         {
-            bool already = _notifying.ContainsKey(handle);
+            bool already = _notifying.TryGetValue(handle, out ErrorStatus outer);
+            int held = _upgraded?.Count ?? 0;
             _undoing += undoing ? 1 : 0;
 
             try
@@ -333,13 +364,17 @@ namespace OpenCAD2D.DatabaseServices
                 objects();
                 _notifying[handle] = ErrorStatus.WasOpenForRead;
                 database();
-                CloseUpgraded(handle);
+                CloseUpgraded(held);
             }
             finally
             {
                 _undoing -= undoing ? 1 : 0;
 
-                if (!already)
+                if (already)
+                {
+                    _notifying[handle] = outer;
+                }
+                else
                 {
                     _notifying.Remove(handle);
                 }
@@ -581,6 +616,12 @@ namespace OpenCAD2D.DatabaseServices
             bool erasing = change == CadObjectChange.Erased;
             bool unappended = erasing && undone;
             bool reappended = change == CadObjectChange.Unerased && kind == CadChangeKind.Redo;
+
+            // Met now, for a command that is taken back to have it to give.
+            if (appended)
+            {
+                Find(handle);
+            }
 
             // No wrapper is made for an object nobody asks for.
             if (
@@ -1013,18 +1054,35 @@ namespace OpenCAD2D.DatabaseServices
     // The events a tool hung on one object.
     internal sealed class ObjectListeners
     {
-        internal readonly EventList OpenedForModify = new EventList();
-        internal readonly EventList Modified = new EventList();
-        internal readonly EventList Erased = new EventList();
-        internal readonly EventList ModifyUndone = new EventList();
-        internal readonly EventList Unappended = new EventList();
-        internal readonly EventList Reappended = new EventList();
-        internal readonly EventList Cancelled = new EventList();
-        internal readonly EventList ObjectClosed = new EventList();
-        internal readonly EventList Goodbye = new EventList();
-        internal readonly EventList Copied = new EventList();
-        internal readonly EventList ModifiedXData = new EventList();
-        internal readonly EventList SubObjectModified = new EventList();
+        internal readonly EventList OpenedForModify;
+        internal readonly EventList Modified;
+        internal readonly EventList Erased;
+        internal readonly EventList ModifyUndone;
+        internal readonly EventList Unappended;
+        internal readonly EventList Reappended;
+        internal readonly EventList Cancelled;
+        internal readonly EventList ObjectClosed;
+        internal readonly EventList Goodbye;
+        internal readonly EventList Copied;
+        internal readonly EventList ModifiedXData;
+        internal readonly EventList SubObjectModified;
+
+        // Those of an object of a drawing are counted there; those of an object in no drawing yet are not.
+        internal ObjectListeners(Action<bool> filled = null)
+        {
+            OpenedForModify = new EventList(filled);
+            Modified = new EventList(filled);
+            Erased = new EventList(filled);
+            ModifyUndone = new EventList(filled);
+            Unappended = new EventList(filled);
+            Reappended = new EventList(filled);
+            Cancelled = new EventList(filled);
+            ObjectClosed = new EventList(filled);
+            Goodbye = new EventList(filled);
+            Copied = new EventList(filled);
+            ModifiedXData = new EventList(filled);
+            SubObjectModified = new EventList(filled);
+        }
 
         internal bool IsEmpty =>
             OpenedForModify.IsEmpty

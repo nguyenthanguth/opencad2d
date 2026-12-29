@@ -83,7 +83,11 @@ answers; the object that called it is refused (eWasOpenForRead, eWasNotifying), 
 object opened for write and left as it was and for the block something is appended to; the object events of a drawing
 opened in the background; `UpgradeOpen` on the object a drawing's handler is given; `Copied`, `ModifiedXData` and
 `SubObjectModified`; the deep clone, insert, wblock, external reference, DXF, variable, construction and disposal events
-of `Database`; and the events of `LayoutManager` and `LayerStateManager`.
+of `Database`; and the events of `LayoutManager` and `LayerStateManager`. An object
+that was there before a tool added its handler is told of when U removes it, and no handler writes it during U or REDO.
+
+**CHANGED.** A status bar switch or its key (ORTHO, GRID, SNAP, OSNAP, POLAR, OTRACK, DYN, LWT) tells its system variable
+to tools, AutoLISP reactors and Remote, as typing the variable does.
 
 **FIXED.** Dynamic input shows the length and the angle, not X and Y, at a point that a tool of OpenCAD2D.Mgd, a plugin, a
 jig, AutoLISP's `getpoint` or a program's pick asks from a base point, as AutoCAD 2021 shows a second point; the other
