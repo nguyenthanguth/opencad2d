@@ -100,6 +100,8 @@ namespace OpenCAD2D.Remote.UnitTest
                 GeoPoint2? band = scene.OnApp(() => scene.Session.Prompt.BasePoint);
                 Assert.Equal(10.0, band.Value.X, 9);
                 Assert.Equal(20.0, band.Value.Y, 9);
+                // And with the length and the angle in dynamic input.
+                Assert.True(scene.OnApp(() => scene.Session.Current.AsksForCode));
 
                 // A point typed answers it as one clicked does.
                 scene.OnApp(() => scene.Session.Feed("40,25"));

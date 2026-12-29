@@ -4,6 +4,11 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** Dynamic input shows the length and the angle, not X and Y, at a point that a tool of OpenCAD2D.Mgd, a plugin, a
+jig, AutoLISP's `getpoint` or a program's pick asks from a base point, as AutoCAD 2021 shows a second point; the other
+corner of `getcorner` and `GetCorner` keeps X and Y.
+**FIXED.** A jig's preview of a new entity in a drawing of named plot styles no longer leaves the current plot style
+(CPLOTSTYLE) on the entity.
 **NEW.** A tool of OpenCAD2D.Mgd makes ribbon tabs, panels and buttons as one of AutoCAD makes them with `Autodesk.Windows`
 (now `OpenCAD2D.UI`): `ComponentManager.Ribbon` and `ItemInitialized`, `RibbonServices.RibbonPaletteSet`, tabs, panels,
 row panels and their breaks, separators, buttons, toggle buttons, check boxes, labels, text boxes, tooltips and the panel's

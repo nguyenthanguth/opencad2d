@@ -53,8 +53,9 @@ namespace OpenCAD2D.Wpf
         public const string MoreColorsOption = "More colors...";
 
         /// <summary>
-        /// The commands whose points asked from a base point show the length and the angle, as AutoCAD's dimensional input and
-        /// the polar default of its pointer input for a second or next point; a corner or a location they ask keeps X and Y.
+        /// The app's commands whose points asked from a base point show the length and the angle, as AutoCAD's dimensional input
+        /// and the polar default of its pointer input for a second or next point; a corner or a location they ask keeps X and Y.
+        /// The points a plugin, a tool, AutoLISP or a program asks from a base point show them too, but a corner.
         /// </summary>
         private static readonly string[] DimensionalCommands =
         {
@@ -159,7 +160,13 @@ namespace OpenCAD2D.Wpf
                     Array.IndexOf(DimensionalCommands, Session.Current?.Name) >= 0
                     && !CornerOrLocation(Session.Prompt.Message)
                 )
+                || (AsksForCode(Session.Current) && !Session.Prompt.AsksCorner)
             );
+
+        // A command of code, whose points from a base point AutoCAD's pointer input shows polar, whatever it is named; the
+        // name of one of the app's commands above says nothing of it.
+        private static bool AsksForCode(CadCommand command) =>
+            command != null && (command.AsksForCode || command.IsTool || command.IsProgramRun);
 
         /// <summary>
         /// Gets whether the box of dynamic input is shown at the cursor: DYN on and a command running (with prompting,
@@ -307,7 +314,8 @@ namespace OpenCAD2D.Wpf
         /// as AutoCAD's while a second point is asked: at a point with a base point of LINE, PLINE, ARC, CIRCLE, ELLIPSE,
         /// POLYGON, XLINE, RAY, MOVE, COPY, STRETCH and OFFSET, of MIRROR, of ROTATE's and SCALE's Reference, of ALIGN, BREAK,
         /// DIST, AREA, MEASUREGEOM, TEXT's Align and Fit, DIMLINEAR, DIMALIGNED, DIMANGULAR, DIMCONTINUE, DIMBASELINE and
-        /// REVCLOUD's next points, and of a grip edit (a grip stretched that has dimensions of its own shows those instead, <see cref="IsGripDimensionInput"/>), where the canvas shows the length in a field beside the middle of the
+        /// REVCLOUD's next points, of a plugin, a tool, a jig, AutoLISP's <c>getpoint</c> and a program's pick (a tool's
+        /// point from (0, 0) with the cursor at (30, 40) reads 50.00 and 53), and of a grip edit (a grip stretched that has dimensions of its own shows those instead, <see cref="IsGripDimensionInput"/>), where the canvas shows the length in a field beside the middle of the
         /// rubber band and the angle in one near the base point, with no dimension line or arc drawn. RECTANG's other corner
         /// keeps X and Y, its two sizes, as do the other corners of a box and a dimension line's location.
         /// </summary>

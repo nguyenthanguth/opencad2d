@@ -812,7 +812,7 @@ namespace OpenCAD2D
         private void StartLispWait(Action<LispResult> finished)
         {
             var carrier = new LispCarrier();
-            var command = new CadCommand("LISP", c => LispWait(c, finished, carrier));
+            var command = new CadCommand("LISP", c => LispWait(c, finished, carrier)) { AsksForCode = true };
             _lispCommand = command;
             _lispCarrier = carrier;
 

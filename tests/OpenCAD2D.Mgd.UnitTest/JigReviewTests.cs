@@ -425,6 +425,47 @@ namespace OpenCAD2D.Mgd.UnitTest
             Assert.True(line.Transparency.IsByLayer, line.Transparency.ToString());
         }
 
+        // In a drawing of named plot styles a new entity is shown in the current one (CPLOTSTYLE) and keeps none of it.
+        [Theory]
+        [InlineData("Normal")]
+        [InlineData("ByBlock")]
+        public void TheCurrentPlotStyle_IsShownAndTakenOffAgain(string current)
+        {
+            Document.Database.SetHeader("$PSTYLEMODE", new DxfTypedValue(290, "0"));
+            CadCurrentPlotStyle.Write(Document.Database, current);
+            Line line = null;
+            Start(ed =>
+            {
+                line = NewLine();
+                _result = ed.Drag(new Follow(line));
+            });
+
+            Assert.Single(Under(3, 4));
+            Session.Escape();
+            Ended();
+
+            // Appended when the current plot style is ByLayer, which gives nothing.
+            CadCurrentPlotStyle.Write(Document.Database, "ByLayer");
+
+            using (Transaction tr = Db.TransactionManager.StartTransaction())
+            {
+                Drawings.Append(Db, line);
+                tr.Commit();
+            }
+
+            string[] saved = System.Text.Encoding.Latin1.GetString(State()).Split('\n');
+            int at = Array.FindIndex(saved, l => l.Trim() == "AcDbLine");
+            Assert.True(at > 0);
+            string[] codes = saved
+                .Take(at)
+                .Reverse()
+                .TakeWhile(l => l.Trim() != "LINE")
+                .Select(l => l.Trim())
+                .ToArray();
+            Assert.DoesNotContain("380", codes);
+            Assert.DoesNotContain("390", codes);
+        }
+
         [Fact]
         public void ANewEntityOnALayerThatIsOff_IsNotShown()
         {

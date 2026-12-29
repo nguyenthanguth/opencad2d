@@ -31,7 +31,9 @@ namespace OpenCAD2D.Viewer
         );
 
         public static bool HasFamily(string family) =>
-            !string.IsNullOrWhiteSpace(family) && Installed.Value.Contains(family.Trim());
+            !string.IsNullOrWhiteSpace(family)
+            && Installed.Value.Contains(family.Trim())
+            && CadTrueTypeFonts.Unlisted?.Invoke(family) != true;
 
         public static ViewerFace Face(string name, bool bold, bool italic) =>
             Faces.GetOrAdd((name ?? string.Empty, bold, italic), key => Find(key.Item1, key.Item2, key.Item3));

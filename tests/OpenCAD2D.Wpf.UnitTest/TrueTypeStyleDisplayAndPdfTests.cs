@@ -204,6 +204,12 @@ namespace OpenCAD2D.Wpf.UnitTest
             // Both inline MTEXT \f...|b1; codes and a Bold text style must draw bold in PDF (Type 3 synthetic bold,
             // matching screen display and base) rather than falling back to the regular TrueType font, while keeping
             // searchable text via the Type 3 ToUnicode CMap.
+            if (!CadTrueTypeFonts.Families.Contains(family, StringComparer.OrdinalIgnoreCase))
+            {
+                // A Windows without the Korean and Japanese fonts has neither, and draws Arial for them.
+                return;
+            }
+
             CadDocument regularDoc = MakeDocument(family, fileName, false, false, pitchAndFamily, false);
             CadDocument styleBoldDoc = MakeDocument(family, fileName, true, false, pitchAndFamily, false);
 

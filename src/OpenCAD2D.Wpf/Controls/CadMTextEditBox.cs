@@ -1456,7 +1456,11 @@ namespace OpenCAD2D.Wpf
         internal static FontFamily FontFamilyOf(string fontName) =>
             IsFileOfAFolder(fontName)
                 ? FileFamilies.GetOrAdd(fontName, path => FamilyInFile(path) ?? new FontFamily(FamilyOf(path)))
-                : new FontFamily(FamilyOf(fontName));
+                : Named(FamilyOf(fontName));
+
+        // A family the tests hide is asked for under a name Windows has not.
+        private static FontFamily Named(string family) =>
+            new FontFamily(CadTrueTypeFonts.Unlisted?.Invoke(family) == true ? family + " (hidden)" : family);
 
         /// <summary>Whether a font's name is the full path of a TrueType file that is there and is none of Windows's own.</summary>
         internal static bool IsFileOfAFolder(string fontName)

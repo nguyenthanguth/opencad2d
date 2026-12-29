@@ -198,8 +198,10 @@ namespace OpenCAD2D.DatabaseServices
                 double scale = own.LinetypeScale;
                 DxfLineWeight weight = own.LineWeight;
                 DxfTransparency transparency = own.Transparency;
+                Action plotStyle = CadPropertyEditor.KeepPlotStyle(own);
                 undo.Add(() =>
                 {
+                    plotStyle();
                     own.Layer = layer;
                     own.Color = color;
                     own.Linetype = linetype;

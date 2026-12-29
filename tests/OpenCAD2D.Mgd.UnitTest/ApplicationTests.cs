@@ -312,6 +312,9 @@ namespace OpenCAD2D.Mgd.UnitTest
                     Append(Db, NewLine(1));
                     Append(Db, NewLine(2));
                     said.Add($"{data} {Application.DocumentManager.IsApplicationContext}");
+
+                    // Its points from a base point show the length and the angle in dynamic input.
+                    Assert.True(Session.Current.AsksForCode);
                     return Task.CompletedTask;
                 },
                 "E"
