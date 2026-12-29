@@ -762,7 +762,8 @@ namespace OpenCAD2D
 
             if (converged)
             {
-                HoldUnwritten(problem, handles, figures, x0, ref x, w);
+                HoldSpecks(problem, handles, figures, x0, ref x, w);
+                Polish(figures, x);
             }
 
             for (int i = 0; i < x.Length; i++)
@@ -841,11 +842,10 @@ namespace OpenCAD2D
             : index % 2;
 
         /// <summary>What the origin of the numbers is moved by for a number of an object: the shift of x or of y, nought for a radius.</summary>
-        // A number moved by less than is written back (CadConstraintShapes.Differs) stays where it was in the drawing, so the
-        // others are brought to meet it there: with the two ends of a line 100 long made equal to a fixed one and then level
-        // with it, the fixed line's end moved by 3E-9 along itself, was not written, and the other line was left 3.6E-9 short,
-        // which AutoCAD 2021's AUDIT counts as 2 errors. The answer whose written form meets the equations best is kept.
-        private static void HoldUnwritten(
+        // A number moved by a speck (CadConstraintShapes.Differs) from where the drawing has it stays there where the others can
+        // meet the equations as closely without it: with the two ends of a line 100 long made equal to a fixed one and then
+        // level with it, the fixed line's end moved by 3E-9 along itself.
+        private static void HoldSpecks(
             Problem problem,
             List<string> handles,
             List<Figure> figures,
@@ -854,7 +854,9 @@ namespace OpenCAD2D
             double[] w
         )
         {
-            var shift = new double[x.Length];
+            // Where the drawing has each number: what a turn of a lone angle started from is a speck off it.
+            var had = (double[])x0.Clone();
+            var still = new List<int>();
 
             foreach (string handle in handles)
             {
@@ -863,19 +865,16 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < shape.Values.Length; i++)
                 {
-                    shift[at + i] = ShiftOf(problem, shape, i);
-                }
-            }
+                    int k = at + i;
+                    had[k] = shape.Values[i] - ShiftOf(problem, shape, i);
 
-            bool Unwritten(double[] now, int k) => !CadConstraintShapes.Differs(x0[k] + shift[k], now[k] + shift[k]);
-
-            var still = new List<int>();
-
-            for (int k = 0; k < x.Length; k++)
-            {
-                if (x[k] != x0[k] && Unwritten(x, k))
-                {
-                    still.Add(k);
+                    if (
+                        x[k] != had[k]
+                        && !CadConstraintShapes.Differs(shape.Values[i], x[k] + ShiftOf(problem, shape, i))
+                    )
+                    {
+                        still.Add(k);
+                    }
                 }
             }
 
@@ -884,33 +883,82 @@ namespace OpenCAD2D
                 return;
             }
 
+            double Left(double[] solved) =>
+                figures.Count == 0 ? 0.0 : figures.Max(f => MaxAbs(Residuals(f.Rows, solved)));
+
+            // An equation of a direction is a sine: AutoCAD 2021 drops a perpendicular of a DXF off by 2.5E-12 of one, on a side 400
+            // long, so what the held numbers may leave is no more than the rounding of the coordinates.
+            double allowed = Math.Max(Left(x), 4E-13);
             var held = (double[])x.Clone();
-            var weights = (double[])w.Clone();
 
             foreach (int k in still)
             {
-                held[k] = x0[k];
-                weights[k] = Math.Max(weights[k], 1E20);
+                held[k] = had[k];
             }
 
-            foreach (Figure figure in figures)
+            // Where they are not all needed, the others are brought to meet the equations without them.
+            if (Left(held) > allowed)
             {
-                if (!SolveFigure(figure, held, weights))
+                var weights = (double[])w.Clone();
+
+                foreach (int k in still)
+                {
+                    weights[k] = Math.Max(weights[k], 1E20);
+                }
+
+                foreach (Figure figure in figures)
+                {
+                    if (!SolveFigure(figure, held, weights))
+                    {
+                        return;
+                    }
+                }
+
+                // The solve leaves a held number where it was but for its rounding.
+                foreach (int k in still)
+                {
+                    held[k] = had[k];
+                }
+
+                if (Left(held) > allowed)
                 {
                     return;
                 }
             }
 
-            // How far what would be written is from meeting the equations: each number not written back where it was.
-            double Left(double[] solved)
-            {
-                double[] written = solved.Select((v, k) => Unwritten(solved, k) ? x0[k] : v).ToArray();
-                return figures.Count == 0 ? 0.0 : figures.Max(f => MaxAbs(Residuals(f.Rows, written)));
-            }
+            x = held;
+        }
 
-            if (Left(held) < Left(x))
+        // The solve takes an answer off by 1E-9 where it gets no nearer, as where the numbers it put back stand in the way; AutoCAD
+        // 2021 drops a constraint of a DXF off by 3E-10. Such a figure is brought on with every number as free as the next, and
+        // taken where it comes nearer and nothing is moved by more than 1E-9.
+        private static void Polish(List<Figure> figures, double[] x)
+        {
+            double[] free = null;
+
+            foreach (Figure figure in figures)
             {
-                x = held;
+                double left = MaxAbs(Residuals(figure.Rows, x));
+
+                if (!(left > 1E-11))
+                {
+                    continue;
+                }
+
+                free ??= Enumerable.Repeat(1.0, x.Length).ToArray();
+                var polished = (double[])x.Clone();
+                SolveFigure(figure, polished, free);
+
+                if (
+                    MaxAbs(Residuals(figure.Rows, polished)) < left
+                    && figure.Vars.All(v => Math.Abs(polished[v] - x[v]) <= 1E-9)
+                )
+                {
+                    foreach (int v in figure.Vars)
+                    {
+                        x[v] = polished[v];
+                    }
+                }
             }
         }
 
@@ -1347,12 +1395,16 @@ namespace OpenCAD2D
                             problem.W[a + 1] *= ArcRadius;
                         }
 
-                        if (size)
+                        bool whole = rigid && shape.Kind == CadShapeKind.Arc;
+
+                        // Ends kept about the centre keep the radius with them: said again, the equations repeat one another
+                        // and an arc tied to a line a MOVE took away was not moved whole.
+                        if (size && !whole)
                         {
                             KeepNumber(problem, a + 2);
                         }
 
-                        if (rigid && shape.Kind == CadShapeKind.Arc)
+                        if (whole)
                         {
                             KeepDifference(problem, a, a + 3);
                             KeepDifference(problem, a, a + 5);

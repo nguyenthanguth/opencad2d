@@ -1966,11 +1966,92 @@ namespace OpenCAD2D
             return result.Succeeded ? result : throw new InvalidOperationException(CannotSatisfy);
         }
 
-        // The same, a solve that failed given back as it is.
+        // The same, a solve that failed given back as it is. Of a symmetry AutoCAD 2021 keeps the first object where it is, the
+        // axis over the second, and of two circles the axis over both: tried so, and as ever where the edit cannot be met so.
         private static CadSolveResult TrySolveEdited(
             Work work,
             HashSet<string> editedMine,
             HashSet<CadRef> unplaced = null
+        )
+        {
+            foreach (HashSet<string> standing in Standing(work, editedMine))
+            {
+                CadSolveResult held = TrySolveEdited(work, editedMine, unplaced, standing);
+
+                // What the edit placed stays where it was put.
+                if (
+                    held.Succeeded
+                    && !editedMine.Any(h =>
+                        held.Values.TryGetValue(h, out double[] now)
+                        && work.Shapes[h].Values.Where((v, i) => CadConstraintShapes.Differs(v, now[i])).Any()
+                    )
+                )
+                {
+                    return held;
+                }
+            }
+
+            return TrySolveEdited(work, editedMine, unplaced, null);
+        }
+
+        // The objects of the symmetries no edit touched that are tried held where they are, the most first.
+        private static IEnumerable<HashSet<string>> Standing(Work work, HashSet<string> editedMine)
+        {
+            var first = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var axes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var roundAxes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadGeoConstraint c in work.Set.Geometric)
+            {
+                if (c.Kind != CadGeoKind.Symmetric || c.Refs.Count != 3)
+                {
+                    continue;
+                }
+
+                CadRef a = c.Refs[0];
+
+                if (
+                    !a.IsPoint
+                    && work.Shapes.TryGetValue(a.Handle, out CadShape shape)
+                    && (
+                        shape.Kind == CadShapeKind.Circle
+                        || shape.Kind == CadShapeKind.Arc
+                        || (shape.Kind == CadShapeKind.Polyline && shape.IsArc(a.Segment))
+                    )
+                )
+                {
+                    roundAxes.Add(c.Refs[2].Handle);
+                }
+                else
+                {
+                    first.Add(a.Handle);
+                    axes.Add(c.Refs[2].Handle);
+                }
+            }
+
+            first.ExceptWith(editedMine);
+            axes.ExceptWith(editedMine);
+            roundAxes.ExceptWith(editedMine);
+            var all = new HashSet<string>(first, StringComparer.OrdinalIgnoreCase);
+            all.UnionWith(axes);
+            all.UnionWith(roundAxes);
+
+            if (all.Count > 0)
+            {
+                yield return all;
+            }
+
+            if (first.Count > 0 && first.Count < all.Count)
+            {
+                yield return first;
+            }
+        }
+
+        private static CadSolveResult TrySolveEdited(
+            Work work,
+            HashSet<string> editedMine,
+            HashSet<CadRef> unplaced,
+            HashSet<string> standing
         )
         {
             var pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1987,6 +2068,7 @@ namespace OpenCAD2D
                 ),
                 StringComparer.OrdinalIgnoreCase
             );
+            work.Locked.UnionWith(standing ?? Enumerable.Empty<string>());
 
             // The objects an edit placed anew other than by a step: rotated, mirrored or scaled.
             var rotated = new List<string>();

@@ -4,6 +4,18 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**FIXED.** AutoCAD 2021 keeps the constraints of a drawing it reads from our DXF, and audits our DWG without an error. It
+drops a constraint of a DXF that is off by 3E-10 mm or more; a correction smaller than 1E-10 of a coordinate (5E-8 mm at
+500) was not written back, so a line made level from (500, 500) to (600, 500.000000005) stayed off by 5E-9. Of 800 files of
+200 random drawings 6 had one AUDIT error and 8 drawings lost a constraint in DXF; of 1200 files of 300 new drawings 2 have
+one error. A horizontal or vertical constraint between two points that lie on each other is still dropped from a DXF:
+AutoCAD's own DXF of such a drawing loses it too.
+
+**CHANGED.** After a MOVE or another edit, more of what is tied follows as in AutoCAD 2021: an arc goes whole after the line
+it touches (its angles kept), and of a symmetry of two points or two lines the first object and the axis stay where they are
+where the edit can be met so, of two circles the axis. Of 200 random drawings 125 look as AutoCAD's after a MOVE of one
+object (112 before).
+
 **NEW.** OpenCAD2D.Mgd has multilines and associative arrays: `Mline`, `MlineStyle` and its elements, and `AssocArray` with
 rectangular, polar and path parameters, `VertexRef`, `EdgeRef` and `ItemLocator`, over the app's own MLINE and arrays. A tool
 makes a multiline of STANDARD at scale 20 or an array of 3 columns and 2 rows with the same code as in AutoCAD 2021; angles of

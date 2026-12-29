@@ -4904,7 +4904,15 @@ object, the second picked, or the first where the second is fixed: beside a circ
 radius 30 at (100, 0) moves to (50, 0). GCEQUAL of polyline segments fixed whole slides one vertex of the second along
 its line, its end, or its start where a fixed segment joins the end: for (0, 0), (100, 30), (150, 0), with both segments
 fixed, the third vertex goes to (189.525, -23.715). The prompts were read from AutoCAD's
-console, and the files written here were loaded into it.
+console, and the files written here were loaded into it. What a solve corrects is written however small the correction is
+beside the coordinates: AutoCAD drops a constraint of a DXF that is off by 3E-10 mm or more.
+
+**What follows an edit.** A MOVE, STRETCH or ROTATE keeps what was edited where it was put and moves what is tied to it: an
+arc tangent to a line moved away goes whole after it, its angles kept, and of a symmetry the first object and the axis stay
+where the edit can be met so (of two circles the axis). Where AutoCAD 2021 is not matched: after a STRETCH it moves the
+line tied to the one stretched about that line's end (ours may keep its start), and it may turn or slide another object of
+a symmetry, of a collinearity or of a point on a curve than ours does. Of 200 random drawings 75 differ somewhere after a
+MOVE of one object; the constraints hold in both.
 
 **Geometric constraints.** GCCOINCIDENT (`Select first point or [Object/Autoconstrain] <Object>:`, a point and a point, or a point
 and an object, with `Object` offering `Select point or [Multiple]:` and `Select Point:` in multiple mode), GCCOLLINEAR
