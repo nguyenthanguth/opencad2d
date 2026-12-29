@@ -86,6 +86,7 @@ namespace OpenCAD2D.Converter
         private readonly bool _imports;
         private readonly int _codePage;
         private List<CodeToken> _tokens;
+        private List<CodeToken> _crefs;
         private int _copied;
         private int _changes;
         private int _lineAt;
@@ -110,10 +111,13 @@ namespace OpenCAD2D.Converter
             return rewriter.Result();
         }
 
-        /// <summary>The words and signs of a C# file, read as <see cref="CSharp"/> reads it.</summary>
-        public static List<CodeToken> Tokens(string text, int codePage = 0)
+        /// <summary>
+        /// The words and signs of a C# file, read as <see cref="CSharp"/> reads it. What a <c>cref</c> of a documentation
+        /// comment names goes to <paramref name="crefs"/>, each word with a dot before it where it has one.
+        /// </summary>
+        public static List<CodeToken> Tokens(string text, int codePage = 0, List<CodeToken> crefs = null)
         {
-            var rewriter = new CodeRewriter(text, codePage) { _tokens = new List<CodeToken>() };
+            var rewriter = new CodeRewriter(text, codePage) { _tokens = new List<CodeToken>(), _crefs = crefs };
             rewriter.Code(0, false);
             return rewriter._tokens;
         }
@@ -227,15 +231,15 @@ namespace OpenCAD2D.Converter
                     continue;
                 }
 
-                if (c == '/' && At(i + 1) == '/')
+                if (c == '/' && (At(i + 1) == '/' || At(i + 1) == '*'))
                 {
-                    i = LineComment(i);
-                    continue;
-                }
+                    int after = At(i + 1) == '/' ? LineComment(i) : BlockComment(i);
+                    if (At(i + 2) == At(i + 1))
+                    {
+                        Crefs(i, after);
+                    }
 
-                if (c == '/' && At(i + 1) == '*')
-                {
-                    i = BlockComment(i);
+                    i = after;
                     continue;
                 }
 
@@ -459,6 +463,37 @@ namespace OpenCAD2D.Converter
             }
 
             return end;
+        }
+
+        // The words of the crefs of a documentation comment: the compiler binds them where it writes the documentation. One
+        // with a prefix ("T:...") is taken as it stands and binds nothing.
+        private void Crefs(int start, int end)
+        {
+            if (_crefs == null)
+            {
+                return;
+            }
+
+            foreach (
+                Match cref in Regex.Matches(
+                    _text.Substring(start, end - start),
+                    @"cref\s*=\s*(?<quote>[""'])(?![A-Za-z]:)(?<value>.*?)\k<quote>"
+                )
+            )
+            {
+                Group value = cref.Groups["value"];
+                foreach (Match word in Regex.Matches(value.Value, @"(?<dot>\.\s*)?(?<![\w])(?<name>[^\W\d]\w*)"))
+                {
+                    int at = start + value.Index + word.Groups["name"].Index;
+                    int line = LineOf(at);
+                    if (word.Groups["dot"].Success)
+                    {
+                        _crefs.Add(new CodeToken(".", at, at, line));
+                    }
+
+                    _crefs.Add(new CodeToken(word.Groups["name"].Value, at, at + word.Groups["name"].Length, line));
+                }
+            }
         }
 
         private int BlockComment(int i)

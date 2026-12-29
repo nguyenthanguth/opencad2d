@@ -51,6 +51,9 @@ namespace OpenCAD2D.Converter
             + ";";
     }
 
+    /// <summary>A type a tool declares: its name, its namespace, and the type it is nested in (null for none).</summary>
+    internal sealed record DeclaredType(string Name, string Space, string Outer);
+
     /// <summary>A C# file as the check of its usings reads it.</summary>
     internal sealed class SourceFile
     {
@@ -69,16 +72,26 @@ namespace OpenCAD2D.Converter
 
         public List<CodeToken> Tokens { get; }
 
+        /// <summary>The words the <c>cref</c>s of its documentation comments name.</summary>
+        public List<CodeToken> Crefs { get; private init; }
+
         public List<UsingDirective> Usings { get; } = new List<UsingDirective>();
 
         public List<string> Namespaces { get; } = new List<string>();
 
-        public List<string> Types { get; } = new List<string>();
+        public List<DeclaredType> Types { get; } = new List<DeclaredType>();
 
         public static SourceFile Read(string path, string text, int codePage)
         {
-            var file = new SourceFile(path, text, CodeRewriter.Tokens(text, codePage));
+            var crefs = new List<CodeToken>();
+            var file = new SourceFile(path, text, CodeRewriter.Tokens(text, codePage, crefs)) { Crefs = crefs };
             List<CodeToken> tokens = file.Tokens;
+
+            // What each open brace belongs to: a namespace, a type, or neither.
+            var open = new List<(string Space, string Type)>();
+            (string Space, string Type) next = default;
+            string fileSpace = null;
+            string Space() => string.Join(".", open.Select(o => o.Space).Prepend(fileSpace).Where(n => n != null));
             for (int i = 0; i < tokens.Count; i++)
             {
                 string word = tokens[i].Text;
@@ -86,13 +99,37 @@ namespace OpenCAD2D.Converter
                 {
                     file.ReadUsing(i);
                 }
-                else if (word == "namespace" && file.Name(i + 1, out _) is string space)
+                else if (word == "namespace" && file.Name(i + 1, out int last) is string space)
                 {
-                    file.Namespaces.Add(space);
+                    if (file.At(last + 1) == ";")
+                    {
+                        fileSpace = space;
+                        file.Namespaces.Add(space);
+                    }
+                    else
+                    {
+                        next.Space = space;
+                        file.Namespaces.Add(Space().Length == 0 ? space : Space() + "." + space);
+                    }
                 }
                 else if (TypeWords.Contains(word) && IsWord(file.At(i + 1)) && !TypeWords.Contains(file.At(i + 1)))
                 {
-                    file.Types.Add(file.At(i + 1));
+                    next.Type = file.At(i + 1);
+                    file.Types.Add(new DeclaredType(next.Type, Space(), open.LastOrDefault(o => o.Type != null).Type));
+                }
+                else if (word == "{")
+                {
+                    open.Add(next);
+                    next = default;
+                }
+                else if (word == "}" && open.Count > 0)
+                {
+                    open.RemoveAt(open.Count - 1);
+                }
+                else if (word == ";")
+                {
+                    // A record without a body.
+                    next = default;
                 }
             }
 
@@ -171,14 +208,15 @@ namespace OpenCAD2D.Converter
     /// Finds the "using" directives of namespaces and types of AutoCAD that OpenCAD2D.Mgd does not have, and says whether
     /// anything of them is used: <c>using Autodesk.AutoCAD.Windows.Data;</c> in a file that names nothing of that
     /// namespace is taken out, and the file builds. What a namespace holds is read from AutoCAD's libraries; a name after
-    /// a dot is not taken for a type, and a name the tool declares or another of its usings brings is not counted.
+    /// a dot is not taken for a type, and a type the tool declares where the file sees it, or a name another of its usings
+    /// brings, is not counted.
     /// </summary>
     internal sealed class MissingUsings
     {
         private readonly LibraryNames _ours;
         private readonly LibraryNames _acad;
         private readonly HashSet<string> _namespaces = new HashSet<string>(StringComparer.Ordinal);
-        private readonly HashSet<string> _types = new HashSet<string>(StringComparer.Ordinal);
+        private readonly List<DeclaredType> _types = new List<DeclaredType>();
 
         public MissingUsings(LibraryNames ours, LibraryNames acad, IEnumerable<SourceFile> sources)
         {
@@ -187,7 +225,7 @@ namespace OpenCAD2D.Converter
             foreach (SourceFile source in sources)
             {
                 _namespaces.UnionWith(source.Namespaces);
-                _types.UnionWith(source.Types);
+                _types.AddRange(source.Types);
             }
         }
 
@@ -210,12 +248,10 @@ namespace OpenCAD2D.Converter
 
             var result = new MissingUsing(UsingVerdict.Unused, directive.Words, file?.Path, directive.Line);
             var names = new HashSet<string>(StringComparer.Ordinal);
-            var others = new HashSet<string>(_types, StringComparer.Ordinal);
             if (directive.Alias != null)
             {
                 // Only the alias itself brings anything.
                 names.Add(directive.Alias);
-                others.Clear();
             }
             else if (directive.Static)
             {
@@ -226,6 +262,7 @@ namespace OpenCAD2D.Converter
 
                 names.UnionWith(_acad.Members(target.Substring(target.LastIndexOf('.') + 1)));
                 names.UnionWith(_acad.Brought(target));
+                names.UnionWith(_acad.Nested(target));
             }
             else
             {
@@ -239,15 +276,8 @@ namespace OpenCAD2D.Converter
 
             foreach (SourceFile source in scope)
             {
-                var seen = new HashSet<string>(others, StringComparer.Ordinal);
-                if (directive.Alias == null)
-                {
-                    foreach (string space in Imports(source, scope).Where(s => s != target))
-                    {
-                        seen.UnionWith(_ours.Brought(space));
-                        seen.UnionWith(_acad.Brought(space));
-                    }
-                }
+                HashSet<string> seen =
+                    directive.Alias == null ? Seen(source, scope, target) : new HashSet<string>(StringComparer.Ordinal);
 
                 int skip = 0;
                 List<CodeToken> tokens = source.Tokens;
@@ -268,27 +298,68 @@ namespace OpenCAD2D.Converter
                         continue;
                     }
 
-                    string word = tokens[i].Text;
-                    if (!SourceFile.IsWord(word))
+                    if (Uses(tokens, i, names, seen))
                     {
-                        continue;
+                        return Used(result, tokens[i], source);
                     }
+                }
 
-                    bool dotted = i > 0 && tokens[i - 1].Text is "." or "::";
-                    if (dotted ? names.Contains("." + word) : names.Contains(word) && !seen.Contains(word))
+                for (int i = 0; i < source.Crefs.Count; i++)
+                {
+                    if (Uses(source.Crefs, i, names, seen))
                     {
-                        return result with
-                        {
-                            Verdict = UsingVerdict.Used,
-                            Name = word,
-                            UsedIn = source.Path,
-                            UsedAt = tokens[i].Line,
-                        };
+                        return Used(result, source.Crefs[i], source);
                     }
                 }
             }
 
             return result;
+        }
+
+        private static bool Uses(List<CodeToken> tokens, int i, HashSet<string> names, HashSet<string> seen)
+        {
+            string word = tokens[i].Text;
+            bool dotted = i > 0 && tokens[i - 1].Text is "." or "::";
+            return SourceFile.IsWord(word)
+                && (dotted ? names.Contains("." + word) : names.Contains(word) && !seen.Contains(word));
+        }
+
+        private static MissingUsing Used(MissingUsing result, CodeToken at, SourceFile source) =>
+            result with
+            {
+                Verdict = UsingVerdict.Used,
+                Name = at.Text,
+                UsedIn = source.Path,
+                UsedAt = at.Line,
+            };
+
+        // The names that mean something else to a file than what the namespace "target" brings: the tool's own types it sees,
+        // its aliases, and what its other usings bring.
+        private HashSet<string> Seen(SourceFile source, IReadOnlyList<SourceFile> scope, string target)
+        {
+            var spaces = new HashSet<string>(Imports(source, scope), StringComparer.Ordinal);
+            var declared = new HashSet<string>(source.Types.Select(t => t.Name), StringComparer.Ordinal);
+            var seen = new HashSet<string>(
+                _types
+                    .Where(t =>
+                        t.Outer == null ? t.Space.Length == 0 || spaces.Contains(t.Space) : declared.Contains(t.Outer)
+                    )
+                    .Select(t => t.Name),
+                StringComparer.Ordinal
+            );
+            seen.UnionWith(
+                source
+                    .Usings.Concat(scope.SelectMany(s => s.Usings.Where(u => u.Global)))
+                    .Where(u => u.Alias != null)
+                    .Select(u => u.Alias)
+            );
+            foreach (string space in spaces.Where(s => s != target).OrderBy(s => s, StringComparer.Ordinal))
+            {
+                seen.UnionWith(_ours.Brought(space));
+                seen.UnionWith(_acad.Brought(space));
+            }
+
+            return seen;
         }
 
         // The namespaces whose types a file sees: its usings, the global ones, and its own with those around them.
@@ -342,6 +413,13 @@ namespace OpenCAD2D.Converter
         /// </summary>
         public string Xaml(string text, string path, List<MissingUsing> found)
         {
+            // What a comment holds is no use of a prefix.
+            string shown = Regex.Replace(
+                text,
+                "<!--.*?-->",
+                m => Regex.Replace(m.Value, "[^\n]", " "),
+                RegexOptions.Singleline
+            );
             var declaration = new Regex(
                 @"\s+xmlns:(?<prefix>[\w.]+)\s*=\s*""clr-namespace:(?<space>OpenCAD2D[\w.]*)(\s*;\s*assembly=OpenCAD2D\.Mgd)?"""
             );
@@ -358,7 +436,7 @@ namespace OpenCAD2D.Converter
 
                 string prefix = match.Groups["prefix"].Value;
                 int line = 1 + text.Take(match.Index + match.Value.IndexOf('x')).Count(c => c == '\n');
-                Match use = Regex.Match(text, @"(?<![\w.:])" + Regex.Escape(prefix) + @":(?<name>[\w.]+)");
+                Match use = Regex.Match(shown, @"(?<![\w.:])" + Regex.Escape(prefix) + @":(?<name>[\w.]+)");
                 var result = new MissingUsing(UsingVerdict.Unused, "xmlns:" + prefix + " (" + space + ")", path, line);
                 if (use.Success)
                 {
@@ -368,7 +446,7 @@ namespace OpenCAD2D.Converter
                             Verdict = UsingVerdict.Used,
                             Name = use.Value,
                             UsedIn = path,
-                            UsedAt = 1 + text.Take(use.Index).Count(c => c == '\n'),
+                            UsedAt = 1 + shown.Take(use.Index).Count(c => c == '\n'),
                         }
                     );
                     continue;

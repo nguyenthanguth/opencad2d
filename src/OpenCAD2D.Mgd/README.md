@@ -11,7 +11,9 @@ is otherwise, is in the files of [Differences](Differences), one a namespace.
 - No body of Autodesk's is decompiled, and no text or file of theirs goes into the repository. The XML documentation is in
   our own words.
 - A type made is made whole, or has a row in Differences. A member that is not made is not there, so the tool's build
-  says so: no member that does nothing.
+  says so: no member that does nothing. The exception is a member that asks for what is true already:
+  `QueueForGraphicsFlush`, `FlushGraphics` and `EnableGraphicsFlush` do nothing, since OpenCAD2D draws a change once it
+  is made, and a tool that calls them means nothing more. Each has its row under Differs.
 - No public member names a type of OpenCAD2D.Core or GeometryHelper (`PublicSurfaceTests`).
 
 ## Where the code is

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -44,6 +46,15 @@ namespace OpenCAD2D.Converter
         private readonly SortedDictionary<string, Rewritten> _code = new SortedDictionary<string, Rewritten>(
             StringComparer.OrdinalIgnoreCase
         );
+
+        // The code page each source was read in, and the sources of each project once asked for.
+        private readonly SortedDictionary<string, int> _codePages = new SortedDictionary<string, int>(
+            StringComparer.OrdinalIgnoreCase
+        );
+        private readonly SortedDictionary<string, SortedSet<string>> _sources = new SortedDictionary<
+            string,
+            SortedSet<string>
+        >(StringComparer.OrdinalIgnoreCase);
         private ToolCopy _copy;
         private string _tooWide;
         private List<string> _asked;
@@ -97,6 +108,7 @@ namespace OpenCAD2D.Converter
                 _report.Findings.Add(Note(null, $"The folder {skipped} is a link and was not copied."));
             }
 
+            KeepTheMachinesSdk();
             RewriteCode();
             FindCadProjects();
             foreach (string project in _projects)
@@ -440,6 +452,7 @@ namespace OpenCAD2D.Converter
                 || file.Elements("PostBuildEvent").Any()
                 || file.Elements("PreBuildEvent").Any()
                 || file.Elements("Target").Any()
+                || file.Elements("Using").Any(e => UsesAutoCad.IsMatch((string)e.Attribute("Include") ?? string.Empty))
                 || file.Document.Descendants().Any(e => ProjectRewriter.Writes.Contains(e.Name.LocalName))
                 || file.Paths()
                     .Any(p =>
@@ -448,6 +461,52 @@ namespace OpenCAD2D.Converter
                         && File.Exists(next)
                         && HasToChange(next, seen)
                     );
+        }
+
+        // A global.json may name folders to run the .NET SDK from, the tool's own among them (.NET 10): what runs would be
+        // the tool's from the first question about a project on. The copy does not say where.
+        private void KeepTheMachinesSdk()
+        {
+            foreach (
+                string original in _copy
+                    .Files.Where(f => Path.GetFileName(f).Equals("global.json", StringComparison.OrdinalIgnoreCase))
+                    .ToList()
+            )
+            {
+                string copy = _copy.Map(original);
+                SourceText source = SourceText.Read(copy);
+                if (source == null)
+                {
+                    continue;
+                }
+
+                // Read as JSON, not as text: a key may be written with escapes.
+                string text = "{}" + source.NewLine;
+                try
+                {
+                    var options = new JsonDocumentOptions
+                    {
+                        CommentHandling = JsonCommentHandling.Skip,
+                        AllowTrailingCommas = true,
+                    };
+                    var json = JsonNode.Parse(source.Text, documentOptions: options);
+                    if (json is not JsonObject whole || whole["sdk"] is not JsonObject sdk || !sdk.Remove("paths"))
+                    {
+                        continue;
+                    }
+
+                    text = json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + source.NewLine;
+                }
+                catch (Exception e) when (e is JsonException || e is ArgumentException)
+                {
+                    // What cannot be read is not kept.
+                }
+
+                source.Write(copy, text);
+                _report.Findings.Add(
+                    Note(Relative(copy), "Where the .NET SDK is run from (sdk, paths) was taken out of the copy.")
+                );
+            }
         }
 
         private void RewriteCode()
@@ -484,6 +543,7 @@ namespace OpenCAD2D.Converter
                 }
 
                 _code[copy] = rewritten;
+                _codePages[copy] = source.CodePage;
             }
         }
 
@@ -534,6 +594,11 @@ namespace OpenCAD2D.Converter
         // The source files a project compiles or shows: those of its folder that no nearer project has, and those it links.
         private SortedSet<string> SourcesOf(string project)
         {
+            if (_sources.TryGetValue(project, out SortedSet<string> known))
+            {
+                return known;
+            }
+
             string folder = Path.GetDirectoryName(project);
             List<string> nearer = _projects
                 .Select(Path.GetDirectoryName)
@@ -571,7 +636,7 @@ namespace OpenCAD2D.Converter
                 }
             }
 
-            return sources;
+            return _sources[project] = sources;
         }
 
         private List<string> ReferencedBy(string project)
@@ -630,14 +695,15 @@ namespace OpenCAD2D.Converter
                 return;
             }
 
-            var files = new SortedDictionary<string, SourceFile>(StringComparer.OrdinalIgnoreCase);
-            foreach ((string copy, Rewritten code) in _code)
-            {
-                if (Path.GetExtension(copy).Equals(".cs", StringComparison.OrdinalIgnoreCase))
-                {
-                    files[copy] = SourceFile.Read(copy, code.Text, SourceText.Read(copy).CodePage);
-                }
-            }
+            // The files are read side by side; what is made of them follows the order of their paths.
+            var files = new SortedDictionary<string, SourceFile>(
+                _code
+                    .Where(c => Path.GetExtension(c.Key).Equals(".cs", StringComparison.OrdinalIgnoreCase))
+                    .AsParallel()
+                    .Select(c => SourceFile.Read(c.Key, c.Value.Text, _codePages[c.Key]))
+                    .ToDictionary(f => f.Path, StringComparer.OrdinalIgnoreCase),
+                StringComparer.OrdinalIgnoreCase
+            );
 
             // Every library of AutoCAD's that can be had: a namespace may lie in one the tool does not name.
             var check = new MissingUsings(
@@ -728,7 +794,8 @@ namespace OpenCAD2D.Converter
             var scopes = new SortedDictionary<string, List<SourceFile>>(StringComparer.OrdinalIgnoreCase);
             foreach (string project in _projects.Where(_cad.Contains))
             {
-                foreach (string imported in ImportedBy(project))
+                // One read from the original's place is not written.
+                foreach (string imported in ImportedBy(project).Where(f => _copy.Map(f) != null))
                 {
                     if (!scopes.TryGetValue(imported, out List<SourceFile> scope))
                     {
@@ -791,7 +858,7 @@ namespace OpenCAD2D.Converter
                 {
                     UsingVerdict.Unused => $"{lacks}, and nothing of it is used: it was taken out.",
                     UsingVerdict.Used =>
-                        $"{lacks}, and it was left: {missing.Name} at {Relative(missing.UsedIn)}({missing.UsedAt}) is used from it. Take out what uses it, then this line.",
+                        $"{lacks}, and it was left: {missing.Name} at {Relative(missing.UsedIn)}({missing.UsedAt}) is taken to be of it. If it is, take out what uses it, then this line; a name of your own needs none of it.",
                     _ =>
                         $"{lacks}, and it was left: without AutoCAD's library that names it, what is used from it cannot be told. Where the build asks for nothing else of it, take this line out.",
                 }
@@ -1383,7 +1450,7 @@ namespace OpenCAD2D.Converter
                 if (BuildGuard.Refusal(path, _copy.Output, ToolBuild.Properties(openCad2D)) is GuardRefusal refusal)
                 {
                     project.Builds = false;
-                    Finding refused = Note(project.Path, "Not built: " + Cure(refusal, openCad2D));
+                    Finding refused = Note(project.Path, "Not built: " + Cure(path, refusal, openCad2D));
                     refused.Kind = FindingKind.Setup;
                     refused.Advice = Explainer.GuardAdvice;
                     project.Findings.Add(refused);
@@ -1427,7 +1494,7 @@ namespace OpenCAD2D.Converter
 
         // Takes out of the copy what a project is refused for, until MSBuild finds nothing more that leads out, so that
         // who builds the copy by hand does not write outside it either. Says what was found and what was done.
-        private string Cure(GuardRefusal refusal, string openCad2D)
+        private string Cure(string project, GuardRefusal refusal, string openCad2D)
         {
             var said = new StringBuilder(refusal.Why);
             var taken = new List<string>();
@@ -1454,11 +1521,7 @@ namespace OpenCAD2D.Converter
                     break;
                 }
 
-                refusal = BuildGuard.Refusal(
-                    Path.Combine(_copy.Output, Relative(refusal.Project)),
-                    _copy.Output,
-                    ToolBuild.Properties(openCad2D)
-                );
+                refusal = BuildGuard.Refusal(project, _copy.Output, ToolBuild.Properties(openCad2D));
             }
 
             if (taken.Count > 0)

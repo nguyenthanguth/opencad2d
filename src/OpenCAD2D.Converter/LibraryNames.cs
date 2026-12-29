@@ -55,6 +55,13 @@ namespace OpenCAD2D.Converter
         public IEnumerable<string> Brought(string space) =>
             _brought.TryGetValue(space, out SortedSet<string> names) ? names : Enumerable.Empty<string>();
 
+        /// <summary>The names of the types nested in a type of this full name.</summary>
+        public IEnumerable<string> Nested(string type) =>
+            _types
+                .Where(t => t.StartsWith(type + ".", StringComparison.Ordinal))
+                .Select(t => t.Substring(type.Length + 1).Split('`')[0])
+                .OrderBy(t => t, StringComparer.Ordinal);
+
         /// <summary>The members of a type by its simple name; empty where there is none.</summary>
         public IEnumerable<string> Members(string type) =>
             _members.TryGetValue(type, out HashSet<string> members)

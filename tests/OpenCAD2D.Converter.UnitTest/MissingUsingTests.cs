@@ -28,7 +28,8 @@ namespace OpenCAD2D.Converter
                     "namespace Autodesk.AutoCAD.DatabaseServices {\n  public class Line { }\n}\n"
                         + "namespace Autodesk.AutoCAD.Gadgets {\n  public class Gadget { }\n  public class GadgetAttribute : System.Attribute { }\n"
                         + "  public static class Spinning { public static void Spin(this object o) { } }\n"
-                        + "  public static class Tools { public static void Sharpen() { } }\n}\n"
+                        + "  public static class Tools { public static void Sharpen() { } public class Edge { } }\n"
+                        + "  public class Widget<T> { }\n  public enum Knob { Left }\n  public delegate void Turned();\n}\n"
                 );
                 Ours = Build("OpenCAD2D.Mgd", "namespace OpenCAD2D.DatabaseServices {\n  public class Line { }\n}\n");
             }

@@ -37,6 +37,9 @@ imports, and a project that would write outside the copy (an output folder named
 there with a `Link` of `..\..`) is not built. What leads out is taken out of the copy and kept there as a comment, so
 that `dotnet build` of the copy by hand writes nothing outside it either; the report names each thing taken out.
 
+This guards against the ways the converter knows a project file to write or run by, not against a tool made to do harm:
+MSBuild has many more, and the converter is no sandbox.
+
 ## What the copy is
 
 - `Autodesk.AutoCAD.*` is `OpenCAD2D.*` and `Autodesk.Windows` is `OpenCAD2D.UI`, in code and in XAML. Comments are left
@@ -45,13 +48,15 @@ that `dotnet build` of the copy by hand writes nothing outside it either; the re
   told in the report. Each file keeps its encoding (code pages too), byte order mark and line endings.
 - A `using` of what AutoCAD has and `OpenCAD2D.Mgd` does not stops the build even where nothing of it is used, as
   `using Autodesk.AutoCAD.Windows.Data;` often is. Where nothing of it is used, it is made a comment on its own line:
-  `/* taken out by the OpenCAD2D converter, nothing of it is used: using OpenCAD2D.Windows.Data; */`. The same goes for
-  `global using` (judged over every file of the project), `using static`, aliases, the `<Using>` items of a project file
-  and the `xmlns` of a XAML file whose prefix is not used. Where something is used, it is left and the report names what
-  and where. What a namespace holds is read from AutoCAD's libraries; without them a namespace is left and the report
-  says that it cannot be told (an alias is told all the same, by whether it is used). A name after a dot is not taken for
-  a type, nor is a name the tool declares or another of its `using` lines brings; a member of yours that has the name of
-  one of AutoCAD's types keeps the line, with the warning.
+  `/* taken out by the OpenCAD2D converter, nothing of it is used: using OpenCAD2D.Windows.Data; */`. The same goes
+  for `global using` (judged over every file of the project), `using static`, aliases, the `<Using>` items of a
+  project file and the `xmlns` of a XAML file whose prefix is not used. Where something is used, it is left and the
+  report names what and where. A `cref` of a documentation comment counts as a use, since a build that writes the
+  documentation binds it. What a namespace holds is read from AutoCAD's libraries; without them a namespace is left
+  and the report says that it cannot be told (an alias is told all the same, by whether it is used). A name after a
+  dot is not taken for a type, nor is a type of yours that the file sees, an alias of its own or a name another of its
+  `using` lines brings; a member of yours that has the name of one of AutoCAD's types keeps the line, with the
+  warning.
 - In a project that uses AutoCAD, or refers to or is referred to by one that does: the references and NuGet packages of
   AutoCAD become one reference to `OpenCAD2D.Mgd` from the folder the property `OpenCAD2DDir` names; the target is
   `net8.0-windows`; an old-style project with `packages.config` becomes an SDK-style one that compiles the same files.
@@ -61,6 +66,11 @@ that `dotnet build` of the copy by hand writes nothing outside it either; the re
   runs a task (`Exec`, `Copy`, a code generator) are kept as comments and named in the report. A target that made a
   source file is to be run by hand. Other projects are copied as they are, less the steps that name a place outside the
   copy.
+- A task the tool declares (`UsingTask`) and a property that names a program in place of the SDK's own (`CscToolPath`,
+  `RoslynTargetsPath` and the like) are kept as comments, as are a target that sets one and a target whose items say
+  where the SDK is to copy (`DestinationSubDirectory`).
+- A `global.json` that says where to run the .NET SDK from (`sdk`, `paths`, of .NET 10) loses those words: the SDK is
+  the machine's.
 - An output folder outside the copy is taken out.
 - What the projects refer to beside the input's folder is in the copy under `_outside`. A library or an imported file that
   does not go along is read from the original's place, and the report names it. A project or a `**` pattern in a folder
@@ -121,7 +131,7 @@ A report line (exit code 1 where something is missing):
 |---|---|
 | not in OpenCAD2D.Mgd yet | Leave that part out for now, or ask for the name to be added |
 | "using ..." names what OpenCAD2D.Mgd does not have, and nothing of it is used: it was taken out | Nothing; it is told so that you know |
-| ... and it was left: ... is used from it | Take out what uses it, then the `using` line |
+| ... and it was left: ... is taken to be of it | Take out what uses it, then the `using` line. Where the name is your own, the line can go as it is |
 | ... and it was left: without AutoCAD's library that names it ... | Where the build asks for nothing else of it, take the line out |
 | 3D, Civil 3D, COM, native libraries | Outside the plan: take that part out, or write it over the .NET names (`Document`, `Database`, `Editor`) |
 | The library ... was built against AutoCAD | Convert its source too, or do without it |
