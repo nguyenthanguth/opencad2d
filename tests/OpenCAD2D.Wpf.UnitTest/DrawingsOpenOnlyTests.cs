@@ -34,7 +34,11 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             WriteIn(_folder, "a.dxf");
             WriteIn(_folder, "b.dxf");
-            var model = new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
+            var model = new MainViewModel
+            {
+                IsFileListShown = true,
+                SettingsPath = Path.Combine(_folder.FullPath, "settings.json"),
+            };
             Assert.True(model.Open(Path.Combine(_folder.FullPath, "a.dxf")));
 
             Assert.True(model.DrawingsShowOpenOnly);
@@ -135,7 +139,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(model.Settings.DrawingsShowOpenOnly);
             Assert.True(GlobalSettings.Load(model.SettingsPath).DrawingsShowOpenOnly);
 
-            var again = new MainViewModel { SettingsPath = model.SettingsPath };
+            var again = new MainViewModel { IsFileListShown = true, SettingsPath = model.SettingsPath };
             Assert.True(again.Open(a));
             again.ApplySettings(new GlobalSettings { DrawingsShowOpenOnly = false });
             Assert.Equal(3, again.FileRows.Count(r => !r.IsHeader));
@@ -327,7 +331,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             a = WriteIn(_folder, "a.dxf");
             b = WriteIn(_folder, "b.dxf");
             c = WriteIn(_folder, "c.dxf");
-            var model = new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
+            var model = new MainViewModel
+            {
+                IsFileListShown = true,
+                SettingsPath = Path.Combine(_folder.FullPath, "settings.json"),
+            };
 
             // The list is on open drawings only by default; these tests start from the full list.
             model.DrawingsShowOpenOnly = false;

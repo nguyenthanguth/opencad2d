@@ -307,13 +307,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets DBMOD as AutoCAD 2021 reads it: 0 while nothing is to be saved, 4 where only variables of the drawing have
-        /// changed (LTSCALE), 5 where objects or tables have too, or a change was undone. AutoCAD's bits of the window and the
-        /// view (8, 16) are not kept.
+        /// changed (LTSCALE), 3 where a layer's colour was changed or it was turned on or off, 1 where layers were added or
+        /// changed otherwise, those put together where more than one was done, and 5 where anything else was. AutoCAD's bits of
+        /// the window and the view (8, 16) are not kept.
         /// </summary>
-        internal int Dbmod =>
-            !IsModified ? 0
-            : HasOnlySettings() ? 4
-            : 5;
+        internal int Dbmod => IsModified ? ModifiedBits() : 0;
 
         /// <summary>The path of the last save of this drawing since it was opened, as SAVENAME reads it; null before one.</summary>
         internal string SavedName { get; private set; }
@@ -322,44 +320,82 @@ namespace OpenCAD2D
         internal string AutosaveFile { get; set; }
 
         // Every step made since the save tells, the ones undone too: AutoCAD keeps its bits through U.
-        private bool HasOnlySettings()
+        private int ModifiedBits()
         {
             if (OpenEdit?.Wrote == true || _savedPosition < 0 || _savedPosition > _steps.Count)
             {
-                return false;
+                return 5;
             }
 
+            int bits = 0;
             bool told = false;
 
-            for (int i = Math.Min(_position, _savedPosition); i < _steps.Count; i++)
+            // A step of objects ends the walk: DBMOD is 5 whatever else was done.
+            for (int i = Math.Min(_position, _savedPosition); i < _steps.Count && bits != 5; i++)
             {
-                if (!AreSettings(_steps[i].Records, ref told))
-                {
-                    return false;
-                }
+                bits |= BitsOf(_steps[i].Records, ref told);
             }
 
             // Modified with no record to tell what of it: the UCS is a variable, anything else is taken for an object's.
-            return AreSettings(_groupRecords, ref told) && (told || !_modifiedSinceSave);
-        }
+            bits |= BitsOf(_groupRecords, ref told);
 
-        private static bool AreSettings(IReadOnlyList<CadEditRecord> records, ref bool told)
-        {
-            for (int i = 0; i < (records?.Count ?? 0); i++)
+            if (_ucs != null && _ucs.IsModified)
             {
-                told = true;
-
-                if (
-                    records[i].Kind != CadEditRecordKind.SettingChanged
-                    && !(records[i].InMemory && !records[i].MarksModified)
-                )
-                {
-                    return false;
-                }
+                bits |= 4;
             }
 
-            return true;
+            return told ? bits
+                : _modifiedSinceSave ? 5
+                : 4;
         }
+
+        private static int BitsOf(IReadOnlyList<CadEditRecord> records, ref bool told)
+        {
+            int bits = 0;
+
+            for (int i = 0; i < (records?.Count ?? 0); i++)
+            {
+                CadEditRecord record = records[i];
+                told = true;
+
+                if (record.InMemory && !record.MarksModified)
+                {
+                    continue;
+                }
+
+                if (
+                    record.Kind != CadEditRecordKind.SettingChanged
+                    && !(
+                        record.Kind == CadEditRecordKind.TableChanged
+                        && (record.AddsLayer || (record.IsLayerLook && !record.IsViewOrState))
+                    )
+                )
+                {
+                    return 5;
+                }
+
+                bits |=
+                    record.Kind == CadEditRecordKind.SettingChanged ? 4
+                    : record.AddsLayer ? 1
+                    // A layer told to be as it is already (ON of one that is on) is no change.
+                    : record.OldValue == record.NewValue ? 0
+                    : ChangesColorOrSight(record) ? 3
+                    : 1;
+            }
+
+            return bits;
+        }
+
+        // AutoCAD 2021 reads 3 after a layer's colour or on and off, 1 after its freeze, lock, linetype, lineweight, plotting,
+        // description, transparency or name, and 1 after an entmod of it.
+        private static bool ChangesColorOrSight(CadEditRecord record) =>
+            record.Property.StartsWith("Color of ", StringComparison.Ordinal)
+            || record.Property.StartsWith("On ", StringComparison.Ordinal)
+            || (
+                record.Property.StartsWith("Show ", StringComparison.Ordinal)
+                && record.OldValue.StartsWith("Off", StringComparison.Ordinal)
+                    != record.NewValue.StartsWith("Off", StringComparison.Ordinal)
+            );
 
         /// <summary>Whether any step between the saved position and the current position modified the drawing (skipping in-memory-only variable steps).</summary>
         private bool HasModifiedSteps()
@@ -4912,6 +4948,12 @@ namespace OpenCAD2D
                     // Layers added alone: the builder keeps what it has read and learns the new layers.
                     _builder.TakeNewLayers();
                 }
+            }
+            else if (_builder.LayersWritten)
+            {
+                // Layers made with no record of an edit, which the library tells of by the token of its layers: what an edit
+                // puts on one is drawn by it, not as on a layer the drawing has not.
+                _builder.TakeNewLayers();
             }
 
             Invalidate(records, older, touched, everything, users);

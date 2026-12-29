@@ -54,7 +54,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 string plan = LineDwg(folder, "plan.dwg");
                 LineDwg(folder, "other.dwg");
                 folder.Write("notes.dxf", CadTemplate.CreateMetric());
-                var model = new MainViewModel();
+                var model = new MainViewModel { IsFileListShown = true };
                 model.DrawingsShowOpenOnly = false;
 
                 Assert.True(model.Open(plan));
@@ -146,7 +146,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             using (var folder = new TestFolder())
             {
-                var model = new MainViewModel();
+                var model = new MainViewModel { IsFileListShown = true };
                 model.SaveAsRequested += (s, e) =>
                     throw new Xunit.Sdk.XunitException("FILEDIA 0 shows no Save As dialog.");
                 model.NewDrawing();
@@ -195,7 +195,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             using (var folder = new TestFolder())
             {
-                var model = new MainViewModel();
+                var model = new MainViewModel { IsFileListShown = true };
                 model.SaveAsRequested += (s, e) =>
                     throw new Xunit.Sdk.XunitException("FILEDIA 0 shows no Save As dialog.");
                 model.NewDrawing();

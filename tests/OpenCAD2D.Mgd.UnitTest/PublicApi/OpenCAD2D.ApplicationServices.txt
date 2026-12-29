@@ -258,6 +258,8 @@ public sealed class OpenCAD2D.ApplicationServices.SystemVariableChangingEventArg
 public delegate OpenCAD2D.ApplicationServices.SystemVariableChangingEventHandler
     void Invoke(object sender, OpenCAD2D.ApplicationServices.SystemVariableChangingEventArgs e)
 public sealed class OpenCAD2D.ApplicationServices.TransactionManager : OpenCAD2D.DatabaseServices.TransactionManager
+    public void EnableGraphicsFlush(bool doEnable)
+    public void FlushGraphics()
     public OpenCAD2D.DatabaseServices.Transaction StartTransaction()
     public virtual OpenCAD2D.DatabaseServices.Transaction TopTransaction { get; }
 public sealed class OpenCAD2D.ApplicationServices.UnknownCommandEventArgs : System.EventArgs

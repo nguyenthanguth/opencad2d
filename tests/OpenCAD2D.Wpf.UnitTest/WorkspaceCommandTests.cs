@@ -205,6 +205,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void CleanScreenKeepsItsHiddenThings_AndASaveKeepsWhatWasShownBeforeIt() =>
             With(host =>
             {
+                host.Model.IsFileListShown = true;
                 host.Run("CLEANSCREENON");
                 Save(host, "Full");
                 host.Run("CLEANSCREENOFF");

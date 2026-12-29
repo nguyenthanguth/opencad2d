@@ -1085,9 +1085,15 @@ namespace OpenCAD2D
                     s.Document.FindSpace(handle).Block,
                     handOn ? curves : Enumerable.Empty<DxfEntity>()
                 );
+                // The ties of a lightweight polyline name its segments by number, which lines taken at its start push along.
+                List<CadDimAssociation.BrokenTie> own = CadDimAssociation.CaptureTakenTies(
+                    s.Document.FindSpace(handle).Block,
+                    seed is DxfPolyline ? new DxfEntity[] { seed } : Array.Empty<DxfEntity>()
+                );
                 IReadOnlyList<int> taken = seed.JoinEntities(curves);
                 var gone = new HashSet<string>(taken.Select(i => curves[i].Handle), StringComparer.OrdinalIgnoreCase);
                 handed.RemoveAll(t => !gone.Contains(t.Reference.ObjectHandle));
+                handed.AddRange(CadDimAssociation.Displaced(own, seed));
 
                 if (ties != null)
                 {

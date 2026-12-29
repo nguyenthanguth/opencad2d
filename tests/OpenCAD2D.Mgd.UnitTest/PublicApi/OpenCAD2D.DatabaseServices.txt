@@ -4386,6 +4386,7 @@ public class OpenCAD2D.DatabaseServices.TransactionManager
     public virtual OpenCAD2D.DatabaseServices.DBObject GetObject(OpenCAD2D.DatabaseServices.ObjectId id, OpenCAD2D.DatabaseServices.OpenMode mode, bool openErased, bool forceOpenOnLockedLayer)
     public virtual int NumberOfActiveTransactions { get; }
     public virtual int NumberOfOpenedObjects { get; }
+    public virtual void QueueForGraphicsFlush()
     public virtual OpenCAD2D.DatabaseServices.OpenCloseTransaction StartOpenCloseTransaction()
     public virtual OpenCAD2D.DatabaseServices.Transaction StartTransaction()
     public virtual OpenCAD2D.DatabaseServices.Transaction TopTransaction { get; }

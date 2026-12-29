@@ -119,7 +119,20 @@ namespace OpenCAD2D
         /// hatch's loops are filled instead, and the share of the area the pattern would leave bare with lines of a width in
         /// pixels: lines 1 pixel wide 1.6 apart one way leave 0.375.
         /// </summary>
-        public static bool IsDenseHatch(DisplaySegments2 segments, double zoom, double width, out double bare)
+        public static bool IsDenseHatch(DisplaySegments2 segments, double zoom, double width, out double bare) =>
+            IsDenseHatch(segments, zoom, width, false, out bare);
+
+        /// <summary>
+        /// As <see cref="IsDenseHatch(DisplaySegments2, double, double, out double)"/>, with <paramref name="pixelDots"/> a dot
+        /// covering the one pixel the screen draws it as.
+        /// </summary>
+        internal static bool IsDenseHatch(
+            DisplaySegments2 segments,
+            double zoom,
+            double width,
+            bool pixelDots,
+            out double bare
+        )
         {
             bare = 1.0;
 
@@ -136,7 +149,14 @@ namespace OpenCAD2D
                 double pixels = spacing * zoom;
                 widest = Math.Max(widest, pixels);
                 double share = pattern.IsDotsOnly
-                    ? Math.Min(1.0, (width <= 1.0 ? 3.0 * width : (1.0 + width) * (1.0 + width)) / (pixels * pixels))
+                    ? Math.Min(
+                        1.0,
+                        (
+                            pixelDots ? 1.0
+                            : width <= 1.0 ? 3.0 * width
+                            : (1.0 + width) * (1.0 + width)
+                        ) / (pixels * pixels)
+                    )
                     : Math.Min(1.0, width / pixels);
                 bare *= 1.0 - share;
             }

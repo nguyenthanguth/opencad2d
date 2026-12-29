@@ -28,7 +28,11 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void Dispose() => _folder.Dispose();
 
         private MainViewModel Model() =>
-            new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
+            new MainViewModel
+            {
+                IsFileListShown = true,
+                SettingsPath = Path.Combine(_folder.FullPath, "settings.json"),
+            };
 
         private MainViewModel Opened(string name = null)
         {

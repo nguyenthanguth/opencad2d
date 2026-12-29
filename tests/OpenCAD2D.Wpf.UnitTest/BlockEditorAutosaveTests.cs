@@ -29,7 +29,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         private MainViewModel CreateModel()
         {
-            var model = new MainViewModel { SettingsPath = SettingsFile() };
+            var model = new MainViewModel { IsFileListShown = true, SettingsPath = SettingsFile() };
             model.StubDialogs();
             model.ApplySettings(new GlobalSettings { AutosaveMinutes = 5, AutosaveFolder = AutosaveDir() });
             return model;

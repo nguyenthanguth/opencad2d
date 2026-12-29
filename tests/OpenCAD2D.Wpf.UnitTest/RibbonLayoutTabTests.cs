@@ -507,7 +507,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 PythonWindowKit.OnWindowThread(() =>
                 {
-                    var model = new MainViewModel();
+                    var model = new MainViewModel { IsFileListShown = true };
                     Assert.All(files, f => Assert.True(model.Open(f)));
                     check(model, files);
                 });

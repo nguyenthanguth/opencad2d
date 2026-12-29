@@ -217,12 +217,7 @@ namespace OpenCAD2D
         /// </summary>
         internal void OpenLispStep()
         {
-            if (IsRunning && !ReferenceEquals(Current, _lispCommand))
-            {
-                return;
-            }
-
-            if (!_grouped)
+            if (NeedsLispStep)
             {
                 Document.BeginGroup(_lispStepName ?? "(Lisp Expression)");
                 Document.GroupIsOfRoutine();
@@ -230,6 +225,9 @@ namespace OpenCAD2D
                 _lispStep = true;
             }
         }
+
+        // Whether OpenLispStep has a step to open: none where it is open, or inside a command the routine did not start.
+        internal bool NeedsLispStep => !_grouped && (!IsRunning || ReferenceEquals(Current, _lispCommand));
 
         // The objects entdel brought back after a command erased them, since the step began.
         private readonly HashSet<string> _revived = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

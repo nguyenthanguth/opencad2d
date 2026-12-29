@@ -56,7 +56,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             paths = new[] { "a.dxf", "b.dxf", "c.dxf", "d.dxf" }
                 .Select(name => _folder.Write(name, TestFiles.Room(out _, out _)))
                 .ToArray();
-            var model = new MainViewModel { DrawingsShowOpenOnly = false };
+            var model = new MainViewModel { IsFileListShown = true, DrawingsShowOpenOnly = false };
 
             foreach (string path in paths)
             {
@@ -69,7 +69,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private MainViewModel Opened()
         {
             string room = _folder.Write("room-" + Guid.NewGuid().ToString("N") + ".dxf", TestFiles.Room(out _, out _));
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             Assert.True(model.Open(room));
             return model;
         }

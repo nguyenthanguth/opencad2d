@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using OpenCAD2D.DatabaseServices;
+using OpenCAD2D.Hosting;
 using OpenCAD2D.Lisp;
 
 namespace OpenCAD2D.ApplicationServices
@@ -10,6 +11,8 @@ namespace OpenCAD2D.ApplicationServices
     // The call of a tool's [LispFunction] (and of a command of CommandFlags.Defun), on the thread that evaluates.
     internal static class LispFunctions
     {
+        private static bool IsPlain(object value) => value is int or long or double or string;
+
         internal static object Call(
             Type type,
             MethodInfo method,
@@ -31,13 +34,16 @@ namespace OpenCAD2D.ApplicationServices
                 throw LispValues.Refused();
             }
 
+            // Numbers and words are converted here; only a value that names something of the drawing is read on its thread.
             object[] given = command
                 ? null
                 : new object[]
                 {
-                    CadCodeRun.Current.OnOwner(() =>
-                        LispValues.Arguments(lisp, Database.Of(session.Document), arguments)
-                    ),
+                    Array.TrueForAll(arguments, IsPlain)
+                        ? LispValues.Arguments(lisp, null, arguments)
+                        : CadCodeRun.Current.OnOwner(() =>
+                            LispValues.Arguments(lisp, Database.Of(session.Document), arguments)
+                        ),
                 };
             object answer = null;
 
@@ -56,12 +62,14 @@ namespace OpenCAD2D.ApplicationServices
                                 null
                             )
                         );
-                    answer = method.Invoke(target, BindingFlags.DoNotWrapExceptions, null, given, null);
+                    ToolOwner.Run(type.Assembly, () =>
+                        answer = method.Invoke(target, BindingFlags.DoNotWrapExceptions, null, given, null)
+                    );
                 });
 
                 // What has no value prints nothing, as (princ).
-                return method.ReturnType == typeof(void)
-                    ? lisp.Nothing
+                return method.ReturnType == typeof(void) ? lisp.Nothing
+                    : answer == null || IsPlain(answer) || answer is bool ? LispValues.Answer(lisp, answer)
                     : CadCodeRun.Current.OnOwner(() => LispValues.Answer(lisp, answer));
             }
             catch (Runtime.Exception exception) when (exception.InnerException is LispException stopped)

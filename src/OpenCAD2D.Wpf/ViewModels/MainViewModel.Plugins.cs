@@ -89,6 +89,17 @@ namespace OpenCAD2D.Wpf
                 ? plugins.LoadAtStart()
                 : Array.Empty<CadPluginResult>();
 
+            // The bundles' AutoLISP loads into the drawings open already, and into each opened from here on.
+            _lispStartup.Bundled = () => plugins.BundleLisps;
+
+            if (loadAtStart)
+            {
+                foreach (KnownFile file in _files.Values.Where(f => f.Session != null))
+                {
+                    _lispStartup.LoadBundled(file.Session);
+                }
+            }
+
             foreach (CadPluginResult result in results)
             {
                 SayResult(result);
@@ -96,6 +107,9 @@ namespace OpenCAD2D.Wpf
 
             GivePluginSettingValues();
             RebuildPluginUi();
+
+            // After the plugins' Initialize ran, which saw no ribbon, as a tool's in AutoCAD at its start.
+            AttachToolRibbon();
             Raise(nameof(Plugins));
             return results;
         }

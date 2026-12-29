@@ -1052,6 +1052,12 @@ namespace OpenCAD2D.Wpf
                 );
             }
 
+            // The folders not listed yet, the DRAWINGS list being closed, are looked in as the listed ones are.
+            foreach (string folder in _foldersToList)
+            {
+                AddBackupFolder(folders, Path.Combine(folder, "x"), resolveDrive);
+            }
+
             foreach (GlobalRecentFile recent in _settings.RecentFiles)
             {
                 AddBackupFolder(folders, recent.Path, resolveDrive);

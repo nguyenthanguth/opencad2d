@@ -505,6 +505,7 @@ namespace OpenCAD2D
                         )
                         {
                             IsLayerLook = true,
+                            IsViewOrState = true,
                         },
                     },
                     s => CadLayerStates.SaveIsolation(s.Database, state, space, through)
@@ -701,6 +702,7 @@ namespace OpenCAD2D
                         )
                         {
                             IsLayerLook = true,
+                            IsViewOrState = true,
                         },
                     },
                     s => CadLayerStates.Delete(s.Database, CadLayerStates.IsolationName)

@@ -696,6 +696,19 @@ namespace OpenCAD2D
         /// </summary>
         internal bool RefusesEmpty { get; private set; }
 
+        /// <summary>
+        /// Gets whether Enter is refused though a default is written, as AutoCAD 2021 refuses it at a jig's prompt without
+        /// <c>NullResponseAccepted</c>: "Point &lt;(3,4,0)&gt;:" says "Invalid 2D point." to Enter.
+        /// </summary>
+        internal bool RefusesEnter { get; private set; }
+
+        /// <summary>Has Enter refused whatever default the prompt writes (<see cref="RefusesEnter"/>).</summary>
+        internal CadPrompt RefusingEnter()
+        {
+            RefusesEnter = true;
+            return RefusingEmpty();
+        }
+
         /// <summary>Makes Enter at the prompt a refusal where it has no default to take (<see cref="RefusesEmpty"/>).</summary>
         internal CadPrompt RefusingEmpty()
         {
@@ -1956,6 +1969,9 @@ namespace OpenCAD2D
 
         /// <summary>Whether the one object of a selection was picked on the canvas, its <see cref="Point"/> the point it was picked at; false where it was given by its handle.</summary>
         internal bool IsPickedAt { get; set; }
+
+        /// <summary>Whether a routine gave the one object by its entity name, <c>(list e p)</c> too, whose point <see cref="IsPickedAt"/> tells of.</summary>
+        internal bool IsNamed { get; set; }
 
         /// <summary>The handle of the paper-space viewport through which a model-space entity was picked at an entity prompt; null for a direct pick in the working space.</summary>
         internal string ViewportHandle { get; set; }

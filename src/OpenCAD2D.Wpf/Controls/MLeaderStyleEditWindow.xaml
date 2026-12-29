@@ -425,6 +425,7 @@
                             Title="{Binding PreviewTitle}"
                             Model="{Binding PreviewModel}"
                             Margin="0,0,0,6"
+                            MagnifierBelow="True"
                         />
                         <Border Grid.Row="1" Style="{StaticResource StyleFrame}" Margin="0,0,0,8">
                             <StackPanel>

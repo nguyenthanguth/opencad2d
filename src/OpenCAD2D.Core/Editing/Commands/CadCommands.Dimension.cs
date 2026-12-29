@@ -933,31 +933,65 @@ namespace OpenCAD2D
                     Dressed(style, parts);
                 }
 
-                foreach (DxfEntity part in parts)
-                {
-                    if (string.IsNullOrEmpty(part.Layer) || part.Layer == "0")
-                    {
-                        part.Layer = layer;
-                    }
-
-                    if (part.Color.IsByBlock)
-                    {
-                        part.Color = DxfColor.ByLayer;
-                    }
-
-                    if (string.Equals(part.Linetype, "ByBlock", StringComparison.OrdinalIgnoreCase))
-                    {
-                        part.Linetype = "ByLayer";
-                    }
-
-                    if (part.LineWeight == DxfLineWeight.ByBlock)
-                    {
-                        part.LineWeight = DxfLineWeight.ByLayer;
-                    }
-                }
-
+                AsMade(parts, layer, DxfColor.ByLayer, "ByLayer", DxfLineWeight.ByLayer);
                 return parts;
             });
+        }
+
+        // The parts of a picture stand on layer 0 with colour ByBlock: shown as the dimension they are of would make them.
+        private static void AsMade(
+            List<DxfEntity> parts,
+            string layer,
+            DxfColor color,
+            string linetype,
+            DxfLineWeight weight
+        )
+        {
+            foreach (DxfEntity part in parts)
+            {
+                if (string.IsNullOrEmpty(part.Layer) || part.Layer == "0")
+                {
+                    part.Layer = layer;
+                }
+
+                if (part.Color.IsByBlock)
+                {
+                    part.Color = color;
+                }
+
+                if (string.Equals(part.Linetype, "ByBlock", StringComparison.OrdinalIgnoreCase))
+                {
+                    part.Linetype = linetype;
+                }
+
+                if (part.LineWeight == DxfLineWeight.ByBlock)
+                {
+                    part.LineWeight = weight;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The picture of a dimension that may be in no drawing, from its points and the variables it reads, each part on the
+        /// dimension's layer, colour, linetype and lineweight: what a tool's jig shows of a dimension it drags. An aligned
+        /// dimension of (0, 0) to (100, 0) with the line through (0, 20) gives its lines, arrows and words "100". Null for a kind
+        /// that has no picture here. The dimension is not changed, and nothing is added to the drawing.
+        /// </summary>
+        internal static List<DxfEntity> LoosePicture(DxfDimension dimension)
+        {
+            var probe = (DxfDimension)dimension.Clone();
+            DxfDimStyleTableRecord style = dimension.GetDimstyleData();
+            probe.SetDimstyleData(style);
+            List<DxfEntity> parts = Picture(probe, style, style.Dimtxt);
+
+            if (parts != null)
+            {
+                Dressed(style, parts);
+                string layer = string.IsNullOrEmpty(dimension.Layer) ? "0" : dimension.Layer;
+                AsMade(parts, layer, dimension.Color, dimension.Linetype, dimension.LineWeight);
+            }
+
+            return parts;
         }
 
         /// <summary>Gives a dimension to be made the angle its words were given (Text angle), and turns its picture's words and any DIMGAP&lt;0 frame to match.</summary>

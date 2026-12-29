@@ -2502,7 +2502,8 @@ namespace OpenCAD2D
         /// <summary>
         /// BREAK: the part of an object between two points taken out, the first point where it was picked unless First point
         /// gives another, @ for the second the same point, which breaks it in two there; round a circle counter-clockwise from
-        /// the first point to the second.
+        /// the first point to the second. An object given by its name alone has no pick point, and the first point is asked
+        /// for, as AutoCAD 2021 does: (command "BREAK" e '(3 0) '(6 0)) takes out 3 to 6.
         /// </summary>
         private static IEnumerable<CadPrompt> Break(CadCommandContext c)
         {
@@ -2528,13 +2529,17 @@ namespace OpenCAD2D
 
             string handle = c.Input.Handles[0];
             GeoPoint2 first = c.Input.Point;
+            bool picked = c.Input.IsPickedAt;
 
             if (!CanChange(c, handle, "broken"))
             {
                 yield break;
             }
 
-            c.Session.SetLastPoint(P3(first, DrawingElevation(c)));
+            if (picked)
+            {
+                c.Session.SetLastPoint(P3(first, DrawingElevation(c)));
+            }
 
             // The part the second point at the cursor would take out, faded as TRIM's. AutoCAD previews the outcome
             // here too: its help for COMMANDPREVIEW names BREAK with TRIM, EXTEND and LENGTHEN.
@@ -2544,11 +2549,14 @@ namespace OpenCAD2D
                     return BreakAt(c, handle, from, input.Point, gone) ? gone : null;
                 });
 
-            yield return CadPrompt
-                .ForPoint("Specify second break point", null, new[] { "First point" })
-                .Previewing(Gap(first));
+            if (picked)
+            {
+                yield return CadPrompt
+                    .ForPoint("Specify second break point", null, new[] { "First point" })
+                    .Previewing(Gap(first));
+            }
 
-            if (c.Input.Is("First point"))
+            if (!picked || c.Input.Is("First point"))
             {
                 yield return CadPrompt.ForPoint("Specify first break point");
 
@@ -4592,12 +4600,15 @@ namespace OpenCAD2D
                 ),
             };
 
-            bool transferBreak = inPlace && kept.Count > 1 && string.Equals(how, "Break", StringComparison.Ordinal);
+            bool broken = string.Equals(how, "Break", StringComparison.Ordinal);
+            bool trimmed = string.Equals(how, "Trim", StringComparison.Ordinal);
 
             return c.Apply(planned, s =>
             {
                 DxfEntity target = s.Document.FindEntity(handle);
-                Dictionary<string, Dictionary<int, GeoPoint3>> breakEnds = transferBreak
+                // The ties that move where BREAK or TRIM splits an object, or cuts a lightweight polyline.
+                bool transfer = inPlace && (broken || trimmed) && (target is DxfPolyline || kept.Count > 1);
+                Dictionary<string, Dictionary<int, GeoPoint3>> breakEnds = transfer
                     ? CadDimAssociation.CaptureBreakEnds(s.Document, target)
                     : null;
                 DxfEntity keptFirst = target;

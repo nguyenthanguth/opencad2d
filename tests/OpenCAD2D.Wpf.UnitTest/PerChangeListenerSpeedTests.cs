@@ -34,7 +34,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 );
             }
 
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             Assert.True(model.Open(folder.Write("big.dxf", database)));
             model.SetCanvasSize(1000, 600);
             return model;

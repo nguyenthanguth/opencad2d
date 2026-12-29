@@ -22,7 +22,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         private static MainViewModel Open(TestFolder folder)
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             Assert.True(model.Open(folder.Write("room.dxf", TestFiles.Room(out _, out _))));
             return model;
         }
@@ -73,7 +73,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void WithNoDrawingOpen_TheDrawingsKeyTogglesDrawings_WhileCtrlOneLeavesPropertiesAsItWas()
         {
-            MainViewModel model = GivenTheDrawingsKey(new MainViewModel());
+            MainViewModel model = GivenTheDrawingsKey(new MainViewModel { IsFileListShown = true });
             int requested = 0;
             model.PropertiesRequested += (s, e) => requested++;
             Assert.True(model.IsPropertiesPanelShown);
@@ -134,7 +134,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void AKeyGivenToDrawingsInTheShortcuts_TogglesTheList_AndCtrlTwoStaysDesignCenters()
         {
-            var model = new MainViewModel();
+            var model = new MainViewModel { IsFileListShown = true };
             GlobalSettingsViewModel dialog = model.CreateGlobalSettings("Shortcuts");
             dialog.Shortcuts.Single(r => r.Command == "DRAWINGS").Keys = "Ctrl+Shift+D";
             Assert.False(dialog.HasErrors);

@@ -1395,7 +1395,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Makes the view model over a copy of the window's settings.</summary>
         /// <param name="model">The window's view model.</param>
-        /// <param name="category">The tab shown first, or the category of the window before it had tabs, which stands for one (see <see cref="SelectTab"/>); null for Files.</param>
+        /// <param name="category">The tab shown first, or the category of the window before it had tabs, which stands for one (see <see cref="SelectTab"/>); null for the tab shown last, Files the first time.</param>
         /// <exception cref="ArgumentNullException">Thrown when the window's view model is null.</exception>
         public GlobalSettingsViewModel(MainViewModel model, string category = null)
         {
@@ -1496,7 +1496,8 @@ namespace OpenCAD2D.Wpf
                 string.Equals(c.Name, category, StringComparison.OrdinalIgnoreCase)
             ) ?? Categories[0];
 
-            if (!SelectTab(category))
+            // With no name, the tab shown last, in this run or one before; Files the first time.
+            if (!SelectTab(category) && !SelectTab(_model.LastOptionsTab))
             {
                 SelectedTab = Tabs[0];
             }

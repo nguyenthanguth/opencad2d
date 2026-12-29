@@ -392,6 +392,25 @@ namespace OpenCAD2D.Wpf
                 // The question of SECURELOAD 1 is the window's: its workspace took it when the window was made, before the plugins of the start load.
                 plugins.LoadSecurity = model.LoadSecurity;
                 plugins.LoadingAtStart = steps.Plugin;
+
+                // As AutoCAD's ApplicationPlugins: beside the app, for every user of the computer, and for this one.
+                foreach (
+                    string root in new[]
+                    {
+                        CadSupportFolders.Default.ProgramFolder,
+                        Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                            "OpenCAD2D"
+                        ),
+                        PluginFolder,
+                    }
+                )
+                {
+                    if (root != null)
+                    {
+                        plugins.BundleFolders.Add(Path.Combine(root, "ApplicationPlugins"));
+                    }
+                }
 #if NET8_0_OR_GREATER
                 loader.ConfirmDownload = (tool, packages) => ConfirmPackages(window, loader, tool, packages);
 #endif
@@ -1471,6 +1490,12 @@ namespace OpenCAD2D.Wpf
                 }
 
                 run = null;
+                if (string.Equals(dialogName, "drawings-menu", StringComparison.OrdinalIgnoreCase))
+                {
+                    // The menu is of a row of the list, which has rows only while it is shown.
+                    model.IsFileListShown = true;
+                }
+
                 FileRowViewModel row = model.FileRows.FirstOrDefault(r => !r.IsHeader);
 
                 if (row != null)
