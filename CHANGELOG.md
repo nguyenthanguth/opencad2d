@@ -66,14 +66,21 @@ runs and pauses (`Editor.Command` with `PauseToken`) shows the fields it shows w
 **FIXED.** AutoCAD 2021 keeps the constraints of a drawing it reads from our DXF, and audits our DWG without an error. It
 drops a constraint of a DXF that is off by 3E-10 mm or more; a correction smaller than 1E-10 of a coordinate (5E-8 mm at
 500) was not written back, so a line made level from (500, 500) to (600, 500.000000005) stayed off by 5E-9. Of 800 files of
-200 random drawings 6 had one AUDIT error and 8 drawings lost a constraint in DXF; of 1200 files of 300 new drawings 2 have
-one error. A horizontal or vertical constraint between two points that lie on each other is still dropped from a DXF:
-AutoCAD's own DXF of such a drawing loses it too.
+200 random drawings 6 had one AUDIT error and 8 drawings lost a constraint in DXF; of 1200 files of 300 new drawings none
+loses one or has an error. A horizontal or vertical constraint between two points that lie on each other is still dropped
+from a DXF: AutoCAD's own DXF of such a drawing loses it too.
+
+**FIXED.** An edit no longer moves constrained objects that are not tied to what was edited. Moving one of two parallel lines
+moved two collinear lines elsewhere in the drawing by 8E-5 mm, and by 3E-4 mm after a few hundred edits.
+
+**FIXED.** A line symmetric to another keeps its length when the other is rotated or stretched about a symmetry line that
+stays: rotated by 30 degrees about (0, 0), a line 102 long left its partner, 100 long, only 87 long.
 
 **CHANGED.** After a MOVE or another edit, more of what is tied follows as in AutoCAD 2021: an arc goes whole after the line
 it touches (its angles kept), and of a symmetry of two points or two lines the first object and the axis stay where they are
-where the edit can be met so, of two circles the axis. Of 200 random drawings 125 look as AutoCAD's after a MOVE of one
-object (112 before).
+where the edit can be met so, of two circles the axis. After a STRETCH, a line with one end joined to the stretched line,
+put on it, or level or upright with it, turns about its other end instead of moving off the way it ran. Of 200 random
+drawings 126 look as AutoCAD's after a MOVE of one object (112 before).
 
 **NEW.** OpenCAD2D.Mgd has multilines and associative arrays: `Mline`, `MlineStyle` and its elements, and `AssocArray` with
 rectangular, polar and path parameters, `VertexRef`, `EdgeRef` and `ItemLocator`, over the app's own MLINE and arrays. A tool

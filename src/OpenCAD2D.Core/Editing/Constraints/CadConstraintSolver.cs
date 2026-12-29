@@ -181,6 +181,7 @@ namespace OpenCAD2D
     {
         private const double Tolerance = 1E-9;
         private const double Target = 1E-13;
+        private const double AsItStands = 1E-12;
         private const int Steps = 80;
 
         // The distance from the origin, in millimetres, past which the numbers are solved about the middle of the objects instead.
@@ -334,6 +335,7 @@ namespace OpenCAD2D
         /// <param name="locked">The objects no number of which may change; null where there are none.</param>
         /// <param name="heldNumbers">The numbers of each object that may not change; null where there are none.</param>
         /// <param name="dimensioned">Whether the solve is for a value made or changed, no edit having placed anything: what AutoCAD 2021 holds then is kept where it can be (<see cref="KeepFirstPicked"/>).</param>
+        /// <param name="turning">The lines that follow a stretched one by turning: they keep their length and not their direction.</param>
         /// <returns>The result: the numbers solved, or why there are none.</returns>
         internal static CadSolveResult Solve(
             CadConstraintSet set,
@@ -347,7 +349,8 @@ namespace OpenCAD2D
             ISet<string> edited = null,
             ISet<string> locked = null,
             IReadOnlyDictionary<string, SortedSet<int>> heldNumbers = null,
-            bool dimensioned = false
+            bool dimensioned = false,
+            ISet<string> turning = null
         )
         {
             // A value made or changed: first the point picked first is held and everything else keeps its shape, then that
@@ -366,6 +369,7 @@ namespace OpenCAD2D
                     edited,
                     locked,
                     heldNumbers,
+                    turning,
                     out bool held
                 );
 
@@ -395,6 +399,7 @@ namespace OpenCAD2D
                     edited,
                     locked,
                     heldNumbers,
+                    turning,
                     out bool held
                 );
 
@@ -430,6 +435,7 @@ namespace OpenCAD2D
                 edited,
                 locked,
                 heldNumbers,
+                turning,
                 out _
             );
         }
@@ -568,6 +574,7 @@ namespace OpenCAD2D
             ISet<string> edited,
             ISet<string> locked,
             IReadOnlyDictionary<string, SortedSet<int>> heldNumbers,
+            ISet<string> turning,
             out bool held
         )
         {
@@ -607,7 +614,7 @@ namespace OpenCAD2D
 
             if (level != Kept.Nothing)
             {
-                AddKept(problem, set, dimension ? Kept.Arcs : level, edited);
+                AddKept(problem, set, dimension ? Kept.Arcs : level, edited, locked, turning);
                 held = problem.Rows.Count > before;
 
                 if (!held && !dimension)
@@ -729,8 +736,27 @@ namespace OpenCAD2D
             bool converged = true;
 
             List<Figure> figures = Figures(problem, x.Length);
+            // Of several figures, one met where it stands is not solved: the rounding of its equations, some of them said twice
+            // (two collinear lines, each kept as it is), was taken for an equation of its own, and every edit of the drawing
+            // moved two such lines nobody had touched, by 8E-5 mm.
+            var solving = new List<Figure>(figures.Count);
 
             foreach (Figure figure in figures)
+            {
+                // Esc is heard between the figures too: many of them may stand as they are.
+                CadProgressMeter.Current?.ThrowIfCancelled();
+
+                // Far from the origin the equations of a figure left alone are off by the rounding of its coordinates.
+                double largest = figure.Vars.Count == 0 ? 0.0 : figure.Vars.Max(v => Math.Abs(x[v]));
+                double rounding = AsItStands + 4E-16 * (largest + Math.Abs(problem.ShiftX) + Math.Abs(problem.ShiftY));
+
+                if (figures.Count == 1 || MaxAbs(Residuals(figure.Rows, x)) > rounding)
+                {
+                    solving.Add(figure);
+                }
+            }
+
+            foreach (Figure figure in solving)
             {
                 if (!SolveFigure(figure, x, w))
                 {
@@ -751,7 +777,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                foreach (Figure figure in figures)
+                foreach (Figure figure in solving)
                 {
                     if (!SolveFigure(figure, x, w))
                     {
@@ -762,7 +788,7 @@ namespace OpenCAD2D
 
             if (converged)
             {
-                HoldSpecks(problem, handles, figures, x0, ref x, w);
+                HoldSpecks(problem, handles, solving, x0, ref x, w);
                 Polish(figures, x);
             }
 
@@ -1239,7 +1265,14 @@ namespace OpenCAD2D
 
         // The rows that keep the objects as they are while the constraints are met: see CadKeep. What an edit changed in part
         // keeps only its length, an object a dimension or GCEQUAL measures keeps no size.
-        private static void AddKept(Problem problem, CadConstraintSet set, Kept level, ISet<string> edited)
+        private static void AddKept(
+            Problem problem,
+            CadConstraintSet set,
+            Kept level,
+            ISet<string> edited,
+            ISet<string> locked,
+            ISet<string> turning
+        )
         {
             var equal = new HashSet<CadRef>(SameObject.Instance);
 
@@ -1266,9 +1299,17 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // Every number of a locked object is held already. A length said again beside them is one equation too many, and
+                // weights far apart can leave of it a speck the solve takes for a new one: a line symmetric to a rotated one then
+                // lost its length about a locked axis, where AutoCAD 2021 keeps it.
+                if (locked != null && locked.Contains(r.Handle))
+                {
+                    continue;
+                }
+
                 CadShape shape = problem.Shapes[r.Handle];
                 bool part = edited != null && edited.Contains(r.Handle);
-                bool rigid = level == Kept.Rigid && !part;
+                bool rigid = level == Kept.Rigid && !part && turning?.Contains(r.Handle) != true;
 
                 if (level == Kept.Arcs)
                 {
