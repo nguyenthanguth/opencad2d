@@ -1,23 +1,28 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Windows.Input;
 
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
     /// The Layout ribbon tab, as AutoCAD 2021's while a layout is current: Layout (New Layout, From Template..., Page Setup)
-    /// and Layout Viewports (Rectangular, Polygonal, Object, Named, Clip, Lock and Unlock). Every button runs its command, as
-    /// typed. AutoCAD's panels that document 3D models are left out.
+    /// and Layout Viewports (Rectangular, Polygonal, Object, Named, Clip, Lock and Unlock, and the launcher of VPORTS's
+    /// dialog). Every button runs its command, as typed. AutoCAD's panels that document 3D models are left out.
     /// </summary>
     public sealed class LayoutRibbonViewModel
     {
         internal LayoutRibbonViewModel(MainViewModel model)
         {
             Model = model;
+            ViewportsLauncherCommand = AnnotateRibbonViewModel.Launcher(model, "VPORTS");
         }
 
         /// <summary>Gets the window's view model, whose commands the buttons run.</summary>
         public MainViewModel Model { get; }
+
+        /// <summary>Gets the command of the launcher of Layout Viewports: VPORTS, the Viewports dialog.</summary>
+        public ICommand ViewportsLauncherCommand { get; }
     }
 
     /// <summary>The Layout tab, there while a layout is current, and the drawings View › Interface › Switch Windows lists.</summary>

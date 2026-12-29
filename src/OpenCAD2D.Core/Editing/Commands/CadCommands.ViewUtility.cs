@@ -83,8 +83,7 @@ namespace OpenCAD2D
         {
             var picked = new CadLayoutViewports(c.Document.TiledViewports);
 
-            // A script or a program (a command nested in a tool's is one) answers prompts, and no dialog waits for it.
-            if (!c.Session.AtTheScreen || c.Session.IsNested || !c.Session.Request("VPORTS", c.Document, picked))
+            if (!c.Session.Request("VPORTS", c.Document, picked))
             {
                 foreach (CadPrompt prompt in MViewOnPaper(c))
                 {

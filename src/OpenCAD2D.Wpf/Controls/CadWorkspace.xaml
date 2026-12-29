@@ -4480,7 +4480,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
 
             <!--
             The Layout tab, as AutoCAD 2021's while a layout is current: Layout and Layout Viewports; its panels that document
-            3D models are left out. The launcher of Layout Viewports, VPORTS's dialog, is not here yet. About 250
+            3D models are left out. About 250
             wide, so that no panel shrinks.
             -->
             <DataTemplate DataType="{x:Type local:LayoutRibbonViewModel}">
@@ -4544,7 +4544,12 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                             />
                         </StackPanel>
                     </local:RibbonPanel>
-                    <local:RibbonPanel Title="Layout Viewports" RibbonIcon="{StaticResource GhIconVpSingle.Color}">
+                    <local:RibbonPanel
+                        Title="Layout Viewports"
+                        RibbonIcon="{StaticResource GhIconVpSingle.Color}"
+                        Launcher="{Binding ViewportsLauncherCommand}"
+                        LauncherToolTip="Viewports (VPORTS)"
+                    >
                         <StackPanel Orientation="Horizontal">
                             <Border Style="{StaticResource BigSplitFrame}">
                                 <StackPanel>
