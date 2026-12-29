@@ -4,8 +4,7 @@
 
 | Name | What is not there | Bundle |
 |---|---|---|
-| `Runtime.Variable` | every member; only the nested enums are made | M18 |
-| `Runtime.Variable` | every member; only the nested enums are made | M18 |
+| `Runtime.Variable` | not made, every member of it; only its nested enums are: a tool makes no system variables of its own | none |
 | `Runtime.CommandMethodAttribute` | `LocalizedNameId`, the shortcut menu and the help are kept and not used: not made, as no resources of a tool's words are read and a tool has no shortcut menu or help here | none |
 | `Runtime.Dictionary.AtKeyAndIdPut`, `Runtime.Dictionary.AtPut`, `Runtime.Dictionary.Remove`, `Runtime.Dictionary.ResetKey` | not made: a tool's own classes and services are not registered, so the class dictionary is read only | none |
 | `Runtime.DynamicLinker.ModuleLoadAborted`, `Runtime.DynamicLinker.ModuleLoaded`, `Runtime.DynamicLinker.ModuleLoading`, `Runtime.DynamicLinker.ModuleUnloadAborted`, `Runtime.DynamicLinker.ModuleUnloaded`, `Runtime.DynamicLinker.ModuleUnloading`, `Runtime.DynamicLinkerEventArgs`, `Runtime.ModuleLoadAbortedEventHandler`, `Runtime.ModuleLoadedEventHandler`, `Runtime.ModuleLoadingEventHandler`, `Runtime.ModuleUnloadAbortedEventHandler`, `Runtime.ModuleUnloadedEventHandler`, `Runtime.ModuleUnloadingEventHandler` | not made: AutoCAD raises them for its native modules and for no .NET tool (measured with NETLOAD), and OpenCAD2D loads none | none |

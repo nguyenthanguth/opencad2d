@@ -184,6 +184,24 @@ namespace SampleTool
             Ed.Drag(new Band(new Line(origin, new Point3d(1, 1, 0))));
         }
 
+        /// <summary>Points, corners and a distance from (0, 0), then commands run with PAUSE: what dynamic input shows.</summary>
+        [CommandMethod("BASEDMORE")]
+        public static void BasedMore()
+        {
+            var origin = new Point3d(0, 0, 0);
+            var wall = new PromptPointOptions("\nCorner of the wall: ") { UseBasePoint = true, BasePoint = origin };
+            Say(Ed.GetPoint(wall), null);
+            Say(Ed.GetCorner("\nOther: ", origin), null);
+            Say(
+                Ed.GetDistance(new PromptDistanceOptions("\nHow far: ") { UseBasePoint = true, BasePoint = origin }),
+                null
+            );
+            Ed.Command("_.RECTANG", "1000,1000", Editor.PauseToken);
+            Ed.Command("_.LINE", "0,0", Editor.PauseToken, "");
+            Ed.Command("_.DIMLINEAR", "0,0", "100,0", Editor.PauseToken);
+            Ed.Command("_.CIRCLE", "0,0", Editor.PauseToken);
+        }
+
         // A line from (0, 0) to the cursor.
         private sealed class Band : EntityJig
         {

@@ -435,10 +435,7 @@ namespace OpenCAD2D.EditorInput
                 }
             }
 
-            if (corner)
-            {
-                prompt = prompt.AsCorner();
-            }
+            prompt = corner ? prompt.AsCorner() : prompt.AsPoint();
 
             if (options.Keywords.Count > 0)
             {

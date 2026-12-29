@@ -1505,13 +1505,40 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>What puts back the plot style an entity has now (groups 380 and 390), for one that is only shown in another.</summary>
-        internal static Action KeepPlotStyle(DxfEntity entity)
+        // The groups of an entity's look that the current values of a drawing write: linetype, colour (index, true colour,
+        // name in its book), linetype scale, lineweight, transparency and plot style.
+        private static readonly int[] LookGroups = { 6, 62, 420, 430, 48, 370, 440, 380, 390 };
+
+        /// <summary>
+        /// What puts an entity's groups of linetype, colour, linetype scale, lineweight, transparency and plot style back as
+        /// they are now, for one that is only shown in others: a group it has not is taken off again, not left at its default.
+        /// </summary>
+        internal static Action KeepLookGroups(DxfEntity entity)
         {
             DxfFile file = entity.Item.File;
-            string type = file.CommonValueOf(entity.Item, 380)?.Trim();
-            string handle = file.CommonValueOf(entity.Item, 390)?.Trim();
-            return () => WritePlotStyle(entity, type, handle);
+            string[] values = new string[LookGroups.Length];
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                values[i] = file.CommonValueOf(entity.Item, LookGroups[i]);
+            }
+
+            return () =>
+            {
+                for (int i = 0; i < values.Length; i++)
+                {
+                    if (
+                        !string.Equals(
+                            values[i],
+                            file.CommonValueOf(entity.Item, LookGroups[i]),
+                            StringComparison.Ordinal
+                        )
+                    )
+                    {
+                        file.SetCommon(entity.Item, LookGroups[i], values[i]);
+                    }
+                }
+            };
         }
 
         /// <summary>LUNITS and AUNITS of the drawing whose row is being read on this thread; 0 outside <see cref="Writer"/>.</summary>

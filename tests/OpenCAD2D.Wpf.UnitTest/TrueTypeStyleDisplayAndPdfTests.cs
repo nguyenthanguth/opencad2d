@@ -192,10 +192,16 @@ namespace OpenCAD2D.Wpf.UnitTest
             Pdf.AssertCrossReferencesPointAtTheirObjects(boldPdf);
         }
 
-        [Theory]
-        [InlineData("Gulim", "gulim.ttc", 49)]
-        [InlineData("MS Gothic", "msgothic.ttc", 49)]
-        public void Pdf_GulimAndMsGothicBold_DrawBoldNotRegularAndKeepSearchableText(
+        // One fact for each: a Windows without the Korean or the Japanese fonts skips its own and says why.
+        [InstalledFontFact("Gulim")]
+        public void Pdf_GulimAndMsGothicBold_DrawBoldNotRegularAndKeepSearchableText_Gulim() =>
+            DrawsBoldNotRegularAndKeepsSearchableText("Gulim", "gulim.ttc", 49);
+
+        [InstalledFontFact("MS Gothic")]
+        public void Pdf_GulimAndMsGothicBold_DrawBoldNotRegularAndKeepSearchableText_MsGothic() =>
+            DrawsBoldNotRegularAndKeepsSearchableText("MS Gothic", "msgothic.ttc", 49);
+
+        private static void DrawsBoldNotRegularAndKeepsSearchableText(
             string family,
             string fileName,
             int pitchAndFamily
@@ -204,12 +210,6 @@ namespace OpenCAD2D.Wpf.UnitTest
             // Both inline MTEXT \f...|b1; codes and a Bold text style must draw bold in PDF (Type 3 synthetic bold,
             // matching screen display and base) rather than falling back to the regular TrueType font, while keeping
             // searchable text via the Type 3 ToUnicode CMap.
-            if (!CadTrueTypeFonts.Families.Contains(family, StringComparer.OrdinalIgnoreCase))
-            {
-                // A Windows without the Korean and Japanese fonts has neither, and draws Arial for them.
-                return;
-            }
-
             CadDocument regularDoc = MakeDocument(family, fileName, false, false, pitchAndFamily, false);
             CadDocument styleBoldDoc = MakeDocument(family, fileName, true, false, pitchAndFamily, false);
 

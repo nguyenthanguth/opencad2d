@@ -148,7 +148,10 @@ namespace OpenCAD2D.Wpf
         private bool IsPointPromptFields =>
             IsCommandPromptActive
             && Session?.Prompt?.Kind == CadPromptKind.Point
-            && (!Session.Prompt.AcceptsText || Session.Current?.Name == "CIRCLE");
+            && (!Session.Prompt.AcceptsText || PromptCommand?.Name == "CIRCLE");
+
+        // The command whose question the prompt is: the one running, or the one a tool's PAUSE asks it for.
+        private CadCommand PromptCommand => Session.Prompt?.AskedFor ?? Session.Current;
 
         private bool IsPolarPromptFields =>
             IsPointPromptFields
@@ -157,14 +160,15 @@ namespace OpenCAD2D.Wpf
             && (
                 Session.IsGripEditing
                 || (
-                    Array.IndexOf(DimensionalCommands, Session.Current?.Name) >= 0
-                    && !CornerOrLocation(Session.Prompt.Message)
+                    AsksForCode(PromptCommand)
+                        ? !Session.Prompt.AsksCorner
+                        : Array.IndexOf(DimensionalCommands, PromptCommand?.Name) >= 0
+                            && !CornerOrLocation(Session.Prompt.Message)
                 )
-                || (AsksForCode(Session.Current) && !Session.Prompt.AsksCorner)
             );
 
-        // A command of code, whose points from a base point AutoCAD's pointer input shows polar, whatever it is named; the
-        // name of one of the app's commands above says nothing of it.
+        // A command of code, whose points from a base point AutoCAD's pointer input shows polar, all but a corner; its name
+        // says nothing of it, though it be one of the names above.
         private static bool AsksForCode(CadCommand command) =>
             command != null && (command.AsksForCode || command.IsTool || command.IsProgramRun);
 

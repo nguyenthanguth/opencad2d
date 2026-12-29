@@ -6,7 +6,9 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 **FIXED.** Dynamic input shows the length and the angle, not X and Y, at a point that a tool of OpenCAD2D.Mgd, a plugin, a
 jig, AutoLISP's `getpoint` or a program's pick asks from a base point, as AutoCAD 2021 shows a second point; the other
-corner of `getcorner` and `GetCorner` keeps X and Y.
+corner of `getcorner` and `GetCorner` keeps X and Y. The kind of the question goes before its words ("Corner of the
+wall" asked by `GetPoint` or `getpoint` is a point, with a line to the cursor and no rectangle), and a command that a tool
+runs and pauses (`Editor.Command` with `PauseToken`) shows the fields it shows when typed.
 **FIXED.** A jig's preview of a new entity in a drawing of named plot styles no longer leaves the current plot style
 (CPLOTSTYLE) on the entity.
 **NEW.** A tool of OpenCAD2D.Mgd shows the app's Select Color, Select Linetype, Lineweight and file dialogs and Windows' task

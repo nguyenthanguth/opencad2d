@@ -1058,10 +1058,7 @@ namespace OpenCAD2D
                         built = built.CheckingLimits();
                     }
 
-                    if (ask.Kind == LispAskKind.Corner)
-                    {
-                        built = built.AsCorner();
-                    }
+                    built = ask.Kind == LispAskKind.Corner ? built.AsCorner() : built.AsPoint();
 
                     if (dashedBand)
                     {
