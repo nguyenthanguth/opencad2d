@@ -194,7 +194,7 @@ namespace OpenCAD2D.Hosting
                     + " is built against AutoCAD's libraries ("
                     + string.Join(", ", theirs)
                     + "): refer to OpenCAD2D.Mgd.dll instead, change the namespaces from Autodesk.AutoCAD to OpenCAD2D, "
-                    + "and build it for .NET 8 (net8.0-windows).";
+                    + "and build it for .NET 8 (net8.0-windows). OpenCAD2D.Converter makes such a copy of its source.";
 
         private static bool IsApplication(Type type) =>
             !type.IsAbstract && typeof(IExtensionApplication).IsAssignableFrom(type);

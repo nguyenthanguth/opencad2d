@@ -4,6 +4,20 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**NEW.** `.bundle` folders, as AutoCAD's autoloader reads them: the `.dll` and `.lsp` parts that `PackageContents.xml`
+gives for Windows and AutoCAD R24.0 load at start from an `ApplicationPlugins` folder beside the app, in
+`%ProgramData%\OpenCAD2D` or in `%AppData%\OpenCAD2D`, a `LoadOnCommandInvocation` part at the first start of its command.
+CUIX, ARX and compiled LISP parts are named as left out. The trusted folders and SECURELOAD hold for them as for any
+plugin.
+
+**NEW.** A tool of OpenCAD2D.Mgd loaded as AutoCAD loads it: `Assembly.LoadFrom` and `Runtime.ExtensionLoader` give its
+commands and LISP functions at once, and a C# source plugin whose `.csproj` names `OpenCAD2D.Mgd`, as the converter's
+copy does, is compiled against it.
+
+**FIXED.** A plugin's libraries under `runtimes\win*` are found, ahead of the stub of the same name beside it, and a
+native file beside a `.dll` loaded by itself is found. A call of a tool's `[LispFunction]` with numbers and words costs 8
+microseconds instead of 12.
+
 **NEW.** `USERS1` to `USERS5`, the texts a program keeps while a drawing is open, saved in no file, as AutoCAD 2021's. A
 session with no window has `PICKBOX`, `APERTURE`, `AUTOSNAP`, `CURSORSIZE`, `POLARANG`, `POLARMODE` and `DYNMODE` too.
 

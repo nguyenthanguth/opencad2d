@@ -781,6 +781,13 @@ namespace OpenCAD2D
         {
             CadCommand command = Registry.FindByName(name);
 
+            // A bundle's command loads its .dll at its first start, as AutoCAD's LoadOnCommandInvocation.
+            if (command?.Demand != null)
+            {
+                command.Demand(this);
+                command = Registry.FindByName(name);
+            }
+
             if (command == null)
             {
                 CadCommand grouped = Registry.FindGrouped(name);

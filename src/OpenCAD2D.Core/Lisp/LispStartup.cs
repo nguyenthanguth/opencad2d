@@ -29,6 +29,9 @@ namespace OpenCAD2D.Lisp
         /// <summary>Gets the files of the Startup Suite, each a full path, in the order they are loaded.</summary>
         public IList<string> StartupSuite { get; } = new List<string>();
 
+        // The AutoLISP files of the .bundle folders (CadPluginManager.BundleLisps), loaded after the Lisps folder.
+        internal Func<IReadOnlyList<string>> Bundled { get; set; }
+
         /// <summary>
         /// Runs the startup of a drawing in its session: <c>acad.lsp</c> found along the document's search path (the first
         /// time this is called, or every time with <see cref="AcadLspAsDoc"/>), <c>acaddoc.lsp</c>, every <c>.lsp</c> file
@@ -54,6 +57,7 @@ namespace OpenCAD2D.Lisp
 
             LoadFound(session, "acaddoc.lsp");
             LoadLisps(session);
+            LoadBundled(session);
 
             foreach (string file in StartupSuite)
             {
@@ -74,6 +78,15 @@ namespace OpenCAD2D.Lisp
             if (IsCallable(session.Lisp, session.Lisp.GetValue("S::STARTUP")))
             {
                 session.RunHosted(() => session.Lisp.Run("(progn (S::STARTUP) (princ))"));
+            }
+        }
+
+        /// <summary>Loads the bundles' AutoLISP files into a drawing, each behind <c>load</c>'s own trusted folders.</summary>
+        internal void LoadBundled(CadCommandSession session)
+        {
+            foreach (string file in Bundled?.Invoke() ?? Array.Empty<string>())
+            {
+                session.RunHosted(() => session.Lisp.Load(file));
             }
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using GeometryHelper;
 using OpenCAD2D.Plugins;
@@ -203,7 +204,12 @@ namespace OpenCAD2D.Wpf.Plugins
                 {
                     if (!PluginContext.IsShared(AssemblyName.GetAssemblyName(file)))
                     {
-                        loaded.Add(context.LoadFromAssemblyPath(file));
+                        string windows = LocateForWindows(
+                            Path.GetDirectoryName(file),
+                            null,
+                            Path.GetFileNameWithoutExtension(file)
+                        );
+                        loaded.Add(context.LoadFromAssemblyPath(windows ?? file));
                     }
                 }
             }
@@ -350,8 +356,10 @@ namespace OpenCAD2D.Wpf.Plugins
                     return null;
                 }
 
-                // The plugin's own folder first, then the package folders in the cache, from where they are loaded in place.
-                string path = Locate(_folder, _probeFolder, assemblyName.Name);
+                // The plugin's own folder first, then the package folders in the cache, from where they are loaded in place. A
+                // build for Windows under runtimes comes before the file beside the plugin, which is then a stub.
+                string path = LocateForWindows(_folder, _probeFolder, assemblyName.Name)
+                    ?? Locate(_folder, _probeFolder, assemblyName.Name);
 
                 if (path == null)
                 {
@@ -377,8 +385,107 @@ namespace OpenCAD2D.Wpf.Plugins
                     return LoadUnmanagedDllFromPath(path);
                 }
 
-                return IntPtr.Zero;
+                path = LocateNative(_folder, _probeFolder, file);
+                return path != null ? LoadUnmanagedDllFromPath(path) : IntPtr.Zero;
             }
+        }
+
+        /// <summary>The folders under a plugin's <c>runtimes</c> a build of a library for this computer lies in, the nearest first.</summary>
+        private static readonly string[] Runtimes = { "win-x64", "win" };
+
+        /// <summary>The targets a library under <c>runtimes</c> is built for that this app runs, the nearest first.</summary>
+        private static readonly string[] Targets = Enumerable
+            .Range(5, Environment.Version.Major - 4)
+            .Reverse()
+            .SelectMany(v => new[] { "net" + v + ".0-windows", "net" + v + ".0" })
+            .Concat(new[] { "netcoreapp3.1", "netstandard2.1", "netstandard2.0" })
+            .ToArray();
+
+        /// <summary>A library for Windows under <c>runtimes\win*\lib</c>, of the nearest target this app runs; null where there is none.</summary>
+        private static string LocateForWindows(string folder, string probeFolder, string name)
+        {
+            foreach (string root in new[] { folder, probeFolder })
+            {
+                if (root == null)
+                {
+                    continue;
+                }
+
+                foreach (string runtime in Runtimes)
+                {
+                    string lib = Path.Combine(root, "runtimes", runtime, "lib");
+
+                    if (!Directory.Exists(lib))
+                    {
+                        continue;
+                    }
+
+                    foreach (string target in Targets)
+                    {
+                        string below = Path.Combine("runtimes", runtime, "lib", target, name + ".dll");
+
+                        if (File.Exists(Path.Combine(root, below)))
+                        {
+                            return InCopies(folder, root, below);
+                        }
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// A native file beside a plugin or under its <c>runtimes\win*\native</c>, copied into the folder of copies where it
+        /// lies beside a bare .dll alone; null where there is none.
+        /// </summary>
+        private static string LocateNative(string folder, string probeFolder, string file)
+        {
+            string[] names = file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+                ? new[] { file }
+                : new[] { file + ".dll", file };
+
+            foreach (string root in new[] { folder, probeFolder })
+            {
+                if (root == null)
+                {
+                    continue;
+                }
+
+                foreach (string name in names)
+                {
+                    foreach (string runtime in Runtimes)
+                    {
+                        string below = Path.Combine("runtimes", runtime, "native", name);
+
+                        if (File.Exists(Path.Combine(root, below)))
+                        {
+                            return InCopies(folder, root, below);
+                        }
+                    }
+
+                    if (File.Exists(Path.Combine(root, name)))
+                    {
+                        return InCopies(folder, root, name);
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        // The file in the folder of copies, copied there first from where it lies, so that the original is not held.
+        private static string InCopies(string folder, string root, string below)
+        {
+            string path = Path.Combine(folder, below);
+
+            if (!File.Exists(path))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.Copy(Path.Combine(root, below), path);
+            }
+
+            return path;
         }
 #else
         private static readonly object Gate = new object();
