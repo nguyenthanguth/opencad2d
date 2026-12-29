@@ -27,7 +27,12 @@ namespace OpenCAD2D.Hosting
             {
                 ApplicationServices.EventList.Forget(assemblies);
                 ToolRibbon.Instance.Forget(assemblies);
+                Windows.ToolMenus.Forget(assemblies);
+                Windows.ToolStatus.Bar.Forget(assemblies);
             };
+            CadCodeHost.CanvasMenu = Windows.ToolMenus.Items;
+            CadCodeHost.StatusItems = Windows.ToolStatus.Bar.Shown;
+            CadCodeHost.DoubleClicked = ApplicationServices.Core.Application.DoubleClicked;
 
             if (!_hearing)
             {

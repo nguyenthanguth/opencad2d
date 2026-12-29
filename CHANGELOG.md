@@ -9,6 +9,10 @@ jig, AutoLISP's `getpoint` or a program's pick asks from a base point, as AutoCA
 corner of `getcorner` and `GetCorner` keeps X and Y.
 **FIXED.** A jig's preview of a new entity in a drawing of named plot styles no longer leaves the current plot style
 (CPLOTSTYLE) on the entity.
+**NEW.** A tool of OpenCAD2D.Mgd shows the app's Select Color, Select Linetype, Lineweight and file dialogs and Windows' task
+dialog, adds items to the right-click menu, and puts panes, tray icons and bubbles on the status bar; all of it goes when the
+tool is unloaded.
+
 **NEW.** A tool of OpenCAD2D.Mgd makes ribbon tabs, panels and buttons as one of AutoCAD makes them with `Autodesk.Windows`
 (now `OpenCAD2D.UI`): `ComponentManager.Ribbon` and `ItemInitialized`, `RibbonServices.RibbonPaletteSet`, tabs, panels,
 row panels and their breaks, separators, buttons, toggle buttons, check boxes, labels, text boxes, tooltips and the panel's

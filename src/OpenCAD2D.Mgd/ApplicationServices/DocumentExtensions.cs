@@ -106,6 +106,13 @@ namespace OpenCAD2D.ApplicationServices
     /// <summary>Closing a drawing, as AutoCAD's <c>DocumentExtension</c>.</summary>
     public static class DocumentExtension
     {
+        /// <summary>Gets the status bar of a drawing's window: OpenCAD2D has one, the app's.</summary>
+        /// <param name="doc">The drawing.</param>
+        /// <returns>The status bar.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the drawing is null.</exception>
+        public static Windows.StatusBar GetStatusBar(this Document doc) =>
+            doc == null ? throw new ArgumentNullException(nameof(doc)) : Windows.ToolStatus.Bar;
+
         /// <summary>Closes a drawing and throws away its changes.</summary>
         /// <param name="doc">The drawing.</param>
         public static void CloseAndDiscard(this Document doc) =>
