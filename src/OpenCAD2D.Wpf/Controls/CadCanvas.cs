@@ -116,7 +116,9 @@ namespace OpenCAD2D.Wpf
     /// what lies wholly inside, right to left a dashed green crossing that takes what it touches, Esc dropping it; the first
     /// corner stays on its point of the drawing while the wheel zooms or the middle button pans. <see cref="SelectByDragging"/>
     /// lets a box be dragged too; with it off, a press on nothing dragged draws a lasso, as AutoCAD's: drawn clockwise a window,
-    /// counter-clockwise a crossing. The selected entities show their grips, which drag. With a
+    /// counter-clockwise a crossing. With <see cref="DragEndsBox"/> on (PICKDRAG 2) a press on nothing is the first click of a box
+    /// until the button has been held: let go within half a second the box waits for its second click however far the pointer
+    /// went, held longer it is a press and drag once the pointer is far enough. The selected entities show their grips, which drag. With a
     /// command of <see cref="Session"/> running a click answers its prompt: a point prompt takes the point
     /// <see cref="Snap"/> gives, drawn with its marker and a rubber band from the prompt's base point, and "Select objects:"
     /// takes a click or a box; while MOVE, COPY, ROTATE, SCALE or MIRROR waits for its second point, a dashed ghost of the
@@ -270,6 +272,15 @@ namespace OpenCAD2D.Wpf
 
         private const double GridPixels = 6.0;
         private const double DragPixels = 4.0;
+
+        // PICKDRAG 2's press on nothing is the first click of a box until the button has been held, as AutoCAD 2021 (measured in
+        // its window, 2026-12-29): let go within half a second (the system's double-click time there) it is a click and click
+        // however far the pointer went; from half a second it is a press and drag past 30 pixels, from one second past 5, across
+        // and down each by itself.
+        private const int HoldMilliseconds = 500;
+        private const double HoldPixels = 30.0;
+        private const int LongHoldMilliseconds = 1000;
+        private const double LongHoldPixels = 5.0;
         private const int SettleMilliseconds = 80;
 
         /// <summary>How long the cursor rests on a point before it is acquired for tracking, Extension or Parallel: half a second.</summary>
@@ -404,6 +415,14 @@ namespace OpenCAD2D.Wpf
         private bool _boxOpen;
         private bool _pressOnObject;
 
+        // PICKDRAG 2: when the button went down and when the pointer last moved (the times the events carry), the path the pointer has taken since, which the
+        // lasso begins with, and the wait that turns the box into the lasso while the pointer rests, for so long held in all.
+        private int _boxPressedAt;
+        private int _movedAt;
+        private List<GeoPoint2> _trail;
+        private DispatcherTimer _hold;
+        private int _holdFor;
+
         // The press was on an object selected, with no command running: dragged, it drags that object.
         private bool _pressOnSelected;
         private bool _swallowUp;
@@ -524,6 +543,7 @@ namespace OpenCAD2D.Wpf
                 _settle?.Stop();
                 _rest?.Stop();
                 _menuTimer?.Stop();
+                _hold?.Stop();
                 _scene?.Dispose();
                 _scene = null;
                 _marked?.Dispose();
@@ -986,6 +1006,10 @@ namespace OpenCAD2D.Wpf
         /// box clicked at its two corners being made as well: AutoCAD's PICKDRAG 2 where it draws no lasso
         /// (<see cref="LassoSelection"/> off). Off by default, when the box dragged stays open for the click that ends it, as
         /// PICKDRAG 0. A press on an object dragged starts a box or a lasso too where <see cref="DragOnObject"/> is on.
+        /// <para>
+        /// On, a press on nothing drags only once the button has been held, as AutoCAD 2021's: let go within 500 ms it is a
+        /// click and click; from 500 ms it is a press and drag past 30 pixels, from 1000 ms past 5.
+        /// </para>
         /// </summary>
         public bool DragEndsBox { get; set; }
 
@@ -2013,6 +2037,7 @@ namespace OpenCAD2D.Wpf
             }
 
             bool clearingPreview = _boxing || _lasso != null || (Options.Preview != null && Options.Preview.Count > 0);
+            _hold?.Stop();
             _boxFrom = null;
             _lasso = null;
             _path = null;
@@ -2178,6 +2203,7 @@ namespace OpenCAD2D.Wpf
             _settle?.Stop();
             _rest?.Stop();
             _menuTimer?.Stop();
+            _hold?.Stop();
             _renderer.Dispose();
             _scene?.Dispose();
             _scene = null;
@@ -2590,6 +2616,13 @@ namespace OpenCAD2D.Wpf
                     _pressOnSelected = _pressOnObject && (Modifiers & ModifierKeys.Shift) == 0 && SelectedAt(p);
                     CaptureMouse();
                     PressInCell(p);
+                    _boxPressedAt = e.Timestamp;
+                    _trail = new List<GeoPoint2> { _boxCorner };
+
+                    if (LassoSelection && AwaitsHold)
+                    {
+                        ArmHold(HoldMilliseconds, HoldMilliseconds);
+                    }
                 }
 
                 e.Handled = true;
@@ -2601,6 +2634,7 @@ namespace OpenCAD2D.Wpf
         {
             base.OnMouseMove(e);
             Point at = OnLegacyGrid(PositionOf(e));
+            _movedAt = e.Timestamp;
 
             if (TableMouseMove(at))
             {
@@ -2627,6 +2661,11 @@ namespace OpenCAD2D.Wpf
         {
             base.OnMouseUp(e);
             Point at = e.ChangedButton == MouseButton.Left ? OnLegacyGrid(PositionOf(e)) : PositionOf(e);
+
+            if (e.ChangedButton == MouseButton.Left)
+            {
+                _hold?.Stop();
+            }
 
             if (ReleaseSelectionDrag(e.ChangedButton, at))
             {
@@ -2698,6 +2737,18 @@ namespace OpenCAD2D.Wpf
                 Point pressed = _boxFrom.Value;
                 GeoPoint2 corner = _boxCorner;
                 bool boxing = _boxing;
+
+                // PICKDRAG 2: a press and drag only where it was held long enough for as far as the pointer is now; the lasso
+                // of one that no move and no wait has begun yet begins here.
+                bool waits = AwaitsHold;
+                bool dragged = !waits || Dragged(at - pressed, unchecked(e.Timestamp - _boxPressedAt));
+
+                if (waits && dragged && LassoSelection && _lasso == null && _path == null)
+                {
+                    TrailTo(DrawingAt(at));
+                    StartLasso();
+                }
+
                 List<GeoPoint2> lasso = _lasso;
                 List<GeoPoint2> path = _path;
                 _lasso = null;
@@ -2724,7 +2775,7 @@ namespace OpenCAD2D.Wpf
                         SelectionChanged?.Invoke(this, EventArgs.Empty);
                     }
                 }
-                else if (boxing && (SelectByDragging || DragEndsBox) && ImpliedWindowNow)
+                else if (boxing && (SelectByDragging || (DragEndsBox && dragged)) && ImpliedWindowNow)
                 {
                     // An object snap override waiting snaps the corner the drag began at, as it snaps the first corner of a box
                     // clicked, and is spent there: the corner the button is let go at is taken as it lies.
@@ -5885,10 +5936,24 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
+                // PICKDRAG 2's press on nothing keeps its path, and draws the box meanwhile, until it has been held.
+                bool waits = !_boxOpen && AwaitsHold;
+
+                if (waits && LassoSelection && _lasso == null)
+                {
+                    TrailTo(cursor);
+
+                    if (Dragged(p - _boxFrom.Value, unchecked(_movedAt - _boxPressedAt)))
+                    {
+                        StartLasso();
+                    }
+                }
+
                 // Select by dragging off, a press on nothing dragged draws a lasso, as AutoCAD's: its points kept in drawing
                 // units, one every 2 pixels.
                 if (
                     _lasso == null
+                    && !waits
                     && far
                     && !_boxOpen
                     && !SelectByDragging
@@ -6012,6 +6077,99 @@ namespace OpenCAD2D.Wpf
             if (session != null && session.Prompt != null)
             {
                 InvalidateVisual();
+            }
+        }
+
+        // PICKDRAG 2's press on nothing where a box is taken: a click and click until it has been held.
+        private bool AwaitsHold => DragEndsBox && !SelectByDragging && !_pressOnObject && TakesBox;
+
+        // Whether a press held so long, the pointer now so far from it, is a press and drag.
+        private static bool Dragged(Vector moved, int held)
+        {
+            double past =
+                held >= LongHoldMilliseconds ? LongHoldPixels
+                : held >= HoldMilliseconds ? HoldPixels
+                : double.PositiveInfinity;
+            return Math.Abs(moved.X) > past || Math.Abs(moved.Y) > past;
+        }
+
+        // The path of a press that waits goes on to a point, one point every 2 pixels.
+        private void TrailTo(GeoPoint2 point)
+        {
+            CadView view = WorkView;
+
+            if (
+                view != null
+                && (ToScreen(view, point, PixelScale) - ToScreen(view, _trail[_trail.Count - 1], PixelScale)).Length
+                    >= 2.0
+            )
+            {
+                _trail.Add(point);
+            }
+        }
+
+        // The box of a press held long enough becomes a lasso: the path drawn since the press, from the corner pressed.
+        private void StartLasso()
+        {
+            _hold?.Stop();
+            _lasso = _trail;
+            _lassoKind = null;
+            _lassoSaid = false;
+            _boxing = false;
+            Options.Hover = null;
+
+            if (CadPicking.IsLoop(_lasso))
+            {
+                SayLasso();
+            }
+
+            RequestRender();
+            InvalidateVisual();
+        }
+
+        // Waits the milliseconds left until a press has been held for so long in all, so that the lasso shows though the pointer
+        // rests.
+        private void ArmHold(int held, int wait)
+        {
+            if (_hold == null)
+            {
+                _hold = new DispatcherTimer(DispatcherPriority.Input, Dispatcher);
+                _hold.Tick += (s, e) => HoldElapsed(_holdFor);
+            }
+
+            _holdFor = held;
+            _hold.Interval = TimeSpan.FromMilliseconds(wait);
+            _hold.Start();
+        }
+
+        /// <summary>Gets whether a lasso is being drawn.</summary>
+        internal bool IsLassoing => _lasso != null;
+
+        /// <summary>Gets whether a press is waiting for its time to pass.</summary>
+        internal bool IsHoldPending => _hold?.IsEnabled == true;
+
+        /// <summary>
+        /// The button has been held for so many milliseconds, as the wait of the press says: the box becomes a lasso where the
+        /// pointer is far enough from the press for that long, else the wait goes on to the second time.
+        /// </summary>
+        /// <param name="milliseconds">How long the button has been held.</param>
+        internal void HoldElapsed(int milliseconds)
+        {
+            _hold?.Stop();
+
+            if (!_boxFrom.HasValue || _boxOpen || _lasso != null || _path != null || !LassoSelection || !AwaitsHold)
+            {
+                return;
+            }
+
+            // How far the pointer went from where it was pressed, not from the corner, which a zoom moves under it.
+            if (Dragged(_boxTo - _boxFrom.Value, milliseconds))
+            {
+                StartLasso();
+            }
+            else if (milliseconds < LongHoldMilliseconds)
+            {
+                ArmHold(LongHoldMilliseconds, LongHoldMilliseconds - milliseconds);
             }
         }
 

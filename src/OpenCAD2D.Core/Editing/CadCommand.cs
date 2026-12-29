@@ -57,6 +57,12 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether a library's reader made it: a later tool's command of the name replaces it.</summary>
         internal bool IsTool { get; set; }
 
+        /// <summary>
+        /// Gets or sets, for a command that only stands for one not loaded yet, what loads it when it is started; the command
+        /// of the name is then looked up again.
+        /// </summary>
+        internal System.Action<CadCommandSession> Demand { get; set; }
+
         /// <summary>Gets or sets the group, under which <c>GROUP.NAME</c> reaches it; null for none.</summary>
         internal string Group { get; set; }
 
@@ -522,6 +528,9 @@ namespace OpenCAD2D
             string,
             CadSystemVariable
         >(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Gets or sets the manager whose plugins' commands are added to this registry; null where none is.</summary>
+        internal Plugins.CadPluginManager Manager { get; set; }
 
         /// <summary>Makes a registry with no command and AutoCAD's aliases.</summary>
         public CadCommandRegistry()

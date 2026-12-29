@@ -23,6 +23,42 @@ before) and the search box answers in 0.2 s (4 s before).
 Tools with Units (UNITS), Text Style (STYLE), Shortcuts and Security; the buttons Appearance, Canvas, Text and fonts, Folders
 and Save and export are gone (their names still open their tab). OPTIONS with no tab opens the tab shown last, kept in the
 settings file as AutoCAD 2021 keeps its own (`options.lastTab`); it opened Files.
+**CHANGED.** With Window selection method on Both (PICKDRAG 2), a press on empty space begins as click and click and becomes a
+press and drag only after the button has been held, as in AutoCAD 2021: let go within half a second, the box waits for its
+second click however far the pointer went; held for half a second it drags past 30 pixels, for a second past 5. It drew a lasso
+as soon as the pointer moved 4 pixels, so a click by a hand still moving selected with a lasso.
+
+**NEW.** The preview of the dimension and multileader style windows is moved with a drag of the left or the wheel button, and
+with the focus by the arrows, + and - and Home; some of the sample always stays in sight. A change of a value now keeps the view
+you moved or zoomed to, also when the sample grows by more than a fifth.
+
+**CHANGED.** The preview of the dimension and multileader style windows writes nothing on the drawing: the field and its value,
+as `Text height  DIMTXT = 2.5`, stand in one line under the frame. The magnifier covers no lit part (it stands under the line in
+the Modify Multileader Style window) and goes once the preview is zoomed to twice Fit.
+**NEW.** `.bundle` folders, as AutoCAD's autoloader reads them: the `.dll` and `.lsp` parts that `PackageContents.xml`
+gives for Windows and AutoCAD R24.0 load at start from an `ApplicationPlugins` folder beside the app, in
+`%ProgramData%\OpenCAD2D` or in `%AppData%\OpenCAD2D`, a `LoadOnCommandInvocation` part at the first start of its command.
+CUIX, ARX and compiled LISP parts are named as left out. The trusted folders and SECURELOAD hold for them as for any
+plugin, and Load/Unload Applications names each part's bundle and state.
+
+**NEW.** A tool of OpenCAD2D.Mgd loaded as AutoCAD loads it: `Assembly.LoadFrom` and `Runtime.ExtensionLoader` give its
+commands and LISP functions at once, and a C# source plugin whose `.csproj` names `OpenCAD2D.Mgd`, as the converter's
+copy does, is compiled against it.
+
+**FIXED.** A plugin's libraries under `runtimes\win*` are found, ahead of the stub of the same name beside it, and a
+native file beside a `.dll` loaded by itself is found. A call of a tool's `[LispFunction]` with numbers and words costs 8
+microseconds instead of 12.
+**FIXED.** An object marked annotative whose context data holds no annotation scale is not shown, as AutoCAD 2021 shows
+none: a HATCH, TEXT, MTEXT, leader, multileader, tolerance, attribute definition or dimension, in a space or in a block,
+whatever ANNOALLVISIBLE and CANNOSCALE say. Such objects were drawn, plotted, picked and counted in the extents; they are
+now left out of all four and stay in the drawing as they were. `-OBJECTSCALE` Add or Annotative No shows one again. By our
+own choice, two that AutoCAD may not show are still drawn, so that nothing is lost from sight: a flagged object with no
+context data manager at all (copies made by earlier versions are such), and a dimension whose list of scales is empty
+(AutoCAD draws some of those and not others).
+
+**FIXED.** A copy that could not take its annotation scales along (into a drawing of R2000 or R2004) was saved with the
+annotative flag and no scale, and AutoCAD 2021 showed nothing of it: it is now saved as not annotative. COPYCLIP from a
+drawing of R2000 or R2004 takes the scales along. A DXF of R12 is written with no annotative flag, as AutoCAD 2021's.
 
 **NEW.** `USERS1` to `USERS5`, the texts a program keeps while a drawing is open, saved in no file, as AutoCAD 2021's. A
 session with no window has `PICKBOX`, `APERTURE`, `AUTOSNAP`, `CURSORSIZE`, `POLARANG`, `POLARMODE` and `DYNMODE` too.
@@ -67,8 +103,10 @@ nothing after an object snap override is refused at a distance or an angle promp
 a folder or a `.cs` file) that builds for OpenCAD2D: the namespaces, the references and the project files are changed in
 the copy, old-style projects become SDK-style ones for net8.0-windows, the build steps of the tool are taken out, and the copy is
 built. What is missing is listed by file and line, told apart from what is outside the plan, gone in .NET 8 or an error
-of the source. The original is never written to. It is built from the repository; the installed app does not carry it
-yet. See [the page](docs/presenter/converter.md).
+of the source. The original is never written to: a project that would write outside the copy is not built, and what led
+out is taken out of the copy, as are a tool's own build programs and tasks. A `using` of what `OpenCAD2D.Mgd` does not have, with nothing of it used, is taken out
+with a note. A converted tool whose start or event handler throws says the class, the file and the line. It is built from
+the repository; the installed app does not carry it yet. See [the page](docs/presenter/converter.md).
 
 **FIXED.** JOIN and PEDIT Multiple Join of many objects grew with the square of their count: 20,000 lines in zigzags took
 133 s to JOIN, now 1.1 s; PEDIT Multiple of 20,000 lines turned into polylines and joined 15 s, now 1.3 s. What they make

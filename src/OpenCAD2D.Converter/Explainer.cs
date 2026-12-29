@@ -33,7 +33,7 @@ namespace OpenCAD2D.Converter
             "A package, a reference or a tool of the build could not be had: see the message, then build the copy again.";
 
         public const string GuardAdvice =
-            "The converter builds only what stays inside the copy: change the project file of the copy, then build it yourself.";
+            "The converter builds only what stays inside the copy: read what was taken out, then build the copy yourself.";
 
         private static readonly Regex ThreeD = new Regex(
             @"(^|\.)(BoundaryRepresentation|GraphicsSystem|PointClouds?)(\.|$)|^(Solid3d|Body|Surface|NurbSurface|PlaneSurface|LoftedSurface|ExtrudedSurface|RevolvedSurface|SweptSurface|BlendSurface|FilletSurface|OffsetSurface|PatchSurface|NetworkSurface|ExtendSurface|SubDMesh|Brep|Light|Sun|Camera|VisualStyle|RenderEnvironment|RenderSettings|RenderGlobal|MentalRay\w*|PointCloud\w*|Sweep\w*Options|Loft\w*Options|Revolve\w*Options)$"

@@ -51,7 +51,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Null(failure);
         }
 
-        // A press at the first place, moves through the others and a release at the last.
+        // A press at the first place, moves through the others and a release at the last, held past AutoCAD's half second: with
+        // PICKDRAG 2 a press on nothing let go sooner is the first click of a box (AutoCAD 2021, measured for C66).
         private static void Drag(CadCanvas canvas, params (double X, double Y)[] points)
         {
             Point At((double X, double Y) p) => CanvasMouseTests.At(canvas, p.X, p.Y);
@@ -60,10 +61,10 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             for (int i = 1; i < points.Length; i++)
             {
-                CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, At(points[i]));
+                CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, At(points[i]), time: 600);
             }
 
-            CanvasMouseTests.Mouse(canvas, UIElement.MouseUpEvent, At(points[points.Length - 1]));
+            CanvasMouseTests.Mouse(canvas, UIElement.MouseUpEvent, At(points[points.Length - 1]), time: 700);
         }
 
         [Fact]

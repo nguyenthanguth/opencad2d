@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using GeometryHelper;
 using OpenCAD2D.DatabaseServices;
+using OpenCAD2D.Hosting;
 
 namespace OpenCAD2D.ApplicationServices
 {
@@ -59,7 +60,7 @@ namespace OpenCAD2D.ApplicationServices
                     }
                     catch (Exception exception)
                     {
-                        Report(exception);
+                        Report(exception, handler.Method.Module.Assembly);
                     }
                 }
             }
@@ -69,10 +70,18 @@ namespace OpenCAD2D.ApplicationServices
             }
         }
 
-        internal static void Report(Exception exception)
+        internal static void Report(Exception exception, Assembly tool = null)
         {
             GeometryHelperLog.Warn("OpenCAD2D.Mgd: a handler of an event threw.", exception);
-            HostApplicationServices.Here()?.WriteCode("\n; error in event handler: " + exception.Message + "\n");
+            string place = tool == null ? null : ToolFault.Place(exception, tool);
+            HostApplicationServices
+                .Here()
+                ?.WriteCode(
+                    "\n; error in event handler: "
+                        + exception.Message
+                        + (place == null ? string.Empty : " (" + place + ")")
+                        + "\n"
+                );
         }
 
         // A plugin that ends is let go: its handlers would hold its assemblies, and run code that was terminated.
