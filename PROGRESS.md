@@ -27,38 +27,39 @@ Release 6.0.0 (int171), each bundle coded and then reviewed by another agent:
 - [x] G48: periodic splines and hatches with loose loops as AutoCAD.
 - [x] G49: edits of a table are no longer lost in a DWG saved in its own version, second contents of cells, annotation taken off.
 - [x] Checks of GeometryHelper 15.1.0 (26 505 tests, IfcConvert, TeklaConvert, benchmarks, docs) and the full check of OpenCAD2D 6.0.0.
-- [ ] (running) Release of GeometryHelper 15.1.0 on NuGet, then of OpenCAD2D 6.0.0, then installed on the maintainer's machine.
+- [x] GeometryHelper 15.1.0 released on 2026-12-29 at 00:07 and OpenCAD2D 6.0.0 at 01:07; 6.0.0 installed on the maintainer's machine at 01:18 (4.1.0 before), the settings kept.
 
 Left by the bundles of 6.0.0:
 
-- [ ] Dimensions after random sequences: 577 of 5 000 pictures unlike AutoCAD's (arc lengths 219, jogs 106, radii 80, angles 67, diameters 63, the rest 42); the aim is under 500. Ties to polylines drawn as one.
-- [ ] Constraints: STRETCH of tied and tangent sets, chains with a GCFIX in them, two lines joined at their starts with a value picked from the second's end; an elliptical arc is written without its ends (one AUDIT error).
-- [ ] Programs: a number `command` gives at a point prompt is a direct distance in AutoCAD; `grread` in a SCRIPT; the table beside a drawing in the Plot dialog's list, to be measured in the window.
-- [ ] JOIN and PEDIT Join of many objects grow with the square (20 000 in 133 s): a grid in the library's `JoinEntities`. FIND, DATAEXTRACTION, SAVEAS and EXPORT of 100 000 objects timed, and Esc in them.
-- [ ] Shares: a slow one that is alive, a mapped drive, a wrong server; what Remote and MCP say where a template, a linetype file or a reference falls back.
-- [ ] Dynamic blocks: 13 values set in the block itself and two on an INSERT silently wrong (a polyline segment in line with a moving side), Bind of a reshaped block, GCSMOOTH, MESH and LIGHT in one.
-- [ ] Tables: a row or column put into one with attributes in a cell loses the doubled edges in a DWG; hidden cells of merged ranges come out with an empty value.
-- [ ] `UndoStepCostTests.TwentyEdits...`: 20 edits in 200 000 objects take 40 to 45 ms on this machine, with the library before too; the limit is 40: the cost found and brought down, or the limit set right.
-- [ ] Boxes of sweeps along a helix or an open spline turned by odd angles and scaled.
-- [ ] Periodic splines: grips (one moved breaks the seam), the copy of the whole file at a DXF save (100 000 lines and one such spline 160 ms, 3.8 before), a Remote client's periodic spline of fit points.
-- [ ] Booleans of polygons: holes that touch the outline with a gap under the tolerance but over rounding stay folded; spirals searched in time.
+- [x] C60: Dimensions after random sequences: 488 of 5 000 pictures unlike AutoCAD's (577 before; the aim was under 500). Ties to polylines drawn as one.
+- [x] C58 (a tied spline, block or xline saved as DXF or DWG: G52, in review): Constraints: STRETCH of tied and tangent sets, chains with a GCFIX in them, two lines joined at their starts with a value picked from the second's end; an elliptical arc is written without its ends (one AUDIT error).
+- [x] C58: Programs: a number `command` gives at a point prompt is a direct distance in AutoCAD; `grread` in a SCRIPT; the table beside a drawing in the Plot dialog's list, to be measured in the window.
+- [x] C59: JOIN and PEDIT Join of many objects no longer grow with the square (20 000 in 133 s, now 1.1; a mesh of 20 200 lines 19 s, now 1.9); FIND, CHPROP, MATCHPROP, COPYCLIP and WBLOCK hear Esc (the last two after 2 to 2.7 s of 100 000 objects: C61 goes on).
+- [x] C59: shares that are slow or silent: some fifty more file reads asked first, warnings in Remote, MCP and Python where a file fell back.
+- [x] G51: Dynamic blocks: of 1 382 values set on an INSERT 1 055 are as AutoCAD (694 before), 5 differ (53 before), the rest is refused in words; Bind of a reshaped block, GCSMOOTH, MESH and LIGHT in one.
+- [x] G51: Tables: a row or column put into one with attributes in a cell loses the doubled edges in a DWG; hidden cells of merged ranges come out with an empty value.
+- [x] (G50 and C61: 11 ms now) `UndoStepCostTests.TwentyEdits...`: 20 edits in 200 000 objects take 40 to 45 ms on this machine, the limit is 40.
+- [x] G50: boxes of sweeps turned by odd angles and scaled: no way found in five rounds, left for good and said in the guide.
+- [x] G50 and C61: Periodic splines: the save 6 ms for 184, grips, STRETCH and SPLINEDIT as AutoCAD.
+- [ ] (running: C62) Small things the last reviews saw: BREAK of a closed old polyline, JOIN of a mixed selection, SPLINEDIT Add, words of radii after STRETCH, a coincidence with an elliptical arc's end.
+- [x] G50: booleans of polygons with holes that touch the outline by more than rounding: no answer that bends no side; the guide says how to move the corner first. Spirals stay as they are.
 
-To be measured in AutoCAD's window (no mouse or key is sent; the maintainer is told before):
+W1, reviewed: measured in AutoCAD's window and done so here (the red frame of a refused field and the Viewports dialog in a layout wait for their design):
 
-- [ ] Grip locks: a third lock at DYNDIVIS 2, a locked field typed again, Length against Length change, a refused Enter's text and caret.
-- [ ] Extension and Parallel with tracking under ORTHO; tracking under a one-shot snap; window or crossing by direction or by winding.
-- [ ] A click at "ALL or AUto?" (a posted one is ignored by AutoCAD); the Viewports dialog's Four, Right and Left.
+- [x] Grip locks: a third lock at DYNDIVIS 2, a locked field typed again, Length against Length change, a refused Enter's text and caret.
+- [x] Extension and Parallel with tracking under ORTHO; tracking under a one-shot snap; window or crossing by direction or by winding.
+- [x] A click at "ALL or AUto?" (a posted one is ignored by AutoCAD); the Viewports dialog's Four, Right and Left.
 
 ## OpenCAD2D.Mgd, begun on the maintainer's word of 2026-12-29
 
 A C# tool written for AutoCAD runs here after its namespaces are changed (`Autodesk.AutoCAD` to `OpenCAD2D`) and it is built for .NET 8. One DLL and one package over OpenCAD2D.Core, which stays as it is; the whole
 2D API before its first release, 3D left out. 34 bundles in seven phases, kept by the lead; its release waits for the maintainer's word.
 
-- [ ] Phase 0, the two hardest things tried first: M01 calls that wait for the user, M02 transactions, object ids and drawings open in the background.
-- [ ] Phase 1, the base: M03 generator, comparison of the names and enums, M04 Runtime and Colors, M05 and M06 Geometry.
-- [ ] Phase 2, the drawing: M07 to M15.
-- [ ] Phase 3, the application: M16 to M19.
-- [ ] Phase 4, the conversion of a tool: M20, M21.
+- [x] Phase 0: [x] M01 calls that wait for the user and NETLOAD; [x] M02 transactions, object ids and drawings open in the background; [x] gate 0: ten tools give AutoCAD 2021's drawing and transcript; [x] the join reviewed, six changes of the ground.
+- [x] Phase 1, the base: [x] M03 every enum (336), the generator, the comparison of names; [x] M05 points, vectors, matrices, planes and lists; [x] M04 Runtime and Colors, joined with the others; [x] M06 the curves of Geometry; [x] M06B what was left of Geometry.
+- [ ] Phase 2, the drawing: (in review) M07 objects, entities and the drawing, M08 curves, M09 texts, blocks and attributes; (running) M10 layers, layouts and viewports, M12 hatches, regions and images; then M11, M13 to M15.
+- [ ] Phase 3, the application: [x] M17 selection (70 of 94 commands want it); (running) M16 the other questions, UCS, commands run by a tool; then M18, M19.
+- [ ] Phase 4, the conversion of a tool: [x] M20 the converter, its engine and command line (its dialog after a design); M21.
 - [ ] Phase 5, windows and cursor: M22 to M28.
 - [ ] Phase 6, the deeper parts: M29 to M34.
 
