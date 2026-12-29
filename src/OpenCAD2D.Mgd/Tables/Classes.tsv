@@ -34,17 +34,17 @@ DxfFace	Face	AcDbFace	3DFACE	AcDbEntity	19.0	ObjectDBX Classes	0
 DxfFaceRecord	FaceRecord	AcDbFaceRecord	VERTEX	AcDbVertex	19.0	ObjectDBX Classes	0
 DxfField	Field	AcDbField	FIELD	AcDbObject	25.20	ObjectDBX Classes	1152
 DxfGeoData	-	AcDbGeoData	GEODATA	AcDbObject	27.45	ObjectDBX Classes	4095
-DxfGroup	-	AcDbGroup	GROUP	AcDbObject	19.0	ObjectDBX Classes	0
+DxfGroup	Group	AcDbGroup	GROUP	AcDbObject	19.0	ObjectDBX Classes	0
 DxfHatch	-	AcDbHatch	HATCH	AcDbEntity	20.0	ObjectDBX Classes	0
 DxfHelix	Helix	AcDbHelix	HELIX	AcDbSpline	26.0	ObjectDBX Classes	4095
 DxfLayerTable	LayerTable	AcDbLayerTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
 DxfLayerTableRecord	LayerTableRecord	AcDbLayerTableRecord	LAYER	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
-DxfLayout	-	AcDbLayout	LAYOUT	AcDbPlotSettings	22.42	ObjectDBX Classes	0
+DxfLayout	Layout	AcDbLayout	LAYOUT	AcDbPlotSettings	22.42	ObjectDBX Classes	0
 DxfLeader	-	AcDbLeader	LEADER	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfLine	Line	AcDbLine	LINE	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfLineAngularDimension2	-	AcDb2LineAngularDimension	DIMENSION	AcDbDimension	19.0	ObjectDBX Classes	0
-DxfLinetypeTable	-	AcDbLinetypeTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
-DxfLinetypeTableRecord	-	AcDbLinetypeTableRecord	LTYPE	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
+DxfLinetypeTable	LinetypeTable	AcDbLinetypeTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
+DxfLinetypeTableRecord	LinetypeTableRecord	AcDbLinetypeTableRecord	LTYPE	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
 DxfMInsertBlock	MInsertBlock	AcDbMInsertBlock	INSERT	AcDbBlockReference	19.0	ObjectDBX Classes	0
 DxfMLeader	-	AcDbMLeader	MULTILEADER	AcDbEntity	33.174	ACDB_MLEADER_CLASS	1025
 DxfMLeaderStyle	-	AcDbMLeaderStyle	MLEADERSTYLE	AcDbObject	33.174	ACDB_MLEADERSTYLE_CLASS	4095
@@ -54,7 +54,7 @@ DxfOle2Frame	-	AcDbOle2Frame	OLE2FRAME	AcDbEntity	19.0	ObjectDBX Classes	0
 DxfOrdinateDimension	-	AcDbOrdinateDimension	DIMENSION	AcDbDimension	19.0	ObjectDBX Classes	0
 DxfPdfDefinition	-	AcDbPdfDefinition	PDFDEFINITION	AcDbUnderlayDefinition	26.0	ObjectDBX Classes	1153
 DxfPdfUnderlay	-	AcDbPdfReference	PDFUNDERLAY	AcDbUnderlayReference	26.0	ObjectDBX Classes	4095
-DxfPlotSettings	-	AcDbPlotSettings	PLOTSETTINGS	AcDbObject	22.42	ObjectDBX Classes	0
+DxfPlotSettings	PlotSettings	AcDbPlotSettings	PLOTSETTINGS	AcDbObject	22.42	ObjectDBX Classes	0
 DxfPoint3AngularDimension	-	AcDb3PointAngularDimension	DIMENSION	AcDbDimension	19.0	ObjectDBX Classes	0
 DxfPolyFaceMesh	PolyFaceMesh	AcDbPolyFaceMesh	POLYLINE	AcDbEntity	19.0	ObjectDBX Classes	0
 DxfPolyFaceMeshVertex	PolyFaceMeshVertex	AcDbPolyFaceMeshVertex	VERTEX	AcDbVertex	19.0	ObjectDBX Classes	0
@@ -82,21 +82,21 @@ DxfTableStyle	-	AcDbTableStyle	TABLESTYLE	AcDbObject	25.20	ObjectDBX Classes	409
 DxfTextStyleTable	TextStyleTable	AcDbTextStyleTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
 DxfTextStyleTableRecord	TextStyleTableRecord	AcDbTextStyleTableRecord	STYLE	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
 DxfTolerance	-	AcDbFcf	TOLERANCE	AcDbEntity	19.0	ObjectDBX Classes	0
-DxfUcsTable	-	AcDbUCSTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
-DxfUcsTableRecord	-	AcDbUCSTableRecord	UCS	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
+DxfUcsTable	UcsTable	AcDbUCSTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
+DxfUcsTableRecord	UcsTableRecord	AcDbUCSTableRecord	UCS	AcDbSymbolTableRecord	19.0	ObjectDBX Classes	0
 DxfVertex	(Vertex)	AcDbVertex	-	AcDbEntity	-	-	0
 DxfVertex2d	Vertex2d	AcDb2dVertex	VERTEX	AcDbVertex	19.0	ObjectDBX Classes	0
-DxfViewTable	-	AcDbViewTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
-DxfViewTableRecord	-	AcDbViewTableRecord	VIEW	AcDbAbstractViewTableRecord	19.0	ObjectDBX Classes	0
-DxfViewport	-	AcDbViewport	VIEWPORT	AcDbEntity	19.0	ObjectDBX Classes	0
-DxfViewportTable	-	AcDbViewportTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
-DxfViewportTableRecord	-	AcDbViewportTableRecord	VPORT	AcDbAbstractViewTableRecord	19.0	ObjectDBX Classes	0
+DxfViewTable	ViewTable	AcDbViewTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
+DxfViewTableRecord	ViewTableRecord	AcDbViewTableRecord	VIEW	AcDbAbstractViewTableRecord	19.0	ObjectDBX Classes	0
+DxfViewport	Viewport	AcDbViewport	VIEWPORT	AcDbEntity	19.0	ObjectDBX Classes	0
+DxfViewportTable	ViewportTable	AcDbViewportTable	TABLE	AcDbSymbolTable	19.0	ObjectDBX Classes	0
+DxfViewportTableRecord	ViewportTableRecord	AcDbViewportTableRecord	VPORT	AcDbAbstractViewTableRecord	19.0	ObjectDBX Classes	0
 DxfWipeout	-	AcDbWipeout	WIPEOUT	AcDbRasterImage	33.174	WipeOut	2175
 DxfWipeoutVariables	-	AcDbWipeoutVariables	WIPEOUTVARIABLES	AcDbObject	25.0	WipeOut	0
 DxfXline	Xline	AcDbXline	XLINE	AcDbCurve	19.0	ObjectDBX Classes	0
 DxfXrecord	Xrecord	AcDbXrecord	XRECORD	AcDbObject	19.0	ObjectDBX Classes	0
 -	-	AcDb3dSolid	3DSOLID	AcDbEntity	19.0	ObjectDBX Classes	0
--	-	AcDbAbstractViewTableRecord	-	AcDbSymbolTableRecord	-	-	0
+-	(AbstractViewTableRecord)	AcDbAbstractViewTableRecord	-	AcDbSymbolTableRecord	-	-	0
 -	-	AcDbBody	BODY	AcDbEntity	19.0	ObjectDBX Classes	0
 -	-	AcDbDgnReference	DGNUNDERLAY	AcDbUnderlayReference	26.0	ObjectDBX Classes	1153
 -	-	AcDbDwfReference	DWFUNDERLAY	AcDbUnderlayReference	26.0	ObjectDBX Classes	1153

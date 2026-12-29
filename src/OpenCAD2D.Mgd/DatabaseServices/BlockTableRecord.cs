@@ -17,7 +17,7 @@ namespace OpenCAD2D.DatabaseServices
             {
                 // The blocks of the layouts keep their names, and no other takes one of theirs.
                 if (
-                    value.Length == 0
+                    (Home != null && value.Length == 0)
                     || IsLayout
                     || string.Equals(value, ModelSpace, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(value, PaperSpace, StringComparison.OrdinalIgnoreCase)

@@ -33,6 +33,7 @@ public enum OpenCAD2D.EditorInput.DragCursor : int
     Selection = 2
 public sealed class OpenCAD2D.EditorInput.Editor
     public OpenCAD2D.ApplicationServices.Document Document { get; }
+    public OpenCAD2D.DatabaseServices.ViewTableRecord GetCurrentView()
     public OpenCAD2D.EditorInput.PromptDoubleResult GetDouble(OpenCAD2D.EditorInput.PromptDoubleOptions options)
     public OpenCAD2D.EditorInput.PromptDoubleResult GetDouble(string message)
     public OpenCAD2D.EditorInput.PromptEntityResult GetEntity(OpenCAD2D.EditorInput.PromptEntityOptions options)
@@ -77,6 +78,7 @@ public sealed class OpenCAD2D.EditorInput.Editor
     public OpenCAD2D.EditorInput.PromptSelectionResult SelectWindowPolygon(OpenCAD2D.Geometry.Point3dCollection polygon, OpenCAD2D.EditorInput.SelectionFilter filter)
     public event OpenCAD2D.EditorInput.SelectionAddedEventHandler SelectionAdded
     public event OpenCAD2D.EditorInput.SelectionRemovedEventHandler SelectionRemoved
+    public void SetCurrentView(OpenCAD2D.DatabaseServices.ViewTableRecord value)
     public void SetImpliedSelection(OpenCAD2D.DatabaseServices.ObjectId[] selectedObjects)
     public void SetImpliedSelection(OpenCAD2D.EditorInput.SelectionSet selectionSet)
     public void WriteMessage(string message)

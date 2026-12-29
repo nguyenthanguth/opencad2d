@@ -649,13 +649,73 @@ namespace OpenCAD2D.DatabaseServices
             return erased;
         }
 
-        /// <summary>Loads a linetype of a .lin file.</summary>
+        /// <summary>
+        /// Loads a linetype of a .lin file. The file is the one there is, else the one of that name in the support folders, a
+        /// name with no extension taken as .lin. Where acad.lin or acadiso.lin is nowhere, OpenCAD2D's own linetypes are
+        /// loaded under its name: DASHED is 0.75 long from acad.lin and 19.05 from acadiso.lin, CENTER 2 and 50.8.
+        /// </summary>
         /// <param name="lineTypeName">The name, or <c>*</c> for all.</param>
         /// <param name="filename">The file.</param>
         public void LoadLineTypeFile(string lineTypeName, string filename)
         {
+            if (lineTypeName == null)
+            {
+                throw new Exception(ErrorStatus.NullObjectPointer);
+            }
+
+            if (lineTypeName.Length == 0)
+            {
+                throw new Exception(ErrorStatus.UndefinedLineType);
+            }
+
+            bool wild = lineTypeName.IndexOfAny(new[] { '*', '?' }) >= 0;
+
+            // AutoCAD 2021 loads what a wildcard names that the drawing has not, and says that a name is taken.
+            if (!wild && Drawing.LinetypeTable.Has(lineTypeName))
+            {
+                throw new Exception(ErrorStatus.DuplicateRecordName);
+            }
+
+            ArgumentNullException.ThrowIfNull(filename);
+
+            IReadOnlyList<CadLinetypeDefinition> own = null;
+
+            if (!File.Exists(filename))
+            {
+                string named = Path.HasExtension(filename) ? filename : filename + ".lin";
+                string found = CadSupportFiles.Find(_document ?? CadDocument.From(Drawing), named);
+                own = found == null ? CadLinetypeFile.StandInFor(filename, out _) : null;
+                filename = found ?? (own != null ? filename : throw new Exception(ErrorStatus.FileSystemErr));
+            }
+
+            RefuseIfOver();
+            int before = Drawing.LinetypeTable.Cast<DxfLinetypeTableRecord>().Count();
             var change = new CadEditRecord(CadEditRecordKind.TableChanged, null);
-            Write(change, () => Loading(() => Drawing.LoadLineTypeFile(lineTypeName, filename)));
+
+            try
+            {
+                Write(change, () => Loading(() =>
+                    {
+                        if (own == null)
+                        {
+                            Drawing.LoadLineTypeFile(lineTypeName, filename);
+                        }
+                        else
+                        {
+                            LoadOwn(own, lineTypeName, wild);
+                        }
+                    }));
+            }
+            catch (Exception refused) when (!wild && refused.ErrorStatus == ErrorStatus.InvalidInput)
+            {
+                throw new Exception(ErrorStatus.UndefinedLineType, refused.Message);
+            }
+
+            // Every linetype the wildcard names is one the drawing has.
+            if (wild && Drawing.LinetypeTable.Cast<DxfLinetypeTableRecord>().Count() == before)
+            {
+                throw new Exception(ErrorStatus.DuplicateRecordName);
+            }
         }
 
         /// <summary>Loads a multiline style of a .mln file.</summary>
@@ -665,6 +725,27 @@ namespace OpenCAD2D.DatabaseServices
         {
             var change = new CadEditRecord(CadEditRecordKind.TableChanged, null);
             Write(change, () => Loading(() => Drawing.LoadMlineStyleFile(mlineStyleName, fileName)));
+        }
+
+        // OpenCAD2D's own linetypes that the name asks for, those the drawing has passed over, as the library's loader does.
+        private void LoadOwn(IReadOnlyList<CadLinetypeDefinition> own, string name, bool wild)
+        {
+            List<CadLinetypeDefinition> asked = own.Where(l =>
+                    wild
+                        ? CadWildcard.IsMatch(l.Name, name, true)
+                        : string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)
+                )
+                .ToList();
+
+            if (asked.Count == 0)
+            {
+                throw new Exception(ErrorStatus.UndefinedLineType);
+            }
+
+            foreach (CadLinetypeDefinition linetype in asked.Where(l => !Drawing.LinetypeTable.Has(l.Name)))
+            {
+                CadLinetypes.Add(Drawing, linetype);
+            }
         }
 
         private static void Loading(Action load)
