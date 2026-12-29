@@ -1246,7 +1246,7 @@ namespace OpenCAD2D.Plugins
             Alias = alias;
             Description = description;
             Body = body;
-            Command = new CadCommand(name, c => plugin.Run(this, c), usesSelection);
+            Command = new CadCommand(name, c => plugin.Run(this, c), usesSelection) { AsksForCode = true };
         }
 
         /// <summary>Gets the plugin.</summary>

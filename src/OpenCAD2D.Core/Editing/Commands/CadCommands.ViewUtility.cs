@@ -42,13 +42,15 @@ namespace OpenCAD2D
 
         /// <summary>
         /// VPORTS: the Viewports dialog over the tiled viewports of model space, its changes one undo step; in a layout the
-        /// prompts of MVIEW, as AutoCAD's. With no window it asks the prompts of -VPORTS, as the console does.
+        /// dialog's one page, then "Specify first corner or [Fit] &lt;Fit&gt;:" and the viewports picked made there, one undo
+        /// step, as AutoCAD 2021's. With no window it asks the prompts of -VPORTS, as the console does, in a layout MVIEW's,
+        /// which a script, AutoLISP and a program get in a layout with a window too.
         /// </summary>
         private static IEnumerable<CadPrompt> Vports(CadCommandContext c)
         {
             if (!c.Document.CurrentSpace.IsModel)
             {
-                foreach (CadPrompt prompt in MView(c))
+                foreach (CadPrompt prompt in OnThePaper(c, VportsOnPaper(c)))
                 {
                     yield return prompt;
                 }
@@ -75,6 +77,98 @@ namespace OpenCAD2D
             {
                 c.Write("Regenerating model.");
             }
+        }
+
+        private static IEnumerable<CadPrompt> VportsOnPaper(CadCommandContext c)
+        {
+            var picked = new CadLayoutViewports(c.Document.TiledViewports);
+
+            // A script or a program (a command nested in a tool's is one) answers prompts, and no dialog waits for it.
+            if (!c.Session.AtTheScreen || c.Session.IsNested || !c.Session.Request("VPORTS", c.Document, picked))
+            {
+                foreach (CadPrompt prompt in MViewOnPaper(c))
+                {
+                    yield return prompt;
+                }
+
+                yield break;
+            }
+
+            if (picked.Pieces == null)
+            {
+                yield break;
+            }
+
+            var area = new Ref<DisplayBox> { Value = DisplayBox.Empty };
+
+            foreach (CadPrompt prompt in AskMViewArea(c, area))
+            {
+                yield return prompt;
+            }
+
+            if (area.Value.IsEmpty)
+            {
+                yield break;
+            }
+
+            // The current one is made last, so that it is the newest viewport, as MVIEW 2, 3 and 4 make theirs.
+            var specs = new List<MViewSpec>(picked.Pieces.Count);
+
+            for (int i = 1; i <= picked.Pieces.Count; i++)
+            {
+                int at = i % picked.Pieces.Count;
+                MViewSpec spec = SpecOf(c, area.Value, picked.Pieces[at], picked.Spacing, picked.Views[at]);
+
+                if (
+                    picked.Spacing > 0.0
+                    && Math.Min(spec.Frame.Width, spec.Frame.Height) <= c.Session.Tolerance.EqualPoint
+                )
+                {
+                    c.Write("*Invalid* The spacing leaves no room for the viewports.");
+                    yield break;
+                }
+
+                specs.Add(spec);
+            }
+
+            CreateMViewViewports(c, specs);
+        }
+
+        // A viewport of a share of an area, the spacing between it and its neighbours, the area's edges kept: viewports of equal
+        // shares are equally wide. A named view is shown whole, with its target and twist; any other name shows the model's
+        // extents, as a new viewport does.
+        private static MViewSpec SpecOf(
+            CadCommandContext c,
+            DisplayBox area,
+            DisplayBox share,
+            double spacing,
+            string name
+        )
+        {
+            double width = area.Width + spacing;
+            double height = area.Height + spacing;
+            var frame = new DisplayBox(
+                area.MinX + share.MinX * width,
+                area.MinY + share.MinY * height,
+                area.MinX + share.MaxX * width - spacing,
+                area.MinY + share.MaxY * height - spacing
+            );
+
+            foreach (DxfViewTableRecord view in c.Database.ViewTable)
+            {
+                if (
+                    !view.IsPaperspaceView
+                    && string.Equals(view.Name, name, StringComparison.OrdinalIgnoreCase)
+                    && view.Height > 0.0
+                    && frame.Width > 0.0
+                )
+                {
+                    double tall = Math.Max(view.Height, view.Width * frame.Height / frame.Width);
+                    return new MViewSpec(frame, view.CenterPoint, tall, view);
+                }
+            }
+
+            return new MViewSpec(frame);
         }
 
         /// <summary>

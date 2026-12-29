@@ -138,6 +138,19 @@ namespace OpenCAD2D
         internal bool IsViewOrState { get; set; }
 
         /// <summary>
+        /// Gets whether the record is of a layer told to be as it is already, ON of one that is on, its own colour or linetype
+        /// given again: AutoCAD 2021's DBMOD stays 0 after it, and the drawing is not modified by it. Plot of a plotted layer is
+        /// not one: AutoCAD reads 1 after it.
+        /// </summary>
+        internal bool ChangesNothing =>
+            Kind == CadEditRecordKind.TableChanged
+            && IsLayerLook
+            && !IsViewOrState
+            && !AddsLayer
+            && string.Equals(OldValue, NewValue, StringComparison.Ordinal)
+            && !Property.StartsWith("Plot ", StringComparison.Ordinal);
+
+        /// <summary>
         /// Gets or sets whether a <see cref="CadEditRecordKind.TableChanged"/> record is of a dictionary no drawn thing reads:
         /// a group made, changed or taken apart (GROUP, UNGROUP, GROUPEDIT, the Group Manager) or a data link made, edited,
         /// renamed, deleted or written back. Nothing drawn changes, so no display list, pick index or builder is dropped,
@@ -314,7 +327,7 @@ namespace OpenCAD2D
         /// </summary>
         internal bool IsEmpty { get; }
 
-        /// <summary>Gets whether every record of the step is an in-memory variable change that leaves the drawing unmodified, or the step is one of no edits (<see cref="IsEmpty"/>).</summary>
+        /// <summary>Gets whether every record of the step is an in-memory variable change or a layer told to be as it is, which leave the drawing unmodified, or the step is one of no edits (<see cref="IsEmpty"/>).</summary>
         internal bool IsInMemoryOnly { get; }
 
         private static bool AllInMemory(IReadOnlyList<CadEditRecord> records)
@@ -326,7 +339,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < records.Count; i++)
             {
-                if (!records[i].InMemory || records[i].MarksModified)
+                if ((!records[i].InMemory || records[i].MarksModified) && !records[i].ChangesNothing)
                 {
                     return false;
                 }

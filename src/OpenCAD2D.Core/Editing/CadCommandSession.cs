@@ -2678,9 +2678,14 @@ namespace OpenCAD2D
         /// asks this. The one command a routine starts after <c>(initdia)</c> is the way back: it asks the dialog as FILEDIA says,
         /// as a command typed at the prompt does.
         /// </summary>
-        public bool FileDialogs =>
-            FileDialogsOn
-            && (_initDialogsRunning || (!RunsForLisp && !_lispFeeding && !_scriptFeeding && !_programFeeding));
+        public bool FileDialogs => FileDialogsOn && AtTheScreen;
+
+        /// <summary>
+        /// Gets whether the command running may show a dialog: it is the user's own at the screen, run by no routine of
+        /// AutoLISP, script or program, or it is the one a routine starts after <c>(initdia)</c>.
+        /// </summary>
+        internal bool AtTheScreen =>
+            _initDialogsRunning || (!RunsForLisp && !_lispFeeding && !_scriptFeeding && !_programFeeding);
 
         /// <summary>Gets or sets PDFIMPORTIMAGEPATH, where PDFIMPORT writes the pictures of a page: beside the drawing where it names no drive.</summary>
         internal string PdfImageFolder { get; set; } = "PDF Images";

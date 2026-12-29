@@ -109,7 +109,7 @@ namespace OpenCAD2D.Runtime
                 "27.1.0.0",
                 1152,
                 "AcDbObject",
-                null
+                typeof(DataLink)
             );
             Add(
                 "AcDbDictionary",
@@ -271,7 +271,7 @@ namespace OpenCAD2D.Runtime
                 "25.20.0.0",
                 4095,
                 "AcDbObject",
-                null
+                typeof(TableStyle)
             );
             Add(
                 "AcDbUnderlayDefinition",
@@ -1036,7 +1036,7 @@ namespace OpenCAD2D.Runtime
                 "25.20.0.0",
                 1025,
                 "AcDbBlockReference",
-                null
+                typeof(Table)
             );
             Add(
                 "AcDbViewTableRecord",

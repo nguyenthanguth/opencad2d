@@ -733,7 +733,7 @@ step a change.
 
 **DRAWINGS and the canvas.** `AddDrawingsButton` puts an icon button first in the header of the list;
 `AddDrawingsMenu` adds items after a separator at the end of a file row's right-click menu, given the row's path, its
-document where it is open and the rows selected; `AddCanvasMenu` adds items to the canvas's menu for the objects
+document where it is open and the rows selected, the row of the menu among them (where it is not, as on a file tab while the list is closed, the row's own path alone); `AddCanvasMenu` adds items to the canvas's menu for the objects
 selected, after the extensions' and before the presenter's own. [`CadPluginMenuItem`](xref:OpenCAD2D.Plugins.CadPluginMenuItem)
 makes an item, a grey or ticked one, a submenu and a separator.
 
@@ -807,6 +807,14 @@ private void MakeTab()
 - Two tools may share a tab by its `Id` (`FindTab`). Unloading a tool takes away what it added and leaves what the other did.
 - What is not there, or is otherwise, is in `Differences/UI.md` and `Differences/Ribbon.md` of the library.
 
+
+## Dialogs, menus and the status bar of a tool written for AutoCAD
+
+A tool of OpenCAD2D.Mgd shows the app's own windows by AutoCAD's names: `ColorDialog`, `LinetypeDialog`, `LineWeightDialog`,
+`OpenFileDialog` and `SaveFileDialog`; `TaskDialog` is Windows' own. `ContextMenuExtension` adds items above Options in the right-click
+menu, for nothing selected or for a class of object, and `StatusBar.Panes` and `TrayItems` put panes and icons on the status bar. All
+of it goes when the tool is unloaded. With no window, or while a program drives the app, a dialog is refused in words. A pane with no
+greatest width stops at 300 pixels, and a text too long for its pane ends in dots.
 ## The editor: the view, selection and variables
 
 A command, a ribbon callback and a plugin test reach the drawing's [`CadEditor`](xref:OpenCAD2D.CadEditor) the way an AutoCAD

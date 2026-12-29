@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
@@ -61,6 +62,34 @@ namespace OpenCAD2D
         /// a text); null where the variable still has its value.
         /// </summary>
         internal static Action<CadCommandSession, string, bool, object> VariableTold { get; set; }
+
+        /// <summary>
+        /// Gets or sets what gives the items the tools add to the right-click menu, for a drawing and the handles of what is
+        /// selected in it, none for the menu of nothing selected. One for the process, set by the library of the tools.
+        /// </summary>
+        internal static Func<
+            CadDocument,
+            IReadOnlyList<string>,
+            IReadOnlyList<CadToolMenuItem>
+        > CanvasMenu { get; set; }
+
+        /// <summary>Gets or sets what gives the panes and tray items of the tools, in their order. Set by the library of the tools.</summary>
+        internal static Func<IReadOnlyList<CadStatusItem>> StatusItems { get; set; }
+
+        /// <summary>Gets or sets what the window does once the tools' panes or tray items change; null where there is no window.</summary>
+        internal static Action StatusChanged { get; set; }
+
+        /// <summary>Gets or sets what shows a bubble above a tray item; false where it could not be shown. Null where there is no window.</summary>
+        internal static Func<CadStatusBubble, bool> ShowBubble { get; set; }
+
+        /// <summary>Gets or sets what closes the bubbles of a tray item's own object, or every bubble for null.</summary>
+        internal static Action<object> CloseBubbles { get; set; }
+
+        /// <summary>Gets or sets what gives the screen point of the status bar's top left corner.</summary>
+        internal static Func<(int X, int Y)> StatusOrigin { get; set; }
+
+        /// <summary>Gets or sets what is told of a double click in a drawing, with the point of model or paper space.</summary>
+        internal static Action<CadDocument, GeoPoint2> DoubleClicked { get; set; }
 
         /// <summary>
         /// Gets or sets the ribbon the tools of the tools' library make, which the window draws; one for the process, set by

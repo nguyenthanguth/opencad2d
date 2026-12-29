@@ -1,9 +1,21 @@
 public sealed class OpenCAD2D.Windows.ColorDialog
+    public OpenCAD2D.Colors.Color Color { get; set; }
+    public ColorDialog()
+    public bool IncludeByBlockByLayer { get; set; }
+    public void SetDialogTabs(OpenCAD2D.Windows.ColorDialog.ColorTabs value)
+    public System.Windows.Forms.DialogResult ShowDialog()
+    public System.Nullable<bool> ShowModal()
 [Flags]
 public enum OpenCAD2D.Windows.ColorDialog.ColorTabs : int
     ACITab = 1
     TrueColorTab = 2
     ColorBookTab = 4
+public class OpenCAD2D.Windows.ContextMenuExtension : OpenCAD2D.Windows.Menu, System.IDisposable
+    public ContextMenuExtension()
+    protected virtual void Dispose(bool A_0)
+    public void Dispose()
+    public event System.EventHandler Popup
+    public string Title { get; set; }
 public enum OpenCAD2D.Windows.DefaultPane : int
     ModeMacro = 0
     CursorCoordinates = 1
@@ -42,7 +54,52 @@ public enum OpenCAD2D.Windows.IconType : int
     Information = 1
     Critical = 2
     Warning = 3
+public sealed class OpenCAD2D.Windows.LineWeightDialog
+    public bool IncludeByBlockByLayer { get; set; }
+    public OpenCAD2D.DatabaseServices.LineWeight LineWeight { get; set; }
+    public LineWeightDialog()
+    public System.Windows.Forms.DialogResult ShowDialog()
+    public System.Nullable<bool> ShowModal()
+public sealed class OpenCAD2D.Windows.LinetypeDialog
+    public bool IncludeByBlockByLayer { get; set; }
+    public OpenCAD2D.DatabaseServices.ObjectId Linetype { get; set; }
+    public LinetypeDialog()
+    public System.Windows.Forms.DialogResult ShowDialog()
+    public System.Nullable<bool> ShowModal()
+public abstract class OpenCAD2D.Windows.Menu
+    protected Menu()
+    public virtual OpenCAD2D.Windows.MenuItemCollection MenuItems { get; }
+public class OpenCAD2D.Windows.MenuItem : OpenCAD2D.Windows.Menu, OpenCAD2D.Runtime.IMenuItem
+    public virtual bool Checked { get; set; }
+    public virtual event System.EventHandler Click
+    public virtual bool Enabled { get; set; }
+    public virtual System.Drawing.Icon Icon { get; set; }
+    public MenuItem(string value)
+    public MenuItem(string value, System.Drawing.Icon icon)
+    public virtual string Text { get; set; }
+    public virtual bool Visible { get; set; }
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.Windows.MenuItemCollection : System.Collections.Generic.IEnumerable<OpenCAD2D.Runtime.IMenuItem>, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList
+    public int Add(OpenCAD2D.Windows.MenuItem value)
+    public void Clear()
+    public bool Contains(OpenCAD2D.Windows.MenuItem value)
+    public void CopyTo(OpenCAD2D.Windows.MenuItem[] array, int index)
+    public int Count { get; }
+    public System.Collections.Generic.IEnumerator<OpenCAD2D.Runtime.IMenuItem> GetEnumerator()
+    public int IndexOf(OpenCAD2D.Windows.MenuItem value)
+    public void Insert(int index, OpenCAD2D.Windows.MenuItem value)
+    public bool IsFixedSize { get; }
+    public bool IsReadOnly { get; }
+    public OpenCAD2D.Windows.MenuItem this[int index] { get; set; }
+    public MenuItemCollection(OpenCAD2D.Windows.Menu owner)
+    public void Remove(OpenCAD2D.Windows.MenuItem value)
+    public void RemoveAt(int index)
 public sealed class OpenCAD2D.Windows.OpenFileDialog
+    public string Filename { get; }
+    public string[] GetFilenames()
+    public OpenFileDialog(string title, string defaultName, string extension, string dialogName, OpenCAD2D.Windows.OpenFileDialog.OpenFileDialogFlags flags)
+    public System.Windows.Forms.DialogResult ShowDialog()
+    public System.Nullable<bool> ShowModal()
 [Flags]
 public enum OpenCAD2D.Windows.OpenFileDialog.OpenFileDialogFlags : int
     AllowAnyExtension = 4
@@ -73,6 +130,27 @@ public enum OpenCAD2D.Windows.PaletteSetStyles : int
 public enum OpenCAD2D.Windows.PaletteSetTitleBarLocation : int
     Left = 0
     Right = 1
+public sealed class OpenCAD2D.Windows.Pane : OpenCAD2D.Windows.StatusBarItem, System.IDisposable
+    public int MaximumWidth { get; set; }
+    public int MinimumWidth { get; set; }
+    public Pane()
+    public OpenCAD2D.Windows.PaneStyles Style { get; set; }
+    public string Text { get; set; }
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.Windows.PaneCollection : System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList
+    public int Add(OpenCAD2D.Windows.Pane value)
+    public void Clear()
+    public bool Contains(OpenCAD2D.Windows.Pane value)
+    public void CopyTo(OpenCAD2D.Windows.Pane[] array, int index)
+    public int Count { get; }
+    public System.Collections.IEnumerator GetEnumerator()
+    public int IndexOf(OpenCAD2D.Windows.Pane value)
+    public void Insert(int index, OpenCAD2D.Windows.Pane value)
+    public bool IsFixedSize { get; }
+    public bool IsReadOnly { get; }
+    public OpenCAD2D.Windows.Pane this[int index] { get; set; }
+    public void Remove(OpenCAD2D.Windows.Pane value)
+    public void RemoveAt(int index)
 [Flags]
 public enum OpenCAD2D.Windows.PaneStyles : int
     NoBorders = 1
@@ -82,6 +160,10 @@ public enum OpenCAD2D.Windows.PaneStyles : int
     Command = 16
     PopUp = 32
 public sealed class OpenCAD2D.Windows.SaveFileDialog
+    public string Filename { get; }
+    public SaveFileDialog(string title, string defaultName, string extension, string dialogName, OpenCAD2D.Windows.SaveFileDialog.SaveFileDialogFlags flags)
+    public System.Windows.Forms.DialogResult ShowDialog()
+    public System.Nullable<bool> ShowModal()
 [Flags]
 public enum OpenCAD2D.Windows.SaveFileDialog.SaveFileDialogFlags : int
     AllowAnyExtension = 4
@@ -96,6 +178,42 @@ public enum OpenCAD2D.Windows.StateEventIndex : int
     Hide = 0
     Show = 1
     ThemeChange = 4
+public sealed class OpenCAD2D.Windows.StatusBar
+    public void CloseBubbleWindows()
+    public OpenCAD2D.Windows.PaneCollection Panes { get; }
+    public OpenCAD2D.Windows.TrayItemCollection TrayItems { get; }
+    public void Update()
+public class OpenCAD2D.Windows.StatusBarItem : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
+    public event System.EventHandler Deleted
+    protected virtual void Dispose(bool A_0)
+    public bool Enabled { get; set; }
+    public System.Drawing.Icon Icon { get; set; }
+    public event OpenCAD2D.Windows.StatusBarMouseDownEventHandler MouseDown
+    public System.Drawing.Point PointToClient(System.Drawing.Point p)
+    public System.Drawing.Point PointToScreen(System.Drawing.Point p)
+    protected StatusBarItem()
+    public string ToolTipText { get; set; }
+    public bool Visible { get; set; }
+public sealed class OpenCAD2D.Windows.StatusBarMouseDownEventArgs : System.EventArgs
+    public System.Windows.Forms.MouseButtons Button { get; }
+    public bool DoubleClick { get; }
+    public int X { get; }
+    public int Y { get; }
+public delegate OpenCAD2D.Windows.StatusBarMouseDownEventHandler
+    void Invoke(object sender, OpenCAD2D.Windows.StatusBarMouseDownEventArgs e)
+public sealed class OpenCAD2D.Windows.TrayItem : OpenCAD2D.Windows.StatusBarItem, System.IDisposable
+    public void CloseBubbleWindows()
+    public void ShowBubbleWindow(OpenCAD2D.Windows.TrayItemBubbleWindow bubble)
+    public TrayItem()
+public sealed class OpenCAD2D.Windows.TrayItemBubbleWindow : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable
+    public event OpenCAD2D.Windows.TrayItemBubbleWindowClosedEventHandler Closed
+    public string HyperLink { get; set; }
+    public string HyperText { get; set; }
+    public OpenCAD2D.Windows.IconType IconType { get; set; }
+    public string Text { get; set; }
+    public string Text2 { get; set; }
+    public string Title { get; set; }
+    public TrayItemBubbleWindow()
 public enum OpenCAD2D.Windows.TrayItemBubbleWindowCloseReason : int
     FailedToCreate = 0
     NoIcons = 1
@@ -104,6 +222,25 @@ public enum OpenCAD2D.Windows.TrayItemBubbleWindowCloseReason : int
     TimedOut = 4
     HyperlinkClicked = 5
     DocumentDeactivated = 7
+public sealed class OpenCAD2D.Windows.TrayItemBubbleWindowClosedEventArgs : System.EventArgs
+    public OpenCAD2D.Windows.TrayItemBubbleWindowCloseReason CloseReason { get; }
+public delegate OpenCAD2D.Windows.TrayItemBubbleWindowClosedEventHandler
+    void Invoke(object sender, OpenCAD2D.Windows.TrayItemBubbleWindowClosedEventArgs e)
+[DefaultMember("Item")]
+public sealed class OpenCAD2D.Windows.TrayItemCollection : System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList
+    public int Add(OpenCAD2D.Windows.TrayItem value)
+    public void Clear()
+    public bool Contains(OpenCAD2D.Windows.TrayItem value)
+    public void CopyTo(OpenCAD2D.Windows.TrayItem[] array, int index)
+    public int Count { get; }
+    public System.Collections.IEnumerator GetEnumerator()
+    public int IndexOf(OpenCAD2D.Windows.TrayItem value)
+    public void Insert(int index, OpenCAD2D.Windows.TrayItem value)
+    public bool IsFixedSize { get; }
+    public bool IsReadOnly { get; }
+    public OpenCAD2D.Windows.TrayItem this[int index] { get; set; }
+    public void Remove(OpenCAD2D.Windows.TrayItem value)
+    public void RemoveAt(int index)
 public class OpenCAD2D.Windows.Window : OpenCAD2D.Runtime.DisposableWrapper, System.IDisposable, System.Windows.Interop.IWin32Window
     public void Close()
     public virtual System.Windows.Point DeviceIndependentLocation { get; set; }

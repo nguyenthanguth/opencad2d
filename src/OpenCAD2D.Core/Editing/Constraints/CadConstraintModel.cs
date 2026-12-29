@@ -359,6 +359,12 @@ namespace OpenCAD2D
         internal HashSet<string> ArcSegments { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
+        /// The objects of a group in the world's XY plane that no longer lie in it, as a line moved to z = 5, read only
+        /// where an edit is followed: AutoCAD 2021 takes their constraints off, as when they are erased.
+        /// </summary>
+        internal HashSet<string> LeftPlane { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
         /// Why the constraints of the space cannot be edited: it holds a kind of constraint or of object the presenter does not
         /// work out, which writing the set again would lose; null where it can.
         /// </summary>

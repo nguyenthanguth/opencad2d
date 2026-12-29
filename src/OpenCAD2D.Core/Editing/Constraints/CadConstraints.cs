@@ -1353,6 +1353,16 @@ namespace OpenCAD2D
                 return 0;
             }
 
+            // An object the edit took out of the plane of its constraints loses them as one erased does: AutoCAD 2021 keeps
+            // none of a line moved to z = 5, nor gives them back where it is moved down again.
+            if (work.Set.LeftPlane.Any(edited.Contains))
+            {
+                erased = new SortedSet<string>(
+                    erased.Concat(work.Set.LeftPlane.Where(edited.Contains)),
+                    StringComparer.OrdinalIgnoreCase
+                );
+            }
+
             // An object the presenter does not work out, which the edit did not reshape, was one already (a polyline with arcs
             // AutoCAD 2021 constrained): the network stays as it was read, where writing it again would lose what it holds. An
             // object of it erased is still followed below.

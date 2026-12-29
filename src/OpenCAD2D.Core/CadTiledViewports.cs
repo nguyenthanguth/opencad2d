@@ -1325,4 +1325,25 @@ namespace OpenCAD2D
 
         private static List<double[]> Rows(params double[][] rows) => new List<double[]>(rows);
     }
+
+    /// <summary>
+    /// What VPORTS asks a window for in a layout, AutoCAD's Viewports dialog of one page: the window fills in the configuration
+    /// picked, and the command then asks where its viewports go.
+    /// </summary>
+    internal sealed class CadLayoutViewports
+    {
+        internal CadLayoutViewports(CadTiledViewports tiles) => Tiles = tiles;
+
+        /// <summary>Gets the tiles of model space, *Active Model Configuration*.</summary>
+        internal CadTiledViewports Tiles { get; }
+
+        /// <summary>Gets or sets the viewports picked, as shares of the area they are made in, the one to be current first; null where the dialog was cancelled.</summary>
+        internal IReadOnlyList<DisplayBox> Pieces { get; set; }
+
+        /// <summary>Gets or sets the view of each of <see cref="Pieces"/>: a named view of the drawing, else what a new viewport shows.</summary>
+        internal IReadOnlyList<string> Views { get; set; }
+
+        /// <summary>Gets or sets the room between two viewports side by side, in the units of the paper.</summary>
+        internal double Spacing { get; set; }
+    }
 }

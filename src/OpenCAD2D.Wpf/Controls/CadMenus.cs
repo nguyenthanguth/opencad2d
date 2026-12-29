@@ -150,6 +150,26 @@ namespace OpenCAD2D.Wpf
                     );
                     header = row;
                 }
+                else if (item.Picture != null)
+                {
+                    var row = new StackPanel { Orientation = Orientation.Horizontal };
+                    row.Children.Add(
+                        new Image
+                        {
+                            Source = Pictured(item.Picture),
+                            Width = 16,
+                            Height = 16,
+                            Margin = new Thickness(0, 0, 8, 0),
+                            Opacity = item.IsEnabled ? 1.0 : 0.45,
+                        }
+                    );
+                    row.Children.Add(
+                        item.AccessKey == '\0'
+                            ? new TextBlock { Text = item.Header, VerticalAlignment = VerticalAlignment.Center }
+                            : Words(item)
+                    );
+                    header = row;
+                }
                 else if (item.Icon != null)
                 {
                     // The icon in its own room of 16 before the words, light on the dark menu, dim where the item is off.
@@ -200,6 +220,18 @@ namespace OpenCAD2D.Wpf
                 Fill(menuItem, item.Items);
                 menu.Items.Add(menuItem);
             }
+        }
+
+        /// <summary>A PNG as a picture that may be drawn on any thread.</summary>
+        internal static ImageSource Pictured(byte[] png)
+        {
+            var picture = new System.Windows.Media.Imaging.BitmapImage();
+            picture.BeginInit();
+            picture.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            picture.StreamSource = new System.IO.MemoryStream(png);
+            picture.EndInit();
+            picture.Freeze();
+            return picture;
         }
 
         private static Brush Frozen(byte r, byte g, byte b)

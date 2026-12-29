@@ -6468,10 +6468,16 @@ namespace OpenCAD2D.Wpf
             // The typeface matched is not disposed: SkiaSharp may hand back the one the canvas keeps for that family.
             return !string.IsNullOrWhiteSpace(family)
                 && (
-                    SKFontManager.Default.MatchFamily(family.Trim()) != null
+                    Match(family.Trim()) != null
                     || FromFamilyFiles.TryGetValue(DrawnFace(family.Trim(), "Arial", false, false), out _)
                 );
         }
+
+        // The font manager's typeface of a family, none for one the tests hide.
+        private static SKTypeface Match(string family, SKFontStyle style = null) =>
+            CadTrueTypeFonts.Unlisted?.Invoke(family) == true ? null
+            : style == null ? SKFontManager.Default.MatchFamily(family)
+            : SKFontManager.Default.MatchFamily(family, style);
 
         /// <summary>
         /// Gets the family the font manager gives a name, as it names it: <c>Malgun Gothic</c> for the localized <c>맑은 고딕</c>;
@@ -6482,9 +6488,7 @@ namespace OpenCAD2D.Wpf
         internal static string MatchedFamily(string family)
         {
             // The typeface matched is not disposed, for the reason HasFamily gives.
-            return string.IsNullOrWhiteSpace(family)
-                ? null
-                : SKFontManager.Default.MatchFamily(family.Trim())?.FamilyName;
+            return string.IsNullOrWhiteSpace(family) ? null : Match(family.Trim())?.FamilyName;
         }
 
         /// <summary>
@@ -6740,9 +6744,7 @@ namespace OpenCAD2D.Wpf
             );
 
             SKTypeface FallbackFace() =>
-                SKFontManager.Default.MatchFamily(fallbackFamily, style)
-                ?? SKTypeface.FromFamilyName(fallbackFamily)
-                ?? SKTypeface.Default;
+                Match(fallbackFamily, style) ?? SKTypeface.FromFamilyName(fallbackFamily) ?? SKTypeface.Default;
 
             string trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
             string extension = CadTrueTypeFonts.SafeExtension(trimmed);
@@ -6763,7 +6765,7 @@ namespace OpenCAD2D.Wpf
                     // that asks for no bold, is drawn as it is, not as its family's regular face.
                     if ((bold && !fromFile.IsBold) || (italic && !fromFile.IsItalic))
                     {
-                        SKTypeface styled = SKFontManager.Default.MatchFamily(fromFile.FamilyName, style);
+                        SKTypeface styled = Match(fromFile.FamilyName, style);
 
                         if (styled != null)
                         {
@@ -6776,13 +6778,11 @@ namespace OpenCAD2D.Wpf
                 }
 
                 string stem = CadTrueTypeFonts.SafeFileNameWithoutExtension(trimmed);
-                SKTypeface matched = string.IsNullOrEmpty(stem) ? null : SKFontManager.Default.MatchFamily(stem, style);
+                SKTypeface matched = string.IsNullOrEmpty(stem) ? null : Match(stem, style);
                 return matched ?? FallbackFace();
             }
 
-            return SKFontManager.Default.MatchFamily(trimmed, style)
-                ?? FaceOfFamilyFile(trimmed, bold, italic, style)
-                ?? FallbackFace();
+            return Match(trimmed, style) ?? FaceOfFamilyFile(trimmed, bold, italic, style) ?? FallbackFace();
         }
 
         /// <summary>
@@ -6802,7 +6802,7 @@ namespace OpenCAD2D.Wpf
 
             if ((bold && !face.IsBold) || (italic && !face.IsItalic))
             {
-                SKTypeface styled = SKFontManager.Default.MatchFamily(face.FamilyName, style);
+                SKTypeface styled = Match(face.FamilyName, style);
 
                 if (styled != null)
                 {
@@ -6845,7 +6845,7 @@ namespace OpenCAD2D.Wpf
 
             if (!_faces.TryGetValue(key, out SKTypeface face))
             {
-                face = SKFontManager.Default.MatchFamily(
+                face = Match(
                     regular.FamilyName,
                     new SKFontStyle(
                         bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,

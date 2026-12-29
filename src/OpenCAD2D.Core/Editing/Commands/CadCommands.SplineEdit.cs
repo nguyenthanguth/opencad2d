@@ -1379,7 +1379,7 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            CadGrips.MoveControlVertex(moved, moving, target, moveTolerance);
+                            moved.SetControlPointAt(moving, target);
                         }
                     });
                 }

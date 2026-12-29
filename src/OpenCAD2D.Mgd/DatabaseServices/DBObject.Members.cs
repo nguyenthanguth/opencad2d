@@ -464,7 +464,7 @@ namespace OpenCAD2D.DatabaseServices
         internal void BeforeClose() => Closing();
 
         // An object just appended counts as changed.
-        internal void Appended() => _modified = true;
+        internal virtual void Appended() => _modified = true;
 
         // Forgets what an open changed, as it ends.
         private void Settle()
