@@ -4,6 +4,26 @@ Older versions, from 4.0.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+**CHANGED.** SPLINEDIT Edit vertex Add on a spline that is not periodic puts the picked point in as a control point, with a
+knot at its place, as AutoCAD 2021 does; it put in a knot and kept the curve. Next and Previous stop at the ends.
+
+**CHANGED.** BREAK of a closed POLYLINE drawn as one leaves two pieces, cut at its first vertex too, as AutoCAD 2021 does; it
+left one.
+
+**CHANGED.** JOIN asks "Convert to circle?" where the arcs come round to the start of the first one, as AutoCAD 2021 does:
+an arc from 1 to 2 radians with one from 0 to 1 picked after it is a circle. Of objects picked at once it asks only where all
+are arcs of one circle.
+
+**FIXED.** JOIN, PEDIT Join and PEDIT Multiple Join keep and drop the ties of dimensions as AutoCAD 2021 does in most
+cases; some of lines and arcs picked together, and of polylines left drawn as one (PLINETYPE 0), still differ.
+
+**NEW.** The start and end of an elliptical arc take geometric constraints.
+
+**FIXED.** Level words of a radius or a diameter after STRETCH bend their leader where AutoCAD 2021 bends it.
+
+**FIXED.** A radius of 0 typed at a circle's grip ends the command and leaves the circle, as in AutoCAD 2021; a click on
+nothing after an object snap override is refused at a distance or an angle prompt as at a point prompt.
+
 **NEW.** `OpenCAD2D.Converter`, a command line that makes a copy of a C# tool written for AutoCAD (a solution, a project,
 a folder or a `.cs` file) that builds for OpenCAD2D: the namespaces, the references and the project files are changed in
 the copy, old-style projects become SDK-style ones for net8.0-windows, the build steps of the tool are taken out, and the copy is
@@ -115,7 +135,12 @@ AutoCAD's words (`eInvalidInput`), `RXObject` and `RXClass` with the class dicti
 classes has their commands alone; a LISP function is not called yet), and `Converter`, which writes 15.5 in architectural
 units as `1'-3 1/2"`. `Colors` has `Color`, `EntityColor`, `Transparency`, their lists and `ColorConverter`; entities,
 layers and `Database.Cecolor` and `Cetransparency` take them as AutoCAD 2021 does, and a colour read from a drawing keeps
-the name of its colour book (there are no colour books to choose from). More is to come; the files of
+the name of its colour book (there are no colour books to choose from). `Application` shows a tool's forms and WPF
+windows (where a program drives the app, or there is no window, it says so), reads and sets the system variables in the
+types AutoCAD 2021 gives (`LUPREC` a `short`, `MATCHMODE` an `int`), and raises its events; `DocumentCollection` opens,
+makes, shows and closes drawings, `Document` has the command, LISP and close events, and a tool keeps its settings in
+`%AppData%\OpenCAD2D\ToolSettings.json`. In `SystemVariableChanging` the tool reads the value the variable had, and
+`Application.Quit` waits until the command has ended. More is to come; the files of
 `src/OpenCAD2D.Mgd/Differences` list what is not there.
 **FIXED.** Arc length dimensions whose ends stand at different distances from the centre (after STRETCH or a grip) turn
 their words with the bisector of the ends, and count the third and two thirds of their arc point by where the extension

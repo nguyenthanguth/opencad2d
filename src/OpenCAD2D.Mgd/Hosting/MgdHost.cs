@@ -13,6 +13,9 @@ namespace OpenCAD2D.Hosting
         {
             CadCommandReader.Add(new MgdCommandReader());
             CadCodeHost.DocumentClosed = DatabaseServices.Database.LetGo;
+            CadCodeHost.DocumentClosing = ApplicationServices.Core.Application.DocumentManager.MayClose;
+            CadCodeHost.Quitting = ApplicationServices.Core.Application.Quitting;
+            CadCodeHost.PluginEnded = ApplicationServices.EventList.Forget;
         }
     }
 }

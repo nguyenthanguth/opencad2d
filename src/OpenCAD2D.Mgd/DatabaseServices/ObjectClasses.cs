@@ -44,6 +44,12 @@ namespace OpenCAD2D.DatabaseServices
         // definition is a DBText), else what every entity or every object has.
         internal static DBObject Wrap(Database database, ulong handle, DxfDBObject found)
         {
+            // What the library has no type for is told by its DXF name.
+            if (found is DxfUnknownEntity { DxfName: "REGION" })
+            {
+                return new Region(database, handle);
+            }
+
             for (Type type = found.GetType(); type != typeof(object); type = type.BaseType)
             {
                 if (ByType.TryGetValue(type, out ObjectClass line) && line.Make != null)

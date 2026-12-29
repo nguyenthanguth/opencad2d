@@ -244,6 +244,9 @@ namespace OpenCAD2D.DatabaseServices
 
         // What SetDatabaseDefaults gives beyond what every entity has: a text's style and height.
         private protected virtual void TakeCurrentWords(DxfDatabase drawing) { }
+
+        // Called before the entity is appended to a block of a drawing, for what it needs there first.
+        internal virtual void Appending(Database drawing) { }
     }
 
     /// <summary>An entity of a class that has no wrapper of its own yet: it has what every entity has.</summary>

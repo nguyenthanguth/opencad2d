@@ -15,7 +15,12 @@ namespace OpenCAD2D.DatabaseServices
 
         internal CadDocument Scratch =>
             _document
-            ?? (ReferenceEquals(_scratch?.Database, Drawing) ? _scratch : _scratch = CadDocument.From(Drawing));
+            ?? (
+                ReferenceEquals(_scratch?.Database, Drawing)
+                    ? _scratch
+                    // With the file's path where it was read from one: relative references are found from its folder.
+                    : _scratch = CadDocument.From(Drawing, _filename, _filename.Length > 0)
+            );
 
         // The library adds the first cell itself, so the open edit is told of what the block holds more than before.
         internal void ExplodeFirstCell(DxfBlockTableRecord owner, DxfMInsertBlock array) =>

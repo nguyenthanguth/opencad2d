@@ -26,6 +26,7 @@ namespace OpenCAD2D.Plugins
         private readonly List<ICadPluginApplication> _initialized = new List<ICadPluginApplication>();
         private List<string> _problems = new List<string>();
         private bool _terminated;
+        private IReadOnlyList<Assembly> _assemblies = Array.Empty<Assembly>();
 
         private CadPlugin(
             string name,
@@ -377,6 +378,8 @@ namespace OpenCAD2D.Plugins
                     );
                 }
             }
+
+            CadCodeHost.PluginEnded?.Invoke(_assemblies);
         }
 
         /// <summary>
@@ -561,6 +564,8 @@ namespace OpenCAD2D.Plugins
 
         private void Read(List<Assembly> assemblies)
         {
+            _assemblies = assemblies;
+
             var found = new List<PendingCommand>();
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var settings = new List<CadPluginSetting>();

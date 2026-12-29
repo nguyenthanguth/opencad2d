@@ -780,8 +780,10 @@ namespace OpenCAD2D.UnitTest
             Assert.True(spline.HasFitData);
         }
 
+        // AutoCAD 2021's console (C62), this spline of fit points: the picked point goes in as a control point with a knot at
+        // its parameter, the other control points left as they were.
         [Fact]
-        public void Refine_Add_PutsAKnotInAtTheNearestPointOfTheCurve_AsAutoCadDid_AndTheFitDataGo()
+        public void Refine_Add_PutsThePickedPointInAsAControlPoint_AsAutoCadDid_AndTheFitDataGo()
         {
             CadDocument document = Blank();
             DxfSpline spline = Probe(document);
@@ -792,24 +794,14 @@ namespace OpenCAD2D.UnitTest
             Assert.False(spline.HasFitData);
             Matches(
                 spline,
-                new[]
-                {
-                    0.0,
-                    3.333333333333333,
-                    7.777777777777776,
-                    14.44444444444444,
-                    21.11111111111111,
-                    30.0,
-                    36.66666666666666,
-                    40.0,
-                },
+                new[] { 0.0, 3.333333333333333, 10.0, 13.33333333333333, 20.0, 30.0, 36.66666666666666, 40.0 },
                 new[]
                 {
                     0.0,
                     5.714285714285712,
-                    13.33333333333333,
-                    5.714285714285713,
-                    -5.714285714285711,
+                    17.14285714285714,
+                    6.772486772486771,
+                    -8.571428571428571,
                     17.14285714285714,
                     5.714285714285713,
                     0.0,

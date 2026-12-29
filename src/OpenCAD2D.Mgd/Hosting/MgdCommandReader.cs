@@ -84,7 +84,8 @@ namespace OpenCAD2D.Hosting
                             Body = context =>
                             {
                                 PickSet(context, (attribute.Flags & CommandFlags.UsePickSet) != 0);
-                                return CadCodeRun.Body(context, () => Run(type, method, objects, context));
+                                bool session = (attribute.Flags & CommandFlags.Session) != 0;
+                                return CadCodeRun.Body(context, () => Run(type, method, objects, context, session));
                             },
                         }
                     );
@@ -191,8 +192,9 @@ namespace OpenCAD2D.Hosting
             Type type,
             MethodInfo method,
             ConditionalWeakTable<CadDocument, object> objects,
-            CadCommandContext context
-        ) => DatabaseServices.ToolRun.Run(() => Invoke(type, method, objects, context));
+            CadCommandContext context,
+            bool session
+        ) => DatabaseServices.ToolRun.Run(() => Invoke(type, method, objects, context), session);
 
         private static void Invoke(
             Type type,

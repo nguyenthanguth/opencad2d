@@ -356,14 +356,17 @@ namespace OpenCAD2D.DatabaseServices
             if (Home != null)
             {
                 DxfBlockTableRecord block = Block;
+                // The entities of an external reference are those of the drawing it references.
+                Database reference = block.IsFromExternalReference ? Home.ReferenceOf(block) : null;
+                Database home = reference ?? Home;
                 // Asked once for the walk, not for each entity.
-                DxfDatabase drawing = Home.Drawing;
+                DxfDatabase drawing = home.Drawing;
 
-                foreach (DxfEntity entity in block)
+                foreach (DxfEntity entity in reference == null ? block : drawing.ModelSpace)
                 {
                     if (!entity.IsErased)
                     {
-                        ids.Add(Home.IdOfFound(entity, drawing));
+                        ids.Add(home.IdOfFound(entity, drawing));
                     }
                 }
             }

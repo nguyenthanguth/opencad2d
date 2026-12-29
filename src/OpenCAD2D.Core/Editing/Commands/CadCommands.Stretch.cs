@@ -266,6 +266,7 @@ namespace OpenCAD2D
                         {
                             OwnPicture(s.Database, dimension, shares: shares);
                             bool[] points = one.Value;
+                            bool led = false;
                             AtShownScale(s.Document, dimension, () =>
                             {
                                 // A radius or a diameter stretched off its circle is associative no more, as in AutoCAD 2021: the
@@ -275,7 +276,13 @@ namespace OpenCAD2D
                                     CadDimAssociation.ReleaseBeforeErase(dimension);
                                 }
 
+                                var out1 = LevelWordsOut(dimension, points, by);
                                 StretchPoints(dimension, points, by);
+
+                                if (out1 is (double far, double head))
+                                {
+                                    led = PutOnKnee(dimension, far, head);
+                                }
 
                                 if (!HeldByPoints(dimension))
                                 {
@@ -283,6 +290,17 @@ namespace OpenCAD2D
                                 }
                             });
                             Redraw(dimension);
+
+                            // Words led out were drawn from where their leader bends; they are recorded where they stand.
+                            if (led)
+                            {
+                                var drawn = dimension.DimBlock?.Where(e => !e.IsErased).ToList();
+
+                                if (drawn != null && RecordedPoint(drawn) is GeoPoint3 recorded)
+                                {
+                                    dimension.TextPosition = recorded;
+                                }
+                            }
 
                             // An arc length whose end was taken has its arc point written as a grip of the end writes it: a third
                             // or two thirds along its own arc, between where the extension lines meet it.
@@ -294,7 +312,8 @@ namespace OpenCAD2D
                             // A radius's or a diameter's chord point STRETCH took has its words recorded where they are drawn,
                             // as its grip has.
                             if (
-                                (
+                                !led
+                                && (
                                     dimension is DxfRadialDimension && points[0]
                                     || dimension is DxfDiametricDimension && (points[0] || points[1])
                                 )
@@ -311,6 +330,80 @@ namespace OpenCAD2D
                     }
                 }
             });
+        }
+
+        // How far from the centre the level words of a radius or a diameter put outside its circle by hand stand before
+        // STRETCH takes its chord point, under DIMTMOVE 0 with level words (DIMTOH on) drawn in the world's plane; null for
+        // every other dimension. With it how far off the circle the knee has to stay at least, two arrowheads.
+        private static (double Words, double Head)? LevelWordsOut(DxfDimension dimension, bool[] points, GeoVector3 by)
+        {
+            bool taken =
+                dimension is DxfRadialDimension && points[0]
+                || dimension is DxfDiametricDimension && (points[0] || points[1]);
+
+            if (
+                !taken
+                || dimension.UsingDefaultTextPosition
+                || by.Length <= GeometryHelper.Tolerance.Default.EqualPoint
+                // One drawn in a turned system or seen from below is left to its picture as it was before.
+                || !(dimension.Normal.Z > 0.0)
+                || Math.Abs(dimension.Normal.X) > GeometryHelper.Tolerance.Default.EqualVector
+                || Math.Abs(dimension.Normal.Y) > GeometryHelper.Tolerance.Default.EqualVector
+                || Math.Abs(Math.Sin(dimension.HorizontalRotation / 2.0)) > 1E-9
+            )
+            {
+                return null;
+            }
+
+            DxfDimStyleTableRecord data = ShownStyle(dimension);
+
+            if (data.Dimtmove != 0 || !data.Dimtoh)
+            {
+                return null;
+            }
+
+            RoundOf(dimension, out GeoPoint2 center, out GeoPoint2 chord);
+            double words = (P2(dimension.TextPosition) - center).Length;
+            if (!(words > (chord - center).Length))
+            {
+                return null;
+            }
+
+            return (words, 2.0 * data.Dimasz * (data.Dimscale > 0.0 ? data.Dimscale : 1.0));
+        }
+
+        // Puts such words, before they are drawn, at nine tenths of how far they stood, along the new radius, and no nearer the
+        // circle than two arrowheads, where AutoCAD 2021 bends their leader: a radius of 12 with "R12" 24.67 from its centre has
+        // its knee 22.2 out. False, and nothing moved, where the circle is nothing.
+        private static bool PutOnKnee(DxfDimension dimension, double words, double head)
+        {
+            RoundOf(dimension, out GeoPoint2 center, out GeoPoint2 chord);
+            double radius = (chord - center).Length;
+
+            if (radius <= GeometryHelper.Tolerance.Default.EqualPoint)
+            {
+                return false;
+            }
+
+            double knee = Math.Max(0.9 * words, radius + head);
+            GeoPoint2 at = center + (chord - center) * (knee / radius);
+            dimension.TextPosition = new GeoPoint3(at.X, at.Y, dimension.TextPosition.Z);
+            return true;
+        }
+
+        private static void RoundOf(DxfDimension dimension, out GeoPoint2 center, out GeoPoint2 chord)
+        {
+            if (dimension is DxfRadialDimension radial)
+            {
+                center = P2(radial.Center);
+                chord = P2(radial.ChordPoint);
+                return;
+            }
+
+            var diametric = (DxfDiametricDimension)dimension;
+            chord = P2(diametric.ChordPoint);
+            GeoPoint2 far = P2(diametric.FarChordPoint);
+            center = new GeoPoint2((chord.X + far.X) / 2.0, (chord.Y + far.Y) / 2.0);
         }
 
         /// <summary>

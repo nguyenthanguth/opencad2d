@@ -58,6 +58,7 @@ namespace OpenCAD2D.DatabaseServices
                     Measurement = DxfMeasurementValue.English,
                     Insunits = DxfUnits.Undefined,
                 };
+                CadAnnotationScale.EnsureList(_own);
             }
         }
 
@@ -239,6 +240,9 @@ namespace OpenCAD2D.DatabaseServices
 
         private bool IsEmpty => _document == null && _own == null && !IsDisposed;
 
+        // Whether the drawing is a document's.
+        internal bool IsShown => InDocument;
+
         // Whether the drawing is one the app shows, and not one a tool opened in the background.
         private bool InDocument => _document != null && !_recording;
 
@@ -280,11 +284,22 @@ namespace OpenCAD2D.DatabaseServices
 
         /// <summary>Reads a DWG into a new drawing; the file is read whole and let go.</summary>
         /// <param name="fileName">The file.</param>
-        /// <param name="mode">How it is shared while read.</param>
+        /// <param name="mode">
+        /// Whether another program writing the file refuses the read (eFileSharingViolation), as AutoCAD's modes do; the file
+        /// is not held afterwards.
+        /// </param>
         /// <param name="allowCPConversion">Ignored: a DWG says its own code page.</param>
         /// <param name="password">Ignored: a drawing with a password is not read.</param>
-        public void ReadDwgFile(string fileName, FileOpenMode mode, bool allowCPConversion, string password) =>
+        public void ReadDwgFile(string fileName, FileOpenMode mode, bool allowCPConversion, string password)
+        {
+            RequireShare(
+                fileName,
+                mode == FileOpenMode.OpenForReadAndReadShare || mode == FileOpenMode.OpenForReadAndWriteNoShare
+                    ? FileShare.Read
+                    : FileShare.ReadWrite | FileShare.Delete
+            );
             Read(fileName, true);
+        }
 
         /// <summary>Reads a DWG into a new drawing; the file is read whole and let go.</summary>
         /// <param name="fileName">The file.</param>
@@ -331,6 +346,8 @@ namespace OpenCAD2D.DatabaseServices
             {
                 OnOwner(() =>
                 {
+                    // The drawing shown keeps its UCS and tiles beside it until it is saved: they are saved with it.
+                    using IDisposable readied = InDocument ? _document.ReadiedForCopy() : null;
                     byte[] bytes = CadDrawingFile.EncodeDwg(Drawing, named, null, null, out _);
                     CadDrawingFile.WriteAtomically(fileName, temporary => File.WriteAllBytes(temporary, bytes), false);
                 });
@@ -351,7 +368,8 @@ namespace OpenCAD2D.DatabaseServices
         /// <inheritdoc/>
         protected override void Dispose(bool A_0)
         {
-            if (InDocument || IsDisposed)
+            // As AutoCAD 2021, the drawing of an external reference is its host's: a tool's dispose leaves it, and its ids.
+            if (InDocument || IsDisposed || ReferencedBy != null)
             {
                 return;
             }
@@ -742,6 +760,19 @@ namespace OpenCAD2D.DatabaseServices
                 : throw new Exception(ErrorStatus.KeyNotFound);
         }
 
+        // What a block holds is about to be drawn anew.
+        internal void Redrawing(DxfBlockTableRecord block)
+        {
+            if (block != null)
+            {
+                var change = new CadEditRecord(CadEditRecordKind.TableChanged, null, newValue: block.Name)
+                {
+                    RedrawsUsersOfBlock = true,
+                };
+                Edit?.Table(change);
+            }
+        }
+
         // An object of the drawing is about to be written.
         internal void Changing(DxfDBObject changed)
         {
@@ -844,9 +875,30 @@ namespace OpenCAD2D.DatabaseServices
             edit?.Unerased(home, back);
         }
 
+        // What a drawing cannot take is refused, and what was made for another drawing is made for this one: before an
+        // entity of no drawing is appended, or takes another's place.
+        internal void Admit(DBObject entity)
+        {
+            if (entity is Region { IsNull: true })
+            {
+                throw new Exception(ErrorStatus.NotImplementedYet, "A region of nothing is not kept in a drawing yet.");
+            }
+
+            if (entity is MPolygon)
+            {
+                throw new Exception(ErrorStatus.NotImplementedYet, "An MPolygon is not kept in a drawing yet.");
+            }
+
+            (entity as RasterImage)?.RequirePicture();
+            (entity as PdfReference)?.RequireSheet();
+            (entity as Region)?.MadeFor(Drawing);
+        }
+
         internal void Append(DxfBlockTableRecord block, Entity entity)
         {
+            Admit(entity);
             entity.TakeDefaults(this);
+            entity.Appending(this);
             var made = (DxfEntity)entity.Dxf;
             CadDocument.CadOpenEdit edit = Edit;
             edit?.Start();
@@ -994,6 +1046,27 @@ namespace OpenCAD2D.DatabaseServices
             }
         }
 
+        private static void RequireShare(string fileName, FileShare share)
+        {
+            if (!File.Exists(fileName))
+            {
+                return;
+            }
+
+            try
+            {
+                using (new FileStream(fileName, FileMode.Open, FileAccess.Read, share)) { }
+            }
+            catch (IOException refused)
+            {
+                throw new Exception(ErrorStatus.FileSharingViolation, refused.Message);
+            }
+            catch (UnauthorizedAccessException refused)
+            {
+                throw new Exception(ErrorStatus.FileAccessErr, refused.Message);
+            }
+        }
+
         private void Read(string fileName, bool dwg)
         {
             ArgumentException.ThrowIfNullOrEmpty(fileName);
@@ -1001,6 +1074,11 @@ namespace OpenCAD2D.DatabaseServices
             if (_read)
             {
                 throw new Exception(ErrorStatus.RepeatedDwgRead);
+            }
+
+            if (Directory.Exists(fileName))
+            {
+                throw new Exception(ErrorStatus.FileAccessErr);
             }
 
             if (!File.Exists(fileName))

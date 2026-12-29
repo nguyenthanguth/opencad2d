@@ -110,7 +110,11 @@ namespace OpenCAD2D
         /// tip of a thin area or of the loop of a spline that crosses itself does: AutoCAD 2021 makes those regions, and they
         /// are read once more at <see cref="TracedTolerance"/>.
         /// </summary>
-        private static DxfRegionShape TracedShape(List<DxfCurve> outer, List<List<DxfCurve>> holes, Tolerance tolerance)
+        internal static DxfRegionShape TracedShape(
+            List<DxfCurve> outer,
+            List<List<DxfCurve>> holes,
+            Tolerance tolerance
+        )
         {
             try
             {
@@ -305,6 +309,27 @@ namespace OpenCAD2D
             out bool allOpenCollinear,
             out bool openNonCoplanar,
             out int closedLoopCount
+        ) =>
+            RegionLoops(
+                handles.Select(document.FindEntity),
+                tolerance,
+                out splines,
+                out allOpenCollinear,
+                out openNonCoplanar,
+                out closedLoopCount
+            );
+
+        /// <summary>
+        /// The closed loops of some entities, in a drawing or in none, as <see cref="RegionLoops(CadDocument,
+        /// IEnumerable{string}, Tolerance, out int)"/> gives them: what <c>Region.CreateFromCurves</c> of OpenCAD2D.Mgd is made of.
+        /// </summary>
+        internal static List<List<DxfCurve>> RegionLoops(
+            IEnumerable<DxfEntity> entities,
+            Tolerance tolerance,
+            out int splines,
+            out bool allOpenCollinear,
+            out bool openNonCoplanar,
+            out int closedLoopCount
         )
         {
             var loops = new List<List<DxfCurve>>();
@@ -312,9 +337,9 @@ namespace OpenCAD2D
             splines = 0;
             openNonCoplanar = false;
 
-            foreach (string handle in handles)
+            foreach (DxfEntity entity in entities)
             {
-                switch (document.FindEntity(handle))
+                switch (entity)
                 {
                     case DxfCircle circle:
                         loops.Add(new List<DxfCurve> { circle });
@@ -404,7 +429,7 @@ namespace OpenCAD2D
         /// segments so <see cref="DxfRegionShape.Create"/> accepts them (its converter rejects spline-fitted heavy polylines).
         /// Remove when Lib carries ghfu24's AcisInput reading fit and spline heavy polylines through Model().
         /// </summary>
-        private static List<DxfCurve> ExpandForRegion(List<DxfCurve> loop)
+        internal static List<DxfCurve> ExpandForRegion(List<DxfCurve> loop)
         {
             var expanded = new List<DxfCurve>(loop.Count);
 

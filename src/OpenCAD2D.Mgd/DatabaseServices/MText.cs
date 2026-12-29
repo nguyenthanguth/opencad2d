@@ -392,6 +392,14 @@ namespace OpenCAD2D.DatabaseServices
             return answer;
         }
 
+        // Dimension.FieldToMText: the words the dimension's field shows, and the field.
+        internal void TakeFieldOf(DxfDimension dimension) =>
+            Change<DxfMText>(words =>
+            {
+                words.Contents = dimension.DimensionText;
+                dimension.FieldToMText(words);
+            });
+
         /// <summary>Gets the words with the codes of their fields in place of what the fields show.</summary>
         /// <returns>The words.</returns>
 #pragma warning disable IDE1006 // AutoCAD's name begins with a small letter.

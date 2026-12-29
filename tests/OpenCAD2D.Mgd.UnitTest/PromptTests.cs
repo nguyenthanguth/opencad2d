@@ -411,9 +411,11 @@ namespace OpenCAD2D.Mgd.UnitTest
                 DefaultValue = 2.5,
             };
             said = Ask(ed => ed.GetDouble(options), "0", "-1", "3");
+            // AutoCAD 2021 writes the default with the drawing's DIMZIN, 8 in this metric one: 2.5 under DIMZIN 8 is "2.5",
+            // under DIMZIN 0 "2.5000" (M16, out/s3).
             Assert.Equal(
-                "Value <2.5000>: 0\nValue must be positive and nonzero.\nValue <2.5000>: -1\n"
-                    + "Value must be positive and nonzero.\nValue <2.5000>: 3",
+                "Value <2.5>: 0\nValue must be positive and nonzero.\nValue <2.5>: -1\n"
+                    + "Value must be positive and nonzero.\nValue <2.5>: 3",
                 said
             );
         }

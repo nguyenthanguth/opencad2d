@@ -222,6 +222,10 @@ namespace OpenCAD2D.DatabaseServices
             {
                 Home.TransactionManager.Close(this, true);
             }
+            else if (Home.TransactionManager.TopTransaction == null)
+            {
+                Closing();
+            }
         }
 
         /// <summary>Closes an object <see cref="ObjectId.Open(OpenMode)"/> opened, what was written since taken back.</summary>
@@ -270,6 +274,9 @@ namespace OpenCAD2D.DatabaseServices
             (made as Entity)?.KeepsAll();
             return made;
         }
+
+        // The data of an object in no drawing, made anew where the library cannot turn it into the drawing's own.
+        private protected void Remake(DxfDBObject own) => _own = own;
 
         internal void Bind(Database database, ulong handle)
         {

@@ -88,6 +88,38 @@ namespace OpenCAD2D
             return drawn;
         }
 
+        /// <summary>
+        /// Runs a change of a dimension's points in the plane of its normal: one tilted or seen from below is turned into
+        /// the world's plane, changed there and turned back, its angles kept.
+        /// </summary>
+        internal static void InItsPlane(DxfDimension dimension, Action<DxfDimension> change)
+        {
+            GeoVector3 normal = dimension.Normal;
+
+            if (
+                Math.Abs(normal.X) <= Tolerance.Default.EqualVector
+                && Math.Abs(normal.Y) <= Tolerance.Default.EqualVector
+                && normal.Z > 0.0
+            )
+            {
+                change(dimension);
+                return;
+            }
+
+            Action keepAngles = KeptAngles(dimension);
+            dimension.TransformBy(DxfDimension.Frame(normal, true));
+
+            try
+            {
+                change(dimension);
+            }
+            finally
+            {
+                dimension.TransformBy(DxfDimension.Frame(normal, false));
+                keepAngles();
+            }
+        }
+
         private static bool IsRoundOrAngular(DxfDimension dimension) =>
             dimension is DxfLineAngularDimension2
             || dimension is DxfPoint3AngularDimension

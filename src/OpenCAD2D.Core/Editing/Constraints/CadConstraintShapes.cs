@@ -114,18 +114,24 @@ namespace OpenCAD2D
                         return null;
                     }
 
-                    return new CadShape(
-                        handle,
-                        CadShapeKind.Ellipse,
-                        new[]
-                        {
-                            ellipse.Center.X,
-                            ellipse.Center.Y,
-                            ellipse.Center.X + ellipse.MajorAxis.X,
-                            ellipse.Center.Y + ellipse.MajorAxis.Y,
-                            ellipse.RadiusRatio,
-                        }
-                    );
+                    var round = new List<double>
+                    {
+                        ellipse.Center.X,
+                        ellipse.Center.Y,
+                        ellipse.Center.X + ellipse.MajorAxis.X,
+                        ellipse.Center.Y + ellipse.MajorAxis.Y,
+                        ellipse.RadiusRatio,
+                    };
+
+                    // An elliptical arc has its two ends after them.
+                    if (!ellipse.Closed)
+                    {
+                        GeoPoint3 first = ellipse.StartPoint;
+                        GeoPoint3 last = ellipse.EndPoint;
+                        round.AddRange(new[] { first.X, first.Y, last.X, last.Y });
+                    }
+
+                    return new CadShape(handle, CadShapeKind.Ellipse, round.ToArray());
                 case DxfDBText text:
                     if (!Flat3(text.Normal) || !Level(text.Position.Z))
                     {
@@ -307,6 +313,28 @@ namespace OpenCAD2D
                     }
 
                     break;
+                case DxfEllipse ellipse when values.Length > 5:
+                    // An arc solved to a ratio above one has its axes the other way round: the longer one is the major.
+                    double ratio = Math.Max(1E-6, values[4]);
+                    var major = new GeoVector3(values[2] - values[0], values[3] - values[1], 0.0);
+                    double quarter = 0.0;
+
+                    if (ratio > 1.0)
+                    {
+                        major = new GeoVector3(-major.Y * ratio, major.X * ratio, 0.0);
+                        ratio = 1.0 / ratio;
+                        quarter = Math.PI / 2.0;
+                    }
+
+                    ellipse.Set(
+                        new GeoPoint3(values[0], values[1], ellipse.Center.Z),
+                        ellipse.Normal,
+                        major,
+                        ratio,
+                        AngleOfEnd(values, 5, quarter, ellipse.StartAngle),
+                        AngleOfEnd(values, 7, quarter, ellipse.EndAngle)
+                    );
+                    break;
                 case DxfEllipse ellipse:
                     ellipse.Set(
                         new GeoPoint3(values[0], values[1], ellipse.Center.Z),
@@ -338,6 +366,19 @@ namespace OpenCAD2D
 
                     break;
             }
+        }
+
+        // The angle from the major axis of an end of an elliptical arc solved, a quarter turn less where its axes changed
+        // places; the one it had where that is the same to the rounding, so that an arc whose ends did not move on it keeps its
+        // numbers, an end at 2 pi as 2 pi and not nought.
+        private static double AngleOfEnd(double[] v, int end, double quarter, double had)
+        {
+            double ux = v[2] - v[0];
+            double uy = v[3] - v[1];
+            double x = v[end] - v[0];
+            double y = v[end + 1] - v[1];
+            double angle = Normalised(Math.Atan2(ux * y - uy * x, ux * x + uy * y) - quarter);
+            return Math.Abs(Math.IEEERemainder(angle - had, 2.0 * Math.PI)) > 1E-10 ? angle : had;
         }
 
         /// <summary>
@@ -440,7 +481,17 @@ namespace OpenCAD2D
 
                     return null;
                 case CadShapeKind.Ellipse:
-                    return r.Part == CadPart.Center ? new GeoPoint2(v[0], v[1]) : (GeoPoint2?)null;
+                    switch (r.Part)
+                    {
+                        case CadPart.Center:
+                            return new GeoPoint2(v[0], v[1]);
+                        case CadPart.Start when v.Length > 5:
+                            return new GeoPoint2(v[5], v[6]);
+                        case CadPart.End when v.Length > 5:
+                            return new GeoPoint2(v[7], v[8]);
+                    }
+
+                    return null;
                 case CadShapeKind.Text:
                     return r.Part == CadPart.Start ? new GeoPoint2(v[0], v[1]) : (GeoPoint2?)null;
                 case CadShapeKind.Spline:
@@ -499,7 +550,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The parts of a shape (or of one segment of it) that a point can be picked at, with where each lies: the ends, the
-        /// middle of a line or a straight segment, the centre of a circle, an arc or an arc segment, in that order.
+        /// middle of a line or a straight segment, the centre of a circle, an arc or an arc segment, in that order. An elliptical arc has its ends and its centre.
         /// </summary>
         internal static List<KeyValuePair<CadPart, GeoPoint2>> PartsOf(CadShape shape, int segment)
         {

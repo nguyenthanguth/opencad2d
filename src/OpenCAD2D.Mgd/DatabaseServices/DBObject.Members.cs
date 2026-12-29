@@ -41,6 +41,34 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets whether the object stands for one of an application that is not loaded.</summary>
         public bool IsAProxy => Dxf is DxfEntity entity && entity.DxfName == "ACAD_PROXY_ENTITY";
 
+        /// <summary>Gets whether the object has a representation at a context.</summary>
+        /// <param name="context">The context: an annotation scale.</param>
+        /// <returns>True where it has.</returns>
+        public bool HasContext(ObjectContext context)
+        {
+            // AutoCAD 2021 throws the runtime's own for a context that is not given.
+            DxfObjectContext given = (context ?? throw new NullReferenceException()).Context;
+            bool has = false;
+            Refusals.Run(() => has = Dxf.HasContext(given));
+            return has;
+        }
+
+        /// <summary>Gives the object, open for write, a representation at a context.</summary>
+        /// <param name="context">The context: an annotation scale of the drawing.</param>
+        public void AddContext(ObjectContext context)
+        {
+            DxfObjectContext given = (context ?? throw new NullReferenceException()).Context;
+            Change<DxfDBObject>(o => o.AddContext(given));
+        }
+
+        /// <summary>Takes a context's representation from the object, open for write.</summary>
+        /// <param name="context">The context.</param>
+        public void RemoveContext(ObjectContext context)
+        {
+            DxfObjectContext given = (context ?? throw new NullReferenceException()).Context;
+            Change<DxfDBObject>(o => o.RemoveContext(given));
+        }
+
         /// <summary>Gets or sets whether the object is drawn at the size of each annotation scale.</summary>
         public AnnotativeStates Annotative
         {
@@ -215,8 +243,16 @@ namespace OpenCAD2D.DatabaseServices
 
             DxfEntity copy = null;
             Refusals.Run(() => copy = entity.Clone());
-            return Detached(copy);
+            DBObject made = Copied(Detached(copy));
+            made.ClonedFrom(this);
+            return made;
         }
+
+        // What a kind of object keeps beside its data goes with a copy of it.
+        private protected virtual DBObject Copied(DBObject copy) => copy;
+
+        // What a copy in no drawing needs beyond the library's.
+        private protected virtual void ClonedFrom(DBObject source) { }
 
         /// <summary>
         /// Takes what another object of the same class holds; the object keeps its handle and its extension dictionary.
@@ -236,10 +272,15 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.InvalidInput);
             }
 
+            Home?.Admit(other);
             DxfEntity copy = null;
-            Refusals.Run(() => copy = entity.Clone());
+            Refusals.Run(() => copy = ((DxfEntity)other.Dxf).Clone());
             Replace(copy, false, true);
+            Took(other);
         }
+
+        // What a kind of object keeps beside its data is taken with another's.
+        private protected virtual void Took(DBObject source) { }
 
         /// <summary>
         /// Gives the object's place in the drawing, its id with it, to an object in no drawing; this one is in none from then
@@ -265,6 +306,7 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.InvalidContext);
             }
 
+            Home.Admit(newPointer);
             DxfDBObject old = Dxf;
             Database home = Home;
             ulong handle = Number;
@@ -410,6 +452,16 @@ namespace OpenCAD2D.DatabaseServices
             map.Add(new IdPair(ObjectId, copy.ObjectId, true, primary, true));
             return copy;
         }
+
+        internal bool IsChanged => _modified;
+
+        // A new object whose constructor set its values is not changed yet.
+        private protected void AsMade() => _modified = false;
+
+        // Called as a changed object is closed with its changes kept, while the edit is open: a dimension draws its picture.
+        private protected virtual void Closing() { }
+
+        internal void BeforeClose() => Closing();
 
         // An object just appended counts as changed.
         internal void Appended() => _modified = true;

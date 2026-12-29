@@ -177,6 +177,18 @@ namespace OpenCAD2D
         /// <summary>Finds a tile by its CVPORT id, or returns <see cref="Current"/> where none matches.</summary>
         internal CadTiledViewport FindById(int id) => _tiles.FirstOrDefault(t => t.Id == id) ?? Current;
 
+        /// <summary>Gets the handle of the VPORT record of the current tile, the first <c>*Active</c>; null for none.</summary>
+        internal string ActiveRecordHandle()
+        {
+            DxfFile file = _document.Database.File;
+            DxfItem found = file.TableItems("VPORT")
+                .FirstOrDefault(i =>
+                    !i.IsRemoved
+                    && string.Equals(file.ValueOf(i, 2)?.Trim(), "*Active", StringComparison.OrdinalIgnoreCase)
+                );
+            return found == null ? null : file.HandleOf(found);
+        }
+
         /// <summary>Marks the VPORT table state dirty so the next save writes it into the drawing.</summary>
         internal void MarkChanged() => _changed = true;
 

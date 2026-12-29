@@ -443,7 +443,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>How far along the radius half the jog runs: half the gap between the radius and its parallel, over the tangent of the jog's angle.</summary>
-        private static double JogReach(double h, double jogAngle)
+        internal static double JogReach(double h, double jogAngle)
         {
             double tangent = Math.Tan(jogAngle > 1E-9 && jogAngle < Math.PI ? jogAngle : Math.PI / 4.0);
             return Math.Abs(tangent) > 1E6 ? 0.0 : Math.Abs(h) / (2.0 * Math.Abs(tangent));

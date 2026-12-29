@@ -4,6 +4,8 @@
         <PlatformTarget>x64</PlatformTarget>
         <!-- For the WPF types AutoCAD's members take: Colors.Color.FromColor(System.Windows.Media.Color). -->
         <UseWPF>true</UseWPF>
+        <!-- For the Form of Application.ShowModalDialog and ShowModelessDialog, and the Control of EditorExtension. -->
+        <UseWindowsForms>true</UseWindowsForms>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <RootNamespace>OpenCAD2D</RootNamespace>
         <AssemblyName>OpenCAD2D.Mgd</AssemblyName>

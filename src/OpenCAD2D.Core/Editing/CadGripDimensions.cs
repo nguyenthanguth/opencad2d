@@ -474,6 +474,20 @@ namespace OpenCAD2D
             return true;
         }
 
+        /// <summary>Whether the numbers typed give a circle the radius nought, by its radius or its change.</summary>
+        /// <param name="typed">A number for each field of <see cref="Fields"/>, or null for a field with none.</param>
+        internal bool IsNoRadius(IReadOnlyList<double?> typed)
+        {
+            if (_shape != Shape.Circle)
+            {
+                return false;
+            }
+
+            double? held = Typed(typed, CadGripDimensionKind.ArcRadius, 0)
+                ?? _radius0 + Typed(typed, CadGripDimensionKind.LengthChange, 0);
+            return held.HasValue && Math.Abs(held.Value) <= Tolerance.Default.EqualPoint;
+        }
+
         /// <summary>The refusal for a length or a radius that is nought or below, in AutoCAD's words.</summary>
         internal const string NotPositive = "Value must be positive and nonzero.";
 

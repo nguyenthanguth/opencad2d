@@ -78,6 +78,34 @@ namespace OpenCAD2D.DatabaseServices
         /// <summary>Gets whether the block is of an external reference.</summary>
         public bool IsFromExternalReference => Block.IsFromExternalReference;
 
+        /// <summary>Gets whether the external reference is an overlay.</summary>
+        public bool IsFromOverlayReference => Block.IsFromOverlayReference;
+
+        /// <summary>Gets or sets whether the external reference is unloaded; set, it unloads or reloads it.</summary>
+        public bool IsUnloaded
+        {
+            get => XrefStatus == XrefStatus.Unloaded;
+            set
+            {
+                RequireWrite();
+
+                if (!Block.IsFromExternalReference)
+                {
+                    throw new Exception(ErrorStatus.WrongObjectType);
+                }
+
+                Home.SetUnloaded(Block, value);
+            }
+        }
+
+        /// <summary>Gets whether the block is of an external reference and how that stands.</summary>
+        public XrefStatus XrefStatus => Home?.StatusOf(Block) ?? XrefStatus.NotAnXref;
+
+        /// <summary>Gets the drawing of the external reference, to be read.</summary>
+        /// <param name="incrementUnresolved">Ignored.</param>
+        /// <returns>The drawing; null for a block of none, or one not loaded.</returns>
+        public Database GetXrefDatabase(bool incrementUnresolved) => Home?.ReferenceOf(Block);
+
         /// <summary>Gets the id of the table of the block's drawing order, made where the block has none.</summary>
         /// <exception cref="Runtime.Exception">eNoDatabase for a block in no drawing.</exception>
         public ObjectId DrawOrderTableId

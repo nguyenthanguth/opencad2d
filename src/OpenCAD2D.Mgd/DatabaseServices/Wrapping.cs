@@ -67,5 +67,49 @@ namespace OpenCAD2D.DatabaseServices
                 throw new Exception(ErrorStatus.InvalidIndex);
             }
         }
+
+        // The record an id names, for a variable of an object: null for the null id, of the object's drawing where it is in one.
+        internal static T Record<T>(OpenCAD2D.DatabaseServices.ObjectId id, Database home)
+            where T : GeometryHelper.Dxf.DxfDBObject
+        {
+            if (id.IsNull)
+            {
+                return null;
+            }
+
+            if (home != null && !ReferenceEquals(id.Database, home))
+            {
+                throw new Exception(ErrorStatus.WrongDatabase);
+            }
+
+            return id.Database.Find(id.Number) as T ?? throw new Exception(ErrorStatus.NotThatKindOfClass);
+        }
+
+        // The refusals of the dimension variables, as AutoCAD 2021 answers them on a style and on a dimension.
+        internal static void From0To2(int value) => Within(value, 0, 2, ErrorStatus.MustBe0to2);
+
+        internal static void From0To3(int value) => Within(value, 0, 3, ErrorStatus.MustBe0to3);
+
+        internal static void From0To4(int value) => Within(value, 0, 4, ErrorStatus.MustBe0to4);
+
+        internal static void From0To8(int value) => Within(value, 0, 8, ErrorStatus.MustBe0to8);
+
+        internal static void From1To6(int value) => Within(value, 1, 6, ErrorStatus.MustBe1to6);
+
+        internal static void From1To8(int value) => Within(value, 1, 8, ErrorStatus.MustBe1to8);
+
+        // The zeros left out are 0 to 15; AutoCAD 2021 names the refusal from 1.
+        internal static void Zeros(int value) => Within(value, 0, 15, ErrorStatus.MustBe1to15);
+
+        internal static void Above0(double value) => Stored.Positive(value, ErrorStatus.MustBePositive);
+
+        internal static void NotBelow0(double value) => Stored.NotNegative(value, ErrorStatus.MustBeNonNegative);
+
+        internal static void NotNought(double value) => Stored.NotNought(value);
+
+        internal static void Weight(LineWeight value) => Stored.Weight(value, ErrorStatus.BadLineWeightValue);
+
+        private static void Within(int value, int least, int most, ErrorStatus refusal) =>
+            Stored.Range(value, least, most, refusal);
     }
 }
