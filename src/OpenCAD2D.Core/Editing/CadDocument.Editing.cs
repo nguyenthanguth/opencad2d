@@ -570,6 +570,8 @@ namespace OpenCAD2D
             {
                 try
                 {
+                    // Nothing is solved in a preview, and the constraints of what it moves are not looked at.
+                    using IDisposable nodes = Database.KeepConstraintNodes();
                     apply(new CadEditScope(this, null));
                     return CadEditResult.Done(planned ?? Array.Empty<CadEditRecord>());
                 }
@@ -749,6 +751,9 @@ namespace OpenCAD2D
                     // The pictures the edit fills, of blocks made in code, are kept unplaced until something reads them: 100
                     // lines added one by one to a block are placed once. Ended with the try, before a failed edit is taken back.
                     using IDisposable together = Database.PlaceTogether();
+                    // The presenter solves the constraints itself, from where their nodes stood before the edit: TransformBy of the
+                    // library is not to take them along.
+                    using IDisposable nodes = Database.KeepConstraintNodes();
                     Dictionary<string, CadHatchAssociation.BlockBefore> insertBefore =
                         CadHatchAssociation.CaptureBlocks(this, planned);
                     HashSet<string> closedPolylinesBefore = CadHatchAssociation.CaptureClosedPolylines(this, planned);

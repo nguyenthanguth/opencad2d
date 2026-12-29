@@ -6,7 +6,6 @@
 |---|---|---|
 | `ApplicationServices.Document.SendStringToExecute` | text sent to the command line | M16 |
 | `ApplicationServices.Document.LayoutSwitched`, `ApplicationServices.Document.LayoutSwitching` | the layouts' events | M10 |
-| `ApplicationServices.Application.StatusBar`, `ApplicationServices.DocumentExtension.GetStatusBar`, `ApplicationServices.Application.AddDefaultContextMenuExtension`, `ApplicationServices.Application.AddObjectContextMenuExtension`, `ApplicationServices.Application.RemoveDefaultContextMenuExtension`, `ApplicationServices.Application.RemoveObjectContextMenuExtension`, `ApplicationServices.Core.Application.BeginDoubleClick` | the status bar, the menus of a right click and the double click | M28 |
 | `ApplicationServices.Application.DocumentWindowCollection`, `ApplicationServices.Application.DoDragDrop` | palettes: tabs of a tool's own and dragging onto the drawing | M25 |
 | `ApplicationServices.Application.MenuBar`, `ApplicationServices.Application.MenuGroups`, `ApplicationServices.Application.LoadMainMenu`, `ApplicationServices.Application.LoadPartialMenu`, `ApplicationServices.Application.UnloadPartialMenu`, `ApplicationServices.Application.ReloadAllMenus`, `ApplicationServices.Application.SetCurrentWorkspace`, `ApplicationServices.Application.BeginCustomizationMode`, `ApplicationServices.Application.EndCustomizationMode`, `ApplicationServices.Application.IsInCustomizationMode` | menus, workspaces and their customization | M32 |
 | `ApplicationServices.Core.Application.Publisher` | publishing | M31 |
@@ -61,3 +60,6 @@
 | `ApplicationServices.Core.Application.Invoke` | called from a command, a `c:` function that asks is cancelled with eInvalidInput (AutoCAD 2021 gives it nil and asks nothing), and one called by a command that AutoLISP's `command` runs is refused with eInvalidInput; from a `[LispFunction]` it asks the user | none |
 | `ApplicationServices.Document.GetLispSymbol` | of a selection set it gives the `SelectionSet` (AutoCAD 2021 ends) | none |
 | `ApplicationServices.Document.LockMode` | a write by a command of `Session` or `DocReadLock` without `LockDocument` is not refused (AutoCAD 2021: eLockViolation) | none |
+| `ApplicationServices.Application.StatusBar`, `ApplicationServices.DocumentExtension.GetStatusBar` | the app has one status bar, so every drawing gives it; with no window the panes and tray items are kept and not shown | M28 |
+| `ApplicationServices.Application.AddDefaultContextMenuExtension`, `ApplicationServices.Application.AddObjectContextMenuExtension` | the items stand in the menu of nothing selected, before Options, and in the menu of selected objects with the other items of the objects; a set added twice for the same class is there once | M28 |
+| `ApplicationServices.Core.Application.BeginDoubleClick` | told of a double click in the drawing; the location is the point of the space shown | M28 |

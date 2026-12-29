@@ -840,11 +840,7 @@ namespace OpenCAD2D
 
             try
             {
-                if (MovesByTheLibrary(spline, points))
-                {
-                    spline.MoveGripPointsAt(unique, step);
-                }
-                else if (spline.HasFitData)
+                if (spline.HasFitData && !MovesByTheLibrary(spline, points))
                 {
                     foreach (int index in unique)
                     {
@@ -853,7 +849,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    MoveControlVertices(spline, unique, step);
+                    spline.MoveGripPointsAt(unique, step);
                 }
 
                 return true;

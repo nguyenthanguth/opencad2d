@@ -98,6 +98,27 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether ByLayer and ByBlock can be chosen.</summary>
         public bool OffersByLayerAndByBlock { get; }
 
+        /// <summary>Gets whether the Index Color tab is offered: true, but for a tool's dialog that takes it away.</summary>
+        public bool OffersIndexColorTab { get; private set; } = true;
+
+        /// <summary>Gets whether the True Color tab is offered: true, but for a tool's dialog that takes it away.</summary>
+        public bool OffersTrueColorTab { get; private set; } = true;
+
+        /// <summary>Offers one of the two tabs or both, and opens on one offered.</summary>
+        internal void OfferTabs(bool index, bool trueColor)
+        {
+            OffersIndexColorTab = index;
+            OffersTrueColorTab = trueColor;
+
+            if (!index || !trueColor)
+            {
+                IsTrueColorTab = trueColor;
+            }
+
+            Raise(nameof(OffersIndexColorTab));
+            Raise(nameof(OffersTrueColorTab));
+        }
+
         /// <summary>Gets or sets whether the True Color tab is shown rather than Index Color; it opens on True Color for a true colour.</summary>
         public bool IsTrueColorTab
         {

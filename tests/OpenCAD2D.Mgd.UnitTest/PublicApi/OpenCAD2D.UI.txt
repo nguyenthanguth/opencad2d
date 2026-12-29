@@ -1,3 +1,28 @@
+public class OpenCAD2D.UI.ActiveTaskDialog : System.Windows.Interop.IWin32Window
+    public bool ClickButton(int buttonId)
+    public void ClickRadioButton(int buttonId)
+    public void ClickVerification(bool checkedState, bool setKeyboardFocusToCheckBox)
+    public void EnableButton(int buttonId, bool enable)
+    public void EnableRadioButton(int buttonId, bool enable)
+    public System.IntPtr Handle { get; }
+    public void SetButtonElevationRequiredState(int buttonId, bool elevationRequired)
+    public bool SetContentText(string content)
+    public bool SetExpandedText(string text)
+    public bool SetFooterText(string footer)
+    public bool SetMainInstruction(string mainInstruction)
+    public bool SetMarqueeProgressBar(bool marquee)
+    public void SetProgressBarMarquee(bool startMarquee, uint speed)
+    public int SetProgressBarPosition(int newPosition)
+    public bool SetProgressBarRange(short minRange, short maxRange)
+    public bool SetProgressBarState(OpenCAD2D.UI.ProgressBarState newState)
+    public void UpdateContentText(string content)
+    public void UpdateExpandedText(string text)
+    public void UpdateFooterIcon(OpenCAD2D.UI.TaskDialogIcon icon)
+    public void UpdateFooterIcon(System.Drawing.Icon icon)
+    public void UpdateFooterText(string footer)
+    public void UpdateMainIcon(OpenCAD2D.UI.TaskDialogIcon icon)
+    public void UpdateMainIcon(System.Drawing.Icon icon)
+    public void UpdateMainInstruction(string mainInstruction)
 public enum OpenCAD2D.UI.CommandHandlerOption : int
     CallCanExecuteOnlyForItemsInVisibleContainer = 0
     CallCanExecuteForAllItems = 1
@@ -440,6 +465,72 @@ public abstract class OpenCAD2D.UI.RibbonToolTipBase : System.ComponentModel.INo
     protected RibbonToolTipBase()
     public string Title { get; set; }
     public static readonly string TitlePropertyName
+public class OpenCAD2D.UI.TaskDialog
+    public bool AllowDialogCancellation { get; set; }
+    public OpenCAD2D.UI.TaskDialogButtonCollection Buttons { get; }
+    public OpenCAD2D.UI.TaskDialogCallback Callback { get; set; }
+    public object CallbackData { get; set; }
+    public bool CallbackTimer { get; set; }
+    public bool CanBeMinimized { get; set; }
+    public string CollapsedControlText { get; set; }
+    public OpenCAD2D.UI.TaskDialogCommonButtons CommonButtons { get; set; }
+    public string ContentText { get; set; }
+    public System.Drawing.Icon CustomFooterIcon { get; set; }
+    public System.Drawing.Icon CustomMainIcon { get; set; }
+    public int DefaultButton { get; set; }
+    public int DefaultRadioButton { get; set; }
+    public static System.Drawing.Icon DefaultWindowIcon { get; set; }
+    public static string DefaultWindowTitle { get; set; }
+    public bool EnableHyperlinks { get; set; }
+    public bool ExpandFooterArea { get; set; }
+    public bool ExpandedByDefault { get; set; }
+    public string ExpandedControlText { get; set; }
+    public string ExpandedText { get; set; }
+    public int Flags { get; set; }
+    public OpenCAD2D.UI.TaskDialogIcon FooterIcon { get; set; }
+    public string FooterText { get; set; }
+    public OpenCAD2D.UI.TaskDialogIcon MainIcon { get; set; }
+    public string MainInstruction { get; set; }
+    public bool NoDefaultRadioButton { get; set; }
+    public bool PositionRelativeToWindow { get; set; }
+    public OpenCAD2D.UI.TaskDialogButtonCollection RadioButtons { get; }
+    public void Reset()
+    public bool RightToLeftLayout { get; set; }
+    public int Show()
+    public int Show(System.IntPtr window)
+    public int Show(System.IntPtr window, out bool verificationMarkChecked, out int radioButtonResult)
+    public int Show(System.Windows.Forms.IWin32Window owner)
+    public bool ShowMarqueeProgressBar { get; set; }
+    public bool ShowProgressBar { get; set; }
+    public TaskDialog()
+    public bool UseCommandLinks { get; set; }
+    public bool UseCommandLinksNoIcon { get; set; }
+    public bool UseWPF { get; }
+    public bool VerificationFlagChecked { get; set; }
+    public string VerificationText { get; set; }
+    public uint Width { get; set; }
+    public System.Drawing.Icon WindowIcon { get; set; }
+    public string WindowTitle { get; set; }
+public struct OpenCAD2D.UI.TaskDialogButton
+    public int ButtonId { get; set; }
+    public string ButtonText { get; set; }
+    public bool Equals(object obj)
+    public int GetHashCode()
+    public TaskDialogButton(int id, string text)
+    public static bool op_Equality(OpenCAD2D.UI.TaskDialogButton button1, OpenCAD2D.UI.TaskDialogButton button2)
+    public static bool op_Inequality(OpenCAD2D.UI.TaskDialogButton button1, OpenCAD2D.UI.TaskDialogButton button2)
+public class OpenCAD2D.UI.TaskDialogButtonCollection : System.Collections.ObjectModel.Collection<OpenCAD2D.UI.TaskDialogButton>, System.Collections.Generic.ICollection<OpenCAD2D.UI.TaskDialogButton>, System.Collections.Generic.IEnumerable<OpenCAD2D.UI.TaskDialogButton>, System.Collections.Generic.IList<OpenCAD2D.UI.TaskDialogButton>, System.Collections.Generic.IReadOnlyCollection<OpenCAD2D.UI.TaskDialogButton>, System.Collections.Generic.IReadOnlyList<OpenCAD2D.UI.TaskDialogButton>, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList
+    public void AddRange(System.Collections.Generic.ICollection<OpenCAD2D.UI.TaskDialogButton> buttons)
+    public TaskDialogButtonCollection()
+public delegate OpenCAD2D.UI.TaskDialogCallback
+    bool Invoke(OpenCAD2D.UI.ActiveTaskDialog taskDialog, OpenCAD2D.UI.TaskDialogCallbackArgs args, object mpCallbackData)
+public class OpenCAD2D.UI.TaskDialogCallbackArgs
+    public int ButtonId { get; }
+    public bool Expanded { get; }
+    public string Hyperlink { get; }
+    public OpenCAD2D.UI.TaskDialogNotification Notification { get; }
+    public uint TimerTickCount { get; }
+    public bool VerificationFlagChecked { get; }
 [Flags]
 public enum OpenCAD2D.UI.TaskDialogCommonButtons : int
     None = 0

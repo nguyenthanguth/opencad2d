@@ -65,6 +65,25 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void ShowLineweights() => EditLineweightSettings(ShowLineweightSettings);
 
+        /// <summary>The lineweights of the drawing shown as its dialogs list them, one of them picked.</summary>
+        /// <param name="picked">The one picked.</param>
+        internal LineweightSettingsViewModel LineweightDialogFor(DxfLineWeight picked)
+        {
+            CadDocument document = _current.Document;
+
+            // LWUNITS and LWDEFAULT as typed in this drawing's session, the settings' where none was typed.
+            bool inches = _current.Session.Remembered.TryGetValue("lwunits", out double units)
+                ? units == 0.0
+                : _settings.LineweightsInInches;
+            return new LineweightSettingsViewModel(
+                picked,
+                ShowLineWeights,
+                inches,
+                (int)Math.Round(document.DefaultLineWeight * 100.0),
+                _settings.LineweightDisplayScale
+            );
+        }
+
         /// <summary>
         /// Lineweight Settings through <paramref name="show"/>, over the drawing shown, with no command run or fed: what the window
         /// shows over Options, as AutoCAD's Options button does. On OK it does what LWEIGHT does (<see cref="ShowLineweights"/>).
@@ -78,18 +97,7 @@ namespace OpenCAD2D.Wpf
             }
 
             CadDocument document = _current.Document;
-
-            // LWUNITS and LWDEFAULT as typed in this drawing's session, the settings' where none was typed.
-            bool inches = _current.Session.Remembered.TryGetValue("lwunits", out double units)
-                ? units == 0.0
-                : _settings.LineweightsInInches;
-            var dialog = new LineweightSettingsViewModel(
-                document.Database.Celweight,
-                ShowLineWeights,
-                inches,
-                (int)Math.Round(document.DefaultLineWeight * 100.0),
-                _settings.LineweightDisplayScale
-            );
+            LineweightSettingsViewModel dialog = LineweightDialogFor(document.Database.Celweight);
 
             if (show == null || !show(dialog))
             {

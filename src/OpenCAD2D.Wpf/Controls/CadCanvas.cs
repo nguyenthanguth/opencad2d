@@ -2411,6 +2411,12 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // A tool of OpenCAD2D.Mgd hears of a double click before what it does.
+            if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2 && Document != null)
+            {
+                CadCodeHost.DoubleClicked?.Invoke(Document, DrawingAt(p));
+            }
+
             if (e.ChangedButton == MouseButton.Right && !IsRunning)
             {
                 PressRightDrag(p);

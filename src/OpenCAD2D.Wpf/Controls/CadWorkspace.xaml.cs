@@ -1534,6 +1534,8 @@ namespace OpenCAD2D.Wpf
                 _model.ShowDropMessage = (title, text) =>
                     CadQuestionWindow.ShowMessage(Window.GetWindow(this), title, text, string.Empty);
                 _model.AskGetFile = request => CadGetFileDialog.Show(Window.GetWindow(this), request);
+                _model.AskToolPick = (pick, document) =>
+                    CadToolPickDialog.Show(Window.GetWindow(this), pick, document, _model.LineweightDialogFor);
                 _model.DclHost = new DclWindowHost(() => Window.GetWindow(this), () => CanvasView.Focus());
                 _model.LoadSecurity.Ask = AskLoadSecurity;
                 _model.ShowCharacterMap = dialog => CharacterMapWindow.Show(Window.GetWindow(this), dialog);
