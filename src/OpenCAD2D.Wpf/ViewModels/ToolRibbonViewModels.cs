@@ -41,6 +41,87 @@ namespace OpenCAD2D.Wpf
         public override string ToString() => Title;
     }
 
+    /// <summary>A choice of a list of a tool's item: a button of its menu, an entry of its combo box, a picture of its gallery.</summary>
+    internal sealed class ToolRibbonChoiceViewModel : ObservableObject
+    {
+        private readonly MainViewModel _model;
+        private readonly string _tool;
+        private CadToolChoice _read;
+
+        public ToolRibbonChoiceViewModel(MainViewModel model, string tool, CadToolChoice read)
+        {
+            _model = model;
+            _tool = tool;
+            _read = read;
+            Children = read.Children?.Select(c => new ToolRibbonChoiceViewModel(model, tool, c)).ToList();
+            RunCommand = new DelegateCommand(_ => Run());
+        }
+
+        public bool IsSeparator => _read.IsSeparator;
+
+        public string Text => _read.Text ?? string.Empty;
+
+        public string Description => _read.Description;
+
+        public ImageSource Image => _read.Image as ImageSource;
+
+        public double ImageSlot => _read.IsLarge ? 32.0 : 16.0;
+
+        public bool IsEnabled => _read.IsEnabled;
+
+        public bool IsChecked => _read.IsChecked;
+
+        public bool ShowsText => !_read.HidesText || Image == null;
+
+        /// <summary>The menu under the choice; null for none.</summary>
+        public IReadOnlyList<ToolRibbonChoiceViewModel> Children { get; }
+
+        public ICommand RunCommand { get; }
+
+        public override string ToString() => Text;
+
+        public void Run()
+        {
+            Action pick = _read.Pick;
+
+            if (pick != null && _read.IsEnabled)
+            {
+                _model.RunToolCallback(_tool, pick);
+            }
+
+            Raise(nameof(IsChecked));
+        }
+
+        /// <summary>Takes a newer reading that draws the same.</summary>
+        public void Keep(CadToolChoice read)
+        {
+            _read = read;
+
+            for (int i = 0; Children != null && i < Children.Count; i++)
+            {
+                Children[i].Keep(read.Children[i]);
+            }
+        }
+
+        /// <summary>Whether a reading draws as this one does.</summary>
+        public bool DrawsAs(CadToolChoice other) =>
+            ReferenceEquals(_read.Source, other.Source)
+            && _read.IsSeparator == other.IsSeparator
+            && _read.Text == other.Text
+            && _read.Description == other.Description
+            && ReferenceEquals(_read.Image, other.Image)
+            && _read.IsLarge == other.IsLarge
+            && _read.IsEnabled == other.IsEnabled
+            && _read.IsChecked == other.IsChecked
+            && _read.HidesText == other.HidesText
+            && (Children == null) == (other.Children == null)
+            && (
+                Children == null
+                || Children.Count == other.Children.Count
+                    && Children.Zip(other.Children, (a, b) => a.DrawsAs(b)).All(x => x)
+            );
+    }
+
     /// <summary>An item of a tool's panel.</summary>
     internal sealed class ToolRibbonItemViewModel : ObservableObject
     {
@@ -49,6 +130,8 @@ namespace OpenCAD2D.Wpf
         private IReadOnlyList<ToolRibbonRowViewModel> _rows = Array.Empty<ToolRibbonRowViewModel>();
         private ToolRibbonTipViewModel _toolTip;
         private BitmapScalingMode _scaling;
+        private IReadOnlyList<ToolRibbonChoiceViewModel> _choices = Array.Empty<ToolRibbonChoiceViewModel>();
+        private bool _isOpen;
 
         // What the templates bind to, the words of a box apart.
         private static readonly string[] Drawn =
@@ -73,6 +156,16 @@ namespace OpenCAD2D.Wpf
             nameof(ShowToolTipOnDisabled),
             nameof(ToolTipInfo),
             nameof(HasToolTip),
+            nameof(IsSplit),
+            nameof(Choices),
+            nameof(GalleryShown),
+            nameof(HasMore),
+            nameof(SelectedIndex),
+            nameof(IsEditable),
+            nameof(ChoiceWidth),
+            nameof(CellHeight),
+            nameof(CellImage),
+            nameof(CellWords),
         };
 
         public ToolRibbonItemViewModel(MainViewModel model)
@@ -82,6 +175,16 @@ namespace OpenCAD2D.Wpf
         }
 
         public CadToolItemKind Kind => _read.Kind;
+
+        private bool _kindChanged;
+
+        /// <summary>Whether the kind changed since last asked.</summary>
+        public bool TakeKindChanged()
+        {
+            bool changed = _kindChanged;
+            _kindChanged = false;
+            return changed;
+        }
 
         public bool IsLarge => _read.IsLarge;
 
@@ -122,12 +225,74 @@ namespace OpenCAD2D.Wpf
 
         public bool IsEmpty => Typed.Length == 0;
 
+        public bool IsSplit => _read.IsSplit;
+
+        public bool IsEditable => _read.IsEditable;
+
+        public IReadOnlyList<ToolRibbonChoiceViewModel> Choices => _choices;
+
+        // The rows of a gallery share the height of the panel; more than one, the pictures are small and without words.
+        public double CellHeight =>
+            !double.IsNaN(_read.ChoiceHeight) ? _read.ChoiceHeight : 72.0 / Math.Max(1, _read.GalleryRows);
+
+        public double CellImage => _read.GalleryRows > 1 ? 16.0 : 32.0;
+
+        public bool CellWords => _read.GalleryRows <= 1;
+
+        // A gallery in the panel shows four to a row; the others are in the list of its arrow.
+        public IReadOnlyList<ToolRibbonChoiceViewModel> GalleryShown =>
+            _choices.Take(4 * Math.Max(1, _read.GalleryRows)).ToList();
+
+        public bool HasMore => _choices.Count > 4 * Math.Max(1, _read.GalleryRows);
+
+        public double ChoiceWidth =>
+            double.IsNaN(_read.ChoiceWidth) || _read.ChoiceWidth <= 0 ? 44.0 : _read.ChoiceWidth;
+
+        /// <summary>The one picked in a combo box; setting another picks it.</summary>
+        public int SelectedIndex
+        {
+            get => _read.Selected;
+            set
+            {
+                if (value >= 0 && value < _choices.Count && value != _read.Selected)
+                {
+                    _choices[value].Run();
+                    Raise(nameof(SelectedIndex));
+                }
+            }
+        }
+
+        /// <summary>Whether the list is dropped, which the tool is told.</summary>
+        public bool IsOpen
+        {
+            get => _isOpen;
+            set
+            {
+                if (_isOpen != value)
+                {
+                    _isOpen = value;
+                    Action<bool> told = _read.DropDown;
+
+                    if (told != null)
+                    {
+                        _model.RunToolCallback(_read.Tool, () => told(value));
+                    }
+                }
+            }
+        }
+
         /// <summary>The text of a text box; setting it is Enter in the box.</summary>
         public string Typed
         {
             get => _read.Value ?? string.Empty;
             set
             {
+                // A combo box takes its words where they changed: leaving it types nothing.
+                if (Kind == CadToolItemKind.Combo && value == Typed)
+                {
+                    return;
+                }
+
                 Action<string> enter = _read.Enter;
                 _model.RunToolCallback(_read.Tool, () => enter?.Invoke(value));
                 Raise(nameof(Typed));
@@ -141,6 +306,28 @@ namespace OpenCAD2D.Wpf
 
         public override string ToString() => Text;
 
+        /// <summary>Counts the readings that draw otherwise, so that a panel knows when its width may have changed.</summary>
+        public int Version { get; private set; }
+
+        // The choices as before where the newer reading draws the same, so that an open list stays.
+        private bool TakeChoices(CadToolItem read)
+        {
+            IReadOnlyList<CadToolChoice> choices = read.Choices ?? Array.Empty<CadToolChoice>();
+
+            if (_choices.Count == choices.Count && _choices.Zip(choices, (a, b) => a.DrawsAs(b)).All(x => x))
+            {
+                for (int i = 0; i < choices.Count; i++)
+                {
+                    _choices[i].Keep(choices[i]);
+                }
+
+                return false;
+            }
+
+            _choices = choices.Select(c => new ToolRibbonChoiceViewModel(_model, read.Tool, c)).ToList();
+            return true;
+        }
+
         /// <summary>Takes a new reading of the item; the properties are told where something is drawn otherwise.</summary>
         public void Take(CadToolItem read, IReadOnlyList<ToolRibbonRowViewModel> rows)
         {
@@ -152,6 +339,8 @@ namespace OpenCAD2D.Wpf
                 : BitmapScalingMode.Fant;
             bool rowsChanged = !ReferenceEquals(_rows, rows);
             _rows = rows;
+            bool choicesChanged = TakeChoices(read);
+            _kindChanged |= old != null && old.Kind != read.Kind;
 
             if (old == null)
             {
@@ -174,8 +363,17 @@ namespace OpenCAD2D.Wpf
                 || old.AcceptsOnLostFocus != read.AcceptsOnLostFocus
                 || old.ShowToolTipOnDisabled != read.ShowToolTipOnDisabled
                 || rowsChanged
+                || choicesChanged
+                || old.IsSplit != read.IsSplit
+                || old.Selected != read.Selected
+                || old.IsEditable != read.IsEditable
+                || old.GalleryRows != read.GalleryRows
+                || !old.ChoiceWidth.Equals(read.ChoiceWidth)
+                || !old.ChoiceHeight.Equals(read.ChoiceHeight)
             )
             {
+                Version++;
+
                 foreach (string name in Drawn)
                 {
                     Raise(name);
@@ -272,6 +470,11 @@ namespace OpenCAD2D.Wpf
             private set => Set(ref _slideOutRows, value);
         }
 
+        private (object, object, string, int) _drawn;
+
+        /// <summary>Changes when what the panel draws does, so that its strip measures it again, folded or not.</summary>
+        public int Revision { get; private set; }
+
         public WpfGeometry IconGeometry { get; private set; }
 
         public BitmapSource IconImage { get; private set; }
@@ -287,8 +490,21 @@ namespace OpenCAD2D.Wpf
             Rows = rows;
             SlideOutRows = slideOut;
 
+            var drawn = ((object)rows, (object)slideOut, read.Title, Versions(rows) + Versions(slideOut));
+
+            if (!drawn.Equals(_drawn))
+            {
+                _drawn = drawn;
+                Revision++;
+                Raise(nameof(Revision));
+            }
+
             // The collapsed button shows the first picture of the panel, or the plugins' own icon where there is none.
-            IconImage = Pictured(rows).Concat(Pictured(slideOut)).FirstOrDefault()?.Image as BitmapSource;
+            IconImage =
+                Pictured(rows)
+                    .Concat(Pictured(slideOut))
+                    .Select(i => i.Image ?? i.Choices.Select(c => c.Image).FirstOrDefault(x => x != null))
+                    .FirstOrDefault(x => x != null) as BitmapSource;
 
             if (IconImage == null)
             {
@@ -303,10 +519,13 @@ namespace OpenCAD2D.Wpf
 
         public override string ToString() => Title;
 
+        private static int Versions(IReadOnlyList<ToolRibbonRowViewModel> rows) =>
+            rows.SelectMany(r => r.Items).Sum(i => i.Version + (i.Kind == CadToolItemKind.Rows ? Versions(i.Rows) : 0));
+
         private static IEnumerable<ToolRibbonItemViewModel> Pictured(IReadOnlyList<ToolRibbonRowViewModel> rows) =>
             rows.SelectMany(r => r.Items)
                 .SelectMany(i => i.Kind == CadToolItemKind.Rows ? Pictured(i.Rows) : new[] { i })
-                .Where(i => i.HasImage);
+                .Where(i => i.HasImage || i.Choices.Count > 0);
     }
 
     /// <summary>A tab a tool made: its panels.</summary>
@@ -329,6 +548,8 @@ namespace OpenCAD2D.Wpf
             private set => Set(ref _isEnabled, value);
         }
 
+        public bool IsContextual { get; private set; }
+
         public IReadOnlyList<ToolRibbonPanelViewModel> Panels
         {
             get => _panels;
@@ -340,6 +561,7 @@ namespace OpenCAD2D.Wpf
             Id = read.Id;
             Title = read.Title;
             IsEnabled = read.IsEnabled;
+            IsContextual = read.IsContextual;
             Panels = panels;
         }
 

@@ -219,6 +219,11 @@ namespace OpenCAD2D.UI
 
         internal Assembly Owner { get; set; }
 
+        // Whether a window has drawn the item, from when a list takes its first item and tells of a change of it.
+        internal bool IsInitialized { get; private set; }
+
+        internal virtual void Initialize() => IsInitialized = true;
+
         /// <summary>Raises <see cref="PropertyChanged"/> and has the ribbon drawn again.</summary>
         /// <param name="propertyName">The property's name.</param>
         protected void NotifyPropertyChanged(string propertyName) => OnPropertyChanged(propertyName);

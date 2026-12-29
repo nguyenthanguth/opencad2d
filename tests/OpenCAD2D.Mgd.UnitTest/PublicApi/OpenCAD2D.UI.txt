@@ -5,6 +5,7 @@ public enum OpenCAD2D.UI.CommandHandlerOption : int
 public static class OpenCAD2D.UI.ComponentManager
     public static System.IntPtr ApplicationWindow { get; }
     public static event System.EventHandler<OpenCAD2D.UI.RibbonItemEventArgs> ItemInitialized
+    public static OpenCAD2D.UI.ToolBars.QuickAccessToolBarSource QuickAccessToolBar { get; }
     public static OpenCAD2D.UI.RibbonControl Ribbon { get; }
     public static readonly string RibbonPropertyName
 public enum OpenCAD2D.UI.DocumentGroupBy : int
@@ -67,6 +68,21 @@ public class OpenCAD2D.UI.RibbonButton : OpenCAD2D.UI.RibbonCommandItem, System.
 public class OpenCAD2D.UI.RibbonCheckBox : OpenCAD2D.UI.RibbonCommandItem, System.ComponentModel.INotifyPropertyChanged
     public System.Nullable<bool> IsChecked { get; set; }
     public RibbonCheckBox()
+public class OpenCAD2D.UI.RibbonCombo : OpenCAD2D.UI.RibbonList, System.ComponentModel.INotifyPropertyChanged
+    public System.Windows.Input.ICommand CommandHandler { get; set; }
+    public static readonly string CommandHandlerPropertyName
+    public string EditableText { get; set; }
+    public event System.EventHandler<OpenCAD2D.UI.RibbonPropertyChangedEventArgs> EditableTextChanged
+    public event System.EventHandler<OpenCAD2D.UI.RibbonPropertyChangingEventArgs> EditableTextChanging
+    public static readonly string EditableTextPropertyName
+    public bool IsEditable { get; set; }
+    public static readonly string IsEditablePropertyName
+    public bool IsTextSearchEnabled { get; set; }
+    public static readonly string IsTextSearchEnabledPropertyName
+    protected virtual void OnEditableTextChanged(OpenCAD2D.UI.RibbonPropertyChangedEventArgs args)
+    protected virtual void OnEditableTextChanging(OpenCAD2D.UI.RibbonPropertyChangingEventArgs args)
+    public System.Windows.Controls.Orientation Orientation { get; }
+    public RibbonCombo()
 public class OpenCAD2D.UI.RibbonCommandItem : OpenCAD2D.UI.RibbonItem, System.ComponentModel.INotifyPropertyChanged
     public System.Windows.Input.ICommand CommandHandler { get; set; }
     public static readonly string CommandHandlerPropertyName
@@ -86,7 +102,9 @@ public class OpenCAD2D.UI.RibbonControl : System.ComponentModel.INotifyPropertyC
     public OpenCAD2D.UI.RibbonPanel FindPanel(string id, bool searchActiveTabOnly)
     public OpenCAD2D.UI.RibbonPanel FindParent(OpenCAD2D.UI.RibbonItem item, bool searchActiveTabOnly, out OpenCAD2D.UI.RibbonTab parentTab)
     public OpenCAD2D.UI.RibbonTab FindTab(string id)
+    public void HideContextualTab(OpenCAD2D.UI.RibbonTab tab)
     public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged
+    public void ShowContextualTab(OpenCAD2D.UI.RibbonTab tab, bool mergedTab, bool activate)
     public OpenCAD2D.UI.RibbonTabCollection Tabs { get; }
 public enum OpenCAD2D.UI.RibbonFoldPanelResizeStyle : int
     None = 0
@@ -95,6 +113,15 @@ public enum OpenCAD2D.UI.RibbonFoldPanelSize : int
     Small = 0
     Medium = 1
     Large = 2
+public class OpenCAD2D.UI.RibbonGallery : OpenCAD2D.UI.RibbonCombo, System.ComponentModel.INotifyPropertyChanged
+    public OpenCAD2D.UI.GalleryDisplayMode DisplayMode { get; set; }
+    public static readonly string DisplayModePropertyName
+    public double ItemHeight { get; set; }
+    public static readonly string ItemHeightPropertyName
+    public double ItemWidth { get; set; }
+    public static readonly string ItemWidthPropertyName
+    public RibbonGallery()
+    public int RowsInWindowMode { get; set; }
 public enum OpenCAD2D.UI.RibbonImageSize : int
     Standard = 0
     Large = 1
@@ -140,8 +167,10 @@ public class OpenCAD2D.UI.RibbonItem : System.ComponentModel.INotifyPropertyChan
     public double Width { get; set; }
     public static readonly string WidthPropertyName
 public class OpenCAD2D.UI.RibbonItemCollection : System.Collections.ObjectModel.ObservableCollection<OpenCAD2D.UI.RibbonItem>, System.Collections.Generic.ICollection<OpenCAD2D.UI.RibbonItem>, System.Collections.Generic.IEnumerable<OpenCAD2D.UI.RibbonItem>, System.Collections.Generic.IList<OpenCAD2D.UI.RibbonItem>, System.Collections.Generic.IReadOnlyCollection<OpenCAD2D.UI.RibbonItem>, System.Collections.Generic.IReadOnlyList<OpenCAD2D.UI.RibbonItem>, System.Collections.ICollection, System.Collections.IEnumerable, System.Collections.IList, System.Collections.Specialized.INotifyCollectionChanged, System.ComponentModel.INotifyPropertyChanged
+    protected virtual void ClearItems()
     protected virtual void InsertItem(int index, OpenCAD2D.UI.RibbonItem item)
     protected virtual void OnCollectionChanged(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    protected virtual void RemoveItem(int index)
     public RibbonItemCollection()
     protected virtual void SetItem(int index, OpenCAD2D.UI.RibbonItem item)
 public class OpenCAD2D.UI.RibbonItemEnumerator : System.Collections.Generic.IEnumerator<OpenCAD2D.UI.RibbonItem>, System.Collections.IEnumerator, System.IDisposable
@@ -175,11 +204,47 @@ public enum OpenCAD2D.UI.RibbonItemSize : int
 public class OpenCAD2D.UI.RibbonLabel : OpenCAD2D.UI.RibbonItem, System.ComponentModel.INotifyPropertyChanged
     public System.Windows.Controls.Orientation Orientation { get; }
     public RibbonLabel()
-public abstract class OpenCAD2D.UI.RibbonListButton
+public abstract class OpenCAD2D.UI.RibbonList : OpenCAD2D.UI.RibbonItem, System.ComponentModel.INotifyPropertyChanged
+    public object Current { get; set; }
+    public event System.EventHandler<OpenCAD2D.UI.RibbonPropertyChangedEventArgs> CurrentChanged
+    public event System.EventHandler<OpenCAD2D.UI.RibbonPropertyChangingEventArgs> CurrentChanging
+    public static readonly string CurrentPropertyName
+    public event System.EventHandler<System.EventArgs> DropDownClosed
+    public event System.EventHandler<System.EventArgs> DropDownOpened
+    public double DropDownWidth { get; set; }
+    public static readonly string DropDownWidthPropertyName
+    public System.Collections.ObjectModel.ObservableCollection<object> Items { get; }
+    public double MaxDropDownHeight { get; set; }
+    public static readonly string MaxDropDownHeightPropertyName
+    protected virtual void OnCurrentChanged(OpenCAD2D.UI.RibbonPropertyChangedEventArgs args)
+    protected virtual void OnCurrentChanging(OpenCAD2D.UI.RibbonPropertyChangingEventArgs args)
+    protected RibbonList()
+public abstract class OpenCAD2D.UI.RibbonListButton : OpenCAD2D.UI.RibbonButton, System.ComponentModel.INotifyPropertyChanged
+    public OpenCAD2D.UI.RibbonItem Current { get; set; }
+    public event System.EventHandler<OpenCAD2D.UI.RibbonPropertyChangedEventArgs> CurrentChanged
+    public static readonly string CurrentPropertyName
+    public event System.EventHandler<System.EventArgs> DropDownClosed
+    public event System.EventHandler<System.EventArgs> DropDownOpened
+    public bool IsSplit { get; set; }
+    public static readonly string IsSplitPropertyName
+    public bool IsSynchronizedWithCurrentItem { get; set; }
+    public static readonly string IsSynchronizedWithCurrentItemPropertyName
+    public OpenCAD2D.UI.RibbonItemCollection Items { get; }
+    protected virtual void OnCurrentChanged(OpenCAD2D.UI.RibbonPropertyChangedEventArgs args)
+    protected virtual void OnCurrentChanging(OpenCAD2D.UI.RibbonPropertyChangingEventArgs args)
+    protected RibbonListButton()
+    public OpenCAD2D.UI.RibbonListButton.RibbonListButtonSynchronizeOption SynchronizeOption { get; set; }
+    public static readonly string SynchronizeOptionPropertyName
 public enum OpenCAD2D.UI.RibbonListButton.RibbonListButtonSynchronizeOption : int
     Image = 1
     Text = 2
     All = 3
+public class OpenCAD2D.UI.RibbonMenuButton : OpenCAD2D.UI.RibbonListButton, System.ComponentModel.INotifyPropertyChanged
+    public RibbonMenuButton()
+public class OpenCAD2D.UI.RibbonMenuItem : OpenCAD2D.UI.RibbonCommandItem, System.ComponentModel.INotifyPropertyChanged
+    public bool HasItems { get; }
+    public OpenCAD2D.UI.RibbonItemCollection Items { get; }
+    public RibbonMenuItem()
 public class OpenCAD2D.UI.RibbonPanel : System.ComponentModel.INotifyPropertyChanged
     public OpenCAD2D.UI.RibbonItem FindItem(string id)
     public OpenCAD2D.UI.RibbonItem FindItem(string id, bool searchSubItems)
@@ -228,6 +293,13 @@ public class OpenCAD2D.UI.RibbonPanelSource : System.ComponentModel.INotifyPrope
     public string Title { get; set; }
     public static readonly string TitlePropertyName
     public string UID { get; set; }
+public class OpenCAD2D.UI.RibbonPropertyChangedEventArgs : System.EventArgs
+    public object NewValue { get; }
+    public object OldValue { get; }
+public class OpenCAD2D.UI.RibbonPropertyChangingEventArgs : System.EventArgs
+    public object NewValue { get; set; }
+public class OpenCAD2D.UI.RibbonRadioButtonGroup : OpenCAD2D.UI.RibbonListButton, System.ComponentModel.INotifyPropertyChanged
+    public RibbonRadioButtonGroup()
 [Flags]
 public enum OpenCAD2D.UI.RibbonResizeStyles : int
     None = 0
@@ -258,6 +330,12 @@ public enum OpenCAD2D.UI.RibbonSeparatorStyle : int
     Spacer = 1
     Invisible = 2
     [Obsolete] None = 0
+public class OpenCAD2D.UI.RibbonSplitButton : OpenCAD2D.UI.RibbonListButton, System.ComponentModel.INotifyPropertyChanged
+    public OpenCAD2D.UI.RibbonImageSize ListImageSize { get; set; }
+    public static readonly string ListImageSizePropertyName
+    public OpenCAD2D.UI.RibbonSplitButtonListStyle ListStyle { get; set; }
+    public static readonly string ListStylePropertyName
+    public RibbonSplitButton()
 public enum OpenCAD2D.UI.RibbonSplitButtonListStyle : int
     Icon = 0
     List = 1
@@ -282,8 +360,12 @@ public class OpenCAD2D.UI.RibbonTab : System.ComponentModel.INotifyPropertyChang
     public static readonly string IdPropertyName
     public bool IsActive { get; set; }
     public static readonly string IsActivePropertyName
+    public bool IsContextualTab { get; set; }
+    public static readonly string IsContextualTabPropertyName
     public bool IsEnabled { get; set; }
     public static readonly string IsEnabledPropertyName
+    public bool IsMergedContextualTab { get; set; }
+    public static readonly string IsMergedContextualTabPropertyName
     public bool IsVisible { get; set; }
     public static readonly string IsVisiblePropertyName
     public string Name { get; set; }

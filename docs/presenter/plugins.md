@@ -804,6 +804,15 @@ private void MakeTab()
   `RibbonRowPanel` with `RibbonRowBreak`s to stack them, and after a `RibbonPanelBreak` they go into the panel's slide-out.
 - In a narrow window the panels shrink from the right: small buttons with a picture lose their words, then a panel becomes
   one button.
+- A `RibbonSplitButton`, `RibbonMenuButton`, `RibbonRadioButtonGroup`, `RibbonCombo` or `RibbonGallery` works as in
+  AutoCAD. A click on the upper part of a split button runs the current item's `CommandHandler`, or the button's where the
+  item has none. A pick in a combo box runs nothing: handle `CurrentChanged`. `Current` takes the first item when the
+  window draws the list, and the events start from then.
+- A tab with `IsContextualTab` is drawn in green after the others, from when it is added until
+  `HideContextualTab`; `ShowContextualTab(tab, false, true)` shows it and switches to it. Show it from the drawing's
+  `ImpliedSelectionChanged` for a selection.
+- `ComponentManager.QuickAccessToolBar.AddStandardItem(button)` puts a button in the title bar, after Redo; give it an
+  `Image`. The app's own New, Open, Save, Undo and Redo are not in `Items`.
 - Two tools may share a tab by its `Id` (`FindTab`). Unloading a tool takes away what it added and leaves what the other did.
 - What is not there, or is otherwise, is in `Differences/UI.md` and `Differences/Ribbon.md` of the library.
 

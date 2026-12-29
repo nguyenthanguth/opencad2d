@@ -37,16 +37,23 @@ namespace OpenCAD2D.Wpf
         /// is a <see cref="PluginTabViewModel"/>.
         /// </summary>
         public IReadOnlyList<CadWorkspaceExtension> PluginTabs =>
-            _toolTabs.Count == 0 ? _plainPluginTabs : _plainPluginTabs.Concat(_toolTabs).ToList();
+            _toolTabs.Count == 0
+                ? _plainPluginTabs
+                : _plainPluginTabs.Concat(_toolTabs.Where(t => !t.View.IsContextual)).ToList();
 
         /// <summary>
         /// Gets the contextual ribbon tabs the plugins loaded add (those with a <see cref="CadRibbonTab.ShowWhen"/>): after Block
         /// Editor, in the green of the built-in contextual tabs, shown while their predicate is true.
         /// </summary>
-        public IReadOnlyList<CadWorkspaceExtension> PluginContextTabs => _contextPluginTabs;
+        public IReadOnlyList<CadWorkspaceExtension> PluginContextTabs =>
+            _toolTabs.Count == 0
+                ? _contextPluginTabs
+                : _contextPluginTabs.Concat(_toolTabs.Where(t => t.View.IsContextual)).ToList();
 
         /// <summary>Gets whether the ribbon shows a contextual tab of a plugin, whose panels get the green line over them.</summary>
-        public bool IsPluginContextTabSelected => _selectedTab is CadPluginTab tab && tab.View.IsContextual;
+        public bool IsPluginContextTabSelected =>
+            _selectedTab is CadPluginTab tab && tab.View.IsContextual
+            || _selectedTab is CadToolRibbonTab tool && tool.View.IsContextual;
 
         /// <summary>
         /// Reads what the plugins loaded add to the window again: their tabs and panels, the buttons of the DRAWINGS list, then

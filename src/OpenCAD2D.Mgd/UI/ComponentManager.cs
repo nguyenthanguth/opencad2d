@@ -34,6 +34,11 @@ namespace OpenCAD2D.UI
         /// <summary>Gets the ribbon; null before the window has one, and where there is no window.</summary>
         public static RibbonControl Ribbon => ToolRibbon.Instance.Shown;
 
+        /// <summary>
+        /// Gets the quick access toolbar, also before the window is there: what is added shows once it does.
+        /// </summary>
+        public static ToolBars.QuickAccessToolBarSource QuickAccessToolBar => ToolRibbon.Instance.QuickAccess;
+
         /// <summary>Gets the handle of the app's main window; zero where there is none.</summary>
         public static IntPtr ApplicationWindow => CadCodeHost.MainWindow;
 

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using OpenCAD2D.ApplicationServices;
@@ -125,7 +126,25 @@ namespace OpenCAD2D.UI
         public RibbonItem FindItem(string id, bool searchSubItems)
         {
             RibbonTab.Given(id);
-            return RibbonItemEnumerator.Leaves(Items).FirstOrDefault(i => i.Id == id);
+            IEnumerable<RibbonItem> leaves = RibbonItemEnumerator.Leaves(Items);
+            return (searchSubItems ? leaves.SelectMany(WithSubItems) : leaves).FirstOrDefault(i => i.Id == id);
+        }
+
+        // An item, then what is under it: the list of a list button, a menu item or a combo box.
+        private static IEnumerable<RibbonItem> WithSubItems(RibbonItem item)
+        {
+            yield return item;
+
+            IEnumerable<object> under =
+                item is RibbonListButton button ? button.Items
+                : item is RibbonMenuItem menu ? menu.Items
+                : item is RibbonList list ? (IEnumerable<object>)list.Items
+                : Enumerable.Empty<object>();
+
+            foreach (RibbonItem inner in under.OfType<RibbonItem>().SelectMany(WithSubItems))
+            {
+                yield return inner;
+            }
         }
 
         /// <summary>Raises <see cref="PropertyChanged"/> and has the ribbon drawn again.</summary>
