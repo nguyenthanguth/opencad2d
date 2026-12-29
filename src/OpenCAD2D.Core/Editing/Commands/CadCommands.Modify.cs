@@ -1101,7 +1101,7 @@ namespace OpenCAD2D
                 )
             )
             {
-                meetings.AddRange(Meet(curve, edge, extendEdges, along, meetCache, curveZ));
+                meetings.AddRange(Meet(curve, edge, extendEdges, along, meetCache, curveZ, allRun: curve is DxfLine));
             }
 
             List<DxfCurve> kept = TrimmedAtSelf(c, curve, P3(at), meetings, edges, meetCache, out DxfCurve gone);
@@ -6189,7 +6189,8 @@ namespace OpenCAD2D
             GeoVector3? along = null,
             EdgeMeetCache cache = null,
             double? knownCurveZ = null,
-            bool lengthening = false
+            bool lengthening = false,
+            bool allRun = false
         )
         {
             // A multiline or region is an edge by its exploded boundary curves (never extended even at EDGEMODE=1, as AutoCAD 2021 does).
@@ -6262,7 +6263,7 @@ namespace OpenCAD2D
 
             if (project && IsTiltedPolyline(other, cache))
             {
-                return extendOther && IsSimplePolyline(other)
+                return extendOther && IsRunSegmentwise(other, allRun)
                     ? MeetExtendedPolyline(curve, other, cache, along)
                     : ExplodedEdgeParts(other, cache)
                         .SelectMany(part => Meet(curve, part, extendOther, along, null, knownCurveZ))
@@ -6306,7 +6307,7 @@ namespace OpenCAD2D
                             shifted.TransformBy(
                                 GeoTransform3.Translation(new GeoVector3(0.0, 0.0, curveZ.Value - otherZ.Value))
                             );
-                            return Meet(curve, shifted, extendOther);
+                            return Meet(curve, shifted, extendOther, allRun: allRun);
                         }
                         catch (Exception exception)
                             when (exception is NotSupportedException || exception is InvalidOperationException) { }
@@ -6320,7 +6321,7 @@ namespace OpenCAD2D
                 other = new DxfEllipse(oval.Center, oval.Normal, oval.MajorAxis, oval.RadiusRatio, 0.0, 2.0 * Math.PI);
             }
 
-            if (extendOther && IsSimplePolyline(other))
+            if (extendOther && IsRunSegmentwise(other, allRun))
             {
                 return MeetExtendedPolyline(curve, other, cache, along);
             }
@@ -6378,15 +6379,19 @@ namespace OpenCAD2D
         private static bool IsTiltedPolyline(DxfEntity entity, EdgeMeetCache cache) =>
             (entity is DxfPolyline || entity is DxfPolyline2d) && !ConstantZOf(entity, cache).HasValue;
 
-        private static bool IsSimplePolyline(DxfEntity entity) =>
+        // A polyline whose segments are run on one by one. A fitted one is so for a line TRIM cuts (allRun) and for nothing
+        // else: AutoCAD 2021 gives EXTEND, and TRIM of an arc or a polyline, its two end segments only, as the library does.
+        private static bool IsRunSegmentwise(DxfEntity entity, bool allRun) =>
             entity is DxfPolyline
-            || (entity is DxfPolyline2d heavy && heavy.PolyType == DxfPoly2dType.SimplePoly)
-            || (entity is DxfPolyline3d three && three.PolyType == DxfPoly3dType.SimplePoly);
+            || (entity is DxfPolyline2d heavy && (allRun || heavy.PolyType == DxfPoly2dType.SimplePoly))
+            || (entity is DxfPolyline3d three && (allRun || three.PolyType == DxfPoly3dType.SimplePoly));
 
         /// <summary>
         /// Where a curve meets a polyline edge with Edge Extend, as AutoCAD 2021: every segment of a 2D or 3D polyline runs on,
-        /// a line both ways and an arc round its circle; of a lightweight polyline only the first segment past the start and the
-        /// last past the end, and none of a closed one.
+        /// a line both ways and an arc round its circle, and of a fitted one too where it trims a line: a line at x = -25 is
+        /// trimmed by a spline-fit polyline from (0, 0) at y = -39, where its end segments carried on stand at -13. Of a lightweight polyline only the
+        /// first segment runs past the start and the last past the end, none of a closed one, and none where the vertex at that
+        /// end is given twice.
         /// </summary>
         private static IReadOnlyList<GeoPoint3> MeetExtendedPolyline(
             DxfEntity curve,
@@ -6402,10 +6407,14 @@ namespace OpenCAD2D
             {
                 points.AddRange(Meet(curve, light, false, along));
 
-                for (int i = 0; !light.Closed && i < parts.Count; i++)
+                bool startRuns = !light.Closed && !EndGivenTwice(light, 0, 1);
+                bool endRuns =
+                    !light.Closed && !EndGivenTwice(light, light.NumberOfVertices - 2, light.NumberOfVertices - 1);
+
+                for (int i = 0; i < parts.Count; i++)
                 {
-                    bool first = i == 0;
-                    bool last = i == parts.Count - 1;
+                    bool first = startRuns && i == 0;
+                    bool last = endRuns && i == parts.Count - 1;
 
                     if (parts[i] is DxfArc arc && (first || last))
                     {
@@ -6446,6 +6455,12 @@ namespace OpenCAD2D
 
             return points;
         }
+
+        // Whether an end of a polyline is a segment of no length, which carries nothing on.
+        private static bool EndGivenTwice(DxfPolyline light, int one, int other) =>
+            one >= 0
+            && other < light.NumberOfVertices
+            && light.GetPoint2dAt(one).IsEqualTo(light.GetPoint2dAt(other), Tolerance.Default);
 
         private static DxfCircle CircleOf(DxfArc arc) => new DxfCircle(arc.Center, arc.Normal, arc.Radius);
 

@@ -36,20 +36,23 @@ namespace OpenCAD2D
             DxfDatabase database,
             DxfBlockTableRecord space,
             Func<string, DxfEntity> entityOf,
-            bool allowUnsupported = false
-        ) => Read(database.File, space, entityOf, allowUnsupported);
+            bool allowUnsupported = false,
+            IReadOnlyDictionary<string, List<DxfTypedValue>> stood = null
+        ) => Read(database.File, space, entityOf, allowUnsupported, stood);
 
         /// <summary>Reads the constraints of a space.</summary>
         /// <param name="file">The drawing's file.</param>
         /// <param name="space">The block of the space.</param>
         /// <param name="entityOf">The object of a handle; null where there is none.</param>
         /// <param name="allowUnsupported">True while following an edit so objects that became unsupported can have their constraints dropped instead of refusing the space.</param>
+        /// <param name="stood">Records to read a group by instead of its own, by its handle: as it stood before an edit.</param>
         /// <returns>The set; empty, with no network, where the space holds none.</returns>
         internal static CadConstraintSet Read(
             DxfFile file,
             DxfBlockTableRecord space,
             Func<string, DxfEntity> entityOf,
-            bool allowUnsupported = false
+            bool allowUnsupported = false,
+            IReadOnlyDictionary<string, List<DxfTypedValue>> stood = null
         )
         {
             var set = new CadConstraintSet();
@@ -122,7 +125,17 @@ namespace OpenCAD2D
 
             foreach (DxfItem group in groups)
             {
-                ReadGroup(file, group, set, byHandle, entityOf, allowUnsupported);
+                ReadGroup(
+                    file,
+                    group,
+                    stood != null && stood.TryGetValue(group.Handle, out List<DxfTypedValue> kept)
+                        ? kept
+                        : group.Groups,
+                    set,
+                    byHandle,
+                    entityOf,
+                    allowUnsupported
+                );
             }
 
             var measured = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -237,6 +250,7 @@ namespace OpenCAD2D
         private static void ReadGroup(
             DxfFile file,
             DxfItem group,
+            IReadOnlyList<DxfTypedValue> records,
             CadConstraintSet set,
             Dictionary<string, CadParameter> variables,
             Func<string, DxfEntity> entityOf,
@@ -248,7 +262,7 @@ namespace OpenCAD2D
                 DxfVersionConverter
                     .ActionForm(
                         group.Type,
-                        group.Groups.Select(g => new KeyValuePair<int, string>(g.TypeCode, g.Value)).ToList(),
+                        records.Select(g => new KeyValuePair<int, string>(g.TypeCode, g.Value)).ToList(),
                         1027
                     )
                     .ConvertAll(g => new DxfTypedValue(g.Key, g.Value)),

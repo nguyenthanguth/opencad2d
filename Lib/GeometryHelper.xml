@@ -48310,6 +48310,13 @@
         <member name="M:GeometryHelper.Dwg.DwgFileWriter.PointersAreWritten(GeometryHelper.Dwg.DwgRecord,System.Int32,System.String,System.Boolean)">
             <summary>Whether the pointers of the groups of <paramref name="code"/> past the marker <paramref name="after"/> (none: all) are to written objects; the first only where <paramref name="first"/> is set.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgFileWriter.NetworkIsWhole(GeometryHelper.Dwg.DwgRecord)">
+            <summary>
+            Whether the actions a network names are all written. A network of model or paper space lists only the others where
+            one is a group of constraints, as a save as DXF of another version does: the writer lists what is written, and the
+            other groups, the variables and the arrays of the drawing stay with it. One of a block definition is kept whole.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgFileWriter.IsLeftOut(GeometryHelper.Dwg.DwgRecord)">
             <summary>Whether the graph, network, parameter or network object <paramref name="record"/> has to be left out for what it needs and lacks.</summary>
         </member>
@@ -49074,6 +49081,13 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocDependency">
             <summary>A dependency (AcDbAssocDependency): the numbers, flags and pointers every dependency carries.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadDependentPath">
+            <summary>
+            The path of a dependency on an object in a block (290 1), as one on the insert of a block or on an attribute of it
+            has it: its class (<c>AcDbImpBlockRefPathObjectId</c>, the one met), a number, the count of the objects on the way,
+            and for each its two bytes and its pointer.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocGeomDependency">
             <summary>
             A dependency on a piece of geometry (AcDbAssocGeomDependency): a number, a flag, the class of the way it names the
@@ -49119,6 +49133,13 @@
             <summary>
             What a node of a constraint group holds past its identifiers (and past its byte, in the layout of R2018), by its
             class: the pointer, numbers and points of a piece of geometry, or the flags and pointers of a constraint.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadConstrainedSpline">
+            <summary>
+            What a spline's node holds: the pointer, a number, two flags, the degree and the knot tolerance, then the knots,
+            the weights and the control points, each with its length, its physical length and what it grows by, and the
+            identifiers of its implicit points.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocConstraintGroup2(System.Int32,System.Int32)">
@@ -50284,8 +50305,27 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocDependency(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32@)">
             <summary>The numbers, flags and pointers every dependency carries.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteDependentPath(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32@)">
+            <summary>
+            The data of the path of a dependency on an object in a block (<c>DwgObjectReader.ReadDependentPath</c>); the pointers
+            of the objects on the way come back, which go into the handle stream after that of the object depended on.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.DependentPathIsKnown(GeometryHelper.Dwg.DwgRecord)">
+            <summary>
+            Whether the dependency <paramref name="record"/> names what it depends on in a way the writer knows: by itself, or
+            by the path to an object in a block.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.NodesAreKnown(GeometryHelper.Dwg.DwgRecord)">
             <summary>Whether every node of the constraint group <paramref name="record"/> is of a class the writer knows.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.NodesRead(GeometryHelper.Dwg.DwgRecord)">
+            <summary>
+            Whether every node of the constraint group <paramref name="record"/> holds, group for group, what the layout of its
+            class says. One with a group missing or a length past its values would be written as a drawing AutoCAD refuses, or,
+            with a spline said to have 2 147 483 647 knots, not at all: all the memory there is was taken.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocConstraintGroup">
             <summary>
@@ -50312,6 +50352,13 @@
             <summary>
             What a node holds past its identifiers (and past its byte, in the layout of R2018), by its class; the arcs and
             circles of the version 2 have a fourth real, which is 0 where the groups do not have it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteConstrainedSpline(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32@)">
+            <summary>
+            The groups of a spline's node: the pointer, a number, two flags, the degree and the knot tolerance, then the
+            knots, the weights and the control points, each with its length, its physical length and what it grows by, and the
+            identifiers of its implicit points.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgObjectWriter.ConstraintNodeData">
@@ -59041,6 +59088,33 @@
             <exception cref="T:System.ArgumentException">Thrown as by <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/>; nothing is added then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block is in no drawing.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneWithConstraints(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Geometry.GeoTransform3,System.Boolean,System.IProgress{System.Double},System.Threading.CancellationToken,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity}@)">
+            <summary>
+            Copies entities together with their 2D constraints as
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.CloneWithConstraints(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Geometry.GeoTransform3,System.Boolean,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfEntity}@)"/>
+            does, telling how far it has got and giving it up when a token says so.
+            </summary>
+            <remarks>
+            The token is looked at while the copies are made and checked, before anything is written: stopped then, the drawing
+            copied into saves byte for byte as before the call. Once the copies are being written it is not looked at again,
+            and the call runs to its end, the constraints with it.
+            </remarks>
+            <param name="source">The entities, of this drawing and not erased, each once.</param>
+            <param name="owner">The block of model space, paper space or a block of a drawing the copies are added to.</param>
+            <param name="move">What the caller moves the copies by afterwards; null where they stay.</param>
+            <param name="withParameters">Whether every variable the expressions read comes too, as AutoCAD's WBLOCK command
+            brings it.</param>
+            <param name="progress">Told how far the copy has got, as
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,System.IProgress{System.Double},System.Threading.CancellationToken)"/>
+            tells it; null tells no one.</param>
+            <param name="stop">What stops the copy.</param>
+            <param name="brought">The entities added to the block beside the copies given back.</param>
+            <returns>The copies, in the order of the entities given.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when the entities or the block are null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown as by the overload without a token; nothing is added then.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the block is in no drawing.</exception>
+            <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before anything was written.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.CloneDrawing(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.ProgressSteps)">
             <summary>
             Copies the entities of a drawing together, their 2D constraints with them, as
@@ -62809,6 +62883,29 @@
             drawing is this one; or when this drawing cannot hold an entity of it, or a block of it inserts itself, as
             <c>Insert</c> refuses them. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block is erased.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.BindXref(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDatabase,System.Boolean,System.IProgress{System.Double},System.Threading.CancellationToken)">
+            <summary>
+            Binds an external reference as <see cref="M:GeometryHelper.Dxf.DxfDatabase.BindXref(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> does, telling how far it
+            has got and giving it up when a token says so.
+            </summary>
+            <remarks>
+            The token is looked at while the reference's drawing is copied and checked, before anything is written: stopped
+            then, this drawing saves byte for byte as before the call. Once it is being written it is not looked at again, and
+            the call runs to its end.
+            </remarks>
+            <param name="xrefBlock">The block of the external reference, of this drawing.</param>
+            <param name="xrefDatabase">The drawing it references, as read from its file; another than this one.</param>
+            <param name="insertBind">Whether the records keep their own names (Insert) rather than coming under the reference's
+            (Bind).</param>
+            <param name="progress">Told how far the binding has got, as
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord,System.IProgress{System.Double},System.Threading.CancellationToken)"/>
+            tells it; null tells no one.</param>
+            <param name="stop">What stops the binding.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when the block or the drawing is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown as by the overload without a token; nothing is written then.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the block is erased.</exception>
+            <exception cref="T:System.OperationCanceledException">Thrown when the token is stopped before anything was written.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.TieToBound(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfFile.InsertCopies)">
             <summary>
@@ -74379,6 +74476,33 @@
         <member name="F:GeometryHelper.Dxf.DxfConstraintGraph.Node.Fields">
             <summary>The groups of the node's class.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.IsRigidSet">
+            <summary>The geometry of a block, held as one: it has no dependency of its own, its members name it.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.HolderAt">
+            <summary>
+            Where the node names the node it belongs to: the rigid set of a curve or a point (the 90 past its dependency),
+            the constraint made of others of one of its parts (its first 90); -1 where it names none.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.Holder">
+            <summary>The node it belongs to (<see cref="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.HolderAt"/>); -1 where none.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.ListAt">
+            <summary>
+            Where the count of the nodes a node lists past its links stands, the identifiers after it: the implicit points
+            of a spline, the members of a rigid set, the parts of a smooth constraint; -1 for other classes.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintGraph.Node.SetList(System.Collections.Generic.List{System.Int32})">
+            <summary>Lists these nodes in place of those listed (<see cref="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.ListAt"/>).</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.List">
+            <summary>The nodes listed (<see cref="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.ListAt"/>).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintGraph.Node.Renumber(System.Collections.Generic.Dictionary{System.Int32,System.Int32})">
+            <summary>Gives every identifier the node holds, its own, its links and those its class names, the one the map gives.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfConstraintGraph.Node.Owner">
             <summary>The curve an implicit point is a point of: the last group 90 of its class.</summary>
         </member>
@@ -74432,6 +74556,18 @@
             centre, major axis and ends, a helper line and a distance its direction.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintGraph.Transform(System.Collections.Generic.HashSet{System.String},GeometryHelper.Geometry.GeoTransform3,System.Boolean)">
+            <summary>
+            Takes the geometry of the dependencies given by a transformation of the world, as AutoCAD 2021 writes the nodes of
+            objects moved: the points moved, the directions of lines and the axes of ellipses turned, the radii scaled; with
+            them the geometry of a block held as one (its matrix) and the line of a constraint between two points, which have
+            no dependency of their own. The normal and the reference direction of a circle or an arc are kept, and mirrored
+            for a part of another entity, a polyline or a block, whose arc then runs about the other normal; of an ARC the
+            ends are swapped by a mirror instead (<paramref name="ownNormal"/>: the entity is a CIRCLE or an ARC, which keeps
+            its normal). False, and nothing changed, where the transformation takes the plane of the group to another or does
+            not scale it alike.
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfConstraintNodes">
             <summary>
             The classes of the nodes of a constraint group (ACDBASSOC2DCONSTRAINTGROUP) that are known, and the groups each holds
@@ -74442,17 +74578,16 @@
         <member name="M:GeometryHelper.Dxf.DxfConstraintNodes.IsKnown(System.String)">
             <summary>Whether <paramref name="kind"/> is the class of a node the library knows the groups of.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfConstraintNodes.Ends(System.String,System.Int32,System.Int32,System.String)">
-            <summary>
-            Whether a node of <paramref name="kind"/> ends before the group of <paramref name="code"/> that
-            <see cref="M:GeometryHelper.Dxf.DxfConstraintNodes.FieldCodes(System.String,System.Boolean)"/> gives it, after a group of the code and value given: a distance of 280 0, measured from point
-            to point, has no direction (10), as AutoCAD writes an aligned one.
-            </summary>
+        <member name="M:GeometryHelper.Dxf.DxfConstraintNodes.IsOnlyKept(System.String)">
+            <summary>Whether <paramref name="kind"/> is a class the library keeps but writes no constraint beside (<see cref="T:GeometryHelper.Dxf.DxfConstraintSheet"/>).</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfConstraintNodes.FieldCodes(System.String,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfConstraintNodes.FieldCodes(System.String,System.Boolean,System.Func{System.String})">
             <summary>
             The codes of the groups a node of <paramref name="kind"/> holds past its byte, in the order of DXF; the circles and
-            arcs of <paramref name="version2"/> have a fourth real after their three.
+            arcs of <paramref name="version2"/> have a fourth real after their three. Where what follows is told by a group (the
+            lengths of the arrays of a spline, the count of the identifiers a smooth constraint or a rigid set names, the 280 of
+            a distance, the 290 of a ray), <paramref name="last"/> gives the value of the group of the code asked for before: the caller takes
+            each group as its code comes.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfConstraintSheet">
@@ -78570,6 +78705,12 @@
             <see cref="M:GeometryHelper.Dxf.DxfFile.SettlePictures(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfBlockTableRecord,System.Collections.Generic.Queue{GeometryHelper.Dxf.DxfBlockTableRecord})"/> holds them; whether any was.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.WriteMovedNodes(GeometryHelper.Dxf.DxfItem)">
+            <summary>Writes the moved nodes of a group given, or of every group, into its record.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.TransformConstraintNodes(GeometryHelper.Dxf.DxfItem,GeometryHelper.Geometry.GeoTransform3)">
+            <summary>Takes the nodes of the constraints on an entity by the transformation the entity was taken by.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.Losses">
             <summary>
             What the copy going into this drawing leaves behind, gathered to be said as one once it ends; null between copies.
@@ -82513,7 +82654,7 @@
             parsing of every spline in space.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.InPeriodicForm">
+        <member name="M:GeometryHelper.Dxf.DxfFile.InPeriodicForm(System.Boolean)">
             <summary>
             The file with each periodic spline in the periodic form, the one AutoCAD 2021 reads as periodic from a DXF; null
             where there is none. No copy of the file is made: what is given shares its bytes and every record written, but
@@ -82598,6 +82739,12 @@
             the old names, letters of either case the same, given the new name the map gives it.
             Where <c>types</c> is given and no code of extended data is, a record of a type it is false of is passed over
             without being taken apart, but for one with the overrides of a dimension.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.NameUnnamedStyles(System.String)">
+            <summary>
+            Writes a text style name (group 7) into each TEXT, MTEXT, ATTDEF and ATTRIB that has none, and into the MTEXT an
+            attribute of several lines holds embedded: what named Standard by naming nothing, when Standard is renamed.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.Usage">
@@ -83376,7 +83523,7 @@
             The words of an MTEXT of one line measured in a font, as AutoCAD 2021 lays them out: plain letters, %%c, %%d and %%p
             as a TEXT reads them, the width of the letters set by <c>\W0.7;</c> and their height by <c>\H8;</c> or <c>\H2x;</c>
             from where each stands, braces keeping a change within them, <c>\\</c>, <c>\{</c> and <c>\}</c> the letter, and
-            the codes <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords,System.Boolean,GeometryHelper.Dxf.DxfFonts,System.Boolean)"/> reads besides (check F4). Null for any other code, a new paragraph or line among
+            the codes <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords,System.Boolean,GeometryHelper.Dxf.DxfFonts,System.Boolean,System.Boolean)"/> reads besides (check F4). Null for any other code, a new paragraph or line among
             them (laid out by <see cref="T:GeometryHelper.Dxf.DxfMTextLayout"/>), letters lined under or over, and a letter the font has not, which
             AutoCAD 2021 draws from another
             font in an MTEXT (txt "中" 4.335 wide, not the 2 of its question mark); null for a font of shapes where a paragraph
@@ -83390,7 +83537,7 @@
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFonts.Letter">
             <summary>
-            A letter of an MTEXT's words, as <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords,System.Boolean,GeometryHelper.Dxf.DxfFonts,System.Boolean)"/> reads it: its number in its font, the width factor and the
+            A letter of an MTEXT's words, as <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords,System.Boolean,GeometryHelper.Dxf.DxfFonts,System.Boolean,System.Boolean)"/> reads it: its number in its font, the width factor and the
             height it is drawn at, and whether it is a space it may break at; a number below nought for a new paragraph.
             </summary>
         </member>
@@ -83491,7 +83638,7 @@
         <member name="M:GeometryHelper.Dxf.DxfFonts.StackLine(GeometryHelper.Dxf.DxfFont,System.String,GeometryHelper.Dxf.DxfFonts.Letter,GeometryHelper.Dxf.DxfFonts.Big)">
             <summary>The words of one half of a stack measured as a line in a font at the stack's width, height and spread; null where a letter is not measured.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords,System.Boolean,GeometryHelper.Dxf.DxfFonts,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords,System.Boolean,GeometryHelper.Dxf.DxfFonts,System.Boolean,System.Boolean)">
             <summary>
             The letters of an MTEXT's words, read as <see cref="M:GeometryHelper.Dxf.DxfFonts.MText(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double)"/> reads them, a new paragraph (<c>\P</c>) a letter of
             <see cref="F:GeometryHelper.Dxf.DxfFonts.Paragraph"/>, and the space of <c>\~</c>, which does not break a line, the font's U+00A0; and as AutoCAD
@@ -83510,6 +83657,13 @@
             grows: at the style's width factor and oblique angle, <c>\W1.2x;</c> times the width, a font switched to by
             <c>\f</c> and <c>\F</c>, tabs, and a TrueType font's width or height changed inside the words, set on from the pen and
             not from the ink of the letters before (some thousandths off AutoCAD).
+            </para>
+            <para>
+            Asked for <paramref name="changes"/>, as the MTEXT's own size is measured, a TrueType font's width or height changed
+            inside the words is measured too, the letters after the change set on from where the ink before them ends: AutoCAD
+            2021's sizes of 320 MTEXTs of \H and \S came out to 0.001. Not measured even so: a group of braces that changes
+            the height and holds no letter, a stack of a TrueType font with nothing above its line, and any stack of an SHX
+            font.
             </para>
             </summary>
         </member>
@@ -84549,9 +84703,9 @@
         <member name="P:GeometryHelper.Dxf.DxfMTextLayout.Run.Stack">
             <summary>The stack the run is, where it is one (<c>\S1/2;</c>), whose halves and LINE are the TEXTs and LINE AutoCAD 2021 explodes it to; null for letters.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfMTextLayout.Of(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Double,System.Double,System.Boolean,System.Boolean,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords,System.Boolean,GeometryHelper.Dxf.DxfFonts,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfMTextLayout.Of(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Double,System.Double,System.Boolean,System.Boolean,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords,System.Boolean,GeometryHelper.Dxf.DxfFonts,System.Boolean,System.Boolean)">
             <summary>
-            The words of an MTEXT, its codes as <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords,System.Boolean,GeometryHelper.Dxf.DxfFonts,System.Boolean)"/> reads them, laid out in a font at a height,
+            The words of an MTEXT, its codes as <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords,System.Boolean,GeometryHelper.Dxf.DxfFonts,System.Boolean,System.Boolean)"/> reads them, laid out in a font at a height,
             wrapped at a width (none at nought), the lines spaced by a factor of single spacing at least or exactly; null where
             a letter is not measured. AutoCAD 2021 lays them out so (check F4):
             <list type="bullet">
@@ -84580,7 +84734,7 @@
             are one TEXT with the letters about them), and each line has the <see cref="P:GeometryHelper.Dxf.DxfMTextLayout.Line.Strikes"/> AutoCAD 2021 draws
             through them when it saves R12.</item>
             <item>Given <paramref name="cell"/>, the words are those of a table's cell (see
-            <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords,System.Boolean,GeometryHelper.Dxf.DxfFonts,System.Boolean)"/>), and a word longer than the width is broken between its letters, each piece the
+            <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords,System.Boolean,GeometryHelper.Dxf.DxfFonts,System.Boolean,System.Boolean)"/>), and a word longer than the width is broken between its letters, each piece the
             most that fit, one at least, as AutoCAD 2021's table breaks it, a stack held whole. A tab moves down with the word
             after it; where the two do not fit a line of their own, the tab of a paragraph's start stays on a line alone, and
             any other, which AutoCAD 2021 lays no one way, leaves the words unmeasured.</item>
@@ -87327,7 +87481,9 @@
             2021 writes it there: the action at version 1, without the four numbers the version 2 of R2013 and R2018 adds after
             its three, and a constraint group in its first layout (see <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.GroupDown(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32)"/>). The parameters and values an
             action of a surface or of an array holds there go into its body (see <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.ParametersDown(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32,System.Int32)"/>). An action that
-            is not at the version 2 is left as it is.
+            is not at the version 2 is left as it is. A constraint group that cannot be given the other layout, one with a node
+            of a class the library does not know, is left out with what it owns and said, since AutoCAD 2021 discards a whole
+            drawing that holds the wrong one.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfVersionConverter.ConstraintNode">
@@ -87340,8 +87496,8 @@
             their class) the layout of the version 1 that AutoCAD 2010 and 2007 write: the count of the nodes, then each node by
             identifier with its class (1), its group (330, this record's handle), its identifier, byte and the identifiers it
             names, and what its class holds, a circle and an arc with three reals where the version 2 has four (the fourth is
-            not kept). A group that does not read as the version 2, or holds a node of a class the library does not know, is left
-            as it is (null). <paramref name="start"/> is where the group's own groups begin, past the action; the groups from there on come back.
+            not kept). A group that does not read as the version 2, or holds a node of a class the library does not know, is not
+            given that layout (null). <paramref name="start"/> is where the group's own groups begin, past the action; the groups from there on come back.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Skip(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Int32@,System.Int32[])">
@@ -87400,7 +87556,7 @@
             two numbers and a flag (0), the count of the nodes, a directory of every node as class and identifier, then the
             nodes in that order without their class, each with its identifier, the identifiers it names, its byte and what its
             class holds, a circle and an arc with a fourth real (0) after their three. A group that does not read as the version
-            1, or holds a node of a class the library does not know, is left as it is (null). <paramref name="start"/> is
+            1, or holds a node of a class the library does not know, is not given that layout (null). <paramref name="start"/> is
             where the group's own groups begin, past the action's three numbers; the groups from there on come back, without the
             four numbers the version 2 of an action adds, which the caller puts first.
             </summary>
@@ -92686,7 +92842,7 @@
             records at once.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBText.Appending(GeometryHelper.Dxf.DxfBlockTableRecord)">
+        <member name="M:GeometryHelper.Dxf.DxfDBText.NameStyleWhereStandardIsGone">
             <summary>
             Refuses a text style the file of the block has not, unless the entity is a copy of another drawing that has it, which
             is copied with it; and leaves out the embedded MTEXT (101) of an attribute added to
@@ -95770,6 +95926,12 @@
             <see cref="M:GeometryHelper.Dxf.DxfDBObject.XDataTransformBy(GeometryHelper.Geometry.GeoTransform3)"/> moves it: a world position (1011) moved, a displacement (1012) and a
             direction (1013) turned, a distance (1041) and a scale factor (1042) scaled, and made negative by a mirror. An entity
             with none of those keeps its extended data's bytes. Each class moves its own geometry as its page says.
+            <para>
+            The values the 2D constraints of model or paper space hold of an entity moved, turned, mirrored or scaled alike in
+            their plane move with it, as AutoCAD 2021 writes them. The library solves no constraint: an object moved without
+            the others it is tied to leaves the constraints unmet, which AutoCAD drops when it opens such a DXF and keeps of
+            a DWG.
+            </para>
             </summary>
             <param name="transform">The transformation.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the transformation is null.</exception>
@@ -95966,7 +96128,8 @@
             from (-10, 0, 0) to (10, 0, 0) at (-2, 0, 0) and (2, 0, 0), and the line through its middle up the z axis nowhere. A
             chain the library has no intersection of with a shape is taken segment by segment and arc by arc, and a POINT meets
             a shape where it lies on it. An entity that is to run on past its ends, as the type of intersection says, is taken as
-            its line or circle where it is a LINE or an ARC; any other is taken as it is.
+            <see cref="T:GeometryHelper.Dxf.DxfIntersect"/> says: the line from (-5, -5, 0) to (-5, 5, 0) meets the polyline (0, 0), (10, 0), (10, 10),
+            extended, at (-5, 0, 0).
             </summary>
             <param name="entityPointer">The other entity.</param>
             <param name="intersectType">Which entity runs on past its ends.</param>
@@ -96086,6 +96249,12 @@
             unless the class says otherwise.
             </summary>
             <exception cref="T:System.ArgumentException">Thrown where the class refuses the block.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfEntity.NameStyleWhereStandardIsGone">
+            <summary>
+            Gives a text just added to a drawing that names no style, where the drawing's Standard was renamed, the drawing's
+            current style, as AutoCAD gives a new text.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfEntity.Appended(System.Boolean)">
             <summary>
@@ -96340,6 +96509,12 @@
             <summary>
             The text style of a name of the entity's drawing, letters of either case the same: of the drawing it is in, or of the
             one a copy in no file was made from; null where that drawing has none of the name, or there is no drawing.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfEntity.CurrentStyleInPlaceOfStandard(System.String)">
+            <summary>
+            The current text style's name where an entity names no style (<paramref name="written"/>, its group 7) and its
+            drawing has no style Standard, which that says; null otherwise.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfEntity.TextStyleToWrite(System.String,System.String)">
@@ -98775,8 +98950,10 @@
         <member name="T:GeometryHelper.Dxf.DxfIntersect">
             <summary>
             Which of two entities is taken as running on past its ends when they are intersected, numbered as AutoCAD's
-            <c>Intersect</c>: a line runs on as its infinite line, an arc as its circle; any other entity, an elliptical arc and a
-            polyline among them, is taken as it is.
+            <c>Intersect</c>: a line runs on as its infinite line, a ray too, back past its base point, and an arc as its circle;
+            an open polyline by its end segments, the first back past its start and the last on past its end, a straight one as
+            its line and an arc one as its circle. Any other entity, an elliptical arc, a spline and a closed polyline among them,
+            is taken as it is.
             </summary>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfIntersect.OnBothOperands">
@@ -102814,13 +102991,14 @@
             <para>
             The words measured are of plain letters, %%c, %%d and %%p, <c>\~</c>, and the codes of the width, height and spread
             of the letters, <c>\W0.7;</c>, <c>\H8;</c>, <c>\H2x;</c> and <c>\T1.5;</c>, which take the letters after them to that
-            width, height and spread, in braces or not, of a TrueType font before its first letter alone and spread not at all,
-            as AutoCAD 2021 sets the letters after such a change on from the ink of those before it (checks F2 and F4); the codes
-            that hold letters in a line (<c>\A</c>), line them under, over or through (<c>\L</c>, <c>\O</c>, <c>\K</c>) and colour
-            them (<c>\C</c>, <c>\c</c>); a style as wide as high and upright; letters its font has; no columns, or dynamic ones of
-            a count of one, which AutoCAD 2021 writes for an MTEXT it has wrapped; a line feed (<c>^J</c>) among the words is a
-            new paragraph. Slanted letters (<c>\Q</c>), other fonts (<c>\f</c>), stacks (<c>\S</c>), indents and tabs (<c>\p</c>)
-            are not measured.
+            width, height and spread, in braces or not, a TrueType font's letters after such a change set on from the ink of
+            those before it (checks F2 and F4) and spread not at all; stacks (<c>\S</c>) of a TrueType font: arial "{\H4;big}" 2 high is 6.718 by
+            5.176 and "\S1/2;" 1.325 by 4.683; the codes that hold letters in a line (<c>\A</c>), line them under, over or
+            through (<c>\L</c>, <c>\O</c>, <c>\K</c>) and colour them (<c>\C</c>, <c>\c</c>); a style as wide as high and upright;
+            letters its font has; no columns, or dynamic ones of a count of one, which AutoCAD 2021 writes for an MTEXT it has
+            wrapped; a line feed (<c>^J</c>) among the words is a new paragraph. Slanted letters (<c>\Q</c>), other fonts
+            (<c>\f</c>), indents and tabs (<c>\p</c>) are not measured, nor of a TrueType font a group of braces that changes the
+            height and holds no letter, or a stack with nothing above its line, and no stack of an SHX font.
             </para>
             </remarks>
         </member>
@@ -102879,10 +103057,10 @@
             <summary>
             The width and the height of the words as the drawing's fonts lay them out, stacks as AutoCAD stacks them; false where
             they do not. As the words of a table's <paramref name="cell"/> they are measured further, at the style's width factor
-            and oblique angle (see <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords,System.Boolean,GeometryHelper.Dxf.DxfFonts,System.Boolean)"/>).
+            and oblique angle (see <see cref="M:GeometryHelper.Dxf.DxfFonts.MTextLetters(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Boolean,GeometryHelper.Dxf.DxfFonts.CellWords,System.Boolean,GeometryHelper.Dxf.DxfFonts,System.Boolean,System.Boolean)"/>).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfMText.Layout(System.Boolean,System.Boolean,System.Boolean,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfMText.Layout(System.Boolean,System.Boolean,System.Boolean,System.Boolean,System.Boolean)">
             <summary>The MTEXT's words laid out in lines, as <see cref="P:GeometryHelper.Dxf.DxfMText.ActualWidth"/> measures them; null where they are not.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMText.LayingStyle">
@@ -108592,12 +108770,36 @@
             70 1064 with its control point 2 moved 70 8 and no fit points, its 1067 11 and its 3115 2059: it fits a spline of fit
             points anew through them when it reads one, which would put the point back. A point set where it is, to the bit,
             changes nothing.
+            <para>
+            A spline without fit data whose ends meet and which passes them without a corner or a change of speed stays so, as
+            AutoCAD 2021 keeps it: of the closed cubic of 8 control points its SPLINE makes, the seam (the first and the last
+            point, one) takes the second and the seventh along by the same step, and the second or the seventh moved takes the
+            seam to stand between them again, in the ratio of the end knot spans and weights. One whose ends meet at a corner
+            has only the point given moved; where that takes its ends apart it is closed no more, as AutoCAD answers
+            <c>Closed</c> false.
+            </para>
             </summary>
             <param name="index">The index of the point, from nought.</param>
             <param name="point">Where it is to be, in the world.</param>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when there is no point of the index.</exception>
             <exception cref="T:System.ArgumentException">Thrown when a coordinate is not a finite number.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the spline is erased.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.AtSeamOfEndsThatMeet(System.Int32)">
+            <summary>Whether a control point is one of the two at either end of a spline whose ends meet, which a move there is about.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.MoveAtSeam(System.Collections.Generic.IReadOnlyList{System.Collections.Generic.KeyValuePair{System.Int32,GeometryHelper.Geometry.GeoPoint3}},System.String)">
+            <summary>
+            Moves control points of a spline whose ends meet to the points given, each in turn from where the ones before left
+            the others, as AutoCAD 2021 moves grips and sets a point: a smooth seam kept smooth, and a spline flagged closed
+            whose ends part closed no more.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.HasSmoothSeam(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3},System.Int32,System.Collections.Generic.IReadOnlyList{System.Double},System.Collections.Generic.IReadOnlyList{System.Double},System.Double@)">
+            <summary>
+            Whether the first control point of a spline whose ends meet is the last and the curve passes it without a corner or
+            a change of speed, and where that point stands on the way from the last point but one to the second.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.KeepsItsPlane(System.Collections.Generic.List{System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}},System.Int32,GeometryHelper.Geometry.GeoPoint3)">
             <summary>
@@ -108956,6 +109158,15 @@
             True where the record was in the periodic form and is now clamped.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpline.WriteWithoutFitPoints">
+            <summary>
+            Takes the fit points and the tangents out of a spline fitted with parameters that are no chord lengths (70 1024
+            with 64, their square roots, or 128, one step each), as AutoCAD 2021 writes one to a DXF: its control points and
+            knots alone, the flags kept, and it reads it back as fitted that way. Given the fit points, it fits them anew over
+            the chord lengths: of an open spline through five points so read from its DXF, the control points differed.
+            False, nothing written, where the record has no fit points or no curve without them.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.WritePeriodicForm">
             <summary>
             Writes a periodic spline in the periodic form, the control points of one period and a knot for each and one for its
@@ -109129,6 +109340,10 @@
             once. A periodic one stops being periodic, as <see cref="M:GeometryHelper.Dxf.DxfSpline.SetFitPointAt(System.Int32,GeometryHelper.Geometry.GeoPoint3)"/> says, each grip moving its own point: with
             the grip 0 alone moved, the point left at the seam stays a fit point and the moved one closes the spline after it. Of
             a closed spline of fit points not periodic a grip of the seam moved alone leaves it open.
+            <para>
+            Of a spline by control points, not periodic, whose ends meet, several grips move each in turn, the lowest first,
+            and a smooth seam is kept smooth, as <see cref="M:GeometryHelper.Dxf.DxfSpline.SetControlPointAt(System.Int32,GeometryHelper.Geometry.GeoPoint3)"/> keeps it.
+            </para>
             </summary>
             <param name="indices">Which grips, from nought; one given twice is moved once.</param>
             <param name="offset">How far they move.</param>

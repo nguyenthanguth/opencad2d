@@ -461,8 +461,11 @@ command is typed; the console does not clear it between lines as long as the lin
   an ellipse, and a 3D polyline that climbs is met in plan, inside a block too). EXTEND of a line passes by the blocks
   the line's way does not cross and reads the others from the nearest on, so that a hover over 200 INSERTs of a block of
   30,000 lines answers in under 100 ms once the first has. With `EDGEMODE` 1 the segments of a
-  lightweight polyline run on at its first and last, those of a 2D or 3D POLYLINE at every one, and an elliptical arc as
-  the whole ellipse, as AutoCAD 2021 does. A crossing box picks each object where its sides cross it, clockwise from the
+  lightweight polyline run on at its first and last (none where the vertex at that end is given twice), those of a 2D or
+  3D POLYLINE at every one, and an elliptical arc as the whole ellipse, as AutoCAD 2021 does. A fitted or spline-fit
+  POLYLINE runs on at every segment where TRIM cuts a line, and at its two ends only for EXTEND and for TRIM of an arc or
+  a polyline: through (0, 0), (10, 6), (20, -2), (30, 4) and (40, 12) as a spline fit, it trims a line at x = -25 at
+  y = -39.046, and EXTEND takes one there to y = -12.819. A crossing box picks each object where its sides cross it, clockwise from the
   first corner, and leaves alone an object wholly inside it: a box from 10 to 40 over a line cut at 30 and 60 takes both
   spans left of 60. A crossing box or a fence of EXTEND runs each end of an object on once. A TEXT and an MTEXT cut by the frame round their
   words, those of a block reference and the attributes it shows too. Of a TEXT it is the box `(textbox)` gives, widened on
@@ -5100,7 +5103,9 @@ writes it, on a helper line along the major axis that two `AcHelpParameter` node
 the minor axis leaves the space's constraints unread, as they are; it drops a group whose constraints the geometry does not
 meet to the last digits, so the solver brings every number to 1E-13 and puts back exactly what it did not move. A group the
 presenter does not work out (for instance a layout older than AutoCAD 2018's)
-is read as far as it goes and left untouched: nothing writes the space's constraints again.
+is read as far as it goes and left untouched: nothing writes the space's constraints again. An object of such a space
+moved alone leaves its constraints unmet: a DWG keeps them, and AutoCAD 2021 drops them when it opens the drawing saved
+as a DXF. The same holds where the command line says the constraints were left as they were.
 
 ### ARRAYPATH and OVERKILL
 
@@ -7399,7 +7404,9 @@ undo step named GRIP, and Esc at its prompt changes nothing:
 - A closed spline whose seam has no corner stays so, as AutoCAD 2021 moves one by grips, STRETCH and SPLINEDIT's Move
   vertex. SPLINE's closed cubic of six control vertices has 8 control points, the first and the last at the seam, half way
   between the second and the seventh: the second moved to (33, 33) takes the seam to the middle of the two again, and the
-  seam moved takes the second and the seventh along by the same step. A periodic spline, whose curvature passes the seam
+  seam moved takes the second and the seventh along by the same step. Where the end knot spans differ the seam stands
+  between them in that ratio: with a last span twice the first, a third of the way from the second point to the seventh.
+  A periodic spline, whose curvature passes the seam
   too, has the grips of one period and stays periodic whichever is moved, added, removed or refined. SPLINEDIT's Move
   vertex, Add, Delete and Weight walk those points, as AutoCAD 2021's: Add puts the point picked in as a new control point
   with a knot where the curve is nearest it, and Delete and Remove Vertex take the knot of the point's own index, down to

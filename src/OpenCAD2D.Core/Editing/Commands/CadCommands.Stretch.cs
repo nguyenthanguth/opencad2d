@@ -1374,12 +1374,10 @@ namespace OpenCAD2D
         /// <summary>Moves held fit points (atomically refitting) or control points of a spline.</summary>
         private static void StretchSpline(DxfSpline spline, bool[] held, GeoVector3 by)
         {
-            GeoVector3 step = by;
-
             // The points held are the grips: of a periodic spline those of one period, moved at once so that its seam holds.
             List<int> taken = Enumerable.Range(0, held.Length).Where(i => held[i]).ToList();
 
-            if (CadGrips.MovesByTheLibrary(spline, spline.GetGripPoints()))
+            if (!spline.HasFitData || CadGrips.MovesByTheLibrary(spline, spline.GetGripPoints()))
             {
                 try
                 {
@@ -1394,48 +1392,41 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (spline.HasFitData)
+            DxfFitData data = spline.FitData;
+            var points = new List<GeoPoint3>(data.GetFitPoints());
+
+            for (int i = 0; i < held.Length && i < points.Count; i++)
             {
-                DxfFitData data = spline.FitData;
-                var points = new List<GeoPoint3>(data.GetFitPoints());
-
-                for (int i = 0; i < held.Length && i < points.Count; i++)
+                if (held[i])
                 {
-                    if (held[i])
-                    {
-                        points[i] = points[i] + step;
-                    }
+                    points[i] = points[i] + by;
                 }
-
-                // DxfSpline.FitData refuses CustomParameterization; fall back to Chord as DxfSpline.Refit does.
-                DxfKnotParameterizationEnum knotParam =
-                    data.KnotParam == DxfKnotParameterizationEnum.CustomParameterization
-                        ? DxfKnotParameterizationEnum.Chord
-                        : data.KnotParam;
-
-                try
-                {
-                    spline.FitData = new DxfFitData(points, data.Degree, data.FitTolerance)
-                    {
-                        StartTangent = data.StartTangent,
-                        EndTangent = data.EndTangent,
-                        TangentsExist = data.TangentsExist,
-                        KnotParam = knotParam,
-                        Periodic = data.Periodic,
-                    };
-                }
-                catch (ArgumentException exception)
-                {
-                    // FitData throws ArgumentException when stretching collapses all fit points to a single point or
-                    // yields a singular cubic system (e.g. dragging one end of a 2-point fit spline onto the other);
-                    // leave the spline atomically unchanged instead of half-moved.
-                    GeometryHelperLog.Debug("STRETCH: spline fit rebuild skipped: " + exception.Message);
-                }
-
-                return;
             }
 
-            CadGrips.MoveControlVertices(spline, taken, step);
+            // DxfSpline.FitData refuses CustomParameterization; fall back to Chord as DxfSpline.Refit does.
+            DxfKnotParameterizationEnum knotParam =
+                data.KnotParam == DxfKnotParameterizationEnum.CustomParameterization
+                    ? DxfKnotParameterizationEnum.Chord
+                    : data.KnotParam;
+
+            try
+            {
+                spline.FitData = new DxfFitData(points, data.Degree, data.FitTolerance)
+                {
+                    StartTangent = data.StartTangent,
+                    EndTangent = data.EndTangent,
+                    TangentsExist = data.TangentsExist,
+                    KnotParam = knotParam,
+                    Periodic = data.Periodic,
+                };
+            }
+            catch (ArgumentException exception)
+            {
+                // FitData throws ArgumentException when stretching collapses all fit points to a single point or
+                // yields a singular cubic system (e.g. dragging one end of a 2-point fit spline onto the other);
+                // leave the spline atomically unchanged instead of half-moved.
+                GeometryHelperLog.Debug("STRETCH: spline fit rebuild skipped: " + exception.Message);
+            }
         }
 
         /// <summary>

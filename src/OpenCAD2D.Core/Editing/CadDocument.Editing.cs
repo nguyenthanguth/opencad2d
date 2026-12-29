@@ -721,6 +721,8 @@ namespace OpenCAD2D
                     (int, int, int, int) units = CadConstraints.WordUnits(Database);
                     // The constraints of a polyline are read before it is cut, to go with its segments.
                     List<(CadConstraints.Work, string)> cut = CadConstraints.BeforeCut(this, planned);
+                    CadConstraints.Stood stood = null;
+                    CadConstraints.ReadBefore(this, planned, ref stood);
                     using (var heard = new CadReadLoss())
                     {
                         apply(scope);
@@ -728,7 +730,10 @@ namespace OpenCAD2D
                     }
 
                     notices = new List<string>();
-                    var before = new EditBefore(cut, insertBefore, closedPolylinesBefore, units, layersBefore);
+                    var before = new EditBefore(cut, insertBefore, closedPolylinesBefore, units, layersBefore)
+                    {
+                        Stood = stood,
+                    };
                     records = Settle(planned, scope, before, notices, out clearSelection);
                 }
                 catch (Exception exception)
@@ -822,6 +827,9 @@ namespace OpenCAD2D
             public (int, int, int, int) Units { get; }
 
             public CadLayerSnapshot Layers { get; }
+
+            /// <summary>The constraints as they were read before the edit (<see cref="CadConstraints.ReadBefore"/>).</summary>
+            public CadConstraints.Stood Stood { get; set; }
         }
 
         /// <summary>
@@ -857,7 +865,14 @@ namespace OpenCAD2D
 
             // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
             // move is what the other associations then follow, as if the edit had moved it.
-            List<CadEditRecord> solved = CadConstraints.Follow(this, planned, scope.Records, notices, ref removed);
+            List<CadEditRecord> solved = CadConstraints.Follow(
+                this,
+                planned,
+                scope.Records,
+                notices,
+                ref removed,
+                before.Stood
+            );
 
             if (removed > 0)
             {
