@@ -7,6 +7,9 @@ using OpenCAD2D.DatabaseServices;
 using OpenCAD2D.Geometry;
 using OpenCAD2D.Lisp;
 
+// AutoCAD 2021 declares DoIt and GetDefaultValueString as protected members of sealed classes too.
+#pragma warning disable CS0628
+
 namespace OpenCAD2D.EditorInput
 {
     // Picking one object, or one inside block references.
@@ -376,6 +379,12 @@ namespace OpenCAD2D.EditorInput
 
         internal bool Takes(Type type) =>
             _allowed.Count == 0 || _allowed.Any(a => a.Value ? a.Key == type : a.Key.IsAssignableFrom(type));
+
+        /// <summary>Asks the question at the drawing in front.</summary>
+        /// <returns>The answer.</returns>
+        protected new PromptResult DoIt() => base.DoIt();
+
+        internal override PromptResult Ask(Editor editor) => editor.GetEntity(this);
     }
 
     /// <summary>A question for an object inside a block, <see cref="Editor.GetNestedEntity(PromptNestedEntityOptions)"/>.</summary>
@@ -400,6 +409,12 @@ namespace OpenCAD2D.EditorInput
 
         /// <summary>Gets or sets the point picked without asking, in the current UCS.</summary>
         public Point3d NonInteractivePickPoint { get; set; }
+
+        /// <summary>Asks the question at the drawing in front.</summary>
+        /// <returns>The answer.</returns>
+        protected new PromptResult DoIt() => base.DoIt();
+
+        internal override PromptResult Ask(Editor editor) => editor.GetNestedEntity(this);
     }
 
     /// <summary>The answer to <see cref="Editor.GetEntity(PromptEntityOptions)"/>.</summary>
@@ -417,6 +432,18 @@ namespace OpenCAD2D.EditorInput
 
         /// <summary>Gets where it was picked, in the current UCS; 0,0,0 for one not picked at a point.</summary>
         public Point3d PickedPoint { get; }
+
+        private protected override string Parts(IFormatProvider provider) =>
+            "(" + base.Parts(provider) + ")," + ObjectId + "," + Written(PickedPoint, provider);
+
+        /// <summary>Writes the answer as AutoCAD does: "((OK,),(id),(x,y,z))".</summary>
+        /// <returns>The text.</returns>
+        public override string ToString() => Text(null);
+
+        /// <summary>Writes the answer as AutoCAD does.</summary>
+        /// <param name="provider">How numbers are written.</param>
+        /// <returns>The text.</returns>
+        public new string ToString(IFormatProvider provider) => Text(provider);
     }
 
     /// <summary>The answer to <see cref="Editor.GetNestedEntity(PromptNestedEntityOptions)"/>.</summary>
@@ -441,5 +468,17 @@ namespace OpenCAD2D.EditorInput
         /// <returns>Their ids.</returns>
         /// <exception cref="ArgumentNullException">Thrown where no object was picked, as AutoCAD does.</exception>
         public ObjectId[] GetContainers() => _containers.ToArray();
+
+        /// <summary>Writes the answer as AutoCAD does: the object's, the matrix and the containers.</summary>
+        /// <returns>The text.</returns>
+        public sealed override string ToString() => Text(null);
+
+        /// <summary>Writes the answer as AutoCAD does.</summary>
+        /// <param name="provider">How numbers are written.</param>
+        /// <returns>The text.</returns>
+        public new string ToString(IFormatProvider provider) => Text(provider);
+
+        private protected override string Text(IFormatProvider provider) =>
+            "(" + base.Text(provider) + "," + Transform.ToString(provider) + "," + _containers + ")";
     }
 }

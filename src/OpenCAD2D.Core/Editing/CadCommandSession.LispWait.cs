@@ -538,7 +538,10 @@ namespace OpenCAD2D
         }
 
         // The text vla-SendCommand gave, typed once the routine that sent it has ended.
-        private readonly Queue<string> _sentCommands = new Queue<string>();
+        private readonly Queue<(string Text, bool Echo)> _sentCommands = new Queue<(string Text, bool Echo)>();
+
+        // Whether what is typed now was sent with no echo: the prompts are written without their answers.
+        private bool _mutedSent;
 
         // What a reactor of an event sent: nothing is typed from inside an event, and after it only where the Command prompt is
         // free, never into a command of the user's.
@@ -555,7 +558,9 @@ namespace OpenCAD2D
         /// line are each Enter, as in a script, and the end of the text is one too; the characters 27 (Esc) and 3 (Ctrl+C)
         /// cancel. An empty text is nothing typed.
         /// </summary>
-        internal void QueueSentCommand(string text)
+        /// <param name="text">The text.</param>
+        /// <param name="echo">Whether the answers are written on the command line; the prompts are either way.</param>
+        internal void QueueSentCommand(string text, bool echo = true)
         {
             if (text.Length == 0)
             {
@@ -576,7 +581,89 @@ namespace OpenCAD2D
                 return;
             }
 
-            (IsInEvent ? _heldCommands : _sentCommands).Enqueue(text);
+            if (IsInEvent)
+            {
+                _heldCommands.Enqueue(text);
+            }
+            else
+            {
+                _sentCommands.Enqueue((text, echo));
+            }
+        }
+
+        /// <summary>
+        /// Types what was sent from outside a command, whatever the command line is at: it answers the prompt waiting, as
+        /// AutoCAD 2021's <c>SendStringToExecute</c> does.
+        /// </summary>
+        internal void TypeSentNow()
+        {
+            if (_finishing == 0 && !_scriptFeeding)
+            {
+                TypeSentCommands();
+            }
+        }
+
+        // A question of a tool's code takes what was sent and not yet typed, a word at a time, as AutoCAD 2021's does; what
+        // is left is typed at the next question or once the command has ended.
+        private void TypeSentAtQuestion()
+        {
+            if (_typingSent || _closing || _lispFeeding || _ending != null)
+            {
+                return;
+            }
+
+            while (_sentCommands.Count > 0 && Prompt != null && Prompt.IsAskedByCode && !Prompt.IsWaiting)
+            {
+                (string text, bool echo) = _sentCommands.Peek();
+                text = text.Replace("\r\n", "\n").Replace('\r', '\n');
+                bool cancels = text[0] == '\u001b' || text[0] == '\u0003';
+                int stop = cancels ? 0 : text.IndexOfAny(new[] { '\n', '\u001b', '\u0003' });
+                string line = stop < 0 ? text : text.Substring(0, stop);
+                int length = cancels ? 0 : ScriptWordLength(line, false);
+                int next = length;
+
+                if (cancels || (next < text.Length && (text[next] == ' ' || text[next] == '\t' || text[next] == '\n')))
+                {
+                    next++;
+                }
+
+                // The rest goes back to the head of what was sent.
+                (string Text, bool Echo)[] after = _sentCommands.Skip(1).ToArray();
+                _sentCommands.Clear();
+
+                if (next < text.Length)
+                {
+                    _sentCommands.Enqueue((text.Substring(next), echo));
+                }
+
+                foreach ((string Text, bool Echo) sent in after)
+                {
+                    _sentCommands.Enqueue(sent);
+                }
+
+                _typingSent = true;
+                _mutedSent = !echo;
+
+                try
+                {
+                    if (cancels)
+                    {
+                        Escape();
+                    }
+                    else
+                    {
+                        FeedScriptLine(line.Substring(0, length), false, true, out _);
+                    }
+                }
+                finally
+                {
+                    _typingSent = false;
+                    _mutedSent = false;
+                }
+            }
+
+            // The answer ended the command: what is left is typed at the Command prompt.
+            TypeSentIfIdle();
         }
 
         private bool IsInEvent => _eventDepth > 0 || Document.IsInSaveHandler || Document.IsInObjectHandler;
@@ -622,7 +709,10 @@ namespace OpenCAD2D
                     }
                     else if (_sentCommands.Count > 0)
                     {
-                        TypeSent(_sentCommands.Dequeue());
+                        (string text, bool echo) = _sentCommands.Dequeue();
+                        _mutedSent = !echo;
+                        TypeSent(text);
+                        _mutedSent = false;
                     }
                     else
                     {
@@ -632,12 +722,13 @@ namespace OpenCAD2D
 
                 while (_scriptNext != null && _sentCommands.Count > 0)
                 {
-                    _afterScript.Enqueue(_sentCommands.Dequeue());
+                    _afterScript.Enqueue(_sentCommands.Dequeue().Text);
                 }
             }
             finally
             {
                 _sentCommands.Clear();
+                _mutedSent = false;
                 _typingSent = false;
             }
         }

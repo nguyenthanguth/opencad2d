@@ -99,6 +99,46 @@ namespace OpenCAD2D.ApplicationServices
             return held;
         }
 
+        /// <summary>
+        /// Sends a text to be typed at the command line: a space and the end of a line are each Enter, "\x03" cancels; a
+        /// text that does not end with Enter is ended by its end. Sent by a command's code it answers the questions that
+        /// code asks next, and what is left is typed once the command has ended; sent by a window of the tool while no
+        /// command's code runs, it is typed as soon as the window's handler returns.
+        /// </summary>
+        /// <param name="command">The text.</param>
+        /// <param name="activate">Whether the drawing is brought to the front; a tool's drawing is.</param>
+        /// <param name="wrapUpInactiveDoc">Whether an inactive drawing's command is finished first; not used.</param>
+        /// <param name="echoCommand">Whether the answers are written on the command line; the prompts are either way.</param>
+        /// <exception cref="Runtime.Exception">Thrown with eInvalidInput for no text.</exception>
+        public void SendStringToExecute(string command, bool activate, bool wrapUpInactiveDoc, bool echoCommand)
+        {
+            if (string.IsNullOrEmpty(command))
+            {
+                throw new Runtime.Exception(Runtime.ErrorStatus.InvalidInput);
+            }
+
+            // Asked before the call crosses to the drawing's thread, where no code of the command runs.
+            bool outside = CadCodeRun.Current == null;
+            OnOwner(() =>
+            {
+                Session.QueueSentCommand(command, echoCommand);
+
+                if (outside)
+                {
+                    ICadCodeLoop loop = CadCodeHost.Loop;
+
+                    if (loop != null && loop.CanRun)
+                    {
+                        loop.Post(Session.TypeSentNow);
+                    }
+                    else
+                    {
+                        Session.TypeSentNow();
+                    }
+                }
+            });
+        }
+
         // What changes the drawing or the command line is done on the thread of the drawing (CadCodeRun.OnOwner).
         internal T OnOwner<T>(Func<T> work)
         {

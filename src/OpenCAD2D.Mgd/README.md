@@ -58,6 +58,7 @@ conversion of a point, a vector or an enum and one check of what is given (a met
 | Kind | What is made |
 |---|---|
 | `property` | read, and written through `Change`, which refuses an object open for read |
+| `virtual` | as `property`, for a member AutoCAD declares virtual (`Dimension.Dimasz`) |
 | `get` | read only (`Hatch.PatternName`) |
 | `method` of type `void` | a write, through `Change` |
 | `method` with a type | a read; one that writes and answers is written by hand |

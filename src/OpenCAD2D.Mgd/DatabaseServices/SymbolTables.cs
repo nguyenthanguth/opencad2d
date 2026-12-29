@@ -371,11 +371,15 @@ namespace OpenCAD2D.DatabaseServices
 
             if (Home != null)
             {
-                foreach (DxfEntity entity in Block)
+                // The entities of an external reference are those of the drawing it references.
+                Database reference = Block.IsFromExternalReference ? Home.ReferenceOf(Block) : null;
+                Database drawing = reference ?? Home;
+
+                foreach (DxfEntity entity in reference == null ? Block : reference.Drawing.ModelSpace)
                 {
                     if (!entity.IsErased)
                     {
-                        ids.Add(Home.IdOf(entity));
+                        ids.Add(drawing.IdOf(entity));
                     }
                 }
             }

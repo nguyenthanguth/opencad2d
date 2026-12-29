@@ -10,6 +10,7 @@ using OpenCAD2D.Runtime;
 using CoordinateSystem3d = OpenCAD2D.Geometry.CoordinateSystem3d;
 using Exception = OpenCAD2D.Runtime.Exception;
 using Point3d = OpenCAD2D.Geometry.Point3d;
+using Vector3d = OpenCAD2D.Geometry.Vector3d;
 
 namespace OpenCAD2D.DatabaseServices
 {
@@ -401,6 +402,27 @@ namespace OpenCAD2D.DatabaseServices
                 Variable(() => Drawing.Pucs = system);
             }
         }
+
+        /// <summary>Gets the origin of the current coordinate system of model space (<c>UCSORG</c>).</summary>
+        public Point3d Ucsorg => Wrapping.From(Changed(true)?.Origin ?? Drawing.Ucsorg);
+
+        /// <summary>Gets the X axis of the current coordinate system of model space (<c>UCSXDIR</c>).</summary>
+        public Vector3d Ucsxdir => Wrapping.From(Changed(true)?.XAxis ?? Drawing.Ucsxdir);
+
+        /// <summary>Gets the Y axis of the current coordinate system of model space (<c>UCSYDIR</c>).</summary>
+        public Vector3d Ucsydir => Wrapping.From(Changed(true)?.YAxis ?? Drawing.Ucsydir);
+
+        /// <summary>Gets the origin of the current coordinate system of paper space (<c>PUCSORG</c>).</summary>
+        public Point3d Pucsorg => Wrapping.From(Changed(false)?.Origin ?? Drawing.Pucsorg);
+
+        /// <summary>Gets the X axis of the current coordinate system of paper space (<c>PUCSXDIR</c>).</summary>
+        public Vector3d Pucsxdir => Wrapping.From(Changed(false)?.XAxis ?? Drawing.Pucsxdir);
+
+        /// <summary>Gets the Y axis of the current coordinate system of paper space (<c>PUCSYDIR</c>).</summary>
+        public Vector3d Pucsydir => Wrapping.From(Changed(false)?.YAxis ?? Drawing.Pucsydir);
+
+        // The drawing shown keeps a system set since it was opened beside it, and writes it into the header when saved.
+        private CadUcs Changed(bool model) => InDocument ? _document.Ucs.ChangedSystem(model) : null;
 
         private ObjectId UcsNamed(string name) =>
             Id(string.IsNullOrEmpty(name) || !Drawing.UcsTable.Has(name) ? null : Drawing.UcsTable[name]);
@@ -797,6 +819,23 @@ namespace OpenCAD2D.DatabaseServices
         {
             ArgumentNullException.ThrowIfNull(identifiers);
             ArgumentNullException.ThrowIfNull(mapping);
+            // As AutoCAD 2021, a table takes no deep clone.
+            if (
+                !id.IsNull
+                && ReferenceEquals(id.Database, this)
+                && Find(id.Number) is DxfDBObject table
+                && (
+                    table.Handle == Drawing.BlockTable.Handle
+                    || table.Handle == Drawing.LayerTable.Handle
+                    || table.Handle == Drawing.LinetypeTable.Handle
+                    || table.Handle == Drawing.TextStyleTable.Handle
+                    || table.Handle == Drawing.DimStyleTable.Handle
+                )
+            )
+            {
+                throw new Exception(ErrorStatus.InvalidOwnerObject);
+            }
+
             DxfBlockTableRecord owner = Named<DxfBlockTableRecord>(id);
             var originals = new List<(ObjectId Id, DxfEntity Entity)>(identifiers.Count);
 
@@ -807,6 +846,7 @@ namespace OpenCAD2D.DatabaseServices
 
             mapping.OriginalDatabase = this;
             mapping.DestinationDatabase = this;
+            mapping.DeepCloneContext = DeepCloneType.Objects;
             var copies = new List<DxfEntity>(originals.Count);
             var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -825,6 +865,14 @@ namespace OpenCAD2D.DatabaseServices
                         Append(owner, wrapper);
                         CadEntityCopy.KeepExtension(copy, original);
                         mapping.Add(new IdPair(one, wrapper.ObjectId, true, true, true));
+
+                        if (original is DxfBlockReference insert && copy is DxfBlockReference made)
+                        {
+                            foreach (var (from, to) in insert.AttributeCollection.Zip(made.AttributeCollection))
+                            {
+                                mapping.Add(new IdPair(IdOf(from), IdOf(to), true, false, true));
+                            }
+                        }
                         copies.Add(copy);
                         renamed[original.Handle] = copy.Handle;
 
@@ -1092,12 +1140,15 @@ namespace OpenCAD2D.DatabaseServices
             try
             {
                 OnOwner(() =>
+                {
+                    // The drawing shown keeps its UCS and tiles beside it until it is saved: they are saved with it.
+                    using IDisposable readied = InDocument ? _document.ReadiedForCopy() : null;
                     CadDrawingFile.WriteAtomically(
                         fileName,
                         temporary => Refusals.Run(() => Drawing.Save(temporary, named)),
                         false
-                    )
-                );
+                    );
+                });
             }
             catch (System.Exception refused) when (refused is IOException || refused is UnauthorizedAccessException)
             {

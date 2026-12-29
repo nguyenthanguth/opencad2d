@@ -58,7 +58,7 @@ namespace OpenCAD2D.MgdNames
                 }
                 else if (
                     classes.Count > 0
-                    && (row.Kind is "ctor" or "property" or "get" or "method" or "variable" or "reading")
+                    && (row.Kind is "ctor" or "property" or "virtual" or "get" or "method" or "variable" or "reading")
                 )
                 {
                     classes[^1].Members.Add(row);
@@ -135,6 +135,7 @@ namespace OpenCAD2D.MgdNames
                         ? null
                         : "a constructor has the name of its class, " + made + ", and \"new ...\" under it.";
                 case "property" when made != null:
+                case "virtual" when made != null:
                 case "get" when made != null:
                     return
                         Tables.IsName(row.Name)
@@ -290,7 +291,7 @@ namespace OpenCAD2D.MgdNames
                     continue;
                 }
 
-                text.Append("        public ")
+                text.Append(member.Kind == "virtual" ? "        public virtual " : "        public ")
                     .Append(Shown(member.Type))
                     .Append(' ')
                     .Append(member.Name)

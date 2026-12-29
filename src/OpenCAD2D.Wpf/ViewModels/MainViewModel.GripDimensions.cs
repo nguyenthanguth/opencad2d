@@ -605,6 +605,15 @@ namespace OpenCAD2D.Wpf
                 _gripLockOrder = lockOrder;
                 _gripActive = keptActive;
 
+                // A radius of nought ends the command and leaves the circle, as AutoCAD 2021 does.
+                if (dims.IsNoRadius(GripTyped(dims, locked, active, text, out _)))
+                {
+                    Session.EndQuietly();
+                    SyncHistory();
+                    RunAfterCommand();
+                    return true;
+                }
+
                 Session.Write(refusal);
                 SyncHistory();
                 KeepRefused(typed);

@@ -13,6 +13,25 @@ turned into one turn, `CENTEREXE` and `CENTERLTSCALE` 1/3 read 0.333333 at once,
 
 **FIXED.** `SETVAR` or a variable's name typed with the value it has raises `SystemVariableChanging`,
 `SystemVariableChanged` and the reactors of AutoLISP, as AutoCAD 2021.
+**CHANGED.** SPLINEDIT Edit vertex Add on a spline that is not periodic puts the picked point in as a control point, with a
+knot at its place, as AutoCAD 2021 does; it put in a knot and kept the curve. Next and Previous stop at the ends.
+
+**CHANGED.** BREAK of a closed POLYLINE drawn as one leaves two pieces, cut at its first vertex too, as AutoCAD 2021 does; it
+left one.
+
+**CHANGED.** JOIN asks "Convert to circle?" where the arcs come round to the start of the first one, as AutoCAD 2021 does:
+an arc from 1 to 2 radians with one from 0 to 1 picked after it is a circle. Of objects picked at once it asks only where all
+are arcs of one circle.
+
+**FIXED.** JOIN, PEDIT Join and PEDIT Multiple Join keep and drop the ties of dimensions as AutoCAD 2021 does in most
+cases; some of lines and arcs picked together, and of polylines left drawn as one (PLINETYPE 0), still differ.
+
+**NEW.** The start and end of an elliptical arc take geometric constraints.
+
+**FIXED.** Level words of a radius or a diameter after STRETCH bend their leader where AutoCAD 2021 bends it.
+
+**FIXED.** A radius of 0 typed at a circle's grip ends the command and leaves the circle, as in AutoCAD 2021; a click on
+nothing after an object snap override is refused at a distance or an angle prompt as at a point prompt.
 
 **NEW.** `OpenCAD2D.Converter`, a command line that makes a copy of a C# tool written for AutoCAD (a solution, a project,
 a folder or a `.cs` file) that builds for OpenCAD2D: the namespaces, the references and the project files are changed in

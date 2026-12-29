@@ -148,6 +148,12 @@ namespace OpenCAD2D
                 second = second.AcceptingText();
             }
 
+            // A question of a tool's code that Enter does not answer keeps its first point, as AutoCAD 2021's GetDistance does.
+            if (outer.IsAskedByCode && outer.RefusesEmpty)
+            {
+                second = second.RefusingEmpty();
+            }
+
             if (outer.SecondPointPreview != null)
             {
                 second = second.Previewing(outer.SecondPointPreview(first.Value));
@@ -226,7 +232,7 @@ namespace OpenCAD2D
         /// AutoCAD 2021's words for text a prompt for a distance or an angle cannot take: its own where it has them;
         /// with a base point "second point", else "two points", and ", or option keyword." only where it has options.
         /// </summary>
-        private static string Refused(CadPrompt prompt)
+        internal static string Refused(CadPrompt prompt)
         {
             if (prompt.Refusal != null)
             {
@@ -235,7 +241,7 @@ namespace OpenCAD2D
 
             string noun = prompt.Kind == CadPromptKind.Angle ? "valid numeric angle" : "numeric distance";
             string points = prompt.BasePoint != null ? "second point" : "two points";
-            return prompt.Keywords.Count > 0
+            return prompt.Keywords.Count > 0 || prompt.SaysKeywords
                 ? "Requires " + noun + ", " + points + ", or option keyword."
                 : "Requires " + noun + " or " + points + ".";
         }
