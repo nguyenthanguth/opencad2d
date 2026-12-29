@@ -49,6 +49,12 @@ public enum OpenCAD2D.Windows.DockSides : int
     Right = 16384
     Bottom = 32768
     None = 0
+public abstract class OpenCAD2D.Windows.DropTarget
+    protected DropTarget()
+    public virtual void OnDragEnter(System.Windows.Forms.DragEventArgs e)
+    public virtual void OnDragLeave()
+    public virtual void OnDragOver(System.Windows.Forms.DragEventArgs e)
+    public abstract void OnDrop(System.Windows.Forms.DragEventArgs e)
 public enum OpenCAD2D.Windows.IconType : int
     None = 0
     Information = 1

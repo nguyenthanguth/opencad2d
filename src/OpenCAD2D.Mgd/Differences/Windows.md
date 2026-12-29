@@ -4,7 +4,6 @@
 
 | Name | What is not there | Bundle |
 |---|---|---|
-| `Windows.DocumentWindow` | a tool's own tabs among the drawings' | after M25 |
 | `Windows.StatusBar.GetDefaultPane`, `Windows.StatusBar.RemoveDefaultPane` | the app's own panes are not given to a tool, which adds its own beside them | M28 |
 | `Windows.StatusBar.Window` | the status bar is no window of its own | M28 |
 | `Windows.StatusBarItem.DisplayContextMenu` | .NET 8 has no System.Windows.Forms.ContextMenu; a tool shows a ContextMenuStrip of its own at PointToScreen | M28 |
@@ -44,3 +43,4 @@
 | `Windows.LayerTransparencyDialog` | the app has no dialog of its own that asks for a transparency |
 | `Windows.PlotStyleDialog` | plot styles of objects are not made in OpenCAD2D.Mgd (no `PlotStyleNameId`), so there is nothing to give the name to |
 | `Windows.OpenFileOrFolderDialog` | Windows has no dialog that picks a file or a folder at once; `OpenFileDialog` with `AllowFoldersOnly` picks a folder |
+| `Windows.DocumentWindow` | a tool's own tabs among the drawings': the tabs along the drawing are the drawings' alone |

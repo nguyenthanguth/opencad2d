@@ -42,6 +42,8 @@ namespace OpenCAD2D.Wpf
             _tabs.Margin = new Thickness(0, 8, 0, 0);
             _tabs.ItemContainerStyle = (Style)styles["TpTab"];
             ScrollViewer.SetHorizontalScrollBarVisibility(_tabs, ScrollBarVisibility.Disabled);
+            // By pixels: tabs differ in height, and a scroll by items would leave the last one out of sight.
+            ScrollViewer.SetCanContentScroll(_tabs, false);
             System.Windows.Automation.AutomationProperties.SetName(_tabs, "Palette tabs");
             _tabs.PreviewMouseLeftButtonDown += OnTabDown;
             SetDock(_tabs, Dock.Right);
@@ -66,9 +68,18 @@ namespace OpenCAD2D.Wpf
                 _shown.Remove(gone);
             }
 
-            _tabs.ItemsSource = _set
+            List<Row> rows = _set
                 .Tabs.Select((t, i) => new Row { Name = t.Name, IsActive = i == _set.Active })
                 .ToList();
+            _tabs.ItemsSource = rows;
+
+            // The rows are new, so the list stands at its top again: the tab of the palette in front is brought into sight.
+            if (_set.Active >= 0 && _set.Active < rows.Count)
+            {
+                _tabs.UpdateLayout();
+                _tabs.ScrollIntoView(rows[_set.Active]);
+            }
+
             _tabs.Visibility = _set.Tabs.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
             CadToolPaletteTab front = _set.Active >= 0 && _set.Active < _set.Tabs.Count ? _set.Tabs[_set.Active] : null;
 

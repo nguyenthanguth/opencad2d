@@ -108,6 +108,12 @@ namespace OpenCAD2D
         /// </summary>
         internal static Func<IReadOnlyList<CadToolPaletteSet>> PaletteSets { get; set; }
 
+        /// <summary>The format that marks the data of a drag a tool started for the drawing.</summary>
+        internal const string ToolDragFormat = "OpenCAD2D.ToolDrag";
+
+        /// <summary>Gets or sets the drag a tool has started for the drawing; null while there is none.</summary>
+        internal static ICadToolDrag Drag { get; set; }
+
         /// <summary>Gets or sets what is told of a plugin that ends, with its assemblies, so that nothing holds their handlers.</summary>
         internal static Action<IReadOnlyList<Assembly>> PluginEnded { get; set; }
     }

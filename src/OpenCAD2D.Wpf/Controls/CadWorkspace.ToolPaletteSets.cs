@@ -85,10 +85,30 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            if (!_toolCommandsRun && _model.HasDocument)
+            // What is sent while a command asks answers it (a kept command typed into LINE is an "Invalid point"), so the
+            // commands wait until the command line is free; the end of a command looks again.
+            CadCommandSession session = _model.Session;
+
+            if (
+                !_toolCommandsRun
+                && _model.HasDocument
+                && session != null
+                && !session.IsRunning
+                && !session.IsLispWaiting
+                && !session.IsScriptRunning
+            )
             {
                 _toolCommandsRun = true;
                 RunToolPaletteCommands();
+            }
+        }
+
+        // A command ended: the kept commands that waited for it are looked at again, once what ran it has returned.
+        private void FollowToolPaletteCommands()
+        {
+            if (!_toolCommandsRun && !_model.IsCommandRunning && ReferenceEquals(CadCodeHost.Palettes, this))
+            {
+                Dispatcher.BeginInvoke(new Action(OpenToolPalettes), DispatcherPriority.Background);
             }
         }
 
@@ -100,12 +120,6 @@ namespace OpenCAD2D.Wpf
         private void RunToolPaletteCommands()
         {
             CadCommandSession session = _model.Session;
-
-            if (session == null)
-            {
-                return;
-            }
-
             bool sent = false;
             IReadOnlyList<CadToolPaletteSet> sets = ToolPaletteSets();
 
@@ -617,11 +631,19 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Gets whether a control of Windows Forms in a tool's palette has the keyboard: a window of its own inside the
-        /// app's, while which WPF has no focused element. Its keys are its own, as a box's are.
+        /// Gets whether a control of a tool's palette that keeps its keys, as a box does, has the keyboard: one of Windows
+        /// Forms (a window of its own inside the app's, while which WPF has no focused element), or a password box or a cell
+        /// of a grid of WPF, where typing begins the edit.
         /// </summary>
         private bool IsKeyboardInToolControl =>
-            _toolSets.Count > 0 && (Keyboard.FocusedElement is HwndHost || ToolSetOfNativeFocus() != null);
+            _toolSets.Count > 0
+            && (Keyboard.FocusedElement is HwndHost || ToolSetOfNativeFocus() != null || IsInToolBox());
+
+        private bool IsInToolBox() =>
+            Keyboard.FocusedElement is Control focused
+            && (focused is PasswordBox || focused is DataGridCell)
+            && CadPaletteFrame.Of(focused) is CadPaletteFrame frame
+            && _toolSets.Any(t => ReferenceEquals(t.Slot.Frame, frame));
 
         private ToolSet ToolSetOfNativeFocus()
         {
@@ -680,6 +702,38 @@ namespace OpenCAD2D.Wpf
             Window.GetWindow(this)?.Activate();
             CanvasView.Focus();
             Keyboard.Focus(CanvasView);
+        }
+
+        // What a tool drags (Application.DoDragDrop) is told to its target over the drawing, and nowhere else.
+        private bool TakeToolDrag(DragEventArgs e, bool drop)
+        {
+            ICadToolDrag drag = CadCodeHost.Drag;
+
+            if (drag == null || !e.Data.GetDataPresent(CadCodeHost.ToolDragFormat))
+            {
+                return false;
+            }
+
+            Point at = e.GetPosition(CanvasView);
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+
+            if (
+                IsOverPalette(e.OriginalSource)
+                || !new Rect(0, 0, CanvasView.ActualWidth, CanvasView.ActualHeight).Contains(at)
+                || PresentationSource.FromVisual(CanvasView) == null
+            )
+            {
+                drag.Leave();
+                return true;
+            }
+
+            Point screen = CanvasView.PointToScreen(at);
+            int keys = (int)e.KeyStates;
+            int x = (int)Math.Round(screen.X);
+            int y = (int)Math.Round(screen.Y);
+            e.Effects = (DragDropEffects)(drop ? drag.Drop(keys, x, y) : drag.Over(keys, x, y));
+            return true;
         }
 
         private static bool NativeFocusIsButton()

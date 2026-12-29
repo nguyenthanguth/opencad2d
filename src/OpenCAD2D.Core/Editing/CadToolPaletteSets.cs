@@ -132,6 +132,22 @@ namespace OpenCAD2D
         IReadOnlyList<CadToolMenuItem> MenuItems();
     }
 
+    /// <summary>
+    /// A drag a tool started, as the window tells it of the drawing. The keys held and the effects are the numbers of
+    /// Windows; the point is in pixels of the screen.
+    /// </summary>
+    internal interface ICadToolDrag
+    {
+        /// <summary>It is over the drawing; gives the effect of a drop there, 0 for none.</summary>
+        int Over(int keyState, int x, int y);
+
+        /// <summary>It is no longer over the drawing.</summary>
+        void Leave();
+
+        /// <summary>It was let go over the drawing; gives the effect taken.</summary>
+        int Drop(int keyState, int x, int y);
+    }
+
     /// <summary>Where a set is, as the window has it.</summary>
     internal sealed class CadToolPalettePlace
     {

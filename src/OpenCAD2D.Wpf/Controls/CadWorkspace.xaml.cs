@@ -1198,7 +1198,11 @@ namespace OpenCAD2D.Wpf
 
             // Files are taken in the Preview events, so that the command line's box, the ribbon and the palettes do not
             // swallow them; the transcript of the Python console takes its .py files first, as it did.
-            if (e.Data.GetDataPresent(DataFormats.FileDrop) && !IsOverPythonTranscript(e.OriginalSource))
+            if (
+                e.Data.GetDataPresent(DataFormats.FileDrop)
+                && !e.Data.GetDataPresent(CadCodeHost.ToolDragFormat)
+                && !IsOverPythonTranscript(e.OriginalSource)
+            )
             {
                 e.Effects = DragDropEffects.Copy;
                 e.Handled = true;
@@ -1218,7 +1222,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (e.Data.GetDataPresent(DataFormats.FileDrop) && !IsOverPythonTranscript(e.OriginalSource))
+            if (
+                e.Data.GetDataPresent(DataFormats.FileDrop)
+                && !e.Data.GetDataPresent(CadCodeHost.ToolDragFormat)
+                && !IsOverPythonTranscript(e.OriginalSource)
+            )
             {
                 if (_model != null && e.Data.GetData(DataFormats.FileDrop) is string[] files)
                 {
@@ -1278,6 +1286,12 @@ namespace OpenCAD2D.Wpf
         protected override void OnDragOver(DragEventArgs e)
         {
             base.OnDragOver(e);
+
+            if (TakeToolDrag(e, drop: false))
+            {
+                return;
+            }
+
             e.Effects =
                 !IsOverPalette(e.OriginalSource)
                 && (
@@ -1294,6 +1308,11 @@ namespace OpenCAD2D.Wpf
         protected override void OnDrop(DragEventArgs e)
         {
             base.OnDrop(e);
+
+            if (TakeToolDrag(e, drop: true))
+            {
+                return;
+            }
 
             // A docked palette is in the window: what is let go over it is not placed in the drawing.
             if (IsOverPalette(e.OriginalSource))
@@ -2878,6 +2897,9 @@ namespace OpenCAD2D.Wpf
                 case nameof(MainViewModel.PromptRuns):
                     UpdatePromptExtraLines();
                     return;
+                case nameof(MainViewModel.IsCommandRunning):
+                    FollowToolPaletteCommands();
+                    break;
                 case nameof(MainViewModel.HasDocument):
                     OpenParkedPalettes();
                     ScheduleStatusBarOverflowFit();

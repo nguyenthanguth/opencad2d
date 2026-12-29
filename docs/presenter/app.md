@@ -1872,7 +1872,8 @@ do, with the same menu, title and double click. From the second palette of a set
 edge. The close cross hides the set until the tool shows it again. A set with a Guid opens where it was left and is part of a
 saved workspace; where the tool gave it a command, the command is run at the next start if the set was left open. A box or a
 list typed in, of WPF or of Windows Forms, keeps its keys; once a button of the palette has drawn or asked for a point, the
-keys are the drawing's again, unless the tool keeps them in the palette (`KeepFocus`).
+keys are the drawing's again, unless the tool keeps them in the palette (`KeepFocus`). A password box or a cell of a grid keeps
+its keys too. A tool may let you drag something from its palette and drop it on the drawing, where the tool places it.
 
 A floating palette does not take the keyboard when it opens, and letters typed after a click in it go to the command line
 unless a box or a list of choices of the palette is being typed in. Ctrl+1, PROPERTIES, PROPERTIESCLOSE, a double click on

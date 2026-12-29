@@ -816,6 +816,478 @@ namespace OpenCAD2D.Mgd.UnitTest
             );
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void The_command_of_a_set_left_open_waits_for_the_command_line_to_be_free(bool bySwitch)
+        {
+            var id = Guid.NewGuid();
+            string key = CadToolPaletteSet.KeptPrefix + id.ToString("N");
+            int runs = 0;
+
+            void Register() => _model.Session.Registry.Add(new CadCommand("MYPALETTE", c =>
+                    {
+                        runs++;
+                        return Enumerable.Empty<CadPrompt>();
+                    }));
+
+            void KeepOpen(bool open) =>
+                Keep(s => s.KeepToolPalette(key, new CadToolPaletteKept(open, "MYPALETTE", null)));
+
+            var steps = new List<Action>
+            {
+                () =>
+                {
+                    Open(drawing: false);
+
+                    if (!bySwitch)
+                    {
+                        KeepOpen(true);
+                    }
+
+                    // A command asks before the window has looked for what was left open.
+                    Drawing("a.dxf");
+                    Register();
+
+                    if (!bySwitch)
+                    {
+                        _model.Execute("LINE");
+                    }
+                },
+            };
+
+            if (bySwitch)
+            {
+                // The workspace is switched by a command, which is still asking as the palettes are arranged.
+                steps.Add(() =>
+                {
+                    KeepOpen(true);
+                    Assert.True(_model.SaveWorkspace("With it"));
+                    KeepOpen(false);
+                    Assert.True(_model.SaveWorkspace("Without it"));
+                    _model.Execute("WSCURRENT");
+                    _model.Execute("With it");
+                });
+            }
+            else
+            {
+                steps.Add(() =>
+                {
+                    Lay();
+                    Assert.True(_model.IsCommandRunning);
+                    Assert.Equal(0, runs);
+                    Assert.DoesNotContain(_model.Session.History, l => l.Contains("Invalid point"));
+                    _model.Session.Escape();
+                });
+            }
+
+            steps.Add(() => Lay());
+            steps.Add(() =>
+            {
+                Assert.Equal(1, runs);
+                Assert.False(_model.IsCommandRunning);
+            });
+            InWindow(steps.ToArray());
+        }
+
+        [Fact]
+        public void The_app_closed_with_sets_open_keeps_them_open()
+        {
+            var floating = Guid.NewGuid();
+            var docked = Guid.NewGuid();
+            Window main = null;
+            PaletteSet early = null;
+
+            PaletteSet Show(string name, Guid id)
+            {
+                var set = Made(new PaletteSet(name, id));
+                set.Add("One", new Forms.UserControl());
+                set.Visible = true;
+                return set;
+            }
+
+            InWindow(
+                () =>
+                {
+                    Open();
+                    CadCodeHost.Palettes = null;
+                    _workspace.DataContext = null;
+                    _workspace = new CadWorkspace { DataContext = _model };
+                    _model.ShowMissingShx = null;
+                    // The app's own window, far off the screen.
+                    main = new Window
+                    {
+                        Left = NoWindowsGuard.OffScreen,
+                        Top = NoWindowsGuard.OffScreen,
+                        Width = 1400,
+                        Height = 900,
+                        Content = _workspace,
+                        ShowInTaskbar = false,
+                        ShowActivated = false,
+                    };
+                    _workspace.AttachToolPalettes();
+                    // As from Initialize: before the window is there.
+                    early = Show("Early", floating);
+                    Assert.True(early.Visible);
+                    Assert.Null(_workspace.ToolSetWindow(Key(early)));
+                    Assert.DoesNotContain(_model.Session.History, l => l.Contains("needs the window"));
+                    main.Show();
+                },
+                () => { },
+                () =>
+                {
+                    Assert.NotNull(_workspace.ToolSetWindow(Key(early)));
+                    Show("Docked", docked).Dock = DockSides.Left;
+                },
+                () => main.Close(),
+                () =>
+                {
+                    _model.FlushSettings();
+                    GlobalSettings read = GlobalSettings.Load(SettingsFile);
+                    Assert.Equal(2, read.ToolPaletteKeys.Count);
+                    Assert.All(read.ToolPaletteKeys, k => Assert.True(read.ToolPalette(k).Open));
+                }
+            );
+        }
+
+        [Fact]
+        public void Two_running_apps_keep_each_the_sets_the_other_saved()
+        {
+            string one = CadToolPaletteSet.KeptPrefix + Guid.NewGuid().ToString("N");
+            string two = CadToolPaletteSet.KeptPrefix + Guid.NewGuid().ToString("N");
+            new GlobalSettings().Save(SettingsFile);
+            GlobalSettings first = GlobalSettings.Load(SettingsFile);
+            GlobalSettings second = GlobalSettings.Load(SettingsFile);
+
+            first.KeepToolPalette(one, new CadToolPaletteKept(true, "ONE", null));
+            first.KeepPaletteState(one, first.PaletteState(one).WithDock("Left", 0));
+            first.SaveChanged(SettingsFile);
+            second.KeepToolPalette(two, new CadToolPaletteKept(true, "TWO", null));
+            second.SaveChanged(SettingsFile);
+
+            GlobalSettings read = GlobalSettings.Load(SettingsFile);
+            Assert.Equal("ONE", read.ToolPalette(one).Command);
+            Assert.Equal("Left", read.PaletteState(one).Dock);
+            Assert.Equal("TWO", read.ToolPalette(two).Command);
+        }
+
+        [Fact]
+        public void With_a_password_box_or_a_cell_of_a_grid_typed_in_the_command_line_takes_nothing()
+        {
+            PaletteSet set = null;
+            PasswordBox password = null;
+            DataGrid grid = null;
+            HwndSource source = null;
+            var rows = new[] { new Plate { Mark = "p1" } };
+
+            InWindow(
+                () =>
+                {
+                    Open();
+                    Draw();
+                    password = new PasswordBox();
+                    grid = new DataGrid { ItemsSource = rows, CanUserAddRows = false };
+                    set = Made(new PaletteSet("Typed"));
+                    set.AddVisual("One", new StackPanel { Children = { password, grid } });
+                    set.Visible = true;
+                    set.Dock = DockSides.Right;
+                    source = new HwndSource(
+                        new HwndSourceParameters("typed")
+                        {
+                            WindowStyle = unchecked((int)0x80000000),
+                            Width = 1400,
+                            Height = 900,
+                        }
+                    )
+                    {
+                        RootVisual = _workspace,
+                    };
+                    Lay();
+                },
+                () =>
+                {
+                    _model.Execute("SELECTALL");
+                    SetActiveWindow(source.Handle);
+                    var cell = (DataGridCell)grid.Columns[0].GetCellContent(rows[0]).Parent;
+
+                    foreach (IInputElement typedIn in new IInputElement[] { password, cell })
+                    {
+                        Keyboard.Focus(typedIn);
+                        Assert.Same(typedIn, Keyboard.FocusedElement);
+                        Assert.False(_workspace.TakePaletteText("x"));
+                        ((UIElement)typedIn).RaiseEvent(
+                            new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, System.Windows.Input.Key.Delete)
+                            {
+                                RoutedEvent = Keyboard.KeyDownEvent,
+                            }
+                        );
+                        Assert.Single(Lines());
+                        Assert.Equal(string.Empty, _model.CommandText);
+                    }
+
+                    source.RootVisual = null;
+                    source.Dispose();
+                }
+            );
+        }
+
+        public sealed class Plate
+        {
+            public string Mark { get; set; }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr window);
+
+        [Fact]
+        public void A_tool_that_hides_a_docked_set_to_pick_a_point_does_not_hide_the_app()
+        {
+            InWindow(() =>
+            {
+                var main = new Window
+                {
+                    Left = NoWindowsGuard.OffScreen,
+                    Top = NoWindowsGuard.OffScreen,
+                    Width = 300,
+                    Height = 200,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                };
+                main.Show();
+                IntPtr was = CadCodeHost.MainWindow;
+                CadCodeHost.MainWindow = new WindowInteropHelper(main).Handle;
+
+                try
+                {
+                    Open();
+                    var set = Made(new PaletteSet("Picks"));
+                    set.Add("One", new Forms.UserControl());
+                    set.Visible = true;
+                    set.Dock = DockSides.Right;
+                    Lay();
+                    // Docked, the set has no window of its own: its handle is the app's.
+                    Assert.Equal(CadCodeHost.MainWindow, set.Handle);
+
+                    using (new EditorInput.EditorUserInteraction(set.Handle))
+                    {
+                        Assert.True(IsWindowVisible(CadCodeHost.MainWindow));
+                    }
+                }
+                finally
+                {
+                    CadCodeHost.MainWindow = was;
+                    main.Close();
+                }
+            });
+        }
+
+        private sealed class Dropped : DropTarget
+        {
+            public readonly List<string> Said = new List<string>();
+            public bool Refuses;
+            public bool Draws;
+
+            public override void OnDragEnter(Forms.DragEventArgs e) =>
+                Said.Add("enter " + e.Data.GetData(typeof(string)));
+
+            public override void OnDragOver(Forms.DragEventArgs e)
+            {
+                Said.Add("over");
+
+                if (Refuses)
+                {
+                    e.Effect = Forms.DragDropEffects.None;
+                }
+            }
+
+            public override void OnDragLeave() => Said.Add("leave");
+
+            public override void OnDrop(Forms.DragEventArgs e)
+            {
+                Said.Add("drop " + e.Effect);
+
+                if (Draws)
+                {
+                    Draw();
+                }
+
+                throw new InvalidOperationException("boom at the drop");
+            }
+        }
+
+        // What Windows tells the window as a drag passes over a point of the drawing, or is let go there.
+        private System.Windows.DragDropEffects At(object data, double x, double y, bool drop)
+        {
+            CadCanvas canvas = _workspace.CanvasView;
+            var carried =
+                data as System.Windows.IDataObject ?? new System.Windows.DataObject("OpenCAD2D.ToolDrag", "tool");
+            var e = (System.Windows.DragEventArgs)
+                Activator.CreateInstance(
+                    typeof(System.Windows.DragEventArgs),
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+                    null,
+                    new object[]
+                    {
+                        carried,
+                        System.Windows.DragDropKeyStates.LeftMouseButton,
+                        System.Windows.DragDropEffects.Copy,
+                        canvas,
+                        new Point(x, y),
+                    },
+                    null
+                );
+            e.RoutedEvent = drop ? DragDrop.DropEvent : DragDrop.DragOverEvent;
+            canvas.RaiseEvent(e);
+            return e.Effects;
+        }
+
+        [Fact]
+        public void A_drag_from_a_palette_is_told_to_its_target_over_the_drawing()
+        {
+            HwndSource source = null;
+            var target = new Dropped { Draws = true };
+            var button = new Forms.Button();
+            Action<Forms.Control, object, Forms.DragDropEffects> was = ApplicationServices.Application.FormsDrag;
+
+            InWindow(
+                () =>
+                {
+                    Open();
+                    source = new HwndSource(
+                        new HwndSourceParameters("drag")
+                        {
+                            WindowStyle = unchecked((int)0x80000000),
+                            Width = 1400,
+                            Height = 900,
+                        }
+                    )
+                    {
+                        RootVisual = _workspace,
+                    };
+                    Lay();
+                },
+                () =>
+                {
+                    try
+                    {
+                        ApplicationServices.Application.FormsDrag = (control, data, allowed) =>
+                        {
+                            Assert.True(((Forms.IDataObject)data).GetDataPresent("OpenCAD2D.ToolDrag"));
+                            Assert.Equal(System.Windows.DragDropEffects.Copy, At(null, 100, 100, drop: false));
+                            // Off the drawing and back.
+                            Assert.Equal(System.Windows.DragDropEffects.None, At(null, -50, 100, drop: false));
+                            At(null, 100, 100, drop: false);
+                            At(null, 120, 100, drop: true);
+                        };
+                        ApplicationServices.Application.DoDragDrop(button, "M20", Forms.DragDropEffects.Copy, target);
+                        Assert.Equal(
+                            new[] { "enter M20", "over", "leave", "enter M20", "over", "over", "drop Copy" },
+                            target.Said
+                        );
+                        Assert.Contains(_model.Session.History, l => l.Contains("boom at the drop"));
+                        Assert.Single(Lines());
+                        _model.Undo();
+                        Assert.Empty(Lines());
+
+                        // Given up with nothing dropped: the target is told it left. Refused: no drop.
+                        target.Said.Clear();
+                        ApplicationServices.Application.FormsDrag = (control, data, allowed) =>
+                            At(null, 100, 100, drop: false);
+                        ApplicationServices.Application.DoDragDrop(button, "M20", Forms.DragDropEffects.Copy, target);
+                        Assert.Equal(new[] { "enter M20", "over", "leave" }, target.Said);
+
+                        target.Said.Clear();
+                        target.Refuses = true;
+                        ApplicationServices.Application.FormsDrag = (control, data, allowed) =>
+                            Assert.Equal(System.Windows.DragDropEffects.None, At(null, 100, 100, drop: true));
+                        ApplicationServices.Application.DoDragDrop(button, "M20", Forms.DragDropEffects.Copy, target);
+                        Assert.Equal(new[] { "enter M20", "over", "leave" }, target.Said);
+                        Assert.Null(CadCodeHost.Drag);
+                    }
+                    finally
+                    {
+                        ApplicationServices.Application.FormsDrag = was;
+                        button.Dispose();
+                        source.RootVisual = null;
+                        source.Dispose();
+                    }
+                }
+            );
+        }
+
+        // Asked of AutoCAD 2021 in accoreconsole, where a set is made and never shown.
+        [Fact]
+        public void A_set_never_shown_answers_as_AutoCADs_does()
+        {
+            var set = Made(new PaletteSet("Asked", Guid.NewGuid()));
+
+            Assert.Empty(set);
+            Assert.False(set.Visible);
+            Assert.Equal(DockSides.None, set.Dock);
+            Assert.Equal(DockSides.Left | DockSides.Top | DockSides.Right | DockSides.Bottom, set.DockEnabled);
+            Assert.Equal(
+                PaletteSetStyles.ShowPropertiesMenu
+                    | PaletteSetStyles.ShowAutoHideButton
+                    | PaletteSetStyles.ShowCloseButton,
+                set.Style
+            );
+            Assert.Equal(new System.Drawing.Size(334, 600), set.Size);
+            Assert.Equal(new System.Drawing.Size(0, 0), set.MinimumSize);
+            Assert.False(set.KeepFocus);
+            Assert.Equal("Asked", set.Text);
+            Assert.Throws<ArgumentOutOfRangeException>(() => set[0]);
+            Assert.Throws<ArgumentOutOfRangeException>(() => set.Activate(-1));
+
+            set.Dock = DockSides.Right;
+            set.Size = new System.Drawing.Size(500, 400);
+            set.MinimumSize = new System.Drawing.Size(300, 200);
+            Assert.Equal(DockSides.Right, set.Dock);
+            Assert.Equal(new System.Drawing.Size(500, 400), set.Size);
+            Assert.Equal(new System.Drawing.Size(300, 200), set.MinimumSize);
+        }
+
+        [Fact]
+        public void The_tab_of_the_palette_in_front_is_in_sight()
+        {
+            PaletteSet set = null;
+
+            bool InSight(int index)
+            {
+                ListBox tabs = _workspace.ToolSetViewOf(Key(set)).Tabs;
+                var item = (ListBoxItem)tabs.ItemContainerGenerator.ContainerFromIndex(index);
+                double top = item?.TransformToAncestor(tabs).Transform(new Point(0, 0)).Y ?? -1;
+                return top >= 0 && top + item.ActualHeight <= tabs.ActualHeight + 0.5;
+            }
+
+            InWindow(
+                () =>
+                {
+                    Open();
+                    set = Made(new PaletteSet("Many"));
+
+                    for (int i = 0; i < 9; i++)
+                    {
+                        set.AddVisual("Palette number " + i, new TextBox());
+                    }
+
+                    set.Visible = true;
+                    set.Size = new System.Drawing.Size(300, 260);
+                    set.Dock = DockSides.Right;
+                    Lay();
+                },
+                () =>
+                {
+                    Assert.False(InSight(8));
+                    set.Activate(8);
+                    Lay();
+                    Assert.True(InSight(8), "activated by the tool");
+                    _workspace.ToolSetViewOf(Key(set)).Choose(7);
+                    Lay();
+                    Assert.True(InSight(7), "chosen by the user");
+                }
+            );
+        }
+
         private static string Source =>
             @"
 using System;
