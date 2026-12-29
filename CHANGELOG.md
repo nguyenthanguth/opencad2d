@@ -22,6 +22,35 @@ entity follows the cursor and is drawn as a preview: nothing is put into the dra
 window (a script, a test) the sampler is called once for each answer. `WorldDraw` draws lines, polylines, arcs, circles,
 texts and entities, under transformations.
 
+**CHANGED.** The core library is GeometryHelper 9b5cb010. A union of regions leaves a face that meets no other with its
+own edges, as AutoCAD 2021: two boxes of eight lines united apart are two faces of eight lines, where they were of four.
+500 regions united one by one by a tool take under 1 s where they took 21 s, and a table is no longer read whole at the
+first read after a write. `IntersectWith` asked to extend, from AutoLISP and from tools,
+carries a ray back past its base point and an open polyline on by its end segments; `ActualWidth` and `ActualHeight` of an
+MTEXT in a TrueType font with `\H` or a stack are measured; a text that names no style follows a renamed Standard; a
+drawing with a constrained spline, block, xline or ray saves as AutoCAD 2021 reads it; a DXF or DWG with a fit spline over
+square roots or uniform parameters keeps its curve. A DWG keeps a table cell's own margins where the cell has an
+alignment or a fill of its own, and a leader whose note is erased loses the size of the note and its hook line, as in
+AutoCAD 2021.
+
+**CHANGED.** In a drawing a tool reads beside the one shown, `TransformBy` of an object under 2D constraints takes the
+points of its constraints along, as AutoCAD 2021; in the drawing shown they stay until the constraints are solved, as
+before.
+
+**FIXED.** An object under 2D constraints moved out of their plane, as by MOVE to z = 5, loses them as one erased does,
+with the dimension of a dimensional one, as AutoCAD 2021; MOVE and `vla-move` kept them, unmet.
+
+**FIXED.** The seam of a closed spline whose end knot spans differ, a point beside it moved by its grip, STRETCH or
+SPLINEDIT, stands where AutoCAD 2021 puts it: with a last span twice the first, the second point moved to (3, 6) and the
+last but one at (-6, 0), at (0, 4); it stood at (-3, 2).
+
+**FIXED.** TRIM of a line with Edge Extend and a fitted or spline-fit polyline as the cutting edge cuts where AutoCAD 2021
+does: every segment runs on, and so for TRIM of a dimension. A lightweight polyline whose end vertex is given twice
+carries nothing on at that end.
+
+**CHANGED.** COPYCLIP, CUTCLIP, WBLOCK and REFEDIT of objects under 2D constraints show their percent and hear Esc within
+the copy, and -XREF Bind within each reference.
+
 **CHANGED.** The **DRAWINGS** panel is closed until asked for, since the file tabs show what is open: the canvas starts at
 the window's left edge. Every profile starts with it closed once after the update and then as it was left; a workspace saved
 before keeps what it says. View › Interface › Drawings, QVDRAWING, the key given to DRAWINGS and a new × in its title show
