@@ -1393,6 +1393,23 @@ window on the named items in use, the view the window's own list calls Find Non-
 window has no such dialog, LISPLOAD says `LISPLOAD needs a file dialog, which the window cannot show here.` where it has no Open
 dialog, and a `.dll` given with no plugin manager gets `No plugin manager is in use: applications cannot be loaded.` Layer Translator, the first button of CAD Standards, runs LAYTRANS (see the layers guide).
 
+**Variables that programs use.** `USERS1` to `USERS5` hold any words, spaces and all, for as long as the drawing is open,
+and are saved in no file: `(setvar "USERS1" "A-101  issued")` reads back the same, `SETVAR` takes a period for an empty
+text, and U takes a change back, as AutoCAD 2021. `PICKBOX`, `APERTURE`, `AUTOSNAP`, `CURSORSIZE`, `POLARANG`,
+`POLARMODE` and `DYNMODE` are there in a session with no window too (a script run by a program, a test of a plugin), from
+AutoCAD's values: PICKBOX 3, APERTURE 10, AUTOSNAP 63, CURSORSIZE 5, POLARANG 90 degrees, POLARMODE 0, DYNMODE 3. In the
+app they are the settings of the window. A real variable a program sets is read back as it was set: `HPANG` 0.5 reads 0.5,
+and `ANGBASE` 100 reads 100, as AutoCAD 2021, where one typed at SETVAR is kept from nought up to a whole turn.
+`CENTEREXE` and `CENTERLTSCALE` are saved to six places (1/3 reads 0.333333 once the drawing is opened again), and
+`INSBASE` keeps its Z. `UNITS`, `CHAMFER` and a tool that writes `Database.Angbase` take the place of what a program set.
+
+Six variables, read only, tell a routine of the drawing and the computer. `DBMOD` is 0 while nothing is to be saved, 4 when
+only variables of the drawing have changed (`LTSCALE`), 5 once objects or tables have too, and U does not take it back, as
+AutoCAD 2021; its bits for the window and the view (8 and 16) are not kept, so a zoom leaves it. `DWGTITLED` is 0 for a new
+drawing not saved yet and 1 once it has a file. `SAVENAME` is the file of the last save since the drawing was opened, with
+its folder, and empty before one. `SAVEFILE` is the copy autosave last wrote, empty where it wrote none. `TEMPPREFIX` is the
+folder of temporary files, ending with a backslash, and `LOGINNAME` the user's name in Windows.
+
 ### The System Variables window
 
 SYSVDLG, or System Variables under Edit Aliases on the Manage tab, shows every system variable of the drawing in one window,

@@ -80,7 +80,7 @@ namespace OpenCAD2D
                             DimRealRefusal(variable.Name, v) == null ? null : "Cannot set " + name + " to that value."
                     );
                 case DxfDimKind.Angle:
-                    return CadSystemVariable.Angle(
+                    CadSystemVariable angle = CadSystemVariable.Angle(
                         name,
                         true,
                         s => (double)DimValue(s, variable),
@@ -93,6 +93,8 @@ namespace OpenCAD2D
                                 ? "Cannot set " + name + " to that value."
                                 : null
                     );
+                    // setvar refuses DIMJOGANG 100 as it is, and does not take it for 100 less whole turns.
+                    return angle.TakingAnglesAsGiven();
                 case DxfDimKind.Whole:
                     int[] limits =
                         WholeLimits.TryGetValue(variable.Name, out int[] known) ? known

@@ -170,6 +170,7 @@ namespace OpenCAD2D.Wpf
             "LASTPOINT",
             "LASTANGLE",
             "DBMOD",
+            "SAVEFILE",
             "EXTMIN",
             "EXTMAX",
         };

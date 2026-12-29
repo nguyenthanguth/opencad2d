@@ -29,6 +29,7 @@ namespace OpenCAD2D
                 new HatchFill(session.Document.HatchSettings),
                 session.Document.HatchSettings.Scale,
                 session.Document.HatchSettings.Angle,
+                session.Document.HatchSettings.AngleSet,
                 KeepLastDrawn(session)
             );
 
@@ -67,7 +68,13 @@ namespace OpenCAD2D
             }
 
             Keep("HPSCALE", before.HatchScale, after.HatchScale, v => document.HatchSettings.Scale = v);
-            Keep("HPANG", before.HatchAngle, after.HatchAngle, v => document.HatchSettings.Angle = v);
+            // The radians a program set go back with the angle, so that HPANG reads them again.
+            Keep("HPANG", before.HatchAngle, after.HatchAngle, v =>
+                document.HatchSettings.PutAngle(
+                    v,
+                    v.Equals(before.HatchAngle) ? before.HatchAngleSet : after.HatchAngleSet
+                )
+            );
 
             // Where the next LINE and ARC go on from, and LASTANGLE: AutoCAD 2021 puts them back after a LINE, an ARC and a 3DPOLY,
             // and leaves them after a PLINE.
@@ -119,6 +126,7 @@ namespace OpenCAD2D
                 HatchFill fill,
                 double hatchScale,
                 double hatchAngle,
+                double? hatchAngleSet,
                 Dictionary<string, double> drawn
             )
             {
@@ -127,6 +135,7 @@ namespace OpenCAD2D
                 Fill = fill;
                 HatchScale = hatchScale;
                 HatchAngle = hatchAngle;
+                HatchAngleSet = hatchAngleSet;
                 Drawn = drawn;
             }
 
@@ -135,6 +144,7 @@ namespace OpenCAD2D
             public HatchFill Fill { get; }
             public double HatchScale { get; }
             public double HatchAngle { get; }
+            public double? HatchAngleSet { get; }
             public Dictionary<string, double> Drawn { get; }
         }
 

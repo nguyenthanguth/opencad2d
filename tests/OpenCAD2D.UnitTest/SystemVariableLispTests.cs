@@ -87,7 +87,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AnAngleIsInRadians_KeptFromNoughtUpToATurn_AndTheHeaderHoldsDegrees()
+        public void AnAngleIsInRadians_ReadAsSet_AndTheHeaderHoldsDegrees()
         {
             CadDocument document = Blank();
             CadCommandSession session = Start(document);
@@ -97,8 +97,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Math.PI / 2.0, (double)Get(session, "ANGBASE"), 9);
             Assert.Equal(Math.PI / 2.0, document.Database.Angbase, 9);
 
-            Assert.True(Set(session, "ANGBASE", -Math.PI / 2.0)); // ours: as typed -90 is kept as 270
-            Assert.Equal(3.0 * Math.PI / 2.0, (double)Get(session, "ANGBASE"), 9);
+            // AutoCAD 2021 (C63): (setvar "ANGBASE" -1.0) reads -1.0, 100.0 reads 100.0; the drawing holds it within a turn here.
+            Assert.True(Set(session, "ANGBASE", -Math.PI / 2.0));
+            Assert.Equal(-Math.PI / 2.0, (double)Get(session, "ANGBASE"), 9);
+            Assert.Equal(3.0 * Math.PI / 2.0, document.Database.Angbase, 9);
         }
 
         [Fact]

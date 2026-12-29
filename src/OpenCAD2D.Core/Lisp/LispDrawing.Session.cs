@@ -18,18 +18,6 @@ namespace OpenCAD2D.Lisp
     {
         static partial void RegisterSession(LispInterpreter lisp, CadCommandSession session)
         {
-            // A session with no window has no APERTURE: routines that read or change it around (osnap) need one, 10 px by
-            // default (AutoCAD's default, 2 to 50). A window adds its own, which replaces this.
-            if (session.Registry.FindVariable("APERTURE") == null)
-            {
-                int aperture = 10;
-                session.Registry.AddVariable(
-                    CadSystemVariable
-                        .Integer("APERTURE", 1, 50, () => aperture, v => aperture = v)
-                        .KeptIn(CadVariableStorage.App)
-                );
-            }
-
             lisp.Define("TRANS", 3, 4, a => Trans(lisp, session, a));
             lisp.Define("OSNAP", 2, 2, a => Osnap(lisp, session, a));
             lisp.Define("ALERT", 1, 1, a => Alert(lisp, session, LispInterpreter.Str(a[0])));

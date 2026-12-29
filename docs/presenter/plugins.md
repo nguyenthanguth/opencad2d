@@ -992,7 +992,8 @@ variable refuses (`(setvar "LTSCALE" "abc")`, `PICKBOX -5`, a read only or unkno
 Visual LISP. A variable that is a text, or an optional text or point whose own take checks and writes the value in one step
 (`CLAYER`, `DIMBLK`, `SNAPUNIT`) raises `SystemVariableChanging` after it is written, so a handler of it reads the new value
 too. Where the SETVAR command asks the value, the variable's name is typed alone, or the command named after the variable is run
-(`LTSCALE`, `PDMODE`), both events are raised once the value is written and only for a value that changed; a handler of
+(`LTSCALE`, `PDMODE`), both events are raised once the value is written, for the value the variable has already too
+(`SETVAR LTSCALE 1` where LTSCALE is 1), as AutoCAD 2021; Enter at the prompt raises neither. A handler of
 `SystemVariableChanging` then reads the new value. A change the drawing refuses after `SystemVariableChanging` was raised (a group of
 edits taken back, so that the value is not written) raises no `SystemVariableChanged`. Variables a command changes by itself raise both events too, as AutoCAD 2021 does: `-LAYER Make` or `Set` tells `CLAYER`, `-COLOR`
 `CECOLOR`, `-LINETYPE Set` `CELTYPE`, `-STYLE` `TEXTSTYLE`, `FILLET` Radius `FILLETRAD`, `CHAMFER` Distance `CHAMFERA` and `CHAMFERB`, `PLINE`

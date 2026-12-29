@@ -76,7 +76,7 @@ session.Feed("(command \"CIRCLE\" '(0 0) 5)");              // Command: (command
 | ActiveX variants and safearrays | after `vl-load-com`: `vlax-make-variant`, `vlax-variant-type`, `vlax-variant-value`, `vlax-variant-change-type`, `vlax-make-safearray`, `vlax-safearray-fill`, `vlax-safearray->list`, `vlax-safearray-get-element`, `vlax-safearray-put-element`, `vlax-safearray-get-dim`, `vlax-safearray-get-l-bound`, `vlax-safearray-get-u-bound`, `vlax-safearray-type`, `vlax-3d-point`, `vlax-tmatrix`, `variant-value`, `safearray-value`, and the constants `vlax-vbEmpty` to `vlax-vbArray`; `:vlax-true` and `:vlax-false` always, and their older names `safearray`, `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`, `safearray-get-element`, `safearray-put-element`, `safearray-type`, `variant` and `variant-type` |
 | Environment | `getenv`, `setenv`, `getcfg`, `setcfg` |
 | Memory and the old interpreter | `gc`, `mem`, `alloc`, `expand`, `pragma`, `arx`, `ads`, which do nothing or give what an empty session gives |
-| AutoCAD alone | `arxload`, `arxunload`, the twenty `vlisp-` functions, `vlax-add-cmd`, `vlax-remove-cmd`, `vlax-reg-app`, the three product keys, `vl-init`, `vlarts-init`, `vl-bt`, `vl-bt-on`, `vl-bt-off`, `c:vlide`, `c:vldebug`, `vl-vbaload`, `vl-vbarun`, `vl-arx-import`, `vl-acad-defun` and `vl-acad-undefun`, which are defined and refused |
+| AutoCAD alone | `arxload`, `arxunload`, the twenty `vlisp-` functions, `vlax-add-cmd`, `vlax-remove-cmd`, `vlax-reg-app`, the three product keys, `vl-init`, `vlarts-init`, `vl-bt`, `vl-bt-on`, `vl-bt-off`, `c:vlide`, `c:vldebug`, `vl-vbaload`, `vl-vbarun` and `vl-arx-import`, which are defined and refused |
 | Menus and help | `menugroup`, `vmon`, `help`, `setfunhelp`, `fnsplitl`, `acdimenableupdate`, and, in a drawing's interpreter, `menucmd` and `getcname`; `vl-exit-with-error` and `vl-exit-with-value` are with the errors |
 | Commands | `command`, `vl-cmdf`, `command-s`, and the symbol `PAUSE` |
 | Asking | `getpoint`, `getcorner`, `getdist`, `getangle`, `getorient`, `getint`, `getreal`, `getstring`, `getkword`, `initget`, `entsel`, `nentsel`, `nentselp`, `getfiled` |
@@ -2210,8 +2210,8 @@ after `(vl-doc-export 'foo)`), `vl-doc-import` and `vl-unload-vlx` are `; error:
 and `vl-vlx-loaded-p`, `vl-list-loaded-vlx` and `vl-get-resource` give `nil`. `.fas` and `.vlx` files are still refused by
 `load`. `vl-exit-with-error` and `vl-exit-with-value` end the evaluation quietly, as [the errors](#errors) say. What belongs to
 AutoCAD alone is refused, not ignored: `vl-vbaload` and `vl-vbarun` write `; error: vl-vbarun: VBA is not supported by
-OpenCAD2D`, and `vl-arx-import`, `vl-acad-defun` and `vl-acad-undefun` write `; error: vl-arx-import: ObjectARX is
-not supported by OpenCAD2D`, each with its own name.
+OpenCAD2D`, and `vl-arx-import` writes `; error: vl-arx-import: ObjectARX is not supported by OpenCAD2D`.
+`vl-acad-defun` offers a function to a tool's `Application.Invoke` and gives a number; `vl-acad-undefun` takes it back.
 
 ### Pick-first and nentselp
 

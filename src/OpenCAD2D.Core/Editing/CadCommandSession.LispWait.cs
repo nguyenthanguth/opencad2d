@@ -860,9 +860,12 @@ namespace OpenCAD2D
 
                     while (ask.Kind != LispAskKind.Pause)
                     {
-                        CadPrompt prompt = LispPrompt(ask, first)
-                            .Abbreviating(ask.Keywords, ask.Abbreviations)
-                            .WithInitgetKeywords();
+                        CadPrompt prompt =
+                            ask.Kind == LispAskKind.Code
+                                ? ask.Prompt
+                                : LispPrompt(ask, first)
+                                    .Abbreviating(ask.Keywords, ask.Abbreviations)
+                                    .WithInitgetKeywords();
                         first = false;
                         _lispAsk = ask;
                         _lispAskPrompt = prompt;
@@ -1143,6 +1146,13 @@ namespace OpenCAD2D
         {
             answer = null;
             int flags = ask.Flags;
+
+            // A tool's function takes the answer as a tool's command does.
+            if (ask.Kind == LispAskKind.Code)
+            {
+                answer = input;
+                return true;
+            }
 
             // grread: the list of the key, click or move that answered it.
             if (ask.Kind == LispAskKind.Input)

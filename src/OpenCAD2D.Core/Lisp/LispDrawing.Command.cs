@@ -47,6 +47,7 @@ namespace OpenCAD2D.Lisp
             LispBuiltin command = lisp.Define("COMMAND", 0, -1, a => Command(lisp, session, a.Length, a, vl: false));
             command.OneByOne = (count, a) => Command(lisp, session, count, a, vl: false);
             command.RunsCommand = true;
+            lisp.CommandFunction = command;
             lisp.Define("VL-CMDF", 0, -1, a => Command(lisp, session, a.Length, a, vl: true)).RunsCommand = true;
             lisp.Define("COMMAND-S", 0, -1, a => CommandStack(lisp, session, a)).RunsCommand = true;
         }

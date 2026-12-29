@@ -247,14 +247,20 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Angle(
-                    "CHAMFERD",
-                    true,
-                    s => s.Document.Database.Chamferd,
-                    (c, v) => c.Database.Chamferd = v,
-                    "$CHAMFERD",
-                    true
-                )
+                CadSystemVariable
+                    .Angle(
+                        "CHAMFERD",
+                        true,
+                        s => s.Document.KeptReals.Chamferd.Read(s.Document.Database.Chamferd),
+                        (c, v) =>
+                        {
+                            c.Database.Chamferd = CadUnits.NormalizeAngle(v);
+                            c.Document.KeptReals.Chamferd.Keep(v, c.Database.Chamferd);
+                        },
+                        "$CHAMFERD",
+                        true
+                    )
+                    .TakingAnglesAsGiven()
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -1035,11 +1041,11 @@ namespace OpenCAD2D
 
             // The limits, the base point and the extents.
             registry.AddVariable(
-                CadSystemVariable.Point(
+                CadSystemVariable.Point3(
                     "INSBASE",
                     true,
                     s => s.Document.Database.Insbase,
-                    (c, v) => c.Database.Insbase = new GeoPoint3(v.X, v.Y, c.Database.Insbase.Z),
+                    (c, v) => c.Database.Insbase = v,
                     "$INSBASE"
                 )
             );
@@ -1166,6 +1172,31 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("DWGNAME", CadVariableKind.Text, s => "\"" + s.Document.Title + "\"")
+            );
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly("DWGTITLED", CadVariableKind.Integer, s => s.Document.HasFile ? "1" : "0")
+            );
+            // The bits of AutoCAD 2021: 1 the objects and tables, 4 the variables of the drawing; 0 once it is saved.
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly("DBMOD", CadVariableKind.Integer, s =>
+                    s.Document.Dbmod.ToString(CultureInfo.InvariantCulture)
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly("SAVENAME", CadVariableKind.Text, s =>
+                    "\"" + (s.Document.SavedName ?? string.Empty) + "\""
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly("SAVEFILE", CadVariableKind.Text, s =>
+                    "\"" + (s.Document.AutosaveFile ?? string.Empty) + "\""
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly("TEMPPREFIX", CadVariableKind.Text, s => "\"" + Path.GetTempPath() + "\"")
+            );
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly("LOGINNAME", CadVariableKind.Text, s => "\"" + Environment.UserName + "\"")
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("WRITESTAT", CadVariableKind.Integer, s => s.Document.IsReadOnly ? "0" : "1")

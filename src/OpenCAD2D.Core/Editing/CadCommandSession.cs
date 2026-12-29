@@ -625,7 +625,7 @@ namespace OpenCAD2D
 
                 // AutoCAD 2021 names the command in capitals, as typed in any case: Unknown command "WORLD" (q3, runs/tca).
                 RaiseUnknownCommand(name.ToUpperInvariant());
-                Write(string.Format(CultureInfo.InvariantCulture, Unknown, name.ToUpperInvariant()));
+                Write(string.Format(CultureInfo.InvariantCulture, Unknown, UnknownName(name).ToUpperInvariant()));
                 Changed();
 
                 // What vlr-unknownCommand sent is typed now that the line is done.
@@ -685,6 +685,11 @@ namespace OpenCAD2D
             try
             {
                 Run(tool == null ? command : CadToolRun.Wrap(command, tool), PreSelectedFor(command), named: true);
+
+                if (command.NoHistory)
+                {
+                    LastCommandName = previousLast;
+                }
             }
             finally
             {
@@ -749,11 +754,54 @@ namespace OpenCAD2D
         /// <summary>A command name without the <c>_</c> (the international prefix) and <c>.</c> (the one that bypasses UNDEFINE) in front of it: <c>_.LINE</c> is <c>LINE</c>.</summary>
         private static string WithoutPrefixes(string name) => StripPrefixes(name, out _);
 
+        // The commands that start undefined (CommandFlags.Undefined) and that REDEFINE has given back.
+        private readonly HashSet<string> _redefined = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>Marks a built-in command or system variable name undefined in this session (bypassed only with a leading dot).</summary>
-        internal void Undefine(string name) => _undefined.Add(name);
+        internal void Undefine(string name)
+        {
+            _redefined.Remove(name);
+            _undefined.Add(name);
+        }
 
         /// <summary>Restores a previously undefined built-in command or system variable name in this session.</summary>
-        internal void Redefine(string name) => _undefined.Remove(name);
+        internal void Redefine(string name)
+        {
+            _undefined.Remove(name);
+            _redefined.Add(name);
+        }
+
+        // Whether UNDEFINE, or the command itself, keeps its name from running it.
+        private bool Hides(CadCommand command) =>
+            IsUndefined(command.Name) || (command.StartsUndefined && !_redefined.Contains(command.Name));
+
+        // The command a name stands for, aliases aside: a command of the name, else a tool's GROUP.NAME. Where UNDEFINE has
+        // taken the app's command, a tool's of the name runs, as in AutoCAD 2021.
+        private CadCommand CommandNamed(string name, bool forceBuiltIn)
+        {
+            CadCommand command = Registry.FindByName(name);
+
+            if (command == null)
+            {
+                CadCommand grouped = Registry.FindGrouped(name);
+
+                // UNDEFINE of the app's command of the name leaves GROUP.NAME.
+                bool appHasName = grouped != null && Registry.FindByName(grouped.Name)?.IsTool == false;
+                return grouped != null && !forceBuiltIn && !appHasName && Hides(grouped) ? null : grouped;
+            }
+
+            if (forceBuiltIn || !Hides(command))
+            {
+                return command;
+            }
+
+            CadCommand tool = command.IsTool ? null : Registry.FindTool(command.Name);
+            return tool == null || tool.StartsUndefined ? null : tool;
+        }
+
+        // What "Unknown command" names: after GROUP. the name alone, where tools have groups.
+        private string UnknownName(string typed) =>
+            Registry.HasGroups ? typed.Substring(typed.LastIndexOf('.') + 1) : typed;
 
         /// <summary>Gets whether the named built-in command or system variable is currently undefined in this session.</summary>
         internal bool IsUndefined(string name) => !string.IsNullOrEmpty(name) && _undefined.Contains(name);
@@ -774,23 +822,18 @@ namespace OpenCAD2D
             runLispCommand = false;
             cannotBeTransparent = false;
 
-            CadCommand command = Registry.FindByName(name);
-
-            if (command != null && !forceBuiltIn && IsUndefined(command.Name))
-            {
-                command = null;
-            }
+            CadCommand command = CommandNamed(name, forceBuiltIn);
 
             if (apostrophe)
             {
                 if (command != null)
                 {
-                    if (IsTransparentName(Registry, name))
+                    if (command.IsTool ? command.IsTransparent : IsTransparentName(Registry, name))
                     {
                         return command;
                     }
 
-                    if (!forceBuiltIn && _lisp != null && _lisp.IsCommand(name))
+                    if (!forceBuiltIn && IsLispCommand(name))
                     {
                         runLispCommand = true;
                         return null;
@@ -800,7 +843,7 @@ namespace OpenCAD2D
                     return null;
                 }
 
-                if (_lisp != null && _lisp.IsCommand(name))
+                if (IsLispCommand(name))
                 {
                     runLispCommand = true;
                     return null;
@@ -808,11 +851,7 @@ namespace OpenCAD2D
 
                 CadCommand byAlias = Registry.Find(name);
 
-                if (
-                    byAlias != null
-                    && (forceBuiltIn || !IsUndefined(byAlias.Name))
-                    && IsTransparentName(Registry, name)
-                )
+                if (byAlias != null && (forceBuiltIn || !Hides(byAlias)) && IsTransparentName(Registry, name))
                 {
                     return byAlias;
                 }
@@ -829,7 +868,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (command == null && _lisp != null && _lisp.IsCommand(name))
+            if (command == null && IsLispCommand(name))
             {
                 runLispCommand = true;
                 return null;
@@ -839,7 +878,7 @@ namespace OpenCAD2D
             {
                 CadCommand byAlias = Registry.Find(name);
 
-                if (byAlias != null && (forceBuiltIn || !IsUndefined(byAlias.Name)))
+                if (byAlias != null && (forceBuiltIn || !Hides(byAlias)))
                 {
                     command = byAlias;
                 }
@@ -874,7 +913,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            unknownMessage = string.Format(CultureInfo.InvariantCulture, Unknown, name.ToUpperInvariant());
+            unknownMessage = string.Format(CultureInfo.InvariantCulture, Unknown, UnknownName(name).ToUpperInvariant());
             return false;
         }
 
@@ -2412,7 +2451,8 @@ namespace OpenCAD2D
                 && !(asking.IsAskedByCode && _ending != null)
                 && _modifiers.Count == 0
                 && !RunsForLisp
-                && !IsLispWaiting
+                // A question of a tool's [LispFunction] is answered too: the function goes on with Cancel.
+                && (!IsLispWaiting || _lispAsk?.Kind == LispAskKind.Code)
             )
             {
                 if (asking.Kind == CadPromptKind.Selection)
@@ -4209,6 +4249,17 @@ namespace OpenCAD2D
                 Document.CommitEmptyStep(emptyStep);
             }
 
+            // A tool's command of NoUndoMarker is taken back with the step before it, as in AutoCAD 2021.
+            if (
+                Current?.NoUndoMarker == true
+                && _stepBeforeCommand != null
+                && Document.LastStep != null
+                && !ReferenceEquals(Document.LastStep, _stepBeforeCommand)
+            )
+            {
+                Document.LastStep.JoinsPrevious = true;
+            }
+
             // A stopped work leaves a typed form's group open as it was, as it leaves the undo.
             if (!stopped)
             {
@@ -4283,7 +4334,12 @@ namespace OpenCAD2D
 
             if (repeat != null)
             {
-                if (outcome == CadCommandOutcome.Completed && _repeatAsked && Current == null)
+                if (
+                    outcome == CadCommandOutcome.Completed
+                    && _repeatAsked
+                    && Current == null
+                    && ended?.NoMultiple != true
+                )
                 {
                     _repeatAsked = false;
 

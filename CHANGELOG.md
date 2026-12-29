@@ -15,6 +15,18 @@ Tools with Units (UNITS), Text Style (STYLE), Shortcuts and Security; the button
 and Save and export are gone (their names still open their tab). OPTIONS with no tab opens the tab shown last since the app
 started; it opened Files.
 
+**NEW.** `USERS1` to `USERS5`, the texts a program keeps while a drawing is open, saved in no file, as AutoCAD 2021's. A
+session with no window has `PICKBOX`, `APERTURE`, `AUTOSNAP`, `CURSORSIZE`, `POLARANG`, `POLARMODE` and `DYNMODE` too.
+
+**NEW.** `DBMOD`, `DWGTITLED`, `SAVENAME`, `SAVEFILE`, `TEMPPREFIX` and `LOGINNAME`, read only, as AutoCAD 2021:
+`(= (getvar "DBMOD") 0)` tells a routine that nothing is to be saved.
+
+**FIXED.** `INSBASE` set by SETVAR or a program kept the old Z; it keeps the Z given. A real variable set by a program is
+read back as it was set, as AutoCAD 2021: `HPANG` and `GFANG` 0.5 read 0.50000000000801, `ANGBASE` and `CHAMFERD` were
+turned into one turn, `CENTEREXE` and `CENTERLTSCALE` 1/3 read 0.333333 at once, and `DIMJOGANG` 123456789 was taken.
+
+**FIXED.** `SETVAR` or a variable's name typed with the value it has raises `SystemVariableChanging`,
+`SystemVariableChanged` and the reactors of AutoLISP, as AutoCAD 2021.
 **CHANGED.** SPLINEDIT Edit vertex Add on a spline that is not periodic puts the picked point in as a control point, with a
 knot at its place, as AutoCAD 2021 does; it put in a knot and kept the curve. Next and Previous stop at the ends.
 
@@ -142,8 +154,7 @@ and `GetKeywords` wait for the answer inside the method with AutoCAD 2021's prom
 runs. `Database`, `Transaction`, `ObjectId`, `Line`, `Circle`, `DBText` and the layer and block tables draw, inside a
 transaction that U takes back as one step, and drawings are opened in the background. `Runtime` has `Exception` with
 AutoCAD's words (`eInvalidInput`), `RXObject` and `RXClass` with the class dictionary, `TypedValue`, `Interop`,
-`Utilities`, `Registry`, the attributes `CommandClass`, `ExtensionApplication` and `LispFunction` (a tool that names its
-classes has their commands alone; a LISP function is not called yet), and `Converter`, which writes 15.5 in architectural
+`Utilities`, `Registry`, the attributes `CommandClass`, `ExtensionApplication` and `LispFunction`, and `Converter`, which writes 15.5 in architectural
 units as `1'-3 1/2"`. `Colors` has `Color`, `EntityColor`, `Transparency`, their lists and `ColorConverter`; entities,
 layers and `Database.Cecolor` and `Cetransparency` take them as AutoCAD 2021 does, and a colour read from a drawing keeps
 the name of its colour book (there are no colour books to choose from). `Application` shows a tool's forms and WPF
@@ -153,6 +164,13 @@ makes, shows and closes drawings, `Document` has the command, LISP and close eve
 `%AppData%\OpenCAD2D\ToolSettings.json`. In `SystemVariableChanging` the tool reads the value the variable had, and
 `Application.Quit` waits until the command has ended. More is to come; the files of
 `src/OpenCAD2D.Mgd/Differences` list what is not there.
+**NEW.** A tool's `[LispFunction]` is called from AutoLISP, takes and returns values as in AutoCAD 2021 (a whole number
+returned keeps 16 bits: 100000 is -31072), may ask the user, run commands with `Editor.Command` and call other
+functions. `Application.Invoke` calls it, `c:` commands and what `vl-acad-defun` now offers (one that fails writes its
+error and gives Void, and the tool goes on), and `Document.GetLispSymbol` and `SetLispSymbol` read and set symbols.
+`CommandFlags` `Session`, `DocExclusiveLock`, `DocReadLock`, `NoTileMode`, `NoPaperSpace`, `NoBlockEditor`,
+`NoUndoMarker`, `NoMultiple`, `NoHistory`, `Undefined`, `Redraw` and `Defun` work, `GROUP.NAME` is typed, of two tools'
+commands of one name the later runs, and a tool's command of a name of the app runs as `GROUP.NAME` or after UNDEFINE.
 **FIXED.** Arc length dimensions whose ends stand at different distances from the centre (after STRETCH or a grip) turn
 their words with the bisector of the ends, and count the third and two thirds of their arc point by where the extension
 lines meet the dimension's arc, as AutoCAD 2021.
